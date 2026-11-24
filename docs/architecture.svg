@@ -1,4 +1,4 @@
-<svg viewBox="0 0 1440 1220" role="img" aria-labelledby="architecture-title architecture-desc" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1440 1220" role="img" aria-labelledby="architecture-title architecture-desc" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono, SFMono-Regular, Consolas, monospace">
   <title id="architecture-title">LightningPom 系统架构</title>
   <desc id="architecture-desc">操作员通过同源 React 控制台访问 Spring Boot 控制面；控制面通过 WSS 会话连接节点 agent 和独立 runner；数据层支持 SQLite 或 MySQL；底部展示模块依赖方向。</desc>
   <defs>
@@ -123,7 +123,7 @@
   <rect x="455" y="755" width="380" height="105" rx="6" fill="#0f172a"/>
   <rect x="455" y="755" width="380" height="105" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
   <text x="645" y="780" fill="white" font-size="12" font-weight="600" text-anchor="middle">Agent daemon · next-agent</text>
-  <text x="645" y="802" fill="#94a3b8" font-size="8" text-anchor="middle">JDK-only · outbound WSS · Ed25519 identity</text>
+  <text x="645" y="802" fill="#94a3b8" font-size="8" text-anchor="middle">no Spring/Web stack · outbound WSS · Ed25519 identity</text>
   <text x="645" y="822" fill="#94a3b8" font-size="9" text-anchor="middle">commands · files · services · Docker / Swarm</text>
   <text x="645" y="842" fill="#34d399" font-size="8" text-anchor="middle">metrics · signed self-upgrade</text>
   <rect x="455" y="895" width="380" height="50" rx="6" fill="#0f172a"/>

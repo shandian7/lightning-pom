@@ -34,11 +34,12 @@ from the control plane itself.
 
 <p align="center">
   <a href="docs/architecture.html">
-    <img src="docs/architecture.svg" alt="LightningPom architecture diagram" width="960">
+    <img src="docs/architecture-overview.svg" alt="LightningPom architecture overview" width="960">
   </a>
 </p>
 
-[Open the interactive architecture diagram](docs/architecture.html) to copy it or export PNG/PDF.
+[Open the detailed interactive architecture diagram](docs/architecture.html) to copy it or export
+SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image exporters are offline.
 
 ## Repository layout
 

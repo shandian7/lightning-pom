@@ -27,11 +27,12 @@ React + Ant Design 前端。
 
 <p align="center">
   <a href="docs/architecture.html">
-    <img src="docs/architecture.svg" alt="LightningPom 系统架构图" width="960">
+    <img src="docs/architecture-overview.svg" alt="LightningPom 高层架构图" width="960">
   </a>
 </p>
 
-[打开交互式架构图](docs/architecture.html)，可复制图片或导出 PNG / PDF。
+[打开详细交互式架构图](docs/architecture.html)，可复制图片或导出 SVG / PNG / PDF。
+CDN 图片导出不可用时，仍可离线导出静态 SVG。
 
 ## 仓库结构
 

@@ -2,7 +2,6 @@ package com.lightningpom.infra.jdbc.identity.rbac;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.security.Action;
-import com.lightningpom.core.security.LastFullRoleException;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBuiltinException;
 import com.lightningpom.core.security.RoleDefinition;
@@ -10,27 +9,22 @@ import com.lightningpom.core.security.RoleNotFoundException;
 import com.lightningpom.core.security.RoleSlugTakenException;
 import com.lightningpom.core.security.RoleVersionConflictException;
 import com.lightningpom.core.security.RoleWriteStore;
-import com.lightningpom.core.security.ScopeKind;
 import com.lightningpom.core.security.ScopeSpec;
+import com.lightningpom.infra.jdbc.ConstraintViolations;
+import com.lightningpom.infra.jdbc.identity.FullRoleInvariant;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** JDBC role writes. The tenant lock row serialises every mutation; the invariant is checked inside it. */
 public class JdbcRoleWriteStore implements RoleWriteStore {
-
-    private static final String LOCK = "UPDATE tenant_rbac_lock SET version = version + 1 WHERE tenant_id = ?";
 
     private static final String INSERT_ROLE =
             "INSERT INTO tenant_role (id, tenant_id, template_id, slug, name_key, builtin, version,"
@@ -63,9 +57,6 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
     private static final String DELETE_SCOPE_RESOURCES =
             "DELETE FROM tenant_role_scope_resource WHERE tenant_id = ? AND role_id = ?";
     private static final String DELETE_SCOPES = "DELETE FROM tenant_role_scope WHERE tenant_id = ? AND role_id = ?";
-    private static final String COUNT_FULL_ROLE_HOLDERS =
-            "SELECT COUNT(DISTINCT user_id) FROM member_role WHERE tenant_id = ? AND role_id IN (";
-
     private static final String DELETE_MEMBER_ROLES = "DELETE FROM member_role WHERE tenant_id = ? AND user_id = ?";
     private static final String INSERT_MEMBER_ROLE =
             "INSERT INTO member_role (tenant_id, user_id, role_id, created_at_epoch_millis) VALUES (?, ?, ?, ?)";
@@ -75,22 +66,20 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
                     + " WHERE tenant_id = ? AND user_id = ?)";
     private static final String SELECT_MEMBERS =
             "SELECT user_id FROM member_role WHERE tenant_id = ? AND role_id = ? ORDER BY user_id";
-    private static final String COUNT_USER = "SELECT COUNT(*) FROM app_user WHERE id = ?";
+    private static final String COUNT_ACTIVE_MEMBER =
+            "SELECT COUNT(*) FROM app_membership am JOIN app_user au ON au.id = am.user_id"
+                    + " WHERE am.tenant_id = ? AND am.user_id = ? AND au.status = 'ACTIVE'";
     private static final String COUNT_ROLE = "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ? AND id = ?";
-    private static final String SELECT_ROLE_IDS = "SELECT id FROM tenant_role WHERE tenant_id = ?";
-    private static final String SELECT_ROLE_ACTIONS =
-            "SELECT action FROM tenant_role_action WHERE tenant_id = ? AND role_id = ?";
-    private static final String SELECT_ROLE_SCOPES =
-            "SELECT resource_type, kind FROM tenant_role_scope WHERE tenant_id = ? AND role_id = ?";
-
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final JdbcRoleStore reads;
+    private final FullRoleInvariant fullRoles;
 
     public JdbcRoleWriteStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactionManager);
         this.reads = new JdbcRoleStore(jdbc);
+        this.fullRoles = new FullRoleInvariant(jdbc);
     }
 
     @Override
@@ -104,13 +93,15 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
             String actor,
             Instant now) {
         return transaction.execute(status -> {
-            lock(tenant);
+            TenantRbacLock.lock(jdbc, tenant);
             UUID id = UUID.randomUUID();
             try {
                 jdbc.update(INSERT_ROLE, id.toString(), tenant.toString(), slug, nameKey, now.toEpochMilli(), actor);
-            } catch (DuplicateKeyException | UncategorizedSQLException taken) {
-                // SQLite reports the composite unique refusal as an uncategorized engine error.
-                throw new RoleSlugTakenException("a role with slug " + slug + " already exists in this tenant");
+            } catch (DataAccessException taken) {
+                if (ConstraintViolations.isUniqueViolationOnRoleSlug(taken)) {
+                    throw new RoleSlugTakenException("a role with slug " + slug + " already exists in this tenant");
+                }
+                throw taken;
             }
             writeChildren(tenant, id, actions, menus, scopes);
             assertFullRoleInvariant(tenant);
@@ -130,7 +121,7 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
             String actor,
             Instant now) {
         return transaction.execute(status -> {
-            lock(tenant);
+            TenantRbacLock.lock(jdbc, tenant);
             RoleRow row = row(tenant, roleId);
             if (row.version() != expectedVersion) {
                 throw new RoleVersionConflictException(
@@ -149,7 +140,7 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
     @Override
     public void delete(TenantId tenant, UUID roleId) {
         transaction.executeWithoutResult(status -> {
-            lock(tenant);
+            TenantRbacLock.lock(jdbc, tenant);
             RoleRow row = row(tenant, roleId);
             if (row.builtin()) {
                 throw new RoleBuiltinException("the built-in role " + row.slug() + " cannot be deleted");
@@ -170,14 +161,21 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
     }
 
     @Override
+    public void lockTenant(TenantId tenant) {
+        transaction.executeWithoutResult(status -> TenantRbacLock.lock(jdbc, tenant));
+    }
+
+    @Override
     public void assignMember(TenantId tenant, UUID userId, List<UUID> roleIds, Instant now) {
+        List<UUID> target = roleIds.stream().distinct().toList();
         transaction.executeWithoutResult(status -> {
-            lock(tenant);
-            Integer known = jdbc.queryForObject(COUNT_USER, Integer.class, userId.toString());
-            if (known == null || known == 0) {
-                throw new IllegalArgumentException("no account with that id is known to this deployment");
+            TenantRbacLock.lock(jdbc, tenant);
+            Integer active =
+                    jdbc.queryForObject(COUNT_ACTIVE_MEMBER, Integer.class, tenant.toString(), userId.toString());
+            if (active == null || active == 0) {
+                throw new IllegalArgumentException("the target account is not an active member of this tenant");
             }
-            for (UUID roleId : roleIds) {
+            for (UUID roleId : target) {
                 Integer exists = jdbc.queryForObject(COUNT_ROLE, Integer.class, tenant.toString(), roleId.toString());
                 if (exists == null || exists == 0) {
                     throw new RoleNotFoundException("no role " + roleId + " in this tenant");
@@ -191,7 +189,7 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
                     tenant.toString(),
                     userId.toString());
             jdbc.update(DELETE_MEMBER_ROLES, tenant.toString(), userId.toString());
-            for (UUID roleId : roleIds) {
+            for (UUID roleId : target) {
                 jdbc.update(
                         INSERT_MEMBER_ROLE,
                         tenant.toString(),
@@ -210,12 +208,6 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
             out.add(UUID.fromString(id));
         }
         return List.copyOf(out);
-    }
-
-    private void lock(TenantId tenant) {
-        if (jdbc.update(LOCK, tenant.toString()) == 0) {
-            throw new IllegalStateException("tenant " + tenant + " has no RBAC lock row; RoleBootstrap did not run");
-        }
     }
 
     private RoleRow row(TenantId tenant, UUID roleId) {
@@ -275,42 +267,9 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
         jdbc.update(DELETE_SCOPES, tenant.toString(), roleId.toString());
     }
 
-    /** After every role/member write: a full role exists and at least one member holds one. */
+    /** After every role/member write: a full role exists and an active member holds one. */
     private void assertFullRoleInvariant(TenantId tenant) {
-        List<String> fullRoleIds = new ArrayList<>();
-        for (String roleId : jdbc.queryForList(SELECT_ROLE_IDS, String.class, tenant.toString())) {
-            Set<Action> actions = new LinkedHashSet<>();
-            for (String action : jdbc.queryForList(SELECT_ROLE_ACTIONS, String.class, tenant.toString(), roleId)) {
-                actions.add(Action.valueOf(action));
-            }
-            Map<ResourceType, ScopeKind> scopes = new EnumMap<>(ResourceType.class);
-            jdbc.query(
-                    SELECT_ROLE_SCOPES,
-                    rs -> {
-                        scopes.put(
-                                ResourceType.valueOf(rs.getString("resource_type")),
-                                ScopeKind.valueOf(rs.getString("kind")));
-                    },
-                    tenant.toString(),
-                    roleId);
-            if (actions.containsAll(Action.tenantOnly())
-                    && scopes.size() == ResourceType.values().length
-                    && scopes.values().stream().allMatch(kind -> kind == ScopeKind.TENANT)) {
-                fullRoleIds.add(roleId);
-            }
-        }
-        if (fullRoleIds.isEmpty()) {
-            throw new LastFullRoleException("this write would leave the tenant without a full role");
-        }
-        String placeholders = String.join(",", Collections.nCopies(fullRoleIds.size(), "?"));
-        List<Object> args = new ArrayList<>();
-        args.add(tenant.toString());
-        args.addAll(fullRoleIds);
-        Integer holders =
-                jdbc.queryForObject(COUNT_FULL_ROLE_HOLDERS + placeholders + ")", Integer.class, args.toArray());
-        if (holders == null || holders == 0) {
-            throw new LastFullRoleException("this write would leave no member holding a full role");
-        }
+        fullRoles.assertFullRoleHolder(tenant);
     }
 
     private record RoleRow(String slug, String nameKey, boolean builtin, long version) {}

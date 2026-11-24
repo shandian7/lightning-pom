@@ -1,0 +1,138 @@
+package com.lightningpom.core.usecase;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.audit.AuditChainEntry;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.identity.TenantRecord;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.security.PlatformAdminStore;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
+import com.lightningpom.core.terminal.TerminalSessionCloser;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class SetTenantStatusUseCaseTest {
+
+    private static final TenantId TENANT = TenantId.STANDALONE;
+    private static final UUID ADMIN = UUID.randomUUID();
+    private static final Principal CALLER = new Principal(ADMIN.toString(), TENANT, Set.of(Role.OWNER));
+    private static final Instant NOW = Instant.parse("2026-11-15T00:00:00Z");
+
+    @Test
+    void suspensionClosesTenantTerminalsAfterTheStatusTransaction() {
+        Tenants tenants = new Tenants();
+        Audit audit = new Audit();
+        Terminals terminals = new Terminals();
+        SetTenantStatusUseCase useCase =
+                new SetTenantStatusUseCase(tenants, audit, NoTransactionUnitOfWork.INSTANCE, new Admins(), terminals);
+
+        useCase.set(CALLER, TENANT, "SUSPENDED", NOW);
+
+        assertEquals(TenantStatus.SUSPENDED, tenants.status);
+        assertEquals(TENANT, terminals.tenant);
+        assertEquals("tenant_suspended", terminals.reason);
+        assertEquals(1, audit.events.size());
+    }
+
+    @Test
+    void restoringATenantDoesNotCloseTerminals() {
+        Tenants tenants = new Tenants();
+        Terminals terminals = new Terminals();
+        SetTenantStatusUseCase useCase = new SetTenantStatusUseCase(
+                tenants, new Audit(), NoTransactionUnitOfWork.INSTANCE, new Admins(), terminals);
+
+        useCase.set(CALLER, TENANT, "ACTIVE", NOW);
+
+        assertEquals(TenantStatus.ACTIVE, tenants.status);
+        assertTrue(terminals.tenant == null);
+    }
+
+    private static final class Tenants implements TenantStore {
+        private TenantStatus status = TenantStatus.ACTIVE;
+
+        @Override
+        public void create(TenantId tenant, String displayName, Instant at) {}
+
+        @Override
+        public Optional<String> displayNameOf(TenantId tenant) {
+            return Optional.of("tenant");
+        }
+
+        @Override
+        public List<TenantRecord> listAll() {
+            return List.of();
+        }
+
+        @Override
+        public TenantStatus statusOf(TenantId tenant) {
+            return status;
+        }
+
+        @Override
+        public void setStatus(TenantId tenant, TenantStatus status) {
+            this.status = status;
+        }
+    }
+
+    private static final class Admins implements PlatformAdminStore {
+        @Override
+        public boolean exists(UUID userId) {
+            return ADMIN.equals(userId);
+        }
+
+        @Override
+        public List<UUID> list() {
+            return List.of(ADMIN);
+        }
+
+        @Override
+        public void grant(UUID userId, String actor, Instant now) {}
+
+        @Override
+        public void revokeUnlessLast(UUID userId) {}
+    }
+
+    private static final class Terminals implements TerminalSessionCloser {
+        private TenantId tenant;
+        private String reason;
+
+        @Override
+        public void closeAll(TenantId tenant, UUID assetId, String reason) {}
+
+        @Override
+        public void closeTenant(TenantId tenant, String reason) {
+            this.tenant = tenant;
+            this.reason = reason;
+        }
+    }
+
+    private static final class Audit implements AuditRecorder {
+        private final List<AuditEvent> events = new java.util.ArrayList<>();
+
+        @Override
+        public void append(AuditEvent event) {
+            events.add(event);
+        }
+
+        @Override
+        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
+            return List.of();
+        }
+    }
+}

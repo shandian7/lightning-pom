@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.core.security.LastPlatformAdminException;
 import com.lightningpom.core.security.PlatformAdminAlreadyExistsException;
 import com.lightningpom.core.security.PlatformAdminUserNotFoundException;
 import com.lightningpom.infra.jdbc.SqliteFixture;
@@ -33,8 +34,14 @@ class JdbcPlatformAdminStoreTest {
             assertEquals(List.of(user), store.list());
             assertThrows(PlatformAdminAlreadyExistsException.class, () -> store.grant(user, "bootstrap", AT));
 
-            store.revoke(user);
+            assertThrows(LastPlatformAdminException.class, () -> store.revokeUnlessLast(user));
+            UUID second = UUID.randomUUID();
+            seedUser(fixture, second);
+            store.grant(second, "bootstrap", AT);
+            store.revokeUnlessLast(user);
             assertFalse(store.exists(user));
+            assertTrue(store.exists(second));
+            assertThrows(LastPlatformAdminException.class, () -> store.revokeUnlessLast(second));
         }
     }
 

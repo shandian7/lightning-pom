@@ -4,6 +4,7 @@ import com.lightningpom.core.TenantId;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The registry of tenants themselves, as distinct from who belongs to them ({@link UserStore}).
@@ -30,6 +31,16 @@ public interface TenantStore {
     /** A tenant with no row (the standalone bootstrap) is active by definition. */
     default TenantStatus statusOf(TenantId tenant) {
         return TenantStatus.ACTIVE;
+    }
+
+    /** Supervisory reads fail open on a transient store error; the caller decides how to report it. */
+    default boolean isSuspendedSafely(TenantId tenant, Consumer<RuntimeException> onFailure) {
+        try {
+            return statusOf(tenant) == TenantStatus.SUSPENDED;
+        } catch (TenantStatusUnavailableException unavailable) {
+            onFailure.accept(unavailable);
+            return false;
+        }
     }
 
     default void setStatus(TenantId tenant, TenantStatus status) {

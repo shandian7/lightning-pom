@@ -16,7 +16,9 @@ import com.lightningpom.core.security.ResourceDirectory;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.security.RoleDefinition;
+import com.lightningpom.core.security.RoleNotFoundException;
 import com.lightningpom.core.security.RolePolicy;
+import com.lightningpom.core.security.RoleStore;
 import com.lightningpom.core.security.RoleValidationException;
 import com.lightningpom.core.security.RoleWriteStore;
 import com.lightningpom.core.security.ScopeKind;
@@ -44,23 +46,30 @@ public final class ManageRolesUseCase {
             MenuCatalog.all().stream().map(menu -> menu.code()).collect(Collectors.toUnmodifiableSet());
 
     private final RoleWriteStore roles;
+    private final RoleStore definitions;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final SessionRegistry sessions;
     private final ResourceDirectory resources;
 
     public ManageRolesUseCase(
-            RoleWriteStore roles, AuditRecorder audit, UnitOfWork unitOfWork, SessionRegistry sessions) {
-        this(roles, audit, unitOfWork, sessions, null);
+            RoleWriteStore roles,
+            RoleStore definitions,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            SessionRegistry sessions) {
+        this(roles, definitions, audit, unitOfWork, sessions, null);
     }
 
     public ManageRolesUseCase(
             RoleWriteStore roles,
+            RoleStore definitions,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             SessionRegistry sessions,
             ResourceDirectory resources) {
         this.roles = roles;
+        this.definitions = definitions;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.sessions = sessions;
@@ -133,8 +142,24 @@ public final class ManageRolesUseCase {
 
     public void assignMember(Principal caller, UUID userId, List<UUID> roleIds, Instant now) {
         manage(caller);
-        List<UUID> target = List.copyOf(roleIds);
+        RoleBasedAuthorizer.requireRow(
+                caller, Action.MANAGE_MEMBERSHIP, ResourceType.MEMBERSHIP, caller.tenant(), userId, userId.toString());
+        List<UUID> target = roleIds.stream().distinct().toList();
         unitOfWork.run(() -> {
+            roles.lockTenant(caller.tenant());
+            Map<UUID, RoleDefinition> available = definitions.list(caller.tenant()).stream()
+                    .collect(Collectors.toMap(RoleDefinition::id, role -> role));
+            PermissionSnapshot actor = PermissionContext.current();
+            if (actor == null) {
+                actor = RolePolicy.legacySnapshot(caller);
+            }
+            for (UUID roleId : target) {
+                RoleDefinition role = available.get(roleId);
+                if (role == null) {
+                    throw new RoleNotFoundException("no role " + roleId + " in this tenant");
+                }
+                RolePolicy.requireSubset(actor, role);
+            }
             roles.assignMember(caller.tenant(), userId, target, now);
             audit.append(AuditEvent.of(
                     caller.tenant(),

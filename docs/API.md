@@ -90,7 +90,7 @@
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
 | `GET /api/v1/tenants` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{tenant, displayName, roles[], current, status}], total, size, current, pages}` | 没有显示名的租户 `displayName` 是 `null`（引导租户就是这样）；`status` 为 `ACTIVE` 或 `SUSPENDED` |
-| `POST /api/v1/tenants` | `{displayName}` | `TenantView = {tenant, roles[], current}` | 同名冲突 409；**建租户不移动当前会话**（回 `current=false`） |
+| `POST /api/v1/tenants` | `{displayName}` | `TenantView = {tenant, roles[], current}` | 同名冲突 409 `NAME_TAKEN`；名称按 trim 后精确匹配且大小写敏感；**建租户不移动当前会话**（回 `current=false`） |
 | `POST /api/v1/tenants/select` | `{tenant}` | `TenantView` | 切换当前租户，**换 session id 并重读角色**；只允许进入 `ACTIVE` 租户。当前租户被停用后，`session`、`csrf`、租户列表、切换与登出仍可用于原地恢复，其他请求回 403 `TENANT_SUSPENDED` |
 | `GET /api/v1/tenants/members` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{id, loginName, displayName, roles[], status, passwordChangeRequired}], total, size, current, pages}` | 只看当前租户 |
 | `GET /api/v1/platform/admins` | — | `[{userId}]` | 平台管理员名单；调用者必须是平台管理员，且不是租户 OWNER 的替代。 |
@@ -98,7 +98,7 @@
 | `DELETE /api/v1/platform/admins/{userId}` | — | 204 | 撤销平台管理员；不是管理员 404，最后一个 409 `LAST_PLATFORM_ADMIN`。审计 `platform.admin.revoke`。 |
 | `GET /api/v1/menus` | — | `[{code,kind,parentCode,route,titleKey,actionCode,orderNo}]` | 页面/按钮目录；PAGE 有 route，BUTTON 有 actionCode。授 `READ_MEMBERSHIP`；角色写用这里的 code 绑定可见性。 |
 | `GET /api/v1/platform/tenants` | — | `[{tenantId,displayName,status}]` | 平台租户元数据；调用者必须是平台管理员，不返回租户业务行。 |
-| `POST /api/v1/platform/tenants` | `{displayName,ownerUserId}` | 201 `TenantView` | 创建租户并把 `ownerUserId` 设为该租户 OWNER；平台管理员不自动加入。 |
+| `POST /api/v1/platform/tenants` | `{displayName,ownerUserId}` | 201 `TenantView` | 创建租户并把 `ownerUserId` 设为该租户 OWNER；平台管理员不自动加入；同名冲突 409 `NAME_TAKEN`，大小写语义同上。 |
 | `PUT /api/v1/platform/tenants/{tenantId}/status` | `{status: ACTIVE 或 SUSPENDED}` | 204 | 停用/恢复租户；停用后登录与存量请求均拒绝。审计 `platform.tenant.status`。 |
 | `GET /api/v1/platform/credentials/keyring` | — | `{activeVersion, versions:[{version,asset,dockerRegistry,gitRepository,buildHook,alertChannel,tenantVariable,total}]}` | 平台密钥环只读面：active 版本、环里每个版本（已无行引用的也列出，计数 0）与库里出现而环里没有的版本，各带六类行数（`tenantVariable` 只算**密钥型**变量，明文变量没有信封）；平台管理员。 |
 | `POST /api/v1/platform/credentials/keyring/rotate` | `{confirm:true, expectedVersion:N}` | `{activeVersion, reSealed, versions}` | 平台管理员；单事务把 asset/docker_registry/git_repository/build_hook/alert_channel/tenant_variable **六类**表的密文行全部 re-seal 到 active 版本（含密钥型租户变量；明文变量与 MFA 密钥没有信封，不纳入）；active 必须比最新引用版本正好 +1；审计 `credential.rotate`。 |
@@ -468,5 +468,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-23 · 升级中心收口（不占 T 格；**路由 229 → 228、迁移 108 → 109、表 72 → 71、审计动词 132 → 131**；帧/动作/菜单不变）· `sha256:3dd843ba54a6b24a1aaa3343be1143cf9bd74613d4f994141b959a01a0cbb906` · agent 升级并入「检查更新」一招：包/版本/签名取发布通道最新 agent release，`POST /api/v1/agents/{agentId}/upgrade/precheck` 请求体删除（不再手填版本），新增只读 `GET /api/v1/agents/{agentId}/upgrade/target`（权限同 `REVOKE_AGENT`）给面板显示「当前 → 目标」；同时废弃平台遗留手填预检 `POST /api/v1/system/upgrades/precheck` 与其历史 `GET /api/v1/system/upgrades`，`V109`（双方言）删 `system_upgrade_check` 表与 `system.upgrade.precheck` 动词。
 - 2026-11-24 · 身份认证与个人账号加固（不占 T 格；**迁移 109 → 110、表 71 → 72**；路由/帧/动作/菜单/动词不变）· `sha256:91788f6e8b337bff48c62a64c467f13c152f9695a4d600da2523ce565ce50f2d` · `V110`（双方言）新增 `login_throttle_state`，支撑按 key 原子准入与预留退款；MFA 登记/确认/消费/关闭绑定同一密文 revision，全部验证码入口共享限流；租户列表增加 `status`，OIDC/切换/邀请只进入 ACTIVE 租户，SUSPENDED 当前租户保留最小恢复路由；UI 登录与 MFA 重提保留 tenant；Agent 私钥改为 0600 临时文件原子落盘并 fail-closed。
 - 2026-11-24 · 登录页租户选择（不占 T 格；**路由 228 → 229**；迁移/帧/动作/菜单/表/动词不变）· `sha256:ecec995a6b6c1b7b3d67681d79bae77d4b3f36b1f5c1f293c808b9409ac2154e` · 新增公开只读 `GET /api/v1/login/tenants`，只返回 `lightningpom.login.tenants` 配置中的 ACTIVE 租户 id 与显示名，不暴露成员关系；登录页由自由文本改为配置项与最近使用租户组成的只选下拉框，保留 `STANDALONE` 默认项。
+- 2026-11-24 · 租户、组织与权限加固（不占 T 格；**迁移 110 → 113、表 72 → 73**；路由/帧/动作/菜单/动词不变）· `sha256:49e43f50b20f191edd4e103e28c32c4d60d8a1f2dd02892afdf4aa3ccf150d72` · `V111` 清理孤儿动态授权并回填租户 RBAC 锁，`V112` 增加平台管理员全局 guard，`V113` 落实租户显示名唯一约束；角色授予统一防提权，legacy/动态权限与账号停用共享不变量，成员读写执行 row scope，租户停用关闭终端，角色编辑器保留存量 action。
 
 ---

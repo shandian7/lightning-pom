@@ -8,7 +8,8 @@ import type { Reporter } from '../../components/FailureAlert';
 /**
  * The editor's action list has two sources: the menus carry their own required actions, and the operator
  * can tick anything else by hand. These cases pin the split - a hand-ticked action survives a menu switch,
- * while an action that only ever came from a menu (or from the stored role) goes with it.
+ * while an action that only ever came from a button menu goes with it. Stored PAGE actions have no
+ * menu-derived action code and must survive until explicitly removed.
  */
 
 const MENUS: MenuView[] = [
@@ -18,7 +19,7 @@ const MENUS: MenuView[] = [
     parentCode: null,
     route: null,
     titleKey: 'nav.scripts',
-    actionCode: 'READ_SCRIPTS',
+    actionCode: null,
     orderNo: 1,
   },
   {
@@ -27,7 +28,7 @@ const MENUS: MenuView[] = [
     parentCode: null,
     route: null,
     titleKey: 'nav.builds',
-    actionCode: 'READ_BUILDS',
+    actionCode: null,
     orderNo: 2,
   },
   {
@@ -47,15 +48,15 @@ const TEMPLATE: RoleView = {
   nameKey: 'role.template.delivery',
   builtin: true,
   version: 1,
-  actions: ['READ_SCRIPTS'],
+  actions: ['READ_SCRIPTS', 'READ_BUILDS'],
   menus: [],
   scopes: {},
 };
 
 // The menus dropdown's labels are the sidebar's own words (rolePageLabel) over the code; the actions
 // dropdown's are bare codes. The picks below match these texts, not indices.
-const SCRIPTS_OPTION = '脚本库 · scripts';
 const BUILDS_OPTION = '构建 · builds';
+const SCRIPTS_RUN_OPTION = 'scripts.run → RUN_SCRIPTS';
 
 function role(over: Partial<RoleView> = {}): RoleView {
   return { ...TEMPLATE, id: 'r-1', builtin: false, ...over };
@@ -162,7 +163,7 @@ describe('the role editor action list', () => {
     await pick(1, 'READ_SCRIPTS');
     await pick(0, BUILDS_OPTION);
 
-    expect(actionTags()).toEqual(expect.arrayContaining(['READ_SCRIPTS', 'READ_BUILDS']));
+    expect(actionTags()).toEqual(['READ_SCRIPTS']);
   });
 
   it('drops a menu-derived action when its menu is deselected', async () => {
@@ -180,12 +181,12 @@ describe('the role editor action list', () => {
     );
     await settle();
 
-    // Selecting the scripts menu pulls in READ_SCRIPTS on its own.
-    await pick(0, SCRIPTS_OPTION);
-    expect(screen.getAllByText('READ_SCRIPTS').length).toBeGreaterThan(0);
+    // Selecting the button menu pulls in RUN_SCRIPTS on its own.
+    await pick(0, SCRIPTS_RUN_OPTION);
+    expect(screen.getAllByText('RUN_SCRIPTS').length).toBeGreaterThan(0);
     // Deselecting the menu takes its action with it - the operator never ticked it.
-    await pick(0, SCRIPTS_OPTION);
-    expect(screen.queryAllByText('READ_SCRIPTS')).toHaveLength(0);
+    await pick(0, SCRIPTS_RUN_OPTION);
+    expect(screen.queryAllByText('RUN_SCRIPTS')).toHaveLength(0);
   });
 
   it('does not let a touch of the actions select make a menu-derived action hand-ticked', async () => {
@@ -203,19 +204,19 @@ describe('the role editor action list', () => {
     );
     await settle();
 
-    // The scripts menu carries READ_SCRIPTS; hand-adding another action reports the whole checked list,
+    // The button menu carries RUN_SCRIPTS; hand-adding another action reports the whole checked list,
     // the derived one included. The derived one must not enter the manual set, or deselecting the menu
     // could never drop it.
-    await pick(0, SCRIPTS_OPTION);
+    await pick(0, SCRIPTS_RUN_OPTION);
     await pick(1, 'READ_BUILDS');
-    await pick(0, SCRIPTS_OPTION);
+    await pick(0, SCRIPTS_RUN_OPTION);
 
     expect(actionTags()).toEqual(['READ_BUILDS']);
   });
 
-  it('drops a stored action that was never ticked in this session', async () => {
-    // The role already grants READ_SCRIPTS, which no menu of the form carries; it is restored into the
-    // field but is not a hand-picked exemption, so a menu switch clears it.
+  it('keeps a stored action that was never ticked in this session', async () => {
+    // The role already grants READ_SCRIPTS, which no PAGE menu derives; switching menus must not
+    // silently delete an existing permission.
     renderEditor(
       <RoleEditor
         open
@@ -232,7 +233,7 @@ describe('the role editor action list', () => {
     expect(screen.getAllByText('READ_SCRIPTS').length).toBeGreaterThan(0);
     await pick(0, BUILDS_OPTION);
 
-    expect(screen.queryAllByText('READ_SCRIPTS')).toHaveLength(0);
+    expect(actionTags()).toContain('READ_SCRIPTS');
   });
 });
 

@@ -98,7 +98,10 @@ public class RoleController {
     public void assign(
             @AuthenticationPrincipal Principal caller, @PathVariable UUID userId, @RequestBody AssignRolesBody body) {
         writes.assignMember(
-                caller, userId, body.roles().stream().map(UUID::fromString).toList(), clock.instant());
+                caller,
+                userId,
+                body.roles().stream().map(UUID::fromString).distinct().toList(),
+                clock.instant());
     }
 
     private static Set<Action> actions(List<String> names) {

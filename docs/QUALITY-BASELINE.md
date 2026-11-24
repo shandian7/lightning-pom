@@ -29,7 +29,7 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 
 ## Current baselines
 
-- Contract counts: tenant actions 44 / platform actions 3, menu buttons 20, tables **72**, audit verbs **131**.
+- Contract counts: tenant actions 44 / platform actions 3, menu buttons 20, tables **73**, audit verbs **131**.
 - Console tests: 342 tests across 64 files.
 - Console coverage floors: 50% lines, 50% functions, 45% branches and 50% statements.
 - Console bundle: 2,722,641 bytes across 42 chunks; largest chunk 561,449 bytes.

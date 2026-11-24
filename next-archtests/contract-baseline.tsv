@@ -176,6 +176,9 @@ migration	V108	build_trigger
 migration	V109	drop_system_upgrade_check
 migration	V11	transfer_domain
 migration	V110	login_throttle_state
+migration	V111	rbac_consistency
+migration	V112	platform_admin_guard
+migration	V113	tenant_display_name_unique
 migration	V12	command_abort
 migration	V13	command_running
 migration	V14	asset
@@ -551,6 +554,7 @@ table	member_role
 table	menu_item	
 table	operator_session	
 table	platform_admin	
+table	platform_admin_guard	
 table	platform_role_template	
 table	platform_role_template_action	
 table	script	

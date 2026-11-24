@@ -12,9 +12,13 @@ import com.lightningpom.core.identity.LoginNameAlreadyTakenException;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RolePolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -78,6 +82,12 @@ public final class CreateInvitationUseCase {
             throw new IllegalArgumentException("an invited account with no role could not sign in;"
                     + " a membership has to be part of the invitation");
         }
+        ResolvedScope membershipScope = RoleBasedAuthorizer.requireRows(
+                caller, Action.PROVISION_USER, ResourceType.MEMBERSHIP, caller.tenant());
+        if (!membershipScope.tenantWide()) {
+            throw new AuthorizationException("a new membership requires tenant-wide membership scope");
+        }
+        RolePolicy.requireLegacyRolesSubset(caller, roles);
         if (ttl == null || ttl.compareTo(MIN_TTL) < 0 || ttl.compareTo(MAX_TTL) > 0) {
             throw new IllegalArgumentException(
                     "an invitation lasts between " + MIN_TTL.toHours() + " and " + MAX_TTL.toHours() + " hours");

@@ -2,8 +2,10 @@ package com.lightningpom.infra.jdbc.identity;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.TenantAlreadyExistsException;
+import com.lightningpom.core.identity.TenantDisplayNameTakenException;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStatusUnavailableException;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.time.Instant;
@@ -43,8 +45,11 @@ public class JdbcTenantStore implements TenantStore {
         try {
             jdbc.update(INSERT, tenant.toString(), displayName, at.toEpochMilli());
         } catch (DataAccessException taken) {
-            if (ConstraintViolations.isUniqueViolation(taken)) {
+            if (ConstraintViolations.isUniqueViolationOnTenantId(taken)) {
                 throw new TenantAlreadyExistsException(tenant);
+            }
+            if (ConstraintViolations.isUniqueViolationOnTenantDisplayName(taken)) {
+                throw new TenantDisplayNameTakenException(displayName);
             }
             throw taken;
         }
@@ -69,11 +74,15 @@ public class JdbcTenantStore implements TenantStore {
 
     @Override
     public TenantStatus statusOf(TenantId tenant) {
-        return jdbc
-                .query(SELECT_STATUS, (row, number) -> TenantStatus.valueOf(row.getString(1)), tenant.toString())
-                .stream()
-                .findFirst()
-                .orElse(TenantStatus.ACTIVE);
+        try {
+            return jdbc
+                    .query(SELECT_STATUS, (row, number) -> TenantStatus.valueOf(row.getString(1)), tenant.toString())
+                    .stream()
+                    .findFirst()
+                    .orElse(TenantStatus.ACTIVE);
+        } catch (DataAccessException unavailable) {
+            throw new TenantStatusUnavailableException("cannot read status for tenant " + tenant, unavailable);
+        }
     }
 
     @Override

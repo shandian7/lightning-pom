@@ -10,14 +10,21 @@ import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.LoginNameAlreadyTakenException;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PasswordHasher;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleEscalationException;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -97,6 +105,24 @@ class CreateUserUseCaseTest {
                     () -> create.create(caller, "whoever", null, SECRET.toCharArray(), Set.of(Role.OBSERVER), NOW),
                     role + " must not be able to create accounts");
         }
+    }
+
+    @Test
+    void aLimitedProvisionerCannotCreateAnOwner() {
+        Users users = new Users();
+        CreateUserUseCase create = new CreateUserUseCase(
+                users, new MarkingHasher(), new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE);
+        PermissionContext.set(provisionerSnapshot());
+
+        assertThrows(
+                RoleEscalationException.class,
+                () -> create.create(owner(), "too.privileged", null, SECRET.toCharArray(), Set.of(Role.OWNER), NOW));
+        assertTrue(users.accounts.isEmpty());
+    }
+
+    @AfterEach
+    void clearPermissions() {
+        PermissionContext.clear();
     }
 
     @Test
@@ -242,6 +268,14 @@ class CreateUserUseCaseTest {
 
     private static Principal owner() {
         return new Principal(UUID.randomUUID().toString(), HOME, Set.of(Role.OWNER));
+    }
+
+    private static PermissionSnapshot provisionerSnapshot() {
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        return new PermissionSnapshot(Set.of(Action.PROVISION_USER), Set.of(), Set.of(), scopes, false, List.of());
     }
 
     private static final class Users implements UserStore {

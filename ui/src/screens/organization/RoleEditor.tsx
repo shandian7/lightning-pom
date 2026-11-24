@@ -109,9 +109,9 @@ export function RoleEditor(props: {
   const [form] = Form.useForm<EditorValues>();
   const [saving, setSaving] = useState(false);
   const [template, setTemplate] = useState<string | null>(null);
-  // Actions the operator ticked by hand. They survive menu changes; actions a menu carries remain that
-  // menu's and go with it.
-  const [manualToggled, setManualToggled] = useState<Set<string>>(new Set());
+  // Stored actions that no old menu required, plus actions the operator adds by hand. Menu-derived
+  // actions stay with their menu; everything already granted survives until the operator removes it.
+  const [manualActions, setManualActions] = useState<Set<string>>(new Set());
 
   const menuByCode = new Map(props.menus.map((menu) => [menu.code, menu]));
 
@@ -120,9 +120,12 @@ export function RoleEditor(props: {
       return;
     }
     if (props.role !== null) {
-      // Only actions ticked in this session are exempt; the role's stored actions are restored into the
-      // field but are not treated as hand-picked until the operator picks them.
-      setManualToggled(new Set());
+      const oldRequired = new Set(
+        props.role.menus
+          .map((code) => props.menus.find((menu) => menu.code === code)?.actionCode ?? null)
+          .filter((code): code is string => code !== null),
+      );
+      setManualActions(new Set(props.role.actions.filter((action) => !oldRequired.has(action))));
       form.setFieldsValue({
         slug: props.role.slug,
         menus: props.role.menus,
@@ -133,10 +136,10 @@ export function RoleEditor(props: {
       return;
     }
     const first = props.roles[0]?.id ?? '';
-    setManualToggled(new Set());
+    setManualActions(new Set());
     form.setFieldsValue({ slug: '', menus: [], actions: [], template: first });
     setTemplate(first);
-  }, [form, props.open, props.role, props.roles]);
+  }, [form, props.open, props.role, props.roles, props.menus]);
 
   /** The actions the currently selected menus carry; these belong to the menus, never to the operator's hand. */
   const requiredOfMenus = (menus: string[]): Set<string> =>
@@ -153,7 +156,7 @@ export function RoleEditor(props: {
     // deselecting its menu still drops it.
     form.setFieldsValue({
       menus: next,
-      actions: mergedRoleActions(requiredOfMenus(next), manualToggled),
+      actions: mergedRoleActions(requiredOfMenus(next), manualActions),
     });
   };
 
@@ -178,6 +181,7 @@ export function RoleEditor(props: {
   const actionOptions = Array.from(
     new Set([
       ...props.roles.flatMap((role) => role.actions),
+      ...(props.role?.actions ?? []),
       ...props.menus.map((menu) => menu.actionCode).filter((code): code is string => code !== null),
     ]),
   )
@@ -281,7 +285,7 @@ export function RoleEditor(props: {
               // menus', not the operator's - subtracting them keeps one touch of this select from turning
               // a menu-derived action into a hand-picked exemption its menu switch could never drop.
               const required = requiredOfMenus(form.getFieldValue('menus'));
-              setManualToggled(new Set([...picked].filter((code) => !required.has(code))));
+              setManualActions(new Set([...picked].filter((code) => !required.has(code))));
             }}
           />
         </Form.Item>

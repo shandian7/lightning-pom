@@ -1,6 +1,7 @@
 package com.lightningpom.infra.jdbc.identity.rbac;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.usecase.RbacBootstrap;
@@ -10,6 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
 class JdbcRbacBootstrapStoreTest {
@@ -73,6 +75,21 @@ class JdbcRbacBootstrapStoreTest {
             bootstrap.run(AT.plusSeconds(60));
             assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
             assertEquals(2, count(fixture, "SELECT COUNT(*) FROM member_role WHERE tenant_id = ?", tenant));
+        }
+    }
+
+    @Test
+    void aNonUniqueFailureDuringBootstrapIsNotSwallowed(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rbac-constraint.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seedTenant(fixture, tenant, "user-owner", "OWNER");
+            fixture.jdbc()
+                    .execute("CREATE TRIGGER reject_role BEFORE INSERT ON tenant_role BEGIN"
+                            + " SELECT RAISE(ABORT, 'CHECK constraint failed: reject_role'); END");
+            JdbcRbacBootstrapStore store =
+                    new JdbcRbacBootstrapStore(fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource()));
+
+            assertThrows(DataAccessException.class, () -> new RbacBootstrap(store).run(AT));
         }
     }
 

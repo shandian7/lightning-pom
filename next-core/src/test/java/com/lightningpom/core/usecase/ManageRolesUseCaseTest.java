@@ -20,8 +20,10 @@ import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleDefinition;
 import com.lightningpom.core.security.RoleEscalationException;
+import com.lightningpom.core.security.RoleStore;
 import com.lightningpom.core.security.RoleValidationException;
 import com.lightningpom.core.security.RoleWriteStore;
+import com.lightningpom.core.security.RowScopeDeniedException;
 import com.lightningpom.core.security.ScopeKind;
 import com.lightningpom.core.security.ScopeSpec;
 import java.time.Instant;
@@ -46,7 +48,7 @@ class ManageRolesUseCaseTest {
     private final Store store = new Store();
     private final Audit audit = new Audit();
     private final Sessions sessions = new Sessions();
-    private final ManageRolesUseCase useCase = new ManageRolesUseCase(store, audit, new Direct(), sessions);
+    private final ManageRolesUseCase useCase = new ManageRolesUseCase(store, store, audit, new Direct(), sessions);
 
     @BeforeEach
     void grantEverything() {
@@ -89,9 +91,17 @@ class ManageRolesUseCaseTest {
         assertEquals("rbac.role.delete", audit.events.get(2).action());
         assertTrue(store.roles.isEmpty());
 
+        RoleDefinition assignable = useCase.create(
+                OWNER,
+                "reader",
+                "role.reader",
+                Set.of(Action.READ_AGENTS),
+                Set.of("agents"),
+                Map.of(ResourceType.AGENT, ScopeSpec.tenantWide()),
+                NOW);
         UUID user = UUID.randomUUID();
-        useCase.assignMember(OWNER, user, List.of(UUID.randomUUID()), NOW);
-        assertEquals("rbac.member.roles", audit.events.get(3).action());
+        useCase.assignMember(OWNER, user, List.of(assignable.id()), NOW);
+        assertEquals("rbac.member.roles", audit.events.get(4).action());
         assertEquals(5, sessions.evicted);
     }
 
@@ -121,7 +131,7 @@ class ManageRolesUseCaseTest {
     @Test
     void aCustomScopeMayNotNameRowsOutsideTheTenant() {
         ResourceDirectory directory = (tenant, type, ids) -> Set.copyOf(ids);
-        ManageRolesUseCase guarded = new ManageRolesUseCase(store, audit, new Direct(), sessions, directory);
+        ManageRolesUseCase guarded = new ManageRolesUseCase(store, store, audit, new Direct(), sessions, directory);
         RoleValidationException refused = assertThrows(
                 RoleValidationException.class,
                 () -> guarded.create(
@@ -135,6 +145,66 @@ class ManageRolesUseCaseTest {
         assertEquals("CUSTOM_SCOPE_FOREIGN_ID", refused.code());
         assertTrue(store.roles.isEmpty());
         assertTrue(audit.events.isEmpty());
+    }
+
+    @Test
+    void assigningADynamicRoleCannotEscalateTheActor() {
+        UUID roleId = UUID.randomUUID();
+        store.roles.put(
+                roleId,
+                new RoleDefinition(
+                        roleId,
+                        TENANT,
+                        "owner-like",
+                        "role.owner-like",
+                        false,
+                        0,
+                        Set.of(Action.REVOKE_AGENT),
+                        Set.of("agents"),
+                        Map.of(ResourceType.AGENT, ScopeSpec.tenantWide())));
+        PermissionContext.set(new PermissionSnapshot(
+                Set.of(Action.MANAGE_MEMBERSHIP, Action.READ_AGENTS),
+                Set.of("agents"),
+                Set.of(),
+                Map.of(ResourceType.AGENT, ResolvedScope.all(), ResourceType.MEMBERSHIP, ResolvedScope.all()),
+                false,
+                List.of()));
+
+        assertThrows(
+                RoleEscalationException.class,
+                () -> useCase.assignMember(OWNER, UUID.randomUUID(), List.of(roleId), NOW));
+        assertTrue(store.members.isEmpty());
+    }
+
+    @Test
+    void assigningRolesRespectsTheMembershipRowScope() {
+        PermissionContext.set(new PermissionSnapshot(
+                Set.of(Action.MANAGE_MEMBERSHIP),
+                Set.of(),
+                Set.of(),
+                Map.of(ResourceType.MEMBERSHIP, ResolvedScope.empty().withSelf()),
+                false,
+                List.of()));
+
+        assertThrows(
+                RowScopeDeniedException.class, () -> useCase.assignMember(OWNER, UUID.randomUUID(), List.of(), NOW));
+    }
+
+    @Test
+    void duplicateRoleIdsAreAssignedAsOneSet() {
+        RoleDefinition role = useCase.create(
+                OWNER,
+                "reader",
+                "role.reader",
+                Set.of(Action.READ_AGENTS),
+                Set.of("agents"),
+                Map.of(ResourceType.AGENT, ScopeSpec.tenantWide()),
+                NOW);
+        UUID user = UUID.randomUUID();
+
+        useCase.assignMember(OWNER, user, List.of(role.id(), role.id()), NOW);
+
+        assertEquals(List.of(role.id()), store.members.get(user));
     }
 
     @Test
@@ -248,7 +318,7 @@ class ManageRolesUseCaseTest {
         }
     }
 
-    private static final class Store implements RoleWriteStore {
+    private static final class Store implements RoleWriteStore, RoleStore {
         private final Map<UUID, RoleDefinition> roles = new HashMap<>();
         private final Map<UUID, List<UUID>> members = new HashMap<>();
 
@@ -290,6 +360,17 @@ class ManageRolesUseCaseTest {
         public void delete(TenantId tenant, UUID roleId) {
             roles.remove(roleId);
         }
+
+        @Override
+        public List<RoleDefinition> list(TenantId tenant) {
+            return roles.values().stream()
+                    .filter(role -> role.tenant().equals(tenant))
+                    .sorted((left, right) -> left.slug().compareTo(right.slug()))
+                    .toList();
+        }
+
+        @Override
+        public void lockTenant(TenantId tenant) {}
 
         @Override
         public void assignMember(TenantId tenant, UUID userId, List<UUID> roleIds, Instant now) {

@@ -15,13 +15,20 @@ import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleEscalationException;
 import com.lightningpom.core.security.SessionTokens;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -142,6 +150,36 @@ class TenantEntryUseCaseTest {
                 Set.of(Role.OPERATOR, Role.OBSERVER),
                 users.rolesOf(person, HOME),
                 "the earlier tenant is untouched by a grant made in the later one");
+    }
+
+    @Test
+    void aLimitedMembershipManagerCannotGrantOwner() {
+        UUID admin = UUID.randomUUID();
+        UUID person = UUID.randomUUID();
+        Users users = new Users();
+        users.add(person);
+        users.grant(admin, HOME, Set.of(Role.OWNER));
+        PermissionContext.set(managerSnapshot());
+
+        assertThrows(
+                RoleEscalationException.class,
+                () -> new GrantMembershipUseCase(
+                                users,
+                                new RecordingAudit(),
+                                NoTransactionUnitOfWork.INSTANCE,
+                                new RecordingSessionRegistry())
+                        .grant(
+                                new Principal(admin.toString(), HOME, Set.of(Role.OWNER)),
+                                person.toString(),
+                                null,
+                                Set.of(Role.OWNER),
+                                NOW));
+        assertTrue(users.rolesOf(person, HOME).isEmpty());
+    }
+
+    @AfterEach
+    void clearPermissions() {
+        PermissionContext.clear();
     }
 
     @Test
@@ -583,6 +621,14 @@ class TenantEntryUseCaseTest {
                                 && row.displayName().isEmpty()),
                 "a tenant the registry has no row for is answered with an invented label - the bootstrapped one has"
                         + " never been called anything, and empty is the answer that says so");
+    }
+
+    private static PermissionSnapshot managerSnapshot() {
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        return new PermissionSnapshot(Set.of(Action.MANAGE_MEMBERSHIP), Set.of(), Set.of(), scopes, false, List.of());
     }
 
     private static final class Users implements UserStore {

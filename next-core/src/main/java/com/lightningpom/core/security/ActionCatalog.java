@@ -99,7 +99,14 @@ public final class ActionCatalog {
                     Action.READ_MEMBERSHIP,
                     Entry.rowScoped(ResourceType.MEMBERSHIP, "app_membership", "tenant_member_rbac")),
             Map.entry(Action.CREATE_TENANT, Entry.actionLevel("tenant", "app_user")),
-            Map.entry(Action.PROVISION_USER, Entry.actionLevel("app_user", "account_invitation")),
+            Map.entry(
+                    Action.PROVISION_USER,
+                    Entry.rowScoped(
+                            ResourceType.MEMBERSHIP,
+                            "app_user",
+                            "account_invitation",
+                            "app_membership",
+                            "tenant_member_rbac")),
             Map.entry(Action.RESET_MEMBER_PASSWORD, Entry.rowScoped(ResourceType.MEMBERSHIP, "app_user")),
             Map.entry(
                     Action.MANAGE_USER_STATUS, Entry.rowScoped(ResourceType.MEMBERSHIP, "app_user", "app_membership")),

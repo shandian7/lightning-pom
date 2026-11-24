@@ -79,10 +79,10 @@ public final class CreateTenantUseCase {
         TenantId tenant = new TenantId(UUID.randomUUID());
         unitOfWork.run(() -> {
             tenants.create(tenant, displayName.trim(), now);
-            users.addMembership(caller.userId(), tenant, Set.of(Role.OWNER), now);
             if (rbacBootstrap != null) {
                 rbacBootstrap.initializeTenant(tenant, now);
             }
+            users.addMembership(caller.userId(), tenant, Set.of(Role.OWNER), now);
             audit.append(AuditEvent.of(
                     tenant,
                     caller.id(),

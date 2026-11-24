@@ -10,15 +10,18 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.ScopeSql;
+import com.lightningpom.infra.jdbc.identity.rbac.TenantRbacLock;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,6 +30,9 @@ import java.util.UUID;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Stores users and their per-tenant roles. Reads that resolve a person before a tenant is chosen
@@ -57,6 +63,8 @@ public class JdbcUserStore implements UserStore {
                     + " WHERE r.tenant_id = ? AND r.slug = LOWER(?)"
                     + " AND NOT EXISTS (SELECT 1 FROM member_role m WHERE m.tenant_id = ?"
                     + " AND m.user_id = ? AND m.role_id = r.id)";
+
+    private static final String DELETE_MEMBER_ROLES = "DELETE FROM member_role WHERE tenant_id = ? AND user_id = ?";
 
     private static final String DELETE_MEMBER_ROLES_BY_LEGACY =
             "DELETE FROM member_role WHERE tenant_id = ? AND user_id = ?"
@@ -109,6 +117,12 @@ public class JdbcUserStore implements UserStore {
 
     private static final String COUNT_MEMBERSHIPS_OF =
             "SELECT COUNT(DISTINCT tenant_id) FROM app_membership WHERE user_id = ?";
+
+    private static final String COUNT_MEMBERSHIPS_IN_TENANT =
+            "SELECT COUNT(*) FROM app_membership WHERE user_id = ? AND tenant_id = ?";
+
+    private static final String SELECT_MEMBERSHIP_TENANT_IDS =
+            "SELECT DISTINCT tenant_id FROM app_membership WHERE user_id = ?";
 
     private static final String SELECT_MEMBERSHIP_TENANTS =
             "SELECT DISTINCT tenant_id FROM app_membership WHERE user_id = ? ORDER BY tenant_id LIMIT ? OFFSET ?";
@@ -179,36 +193,52 @@ public class JdbcUserStore implements UserStore {
             "SELECT DISTINCT user_id FROM app_membership WHERE tenant_id = ? AND user_id IN (?users?)";
 
     private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaction;
+    private final FullRoleInvariant fullRoles;
 
     public JdbcUserStore(JdbcTemplate jdbc) {
+        this(jdbc, new DataSourceTransactionManager(jdbc.getDataSource()));
+    }
+
+    public JdbcUserStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
+        this.transaction = new TransactionTemplate(transactionManager);
+        this.fullRoles = new FullRoleInvariant(jdbc);
     }
 
     @Override
     public void save(UserAccount account, TenantId homeTenant, Set<Role> roles, Instant at) {
-        try {
-            jdbc.update(
-                    INSERT_USER,
-                    account.id().toString(),
-                    account.loginName(),
-                    account.displayName(),
-                    account.passwordHash(),
-                    account.origin().name(),
-                    account.status().name(),
-                    account.passwordChangeRequired() ? 1 : 0,
-                    account.createdAt().toEpochMilli());
-        } catch (DataAccessException e) {
-            if (ConstraintViolations.isUniqueViolation(e)) {
-                throw new LoginNameAlreadyTakenException(account.loginName());
+        transaction.executeWithoutResult(status -> {
+            TenantRbacLock.lock(jdbc, homeTenant);
+            try {
+                jdbc.update(
+                        INSERT_USER,
+                        account.id().toString(),
+                        account.loginName(),
+                        account.displayName(),
+                        account.passwordHash(),
+                        account.origin().name(),
+                        account.status().name(),
+                        account.passwordChangeRequired() ? 1 : 0,
+                        account.createdAt().toEpochMilli());
+            } catch (DataAccessException e) {
+                if (ConstraintViolations.isUniqueViolationOnLoginName(e)) {
+                    throw new LoginNameAlreadyTakenException(account.loginName());
+                }
+                throw e;
             }
-            throw e;
-        }
 
-        for (Role role : roles) {
-            jdbc.update(
-                    INSERT_MEMBERSHIP, account.id().toString(), homeTenant.toString(), role.name(), at.toEpochMilli());
-            mirrorRole(account.id(), homeTenant, role, at);
-        }
+            for (Role role : roles) {
+                jdbc.update(
+                        INSERT_MEMBERSHIP,
+                        account.id().toString(),
+                        homeTenant.toString(),
+                        role.name(),
+                        at.toEpochMilli());
+                mirrorRole(account.id(), homeTenant, role, at);
+            }
+            fullRoles.assertFullRoleHolderIfInitialized(homeTenant);
+        });
     }
 
     @Override
@@ -287,49 +317,70 @@ public class JdbcUserStore implements UserStore {
 
     @Override
     public void addMembership(UUID userId, TenantId tenant, Set<Role> roles, Instant at) {
-        for (Role role : roles.stream().sorted().toList()) {
-            try {
-                jdbc.update(INSERT_MEMBERSHIP, userId.toString(), tenant.toString(), role.name(), at.toEpochMilli());
-            } catch (DataAccessException duplicate) {
-                if (!ConstraintViolations.isUniqueViolation(duplicate)) {
-                    throw duplicate;
+        transaction.executeWithoutResult(status -> {
+            TenantRbacLock.lock(jdbc, tenant);
+            for (Role role : roles.stream().sorted().toList()) {
+                try {
+                    jdbc.update(
+                            INSERT_MEMBERSHIP, userId.toString(), tenant.toString(), role.name(), at.toEpochMilli());
+                } catch (DataAccessException duplicate) {
+                    if (!ConstraintViolations.isUniqueViolation(duplicate)) {
+                        throw duplicate;
+                    }
+                    // The same role twice is one fact stated twice; a retry should not look like damage.
                 }
-                // The same role twice is one fact stated twice; a retry should not look like damage.
+                mirrorRole(userId, tenant, role, at);
             }
-            mirrorRole(userId, tenant, role, at);
-        }
+            fullRoles.assertFullRoleHolderIfInitialized(tenant);
+        });
     }
 
     @Override
     public int removeRolesUnlessLastOwner(UUID userId, TenantId tenant, Set<Role> roles, Instant at) {
-        List<String> named = roles.stream().map(Role::name).sorted().toList();
-        List<Object> args = new ArrayList<>();
-        args.add(userId.toString());
-        args.add(tenant.toString());
-        args.addAll(named);
-        int removed;
-        if (roles.contains(Role.OWNER)) {
-            // The guard's own three parameters come last, in the order the subquery reads them: whose
-            // ownership is in question, in which tenant, and who does not count as the successor.
+        return transaction.execute(status -> {
+            TenantRbacLock.lock(jdbc, tenant);
+            List<String> named = roles.stream().map(Role::name).sorted().toList();
+            List<Object> args = new ArrayList<>();
             args.add(userId.toString());
             args.add(tenant.toString());
-            args.add(userId.toString());
-            removed = jdbc.update(guardedJoin(DELETE_MEMBERSHIP_WITH_OWNER_GUARD, named.size()), args.toArray());
-        } else {
-            removed = jdbc.update(guardedJoin(DELETE_MEMBERSHIP, named.size()), args.toArray());
-        }
-        if (removed > 0) {
-            Object[] mirrorArgs = new Object[named.size() + 3];
-            mirrorArgs[0] = userId.toString();
-            mirrorArgs[1] = tenant.toString();
-            mirrorArgs[2] = tenant.toString();
-            for (int i = 0; i < named.size(); i++) {
-                mirrorArgs[i + 3] = named.get(i);
+            args.addAll(named);
+            int removed;
+            if (roles.contains(Role.OWNER)) {
+                // The guard's own three parameters come last, in the order the subquery reads them: whose
+                // ownership is in question, in which tenant, and who does not count as the successor.
+                args.add(userId.toString());
+                args.add(tenant.toString());
+                args.add(userId.toString());
+                removed = jdbc.update(guardedJoin(DELETE_MEMBERSHIP_WITH_OWNER_GUARD, named.size()), args.toArray());
+            } else {
+                removed = jdbc.update(guardedJoin(DELETE_MEMBERSHIP, named.size()), args.toArray());
             }
-            jdbc.update(guardedJoin(DELETE_MEMBER_ROLES_BY_LEGACY, named.size()), mirrorArgs);
-            markMember(tenant, userId, at);
-        }
-        return removed;
+            if (removed > 0) {
+                Integer remaining = jdbc.queryForObject(
+                        COUNT_MEMBERSHIPS_IN_TENANT, Integer.class, userId.toString(), tenant.toString());
+                if (remaining != null && remaining == 0) {
+                    // No membership means no authority in this tenant. Independent custom grants must not
+                    // survive and reappear when a later legacy grant creates a fresh membership.
+                    jdbc.update(DELETE_MEMBER_ROLES, tenant.toString(), userId.toString());
+                } else {
+                    List<String> slugs = roles.stream()
+                            .map(role -> role.name().toLowerCase(Locale.ROOT))
+                            .sorted()
+                            .toList();
+                    Object[] mirrorArgs = new Object[slugs.size() + 3];
+                    mirrorArgs[0] = tenant.toString();
+                    mirrorArgs[1] = userId.toString();
+                    mirrorArgs[2] = tenant.toString();
+                    for (int i = 0; i < slugs.size(); i++) {
+                        mirrorArgs[i + 3] = slugs.get(i);
+                    }
+                    jdbc.update(guardedJoin(DELETE_MEMBER_ROLES_BY_LEGACY, slugs.size()), mirrorArgs);
+                }
+                markMember(tenant, userId, at);
+                fullRoles.assertFullRoleHolderIfInitialized(tenant);
+            }
+            return removed;
+        });
     }
 
     private void mirrorRole(UUID userId, TenantId tenant, Role role, Instant at) {
@@ -377,10 +428,25 @@ public class JdbcUserStore implements UserStore {
     @Override
     public int suspendUnlessLastActiveOwner(UUID userId, Instant at) {
         String id = userId.toString();
-        // The same id three times: whose row may be written, whose ownership is being examined, and who the
-        // "somebody else still active" clause has to exclude. The second is inside the derived table, which is
-        // exactly where MySQL wants it.
-        return jdbc.update(SUSPEND_UNLESS_LAST_ACTIVE_OWNER, id, id, id);
+        return transaction.execute(status -> {
+            List<TenantId> tenants = jdbc.queryForList(SELECT_MEMBERSHIP_TENANT_IDS, String.class, id).stream()
+                    .map(TenantId::parse)
+                    .sorted(Comparator.comparing(TenantId::toString))
+                    .toList();
+            for (TenantId tenant : tenants) {
+                TenantRbacLock.lock(jdbc, tenant);
+            }
+            // The same id three times: whose row may be written, whose ownership is being examined, and who the
+            // "somebody else still active" clause has to exclude. The second is inside the derived table, which is
+            // exactly where MySQL wants it.
+            int updated = jdbc.update(SUSPEND_UNLESS_LAST_ACTIVE_OWNER, id, id, id);
+            if (updated > 0) {
+                for (TenantId tenant : tenants) {
+                    fullRoles.assertFullRoleHolderIfInitialized(tenant);
+                }
+            }
+            return updated;
+        });
     }
 
     @Override

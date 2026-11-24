@@ -64,8 +64,8 @@ public final class CreatePlatformTenantUseCase {
         TenantId tenant = new TenantId(UUID.randomUUID());
         unitOfWork.run(() -> {
             tenants.create(tenant, displayName.trim(), now);
-            users.addMembership(ownerUserId, tenant, Set.of(Role.OWNER), now);
             rbacBootstrap.initializeTenant(tenant, now);
+            users.addMembership(ownerUserId, tenant, Set.of(Role.OWNER), now);
             audit.append(AuditEvent.of(
                     tenant,
                     caller.id(),

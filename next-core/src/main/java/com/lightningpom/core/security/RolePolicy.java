@@ -39,12 +39,19 @@ public final class RolePolicy {
     }
 
     public static boolean isFull(Set<Action> actions, Map<ResourceType, ScopeSpec> scopes) {
+        Map<ResourceType, ScopeKind> kinds = new EnumMap<>(ResourceType.class);
+        for (Map.Entry<ResourceType, ScopeSpec> entry : scopes.entrySet()) {
+            kinds.put(entry.getKey(), entry.getValue().kind());
+        }
+        return isFullByKind(actions, kinds);
+    }
+
+    public static boolean isFullByKind(Set<Action> actions, Map<ResourceType, ScopeKind> scopes) {
         if (!actions.containsAll(Action.tenantOnly())) {
             return false;
         }
         for (ResourceType type : ResourceType.values()) {
-            ScopeSpec scope = scopes.get(type);
-            if (scope == null || scope.kind() != ScopeKind.TENANT) {
+            if (scopes.get(type) != ScopeKind.TENANT) {
                 return false;
             }
         }
@@ -53,6 +60,11 @@ public final class RolePolicy {
 
     /** The effective snapshot for a caller that has not gone through the request filter (tests, system entries). */
     public static PermissionSnapshot legacySnapshot(Principal caller) {
+        return legacySnapshot(caller, false);
+    }
+
+    /** Legacy tenant grants plus the account's independent platform-administrator flag. */
+    public static PermissionSnapshot legacySnapshot(Principal caller, boolean platformAdmin) {
         Set<Action> actions = new LinkedHashSet<>();
         for (Role role : caller.roles()) {
             actions.addAll(RoleBasedAuthorizer.grantsOf(role));
@@ -61,6 +73,27 @@ public final class RolePolicy {
         for (ResourceType type : ResourceType.values()) {
             scopes.put(type, ResolvedScope.all());
         }
-        return new PermissionSnapshot(actions, Set.of(), Set.of(), scopes, false, List.of());
+        return new PermissionSnapshot(actions, Set.of(), Set.of(), scopes, platformAdmin, List.of());
+    }
+
+    /** A legacy role is a tenant-wide grant, so both its actions and every scope must be a subset. */
+    public static void requireLegacyRolesSubset(Principal caller, Set<Role> roles) {
+        PermissionSnapshot actor = PermissionContext.current();
+        if (actor == null) {
+            actor = legacySnapshot(caller);
+        }
+        Set<Action> actions = new LinkedHashSet<>();
+        for (Role role : roles) {
+            actions.addAll(RoleBasedAuthorizer.grantsOf(role));
+        }
+        Map<ResourceType, ScopeSpec> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ScopeSpec.tenantWide());
+        }
+        requireSubset(actor, actions, scopes);
+    }
+
+    public static void requireSubset(PermissionSnapshot actor, RoleDefinition role) {
+        requireSubset(actor, role.actions(), role.scopes());
     }
 }

@@ -117,6 +117,10 @@ class TenantScopeInventoryTest {
                         + " the row is keyed by the account id alone, and the caller's right to remove it was checked"
                         + " against the same global list before this statement runs");
         out.put(
+                "JdbcPlatformAdminStore.LOCK_GUARD",
+                "the single platform_admin_guard row is installation-wide and serialises the last-admin check"
+                        + " with every grant/revoke; it carries no tenant dimension by design");
+        out.put(
                 "JdbcTransferLedger.COLLECT",
                 "the expired-row collector is deliberately fleet-wide: a row"
                         + " nobody has reported on inside the window has stopped being evidence for its own tenant too,"
@@ -304,9 +308,9 @@ class TenantScopeInventoryTest {
                         + " and the run itself are scoped to that row's tenant. The digest is 256 bits minted by"
                         + " this platform, not a name a caller can aim at another tenant");
         out.put(
-                "JdbcRoleWriteStore.COUNT_USER",
-                "a membership is an account-level fact: the account table has no tenant column, so the write"
-                        + " checks that the id exists globally and every role it then names is checked against the tenant");
+                "JdbcUserStore.SELECT_MEMBERSHIP_TENANT_IDS",
+                "account suspension spans every tenant the person belongs to; the query loads those tenant ids"
+                        + " so the write can lock them in a stable order before changing the global account status");
         out.put(
                 "JdbcPermissionResolver.PLATFORM_ADMIN",
                 "a platform administrator is a global identity: the lookup has no tenant column by design,"

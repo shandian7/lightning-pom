@@ -10,6 +10,7 @@ import {
   verifyMfaCode,
   type Failure,
   type Principal,
+  type SignInCredentials,
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import type { VerifyOutcome } from '../screens/me/VerifyMfaCard';
@@ -41,6 +42,8 @@ export interface SessionMachine {
   failures: Record<string, Failure>;
   busy: boolean;
   inviteCode: string | null;
+  /** The last tenant opened in this tab; used only to prefill password sign-in after sign-out. */
+  lastTenant: string | null;
   /** The bind callback landed on `/?oidc=bound`: a one-shot success the shell shows above the console. */
   oidcBound: boolean;
   report: Reporter;
@@ -51,10 +54,7 @@ export interface SessionMachine {
    */
   clearUnreachable: () => void;
   dismissOidcBound: () => void;
-  onSignIn: (
-    values: { loginName: string; password: string },
-    code?: string,
-  ) => Promise<'signedIn' | 'mfa' | 'failed'>;
+  onSignIn: (values: SignInCredentials, code?: string) => Promise<'signedIn' | 'mfa' | 'failed'>;
   onRotate: (values: { current: string; next: string }) => Promise<void>;
   onMfaEnrolled: () => Promise<void>;
   onVerifyMfa: (code: string) => Promise<VerifyOutcome>;
@@ -70,10 +70,22 @@ export interface SessionMachine {
  * invitation, the tenant switch that moves the session rather than the screen, and the per-read alert slots
  * that these transitions report into.
  */
+const LAST_TENANT_KEY = 'lightningpom.lastTenant';
+
+function readLastTenant(): string | null {
+  try {
+    const value = window.sessionStorage.getItem(LAST_TENANT_KEY)?.trim();
+    return value ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useSessionMachine(): SessionMachine {
   const [screen, setScreen] = useState<Screen>({ stage: 'checking' });
   const [failures, setFailures] = useState<Record<string, Failure>>({});
   const [busy, setBusy] = useState(false);
+  const [lastTenant, setLastTenant] = useState<string | null>(readLastTenant);
   const [oidcBound, setOidcBound] = useState(false);
   /**
    * An invitation arrives as a query parameter, because there is no signed-in state to put it in: the link is
@@ -155,6 +167,15 @@ export function useSessionMachine(): SessionMachine {
     setOidcBound(false);
   }, []);
 
+  const rememberTenant = useCallback((tenant: string) => {
+    setLastTenant(tenant);
+    try {
+      window.sessionStorage.setItem(LAST_TENANT_KEY, tenant);
+    } catch {
+      // A blocked storage API must not prevent sign-in; the in-memory value still serves this tab.
+    }
+  }, []);
+
   /**
    * Where a successful session lands. Password rotation comes first because its guard is the narrower one; the
    * MFA flag is read live from the server, so a session whose roles gained the requirement while it was open
@@ -219,6 +240,7 @@ export function useSessionMachine(): SessionMachine {
           setScreen({ stage: 'signedOut' });
           return;
         }
+        rememberTenant(answer.tenant);
         setScreen(landing(answer));
       })
       .catch((error: unknown) => {
@@ -227,7 +249,7 @@ export function useSessionMachine(): SessionMachine {
         report('session')(unreachableFailure(error));
         setScreen({ stage: 'signedOut' });
       });
-  }, [landing, report]);
+  }, [landing, rememberTenant, report]);
 
   const show = useCallback(
     (answer: Principal | Failure) => {
@@ -236,19 +258,17 @@ export function useSessionMachine(): SessionMachine {
         return false;
       }
       report('session')(null);
+      rememberTenant(answer.tenant);
       setScreen(landing(answer));
       return true;
     },
-    [landing, report],
+    [landing, rememberTenant, report],
   );
 
   const onSignIn = useCallback(
-    async (
-      values: { loginName: string; password: string },
-      code?: string,
-    ): Promise<'signedIn' | 'mfa' | 'failed'> => {
+    async (values: SignInCredentials, code?: string): Promise<'signedIn' | 'mfa' | 'failed'> => {
       setBusy(true);
-      const answer = await signIn(values.loginName, values.password, code);
+      const answer = await signIn(values, code);
       setBusy(false);
       if (!isFailure(answer) && 'mfaRequired' in answer) {
         return 'mfa';
@@ -391,6 +411,7 @@ export function useSessionMachine(): SessionMachine {
     failures,
     busy,
     inviteCode,
+    lastTenant,
     oidcBound,
     report,
     clearFailures,

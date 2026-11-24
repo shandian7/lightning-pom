@@ -35,6 +35,7 @@ export function TenantsCard(props: { report: Reporter }) {
         <Space size={6} wrap>
           {value ?? t('org.tenant.unnamed')}
           {row.current ? <Tag color="blue">{t('org.tenant.current')}</Tag> : null}
+          {row.status === 'SUSPENDED' ? <Tag color="red">{t('org.tenant.suspended')}</Tag> : null}
         </Space>
       ),
     },

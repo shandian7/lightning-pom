@@ -1,12 +1,13 @@
 package com.lightningpom.infra.jdbc.identity;
 
 import com.lightningpom.core.identity.MfaStore;
-import com.lightningpom.infra.jdbc.DatabaseVendor;
+import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -17,44 +18,39 @@ import org.springframework.jdbc.core.RowMapper;
  * statements by name: the table is global like {@code app_user}, and a literal handed straight to the driver
  * would make that account incomplete without anything going red.
  *
- * <p>The two upsert spellings are the project's only vendor-gated pair, for the same reason as the audit chain
- * head: MySQL and SQLite disagree on the syntax, and every other word of the statement is identical.
+ * <p>Enrollment changes are conditional updates rather than read-then-write upserts. The sealed secret is an
+ * opaque revision, so a stale activation cannot confirm a replacement and a late begin cannot clear confirmation.
  */
 public class JdbcMfaStore implements MfaStore {
 
     private static final String SELECT =
             "SELECT secret_ciphertext, confirmed_at_epoch_millis, last_used_step FROM app_user_mfa WHERE user_id = ?";
 
-    private static final String SAVE_PENDING_MYSQL = "INSERT INTO app_user_mfa (user_id, secret_ciphertext,"
+    private static final String INSERT_PENDING = "INSERT INTO app_user_mfa (user_id, secret_ciphertext,"
             + " confirmed_at_epoch_millis, last_used_step, created_at_epoch_millis, updated_at_epoch_millis)"
-            + " VALUES (?, ?, NULL, 0, ?, ?) ON DUPLICATE KEY UPDATE secret_ciphertext = VALUES(secret_ciphertext),"
-            + " confirmed_at_epoch_millis = NULL, last_used_step = 0, updated_at_epoch_millis ="
-            + " VALUES(updated_at_epoch_millis)";
+            + " VALUES (?, ?, NULL, 0, ?, ?)";
 
-    private static final String SAVE_PENDING_SQLITE = "INSERT INTO app_user_mfa (user_id, secret_ciphertext,"
-            + " confirmed_at_epoch_millis, last_used_step, created_at_epoch_millis, updated_at_epoch_millis)"
-            + " VALUES (?, ?, NULL, 0, ?, ?) ON CONFLICT (user_id) DO UPDATE SET"
-            + " secret_ciphertext = excluded.secret_ciphertext, confirmed_at_epoch_millis = NULL,"
-            + " last_used_step = 0, updated_at_epoch_millis = excluded.updated_at_epoch_millis";
+    private static final String UPDATE_PENDING = "UPDATE app_user_mfa SET secret_ciphertext = ?,"
+            + " confirmed_at_epoch_millis = NULL, last_used_step = 0, updated_at_epoch_millis = ?"
+            + " WHERE user_id = ? AND secret_ciphertext = ? AND confirmed_at_epoch_millis IS NULL";
 
     private static final String CONFIRM = "UPDATE app_user_mfa SET confirmed_at_epoch_millis = ?,"
             + " last_used_step = ?, updated_at_epoch_millis = ?"
-            + " WHERE user_id = ? AND confirmed_at_epoch_millis IS NULL";
+            + " WHERE user_id = ? AND secret_ciphertext = ? AND confirmed_at_epoch_millis IS NULL";
 
     private static final String CONSUME_STEP = "UPDATE app_user_mfa SET last_used_step = ?,"
-            + " updated_at_epoch_millis = ?" + " WHERE user_id = ? AND last_used_step < ?";
+            + " updated_at_epoch_millis = ? WHERE user_id = ? AND secret_ciphertext = ?"
+            + " AND confirmed_at_epoch_millis IS NOT NULL AND last_used_step < ?";
+
+    private static final String DELETE_IF_MATCHES = "DELETE FROM app_user_mfa WHERE user_id = ?"
+            + " AND secret_ciphertext = ? AND confirmed_at_epoch_millis IS NOT NULL";
 
     private static final String DELETE = "DELETE FROM app_user_mfa WHERE user_id = ?";
 
     private final JdbcTemplate jdbc;
-    private final String savePending;
 
-    public JdbcMfaStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+    public JdbcMfaStore(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.savePending = switch (vendor) {
-            case MYSQL -> SAVE_PENDING_MYSQL;
-            case SQLITE -> SAVE_PENDING_SQLITE;
-        };
     }
 
     @Override
@@ -63,18 +59,36 @@ public class JdbcMfaStore implements MfaStore {
     }
 
     @Override
-    public void savePending(UUID userId, String ciphertext, Instant at) {
-        jdbc.update(savePending, userId.toString(), ciphertext, at.toEpochMilli(), at.toEpochMilli());
+    public boolean savePending(UUID userId, String ciphertext, Optional<String> expectedCiphertext, Instant at) {
+        if (expectedCiphertext.isEmpty()) {
+            try {
+                jdbc.update(INSERT_PENDING, userId.toString(), ciphertext, at.toEpochMilli(), at.toEpochMilli());
+                return true;
+            } catch (DataAccessException failure) {
+                if (ConstraintViolations.isUniqueViolation(failure)) {
+                    return false;
+                }
+                throw failure;
+            }
+        }
+        return jdbc.update(UPDATE_PENDING, ciphertext, at.toEpochMilli(), userId.toString(), expectedCiphertext.get())
+                > 0;
     }
 
     @Override
-    public boolean confirm(UUID userId, long step, Instant at) {
-        return jdbc.update(CONFIRM, at.toEpochMilli(), step, at.toEpochMilli(), userId.toString()) > 0;
+    public boolean confirm(UUID userId, String expectedCiphertext, long step, Instant at) {
+        return jdbc.update(CONFIRM, at.toEpochMilli(), step, at.toEpochMilli(), userId.toString(), expectedCiphertext)
+                > 0;
     }
 
     @Override
-    public boolean consumeStep(UUID userId, long step, Instant at) {
-        return jdbc.update(CONSUME_STEP, step, at.toEpochMilli(), userId.toString(), step) > 0;
+    public boolean consumeStep(UUID userId, String expectedCiphertext, long step, Instant at) {
+        return jdbc.update(CONSUME_STEP, step, at.toEpochMilli(), userId.toString(), expectedCiphertext, step) > 0;
+    }
+
+    @Override
+    public boolean deleteIfMatches(UUID userId, String expectedCiphertext) {
+        return jdbc.update(DELETE_IF_MATCHES, userId.toString(), expectedCiphertext) > 0;
     }
 
     @Override

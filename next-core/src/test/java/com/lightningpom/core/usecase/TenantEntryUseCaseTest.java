@@ -10,6 +10,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantAlreadyExistsException;
+import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
@@ -53,7 +54,7 @@ class TenantEntryUseCaseTest {
         RecordingAudit audit = new RecordingAudit();
         Principal caller = new Principal(person.toString(), HOME, Set.of(Role.OWNER));
 
-        Principal moved = new SelectTenantUseCase(users, audit, NoTransactionUnitOfWork.INSTANCE)
+        Principal moved = new SelectTenantUseCase(users, new Tenants(), audit, NoTransactionUnitOfWork.INSTANCE)
                 .select(caller, Users.ABROAD, NOW);
 
         assertEquals(Users.ABROAD, moved.tenant());
@@ -78,11 +79,30 @@ class TenantEntryUseCaseTest {
 
         AuthorizationException refused = assertThrows(
                 AuthorizationException.class,
-                () -> new SelectTenantUseCase(users, audit, NoTransactionUnitOfWork.INSTANCE)
+                () -> new SelectTenantUseCase(users, new Tenants(), audit, NoTransactionUnitOfWork.INSTANCE)
                         .select(new Principal(person.toString(), HOME, Set.of(Role.OWNER)), Users.ABROAD, NOW));
 
         assertTrue(refused.getMessage().contains("no role"), refused.getMessage());
         assertTrue(audit.events.isEmpty(), "a refusal is not a fact about the tenant it tried to name");
+    }
+
+    @Test
+    void selectingASuspendedTenantIsRefusedAndNotRecorded() {
+        UUID person = UUID.randomUUID();
+        Users users = new Users();
+        users.grant(person, HOME, Set.of(Role.OWNER));
+        users.grant(person, Users.ABROAD, Set.of(Role.OBSERVER));
+        Tenants tenants = new Tenants();
+        tenants.setStatus(Users.ABROAD, TenantStatus.SUSPENDED);
+        RecordingAudit audit = new RecordingAudit();
+
+        AuthorizationException refused = assertThrows(
+                AuthorizationException.class,
+                () -> new SelectTenantUseCase(users, tenants, audit, NoTransactionUnitOfWork.INSTANCE)
+                        .select(new Principal(person.toString(), HOME, Set.of(Role.OWNER)), Users.ABROAD, NOW));
+
+        assertTrue(refused.getMessage().contains("no role"), refused.getMessage());
+        assertTrue(audit.events.isEmpty());
     }
 
     @Test
@@ -700,6 +720,7 @@ class TenantEntryUseCaseTest {
     private static final class Tenants implements TenantStore {
 
         final Map<TenantId, String> names = new HashMap<>();
+        final Map<TenantId, TenantStatus> statuses = new HashMap<>();
 
         @Override
         public void create(TenantId tenant, String displayName, Instant at) {
@@ -711,6 +732,16 @@ class TenantEntryUseCaseTest {
         @Override
         public Optional<String> displayNameOf(TenantId tenant) {
             return Optional.ofNullable(names.get(tenant));
+        }
+
+        @Override
+        public TenantStatus statusOf(TenantId tenant) {
+            return statuses.getOrDefault(tenant, TenantStatus.ACTIVE);
+        }
+
+        @Override
+        public void setStatus(TenantId tenant, TenantStatus status) {
+            statuses.put(tenant, status);
         }
     }
 }

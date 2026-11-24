@@ -5,6 +5,7 @@ export const meEn = {
   'account.owingPasswordChange': 'Password change owed',
 
   signIn: 'Sign in',
+  'signIn.tenant': 'Tenant',
   'signIn.loginName': 'Login name',
   'signIn.password': 'Password',
   'signIn.needLoginName': 'Enter a login name',

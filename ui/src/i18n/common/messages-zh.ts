@@ -81,6 +81,7 @@ export const commonZh = {
   'failure.code.mfaEnrollment': '这个角色要求二次验证：先登记验证器并确认一个验证码',
   'failure.code.mfaUnavailable': '这台部署没有可用的 MFA 密钥，二次验证现在无法完成',
   'failure.code.mfaAlreadyEnrolled': '这个账号已经有验证器了，要换一个得先重置',
+  'failure.code.mfaEnrollmentSuperseded': '这次登记已被另一份登记替换，请重新开始并确认新密钥',
   'failure.code.mfaNotEnrolled': '这个账号还没有登记验证器',
   'failure.code.mfaVerifyRequired': '这次登录还欠二次验证：填写验证器里的六位码再继续',
   'failure.code.mfaNotPending': '这个会话没有等待验证的二次验证',

@@ -1,6 +1,7 @@
 package com.lightningpom.infra.jdbc.throttle;
 
 import com.lightningpom.core.port.LoginThrottle;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
 import com.lightningpom.tck.LoginThrottleTck;
 import com.zaxxer.hikari.HikariConfig;
@@ -33,7 +34,7 @@ class MysqlLoginThrottleTckTest extends LoginThrottleTck {
         config.setJdbcUrl(System.getProperty("lightningpom.test.mysql.url"));
         config.setUsername(System.getProperty("lightningpom.test.mysql.username", "root"));
         config.setPassword(System.getProperty("lightningpom.test.mysql.password", ""));
-        config.setMaximumPoolSize(1);
+        config.setMaximumPoolSize(4);
         dataSource = new HikariDataSource(config);
         // Migrates here rather than relying on another test class having run first: on an empty
         // database the JUnit class order decides, and this class lost that race.
@@ -50,10 +51,13 @@ class MysqlLoginThrottleTckTest extends LoginThrottleTck {
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
             statement.execute("DELETE FROM login_failure");
+            statement.execute("DELETE FROM login_throttle_state");
         } catch (SQLException e) {
             throw new IllegalStateException("cannot clear login_failure", e);
         }
         return new JdbcLoginThrottle(
-                new JdbcTemplate(dataSource), new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
+                new JdbcTemplate(dataSource),
+                new TransactionTemplate(new DataSourceTransactionManager(dataSource)),
+                DatabaseVendor.MYSQL);
     }
 }

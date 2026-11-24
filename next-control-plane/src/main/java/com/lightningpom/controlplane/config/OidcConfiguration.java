@@ -5,6 +5,7 @@ import com.lightningpom.controlplane.oidc.OidcSettings;
 import com.lightningpom.controlplane.oidc.OidcTokenVerifier;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.ResolveOidcLoginUseCase;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.OidcIdentityStore;
 import com.lightningpom.core.port.SessionRegistry;
@@ -64,8 +65,12 @@ public class OidcConfiguration {
 
     @Bean
     ResolveOidcLoginUseCase resolveOidcLoginUseCase(
-            UserStore users, OidcIdentityStore identities, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new ResolveOidcLoginUseCase(users, identities, audit, unitOfWork);
+            UserStore users,
+            TenantStore tenants,
+            OidcIdentityStore identities,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ResolveOidcLoginUseCase(users, tenants, identities, audit, unitOfWork);
     }
 
     /**

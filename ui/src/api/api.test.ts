@@ -5,6 +5,7 @@ import {
   evictSession,
   isFailure,
   pullFile,
+  readLoginTenants,
   readSession,
   runScript,
   signIn,
@@ -47,6 +48,17 @@ afterEach(() => {
 });
 
 describe('the call boundary', () => {
+  it('reads the public configured tenant choices from the login route', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answered(200, { tenants: [{ tenant: 'tenant-a', displayName: 'Tenant A' }] }),
+    );
+
+    const answer = await readLoginTenants();
+
+    expect(answer).toEqual({ tenants: [{ tenant: 'tenant-a', displayName: 'Tenant A' }] });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/login/tenants');
+  });
+
   it('classifies a call that got no answer at all as unreachable', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
 
@@ -116,7 +128,7 @@ describe('the call boundary', () => {
       .mockResolvedValueOnce(answered(200, { token: 't1', headerName: 'X-CSRF' }))
       .mockResolvedValueOnce(new Response(JSON.stringify(PRINCIPAL), { status: 200 }));
 
-    await signIn('ops', 'secret');
+    await signIn({ loginName: 'ops', password: 'secret' });
 
     const post = fetchMock.mock.calls[1] as [string, RequestInit | undefined];
     expect((post[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
@@ -250,7 +262,7 @@ describe('signing in', () => {
       .mockResolvedValueOnce(answered(200, { token: 't2', headerName: 'X-CSRF' }))
       .mockResolvedValueOnce(new Response(JSON.stringify(PRINCIPAL), { status: 200 }));
 
-    const result = await signIn('ops', 'secret');
+    const result = await signIn({ loginName: 'ops', password: 'secret', tenant: 'tenant-a' });
 
     expect(isFailure(result)).toBe(false);
     if (isFailure(result)) {
@@ -269,6 +281,8 @@ describe('signing in', () => {
       expect.fail('both submissions must have been made to the login route');
     }
     expect(firstPost.body).toContain('ops');
+    expect(firstPost.body).toContain('"tenant":"tenant-a"');
+    expect(retriedPost.body).toContain('"tenant":"tenant-a"');
     expect((retriedPost.headers as Record<string, string>)['X-CSRF']).toBe('t2');
   });
 
@@ -277,7 +291,7 @@ describe('signing in', () => {
       .mockResolvedValueOnce(answered(200, { token: 't1', headerName: 'X-CSRF' }))
       .mockResolvedValueOnce(answered(401, { error: 'no such operator', code: 'CREDENTIALS' }));
 
-    const result = await signIn('ops', 'wrong');
+    const result = await signIn({ loginName: 'ops', password: 'wrong' });
 
     expect(isFailure(result)).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -290,7 +304,7 @@ describe('the sign-in challenge and its second half', () => {
       .mockResolvedValueOnce(answered(200, { token: 't1', headerName: 'X-CSRF' }))
       .mockResolvedValueOnce(answered(401, { error: 'code required', code: 'MFA_REQUIRED' }));
 
-    const result = await signIn('ops', 'secret');
+    const result = await signIn({ loginName: 'ops', password: 'secret' });
 
     expect(isFailure(result)).toBe(false);
     if (!isFailure(result) && 'mfaRequired' in result) {
@@ -305,11 +319,26 @@ describe('the sign-in challenge and its second half', () => {
       .mockResolvedValueOnce(answered(200, { token: 't1', headerName: 'X-CSRF' }))
       .mockResolvedValueOnce(new Response(JSON.stringify(PRINCIPAL), { status: 200 }));
 
-    const result = await signIn('ops', 'secret', '123456');
+    const result = await signIn(
+      { loginName: 'ops', password: 'secret', tenant: 'tenant-a' },
+      '123456',
+    );
 
     expect(isFailure(result)).toBe(false);
     const attempts = fetchMock.mock.calls as [string, RequestInit][];
     expect(attempts[1]?.[1].body).toContain('123456');
+    expect(attempts[1]?.[1].body).toContain('"tenant":"tenant-a"');
+  });
+
+  it('omits a blank tenant so the server keeps its STANDALONE default', async () => {
+    fetchMock
+      .mockResolvedValueOnce(answered(200, { token: 't1', headerName: 'X-CSRF' }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(PRINCIPAL), { status: 200 }));
+
+    await signIn({ loginName: 'ops', password: 'secret', tenant: '   ' });
+
+    const attempts = fetchMock.mock.calls as [string, RequestInit][];
+    expect(attempts[1]?.[1].body).not.toContain('tenant');
   });
 
   it('treats MFA_REQUIRED after the CSRF retry as the challenge too', async () => {
@@ -319,7 +348,7 @@ describe('the sign-in challenge and its second half', () => {
       .mockResolvedValueOnce(answered(200, { token: 't2', headerName: 'X-CSRF' }))
       .mockResolvedValueOnce(answered(401, { error: 'code required', code: 'MFA_REQUIRED' }));
 
-    const result = await signIn('ops', 'secret');
+    const result = await signIn({ loginName: 'ops', password: 'secret' });
 
     expect(isFailure(result)).toBe(false);
     if (isFailure(result) || !('mfaRequired' in result)) {

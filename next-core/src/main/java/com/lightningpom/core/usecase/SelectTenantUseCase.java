@@ -5,6 +5,8 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
@@ -38,11 +40,13 @@ public final class SelectTenantUseCase {
     public static final String ACTION = "identity.tenant.select";
 
     private final UserStore users;
+    private final TenantStore tenants;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
-    public SelectTenantUseCase(UserStore users, AuditRecorder audit, UnitOfWork unitOfWork) {
+    public SelectTenantUseCase(UserStore users, TenantStore tenants, AuditRecorder audit, UnitOfWork unitOfWork) {
         this.users = users;
+        this.tenants = tenants;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
     }
@@ -53,7 +57,7 @@ public final class SelectTenantUseCase {
     public Principal select(Principal caller, TenantId target, Instant now) {
         UUID person = caller.userId();
         Set<Role> roles = users.rolesOf(person, target);
-        if (roles.isEmpty()) {
+        if (roles.isEmpty() || tenants.statusOf(target) != TenantStatus.ACTIVE) {
             throw new AuthorizationException("this account holds no role in that tenant");
         }
 

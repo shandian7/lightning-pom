@@ -89,6 +89,7 @@ export const API_ROUTES = [
   'GET /api/v1/docker-registries',
   'GET /api/v1/git-repositories',
   'GET /api/v1/invitations',
+  'GET /api/v1/login/tenants',
   'GET /api/v1/me/events',
   'GET /api/v1/me/permissions',
   'GET /api/v1/members/{userId}/roles',
@@ -297,6 +298,7 @@ export const API_ANSWER_CODES = [
   'LAST_FULL_ROLE',
   'LAST_PLATFORM_ADMIN',
   'MFA_ALREADY_ENROLLED',
+  'MFA_ENROLLMENT_SUPERSEDED',
   'MFA_NOT_ENROLLED',
   'MFA_NOT_PENDING',
   'MFA_REQUIRED',
@@ -1206,6 +1208,13 @@ export const API_RECORD_FIELDS = {
     'tenant',
     'code',
   ],
+  'LoginTenantView': [
+    'tenant',
+    'displayName',
+  ],
+  'LoginTenantsView': [
+    'tenants',
+  ],
   'MemberRequest': [
     'userId',
     'roles',
@@ -1804,6 +1813,7 @@ export const API_RECORD_FIELDS = {
     'displayName',
     'roles',
     'current',
+    'status',
   ],
   'TenantVariableDeleted': [
     'key',
@@ -2459,6 +2469,13 @@ export const API_RECORD_TYPES = {
     'tenant': 'string',
     'code': 'string',
   },
+  'LoginTenantView': {
+    'tenant': 'string',
+    'displayName': 'string',
+  },
+  'LoginTenantsView': {
+    'tenants': 'array',
+  },
   'MemberRequest': {
     'userId': 'string',
     'roles': 'array',
@@ -3057,6 +3074,7 @@ export const API_RECORD_TYPES = {
     'displayName': 'string',
     'roles': 'array',
     'current': 'boolean',
+    'status': 'string',
   },
   'TenantVariableDeleted': {
     'key': 'string',

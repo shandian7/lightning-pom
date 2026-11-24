@@ -15,7 +15,7 @@ import type { MenuView, PermissionView } from './permissions';
 import type { AlertChannelView, AlertRuleView } from './alerts';
 import type { ExecAccepted, PullAccepted, RegistryView } from './docker';
 import type { MfaEnrollment, MfaStatus, OidcBindStart } from './me';
-import type { OidcStatus, Principal } from './session';
+import type { LoginTenant, LoginTenantsView, OidcStatus, Principal } from './session';
 import type { SwarmServiceUpserted } from './swarm';
 import type { TenantVariableView } from './variables';
 import { API_RECORD_FIELDS, API_RECORD_TYPES } from './api-contract.generated';
@@ -28,7 +28,7 @@ import type { ApiRequestField, ApiRequestRecord } from './routes';
  * <p>Compile time: each {@code Equal} line fails when a hand-written interface and the control plane's
  * record disagree in either direction. That is what turns a backend rename into a red build instead of
  * an {@code undefined} on screen. Every response record the console runtime-checks through
- * {@link checkRecord} carries a witness here (25 pairs), so the compile-time and runtime surfaces cover
+ * {@link checkRecord} carries a witness here (27 pairs), so the compile-time and runtime surfaces cover
  * the same set. Nullability stays hand-written on purpose - Java records do not say which references are
  * nullable, and generating {@code string | null} for everything would make every consumer handle a null
  * it never sees.
@@ -125,6 +125,14 @@ const oidcStatusFields: Equal<
   keyof OidcStatus & string,
   (typeof API_RECORD_FIELDS)['StatusView'][number]
 > = true;
+const loginTenantFields: Equal<
+  keyof LoginTenant & string,
+  (typeof API_RECORD_FIELDS)['LoginTenantView'][number]
+> = true;
+const loginTenantsFields: Equal<
+  keyof LoginTenantsView & string,
+  (typeof API_RECORD_FIELDS)['LoginTenantsView'][number]
+> = true;
 const principalFields: Equal<
   keyof Principal & string,
   (typeof API_RECORD_FIELDS)['OperatorView'][number]
@@ -162,6 +170,8 @@ void [
   mfaStatusFields,
   oidcBindStartFields,
   oidcStatusFields,
+  loginTenantFields,
+  loginTenantsFields,
   principalFields,
   swarmUpsertedFields,
   tenantVariableFields,

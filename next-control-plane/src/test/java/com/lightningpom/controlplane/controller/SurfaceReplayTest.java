@@ -119,6 +119,8 @@ import tools.jackson.databind.node.ObjectNode;
         properties = {
             "lightningpom.security.bootstrap-admin-login=sre_admin",
             "lightningpom.security.bootstrap-admin-password=first-operator-secret",
+            "lightningpom.login.tenants[0].tenant=33333333-3333-3333-3333-333333333333",
+            "lightningpom.login.tenants[0].display-name=Replay tenant",
             "lightningpom.command-batch.scan-millis=3600000",
             "lightningpom.alerts.eval-scan-millis=3600000",
             "lightningpom.system.certificate-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",

@@ -199,8 +199,8 @@ public class PersistenceConfiguration {
      * reads it before a tenant is chosen.
      */
     @Bean
-    MfaStore mfaStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
-        return new JdbcMfaStore(jdbc, vendor);
+    MfaStore mfaStore(JdbcTemplate jdbc) {
+        return new JdbcMfaStore(jdbc);
     }
 
     /**

@@ -206,6 +206,7 @@ const CODED = {
   SSO_UNAVAILABLE: { kind: 'unreachable', detail: 'failure.code.ssoUnavailable' },
   MFA_UNAVAILABLE: { kind: 'unknown', detail: 'failure.code.mfaUnavailable' },
   MFA_ALREADY_ENROLLED: { kind: 'unknown', detail: 'failure.code.mfaAlreadyEnrolled' },
+  MFA_ENROLLMENT_SUPERSEDED: { kind: 'mfa', detail: 'failure.code.mfaEnrollmentSuperseded' },
   MFA_NOT_ENROLLED: { kind: 'unknown', detail: 'failure.code.mfaNotEnrolled' },
   WRONG_PASSWORD: { kind: 'forbidden', detail: 'failure.code.wrongPassword' },
   FORBIDDEN: { kind: 'forbidden', detail: 'failure.forbidden' },

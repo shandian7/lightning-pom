@@ -1,5 +1,6 @@
 package com.lightningpom.core.usecase;
 
+import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.identity.UserStore.Membership;
@@ -42,7 +43,8 @@ public final class ListOwnTenantsUseCase {
      */
     public PageResult<TenantListing> page(Principal caller, PageRequest request) {
         return users.pageMembershipsOf(caller.userId(), request)
-                .map(membership -> new TenantListing(membership, tenants.displayNameOf(membership.tenant())));
+                .map(membership -> new TenantListing(
+                        membership, tenants.displayNameOf(membership.tenant()), tenants.statusOf(membership.tenant())));
     }
 
     /**
@@ -51,11 +53,12 @@ public final class ListOwnTenantsUseCase {
      * anything. Saying so here lets the surface answer "no name on record" instead of inventing a label - which
      * is the difference this port method exists to make visible.
      */
-    public record TenantListing(Membership membership, Optional<String> displayName) {
+    public record TenantListing(Membership membership, Optional<String> displayName, TenantStatus status) {
 
         public TenantListing {
             Objects.requireNonNull(membership, "membership");
             displayName = displayName == null ? Optional.empty() : displayName;
+            Objects.requireNonNull(status, "status");
         }
     }
 }

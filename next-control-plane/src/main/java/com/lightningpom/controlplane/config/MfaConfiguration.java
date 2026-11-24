@@ -1,9 +1,11 @@
 package com.lightningpom.controlplane.config;
 
 import com.lightningpom.controlplane.security.AesGcmMfaSecretCipher;
+import com.lightningpom.controlplane.security.MfaCodeAttemptGuard;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.MfaStore;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.MfaSecretCipher;
@@ -13,6 +15,7 @@ import com.lightningpom.core.usecase.DisableMfaUseCase;
 import com.lightningpom.core.usecase.MfaStatusUseCase;
 import com.lightningpom.core.usecase.ResetMemberMfaUseCase;
 import com.lightningpom.core.usecase.VerifyMfaLoginUseCase;
+import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,6 +60,11 @@ public class MfaConfiguration {
                     + " OPERATOR accounts without a second factor will be confined to enrollment routes.");
         }
         return new MfaStatusUseCase(store, enforceRequiredRoles);
+    }
+
+    @Bean
+    MfaCodeAttemptGuard mfaCodeAttemptGuard(LoginThrottle throttle, Clock clock) {
+        return new MfaCodeAttemptGuard(throttle, clock);
     }
 
     @Bean

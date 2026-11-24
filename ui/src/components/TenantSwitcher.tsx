@@ -65,9 +65,10 @@ export function TenantSwitcher(props: {
   const options = (tenants ?? []).map((option) => ({
     value: option.tenant,
     label: option.displayName ?? t('org.tenant.unnamed'),
+    disabled: option.status === 'SUSPENDED',
   }));
   if (!options.some((option) => option.value === props.tenant)) {
-    options.unshift({ value: props.tenant, label: props.tenant });
+    options.unshift({ value: props.tenant, label: props.tenant, disabled: false });
   }
 
   const requestSwitch = (nextTenant: string) => {

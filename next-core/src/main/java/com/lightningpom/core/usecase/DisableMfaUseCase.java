@@ -5,6 +5,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.identity.MfaCodeRejectedException;
+import com.lightningpom.core.identity.MfaEnrollmentSupersededException;
 import com.lightningpom.core.identity.MfaNotEnrolledException;
 import com.lightningpom.core.identity.MfaPolicy;
 import com.lightningpom.core.identity.MfaStore;
@@ -87,7 +88,9 @@ public final class DisableMfaUseCase {
         }
 
         unitOfWork.run(() -> {
-            store.delete(userId);
+            if (!store.deleteIfMatches(userId, record.secretCiphertext())) {
+                throw new MfaEnrollmentSupersededException();
+            }
             audit.append(AuditEvent.of(
                     caller.tenant(),
                     caller.id(),

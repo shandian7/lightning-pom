@@ -22,6 +22,8 @@ import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.SessionRegistry;
@@ -102,6 +104,9 @@ class TenantApiTest {
 
     @Autowired
     private SessionRegistry sessions;
+
+    @Autowired
+    private TenantStore tenants;
 
     @BeforeAll
     static void startFromAnEmptyDatabase() throws IOException {
@@ -366,6 +371,40 @@ class TenantApiTest {
                         .content("{\"loginName\":\"someone\",\"roles\":[\"OBSERVER\"]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(containsString("userId is required")));
+    }
+
+    /** A suspended tenant blocks work, but not the narrow routes needed to leave it safely. */
+    @Test
+    void aSuspendedCurrentTenantStillAllowsTheUserToListAndSwitchBack() throws Exception {
+        MockHttpSession admin = signIn(ADMIN, ADMIN_SECRET);
+        String tenantId = createTenant(admin, "suspended recovery");
+        enter(admin, tenantId);
+        TenantId suspended = TenantId.parse(tenantId);
+        tenants.setStatus(suspended, TenantStatus.SUSPENDED);
+
+        mvc.perform(get("/api/v1/session").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tenant").value(tenantId));
+        mvc.perform(get("/api/v1/tenants").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[?(@.tenant == '" + tenantId + "')].status")
+                        .value(hasItem("SUSPENDED")));
+        mvc.perform(get("/api/v1/agents").session(admin))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TENANT_SUSPENDED"));
+
+        mvc.perform(post("/api/v1/tenants/select")
+                        .session(admin)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tenant\":\"" + TenantId.STANDALONE + "\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/tenants/select")
+                        .session(admin)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tenant\":\"" + tenantId + "\"}"))
+                .andExpect(status().isForbidden());
     }
 
     /**

@@ -13,6 +13,8 @@ import com.lightningpom.core.identity.InvitationCode;
 import com.lightningpom.core.identity.InvitationRecord;
 import com.lightningpom.core.identity.InvitationRejectedException;
 import com.lightningpom.core.identity.LoginNameAlreadyTakenException;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.security.PasswordHasher;
 import com.lightningpom.core.security.Role;
@@ -20,8 +22,11 @@ import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -178,6 +183,22 @@ class AcceptInvitationUseCaseTest {
     }
 
     @Test
+    void anInvitationFromASuspendedTenantCreatesNothingAndRemainsUsable() {
+        Fixture fixture = new Fixture();
+        InvitationCode code = fixture.invite("alice", Set.of(Role.OPERATOR), NOW.plus(Duration.ofHours(72)));
+        fixture.tenants.setStatus(HOME, TenantStatus.SUSPENDED);
+
+        InvitationRejectedException refused = assertThrows(
+                InvitationRejectedException.class,
+                () -> fixture.accept.accept(code.secret(), SECRET.toCharArray(), NOW));
+
+        assertTrue(refused.getMessage().contains("not active"));
+        assertTrue(fixture.users.findByLogin("alice").isEmpty());
+        assertTrue(fixture.invitations.find(code.digest()).orElseThrow().usable(NOW));
+        assertTrue(fixture.audit.events.isEmpty());
+    }
+
+    @Test
     void theAuditNamesTheNewAccountAndNeverTheSecret() {
         Fixture fixture = new Fixture();
         InvitationCode code = fixture.invite("alice", Set.of(Role.OPERATOR), NOW.plus(Duration.ofHours(72)));
@@ -195,9 +216,10 @@ class AcceptInvitationUseCaseTest {
 
         final StubUserStore users = new StubUserStore();
         final InMemoryAccountInvitationStore invitations = new InMemoryAccountInvitationStore();
+        final Tenants tenants = new Tenants();
         final RecordingAudit audit = new RecordingAudit();
         final AcceptInvitationUseCase accept = new AcceptInvitationUseCase(
-                users, invitations, new TestHasher(), audit, NoTransactionUnitOfWork.INSTANCE);
+                users, invitations, tenants, new TestHasher(), audit, NoTransactionUnitOfWork.INSTANCE);
 
         InvitationCode invite(String loginName, Set<Role> roles, Instant expiresAt) {
             InvitationCode code = InvitationCode.issue(Duration.between(NOW, expiresAt), NOW);
@@ -214,6 +236,29 @@ class AcceptInvitationUseCaseTest {
                     null,
                     null));
             return code;
+        }
+    }
+
+    private static final class Tenants implements TenantStore {
+
+        private final Map<TenantId, TenantStatus> statuses = new HashMap<>();
+
+        @Override
+        public void create(TenantId tenant, String displayName, Instant at) {}
+
+        @Override
+        public Optional<String> displayNameOf(TenantId tenant) {
+            return Optional.empty();
+        }
+
+        @Override
+        public TenantStatus statusOf(TenantId tenant) {
+            return statuses.getOrDefault(tenant, TenantStatus.ACTIVE);
+        }
+
+        @Override
+        public void setStatus(TenantId tenant, TenantStatus status) {
+            statuses.put(tenant, status);
         }
     }
 

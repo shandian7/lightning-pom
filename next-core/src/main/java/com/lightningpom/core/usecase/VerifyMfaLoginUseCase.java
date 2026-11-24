@@ -40,7 +40,9 @@ public final class VerifyMfaLoginUseCase {
         byte[] secret = cipher.decrypt(userId, record.secretCiphertext());
         Totp.Verification verification = Totp.verify(secret, code, now, record.lastUsedStep());
         if (verification.accepted()) {
-            return store.consumeStep(userId, verification.step(), now) ? MfaLoginOutcome.OK : MfaLoginOutcome.REPLAYED;
+            return store.consumeStep(userId, record.secretCiphertext(), verification.step(), now)
+                    ? MfaLoginOutcome.OK
+                    : MfaLoginOutcome.REPLAYED;
         }
         return verification.replayed() ? MfaLoginOutcome.REPLAYED : MfaLoginOutcome.INVALID;
     }

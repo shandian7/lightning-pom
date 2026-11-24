@@ -53,6 +53,7 @@ export const organizationEn = {
   'org.roles': 'Roles',
   'org.roles.need': 'Choose at least one role',
   'org.tenant.current': 'Current',
+  'org.tenant.suspended': 'Suspended',
   'org.tenant.switch': 'Switch',
   'org.tenant.switchOk': 'Confirm switch',
   'org.tenant.switchConfirmTitle': 'Switch tenant?',

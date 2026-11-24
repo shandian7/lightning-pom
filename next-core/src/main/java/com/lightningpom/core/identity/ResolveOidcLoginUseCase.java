@@ -39,20 +39,25 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>Nothing is auto-provisioned. A person who has no local account is refused, and an OWNER has to create one
  * before the external sign-in can succeed; the same rule the roadmap fixed for this milestone.
  *
- * <p>The tenant is the first membership in the order {@link UserStore#membershipsOf} promises. A person in several
- * tenants enters one of them and uses the existing tenant switcher; this route deliberately does not grow a second
- * tenant chooser, and the order is the same one the memberships read already guarantees.
+ * <p>The tenant is the first ACTIVE membership in the order {@link UserStore#membershipsOf} promises. A person in
+ * several tenants enters one of them and uses the existing tenant switcher; suspended memberships are never opened.
  */
 public final class ResolveOidcLoginUseCase {
 
     private final UserStore users;
+    private final TenantStore tenants;
     private final OidcIdentityStore identities;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
     public ResolveOidcLoginUseCase(
-            UserStore users, OidcIdentityStore identities, AuditRecorder audit, UnitOfWork unitOfWork) {
+            UserStore users,
+            TenantStore tenants,
+            OidcIdentityStore identities,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
         this.users = Objects.requireNonNull(users, "users");
+        this.tenants = Objects.requireNonNull(tenants, "tenants");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.unitOfWork = Objects.requireNonNull(unitOfWork, "unitOfWork");
@@ -87,7 +92,10 @@ public final class ResolveOidcLoginUseCase {
         if (memberships.isEmpty()) {
             throw new OidcLoginRejectedException(OidcLoginRejectedException.Reason.NO_TENANT);
         }
-        UserStore.Membership home = memberships.get(0);
+        UserStore.Membership home = memberships.stream()
+                .filter(membership -> tenants.statusOf(membership.tenant()) == TenantStatus.ACTIVE)
+                .findFirst()
+                .orElseThrow(() -> new OidcLoginRejectedException(OidcLoginRejectedException.Reason.NO_TENANT));
 
         boolean newlyBound = bound.isEmpty() && bind(account, identity, home.tenant(), now);
         identities.recordLogin(account.id(), identity.issuer(), identity.subject(), identity.email(), now);

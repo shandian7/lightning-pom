@@ -173,9 +173,14 @@ class TenantScopeInventoryTest {
                         + " no successful login will ever clear - random names an unauthenticated guesser made up"
                         + " - and the tenant is already inside each of those rows' digested keys");
         out.put(
-                "JdbcLoginThrottle.DELETE_KEY",
-                "same key argument as DELETE_EXPIRED: clearing is what a"
-                        + " successful login owes whoever it had locked out");
+                "JdbcLoginThrottle.DELETE_RESERVATION",
+                "a refund deletes only the exact global failure event reserved by this request");
+        out.put(
+                "JdbcLoginThrottle.CLEAR_THROUGH",
+                "success clears global failures through its own sequence while preserving later concurrent attempts");
+        out.put(
+                "JdbcLoginThrottle.DELETE_EXPIRED_GUARDS",
+                "expired guard keys are global litter and cannot belong to a live tenant-scoped decision");
         out.put(
                 "JdbcTerminalTicketStore.DELETE",
                 "the token digest is the scope: the row was minted for one"
@@ -206,13 +211,19 @@ class TenantScopeInventoryTest {
                 "the collector removes rows whose own last-seen is older than the platform's generous ceiling; an"
                         + " expired row is garbage in every tenant alike");
         out.put(
+                "JdbcMfaStore.UPDATE_PENDING",
+                "replacing a pending enrollment is a global per-account state change fenced by its opaque ciphertext");
+        out.put(
                 "JdbcMfaStore.CONFIRM",
-                "confirmation writes the global registration row identified by user id; the"
-                        + " conditional is 'not confirmed yet', not a tenant predicate");
+                "confirmation writes the global registration row identified by user id and the exact pending"
+                        + " ciphertext that was proved, not a tenant predicate");
         out.put(
                 "JdbcMfaStore.CONSUME_STEP",
                 "spending a TOTP step is a global per-account fact: the code is the same in"
                         + " every tenant, and the conditional update is what stops a concurrent replay");
+        out.put(
+                "JdbcMfaStore.DELETE_IF_MATCHES",
+                "self-service removal deletes only the global confirmed enrollment whose ciphertext was proved");
         out.put(
                 "JdbcMfaStore.DELETE",
                 "removing a registration is the end of a global account fact, reached only by"
@@ -229,9 +240,9 @@ class TenantScopeInventoryTest {
         out.put(
                 "JdbcAccountInvitationStore.REDEEM",
                 "the accepting caller is not signed in and cannot name a tenant: the"
-                        + " digest names the row, the row names the tenant, and the condition is unaccepted, unrevoked"
-                        + " and unexpired - claiming it cannot retarget any other tenant's row because the id, the"
-                        + " digest and the claim all have to agree");
+                        + " digest names the row, the row names the tenant, and the condition is unaccepted, unrevoked,"
+                        + " unexpired and ACTIVE - claiming it cannot retarget any other tenant's row because the id,"
+                        + " the digest and the claim all have to agree");
         out.put(
                 "JdbcMetricHistoryStore.CLAIM_CLEANUP",
                 "the metric cleanup lease is a single installation-wide row (V90): it names no tenant because"

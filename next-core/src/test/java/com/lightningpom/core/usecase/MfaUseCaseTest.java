@@ -56,6 +56,19 @@ class MfaUseCaseTest {
     }
 
     @Test
+    void staleOperationsCannotTouchAReplacementEnrollment() {
+        Fixture fixture = new Fixture();
+        fixture.users.put(OWNER_ID, "alice", Role.OWNER);
+        fixture.store.savePending(OWNER_ID, "v1:first", Optional.empty(), NOW);
+        fixture.store.savePending(OWNER_ID, "v1:second", Optional.of("v1:first"), NOW.plusSeconds(1));
+
+        assertFalse(fixture.store.confirm(OWNER_ID, "v1:first", 10, NOW.plusSeconds(2)));
+        assertTrue(fixture.store.confirm(OWNER_ID, "v1:second", 10, NOW.plusSeconds(2)));
+        assertFalse(fixture.store.deleteIfMatches(OWNER_ID, "v1:first"));
+        assertTrue(fixture.store.find(OWNER_ID).orElseThrow().confirmed());
+    }
+
+    @Test
     void confirmingProvesThePendingSecretAndEndsTheOtherSessions() {
         Fixture fixture = new Fixture();
         fixture.users.put(OWNER_ID, "alice", Role.OWNER);
@@ -168,7 +181,8 @@ class MfaUseCaseTest {
         Fixture fixture = new Fixture();
         UUID target = UUID.randomUUID();
         fixture.users.put(target, "bob", Role.OBSERVER);
-        fixture.store.savePending(target, "v1:" + Base64.getEncoder().encodeToString(new byte[] {1}), NOW);
+        fixture.store.savePending(
+                target, "v1:" + Base64.getEncoder().encodeToString(new byte[] {1}), Optional.empty(), NOW);
 
         fixture.reset.reset(OWNER, target.toString(), NOW);
 
@@ -212,8 +226,9 @@ class MfaUseCaseTest {
 
     private static byte[] confirmed(Fixture fixture) {
         byte[] secret = Totp.newSecret();
-        fixture.store.savePending(OWNER_ID, "v1:" + Base64.getEncoder().encodeToString(secret), NOW);
-        fixture.store.confirm(OWNER_ID, 0, NOW);
+        fixture.store.savePending(OWNER_ID, "v1:" + Base64.getEncoder().encodeToString(secret), Optional.empty(), NOW);
+        fixture.store.confirm(
+                OWNER_ID, fixture.store.find(OWNER_ID).orElseThrow().secretCiphertext(), 0, NOW);
         return secret;
     }
 
@@ -283,14 +298,27 @@ class MfaUseCaseTest {
         }
 
         @Override
-        public void savePending(UUID userId, String ciphertext, Instant at) {
+        public boolean savePending(UUID userId, String ciphertext, Optional<String> expectedCiphertext, Instant at) {
+            MfaRecord current = rows.get(userId);
+            if (expectedCiphertext.isEmpty()) {
+                if (current != null) {
+                    return false;
+                }
+            } else if (current == null
+                    || current.confirmed()
+                    || !current.secretCiphertext().equals(expectedCiphertext.get())) {
+                return false;
+            }
             rows.put(userId, new MfaRecord(ciphertext, null, 0));
+            return true;
         }
 
         @Override
-        public boolean confirm(UUID userId, long step, Instant at) {
+        public boolean confirm(UUID userId, String expectedCiphertext, long step, Instant at) {
             MfaRecord current = rows.get(userId);
-            if (current == null || current.confirmed()) {
+            if (current == null
+                    || current.confirmed()
+                    || !current.secretCiphertext().equals(expectedCiphertext)) {
                 return false;
             }
             rows.put(userId, new MfaRecord(current.secretCiphertext(), at, step));
@@ -298,13 +326,27 @@ class MfaUseCaseTest {
         }
 
         @Override
-        public boolean consumeStep(UUID userId, long step, Instant at) {
+        public boolean consumeStep(UUID userId, String expectedCiphertext, long step, Instant at) {
             MfaRecord current = rows.get(userId);
-            if (current == null || step <= current.lastUsedStep()) {
+            if (current == null
+                    || !current.confirmed()
+                    || !current.secretCiphertext().equals(expectedCiphertext)
+                    || step <= current.lastUsedStep()) {
                 return false;
             }
             rows.put(userId, new MfaRecord(current.secretCiphertext(), current.confirmedAt(), step));
             return true;
+        }
+
+        @Override
+        public boolean deleteIfMatches(UUID userId, String expectedCiphertext) {
+            MfaRecord current = rows.get(userId);
+            if (current == null
+                    || !current.confirmed()
+                    || !current.secretCiphertext().equals(expectedCiphertext)) {
+                return false;
+            }
+            return rows.remove(userId) != null;
         }
 
         @Override

@@ -1,6 +1,6 @@
 import { ThunderboltOutlined } from '@ant-design/icons';
 import { Layout } from 'antd';
-import type { Failure } from '../api/api';
+import type { Failure, SignInCredentials } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import { FailureAlerts } from '../components/FailureAlerts';
 import type { GateScreen } from '../hooks/useSessionMachine';
@@ -20,14 +20,12 @@ export function SignInGate(props: {
   screen: GateScreen;
   busy: boolean;
   inviteCode: string | null;
+  lastTenant: string | null;
   /** The console is waiting for a platform that stopped answering; see `components/FailureAlerts`. */
   reconnecting: boolean;
   failures: Record<string, Failure>;
   report: Reporter;
-  onSignIn: (
-    values: { loginName: string; password: string },
-    code?: string,
-  ) => Promise<SignInOutcome>;
+  onSignIn: (values: SignInCredentials, code?: string) => Promise<SignInOutcome>;
   onAcceptInvite: (password: string) => Promise<'signedIn' | 'failed'>;
   onDiscardInvite: () => void;
   onRotate: (values: { current: string; next: string }) => Promise<void>;
@@ -48,7 +46,11 @@ export function SignInGate(props: {
         />
         {props.screen.stage === 'signedOut' ? (
           props.inviteCode === null ? (
-            <SignInCard busy={props.busy} onSignIn={props.onSignIn} />
+            <SignInCard
+              busy={props.busy}
+              initialTenant={props.lastTenant}
+              onSignIn={props.onSignIn}
+            />
           ) : (
             <AcceptInviteCard
               code={props.inviteCode}

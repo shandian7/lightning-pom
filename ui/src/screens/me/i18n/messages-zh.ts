@@ -5,6 +5,7 @@ export const meZh = {
   'account.owingPasswordChange': '欠改口令',
 
   signIn: '登录',
+  'signIn.tenant': '租户',
   'signIn.loginName': '登录名',
   'signIn.password': '口令',
   'signIn.needLoginName': '请填写登录名',

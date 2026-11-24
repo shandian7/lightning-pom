@@ -1,0 +1,10 @@
+{
+  "flow" : "read-login-tenants",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/login/tenants",
+    "status" : 200,
+    "shape" : [ "$.tenants:array", "$.tenants[].displayName:string", "$.tenants[].tenant:string" ]
+  } ]
+}

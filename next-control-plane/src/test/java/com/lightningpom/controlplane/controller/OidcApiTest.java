@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -243,9 +244,10 @@ class OidcApiTest {
     void aProvisionedAccountWithASecondFactorMustProveItBeforeWorkRoutesOpen() throws Exception {
         Person carol = person("carol");
         byte[] secret = Totp.newSecret();
-        mfa.savePending(carol.id(), cipher.encrypt(carol.id(), secret), NOW);
+        String sealed = cipher.encrypt(carol.id(), secret);
+        mfa.savePending(carol.id(), sealed, Optional.empty(), NOW);
         long step = Totp.stepAt(Instant.now());
-        mfa.confirm(carol.id(), step - 1, NOW);
+        mfa.confirm(carol.id(), sealed, step - 1, NOW);
         String code = Totp.code(secret, Totp.stepAt(Instant.now()));
 
         MockHttpSession session = signIn(login(carol, "subject-carol"));
@@ -275,9 +277,10 @@ class OidcApiTest {
     void aWrongCodeIsRejectedAndASpentCodeIsNamedAsReplayed() throws Exception {
         Person dave = person("dave");
         byte[] secret = Totp.newSecret();
-        mfa.savePending(dave.id(), cipher.encrypt(dave.id(), secret), NOW);
+        String sealed = cipher.encrypt(dave.id(), secret);
+        mfa.savePending(dave.id(), sealed, Optional.empty(), NOW);
         long step = Totp.stepAt(Instant.now());
-        mfa.confirm(dave.id(), step - 1, NOW);
+        mfa.confirm(dave.id(), sealed, step - 1, NOW);
 
         MockHttpSession first = signIn(login(dave, "subject-dave"));
         mvc.perform(post("/api/v1/session/mfa/verify")
@@ -436,8 +439,9 @@ class OidcApiTest {
     void repeatedWrongCodesAtTheSecondFactorCardAreThrottled() throws Exception {
         Person grace = person("grace");
         byte[] secret = Totp.newSecret();
-        mfa.savePending(grace.id(), cipher.encrypt(grace.id(), secret), NOW);
-        mfa.confirm(grace.id(), Totp.stepAt(Instant.now()) - 1, NOW);
+        String sealed = cipher.encrypt(grace.id(), secret);
+        mfa.savePending(grace.id(), sealed, Optional.empty(), NOW);
+        mfa.confirm(grace.id(), sealed, Totp.stepAt(Instant.now()) - 1, NOW);
 
         MockHttpSession session = signIn(login(grace, "subject-grace"));
         for (int attempt = 0; attempt < LoginThrottle.MAX_FAILURES; attempt++) {
@@ -467,8 +471,9 @@ class OidcApiTest {
     void aSuccessfulCodeClearsTheThrottleHistory() throws Exception {
         Person heidi = person("heidi");
         byte[] secret = Totp.newSecret();
-        mfa.savePending(heidi.id(), cipher.encrypt(heidi.id(), secret), NOW);
-        mfa.confirm(heidi.id(), Totp.stepAt(Instant.now()) - 1, NOW);
+        String sealed = cipher.encrypt(heidi.id(), secret);
+        mfa.savePending(heidi.id(), sealed, Optional.empty(), NOW);
+        mfa.confirm(heidi.id(), sealed, Totp.stepAt(Instant.now()) - 1, NOW);
         String firstCode = Totp.code(secret, Totp.stepAt(Instant.now()));
 
         MockHttpSession first = signIn(login(heidi, "subject-heidi"));

@@ -1,29 +1,26 @@
 package com.lightningpom.infra.jdbc.throttle;
 
 import com.lightningpom.core.port.LoginThrottle;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
+import java.sql.PreparedStatement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The clustered throttle: counters in the shared database, because several control-plane instances have
  * to agree about whether an address has spent its attempts.
  *
- * <p>Storing this in the database also means a rolling restart does not hand the guesser a reset
- * counter, which the in-memory implementation knowingly accepts.
+ * <p>Admission is one short transaction per key. A guard row is the serialization point; the failure count,
+ * prune and insert then happen under that same lock. Password hashing and TOTP verification never hold it.
  *
- * <p><b>The fleet-wide sweep is throttled, because it runs on the unauthenticated path.</b> Every failed
- * attempt pays for this adapter once; a sweep keyed only on the timestamp would make that price a scan
- * across every guessed name on every failure - work that grows with the attack it exists to bound. The
- * index V41 gave the sweep keeps one sweep cheap, and the counter keeps the sweeps rare: one every
- * {@link #SWEEP_EVERY} failures bounds the table at that many rows of litter per window instead of zero,
- * which is the honest trade - the per-key prune still answers the keys somebody keeps trying.
- *
- * <p>The three writes of one failure are one transaction: a failure that half-landed would either count
- * without its own prune or prune rows it never wrote, and each autocommit on the failure path was two
- * extra durable writes the caller's error response paid for.
+ * <p>The fleet-wide sweep is throttled because it runs on the unauthenticated path. The per-key prune answers
+ * the key currently being tried; the indexed global sweep retires rows and guard keys that will never write
+ * again without making every guess pay for a full-table scan.
  */
 public class JdbcLoginThrottle implements LoginThrottle {
 
@@ -33,66 +30,88 @@ public class JdbcLoginThrottle implements LoginThrottle {
     private static final String DELETE_EXPIRED =
             "DELETE FROM login_failure WHERE throttle_key = ? AND failed_at_epoch_millis < ?";
 
-    /**
-     * The global half of the prune. The per-key statement only ever touches rows this address is about to
-     * extend, so an unauthenticated guesser spraying random login names would otherwise grow the table
-     * without limit - the cheapest possible way to make the control plane carry an attacker's disk, on a
-     * table nobody reads until a real login asks about a real key.
-     */
     private static final String DELETE_EXPIRED_ANYWHERE = "DELETE FROM login_failure WHERE failed_at_epoch_millis < ?";
 
     private static final String COUNT_WINDOW =
             "SELECT COUNT(*) FROM login_failure WHERE throttle_key = ? AND failed_at_epoch_millis >= ?";
 
-    private static final String DELETE_KEY = "DELETE FROM login_failure WHERE throttle_key = ?";
+    private static final String DELETE_RESERVATION = "DELETE FROM login_failure WHERE id = ? AND throttle_key = ?";
 
-    /**
-     * How many failures between fleet-wide sweeps. Small enough that a spray of random names cannot carry
-     * this many rows per window past the sweep, large enough that a sweep is not part of every failure's
-     * price. The throttle witness pins the cadence from the table's own contents, so re-tuning this number
-     * is a deliberate act, not a silent one.
-     */
+    private static final String CLEAR_THROUGH = "DELETE FROM login_failure WHERE throttle_key = ? AND id <= ?";
+
+    private static final String UPSERT_GUARD_MYSQL = "INSERT INTO login_throttle_state (throttle_key,"
+            + " last_seen_at_epoch_millis) VALUES (?, ?) ON DUPLICATE KEY UPDATE"
+            + " last_seen_at_epoch_millis = VALUES(last_seen_at_epoch_millis)";
+
+    private static final String UPSERT_GUARD_SQLITE = "INSERT INTO login_throttle_state (throttle_key,"
+            + " last_seen_at_epoch_millis) VALUES (?, ?) ON CONFLICT (throttle_key) DO UPDATE SET"
+            + " last_seen_at_epoch_millis = excluded.last_seen_at_epoch_millis";
+
+    private static final String DELETE_EXPIRED_GUARDS =
+            "DELETE FROM login_throttle_state WHERE last_seen_at_epoch_millis < ?";
+
+    /** How many admitted attempts between fleet-wide sweeps of expired failures and guard rows. */
     static final int SWEEP_EVERY = 64;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
-    private final AtomicInteger failuresUntilSweep = new AtomicInteger(SWEEP_EVERY);
+    private final String upsertGuard;
+    private final AtomicInteger attemptsUntilSweep = new AtomicInteger(SWEEP_EVERY);
 
-    public JdbcLoginThrottle(JdbcTemplate jdbc, TransactionTemplate transactions) {
+    public JdbcLoginThrottle(JdbcTemplate jdbc, TransactionTemplate transactions, DatabaseVendor vendor) {
         this.jdbc = jdbc;
         this.transactions = transactions;
+        this.upsertGuard = switch (vendor) {
+            case MYSQL -> UPSERT_GUARD_MYSQL;
+            case SQLITE -> UPSERT_GUARD_SQLITE;
+        };
     }
 
     @Override
-    public void recordFailure(String key, Instant at) {
-        transactions.executeWithoutResult(status -> {
-            long windowStart = windowStart(at).toEpochMilli();
-            if (failuresUntilSweep.decrementAndGet() <= 0) {
-                failuresUntilSweep.set(SWEEP_EVERY);
-                jdbc.update(DELETE_EXPIRED_ANYWHERE, windowStart);
+    public AttemptReservation tryAcquire(String key, Instant at, int maxFailures, Duration window) {
+        return transactions.execute(status -> {
+            jdbc.update(upsertGuard, key, at.toEpochMilli());
+            jdbc.update(DELETE_EXPIRED, key, at.minus(window).toEpochMilli());
+            Integer counted = jdbc.queryForObject(
+                    COUNT_WINDOW, Integer.class, key, at.minus(window).toEpochMilli());
+            if (counted != null && counted >= maxFailures) {
+                return null;
             }
-            jdbc.update(DELETE_EXPIRED, key, windowStart);
-            jdbc.update(INSERT_FAILURE, key, at.toEpochMilli());
+            long sequence = insertFailure(key, at.toEpochMilli());
+            sweepIfDue(at);
+            return new AttemptReservation(key, sequence);
         });
     }
 
     @Override
-    public boolean isBlocked(String key, Instant at, int maxFailures, Duration window) {
-        Integer counted = jdbc.queryForObject(
-                COUNT_WINDOW, Integer.class, key, at.minus(window).toEpochMilli());
-        return counted != null && counted >= maxFailures;
+    public void release(AttemptReservation reservation) {
+        jdbc.update(DELETE_RESERVATION, reservation.sequence(), reservation.key());
     }
 
     @Override
-    public void clear(String key) {
-        jdbc.update(DELETE_KEY, key);
+    public void clearOnSuccess(AttemptReservation reservation) {
+        jdbc.update(CLEAR_THROUGH, reservation.key(), reservation.sequence());
     }
 
-    /**
-     * Rows are pruned against the longest window any caller asks about, not the source window: the account rule
-     * looks back an hour, and pruning to fifteen minutes on every write would forget the half that matters.
-     */
-    private static Instant windowStart(Instant at) {
-        return at.minus(LoginThrottle.ACCOUNT_WINDOW);
+    private long insertFailure(String key, long at) {
+        KeyHolder keys = new GeneratedKeyHolder();
+        jdbc.update(
+                connection -> {
+                    PreparedStatement statement = connection.prepareStatement(INSERT_FAILURE, new String[] {"id"});
+                    statement.setString(1, key);
+                    statement.setLong(2, at);
+                    return statement;
+                },
+                keys);
+        return keys.getKey().longValue();
+    }
+
+    private void sweepIfDue(Instant at) {
+        if (attemptsUntilSweep.decrementAndGet() <= 0) {
+            attemptsUntilSweep.set(SWEEP_EVERY);
+            long expiredBefore = at.minus(LoginThrottle.ACCOUNT_WINDOW).toEpochMilli();
+            jdbc.update(DELETE_EXPIRED_ANYWHERE, expiredBefore);
+            jdbc.update(DELETE_EXPIRED_GUARDS, expiredBefore);
+        }
     }
 }

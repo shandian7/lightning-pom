@@ -74,6 +74,7 @@ export interface TenantOption {
   displayName: string | null;
   roles: string[];
   current: boolean;
+  status: 'ACTIVE' | 'SUSPENDED';
 }
 
 export interface TenantView {

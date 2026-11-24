@@ -175,6 +175,7 @@ migration	V107	command_rejected_audit_action
 migration	V108	build_trigger
 migration	V109	drop_system_upgrade_check
 migration	V11	transfer_domain
+migration	V110	login_throttle_state
 migration	V12	command_abort
 migration	V13	command_running
 migration	V14	asset
@@ -350,6 +351,7 @@ route	GET /api/v1/csrf
 route	GET /api/v1/docker-registries	
 route	GET /api/v1/git-repositories	
 route	GET /api/v1/invitations	
+route	GET /api/v1/login/tenants	
 route	GET /api/v1/me/events	
 route	GET /api/v1/me/permissions	
 route	GET /api/v1/members/{userId}/roles	
@@ -544,6 +546,7 @@ table	enrollment_code
 table	file_transfer	
 table	git_repository	
 table	login_failure	
+table	login_throttle_state	
 table	member_role	
 table	menu_item	
 table	operator_session	

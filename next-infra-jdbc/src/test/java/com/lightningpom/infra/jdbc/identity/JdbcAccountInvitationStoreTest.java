@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.InvitationRecord;
+import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
@@ -81,6 +82,21 @@ class JdbcAccountInvitationStoreTest {
                             .records()
                             .isEmpty(),
                     "an accepted invitation leaves the pending list");
+        }
+    }
+
+    @Test
+    void anInvitationFromASuspendedTenantCannotBeClaimed(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("invitation-suspended.db"))) {
+            JdbcAccountInvitationStore store = new JdbcAccountInvitationStore(fixture.jdbc());
+            JdbcTenantStore tenants = new JdbcTenantStore(fixture.jdbc());
+            tenants.create(HOME, "Suspended", AT);
+            tenants.setStatus(HOME, TenantStatus.SUSPENDED);
+            InvitationRecord record = record("alice", "digest-suspended", AT.plusSeconds(3600));
+            store.save(record);
+
+            assertEquals(0, store.redeem(record.id(), "digest-suspended", AT));
+            assertTrue(store.find("digest-suspended").orElseThrow().usable(AT));
         }
     }
 

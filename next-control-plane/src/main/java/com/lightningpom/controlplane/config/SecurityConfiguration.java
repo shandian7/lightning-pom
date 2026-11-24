@@ -15,6 +15,7 @@ import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.core.usecase.RecordOperatorLoginUseCase;
 import com.lightningpom.core.usecase.VerifyMfaLoginUseCase;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.throttle.JdbcLoginThrottle;
 import com.lightningpom.session.SessionPaths;
 import java.time.Clock;
@@ -59,8 +60,8 @@ public class SecurityConfiguration {
      */
     @Bean
     @Profile("cluster")
-    LoginThrottle jdbcLoginThrottle(JdbcTemplate jdbc, TransactionTemplate transactions) {
-        return new JdbcLoginThrottle(jdbc, transactions);
+    LoginThrottle jdbcLoginThrottle(JdbcTemplate jdbc, TransactionTemplate transactions, DatabaseVendor vendor) {
+        return new JdbcLoginThrottle(jdbc, transactions, vendor);
     }
 
     @Bean
@@ -161,6 +162,7 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/v1/login/tenants",
                                 "/api/v1/oidc/status",
                                 "/api/v1/oidc/authorize",
                                 "/api/v1/oidc/callback")

@@ -288,8 +288,79 @@ class ResolveOidcLoginUseCaseTest {
         assertEquals(Set.of(Role.OPERATOR), result.principal().roles());
     }
 
+    @Test
+    void oidcSkipsASuspendedMembershipAndOpensTheNextActiveOne() {
+        Users users = new Users();
+        UUID alice = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+        users.byId.put(alice, UserAccount.local(alice, "alice", "Alice", "hash", NOW));
+        users.byLogin.put("alice", users.byId.get(alice));
+        users.memberships.put(
+                alice,
+                List.of(
+                        new UserStore.Membership(OTHER, Set.of(Role.OBSERVER)),
+                        new UserStore.Membership(HOME, Set.of(Role.OBSERVER))));
+        Identities identities = new Identities();
+        identities.prebind(alice, ISSUER, "subject-alice");
+        Tenants tenants = new Tenants();
+        tenants.setStatus(OTHER, TenantStatus.SUSPENDED);
+
+        ResolveOidcLoginUseCase.Result result = resolve(users, tenants, identities, new RecordingAudit())
+                .resolve(new OidcIdentity(ISSUER, "subject-alice", "alice", null, false), NOW);
+
+        assertEquals(HOME, result.principal().tenant());
+    }
+
+    @Test
+    void oidcRefusesAnAccountWithNoActiveMembershipWithoutWritingEvidence() {
+        Users users = new Users();
+        UUID alice = users.add("alice", "Alice", Role.OBSERVER, HOME);
+        Identities identities = new Identities();
+        identities.prebind(alice, ISSUER, "subject-alice");
+        RecordingAudit audit = new RecordingAudit();
+        Tenants tenants = new Tenants();
+        tenants.setStatus(HOME, TenantStatus.SUSPENDED);
+
+        OidcLoginRejectedException refused = assertThrows(
+                OidcLoginRejectedException.class,
+                () -> resolve(users, tenants, identities, audit)
+                        .resolve(new OidcIdentity(ISSUER, "subject-alice", "alice", null, false), NOW));
+
+        assertEquals(OidcLoginRejectedException.Reason.NO_TENANT, refused.reason());
+        assertEquals(0, identities.logins);
+        assertEquals(alice, identities.findUserId(ISSUER, "subject-alice").orElseThrow());
+        assertTrue(audit.events.isEmpty());
+    }
+
     private static ResolveOidcLoginUseCase resolve(Users users, Identities identities, RecordingAudit audit) {
-        return new ResolveOidcLoginUseCase(users, identities, audit, NoTransactionUnitOfWork.INSTANCE);
+        return resolve(users, new Tenants(), identities, audit);
+    }
+
+    private static ResolveOidcLoginUseCase resolve(
+            Users users, TenantStore tenants, Identities identities, RecordingAudit audit) {
+        return new ResolveOidcLoginUseCase(users, tenants, identities, audit, NoTransactionUnitOfWork.INSTANCE);
+    }
+
+    private static final class Tenants implements TenantStore {
+
+        private final Map<TenantId, TenantStatus> statuses = new HashMap<>();
+
+        @Override
+        public void create(TenantId tenant, String displayName, Instant at) {}
+
+        @Override
+        public Optional<String> displayNameOf(TenantId tenant) {
+            return Optional.empty();
+        }
+
+        @Override
+        public TenantStatus statusOf(TenantId tenant) {
+            return statuses.getOrDefault(tenant, TenantStatus.ACTIVE);
+        }
+
+        @Override
+        public void setStatus(TenantId tenant, TenantStatus status) {
+            statuses.put(tenant, status);
+        }
     }
 
     private static final class Users implements UserStore {
@@ -402,6 +473,7 @@ class ResolveOidcLoginUseCaseTest {
         private final Map<String, UUID> bySubject = new HashMap<>();
         private final Map<String, UUID> byUser = new HashMap<>();
         private boolean raceSameAccount;
+        private int logins;
 
         void prebind(UUID userId, String issuer, String subject) {
             bySubject.put(issuer + "\u0000" + subject, userId);
@@ -431,7 +503,7 @@ class ResolveOidcLoginUseCaseTest {
 
         @Override
         public void recordLogin(UUID userId, String issuer, String subject, String email, Instant at) {
-            // Evidence only; no assertion depends on this write in this suite.
+            logins++;
         }
 
         @Override

@@ -7,6 +7,7 @@ import com.lightningpom.core.identity.InvitationRejectedException;
 import com.lightningpom.core.identity.MfaAlreadyEnrolledException;
 import com.lightningpom.core.identity.MfaChallengeRequiredException;
 import com.lightningpom.core.identity.MfaCodeRejectedException;
+import com.lightningpom.core.identity.MfaEnrollmentSupersededException;
 import com.lightningpom.core.identity.MfaNotEnrolledException;
 import com.lightningpom.core.identity.MfaNotPendingException;
 import com.lightningpom.core.identity.MfaUnavailableException;
@@ -90,6 +91,12 @@ public class IdentityExceptionHandler {
     @ExceptionHandler(MfaAlreadyEnrolledException.class)
     ResponseEntity<ErrorView> mfaAlreadyEnrolled(MfaAlreadyEnrolledException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "MFA_ALREADY_ENROLLED"));
+    }
+
+    @ExceptionHandler(MfaEnrollmentSupersededException.class)
+    ResponseEntity<ErrorView> mfaEnrollmentSuperseded(MfaEnrollmentSupersededException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "MFA_ENROLLMENT_SUPERSEDED"));
     }
 
     @ExceptionHandler(MfaNotEnrolledException.class)

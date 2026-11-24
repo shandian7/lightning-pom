@@ -230,6 +230,8 @@ public final class ChainHeadBackfillScenario {
         jdbc.execute("DROP TABLE IF EXISTS upgrade_job");
         // V108 creates the bearer-token trigger table; same treatment.
         jdbc.execute("DROP TABLE IF EXISTS build_trigger");
+        // V110 creates the throttle guard table; the chain-adoption replay does not need it.
+        jdbc.execute("DROP TABLE IF EXISTS login_throttle_state");
         // V8 and V41 are indexes, not tables, so the drops above cannot undo them: leaving one in place makes
         // the re-run fail on "index already exists" -- an error about the scenario, not about the migration.
         // Their history rows are removed by the DELETE below, and the drop statement differs per engine, which
@@ -357,7 +359,7 @@ public final class ChainHeadBackfillScenario {
                         + " '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28',"
                         + " '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43',"
                         + " '44', '45', '46', '47', '48', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58',"
-                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109')");
+                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110')");
         new FlywayMigrator(dataSource);
         // The replay above ran with the pragma off on SQLite, so the connection that asked for foreign keys
         // before this method was called gets it back for the append and the reads below.

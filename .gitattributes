@@ -8,5 +8,8 @@
 *.woff binary
 *.woff2 binary
 
+# The contract baseline uses an empty trailing TSV detail column by design.
+next-archtests/contract-baseline.tsv whitespace=-blank-at-eol
+
 *.cmd text eol=crlf
 *.bat text eol=crlf

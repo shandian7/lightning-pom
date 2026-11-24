@@ -41,9 +41,16 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
         if (authentication != null && authentication.getPrincipal() instanceof Principal caller) {
             snapshot = resolver.resolve(caller.tenant(), caller.userId().toString());
             if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED && !snapshot.platformAdmin()) {
-                response.setStatus(403);
-                response.setContentType("application/json");
-                response.getWriter().write("{\"error\":\"this tenant is suspended\",\"code\":\"TENANT_SUSPENDED\"}");
+                if (!isRecoveryRoute(request)) {
+                    response.setStatus(403);
+                    response.setContentType("application/json");
+                    response.getWriter()
+                            .write("{\"error\":\"this tenant is suspended\",\"code\":\"TENANT_SUSPENDED\"}");
+                    return;
+                }
+                // The caller may probe the session, list their tenants, switch to an ACTIVE one, refresh CSRF
+                // or sign out. No permission snapshot is bound for these narrowly scoped recovery routes.
+                filterChain.doFilter(request, response);
                 return;
             }
             if (snapshot.roles().isEmpty()
@@ -69,5 +76,15 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
         } catch (Exception unexpected) {
             throw new IllegalStateException("the filter chain failed unexpectedly", unexpected);
         }
+    }
+
+    private static boolean isRecoveryRoute(HttpServletRequest request) {
+        String method = request.getMethod();
+        String path = request.getRequestURI();
+        return ("GET".equals(method)
+                        && ("/api/v1/session".equals(path)
+                                || "/api/v1/csrf".equals(path)
+                                || "/api/v1/tenants".equals(path)))
+                || ("POST".equals(method) && ("/api/v1/tenants/select".equals(path) || "/api/v1/logout".equals(path)));
     }
 }

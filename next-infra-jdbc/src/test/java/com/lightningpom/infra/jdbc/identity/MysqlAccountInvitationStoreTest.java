@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.InvitationRecord;
+import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
@@ -69,6 +70,8 @@ class MysqlAccountInvitationStoreTest {
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
             statement.execute("DELETE FROM account_invitation");
+            statement.execute("DELETE FROM tenant_status");
+            statement.execute("DELETE FROM tenant");
         } catch (SQLException e) {
             throw new IllegalStateException("cannot clear account_invitation", e);
         }
@@ -116,6 +119,19 @@ class MysqlAccountInvitationStoreTest {
                         .records()
                         .isEmpty(),
                 "an accepted invitation leaves the pending list");
+    }
+
+    @Test
+    void anInvitationFromASuspendedTenantCannotBeClaimed() {
+        JdbcAccountInvitationStore store = store();
+        JdbcTenantStore tenants = new JdbcTenantStore(new JdbcTemplate(dataSource));
+        tenants.create(HOME, "Suspended", AT);
+        tenants.setStatus(HOME, TenantStatus.SUSPENDED);
+        InvitationRecord record = record("alice", "digest-suspended", AT.plusSeconds(3600));
+        store.save(record);
+
+        assertEquals(0, store.redeem(record.id(), "digest-suspended", AT));
+        assertTrue(store.find("digest-suspended").orElseThrow().usable(AT));
     }
 
     @Test

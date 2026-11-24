@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -12,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.security.PasswordHasher;
@@ -69,6 +72,9 @@ class InvitationApiTest {
     @Autowired
     private PasswordHasher hasher;
 
+    @Autowired
+    private TenantStore tenants;
+
     @Test
     void oneInvitationBecomesOneAccountAndOneSessionAndIsThenSpent() throws Exception {
         MockHttpSession owner = signIn(ADMIN, ADMIN_SECRET);
@@ -124,6 +130,44 @@ class InvitationApiTest {
         mvc.perform(delete("/api/v1/invitations/" + invitationId).session(owner).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(containsString("accepted")));
+    }
+
+    @Test
+    void anInvitationFromATenantSuspendedAfterItWasSentCreatesNoAccount() throws Exception {
+        MockHttpSession owner = signIn(ADMIN, ADMIN_SECRET);
+        MvcResult founded = mvc.perform(post("/api/v1/tenants")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Invitation tenant\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String tenantId = JsonPath.read(founded.getResponse().getContentAsString(), "$.tenant");
+        mvc.perform(post("/api/v1/tenants/select")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tenant\":\"" + tenantId + "\"}"))
+                .andExpect(status().isOk());
+        String login = "suspended-invite." + UUID.randomUUID().toString().substring(0, 8);
+        MvcResult created = mvc.perform(post("/api/v1/invitations")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginName\":\"" + login + "\",\"roles\":[\"OBSERVER\"]}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String code = JsonPath.read(created.getResponse().getContentAsString(), "$.code");
+        tenants.setStatus(TenantId.parse(tenantId), TenantStatus.SUSPENDED);
+
+        mvc.perform(post("/api/v1/invitations/accept")
+                        .session(new MockHttpSession())
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + code + "\",\"password\":\"" + INVITED_SECRET + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVITATION_INVALID"));
+        assertThat(users.findByLogin(login)).isEmpty();
     }
 
     @Test

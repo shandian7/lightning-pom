@@ -15,6 +15,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the sign-in card tenant chooser', () => {
+  it('uses configured tenant names in a readonly selector, not a free-text field', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/v1/login/tenants'
+          ? new Response(
+              JSON.stringify({
+                tenants: [
+                  { tenant: 'tenant-a', displayName: 'Tenant A' },
+                  { tenant: 'tenant-b', displayName: 'Tenant B' },
+                ],
+              }),
+              { status: 200 },
+            )
+          : new Response('{}', { status: 404 }),
+      ),
+    );
+    render(<SignInCard busy={false} initialTenant="tenant-a" onSignIn={vi.fn()} />);
+
+    expect(await screen.findByText('Tenant A')).toBeTruthy();
+    const tenant = screen.getByRole('combobox', { name: '租户' });
+    expect(tenant.getAttribute('readonly')).not.toBeNull();
+    expect(screen.queryByRole('textbox', { name: '租户' })).toBeNull();
+  });
+});
+
 /**
  * The second step is the same card, not a new screen: the credentials stay in this component, and the second
  * submission carries them together with the code. These tests hold that the card asks for the code and keeps it
@@ -26,7 +53,7 @@ describe('the sign-in card when the account has a second factor', () => {
       .fn<(...args: unknown[]) => Promise<SignInOutcome>>()
       .mockResolvedValueOnce('mfa')
       .mockResolvedValueOnce('signedIn');
-    render(<SignInCard busy={false} onSignIn={onSignIn} />);
+    render(<SignInCard busy={false} initialTenant="tenant-a" onSignIn={onSignIn} />);
 
     const user = userEvent.setup();
     const loginName = document.querySelector('#loginName');
@@ -34,6 +61,7 @@ describe('the sign-in card when the account has a second factor', () => {
     if (!(loginName instanceof HTMLInputElement) || !(password instanceof HTMLInputElement)) {
       expect.fail('the credentials form did not render its inputs');
     }
+    expect(screen.getByText('tenant-a')).toBeTruthy();
     await user.type(loginName, 'alice');
     await user.type(password, 'secret-enough');
     await user.click(screen.getByRole('button', { name: /登\s*录/ }));
@@ -50,10 +78,12 @@ describe('the sign-in card when the account has a second factor', () => {
     expect(onSignIn.mock.calls[0]?.[0]).toMatchObject({
       loginName: 'alice',
       password: 'secret-enough',
+      tenant: 'tenant-a',
     });
     expect(onSignIn.mock.calls[1]?.[0]).toMatchObject({
       loginName: 'alice',
       password: 'secret-enough',
+      tenant: 'tenant-a',
     });
     expect(onSignIn.mock.calls[1]?.[1]).toBe('123456');
   });

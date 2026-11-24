@@ -37,35 +37,35 @@ public interface LoginThrottle {
 
     Duration ACCOUNT_WINDOW = Duration.ofHours(1);
 
-    void recordFailure(String key, Instant at);
+    /**
+     * Atomically reserves one failed-attempt slot. A non-null reservation is already counted; callers keep it when
+     * the credential is rejected, release it when no credential was actually tried, and clear through it on success.
+     */
+    AttemptReservation tryAcquire(String key, Instant at, int maxFailures, Duration window);
 
-    /** The source-shaped rule every existing caller uses; the account rule passes its own ceiling. */
-    default boolean isBlocked(String key, Instant at) {
-        return isBlocked(key, at, MAX_FAILURES, WINDOW);
-    }
+    /** Refunds only this request's reservation, leaving every other attempt in place. */
+    void release(AttemptReservation reservation);
 
-    boolean isBlocked(String key, Instant at, int maxFailures, Duration window);
+    /** Clears failures through this reservation's sequence while preserving later concurrent attempts. */
+    void clearOnSuccess(AttemptReservation reservation);
 
-    void clear(String key);
+    record AttemptReservation(String key, long sequence) {}
 
     static String keyFor(String sourceAddress, String loginName, TenantId tenant) {
         return digest("source", sourceAddress + " " + loginName + " " + tenant);
     }
 
     /**
-     * The account's key before the account is known: the login name as typed. A wrong password is counted here, so
-     * the same name attacked from many addresses still meets one ceiling.
+     * The global account's key before the account is known. Tenant is deliberately absent: accounts and password
+     * hashes are global, so switching tenant must not buy another guessing budget.
      */
-    static String accountKeyForLogin(TenantId tenant, String loginName) {
-        return digest("login", tenant + " " + loginName);
+    static String accountKeyForLogin(String loginName) {
+        return digest("login", loginName);
     }
 
-    /**
-     * The account's key once it is proved: the user id, which is what the OIDC second-factor route also has. Both
-     * routes write this key, so guessing a code for one account is one budget no matter which door is used.
-     */
-    static String accountKeyForUser(TenantId tenant, String userId) {
-        return digest("user", tenant + " " + userId);
+    /** The global account's key once it is proved; shared by password and every MFA verification route. */
+    static String accountKeyForUser(String userId) {
+        return digest("user", userId);
     }
 
     private static String digest(String space, String raw) {

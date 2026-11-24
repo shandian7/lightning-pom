@@ -138,6 +138,7 @@ function Console(props: {
           screen={screen}
           busy={machine.busy}
           inviteCode={machine.inviteCode}
+          lastTenant={machine.lastTenant}
           reconnecting={reconnect.reconnecting}
           failures={machine.failures}
           report={machine.report}

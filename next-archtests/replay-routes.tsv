@@ -59,6 +59,7 @@ GET	/api/v1/csrf	identity	fixture	csrf.json
 GET	/api/v1/docker-registries	docker	fixture	docker_registries.json
 GET	/api/v1/git-repositories	build	fixture	build.json
 GET	/api/v1/invitations	identity	fixture	identity_invitation.json
+GET	/api/v1/login/tenants	identity	fixture	login_tenants.json
 GET	/api/v1/me/events	identity	fixture	identity_menu_trail.json
 GET	/api/v1/me/permissions	identity	fixture	me_permissions.json
 GET	/api/v1/members/{userId}/roles	identity	fixture	identity_member.json

@@ -1,11 +1,28 @@
-import { KeyOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
-import { Button, Card, Divider, Form, Input, Space, Typography } from 'antd';
+import { ApartmentOutlined, KeyOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
+import { Button, Card, Divider, Form, Input, Select, Space, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import { isFailure, readOidcStatus } from '../../api/api';
+import {
+  isFailure,
+  readLoginTenants,
+  readOidcStatus,
+  type LoginTenant,
+  type SignInCredentials,
+} from '../../api/api';
 import { t } from '../../i18n/i18n';
 import { clearOidcBindMarker } from './oidcBindFlow';
 
 export type SignInOutcome = 'signedIn' | 'mfa' | 'failed';
+
+function loginTenantChoices(
+  configured: LoginTenant[],
+  recent: string | null | undefined,
+): LoginTenant[] {
+  const remembered =
+    recent && !configured.some((tenant) => tenant.tenant === recent)
+      ? [{ tenant: recent, displayName: recent }]
+      : [];
+  return [...configured, ...remembered, { tenant: '', displayName: 'STANDALONE' }];
+}
 
 /**
  * Two steps, one card. The first submission may answer "this account needs a code"; the credentials stay in this
@@ -18,13 +35,14 @@ export type SignInOutcome = 'signedIn' | 'mfa' | 'failed';
  */
 export function SignInCard(props: {
   busy: boolean;
-  onSignIn: (
-    values: { loginName: string; password: string },
-    code?: string,
-  ) => Promise<SignInOutcome>;
+  initialTenant?: string | null;
+  onSignIn: (values: SignInCredentials, code?: string) => Promise<SignInOutcome>;
 }) {
-  const [pending, setPending] = useState<{ loginName: string; password: string } | null>(null);
+  const [pending, setPending] = useState<SignInCredentials | null>(null);
   const [oidcDisplayName, setOidcDisplayName] = useState<string | null>(null);
+  const [tenantChoices, setTenantChoices] = useState<LoginTenant[]>(() =>
+    loginTenantChoices([], props.initialTenant),
+  );
 
   useEffect(() => {
     let alive = true;
@@ -33,12 +51,17 @@ export function SignInCard(props: {
         setOidcDisplayName(answer.displayName);
       }
     });
+    void readLoginTenants().then((answer) => {
+      if (alive && !isFailure(answer)) {
+        setTenantChoices(loginTenantChoices(answer.tenants, props.initialTenant));
+      }
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [props.initialTenant]);
 
-  const onCredentials = async (values: { loginName: string; password: string }) => {
+  const onCredentials = async (values: SignInCredentials) => {
     const outcome = await props.onSignIn(values);
     if (outcome === 'mfa') {
       setPending(values);
@@ -88,7 +111,22 @@ export function SignInCard(props: {
 
   return (
     <Card title={t('signIn')} style={{ maxWidth: 420 }}>
-      <Form layout="vertical" onFinish={onCredentials} disabled={props.busy}>
+      <Form<SignInCredentials>
+        layout="vertical"
+        initialValues={{ tenant: props.initialTenant ?? '' }}
+        onFinish={onCredentials}
+        disabled={props.busy}
+      >
+        <Form.Item name="tenant" label={t('signIn.tenant')}>
+          <Select
+            aria-label={t('signIn.tenant')}
+            suffix={<ApartmentOutlined />}
+            options={tenantChoices.map((tenant) => ({
+              value: tenant.tenant,
+              label: tenant.displayName,
+            }))}
+          />
+        </Form.Item>
         <Form.Item
           name="loginName"
           label={t('signIn.loginName')}

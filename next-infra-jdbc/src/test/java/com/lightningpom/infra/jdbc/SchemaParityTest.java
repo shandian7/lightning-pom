@@ -141,6 +141,7 @@ class SchemaParityTest {
                         "app_membership",
                         "app_user_oidc",
                         "login_failure",
+                        "login_throttle_state",
                         "chain_head",
                         "file_transfer",
                         "command_abort",

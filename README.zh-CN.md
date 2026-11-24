@@ -25,15 +25,13 @@ React + Ant Design 前端。
 
 ## 架构
 
-```mermaid
-flowchart LR
-    U[操作员] --> C[控制台 · React + Ant Design]
-    C --> P[控制面 · HTTP API + WebSocket 端点]
-    P <-->|WebSocket 会话 · AES-GCM 凭据信封| A[agent · 被管节点]
-    P --> R[runner · 构建执行]
-    R <-->|会话协议| A
-    P --- DB[(SQLite / MySQL)]
-```
+<p align="center">
+  <a href="docs/architecture.html">
+    <img src="docs/architecture.svg" alt="LightningPom 系统架构图" width="960">
+  </a>
+</p>
+
+[打开交互式架构图](docs/architecture.html)，可复制图片或导出 PNG / PDF。
 
 ## 仓库结构
 

@@ -42,6 +42,7 @@ public final class AcceptInvitationUseCase {
 
     private final UserStore users;
     private final AccountInvitationStore invitations;
+    private final TenantStore tenants;
     private final PasswordHasher hasher;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
@@ -49,11 +50,13 @@ public final class AcceptInvitationUseCase {
     public AcceptInvitationUseCase(
             UserStore users,
             AccountInvitationStore invitations,
+            TenantStore tenants,
             PasswordHasher hasher,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
         this.users = Objects.requireNonNull(users, "users");
         this.invitations = Objects.requireNonNull(invitations, "invitations");
+        this.tenants = Objects.requireNonNull(tenants, "tenants");
         this.hasher = Objects.requireNonNull(hasher, "hasher");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.unitOfWork = Objects.requireNonNull(unitOfWork, "unitOfWork");
@@ -76,6 +79,7 @@ public final class AcceptInvitationUseCase {
         if (!invitation.usable(now)) {
             throw new InvitationRejectedException("the invitation is no longer usable at " + now);
         }
+        requireActiveTenant(invitation.tenant());
         if (AccountPolicy.weakPassword(password)) {
             throw new IllegalArgumentException(
                     "a password has to be at least " + AccountPolicy.MIN_PASSWORD_LENGTH + " characters");
@@ -100,6 +104,7 @@ public final class AcceptInvitationUseCase {
                 .orElse("");
 
         UserAccount account = unitOfWork.run(() -> {
+            requireActiveTenant(invitation.tenant());
             if (invitations.redeem(invitation.id(), digest, now) == 0) {
                 throw new InvitationRejectedException("another acceptance claimed the invitation first");
             }
@@ -117,6 +122,12 @@ public final class AcceptInvitationUseCase {
         });
 
         return new Accepted(account, invitation.tenant(), invitation.roles());
+    }
+
+    private void requireActiveTenant(TenantId tenant) {
+        if (tenants.statusOf(tenant) != TenantStatus.ACTIVE) {
+            throw new InvitationRejectedException("the invitation tenant is not active");
+        }
     }
 
     /** Everything the transport needs to build a {@code Principal} and open a session. */

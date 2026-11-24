@@ -102,8 +102,9 @@ public class IdentityConfiguration {
     }
 
     @Bean
-    SelectTenantUseCase selectTenantUseCase(UserStore users, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new SelectTenantUseCase(users, audit, unitOfWork);
+    SelectTenantUseCase selectTenantUseCase(
+            UserStore users, TenantStore tenants, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new SelectTenantUseCase(users, tenants, audit, unitOfWork);
     }
 
     @Bean
@@ -300,10 +301,11 @@ public class IdentityConfiguration {
     AcceptInvitationUseCase acceptInvitationUseCase(
             UserStore users,
             AccountInvitationStore invitations,
+            TenantStore tenants,
             PasswordHasher hasher,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
-        return new AcceptInvitationUseCase(users, invitations, hasher, audit, unitOfWork);
+        return new AcceptInvitationUseCase(users, invitations, tenants, hasher, audit, unitOfWork);
     }
 
     /**

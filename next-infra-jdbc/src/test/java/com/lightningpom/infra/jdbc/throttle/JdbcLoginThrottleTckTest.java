@@ -1,8 +1,10 @@
 package com.lightningpom.infra.jdbc.throttle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.lightningpom.core.port.LoginThrottle;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import com.lightningpom.tck.LoginThrottleTck;
 import java.nio.file.Path;
@@ -38,8 +40,11 @@ class JdbcLoginThrottleTckTest extends LoginThrottleTck {
     @Override
     protected LoginThrottle freshThrottle() {
         fixture.jdbc().update("DELETE FROM login_failure");
+        fixture.jdbc().update("DELETE FROM login_throttle_state");
         return new JdbcLoginThrottle(
-                fixture.jdbc(), new TransactionTemplate(new DataSourceTransactionManager(fixture.dataSource())));
+                fixture.jdbc(),
+                new TransactionTemplate(new DataSourceTransactionManager(fixture.dataSource())),
+                DatabaseVendor.SQLITE);
     }
 
     /**
@@ -67,7 +72,7 @@ class JdbcLoginThrottleTckTest extends LoginThrottleTck {
 
         Instant anHourAndASecondLater = T0.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
         for (int i = 0; i < JdbcLoginThrottle.SWEEP_EVERY - 1; i++) {
-            throttle.recordFailure("someone-real", anHourAndASecondLater.plusMillis(i));
+            admit(throttle, "someone-real", anHourAndASecondLater.plusMillis(i));
         }
         assertEquals(
                 50 + JdbcLoginThrottle.SWEEP_EVERY - 1,
@@ -75,7 +80,7 @@ class JdbcLoginThrottleTckTest extends LoginThrottleTck {
                 "the sweep is throttled, so the expired rows survive failures that have not"
                         + " reached the cadence yet");
 
-        throttle.recordFailure("someone-real", anHourAndASecondLater.plusMillis(JdbcLoginThrottle.SWEEP_EVERY));
+        admit(throttle, "someone-real", anHourAndASecondLater.plusMillis(JdbcLoginThrottle.SWEEP_EVERY));
         assertEquals(
                 JdbcLoginThrottle.SWEEP_EVERY,
                 rows(),
@@ -86,5 +91,9 @@ class JdbcLoginThrottleTckTest extends LoginThrottleTck {
     private int rows() {
         Integer counted = fixture.jdbc().queryForObject("SELECT COUNT(*) FROM login_failure", Integer.class);
         return counted == null ? 0 : counted;
+    }
+
+    private static void admit(LoginThrottle throttle, String key, Instant at) {
+        assertNotNull(throttle.tryAcquire(key, at, Integer.MAX_VALUE, LoginThrottle.ACCOUNT_WINDOW));
     }
 }

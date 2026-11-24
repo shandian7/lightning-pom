@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -29,62 +29,82 @@ class JdbcMfaStoreTest {
     @Test
     void aPendingSecretIsNotEnrolledUntilTheFirstCodeConfirmsIt(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("mfa.db"))) {
-            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc(), DatabaseVendor.SQLITE);
+            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc());
             UUID user = account(fixture, "mfa.owner");
 
             assertTrue(store.find(user).isEmpty());
-            store.savePending(user, "v1:pending", at);
+            assertTrue(store.savePending(user, "v1:pending", Optional.empty(), at));
 
             MfaStoreRecord pending = record(store, user);
             assertFalse(pending.confirmed());
             assertEquals(0, pending.lastUsedStep());
 
-            assertTrue(store.confirm(user, 100, at.plusSeconds(1)));
+            assertTrue(store.confirm(user, "v1:pending", 100, at.plusSeconds(1)));
             MfaStoreRecord confirmed = record(store, user);
             assertTrue(confirmed.confirmed());
             assertEquals(100, confirmed.lastUsedStep());
-            assertFalse(store.confirm(user, 101, at.plusSeconds(2)), "a second confirmation must not move the time");
+            assertFalse(
+                    store.confirm(user, "v1:pending", 101, at.plusSeconds(2)),
+                    "a second confirmation must not move the time");
         }
     }
 
     @Test
     void aStepCanBeSpentOnceAndOnlyForward(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("mfa-step.db"))) {
-            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc(), DatabaseVendor.SQLITE);
+            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc());
             UUID user = account(fixture, "mfa.owner");
-            store.savePending(user, "v1:secret", at);
-            store.confirm(user, 100, at);
+            store.savePending(user, "v1:secret", Optional.empty(), at);
+            store.confirm(user, "v1:secret", 100, at);
 
-            assertFalse(store.consumeStep(user, 99, at), "an older step is not a spend");
-            assertTrue(store.consumeStep(user, 101, at));
-            assertFalse(store.consumeStep(user, 101, at), "the same step cannot be spent twice");
-            assertTrue(store.consumeStep(user, 102, at));
+            assertFalse(store.consumeStep(user, "v1:secret", 99, at), "an older step is not a spend");
+            assertTrue(store.consumeStep(user, "v1:secret", 101, at));
+            assertFalse(store.consumeStep(user, "v1:secret", 101, at), "the same step cannot be spent twice");
+            assertTrue(store.consumeStep(user, "v1:secret", 102, at));
+            assertFalse(store.consumeStep(user, "v1:replacement", 103, at), "a stale login cannot spend a replacement");
         }
     }
 
     @Test
-    void restartingAnEnrollmentClearsTheConfirmationAndTheSpentStep(@TempDir Path dir) {
+    void aConfirmedEnrollmentCannotBeClearedByALateBegin(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("mfa-restart.db"))) {
-            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc(), DatabaseVendor.SQLITE);
+            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc());
             UUID user = account(fixture, "mfa.owner");
-            store.savePending(user, "v1:first", at);
-            store.confirm(user, 50, at);
+            store.savePending(user, "v1:first", Optional.empty(), at);
+            store.confirm(user, "v1:first", 50, at);
 
-            store.savePending(user, "v1:second", at.plusSeconds(5));
+            assertFalse(store.savePending(user, "v1:second", Optional.empty(), at.plusSeconds(5)));
+            assertFalse(store.savePending(user, "v1:second", Optional.of("v1:first"), at.plusSeconds(5)));
 
-            MfaStoreRecord restarted = record(store, user);
-            assertFalse(restarted.confirmed());
-            assertEquals(0, restarted.lastUsedStep());
-            assertEquals("v1:second", restarted.secretCiphertext());
+            MfaStoreRecord confirmed = record(store, user);
+            assertTrue(confirmed.confirmed());
+            assertEquals(50, confirmed.lastUsedStep());
+            assertEquals("v1:first", confirmed.secretCiphertext());
+        }
+    }
+
+    @Test
+    void aPendingEnrollmentCanOnlyBeReplacedByItsCurrentRevision(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("mfa-replace.db"))) {
+            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc());
+            UUID user = account(fixture, "mfa.owner");
+            store.savePending(user, "v1:first", Optional.empty(), at);
+
+            assertFalse(store.savePending(user, "v1:stale", Optional.of("v1:other"), at.plusSeconds(1)));
+            assertTrue(store.savePending(user, "v1:second", Optional.of("v1:first"), at.plusSeconds(2)));
+            assertFalse(store.confirm(user, "v1:first", 50, at.plusSeconds(3)));
+            assertTrue(store.confirm(user, "v1:second", 50, at.plusSeconds(3)));
+            assertFalse(store.deleteIfMatches(user, "v1:first"));
+            assertTrue(store.deleteIfMatches(user, "v1:second"));
         }
     }
 
     @Test
     void deletingReportsWhetherThereWasARegistration(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("mfa-delete.db"))) {
-            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc(), DatabaseVendor.SQLITE);
+            JdbcMfaStore store = new JdbcMfaStore(fixture.jdbc());
             UUID user = account(fixture, "mfa.owner");
-            store.savePending(user, "v1:secret", at);
+            store.savePending(user, "v1:secret", Optional.empty(), at);
 
             assertTrue(store.delete(user));
             assertFalse(store.delete(user));

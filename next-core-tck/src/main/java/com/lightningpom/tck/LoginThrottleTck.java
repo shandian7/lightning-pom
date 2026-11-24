@@ -1,11 +1,21 @@
 package com.lightningpom.tck;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.port.LoginThrottle;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -20,14 +30,12 @@ public abstract class LoginThrottleTck {
     protected static final Instant T0 = Instant.parse("2026-11-02T00:00:00Z");
     private static final String KEY = LoginThrottle.keyFor("203.0.113.7", "sre_admin", TenantId.STANDALONE);
 
-    /**
-     * A throttle with no history in it.
-     */
+    /** A throttle with no history in it. */
     protected abstract LoginThrottle freshThrottle();
 
     @Test
     void aKeyThatNeverFailedIsNotBlocked() {
-        assertFalse(freshThrottle().isBlocked(KEY, T0));
+        assertFalse(isBlocked(freshThrottle(), KEY, T0, LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW));
     }
 
     @Test
@@ -35,10 +43,15 @@ public abstract class LoginThrottleTck {
         LoginThrottle throttle = freshThrottle();
 
         for (int i = 0; i < LoginThrottle.MAX_FAILURES - 1; i++) {
-            throttle.recordFailure(KEY, T0.plusSeconds(i));
+            fail(throttle, KEY, T0.plusSeconds(i));
         }
 
-        assertFalse(throttle.isBlocked(KEY, T0.plusSeconds(LoginThrottle.MAX_FAILURES)));
+        assertFalse(isBlocked(
+                throttle,
+                KEY,
+                T0.plusSeconds(LoginThrottle.MAX_FAILURES),
+                LoginThrottle.MAX_FAILURES,
+                LoginThrottle.WINDOW));
     }
 
     @Test
@@ -46,7 +59,12 @@ public abstract class LoginThrottleTck {
         LoginThrottle throttle = freshThrottle();
         failUntilLimit(throttle);
 
-        assertTrue(throttle.isBlocked(KEY, T0.plusSeconds(LoginThrottle.MAX_FAILURES)));
+        assertTrue(isBlocked(
+                throttle,
+                KEY,
+                T0.plusSeconds(LoginThrottle.MAX_FAILURES),
+                LoginThrottle.MAX_FAILURES,
+                LoginThrottle.WINDOW));
     }
 
     @Test
@@ -55,18 +73,53 @@ public abstract class LoginThrottleTck {
         failUntilLimit(throttle);
 
         Instant afterTheWindow = T0.plus(LoginThrottle.WINDOW).plusSeconds(1);
-        assertFalse(throttle.isBlocked(KEY, afterTheWindow), "a lockout that never expires is a denial of service");
+        assertFalse(
+                isBlocked(throttle, KEY, afterTheWindow, LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW),
+                "a lockout that never expires is a denial of service");
     }
 
     @Test
     void aSuccessfulAttemptClearsTheHistory() {
         LoginThrottle throttle = freshThrottle();
-        failUntilLimit(throttle);
-        assertTrue(throttle.isBlocked(KEY, T0));
+        for (int i = 0; i < LoginThrottle.MAX_FAILURES - 1; i++) {
+            fail(throttle, KEY, T0.plusSeconds(i));
+        }
+        LoginThrottle.AttemptReservation success = throttle.tryAcquire(
+                KEY, T0.plusSeconds(LoginThrottle.MAX_FAILURES), LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW);
+        assertNotNull(success);
 
-        throttle.clear(KEY);
+        throttle.clearOnSuccess(success);
 
-        assertFalse(throttle.isBlocked(KEY, T0));
+        assertFalse(isBlocked(throttle, KEY, T0, LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW));
+    }
+
+    @Test
+    void releasingAReservationRefundsOnlyThatAttempt() {
+        LoginThrottle throttle = freshThrottle();
+        for (int i = 0; i < LoginThrottle.MAX_FAILURES - 1; i++) {
+            fail(throttle, KEY, T0.plusSeconds(i));
+        }
+        LoginThrottle.AttemptReservation reservation = throttle.tryAcquire(
+                KEY, T0.plusSeconds(LoginThrottle.MAX_FAILURES), LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW);
+        assertNotNull(reservation);
+
+        throttle.release(reservation);
+
+        assertFalse(isBlocked(throttle, KEY, T0, LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW));
+    }
+
+    @Test
+    void aSuccessfulAttemptDoesNotEraseLaterConcurrentFailures() {
+        LoginThrottle throttle = freshThrottle();
+        LoginThrottle.AttemptReservation first = throttle.tryAcquire(KEY, T0, 2, LoginThrottle.WINDOW);
+        LoginThrottle.AttemptReservation second = throttle.tryAcquire(KEY, T0.plusSeconds(1), 2, LoginThrottle.WINDOW);
+        assertNotNull(first);
+        assertNotNull(second);
+
+        throttle.clearOnSuccess(first);
+
+        assertNotNull(throttle.tryAcquire(KEY, T0.plusSeconds(2), 2, LoginThrottle.WINDOW));
+        assertNull(throttle.tryAcquire(KEY, T0.plusSeconds(3), 2, LoginThrottle.WINDOW));
     }
 
     @Test
@@ -75,36 +128,44 @@ public abstract class LoginThrottleTck {
         failUntilLimit(throttle);
         String elsewhere = LoginThrottle.keyFor("198.51.100.4", "sre_admin", TenantId.STANDALONE);
 
-        Instant at = T0.plusSeconds(LoginThrottle.MAX_FAILURES);
-        assertTrue(throttle.isBlocked(KEY, at), "the key that failed is the key that is blocked");
-        assertFalse(throttle.isBlocked(elsewhere, at), "another source trying the same name has its own counter");
+        assertTrue(isBlocked(throttle, KEY, T0, LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW));
+        assertFalse(isBlocked(throttle, elsewhere, T0, LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW));
     }
 
-    /**
-     * The account ceiling is what an address pool cannot outrun. Every failure here is recorded on the account key
-     * alone - exactly what the provider does after a wrong password from a new address - and the thirty-first blocks
-     * even though no single source key ever reached ten.
-     */
+    /** The account ceiling is what an address pool cannot outrun. */
     @Test
     void theAccountCeilingCountsAcrossAddresses() {
         LoginThrottle throttle = freshThrottle();
-        String account = LoginThrottle.accountKeyForLogin(TenantId.STANDALONE, "sre_admin");
+        String account = LoginThrottle.accountKeyForLogin("sre_admin");
         Instant at = T0.plusSeconds(1);
 
         for (int i = 0; i < LoginThrottle.ACCOUNT_MAX_FAILURES - 1; i++) {
-            throttle.recordFailure(account, at.plusSeconds(i));
+            fail(throttle, account, at.plusSeconds(i));
         }
-        assertFalse(throttle.isBlocked(account, at, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW));
+        assertFalse(isBlocked(throttle, account, at, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW));
 
-        throttle.recordFailure(account, at.plusSeconds(LoginThrottle.ACCOUNT_MAX_FAILURES));
-        assertTrue(throttle.isBlocked(account, at, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW));
+        fail(throttle, account, at.plusSeconds(LoginThrottle.ACCOUNT_MAX_FAILURES));
+        assertTrue(isBlocked(
+                throttle,
+                account,
+                at.plusSeconds(LoginThrottle.ACCOUNT_MAX_FAILURES),
+                LoginThrottle.ACCOUNT_MAX_FAILURES,
+                LoginThrottle.ACCOUNT_WINDOW));
     }
 
-    /** The proved-account key is the one the OIDC route also writes, and it is a digest like every other key. */
+    @Test
+    void sourceKeysCarryTenantWhileGlobalAccountKeysDoNotAcceptIt() {
+        TenantId other = new TenantId(UUID.randomUUID());
+        assertFalse(LoginThrottle.keyFor("203.0.113.7", "sre_admin", TenantId.STANDALONE)
+                .equals(LoginThrottle.keyFor("203.0.113.7", "sre_admin", other)));
+        assertTrue(LoginThrottle.accountKeyForLogin("sre_admin").matches("[0-9a-f]{64}"));
+        assertTrue(LoginThrottle.accountKeyForUser("u-1").matches("[0-9a-f]{64}"));
+    }
+
     @Test
     void theProvedAccountKeyIsTheSameShapeAndASeparateSpace() {
-        String proved = LoginThrottle.accountKeyForUser(TenantId.STANDALONE, "u-1");
-        String typed = LoginThrottle.accountKeyForLogin(TenantId.STANDALONE, "u-1");
+        String proved = LoginThrottle.accountKeyForUser("u-1");
+        String typed = LoginThrottle.accountKeyForLogin("u-1");
 
         assertTrue(proved.matches("[0-9a-f]{64}"), proved);
         assertFalse(proved.equals(typed), "a login name and a user id are different spaces even when they look alike");
@@ -118,9 +179,46 @@ public abstract class LoginThrottleTck {
         assertTrue(KEY.matches("[0-9a-f]{64}"), KEY);
     }
 
+    @Test
+    void concurrentAcquisitionsCannotPassTheCeiling() throws Exception {
+        LoginThrottle throttle = freshThrottle();
+        int ceiling = 8;
+        int callers = 32;
+        ExecutorService executor = Executors.newFixedThreadPool(callers);
+        try {
+            List<Callable<Boolean>> attempts = java.util.stream.IntStream.range(0, callers)
+                    .mapToObj(index -> (Callable<Boolean>)
+                            () -> throttle.tryAcquire(KEY, T0, ceiling, LoginThrottle.WINDOW) != null)
+                    .toList();
+            int admitted = 0;
+            for (Future<Boolean> answer : executor.invokeAll(attempts)) {
+                if (answer.get()) {
+                    admitted++;
+                }
+            }
+            assertEquals(ceiling, admitted, "concurrent callers passed the atomic ceiling");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static boolean isBlocked(LoginThrottle throttle, String key, Instant at, int maxFailures, Duration window) {
+        LoginThrottle.AttemptReservation reservation = throttle.tryAcquire(key, at, maxFailures, window);
+        if (reservation == null) {
+            return true;
+        }
+        throttle.release(reservation);
+        return false;
+    }
+
+    private static void fail(LoginThrottle throttle, String key, Instant at) {
+        assertNotNull(throttle.tryAcquire(key, at, Integer.MAX_VALUE, LoginThrottle.ACCOUNT_WINDOW));
+    }
+
     private static void failUntilLimit(LoginThrottle throttle) {
         for (int i = 0; i < LoginThrottle.MAX_FAILURES; i++) {
-            throttle.recordFailure(KEY, T0.plusSeconds(i));
+            assertNotNull(
+                    throttle.tryAcquire(KEY, T0.plusSeconds(i), LoginThrottle.MAX_FAILURES, LoginThrottle.WINDOW));
         }
     }
 }

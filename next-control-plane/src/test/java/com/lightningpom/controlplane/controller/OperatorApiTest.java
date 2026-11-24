@@ -21,6 +21,8 @@ import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.enroll.EnrollmentCode;
 import com.lightningpom.core.enroll.EnrollmentCodeStore;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.CommandAbortStore;
@@ -67,7 +69,11 @@ import org.springframework.test.web.servlet.ResultMatcher;
 @SpringBootTest(
         properties = {
             "lightningpom.security.bootstrap-admin-login=sre_admin",
-            "lightningpom.security.bootstrap-admin-password=first-operator-secret"
+            "lightningpom.security.bootstrap-admin-password=first-operator-secret",
+            "lightningpom.login.tenants[0].tenant=11111111-1111-1111-1111-111111111111",
+            "lightningpom.login.tenants[0].display-name=Operations",
+            "lightningpom.login.tenants[1].tenant=22222222-2222-2222-2222-222222222222",
+            "lightningpom.login.tenants[1].display-name=Paused"
         })
 class OperatorApiTest {
 
@@ -94,6 +100,9 @@ class OperatorApiTest {
     private UserStore users;
 
     @Autowired
+    private TenantStore tenants;
+
+    @Autowired
     private PasswordHasher hasher;
 
     @Autowired
@@ -116,6 +125,19 @@ class OperatorApiTest {
     @Test
     void anAnonymousCallIsChallengedRatherThanRedirectedToALoginPage() throws Exception {
         mvc.perform(get("/api/v1/session")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void loginTenantsArePublicConfiguredNamesWithSuspendedTenantsRemoved() throws Exception {
+        TenantId paused = TenantId.parse("22222222-2222-2222-2222-222222222222");
+        tenants.create(paused, "Paused", Instant.now());
+        tenants.setStatus(paused, TenantStatus.SUSPENDED);
+
+        mvc.perform(get("/api/v1/login/tenants"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tenants.length()").value(1))
+                .andExpect(jsonPath("$.tenants[0].tenant").value("11111111-1111-1111-1111-111111111111"))
+                .andExpect(jsonPath("$.tenants[0].displayName").value("Operations"));
     }
 
     @Test

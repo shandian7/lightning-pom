@@ -90,8 +90,14 @@ describe('a tenant switch whose session re-read fails', () => {
       if (url.startsWith('/api/v1/tenants?')) {
         return answered(200, {
           records: [
-            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true },
-            { tenant: 't-2', displayName: 'Second', roles: ['OPERATOR'], current: false },
+            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+            {
+              tenant: 't-2',
+              displayName: 'Second',
+              roles: ['OPERATOR'],
+              current: false,
+              status: 'ACTIVE',
+            },
           ],
           truncated: false,
         });

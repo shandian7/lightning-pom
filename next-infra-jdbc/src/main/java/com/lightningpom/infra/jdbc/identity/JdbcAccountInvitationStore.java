@@ -58,7 +58,9 @@ public class JdbcAccountInvitationStore implements AccountInvitationStore {
      */
     private static final String REDEEM = "UPDATE account_invitation SET accepted_at_epoch_millis = ?"
             + " WHERE id = ? AND digest = ? AND accepted_at_epoch_millis IS NULL"
-            + " AND revoked_at_epoch_millis IS NULL AND expires_at_epoch_millis > ?";
+            + " AND revoked_at_epoch_millis IS NULL AND expires_at_epoch_millis > ?"
+            + " AND COALESCE((SELECT status FROM tenant_status WHERE tenant_id = account_invitation.tenant_id),"
+            + " 'ACTIVE') = 'ACTIVE'";
 
     private final JdbcTemplate jdbc;
 

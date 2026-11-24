@@ -1,11 +1,11 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.controlplane.security.MfaCodeAttemptGuard;
 import com.lightningpom.controlplane.security.OidcMfaGuard;
 import com.lightningpom.core.identity.MfaCodeRejectedException;
 import com.lightningpom.core.identity.MfaNotPendingException;
 import com.lightningpom.core.identity.MfaStatus;
-import com.lightningpom.core.identity.MfaVerifyThrottledException;
-import com.lightningpom.core.port.LoginThrottle;
+import com.lightningpom.core.identity.MfaUnavailableException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.SessionTokens;
 import com.lightningpom.core.usecase.BeginMfaEnrollmentUseCase;
@@ -16,7 +16,7 @@ import com.lightningpom.core.usecase.VerifyMfaLoginUseCase;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
-import java.time.Instant;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -46,7 +46,7 @@ public class MfaController {
     private final ConfirmMfaEnrollmentUseCase confirm;
     private final DisableMfaUseCase disable;
     private final VerifyMfaLoginUseCase verifyLogin;
-    private final LoginThrottle throttle;
+    private final MfaCodeAttemptGuard attempts;
     private final Clock clock;
 
     public MfaController(
@@ -55,14 +55,14 @@ public class MfaController {
             ConfirmMfaEnrollmentUseCase confirm,
             DisableMfaUseCase disable,
             VerifyMfaLoginUseCase verifyLogin,
-            LoginThrottle throttle,
+            MfaCodeAttemptGuard attempts,
             Clock clock) {
         this.status = status;
         this.begin = begin;
         this.confirm = confirm;
         this.disable = disable;
         this.verifyLogin = verifyLogin;
-        this.throttle = throttle;
+        this.attempts = attempts;
         this.clock = clock;
     }
 
@@ -84,21 +84,27 @@ public class MfaController {
      */
     @PostMapping("/activate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void activate(@AuthenticationPrincipal Principal caller, @RequestBody Code body, HttpSession session) {
-        confirm.confirm(caller, body.code(), digest(session), clock.instant());
+    public void activate(
+            @AuthenticationPrincipal Principal caller,
+            @RequestBody Code body,
+            HttpSession session,
+            HttpServletRequest request) {
+        withCodeAttempt(caller, request, () -> confirm.confirm(caller, body.code(), digest(session), clock.instant()));
     }
 
     @PostMapping("/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void disable(@AuthenticationPrincipal Principal caller, @RequestBody Code body, HttpSession session) {
-        disable.disable(caller, body.code(), digest(session), clock.instant());
+    public void disable(
+            @AuthenticationPrincipal Principal caller,
+            @RequestBody Code body,
+            HttpSession session,
+            HttpServletRequest request) {
+        withCodeAttempt(caller, request, () -> disable.disable(caller, body.code(), digest(session), clock.instant()));
     }
 
     /**
      * The second half of an OIDC sign-in. The session exists but is confined here by {@link OidcMfaGuard}; the code
      * is checked exactly as the password route checks it, including the step-replay rule and the shared throttle.
-     * The throttle key names the account rather than a login name, because this route has no login name to offer and
-     * the source address is the only other value it knows.
      */
     @PostMapping("/verify")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -110,31 +116,49 @@ public class MfaController {
         if (session.getAttribute(OidcMfaGuard.PENDING_ATTRIBUTE) == null) {
             throw new MfaNotPendingException();
         }
-        Instant now = clock.instant();
-        String sourceKey = LoginThrottle.keyFor(request.getRemoteAddr(), "oidc:" + caller.id(), caller.tenant());
-        String accountKey = LoginThrottle.accountKeyForUser(caller.tenant(), caller.id());
-        if (throttle.isBlocked(sourceKey, now)
-                || throttle.isBlocked(
-                        accountKey, now, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW)) {
-            throw new MfaVerifyThrottledException();
+        MfaCodeAttemptGuard.Attempt attempt = attempts.acquire(caller, request);
+        boolean keepFailure = false;
+        try {
+            switch (verifyLogin.verify(caller, body.code(), clock.instant())) {
+                case OK, NOT_REQUIRED -> {
+                    session.removeAttribute(OidcMfaGuard.PENDING_ATTRIBUTE);
+                    attempts.clearOnSuccess(attempt);
+                }
+                case INVALID -> {
+                    keepFailure = true;
+                    throw new MfaCodeRejectedException(false);
+                }
+                case REPLAYED -> {
+                    keepFailure = true;
+                    throw new MfaCodeRejectedException(true);
+                }
+                case REQUIRED -> throw new MfaCodeRejectedException(false);
+            }
+        } catch (MfaCodeRejectedException rejected) {
+            if (!keepFailure) {
+                attempts.release(attempt);
+            }
+            throw rejected;
+        } catch (DataAccessException | MfaUnavailableException failure) {
+            attempts.release(attempt);
+            throw failure;
         }
-        switch (verifyLogin.verify(caller, body.code(), now)) {
-            case OK, NOT_REQUIRED -> {
-                session.removeAttribute(OidcMfaGuard.PENDING_ATTRIBUTE);
-                throttle.clear(sourceKey);
-                throttle.clear(accountKey);
+    }
+
+    private void withCodeAttempt(Principal caller, HttpServletRequest request, Runnable proved) {
+        MfaCodeAttemptGuard.Attempt attempt = attempts.acquire(caller, request);
+        boolean refund = true;
+        try {
+            proved.run();
+            attempts.clearOnSuccess(attempt);
+            refund = false;
+        } catch (MfaCodeRejectedException rejected) {
+            refund = false;
+            throw rejected;
+        } finally {
+            if (refund) {
+                attempts.release(attempt);
             }
-            case INVALID -> {
-                throttle.recordFailure(sourceKey, now);
-                throttle.recordFailure(accountKey, now);
-                throw new MfaCodeRejectedException(false);
-            }
-            case REPLAYED -> {
-                throttle.recordFailure(sourceKey, now);
-                throttle.recordFailure(accountKey, now);
-                throw new MfaCodeRejectedException(true);
-            }
-            case REQUIRED -> throw new MfaCodeRejectedException(false);
         }
     }
 

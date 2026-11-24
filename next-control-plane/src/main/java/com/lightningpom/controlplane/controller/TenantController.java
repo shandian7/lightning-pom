@@ -302,7 +302,7 @@ public class TenantController {
      * {@code current} is which row the session is standing in; {@code displayName} is what the registry has
      * recorded as the tenant's name, and null is the answer for a tenant that was never registered.
      */
-    public record TenantOption(String tenant, String displayName, List<String> roles, boolean current) {
+    public record TenantOption(String tenant, String displayName, List<String> roles, boolean current, String status) {
 
         static TenantOption of(ListOwnTenantsUseCase.TenantListing listing, TenantId active) {
             var membership = listing.membership();
@@ -310,7 +310,8 @@ public class TenantController {
                     membership.tenant().toString(),
                     listing.displayName().orElse(null),
                     membership.roles().stream().map(Enum::name).sorted().toList(),
-                    membership.tenant().equals(active));
+                    membership.tenant().equals(active),
+                    listing.status().name());
         }
     }
 }

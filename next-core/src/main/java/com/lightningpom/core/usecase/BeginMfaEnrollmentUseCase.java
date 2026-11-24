@@ -1,6 +1,7 @@
 package com.lightningpom.core.usecase;
 
 import com.lightningpom.core.identity.MfaAlreadyEnrolledException;
+import com.lightningpom.core.identity.MfaEnrollmentSupersededException;
 import com.lightningpom.core.identity.MfaStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
@@ -12,6 +13,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -36,13 +38,20 @@ public final class BeginMfaEnrollmentUseCase {
 
     public Enrollment begin(Principal caller, Instant now) {
         UUID userId = caller.userId();
-        if (store.find(userId).filter(MfaStore.MfaRecord::confirmed).isPresent()) {
-            throw new MfaAlreadyEnrolledException();
-        }
         byte[] secret = Totp.newSecret();
-        store.savePending(userId, cipher.encrypt(userId, secret), now);
-        String encoded = Base32.encode(secret);
-        return new Enrollment(encoded, provisioningUri(caller, encoded));
+        String sealed = cipher.encrypt(userId, secret);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            Optional<MfaStore.MfaRecord> current = store.find(userId);
+            if (current.filter(MfaStore.MfaRecord::confirmed).isPresent()) {
+                throw new MfaAlreadyEnrolledException();
+            }
+            Optional<String> expected = current.map(MfaStore.MfaRecord::secretCiphertext);
+            if (store.savePending(userId, sealed, expected, now)) {
+                String encoded = Base32.encode(secret);
+                return new Enrollment(encoded, provisioningUri(caller, encoded));
+            }
+        }
+        throw new MfaEnrollmentSupersededException();
     }
 
     /**

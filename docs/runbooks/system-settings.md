@@ -28,3 +28,19 @@ PUT /api/v1/system/config
 
 - `site.name`/`site.base-url` 已持久化并可读，但**还没有运行时消费者**（登录页/外链尚未读取它）。
 - 保留期是平台级，不按租户；没有任意 key-value，没有密钥类配置（密钥只走环境变量/文件）。
+
+## 4. 登录页租户选项
+
+多租户部署在 `application.yml`（或等价的环境变量覆盖）中配置公开的登录选项：
+
+```yaml
+lightningpom:
+  login:
+    tenants:
+      - tenant: 11111111-1111-1111-1111-111111111111
+        display-name: 生产运维
+      - tenant: 22222222-2222-2222-2222-222222222222
+        display-name: 预发布
+```
+
+`GET /api/v1/login/tenants` 匿名可读，但只返回这里配置且状态为 `ACTIVE` 的租户 id 与显示名，不返回任何账号成员关系。登录页是只选下拉框，不能输入任意 id；本标签页最近成功进入的租户也会并入选项。未配置时默认提供 `STANDALONE`。修改后重启控制面生效。

@@ -9,7 +9,10 @@ import com.lightningpom.protocol.OpaqueBytes;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,6 +50,32 @@ class AgentKeyStoreTest {
 
         assertEquals(first.publicKey(), second.publicKey(), "the same key must be reused across restarts");
         assertEquals(2, countFiles(dir), "exactly a private and a public file");
+    }
+
+    @Test
+    void thePrivateKeyIsCreatedOwnerOnlyAndLeavesNoStagingFile(@TempDir Path dir) throws IOException {
+        new AgentKeyStore(dir).loadOrGenerate();
+
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(privateFile(dir));
+        assertEquals(EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), permissions);
+        try (Stream<Path> entries = Files.list(dir)) {
+            assertFalse(entries.anyMatch(path -> path.getFileName().toString().endsWith(".tmp")));
+        }
+    }
+
+    @Test
+    void aPrivateKeyReadableByOtherUsersIsRefused(@TempDir Path dir) throws IOException {
+        AgentKeyStore store = new AgentKeyStore(dir);
+        store.loadOrGenerate();
+        Files.setPosixFilePermissions(
+                privateFile(dir),
+                EnumSet.of(
+                        PosixFilePermission.OWNER_READ,
+                        PosixFilePermission.OWNER_WRITE,
+                        PosixFilePermission.GROUP_READ,
+                        PosixFilePermission.OTHERS_READ));
+
+        assertThrows(IOException.class, store::loadOrGenerate);
     }
 
     @Test

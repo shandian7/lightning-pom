@@ -86,6 +86,8 @@ export const commonEn = {
     'This deployment has no usable MFA key, so the second factor cannot complete',
   'failure.code.mfaAlreadyEnrolled':
     'This account already has an authenticator; reset it before enrolling another',
+  'failure.code.mfaEnrollmentSuperseded':
+    'This enrollment was replaced by another one; begin again and confirm the new secret',
   'failure.code.mfaNotEnrolled': 'This account has no authenticator registration',
   'failure.code.mfaVerifyRequired':
     'This sign-in still owes its second factor; enter the six-digit code to continue',

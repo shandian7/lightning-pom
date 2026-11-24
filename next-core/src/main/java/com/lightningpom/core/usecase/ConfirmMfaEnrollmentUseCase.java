@@ -6,6 +6,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.identity.MfaAlreadyEnrolledException;
 import com.lightningpom.core.identity.MfaCodeRejectedException;
+import com.lightningpom.core.identity.MfaEnrollmentSupersededException;
 import com.lightningpom.core.identity.MfaNotEnrolledException;
 import com.lightningpom.core.identity.MfaStore;
 import com.lightningpom.core.port.SessionRegistry;
@@ -58,8 +59,11 @@ public final class ConfirmMfaEnrollmentUseCase {
         }
 
         unitOfWork.run(() -> {
-            if (!store.confirm(userId, verification.step(), now)) {
-                throw new MfaAlreadyEnrolledException();
+            if (!store.confirm(userId, record.secretCiphertext(), verification.step(), now)) {
+                if (store.find(userId).filter(MfaStore.MfaRecord::confirmed).isPresent()) {
+                    throw new MfaAlreadyEnrolledException();
+                }
+                throw new MfaEnrollmentSupersededException();
             }
             audit.append(AuditEvent.of(
                     caller.tenant(),

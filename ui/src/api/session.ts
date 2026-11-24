@@ -19,6 +19,13 @@ export interface Principal {
   mfaVerifyRequired?: boolean;
 }
 
+/** Password sign-in keeps the tenant through the MFA second step and the CSRF retry. */
+export interface SignInCredentials {
+  loginName: string;
+  password: string;
+  tenant?: string;
+}
+
 export async function readSession(): Promise<Principal | Failure> {
   const response = await call('/api/v1/session');
   if (isFailure(response)) {
@@ -55,6 +62,34 @@ export async function readOidcStatus(): Promise<OidcStatus | Failure> {
   return checkRecord<OidcStatus>('StatusView', body);
 }
 
+/** Public sign-in choices. This is deployment configuration, never an account's membership list. */
+export interface LoginTenant {
+  tenant: string;
+  displayName: string;
+}
+
+export interface LoginTenantsView {
+  tenants: LoginTenant[];
+}
+
+export async function readLoginTenants(): Promise<LoginTenantsView | Failure> {
+  const response = await call('/api/v1/login/tenants');
+  if (isFailure(response)) {
+    return response;
+  }
+  if (!response.ok) {
+    return classify(response, await answered(response));
+  }
+  const body = await jsonOrFail(response);
+  if (isFailure(body)) {
+    return body;
+  }
+  const view = checkRecord<LoginTenantsView>('LoginTenantsView', body);
+  return {
+    tenants: view.tenants.map((tenant) => checkRecord<LoginTenant>('LoginTenantView', tenant)),
+  };
+}
+
 /**
  * The second half of an OIDC sign-in. The session already exists but is confined by the guard; a 204 means the
  * marker is gone and the next `/session` read is the normal console.
@@ -85,13 +120,14 @@ export interface MfaChallenge {
 }
 
 export async function signIn(
-  loginName: string,
-  password: string,
+  credentials: SignInCredentials,
   code?: string,
 ): Promise<Principal | MfaChallenge | Failure> {
+  const tenant = credentials.tenant?.trim();
   const payload = requestBody('LoginRequest', {
-    loginName,
-    password,
+    loginName: credentials.loginName,
+    password: credentials.password,
+    ...(tenant ? { tenant } : {}),
     ...(code === undefined ? {} : { code }),
   });
   const first = await post('/api/v1/login', payload);

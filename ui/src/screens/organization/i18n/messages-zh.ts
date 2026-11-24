@@ -50,6 +50,7 @@ export const organizationZh = {
   'org.roles': '角色',
   'org.roles.need': '至少选一个角色',
   'org.tenant.current': '当前',
+  'org.tenant.suspended': '已停用',
   'org.tenant.switch': '切换过去',
   'org.tenant.switchOk': '确认切换',
   'org.tenant.switchConfirmTitle': '切换租户？',

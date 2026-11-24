@@ -68,7 +68,9 @@ describe('the reads keep their own answer slots', () => {
     handler = async (url) => {
       if (url === '/api/v1/tenants') {
         return answered(200, {
-          records: [{ tenant: 't-1', displayName: null, roles: ['OWNER'], current: true }],
+          records: [
+            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+          ],
           truncated: false,
         });
       }
@@ -102,7 +104,9 @@ describe('a refused read', () => {
     handler = async (url) => {
       if (url === '/api/v1/tenants') {
         return answered(200, {
-          records: [{ tenant: 't-1', displayName: null, roles: ['OWNER'], current: true }],
+          records: [
+            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+          ],
           truncated: false,
         });
       }
@@ -135,7 +139,9 @@ describe('granting a membership', () => {
       }
       if (url === '/api/v1/tenants') {
         return answered(200, {
-          records: [{ tenant: 't-1', displayName: null, roles: ['OWNER'], current: true }],
+          records: [
+            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+          ],
           truncated: false,
         });
       }
@@ -192,7 +198,9 @@ describe('resetting a member second factor', () => {
       }
       if (url === '/api/v1/tenants') {
         return answered(200, {
-          records: [{ tenant: 't-1', displayName: null, roles: ['OWNER'], current: true }],
+          records: [
+            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+          ],
           truncated: false,
         });
       }
@@ -247,7 +255,9 @@ describe('unbinding a member enterprise identity', () => {
       }
       if (url === '/api/v1/tenants') {
         return answered(200, {
-          records: [{ tenant: 't-1', displayName: null, roles: ['OWNER'], current: true }],
+          records: [
+            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+          ],
           truncated: false,
         });
       }

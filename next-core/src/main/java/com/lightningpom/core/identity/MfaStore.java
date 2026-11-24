@@ -15,22 +15,26 @@ public interface MfaStore {
 
     Optional<MfaRecord> find(UUID userId);
 
-    /** Starts or restarts an enrollment. Clears confirmation and the spent step, because the old secret is gone. */
-    void savePending(UUID userId, String ciphertext, Instant at);
+    /**
+     * Starts an enrollment when no row exists, or replaces the pending enrollment that matches
+     * {@code expectedCiphertext}. A confirmed row is never overwritten. The ciphertext is an opaque enrollment
+     * revision: it is compared, never parsed.
+     */
+    boolean savePending(UUID userId, String ciphertext, Optional<String> expectedCiphertext, Instant at);
+
+    /** Confirms only the pending enrollment whose sealed secret was read and proved by the caller. */
+    boolean confirm(UUID userId, String expectedCiphertext, long step, Instant at);
 
     /**
-     * Confirms a pending enrollment at {@code step}. Conditional on {@code confirmed_at IS NULL}: a second
-     * confirmation is a no-op rather than a way to move the confirmation time.
+     * Spends one step on the same confirmed enrollment that was read before verification. The ciphertext predicate
+     * prevents a stale login from consuming a step on a replacement registration.
      */
-    boolean confirm(UUID userId, long step, Instant at);
+    boolean consumeStep(UUID userId, String expectedCiphertext, long step, Instant at);
 
-    /**
-     * Spends one step. One statement with {@code last_used_step < ?}, so two concurrent logins cannot both
-     * consume the same code; {@code false} means it was already spent.
-     */
-    boolean consumeStep(UUID userId, long step, Instant at);
+    /** Removes only the confirmed enrollment whose sealed secret was read and proved by the caller. */
+    boolean deleteIfMatches(UUID userId, String expectedCiphertext);
 
-    /** Removes the registration. Returns whether there was one; callers audit the difference. */
+    /** Removes the registration unconditionally for an administrative reset. */
     boolean delete(UUID userId);
 
     record MfaRecord(String secretCiphertext, Instant confirmedAt, long lastUsedStep) {

@@ -40,8 +40,8 @@ function reporter() {
 
 const TENANTS = {
   records: [
-    { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true },
-    { tenant: 't-2', displayName: 'Second', roles: ['OPERATOR'], current: false },
+    { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+    { tenant: 't-2', displayName: 'Second', roles: ['OPERATOR'], current: false, status: 'ACTIVE' },
   ],
   truncated: false,
 };
@@ -85,5 +85,53 @@ describe('the global tenant switcher', () => {
     await waitFor(() => expect(onTenantChanged).toHaveBeenCalledTimes(1));
     expect(switched).toBe(true);
     expect(slots.get('tenant-switcher-write')?.mock.calls.at(-1)?.[0]).toBeNull();
+  });
+
+  it('shows a suspended tenant but does not offer it as a switch target', async () => {
+    handler = async (url) =>
+      url.startsWith('/api/v1/tenants?')
+        ? answered(200, {
+            records: [
+              {
+                tenant: 't-1',
+                displayName: null,
+                roles: ['OWNER'],
+                current: true,
+                status: 'ACTIVE',
+              },
+              {
+                tenant: 't-2',
+                displayName: 'Suspended',
+                roles: ['OPERATOR'],
+                current: false,
+                status: 'SUSPENDED',
+              },
+            ],
+            truncated: false,
+          })
+        : answered(404, {});
+    const { report } = reporter();
+    const user = userEvent.setup();
+
+    render(
+      <AntApp>
+        <TenantSwitcher
+          tenant="t-1"
+          compact={false}
+          report={report}
+          onTenantChanged={vi.fn(async () => {})}
+        />
+      </AntApp>,
+    );
+
+    await user.click(await screen.findByRole('combobox'));
+    const suspended = await screen.findByText('Suspended');
+    expect(
+      suspended
+        .closest('.ant-select-item-option')
+        ?.classList.contains('ant-select-item-option-disabled'),
+    ).toBe(true);
+    await user.click(suspended);
+    expect(screen.queryByText('切换租户？')).toBeNull();
   });
 });

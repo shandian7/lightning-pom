@@ -57,12 +57,13 @@
 
 ## 路由目录
 
-以下 228 条是控制器上的全部入口，加上面那条登出。
+以下 229 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
 | `POST /api/v1/login` | `{"loginName","password","tenant"?,"code"?}` | `OperatorView`，或 401 `MFA_REQUIRED` | `tenant` 可省；口令是 `char[]`，服务端用完就洗；**这一条也要 CSRF 头**（见上面会话那一表与错误契约那一节的界），第一次进场还没有会话与 token，所以顺序是 `GET /api/v1/csrf` → `POST /api/v1/login`。**已登记 MFA 的账号**第一次不带 `code` 会拿到 401 `MFA_REQUIRED`（不建会话），浏览器带同一份凭据与六位码重提；码错 `MFA_INVALID`，同一个码用了两次 `MFA_REPLAYED` |
+| `GET /api/v1/login/tenants` | — | `{tenants:[{tenant,displayName}]}` | 公开；只返回 `lightningpom.login.tenants` 配置且状态为 `ACTIVE` 的租户，不返回账号成员关系。登录页用它和本标签页最近使用的租户组成只选下拉框 |
 | `GET /api/v1/session` | — | `OperatorView = {id, tenant, roles[], passwordChangeRequired, mfaEnrolled, mfaEnrollmentRequired, mfaVerifyRequired}` | 前端用它判断"我是谁、在哪个租户、能不能进"；`mfaEnrollmentRequired=true` 时会话存在但只能走登记路由；`mfaVerifyRequired=true` 是 OIDC 已认证但还欠一次六位码，只能走验证路由 |
 | `GET /api/v1/oidc/status` | — | `{enabled, displayName}` | 公开；登录卡据此决定是否画「使用企业登录」按钮 |
 | `GET /api/v1/oidc/authorize` | — | 302 到 IdP | 公开；生成并保存 state/nonce/PKCE（S256），disabled 时 404 |
@@ -72,8 +73,8 @@
 | `POST /api/v1/session/password` | `{"current","newPassword"}` | 204 | `passwordChangeRequired=true` 时**豁免名单之外的工作路由都是 403**；名单是 `session`、`session/password`、`session/mfa/verify`、`csrf`、`login`、`logout`、`me/events`、`me/permissions`、`actuator/health` 与机器那两条（`PasswordRotationGuard.EXEMPT`，共 11 条）。`T209` 起同一事务里结束该账号在**其他所有租户**的会话，发起这次修改的浏览器保留 |
 | `GET /api/v1/session/mfa` | — | `{enrolled, pending, required}` | 读调用者自己的登记状态；`pending` 是"生成了密钥但还没确认码" |
 | `POST /api/v1/session/mfa/enroll` | — | `{secret, otpauthUri}` | 生成/替换 pending 密钥；明文只在这条回答里出现一次。已确认登记回 409 `MFA_ALREADY_ENROLLED` |
-| `POST /api/v1/session/mfa/activate` | `{code}` | 204 | 确认六位码后登记生效，写 `identity.mfa.enroll`；其他会话结束，当前会话保留 |
-| `POST /api/v1/session/mfa/disable` | `{code}` | 204 | 默认策略下任何已启用账号都可用当前码关闭；写 `identity.mfa.disable`。只有显式开启 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` 时，OWNER/OPERATOR 才回 403 `FORBIDDEN` |
+| `POST /api/v1/session/mfa/activate` | `{code}` | 204 | 确认六位码后登记生效，写 `identity.mfa.enroll`；其他会话结束，当前会话保留。登记被并发替换时 409 `MFA_ENROLLMENT_SUPERSEDED`；错码过多 429 `MFA_THROTTLED` |
+| `POST /api/v1/session/mfa/disable` | `{code}` | 204 | 默认策略下任何已启用账号都可用当前码关闭；写 `identity.mfa.disable`。只有显式开启 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` 时，OWNER/OPERATOR 才回 403 `FORBIDDEN`。登记被并发替换时 409 `MFA_ENROLLMENT_SUPERSEDED`；错码过多 429 `MFA_THROTTLED` |
 | `POST /api/v1/users/mfa/reset` | `{userId}` | 204 | 只给 OWNER（`RESET_MEMBER_MFA`）；清掉目标登记、结束其所有会话、写 `identity.mfa.reset`；目标必须在本租户，且不能是自己 |
 | `GET /api/v1/sessions` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{id, userId, loginName, displayName, createdAtEpochMillis, lastSeenAtEpochMillis}], total, size, current, pages}` | 只给 OWNER；只列当前租户、最近 30 分钟有活动的会话。`id` 是逐出路由要的公开 id，**不是**令牌或其摘要 |
 | `DELETE /api/v1/sessions/{sessionId}` | — | 204 | 只给 OWNER；按公开 id + 当前租户结束一条会话，下一请求 401。不存在或不属于本租户都回 400，不确认存在性 |
@@ -88,9 +89,9 @@
 ### 租户与成员
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `GET /api/v1/tenants` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{tenant, displayName, roles[], current}], total, size, current, pages}` | 没有显示名的租户 `displayName` 是 `null`（引导租户就是这样） |
+| `GET /api/v1/tenants` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{tenant, displayName, roles[], current, status}], total, size, current, pages}` | 没有显示名的租户 `displayName` 是 `null`（引导租户就是这样）；`status` 为 `ACTIVE` 或 `SUSPENDED` |
 | `POST /api/v1/tenants` | `{displayName}` | `TenantView = {tenant, roles[], current}` | 同名冲突 409；**建租户不移动当前会话**（回 `current=false`） |
-| `POST /api/v1/tenants/select` | `{tenant}` | `TenantView` | 切换当前租户，**换 session id 并重读角色** |
+| `POST /api/v1/tenants/select` | `{tenant}` | `TenantView` | 切换当前租户，**换 session id 并重读角色**；只允许进入 `ACTIVE` 租户。当前租户被停用后，`session`、`csrf`、租户列表、切换与登出仍可用于原地恢复，其他请求回 403 `TENANT_SUSPENDED` |
 | `GET /api/v1/tenants/members` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{id, loginName, displayName, roles[], status, passwordChangeRequired}], total, size, current, pages}` | 只看当前租户 |
 | `GET /api/v1/platform/admins` | — | `[{userId}]` | 平台管理员名单；调用者必须是平台管理员，且不是租户 OWNER 的替代。 |
 | `POST /api/v1/platform/admins` | `{userId}` | 204 | 授予平台管理员；未知账号 404，已存在 409 `PLATFORM_ADMIN_ALREADY_EXISTS`。审计 `platform.admin.grant`。 |
@@ -117,7 +118,7 @@
 | `POST /api/v1/invitations` | `{loginName, displayName?, roles[], ttlHours?}` | 201 + `Created = {id, code, expiresAtEpochMillis}` | 只给 OWNER（`PROVISION_USER`）；`ttlHours` 默认 72，范围 1–168；**`code` 只在这条回答里出现一次**，库里只存 SHA-256 摘要。登录名已有账号回 409 `NAME_TAKEN`，并提示改用「授予角色」 |
 | `GET /api/v1/invitations` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{id, loginName, displayName, roles[], createdBy, createdAtEpochMillis, expiresAtEpochMillis, expired}], total, size, current, pages}` | 只给 OWNER（`MANAGE_INVITATIONS`）；只列当前租户未接受、未撤销的邀请（含已过期并标记）。不含摘要或串 |
 | `DELETE /api/v1/invitations/{invitationId}` | — | 204 | 只给 OWNER；已撤销再撤销是 204（幂等），已接受回 400。不存在或别的租户的 id 都回 400，不确认存在性 |
-| `POST /api/v1/invitations/accept` | `{code, password}` | 201 + `OperatorView` | **公开**（与登录同级，CSRF 仍要）；一次性，不接受客户端传租户、登录名或角色。成功即建号 + 成员关系 + 会话。未知/过期/已接受/已撤销统一 400 `INVITATION_INVALID`；口令太短 400 `INVALID_REQUEST`；登录名已被占用 409 `NAME_TAKEN` |
+| `POST /api/v1/invitations/accept` | `{code, password}` | 201 + `OperatorView` | **公开**（与登录同级，CSRF 仍要）；一次性，不接受客户端传租户、登录名或角色。成功即建号 + 成员关系 + 会话。未知/过期/已接受/已撤销/租户已停用统一 400 `INVITATION_INVALID`；口令太短 400 `INVALID_REQUEST`；登录名已被占用 409 `NAME_TAKEN` |
 
 ### 机器（Agent）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -465,5 +466,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-22 · `T336` 命令拒绝审计与可选黑名单（不占 T 格；路由/帧/动作/表不变；**迁移 106 → 107**）· `sha256:65dd1a7ae52f578c9dd86845f1bc1992b3d6479e230a8f467ecd2da4c46d05f8` · 新增审计动词 `command.rejected`（`V107`，sqlite + mysql）：部署侧可配 `lightningpom.command.guard-enabled`/`denied-argv` 的显式拒绝策略命中结构化 argv 时，命令在派发到机器前被拒，事件记 argv 与命中规则。该策略是纵深防御而非安全边界（可被 shell 重建绕过），默认关闭；真正边界仍是 RBAC 与资产/机器行授权。终端 `terminal.open` 审计补记握手采集的 `clientIp`/`userAgent`。审计动词 131 → 132。
 - 2026-11-22 · `T338` Token 触发器 + min-interval 削峰（不占 T 格；**路由 225 → 229、迁移 107 → 108、表 71 → 72**；动作/帧/菜单/动词不变）· `sha256:151cca13d92f2a99195702e168bbc9556b75382e3cc782ae8310d59c25c02d53` · 新增 `build_trigger`（`V108`，双方言）：Bearer token（`bt_` 前缀、行存 SHA-256 + 8 字符前缀、明文只回一次）触发一个构建配置。四条路由：创建/列表/撤销（会话 + `MANAGE_BUILDS` + 配置行范围）+ 公开门 `POST /api/v1/build-triggers/run`（无会话无 CSRF，token 不指定 runner/分支）。每次调用重读创建者当前权限；`min_interval_seconds` 由单条条件 UPDATE 扣减，是削峰第一层。复用 `build.run` 审计（actor `build-trigger:<id>`），不新增动词。
 - 2026-11-23 · 升级中心收口（不占 T 格；**路由 229 → 228、迁移 108 → 109、表 72 → 71、审计动词 132 → 131**；帧/动作/菜单不变）· `sha256:3dd843ba54a6b24a1aaa3343be1143cf9bd74613d4f994141b959a01a0cbb906` · agent 升级并入「检查更新」一招：包/版本/签名取发布通道最新 agent release，`POST /api/v1/agents/{agentId}/upgrade/precheck` 请求体删除（不再手填版本），新增只读 `GET /api/v1/agents/{agentId}/upgrade/target`（权限同 `REVOKE_AGENT`）给面板显示「当前 → 目标」；同时废弃平台遗留手填预检 `POST /api/v1/system/upgrades/precheck` 与其历史 `GET /api/v1/system/upgrades`，`V109`（双方言）删 `system_upgrade_check` 表与 `system.upgrade.precheck` 动词。
+- 2026-11-24 · 身份认证与个人账号加固（不占 T 格；**迁移 109 → 110、表 71 → 72**；路由/帧/动作/菜单/动词不变）· `sha256:91788f6e8b337bff48c62a64c467f13c152f9695a4d600da2523ce565ce50f2d` · `V110`（双方言）新增 `login_throttle_state`，支撑按 key 原子准入与预留退款；MFA 登记/确认/消费/关闭绑定同一密文 revision，全部验证码入口共享限流；租户列表增加 `status`，OIDC/切换/邀请只进入 ACTIVE 租户，SUSPENDED 当前租户保留最小恢复路由；UI 登录与 MFA 重提保留 tenant；Agent 私钥改为 0600 临时文件原子落盘并 fail-closed。
+- 2026-11-24 · 登录页租户选择（不占 T 格；**路由 228 → 229**；迁移/帧/动作/菜单/表/动词不变）· `sha256:ecec995a6b6c1b7b3d67681d79bae77d4b3f36b1f5c1f293c808b9409ac2154e` · 新增公开只读 `GET /api/v1/login/tenants`，只返回 `lightningpom.login.tenants` 配置中的 ACTIVE 租户 id 与显示名，不暴露成员关系；登录页由自由文本改为配置项与最近使用租户组成的只选下拉框，保留 `STANDALONE` 默认项。
 
 ---

@@ -42,6 +42,7 @@ let handler: Handler;
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/');
+  window.sessionStorage.clear();
   handler = async () => answered(404, {});
   vi.stubGlobal(
     'fetch',
@@ -51,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.sessionStorage.clear();
   window.history.replaceState({}, '', '/');
 });
 
@@ -65,6 +67,35 @@ describe('the session machine', () => {
 
     await waitFor(() => expect(result.current.screen.stage).toBe('signedOut'));
     expect(result.current.failures.session).toBeUndefined();
+  });
+
+  it('remembers the probed tenant for the next password sign-in', async () => {
+    handler = signedIn;
+
+    const { result } = renderHook(() => useSessionMachine());
+
+    await waitFor(() => expect(result.current.screen.stage).toBe('signedIn'));
+    expect(result.current.lastTenant).toBe('t-1');
+    expect(window.sessionStorage.getItem('lightningpom.lastTenant')).toBe('t-1');
+  });
+
+  it('keeps the last tenant after sign-out so a non-standalone account can sign in again', async () => {
+    handler = async (url) =>
+      url === '/api/v1/session'
+        ? answered(200, PRINCIPAL)
+        : url === '/api/v1/csrf'
+          ? answered(200, { token: 'csrf-1', headerName: 'X-CSRF' })
+          : url === '/api/v1/logout'
+            ? new Response(null, { status: 204 })
+            : answered(404, {});
+    const { result } = renderHook(() => useSessionMachine());
+    await waitFor(() => expect(result.current.screen.stage).toBe('signedIn'));
+
+    await act(() => result.current.onSignOut());
+
+    expect(result.current.screen.stage).toBe('signedOut');
+    expect(result.current.lastTenant).toBe('t-1');
+    expect(window.sessionStorage.getItem('lightningpom.lastTenant')).toBe('t-1');
   });
 
   it('reports a control plane that cannot answer the probe, even though the screen is signed out', async () => {
@@ -110,6 +141,7 @@ describe('the session machine', () => {
     });
 
     expect(result.current.screen.stage).toBe('signedOut');
+    expect(result.current.lastTenant).toBe('t-1');
     expect(result.current.failures.agents).toBe(SIGNED_OUT);
   });
 

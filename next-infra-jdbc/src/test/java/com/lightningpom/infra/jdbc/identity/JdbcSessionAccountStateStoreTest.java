@@ -9,11 +9,11 @@ import com.lightningpom.core.identity.SessionAccountState;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.SessionTokens;
-import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -98,13 +98,13 @@ class JdbcSessionAccountStateStoreTest {
     void aPendingRegistrationIsPendingAndNotEnrolled(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("state-pending.db"))) {
             JdbcUserStore users = new JdbcUserStore(fixture.jdbc());
-            JdbcMfaStore registrations = new JdbcMfaStore(fixture.jdbc(), DatabaseVendor.SQLITE);
+            JdbcMfaStore registrations = new JdbcMfaStore(fixture.jdbc());
             JdbcSessionAccountStateStore store = new JdbcSessionAccountStateStore(fixture.jdbc());
             UUID person = accountWith(users, "mfa.pending", false);
             String digest = digest();
             new JdbcOperatorSessionRegistry(fixture.jdbc())
                     .register(UUID.randomUUID(), person, TenantId.STANDALONE, digest, AT);
-            registrations.savePending(person, "sealed-secret", AT);
+            registrations.savePending(person, "sealed-secret", Optional.empty(), AT);
 
             SessionAccountState state = store.findForSession(digest, person).orElseThrow();
 
@@ -117,14 +117,14 @@ class JdbcSessionAccountStateStoreTest {
     void aConfirmedRegistrationIsEnrolled(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("state-confirmed.db"))) {
             JdbcUserStore users = new JdbcUserStore(fixture.jdbc());
-            JdbcMfaStore registrations = new JdbcMfaStore(fixture.jdbc(), DatabaseVendor.SQLITE);
+            JdbcMfaStore registrations = new JdbcMfaStore(fixture.jdbc());
             JdbcSessionAccountStateStore store = new JdbcSessionAccountStateStore(fixture.jdbc());
             UUID person = accountWith(users, "mfa.confirmed", false);
             String digest = digest();
             new JdbcOperatorSessionRegistry(fixture.jdbc())
                     .register(UUID.randomUUID(), person, TenantId.STANDALONE, digest, AT);
-            registrations.savePending(person, "sealed-secret", AT);
-            assertTrue(registrations.confirm(person, 1, AT));
+            registrations.savePending(person, "sealed-secret", Optional.empty(), AT);
+            assertTrue(registrations.confirm(person, "sealed-secret", 1, AT));
 
             SessionAccountState state = store.findForSession(digest, person).orElseThrow();
 

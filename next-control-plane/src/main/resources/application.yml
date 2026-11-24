@@ -235,6 +235,11 @@ lightningpom:
     # No default for the password, and none belongs in this file. Supply it once with
     # LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD, then drop it: the account exists after that and
     # the bootstrap refuses to run again.
+  # Public sign-in choices, not memberships. Each entry is `{tenant: <uuid>, display-name: <name>}`;
+  # suspended tenants are omitted from GET /api/v1/login/tenants. An empty list leaves STANDALONE
+  # as the only default, with the browser's last-used tenant still offered by the sign-in card.
+  login:
+    tenants: []
 
 ---
 

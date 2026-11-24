@@ -22,6 +22,7 @@ export {
 export type { Failure, FailureKind, Page } from './core';
 
 export {
+  readLoginTenants,
   readOidcStatus,
   readSession,
   rotatePassword,
@@ -29,7 +30,14 @@ export {
   signOut,
   verifyMfaCode,
 } from './session';
-export type { MfaChallenge, OidcStatus, Principal } from './session';
+export type {
+  LoginTenant,
+  LoginTenantsView,
+  MfaChallenge,
+  OidcStatus,
+  Principal,
+  SignInCredentials,
+} from './session';
 
 export {
   abortCommand,

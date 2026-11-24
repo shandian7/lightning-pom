@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.security.Base32;
 import com.lightningpom.core.security.Totp;
 import java.time.Instant;
@@ -173,6 +174,61 @@ class MfaApiTest {
         mvc.perform(get("/api/v1/session").session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mfaEnrolled").value(false));
+    }
+
+    @Test
+    void activationAttemptsAreThrottledBeforeTheCodeIsCompared() throws Exception {
+        String login = "mfa-activate-throttle-" + UUID.randomUUID();
+        createUser(login, "OBSERVER");
+        MockHttpSession session = new MockHttpSession();
+        login(session, login, "member-secret-long", null);
+        rotate(session, "member-secret-long", "member-secret-two");
+        enroll(session);
+
+        for (int attempt = 0; attempt < LoginThrottle.MAX_FAILURES; attempt++) {
+            mvc.perform(post("/api/v1/session/mfa/activate")
+                            .session(session)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"code\":\"000000\"}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("MFA_INVALID"));
+        }
+        mvc.perform(post("/api/v1/session/mfa/activate")
+                        .session(session)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"000000\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("MFA_THROTTLED"));
+    }
+
+    @Test
+    void disableAttemptsShareTheSameCodeBudget() throws Exception {
+        String login = "mfa-disable-throttle-" + UUID.randomUUID();
+        createUser(login, "OBSERVER");
+        MockHttpSession session = new MockHttpSession();
+        login(session, login, "member-secret-long", null);
+        rotate(session, "member-secret-long", "member-secret-two");
+        String secret = enroll(session);
+        activate(session, codeAt(secret, 0));
+
+        for (int attempt = 0; attempt < LoginThrottle.MAX_FAILURES; attempt++) {
+            mvc.perform(post("/api/v1/session/mfa/disable")
+                            .session(session)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"code\":\"000000\"}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("MFA_INVALID"));
+        }
+        mvc.perform(post("/api/v1/session/mfa/disable")
+                        .session(session)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"000000\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("MFA_THROTTLED"));
     }
 
     @Test

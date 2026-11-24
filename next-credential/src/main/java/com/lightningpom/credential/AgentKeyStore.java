@@ -2,12 +2,18 @@ package com.lightningpom.credential;
 
 import com.lightningpom.protocol.OpaqueBytes;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -16,15 +22,16 @@ import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Base64;
 import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * Holds the agent's long-lived identity: an Ed25519 key pair generated once and reused for every
  * session. The control plane stores only the public half, so these files are the whole credential
  * and must stay unreadable to anyone else on the machine.
  *
- * <p>On POSIX the private file is created owner-read/write only. NIO cannot express a Windows ACL,
- * so keeping the data directory out of shared paths is a deployment responsibility that this class
- * cannot claim to have solved.
+ * <p>The private file is staged with owner-only POSIX permissions and moved atomically into place. Filesystems
+ * that cannot enforce owner-only access are refused rather than silently storing the credential with broader
+ * permissions.
  */
 public final class AgentKeyStore {
 
@@ -106,12 +113,15 @@ public final class AgentKeyStore {
         KeyPair pair = Ed25519.generate();
         OpaqueBytes publicKey = Ed25519.encode(pair.getPublic());
 
-        writePrivate(privateFile, pair.getPrivate().getEncoded());
+        if (!writePrivate(privateFile, pair.getPrivate().getEncoded())) {
+            return read(privateFile, publicFile);
+        }
         Files.writeString(publicFile, publicKey.toHex());
         return new AgentIdentity(pair.getPrivate(), publicKey);
     }
 
     private AgentIdentity read(Path privateFile, Path publicFile) throws IOException {
+        ensureOwnerOnly(privateFile);
         if (!Files.exists(publicFile)) {
             throw new IOException("missing " + publicFile.getFileName() + " next to a stored private key");
         }
@@ -129,14 +139,41 @@ public final class AgentKeyStore {
     /**
      * PEM-style armoring, so the file is a text artifact that survives copy/paste and diffs.
      */
-    private static void writePrivate(Path file, byte[] encoded) throws IOException {
+    private static boolean writePrivate(Path file, byte[] encoded) throws IOException {
         String body =
                 Base64.getMimeEncoder(64, System.lineSeparator().getBytes()).encodeToString(encoded);
-        Files.writeString(
-                file,
-                "-----BEGIN ED25519 PRIVATE KEY-----" + System.lineSeparator() + body + System.lineSeparator()
-                        + "-----END ED25519 PRIVATE KEY-----" + System.lineSeparator());
-        restrictToOwner(file);
+        byte[] armored = ("-----BEGIN ED25519 PRIVATE KEY-----" + System.lineSeparator() + body + System.lineSeparator()
+                        + "-----END ED25519 PRIVATE KEY-----" + System.lineSeparator())
+                .getBytes(StandardCharsets.UTF_8);
+        Path staging;
+        try {
+            staging = Files.createTempFile(
+                    file.getParent(),
+                    PRIVATE_FILE,
+                    ".tmp",
+                    PosixFilePermissions.asFileAttribute(
+                            EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)));
+        } catch (UnsupportedOperationException unsupported) {
+            throw new IOException("private key storage requires a POSIX filesystem", unsupported);
+        }
+        try {
+            try (FileChannel channel = FileChannel.open(staging, StandardOpenOption.WRITE)) {
+                channel.write(ByteBuffer.wrap(armored));
+                channel.force(true);
+            }
+            ensureOwnerOnly(staging);
+            try {
+                Files.move(staging, file, StandardCopyOption.ATOMIC_MOVE);
+            } catch (FileAlreadyExistsException existing) {
+                return false;
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                throw new IOException("the private key directory does not support atomic moves", unsupported);
+            }
+            ensureOwnerOnly(file);
+            return true;
+        } finally {
+            Files.deleteIfExists(staging);
+        }
     }
 
     private static String unwrap(String armored) throws IOException {
@@ -149,12 +186,19 @@ public final class AgentKeyStore {
         return body;
     }
 
-    private static void restrictToOwner(Path file) {
-        try {
-            Files.setPosixFilePermissions(
-                    file, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException | IOException | IllegalArgumentException e) {
-            // See the class comment: on non-POSIX filesystems this stays a deployment concern.
+    private static void ensureOwnerOnly(Path file) throws IOException {
+        if (Files.getFileAttributeView(file, PosixFileAttributeView.class) == null) {
+            throw new IOException("private key storage requires a POSIX filesystem with owner-only permissions");
+        }
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file);
+        if (!permissions.contains(PosixFilePermission.OWNER_READ)
+                || permissions.contains(PosixFilePermission.GROUP_READ)
+                || permissions.contains(PosixFilePermission.GROUP_WRITE)
+                || permissions.contains(PosixFilePermission.GROUP_EXECUTE)
+                || permissions.contains(PosixFilePermission.OTHERS_READ)
+                || permissions.contains(PosixFilePermission.OTHERS_WRITE)
+                || permissions.contains(PosixFilePermission.OTHERS_EXECUTE)) {
+            throw new IOException("private key file must be readable only by its owner: " + file);
         }
     }
 

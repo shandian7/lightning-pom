@@ -214,6 +214,7 @@ class BoundedColumnInventoryTest {
                 "file_transfer.path_digest",
                 "file_transfer.sha256",
                 "login_failure.throttle_key",
+                "login_throttle_state.throttle_key",
                 "terminal_ticket.token_digest",
                 "terminal_ticket.session_digest",
                 "operator_session.session_digest",

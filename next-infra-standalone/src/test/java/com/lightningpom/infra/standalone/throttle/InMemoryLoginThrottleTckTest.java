@@ -1,18 +1,20 @@
 package com.lightningpom.infra.standalone.throttle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.tck.LoginThrottleTck;
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 /**
  * The standalone adapter against the same rules the clustered one has to pass.
  *
- * <p>The two tests below are the adapter's own, because they are about a shape the port interface cannot
- * express: what happens to the store itself when failures arrive under names nobody will ever log in as.
+ * <p>The adapter-specific tests below are about the store itself: what happens to the map when failures
+ * arrive under names nobody will ever log in as.
  */
 class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
 
@@ -31,7 +33,7 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
 
         for (int i = 0; i < InMemoryLoginThrottle.MAX_KEYS + 2_000; i++) {
-            throttle.recordFailure("guesser-" + i, T0.plusSeconds(i % 3_000));
+            admit(throttle, "guesser-" + i, T0.plusSeconds(i % 3_000));
         }
 
         assertTrue(
@@ -50,14 +52,14 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
     void evictionKeepsAnAccountAlreadyNearItsLimit() {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
         for (int i = 0; i < 5; i++) {
-            throttle.recordFailure("the-account-under-attack", T0.plusSeconds(i));
+            admit(throttle, "the-account-under-attack", T0.plusSeconds(i));
         }
         for (int i = 0; i < InMemoryLoginThrottle.MAX_KEYS + 2_000; i++) {
-            throttle.recordFailure("guesser-" + i, T0.plusSeconds(10 + i % 3_000));
+            admit(throttle, "guesser-" + i, T0.plusSeconds(10 + i % 3_000));
         }
 
         assertTrue(
-                throttle.isBlocked("the-account-under-attack", T0.plusSeconds(3_000), 5, LoginThrottle.ACCOUNT_WINDOW),
+                blocked(throttle, "the-account-under-attack", T0.plusSeconds(3_000), 5, LoginThrottle.ACCOUNT_WINDOW),
                 "a flood of one-failure names evicted the counter it was aimed at resetting");
     }
 
@@ -71,13 +73,13 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
     void aLaterFailureRetiresTheKeysTheWindowHasForgottenOnTheSweepCadence() {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
         for (int i = 0; i < 50; i++) {
-            throttle.recordFailure("guesser-" + i, T0);
+            admit(throttle, "guesser-" + i, T0);
         }
         assertEquals(50, throttle.keys());
 
         Instant anHourAndASecondLater = T0.plus(LoginThrottle.ACCOUNT_WINDOW).plusSeconds(1);
         for (int i = 0; i < InMemoryLoginThrottle.SWEEP_EVERY - 50 - 1; i++) {
-            throttle.recordFailure("someone-real", anHourAndASecondLater.plusMillis(i));
+            admit(throttle, "someone-real", anHourAndASecondLater.plusMillis(i));
         }
         assertEquals(
                 51,
@@ -85,8 +87,7 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
                 "the sweep is throttled, so the fifty expired keys survive failures that have not"
                         + " reached the cadence yet (fifty guesses plus the one real name)");
 
-        throttle.recordFailure(
-                "someone-real", anHourAndASecondLater.plusMillis(InMemoryLoginThrottle.SWEEP_EVERY - 50));
+        admit(throttle, "someone-real", anHourAndASecondLater.plusMillis(InMemoryLoginThrottle.SWEEP_EVERY - 50));
         assertEquals(
                 1,
                 throttle.keys(),
@@ -105,24 +106,41 @@ class InMemoryLoginThrottleTckTest extends LoginThrottleTck {
         InMemoryLoginThrottle throttle = new InMemoryLoginThrottle();
         int exemptDepth = LoginThrottle.ACCOUNT_MAX_FAILURES / 2;
         for (int i = 0; i < exemptDepth; i++) {
-            throttle.recordFailure("the-account-under-attack", T0.plusSeconds(i));
+            admit(throttle, "the-account-under-attack", T0.plusSeconds(i));
         }
         // The flood around the counter is itself exemption-deep: every filler key carries more failures
         // than the exemption allows the trim to touch, so the only candidates under the ceiling are the
         // shallow layer - and the victim lives past a trim that would have reached it without the rule.
         int shallow = 100;
         for (int i = 0; i < shallow; i++) {
-            throttle.recordFailure("shallow-" + i, T0.plusSeconds(100 + i));
+            admit(throttle, "shallow-" + i, T0.plusSeconds(100 + i));
         }
         for (int i = 0; i < InMemoryLoginThrottle.MAX_KEYS + InMemoryLoginThrottle.TRIM_SLACK; i++) {
             for (int j = 0; j < exemptDepth + 5; j++) {
-                throttle.recordFailure("deep-" + i, T0.plusSeconds(200 + i % 3_000 + j));
+                admit(throttle, "deep-" + i, T0.plusSeconds(200 + i % 3_000 + j));
             }
         }
 
         assertTrue(
-                throttle.isBlocked(
-                        "the-account-under-attack", T0.plusSeconds(3_600), exemptDepth, LoginThrottle.ACCOUNT_WINDOW),
-                "a flood deep enough to reach the exemption layer evicted the counter the trim was built" + " to keep");
+                blocked(
+                        throttle,
+                        "the-account-under-attack",
+                        T0.plusSeconds(3_600),
+                        exemptDepth,
+                        LoginThrottle.ACCOUNT_WINDOW),
+                "a flood deep enough to reach the exemption layer evicted the counter the trim was built to keep");
+    }
+
+    private static void admit(LoginThrottle throttle, String key, Instant at) {
+        assertNotNull(throttle.tryAcquire(key, at, Integer.MAX_VALUE, LoginThrottle.ACCOUNT_WINDOW));
+    }
+
+    private static boolean blocked(LoginThrottle throttle, String key, Instant at, int maxFailures, Duration window) {
+        LoginThrottle.AttemptReservation reservation = throttle.tryAcquire(key, at, maxFailures, window);
+        if (reservation == null) {
+            return true;
+        }
+        throttle.release(reservation);
+        return false;
     }
 }

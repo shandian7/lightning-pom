@@ -1,7 +1,9 @@
 package com.lightningpom.controlplane;
 
+import com.lightningpom.controlplane.config.LoginTenantProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 
 /**
@@ -10,6 +12,7 @@ import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoCon
  * behaviour this project was started to stop having.
  */
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
+@EnableConfigurationProperties(LoginTenantProperties.class)
 public class ControlPlaneApplication {
 
     public static void main(String[] args) {

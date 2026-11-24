@@ -224,7 +224,9 @@ describe('the three reads', () => {
   it('keeps a null display name as a fact about the bootstrap tenant', async () => {
     fetchMock.mockResolvedValueOnce(
       answered(200, {
-        records: [{ tenant: 't-1', displayName: null, roles: ['OWNER'], current: true }],
+        records: [
+          { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+        ],
         truncated: false,
       }),
     );

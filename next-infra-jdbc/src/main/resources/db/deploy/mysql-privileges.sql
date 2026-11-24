@@ -56,9 +56,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.account_invitation TO 'lightningpom_app'@'%';
 -- Signing in reads the account, writes the throttle, and never deletes it: login_failure is
--- UPSERT-plus-clear, so it needs the same four as the rest.
+-- UPSERT-plus-clear, so it needs the same four as the rest. The V110 guard row is upserted
+-- and pruned by the same admission path.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.login_failure TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.login_throttle_state TO 'lightningpom_app'@'%';
 -- The per-tenant chain counter is updated inside the same transaction that appends an audit
 -- event. It is deliberately NOT append-only: making the head counter read-only would stop every
 -- write, which is the opposite of what this file is for.

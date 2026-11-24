@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The standalone throttle: counters in memory, nothing on disk.
@@ -44,27 +45,61 @@ public final class InMemoryLoginThrottle implements LoginThrottle {
      */
     static final int TRIM_SLACK = 512;
 
-    /**
-     * Values are replaced, never mutated: a failure is recorded on the request thread while the next
-     * attempt reads on another one, and an immutable snapshot makes that read need no lock.
-     */
-    private final Map<String, List<Instant>> failures = new ConcurrentHashMap<>();
+    /** Values are replaced, never mutated, so readers never observe a partially updated history. */
+    private final Map<String, List<Failure>> failures = new ConcurrentHashMap<>();
 
     private final AtomicInteger writesUntilSweep = new AtomicInteger(SWEEP_EVERY);
+    private final AtomicLong sequence = new AtomicLong();
+
+    private record Failure(long sequence, Instant at) {}
 
     @Override
-    public void recordFailure(String key, Instant at) {
+    public AttemptReservation tryAcquire(String key, Instant at, int maxFailures, Duration window) {
+        AttemptReservation[] reserved = new AttemptReservation[1];
         failures.compute(key, (ignored, history) -> {
-            Instant windowStart = at.minus(LoginThrottle.ACCOUNT_WINDOW);
-            List<Instant> merged = new ArrayList<>(history == null ? List.of() : history);
-            merged.removeIf(failure -> failure.isBefore(windowStart));
-            merged.add(at);
+            Instant windowStart = at.minus(window);
+            List<Failure> merged = new ArrayList<>(history == null ? List.of() : history);
+            merged.removeIf(failure -> failure.at().isBefore(windowStart));
+            if (merged.size() >= maxFailures) {
+                return List.copyOf(merged);
+            }
+            Failure failure = new Failure(sequence.incrementAndGet(), at);
+            merged.add(failure);
+            reserved[0] = new AttemptReservation(key, failure.sequence());
             return List.copyOf(merged);
         });
-        // On every SWEEP_EVERY-th write, not on every one: a key only a guesser produces never gets the
-        // successful-login clear, so this sweep is the only thing that ever retires it - the same sentence
-        // the database twin writes as its throttled global prune. Between sweeps the expired keys are
-        // memory nobody can block with, never counters that answer a login.
+        if (reserved[0] != null) {
+            sweepIfDue(at);
+        }
+        return reserved[0];
+    }
+
+    @Override
+    public void release(AttemptReservation reservation) {
+        failures.computeIfPresent(reservation.key(), (ignored, history) -> {
+            List<Failure> kept = history.stream()
+                    .filter(failure -> failure.sequence() != reservation.sequence())
+                    .toList();
+            return kept.isEmpty() ? null : List.copyOf(kept);
+        });
+    }
+
+    @Override
+    public void clearOnSuccess(AttemptReservation reservation) {
+        failures.computeIfPresent(reservation.key(), (ignored, history) -> {
+            List<Failure> kept = history.stream()
+                    .filter(failure -> failure.sequence() > reservation.sequence())
+                    .toList();
+            return kept.isEmpty() ? null : List.copyOf(kept);
+        });
+    }
+
+    /** How many distinct keys the map currently tracks; the test that guards the ceiling reads it. */
+    int keys() {
+        return failures.size();
+    }
+
+    private void sweepIfDue(Instant at) {
         if (writesUntilSweep.decrementAndGet() <= 0) {
             writesUntilSweep.set(SWEEP_EVERY);
             evictStale(at);
@@ -74,40 +109,16 @@ public final class InMemoryLoginThrottle implements LoginThrottle {
         }
     }
 
-    @Override
-    public boolean isBlocked(String key, Instant at, int maxFailures, Duration window) {
-        List<Instant> history = failures.get(key);
-        if (history == null) {
-            return false;
-        }
-
-        Instant windowStart = at.minus(window);
-        long counted = history.stream()
-                .filter(failure -> !failure.isBefore(windowStart))
-                .count();
-        return counted >= maxFailures;
-    }
-
-    @Override
-    public void clear(String key) {
-        failures.remove(key);
-    }
-
-    /** How many distinct keys the map currently tracks; the test that guards the ceiling reads it. */
-    int keys() {
-        return failures.size();
-    }
-
     /**
      * Drops the keys whose last failure is older than the longest window any caller asks about: their
      * counters cannot block anybody, so they are only memory. The database twin of this sweep is the
-     * global half of {@code JdbcLoginThrottle.recordFailure}.
+     * global half of {@code JdbcLoginThrottle.tryAcquire}.
      */
     private void evictStale(Instant at) {
         Instant staleBefore = at.minus(LoginThrottle.ACCOUNT_WINDOW);
         failures.entrySet().removeIf(entry -> {
-            List<Instant> history = entry.getValue();
-            return history.isEmpty() || history.getLast().isBefore(staleBefore);
+            List<Failure> history = entry.getValue();
+            return history.isEmpty() || history.getLast().at().isBefore(staleBefore);
         });
     }
 
@@ -132,9 +143,10 @@ public final class InMemoryLoginThrottle implements LoginThrottle {
         }
         failures.entrySet().stream()
                 .filter(entry -> entry.getValue().size() < LoginThrottle.ACCOUNT_MAX_FAILURES / 2)
-                .sorted(Comparator.comparingInt((Map.Entry<String, List<Instant>> entry) ->
+                .sorted(Comparator.comparingInt((Map.Entry<String, List<Failure>> entry) ->
                                 entry.getValue().size())
-                        .thenComparingLong(entry -> entry.getValue().getLast().toEpochMilli()))
+                        .thenComparingLong(
+                                entry -> entry.getValue().getLast().at().toEpochMilli()))
                 .limit(excess)
                 .toList()
                 .forEach(entry -> failures.remove(entry.getKey(), entry.getValue()));

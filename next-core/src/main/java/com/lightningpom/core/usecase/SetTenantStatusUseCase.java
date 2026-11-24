@@ -10,6 +10,7 @@ import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.terminal.TerminalSessionCloser;
 import java.time.Instant;
 
 /** Suspends or restores a tenant; the login path and every authenticated request read this state. */
@@ -21,13 +22,19 @@ public final class SetTenantStatusUseCase {
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final PlatformAdminStore admins;
+    private final TerminalSessionCloser terminals;
 
     public SetTenantStatusUseCase(
-            TenantStore tenants, AuditRecorder audit, UnitOfWork unitOfWork, PlatformAdminStore admins) {
+            TenantStore tenants,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            PlatformAdminStore admins,
+            TerminalSessionCloser terminals) {
         this.tenants = tenants;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.admins = admins;
+        this.terminals = terminals;
     }
 
     public void set(Principal caller, TenantId tenant, String status, Instant now) {
@@ -49,5 +56,8 @@ public final class SetTenantStatusUseCase {
                     now));
             return null;
         });
+        if (wanted == TenantStatus.SUSPENDED) {
+            terminals.closeTenant(tenant, "tenant_suspended");
+        }
     }
 }

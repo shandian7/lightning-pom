@@ -33,6 +33,9 @@ public interface RoleWriteStore {
 
     void delete(TenantId tenant, UUID roleId);
 
+    /** Acquires the tenant write lock inside the caller's UnitOfWork before a guarded role assignment. */
+    void lockTenant(TenantId tenant);
+
     void assignMember(TenantId tenant, UUID userId, List<UUID> roleIds, Instant now);
 
     /** Current members of one role, read before a change so their sessions can be evicted after it. */

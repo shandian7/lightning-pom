@@ -68,6 +68,10 @@ class ConstraintIndexInventoryTest {
                 "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/"
                         + "JdbcUserStoreTest.java#loginNamesAreGloballyUnique");
         out.put(
+                "uq_tenant_display_name",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/identity/"
+                        + "JdbcTenantStoreTest.java#displayNamesAreUniqueExactAndCaseSensitive");
+        out.put(
                 "ux_enrollment_code_digest",
                 "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/enroll/"
                         + "JdbcEnrollmentCodeStoreTest.java#oneDigestBelongsToOneTenantOnly");
@@ -297,7 +301,7 @@ class ConstraintIndexInventoryTest {
                         + " the files, which is not the same finding as a missing index");
         assertEquals(mysql.size(), sqlite.size(), "the two dialects name a different number of index objects");
         assertEquals(
-                27,
+                28,
                 uniqueNames.size(),
                 "the number of unique objects moved, and UNIQUE_OBJECTS has to be"
                         + " re-read with it - each one needs a witness that drives a real collision through it");

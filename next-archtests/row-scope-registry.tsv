@@ -37,7 +37,7 @@ UsageStatsStore	buildsRequestedSince	AGGREGATE	tenant-wide aggregate timestamps,
 UsageStatsStore	transfersOpenedSince	AGGREGATE	tenant-wide aggregate timestamps, not row data
 UsageStatsStore	alertsEvaluatedSince	AGGREGATE	tenant-wide aggregate timestamps, not row data
 CredentialRotationStore	countsByVersion	AGGREGATE	version counts for the keyring view and rotation worker; aggregate, not rows
-RoleStore	list	CONFIG	role management is tenant-config-shaped; every OWNER manages the tenant's roles
+RoleStore	list	CONFIG	role management is tenant-config-shaped; callers need MANAGE_MEMBERSHIP and member writes enforce MEMBERSHIP row scope
 TenantVariableStore	page	CONFIG	tenant variables are tenant-level config (T300), tenant-wide by design
 TenantVariableStore	listAll	CONFIG	tenant-level config; also read by StoredTenantVariables during resolution
 PlatformAdminStore	list	PLATFORM	platform admin accounts; platform domain

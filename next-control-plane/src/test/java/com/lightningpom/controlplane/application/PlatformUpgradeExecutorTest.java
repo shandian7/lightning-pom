@@ -587,15 +587,10 @@ class PlatformUpgradeExecutorTest {
         }
 
         @Override
-        public int count() {
-            return 1;
-        }
-
-        @Override
         public void grant(UUID userId, String actor, Instant now) {}
 
         @Override
-        public void revoke(UUID userId) {}
+        public void revokeUnlessLast(UUID userId) {}
     }
 
     private static final class Channel implements ReleaseChannel {

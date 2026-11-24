@@ -325,17 +325,12 @@ class FleetViewsUseCasesTest {
         }
 
         @Override
-        public int count() {
-            return ids.size();
-        }
-
-        @Override
         public void grant(UUID userId, String actor, Instant now) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public void revoke(UUID userId) {
+        public void revokeUnlessLast(UUID userId) {
             throw new UnsupportedOperationException();
         }
     }

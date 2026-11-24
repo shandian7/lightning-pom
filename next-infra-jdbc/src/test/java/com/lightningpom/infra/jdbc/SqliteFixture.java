@@ -30,6 +30,7 @@ public final class SqliteFixture implements AutoCloseable {
         "app_user_mfa",
         "app_user_oidc",
         "account_invitation",
+        "platform_admin_guard",
         "login_failure",
         "login_throttle_state",
         "chain_head",

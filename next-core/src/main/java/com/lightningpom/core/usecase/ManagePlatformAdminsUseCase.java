@@ -6,9 +6,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
-import com.lightningpom.core.security.LastPlatformAdminException;
 import com.lightningpom.core.security.PlatformAdminStore;
-import com.lightningpom.core.security.PlatformAdminUserNotFoundException;
 import com.lightningpom.core.security.Principal;
 import java.time.Instant;
 import java.util.List;
@@ -52,14 +50,8 @@ public final class ManagePlatformAdminsUseCase {
 
     public void revoke(Principal caller, UUID userId, Instant now) {
         requireAdmin(caller);
-        if (!admins.exists(userId)) {
-            throw new PlatformAdminUserNotFoundException("no platform administrator with id " + userId);
-        }
-        if (admins.count() <= 1) {
-            throw new LastPlatformAdminException("the last platform administrator cannot be removed");
-        }
         unitOfWork.run(() -> {
-            admins.revoke(userId);
+            admins.revokeUnlessLast(userId);
             audit.append(AuditEvent.of(
                     caller.tenant(),
                     caller.id(),

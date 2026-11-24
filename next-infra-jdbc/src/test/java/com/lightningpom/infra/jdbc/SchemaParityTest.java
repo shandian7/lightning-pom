@@ -186,6 +186,7 @@ class SchemaParityTest {
                         "tenant_role_scope_resource",
                         "member_role",
                         "platform_admin",
+                        "platform_admin_guard",
                         "tenant_member_rbac",
                         "tenant_status",
                         "tenant_rbac_lock"),

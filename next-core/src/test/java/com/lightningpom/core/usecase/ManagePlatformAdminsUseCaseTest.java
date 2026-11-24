@@ -105,11 +105,6 @@ class ManagePlatformAdminsUseCaseTest {
         }
 
         @Override
-        public int count() {
-            return ids.size();
-        }
-
-        @Override
         public void grant(UUID userId, String actor, Instant now) {
             if (ids.contains(userId)) {
                 throw new PlatformAdminAlreadyExistsException("already");
@@ -118,7 +113,13 @@ class ManagePlatformAdminsUseCaseTest {
         }
 
         @Override
-        public void revoke(UUID userId) {
+        public void revokeUnlessLast(UUID userId) {
+            if (!ids.contains(userId)) {
+                throw new PlatformAdminUserNotFoundException("missing");
+            }
+            if (ids.size() <= 1) {
+                throw new LastPlatformAdminException("last");
+            }
             ids.remove(userId);
         }
     }

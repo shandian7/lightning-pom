@@ -7,4 +7,7 @@ import java.util.UUID;
 public interface TerminalSessionCloser {
 
     void closeAll(TenantId tenant, UUID assetId, String reason);
+
+    /** Closes every terminal this instance holds for one tenant. */
+    default void closeTenant(TenantId tenant, String reason) {}
 }

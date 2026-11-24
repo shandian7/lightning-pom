@@ -215,6 +215,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.platform_admin TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.platform_admin_guard TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.tenant_member_rbac TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.tenant_status TO 'lightningpom_app'@'%';

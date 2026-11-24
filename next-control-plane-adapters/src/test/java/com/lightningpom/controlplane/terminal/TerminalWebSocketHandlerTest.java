@@ -17,6 +17,9 @@ import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStatusUnavailableException;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.page.PageSlices;
@@ -81,6 +84,7 @@ class TerminalWebSocketHandlerTest {
     private Asset asset;
     private DirectUnitOfWork unitOfWork;
     private RecordingAudit audit;
+    private TenantStore tenants;
 
     /** Shells the SSH server handed out, in start order, so a test can wait for one to be destroyed. */
     private final List<EchoShell> shells = new CopyOnWriteArrayList<>();
@@ -117,6 +121,8 @@ class TerminalWebSocketHandlerTest {
                 "tester");
         unitOfWork = new DirectUnitOfWork();
         audit = new RecordingAudit(unitOfWork);
+        tenants = mock(TenantStore.class, Mockito.CALLS_REAL_METHODS);
+        when(tenants.statusOf(TenantId.STANDALONE)).thenReturn(TenantStatus.ACTIVE);
     }
 
     @AfterEach
@@ -242,6 +248,79 @@ class TerminalWebSocketHandlerTest {
     }
 
     @Test
+    void closeTenantClosesEverySessionForThatTenant() throws Exception {
+        TerminalRegistry registry = new TerminalRegistry(2, 8);
+        TerminalWebSocketHandler handler = handler(TOKEN, OWNER.id(), asset.id(), registry, passwordCipher());
+        List<String> frames = new CopyOnWriteArrayList<>();
+        WebSocketSession session = session(frames, TOKEN, "session-1");
+        handler.afterConnectionEstablished(session);
+        await(() -> frames.stream().anyMatch(frame -> frame.contains("\"ready\"")), "no ready frame");
+
+        handler.closeTenant(TenantId.STANDALONE, "tenant_suspended");
+
+        await(() -> frames.stream().anyMatch(frame -> frame.contains("tenant_suspended")), "no tenant exit frame");
+        await(() -> audit.events.stream().anyMatch(e -> e.action().equals("terminal.close")), "no close event");
+        String detail = audit.events.stream()
+                .filter(e -> e.action().equals("terminal.close"))
+                .findFirst()
+                .orElseThrow()
+                .detail();
+        assertTrue(detail.contains("outcome=tenant_suspended"), detail);
+        assertTrue(registry.hasRoom(TenantId.STANDALONE, OWNER.id()));
+    }
+
+    @Test
+    void aSuspendedTenantRefusesANewTerminalHandshake() throws Exception {
+        when(tenants.statusOf(TenantId.STANDALONE)).thenReturn(TenantStatus.SUSPENDED);
+        TerminalRegistry registry = new TerminalRegistry(2, 8);
+        TerminalWebSocketHandler handler = handler(TOKEN, OWNER.id(), asset.id(), registry, passwordCipher());
+        List<String> frames = new CopyOnWriteArrayList<>();
+        WebSocketSession session = session(frames, TOKEN, "session-1");
+
+        handler.afterConnectionEstablished(session);
+
+        await(() -> frames.stream().anyMatch(frame -> frame.contains("TENANT_SUSPENDED")), "no suspension frame");
+        assertTrue(registry.hasRoom(TenantId.STANDALONE, OWNER.id()));
+        assertTrue(audit.events.isEmpty());
+    }
+
+    @Test
+    void anOpenTerminalNoticesATenantSuspension() throws Exception {
+        TerminalRegistry registry = new TerminalRegistry(2, 8);
+        TerminalWebSocketHandler handler = handler(TOKEN, OWNER.id(), asset.id(), registry, passwordCipher());
+        List<String> frames = new CopyOnWriteArrayList<>();
+        WebSocketSession session = session(frames, TOKEN, "session-1");
+        handler.afterConnectionEstablished(session);
+        await(() -> frames.stream().anyMatch(frame -> frame.contains("\"ready\"")), "no ready frame");
+        when(tenants.statusOf(TenantId.STANDALONE)).thenReturn(TenantStatus.SUSPENDED);
+
+        await(() -> frames.stream().anyMatch(frame -> frame.contains("tenant_suspended")), "no tenant exit frame");
+        await(() -> audit.events.stream().anyMatch(e -> e.action().equals("terminal.close")), "no close event");
+        assertTrue(registry.hasRoom(TenantId.STANDALONE, OWNER.id()));
+    }
+
+    @Test
+    void aTransientStatusReadFailureDoesNotCloseAnOpenTerminal() throws Exception {
+        TerminalRegistry registry = new TerminalRegistry(1, 8);
+        TerminalWebSocketHandler handler = handler(TOKEN, OWNER.id(), asset.id(), registry, passwordCipher());
+        List<String> frames = new CopyOnWriteArrayList<>();
+        WebSocketSession session = session(frames, TOKEN, "session-1");
+        handler.afterConnectionEstablished(session);
+        await(() -> frames.stream().anyMatch(frame -> frame.contains("\"ready\"")), "no ready frame");
+        when(tenants.statusOf(TenantId.STANDALONE))
+                .thenThrow(new TenantStatusUnavailableException("offline", new IllegalStateException("offline")));
+
+        Awaitility.await()
+                .during(Duration.ofMillis(1200))
+                .atMost(Duration.ofSeconds(3))
+                .until(() -> frames.stream().noneMatch(frame -> frame.contains("tenant_suspended")));
+
+        assertTrue(audit.events.stream().noneMatch(e -> e.action().equals("terminal.close")));
+        assertFalse(registry.hasRoom(TenantId.STANDALONE, OWNER.id()));
+        handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+    }
+
+    @Test
     void aTicketForAnotherAssetIsRefused() throws Exception {
         List<String> frames = new CopyOnWriteArrayList<>();
         WebSocketSession session = session(frames, TOKEN, "session-1");
@@ -290,6 +369,8 @@ class TerminalWebSocketHandlerTest {
             UUID ticketAsset,
             TerminalRegistry registry,
             AssetSecretCipher cipher) {
+        SessionRegistry sessions = Mockito.mock(SessionRegistry.class);
+        when(sessions.isLive(any())).thenReturn(true);
         return new TerminalWebSocketHandler(
                 assetStore(),
                 cipher,
@@ -297,7 +378,8 @@ class TerminalWebSocketHandlerTest {
                 registry,
                 audit,
                 unitOfWork,
-                Mockito.mock(SessionRegistry.class),
+                sessions,
+                tenants,
                 IDLE,
                 MAX);
     }

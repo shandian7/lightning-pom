@@ -1,15 +1,19 @@
 package com.lightningpom.infra.jdbc.identity.rbac;
 
+import com.lightningpom.core.security.LastPlatformAdminException;
 import com.lightningpom.core.security.PlatformAdminAlreadyExistsException;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.PlatformAdminUserNotFoundException;
+import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The platform administrator table; no tenant column exists on this list by design. */
 public class JdbcPlatformAdminStore implements PlatformAdminStore {
@@ -21,11 +25,18 @@ public class JdbcPlatformAdminStore implements PlatformAdminStore {
     private static final String INSERT =
             "INSERT INTO platform_admin (user_id, created_at_epoch_millis, created_by) VALUES (?, ?, ?)";
     private static final String DELETE = "DELETE FROM platform_admin WHERE user_id = ?";
+    private static final String LOCK_GUARD = "UPDATE platform_admin_guard SET version = version + 1 WHERE id = 1";
 
     private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaction;
 
     public JdbcPlatformAdminStore(JdbcTemplate jdbc) {
+        this(jdbc, new DataSourceTransactionManager(jdbc.getDataSource()));
+    }
+
+    public JdbcPlatformAdminStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     @Override
@@ -48,7 +59,6 @@ public class JdbcPlatformAdminStore implements PlatformAdminStore {
         return List.copyOf(out);
     }
 
-    @Override
     public int count() {
         Integer count = jdbc.queryForObject(COUNT, Integer.class);
         return count == null ? 0 : count;
@@ -56,21 +66,40 @@ public class JdbcPlatformAdminStore implements PlatformAdminStore {
 
     @Override
     public void grant(UUID userId, String actor, Instant now) {
-        if (!userExists(userId)) {
-            throw new PlatformAdminUserNotFoundException("no account with id " + userId);
-        }
-        if (exists(userId)) {
-            throw new PlatformAdminAlreadyExistsException("account " + userId + " is already a platform administrator");
-        }
-        try {
-            jdbc.update(INSERT, userId.toString(), now.toEpochMilli(), actor);
-        } catch (DuplicateKeyException | UncategorizedSQLException raced) {
-            throw new PlatformAdminAlreadyExistsException("account " + userId + " is already a platform administrator");
-        }
+        transaction.executeWithoutResult(status -> {
+            lock();
+            if (!userExists(userId)) {
+                throw new PlatformAdminUserNotFoundException("no account with id " + userId);
+            }
+            try {
+                jdbc.update(INSERT, userId.toString(), now.toEpochMilli(), actor);
+            } catch (DataAccessException raced) {
+                if (ConstraintViolations.isUniqueViolationOnPlatformAdminUser(raced)) {
+                    throw new PlatformAdminAlreadyExistsException(
+                            "account " + userId + " is already a platform administrator");
+                }
+                throw raced;
+            }
+        });
     }
 
     @Override
-    public void revoke(UUID userId) {
-        jdbc.update(DELETE, userId.toString());
+    public void revokeUnlessLast(UUID userId) {
+        transaction.executeWithoutResult(status -> {
+            lock();
+            if (!exists(userId)) {
+                throw new PlatformAdminUserNotFoundException("no platform administrator with id " + userId);
+            }
+            if (count() <= 1) {
+                throw new LastPlatformAdminException("the last platform administrator cannot be removed");
+            }
+            jdbc.update(DELETE, userId.toString());
+        });
+    }
+
+    private void lock() {
+        if (jdbc.update(LOCK_GUARD) == 0) {
+            throw new IllegalStateException("platform administrator guard row is missing");
+        }
     }
 }

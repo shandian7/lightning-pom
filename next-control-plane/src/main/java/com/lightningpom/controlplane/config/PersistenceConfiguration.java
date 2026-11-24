@@ -190,8 +190,8 @@ public class PersistenceConfiguration {
     }
 
     @Bean
-    UserStore userStore(JdbcTemplate jdbc) {
-        return new JdbcUserStore(jdbc);
+    UserStore userStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcUserStore(jdbc, transactionManager);
     }
 
     /**
@@ -378,8 +378,8 @@ public class PersistenceConfiguration {
     }
 
     @Bean
-    PlatformAdminStore platformAdminStore(JdbcTemplate jdbc) {
-        return new JdbcPlatformAdminStore(jdbc);
+    PlatformAdminStore platformAdminStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcPlatformAdminStore(jdbc, transactionManager);
     }
 
     @Bean

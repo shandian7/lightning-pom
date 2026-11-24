@@ -11,9 +11,8 @@ public interface PlatformAdminStore {
 
     List<UUID> list();
 
-    int count();
-
     void grant(UUID userId, String actor, Instant now);
 
-    void revoke(UUID userId);
+    /** Atomically refuses to remove the last administrator. */
+    void revokeUnlessLast(UUID userId);
 }

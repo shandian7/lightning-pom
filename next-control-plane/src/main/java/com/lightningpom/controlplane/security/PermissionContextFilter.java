@@ -6,6 +6,7 @@ import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.RolePolicy;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,8 +56,14 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
             }
             if (snapshot.roles().isEmpty()
                     && !resolver.isManaged(caller.tenant(), caller.userId().toString())) {
-                // No dynamic grant: the unbound ScopedValue is exactly the legacy fallback the use cases read.
-                snapshot = null;
+                if (snapshot.platformAdmin()) {
+                    // Platform administration is an account flag, not a tenant role. Keep it bound together
+                    // with the caller's legacy tenant grants instead of replacing the whole snapshot with null.
+                    snapshot = RolePolicy.legacySnapshot(caller, true);
+                } else {
+                    // No dynamic grant: the unbound ScopedValue is exactly the legacy fallback the use cases read.
+                    snapshot = null;
+                }
             }
         }
         if (snapshot == null) {

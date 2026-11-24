@@ -137,6 +137,14 @@ class TenantApiTest {
                 .getContentAsString();
         String tenantId = JsonPath.read(created, "$.tenant");
 
+        mvc.perform(post("/api/v1/tenants")
+                        .session(admin)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"plant two\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NAME_TAKEN"));
+
         String listing = mvc.perform(get("/api/v1/tenants").session(admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.records[?(@.tenant == '" + tenantId + "')].roles[0]")
@@ -495,7 +503,7 @@ class TenantApiTest {
     @Test
     void aRevokedRoleEndsTheSessionStandingInThatTenant() throws Exception {
         MockHttpSession admin = signIn(ADMIN, ADMIN_SECRET);
-        String tenantId = createTenant(admin, "plant four");
+        String tenantId = createTenant(admin, "plant four revoke");
         enter(admin, tenantId);
         UUID person = UUID.randomUUID();
         users.save(

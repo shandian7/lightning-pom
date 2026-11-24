@@ -14,6 +14,8 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
@@ -29,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -60,6 +63,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
 
     public static final String OPEN_ACTION = "terminal.open";
     public static final String CLOSE_ACTION = "terminal.close";
+    private static final Duration TENANT_STATUS_TTL = Duration.ofSeconds(1);
 
     static final String PRINCIPAL_ATTRIBUTE = "terminal-principal";
     static final String ASSET_ATTRIBUTE = "terminal-asset";
@@ -75,10 +79,13 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final SessionRegistry sessions;
+    private final TenantStore tenants;
     private final Duration idleTimeout;
     private final Duration maxDuration;
     private final ObjectMapper mapper = new ObjectMapper();
     private final Map<String, TerminalState> states = new ConcurrentHashMap<>();
+    private final Map<TenantId, Set<String>> sessionsByTenant = new ConcurrentHashMap<>();
+    private final Map<TenantId, CachedTenantStatus> tenantStatuses = new ConcurrentHashMap<>();
 
     public TerminalWebSocketHandler(
             AssetStore assets,
@@ -88,6 +95,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             SessionRegistry sessions,
+            TenantStore tenants,
             Duration idleTimeout,
             Duration maxDuration) {
         this.assets = assets;
@@ -97,6 +105,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.sessions = sessions;
+        this.tenants = tenants;
         this.idleTimeout = idleTimeout;
         this.maxDuration = maxDuration;
     }
@@ -123,6 +132,10 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
             fail(session, "NOT_FOUND", "no such asset");
             return;
         }
+        if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED) {
+            fail(session, "TENANT_SUSPENDED", "this tenant is suspended");
+            return;
+        }
         if (!registry.acquire(caller.tenant(), caller.id())) {
             fail(session, "TERMINAL_LIMIT", "no terminal slot is free for this account on this instance");
             return;
@@ -133,6 +146,14 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
         TerminalState state = new TerminalState(
                 caller, found.get(), session, outbound, consumed.get().sessionDigest());
         states.put(session.getId(), state);
+        sessionsByTenant
+                .computeIfAbsent(caller.tenant(), ignored -> ConcurrentHashMap.newKeySet())
+                .add(session.getId());
+        // The tenant may have been suspended between the first status read and registry acquisition.
+        if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED) {
+            state.fail("TENANT_SUSPENDED", "this tenant is suspended");
+            return;
+        }
         state.start();
     }
 
@@ -182,12 +203,41 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
 
     @Override
     public void closeAll(TenantId tenant, UUID assetId, String reason) {
-        for (TerminalState state : states.values()) {
-            if (state.caller.tenant().equals(tenant) && state.asset.id().equals(assetId)) {
+        for (String sessionId : sessionsByTenant.getOrDefault(tenant, Set.of())) {
+            TerminalState state = states.get(sessionId);
+            if (state != null && state.asset.id().equals(assetId)) {
                 state.close(reason);
             }
         }
     }
+
+    @Override
+    public void closeTenant(TenantId tenant, String reason) {
+        for (String sessionId : sessionsByTenant.getOrDefault(tenant, Set.of())) {
+            TerminalState state = states.get(sessionId);
+            if (state != null) {
+                send(state.outbound, Map.of("type", "exit", "code", -1, "reason", reason));
+                state.close(reason);
+            }
+        }
+    }
+
+    private boolean isTenantSuspended(TenantId tenant) {
+        CachedTenantStatus cached = tenantStatuses.get(tenant);
+        long now = System.nanoTime();
+        if (cached != null && Duration.ofNanos(now - cached.checkedAtNanos()).compareTo(TENANT_STATUS_TTL) < 0) {
+            return cached.suspended();
+        }
+        // A transient database failure must not masquerade as suspension. The local close path still runs
+        // immediately after the status commit, and this node retries after the short TTL.
+        boolean suspended = tenants.isSuspendedSafely(
+                tenant,
+                unavailable -> log.warn("cannot read tenant {} status for terminal supervision", tenant, unavailable));
+        tenantStatuses.put(tenant, new CachedTenantStatus(suspended, now));
+        return suspended;
+    }
+
+    private record CachedTenantStatus(boolean suspended, long checkedAtNanos) {}
 
     private static String ticketOf(WebSocketSession session) {
         if (session.getUri() == null) {
@@ -319,6 +369,11 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
                         close("revoked");
                         return;
                     }
+                    if (isTenantSuspended(caller.tenant())) {
+                        send(outbound, Map.of("type", "exit", "code", -1, "reason", "tenant_suspended"));
+                        close("tenant_suspended");
+                        return;
+                    }
                     Duration idle = Duration.ofNanos(System.nanoTime() - lastActivity.get());
                     if (idle.compareTo(idleTimeout) > 0
                             || Duration.between(openedAt, Instant.now()).compareTo(maxDuration) > 0) {
@@ -443,6 +498,13 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
                         released = true;
                     }
                     states.remove(session.getId(), this);
+                    Set<String> tenantSessions = sessionsByTenant.get(caller.tenant());
+                    if (tenantSessions != null) {
+                        tenantSessions.remove(session.getId());
+                        if (tenantSessions.isEmpty()) {
+                            sessionsByTenant.remove(caller.tenant(), tenantSessions);
+                        }
+                    }
                     try {
                         if (outbound.isOpen()) {
                             outbound.close(CloseStatus.NORMAL);

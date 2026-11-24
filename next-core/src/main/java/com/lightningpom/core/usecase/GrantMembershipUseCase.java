@@ -12,8 +12,10 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RolePolicy;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -80,6 +82,9 @@ public final class GrantMembershipUseCase {
             throw new AuthorizationException("a membership is a set of roles; granting none would say nothing");
         }
         UUID person = resolve(userId, loginName);
+        RoleBasedAuthorizer.requireRow(
+                caller, Action.MANAGE_MEMBERSHIP, ResourceType.MEMBERSHIP, caller.tenant(), person, person.toString());
+        RolePolicy.requireLegacyRolesSubset(caller, roles);
 
         List<String> granted = roles.stream().map(Enum::name).sorted().toList();
         unitOfWork.run(() -> {

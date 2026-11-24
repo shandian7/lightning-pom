@@ -3,6 +3,7 @@ package com.lightningpom.core.usecase;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.security.RoleStore;
 import java.util.List;
@@ -21,6 +22,8 @@ public final class ReadMemberRolesUseCase {
 
     public List<UUID> list(Principal caller, UUID userId) {
         RoleBasedAuthorizer.require(caller, Action.READ_MEMBERSHIP, caller.tenant());
+        RoleBasedAuthorizer.requireRow(
+                caller, Action.READ_MEMBERSHIP, ResourceType.MEMBERSHIP, caller.tenant(), userId, userId.toString());
         if (users.rolesOf(userId, caller.tenant()).isEmpty()) {
             throw new IllegalArgumentException("that account is not a member of this tenant");
         }

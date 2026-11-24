@@ -14,6 +14,7 @@ import com.lightningpom.core.security.RoleVersionConflictException;
 import com.lightningpom.core.security.ScopeSpec;
 import com.lightningpom.core.usecase.RbacBootstrap;
 import com.lightningpom.infra.jdbc.SqliteFixture;
+import com.lightningpom.infra.jdbc.identity.FullRoleInvariant;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
 class JdbcRoleWriteStoreTest {
@@ -127,6 +129,97 @@ class JdbcRoleWriteStoreTest {
                     LastFullRoleException.class,
                     () -> store.assignMember(
                             tenant, UUID.fromString("00000000-0000-0000-0000-000000000001"), List.of(observer), AT));
+        }
+    }
+
+    @Test
+    void duplicateRoleIdsAreOneSetWrite(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("duplicate-roles.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seed(fixture, tenant);
+            new RbacBootstrap(new JdbcRbacBootstrapStore(
+                            fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource())))
+                    .run(AT);
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO app_membership (user_id, tenant_id, role, created_at_epoch_millis)"
+                                    + " VALUES (?, ?, 'OBSERVER', ?)",
+                            "00000000-0000-0000-0000-000000000002",
+                            tenant.toString(),
+                            AT.toEpochMilli());
+            JdbcRoleWriteStore store =
+                    new JdbcRoleWriteStore(fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource()));
+            UUID observer = UUID.fromString(fixture.jdbc()
+                    .queryForObject(
+                            "SELECT id FROM tenant_role WHERE tenant_id = ? AND slug = 'observer'",
+                            String.class,
+                            tenant.toString()));
+
+            store.assignMember(
+                    tenant, UUID.fromString("00000000-0000-0000-0000-000000000002"), List.of(observer, observer), AT);
+
+            assertEquals(
+                    1,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT COUNT(*) FROM member_role WHERE tenant_id = ? AND user_id = ?",
+                                    Integer.class,
+                                    tenant.toString(),
+                                    "00000000-0000-0000-0000-000000000002"));
+        }
+    }
+
+    @Test
+    void disabledOrFormerMembersDoNotCountAsFullRoleHolders(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("holders.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seed(fixture, tenant);
+            new RbacBootstrap(new JdbcRbacBootstrapStore(
+                            fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource())))
+                    .run(AT);
+            FullRoleInvariant invariant = new FullRoleInvariant(fixture.jdbc());
+            invariant.assertFullRoleHolder(tenant);
+
+            fixture.jdbc()
+                    .update(
+                            "UPDATE app_user SET status = 'DISABLED' WHERE id = '00000000-0000-0000-0000-000000000001'");
+            assertThrows(LastFullRoleException.class, () -> invariant.assertFullRoleHolder(tenant));
+
+            fixture.jdbc()
+                    .update("UPDATE app_user SET status = 'ACTIVE' WHERE id = '00000000-0000-0000-0000-000000000001'");
+            fixture.jdbc()
+                    .update(
+                            "DELETE FROM app_membership WHERE tenant_id = ? AND user_id = '00000000-0000-0000-0000-000000000001'",
+                            tenant.toString());
+            assertThrows(LastFullRoleException.class, () -> invariant.assertFullRoleHolder(tenant));
+        }
+    }
+
+    @Test
+    void aNonUniqueDatabaseFailureIsNotReportedAsATakenSlug(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("constraint.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seed(fixture, tenant);
+            new RbacBootstrap(new JdbcRbacBootstrapStore(
+                            fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource())))
+                    .run(AT);
+            fixture.jdbc()
+                    .execute("CREATE TRIGGER reject_role BEFORE INSERT ON tenant_role BEGIN"
+                            + " SELECT RAISE(ABORT, 'CHECK constraint failed: reject_role'); END");
+            JdbcRoleWriteStore store =
+                    new JdbcRoleWriteStore(fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource()));
+
+            assertThrows(
+                    DataAccessException.class,
+                    () -> store.create(
+                            tenant,
+                            "blocked",
+                            "role.blocked",
+                            Set.of(Action.READ_BUILDS),
+                            Set.of("builds"),
+                            Map.of(ResourceType.BUILD_CONFIG, ScopeSpec.tenantWide()),
+                            "owner-1",
+                            AT));
         }
     }
 

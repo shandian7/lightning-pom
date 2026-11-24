@@ -11,8 +11,10 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PasswordHasher;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RolePolicy;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
@@ -91,8 +93,11 @@ public final class CreateUserUseCase {
         // Not local(...): this secret was chosen by the caller for somebody else, and the flag is what stops
         // that from becoming permanent. The bootstrap door is the opposite case — there, the person typing the
         // password and the person it belongs to are the same.
-        UserAccount account =
-                UserAccount.localAwaitingRotation(UUID.randomUUID(), loginName, shown, hasher.hash(password), now);
+        UUID id = UUID.randomUUID();
+        RoleBasedAuthorizer.requireRow(
+                caller, Action.PROVISION_USER, ResourceType.MEMBERSHIP, caller.tenant(), id, id.toString());
+        RolePolicy.requireLegacyRolesSubset(caller, roles);
+        UserAccount account = UserAccount.localAwaitingRotation(id, loginName, shown, hasher.hash(password), now);
 
         // The secret has done its work; keep no copy in a variable that outlives this call.
         Arrays.fill(password, (char) 0);

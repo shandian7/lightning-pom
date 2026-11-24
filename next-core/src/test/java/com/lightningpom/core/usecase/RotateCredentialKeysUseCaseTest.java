@@ -222,17 +222,12 @@ class RotateCredentialKeysUseCaseTest {
         }
 
         @Override
-        public int count() {
-            return ids.size();
-        }
-
-        @Override
         public void grant(UUID userId, String actor, Instant now) {
             ids.add(userId);
         }
 
         @Override
-        public void revoke(UUID userId) {
+        public void revokeUnlessLast(UUID userId) {
             ids.remove(userId);
         }
     }

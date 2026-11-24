@@ -21,6 +21,7 @@ import com.lightningpom.core.security.RbacBootstrapStore;
 import com.lightningpom.core.security.ResourceDirectory;
 import com.lightningpom.core.security.RoleStore;
 import com.lightningpom.core.security.RoleWriteStore;
+import com.lightningpom.core.terminal.TerminalSessionCloser;
 import com.lightningpom.core.usecase.AwaitingPasswordChangeUseCase;
 import com.lightningpom.core.usecase.ChangePasswordUseCase;
 import com.lightningpom.core.usecase.CreateInvitationUseCase;
@@ -145,8 +146,12 @@ public class IdentityConfiguration {
 
     @Bean
     SetTenantStatusUseCase setTenantStatusUseCase(
-            TenantStore tenants, AuditRecorder audit, UnitOfWork unitOfWork, PlatformAdminStore admins) {
-        return new SetTenantStatusUseCase(tenants, audit, unitOfWork, admins);
+            TenantStore tenants,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            PlatformAdminStore admins,
+            TerminalSessionCloser terminals) {
+        return new SetTenantStatusUseCase(tenants, audit, unitOfWork, admins, terminals);
     }
 
     @Bean
@@ -170,11 +175,12 @@ public class IdentityConfiguration {
     @Bean
     ManageRolesUseCase manageRolesUseCase(
             RoleWriteStore roles,
+            RoleStore definitions,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             SessionRegistry sessions,
             ResourceDirectory resources) {
-        return new ManageRolesUseCase(roles, audit, unitOfWork, sessions, resources);
+        return new ManageRolesUseCase(roles, definitions, audit, unitOfWork, sessions, resources);
     }
 
     @Bean

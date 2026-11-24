@@ -10,15 +10,24 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.identity.InvitationCode;
 import com.lightningpom.core.identity.InvitationRecord;
 import com.lightningpom.core.identity.LoginNameAlreadyTakenException;
+import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleEscalationException;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -103,6 +112,26 @@ class CreateInvitationUseCaseTest {
     }
 
     @Test
+    void aLimitedProvisionerCannotInviteAnOwner() {
+        CreateInvitationUseCase create = new CreateInvitationUseCase(
+                new StubUserStore(),
+                new InMemoryAccountInvitationStore(),
+                new RecordingAudit(),
+                NoTransactionUnitOfWork.INSTANCE);
+        PermissionContext.set(provisionerSnapshot());
+
+        assertThrows(
+                RoleEscalationException.class,
+                () -> create.create(
+                        owner(), "too.privileged", "Too Privileged", Set.of(Role.OWNER), Duration.ofHours(72), NOW));
+    }
+
+    @AfterEach
+    void clearPermissions() {
+        PermissionContext.clear();
+    }
+
+    @Test
     void anOperatorCannotInviteAnyone() {
         CreateInvitationUseCase create = new CreateInvitationUseCase(
                 new StubUserStore(),
@@ -140,5 +169,13 @@ class CreateInvitationUseCaseTest {
 
     private static Principal owner() {
         return new Principal(UUID.randomUUID().toString(), HOME, Set.of(Role.OWNER));
+    }
+
+    private static PermissionSnapshot provisionerSnapshot() {
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        return new PermissionSnapshot(Set.of(Action.PROVISION_USER), Set.of(), Set.of(), scopes, false, List.of());
     }
 }

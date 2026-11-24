@@ -1,6 +1,7 @@
 package com.lightningpom.infra.jdbc;
 
 import java.sql.SQLException;
+import java.util.Locale;
 
 /**
  * Recognises integrity-constraint violations across the two supported databases.
@@ -21,16 +22,52 @@ public final class ConstraintViolations {
         if (sql == null) {
             return false;
         }
-        String state = sql.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
         int code = sql.getErrorCode();
-        if (code == 19 || code == 1062) {
+        if (code == 1062 || "23505".equals(sql.getSQLState())) {
             return true;
         }
-        String message = messageOf(sql);
-        return message.contains("UNIQUE constraint failed") || message.contains("Duplicate entry");
+        // SQLite uses code 19 for UNIQUE, CHECK, NOT NULL and foreign-key refusals. The sentence is the
+        // only part that separates a duplicate row from the other integrity failures.
+        return code == 19 && messageOf(sql).toLowerCase(Locale.ROOT).contains("unique constraint failed");
+    }
+
+    /** True only when the unique violation names every supplied table/column/index fragment. */
+    public static boolean isUniqueViolationOn(Throwable failure, String... fragments) {
+        if (!isUniqueViolation(failure)) {
+            return false;
+        }
+        SQLException sql = rootSqlException(failure);
+        String message = sql == null ? "" : messageOf(sql).toLowerCase(Locale.ROOT);
+        for (String fragment : fragments) {
+            if (!message.contains(fragment.toLowerCase(Locale.ROOT))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static boolean isUniqueViolationOnRoleSlug(Throwable failure) {
+        return isUniqueViolationOn(failure, "tenant_role", "slug")
+                || isUniqueViolationOn(failure, "uq_tenant_role_slug");
+    }
+
+    public static boolean isUniqueViolationOnPlatformAdminUser(Throwable failure) {
+        return isUniqueViolationOn(failure, "platform_admin", "user_id")
+                || isUniqueViolationOn(failure, "platform_admin", "primary");
+    }
+
+    public static boolean isUniqueViolationOnTenantId(Throwable failure) {
+        return isUniqueViolationOn(failure, "tenant.id") || isUniqueViolationOn(failure, "tenant.primary");
+    }
+
+    public static boolean isUniqueViolationOnTenantDisplayName(Throwable failure) {
+        return isUniqueViolationOn(failure, "tenant", "display_name")
+                || isUniqueViolationOn(failure, "uq_tenant_display_name");
+    }
+
+    public static boolean isUniqueViolationOnLoginName(Throwable failure) {
+        return isUniqueViolationOn(failure, "app_user", "login_name")
+                || isUniqueViolationOn(failure, "uq_app_user_login");
     }
 
     /**

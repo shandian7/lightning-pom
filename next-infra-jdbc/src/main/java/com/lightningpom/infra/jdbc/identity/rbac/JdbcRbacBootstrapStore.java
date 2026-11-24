@@ -4,14 +4,14 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.security.RbacBootstrapStore;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleSeed;
+import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,10 +41,6 @@ public class JdbcRbacBootstrapStore implements RbacBootstrapStore {
     private static final String INSERT_SCOPE =
             "INSERT INTO tenant_role_scope (tenant_id, role_id, resource_type, kind) SELECT ?, ?, ?, 'TENANT' WHERE NOT EXISTS ("
                     + "SELECT 1 FROM tenant_role_scope WHERE tenant_id = ? AND role_id = ? AND resource_type = ?)";
-
-    private static final String INSERT_LOCK =
-            "INSERT INTO tenant_rbac_lock (tenant_id, version) SELECT ?, 0 WHERE NOT EXISTS ("
-                    + "SELECT 1 FROM tenant_rbac_lock WHERE tenant_id = ?)";
 
     private static final String BACKFILL_MEMBERS =
             "INSERT INTO member_role (tenant_id, user_id, role_id, created_at_epoch_millis)"
@@ -78,7 +74,7 @@ public class JdbcRbacBootstrapStore implements RbacBootstrapStore {
     @Override
     public void initializeTenant(TenantId tenant, List<RoleSeed> roles, Instant now) {
         transaction.executeWithoutResult(status -> {
-            insertIgnore(INSERT_LOCK, tenant.toString(), tenant.toString());
+            TenantRbacLock.lock(jdbc, tenant);
             for (RoleSeed role : roles) {
                 UUID roleId = ensureRole(tenant, role, now);
                 for (var action : role.actions()) {
@@ -143,9 +139,12 @@ public class JdbcRbacBootstrapStore implements RbacBootstrapStore {
     private void insertIgnore(String sql, Object... args) {
         try {
             jdbc.update(sql, args);
-        } catch (DuplicateKeyException | UncategorizedSQLException raced) {
-            // Another instance or a previous interrupted boot already wrote this row. SQLite reports the
-            // primary-key refusal as an uncategorized engine error rather than Spring's duplicate-key type.
+        } catch (DataAccessException raced) {
+            // These insert-if-absent statements can only race their own primary/unique key. SQLite reports
+            // that refusal as an uncategorized engine error; every other database failure must surface.
+            if (!ConstraintViolations.isUniqueViolation(raced)) {
+                throw raced;
+            }
         }
     }
 }

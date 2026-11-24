@@ -14,6 +14,7 @@ import com.lightningpom.core.identity.MfaUnavailableException;
 import com.lightningpom.core.identity.MfaVerifyThrottledException;
 import com.lightningpom.core.identity.OidcLoginRejectedException;
 import com.lightningpom.core.identity.TenantAlreadyExistsException;
+import com.lightningpom.core.identity.TenantDisplayNameTakenException;
 import com.lightningpom.core.usecase.ChangePasswordUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -146,6 +147,11 @@ public class IdentityExceptionHandler {
     @ExceptionHandler(TenantAlreadyExistsException.class)
     public ResponseEntity<ErrorView> tenantExists(TenantAlreadyExistsException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "TENANT_EXISTS"));
+    }
+
+    @ExceptionHandler(TenantDisplayNameTakenException.class)
+    ResponseEntity<ErrorView> tenantDisplayNameTaken(TenantDisplayNameTakenException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "NAME_TAKEN"));
     }
 
     /**

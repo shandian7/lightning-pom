@@ -129,6 +129,12 @@ class RefusalCoverageInventoryTest {
                         + " ran on a background thread; the exception dies there and becomes the run's"
                         + " failureReason plus a command.rejected audit row, so the operator reads the poll"
                         + " route, not an HTTP status. It never reaches a request.");
+        NEVER_HTTP.put(
+                "TenantStatusUnavailableException",
+                "the terminal supervisor's transient store failure (JdbcTenantStore.statusOf)."
+                        + " TenantStore.isSuspendedSafely catches it inside the already-open WebSocket session,"
+                        + " reports it through the caller's warning callback and keeps that session alive; no HTTP"
+                        + " request is in flight for an exception handler to answer.");
     }
 
     /** Floors for the measuring instrument. */

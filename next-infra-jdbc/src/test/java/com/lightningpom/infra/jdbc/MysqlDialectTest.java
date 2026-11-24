@@ -11,11 +11,13 @@ import com.lightningpom.core.audit.AuditChain;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.identity.LoginNameAlreadyTakenException;
+import com.lightningpom.core.identity.TenantDisplayNameTakenException;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.infra.jdbc.agent.JdbcAgentStore;
 import com.lightningpom.infra.jdbc.audit.JdbcAuditRecorder;
+import com.lightningpom.infra.jdbc.identity.JdbcTenantStore;
 import com.lightningpom.infra.jdbc.identity.JdbcUserStore;
 import com.lightningpom.infra.jdbc.tx.RetryingUnitOfWork;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
@@ -191,7 +193,8 @@ class MysqlDialectTest {
                         "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65",
                         "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "80", "81",
                         "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96", "97",
-                        "98", "99", "100", "101", "102", "103", "104", "105", "106", "107", "108", "109", "110"),
+                        "98", "99", "100", "101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111",
+                        "112", "113"),
                 applied,
                 "the mysql location, not the sqlite one");
         assertEquals("MySQL", dataSource.getConnection().getMetaData().getDatabaseProductName());
@@ -306,6 +309,27 @@ class MysqlDialectTest {
         } finally {
             jdbc.update("DELETE FROM app_membership WHERE user_id = ?", account.toString());
             jdbc.update("DELETE FROM app_user WHERE id = ?", account.toString());
+        }
+    }
+
+    @Test
+    void tenantDisplayNamesAreUniqueAndCaseSensitiveOnMysqlToo() {
+        JdbcTenantStore tenants = new JdbcTenantStore(jdbc);
+        TenantId first = new TenantId(UUID.randomUUID());
+        TenantId duplicate = new TenantId(UUID.randomUUID());
+        TenantId differentCase = new TenantId(UUID.randomUUID());
+        String name = "Plant-" + UUID.randomUUID();
+        try {
+            tenants.create(first, name, AT);
+            assertThrows(TenantDisplayNameTakenException.class, () -> tenants.create(duplicate, name, AT));
+            tenants.create(differentCase, name.toLowerCase(java.util.Locale.ROOT), AT);
+            assertEquals(name, tenants.displayNameOf(first).orElseThrow());
+        } finally {
+            jdbc.update(
+                    "DELETE FROM tenant WHERE id IN (?, ?, ?)",
+                    first.toString(),
+                    duplicate.toString(),
+                    differentCase.toString());
         }
     }
 

@@ -1,23 +1,29 @@
 package com.lightningpom.infra.jdbc.identity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.TenantAlreadyExistsException;
+import com.lightningpom.core.identity.TenantDisplayNameTakenException;
 import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStatusUnavailableException;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore.Membership;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DataAccessException;
 
 /**
  * The tenant registry, and the membership rows that are not the account's home tenant.
@@ -52,6 +58,41 @@ class JdbcTenantStoreTest {
                     "plant one",
                     tenants.displayNameOf(id).orElseThrow(),
                     "a collision refuses rather than overwriting: the old chain and agents still point here");
+        }
+    }
+
+    @Test
+    void statusReadFailuresAreTranslatedAndSupervisionFailsOpen(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("status-unavailable.db"))) {
+            JdbcTenantStore tenants = new JdbcTenantStore(fixture.jdbc());
+            TenantId id = new TenantId(UUID.randomUUID());
+            fixture.close();
+
+            TenantStatusUnavailableException unavailable =
+                    assertThrows(TenantStatusUnavailableException.class, () -> tenants.statusOf(id));
+            assertInstanceOf(DataAccessException.class, unavailable.getCause());
+
+            List<RuntimeException> failures = new ArrayList<>();
+            assertFalse(tenants.isSuspendedSafely(id, failures::add));
+            assertEquals(1, failures.size());
+            assertInstanceOf(TenantStatusUnavailableException.class, failures.getFirst());
+        }
+    }
+
+    @Test
+    void displayNamesAreUniqueExactAndCaseSensitive(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("names.db"))) {
+            JdbcTenantStore tenants = new JdbcTenantStore(fixture.jdbc());
+            TenantId first = new TenantId(UUID.randomUUID());
+            TenantId duplicate = new TenantId(UUID.randomUUID());
+            TenantId differentCase = new TenantId(UUID.randomUUID());
+
+            tenants.create(first, "Plant", AT);
+            assertThrows(TenantDisplayNameTakenException.class, () -> tenants.create(duplicate, "Plant", AT));
+            tenants.create(differentCase, "plant", AT);
+
+            assertEquals("Plant", tenants.displayNameOf(first).orElseThrow());
+            assertEquals("plant", tenants.displayNameOf(differentCase).orElseThrow());
         }
     }
 

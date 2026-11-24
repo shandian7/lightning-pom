@@ -81,6 +81,7 @@
       white-space: nowrap;
     }
     .toolbar-actions button:hover { background: rgba(51, 65, 85, 0.8); color: white; border-color: #475569; }
+    .toolbar-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
     @media (max-width: 720px) {
       body { padding: 1rem; }
       .header-row { flex-wrap: wrap; }
@@ -104,6 +105,7 @@
             <button onclick="copyAsImage(this)">Copy</button>
             <button onclick="downloadPNG(this)">PNG</button>
             <button onclick="downloadPDF(this)">PDF</button>
+            <button onclick="downloadSVG(this)">SVG</button>
           </div>
           <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="导出架构图" aria-label="导出架构图">⋯</button>
         </div>
@@ -112,7 +114,7 @@
     </div>
 
     <div class="diagram-container">
-      <svg viewBox="0 0 1440 1220" role="img" aria-labelledby="architecture-title architecture-desc" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 1440 1220" role="img" aria-labelledby="architecture-title architecture-desc" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono, SFMono-Regular, Consolas, monospace">
         <title id="architecture-title">LightningPom 系统架构</title>
         <desc id="architecture-desc">操作员通过同源 React 控制台访问 Spring Boot 控制面；控制面通过 WSS 会话连接节点 agent 和独立 runner；数据层支持 SQLite 或 MySQL；底部展示模块依赖方向。</desc>
         <defs>
@@ -267,7 +269,7 @@
         <rect x="455" y="755" width="380" height="105" rx="6" fill="#0f172a"/>
         <rect x="455" y="755" width="380" height="105" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
         <text x="645" y="780" fill="white" font-size="12" font-weight="600" text-anchor="middle">Agent daemon · next-agent</text>
-        <text x="645" y="802" fill="#94a3b8" font-size="8" text-anchor="middle">JDK-only · outbound WSS · Ed25519 identity</text>
+        <text x="645" y="802" fill="#94a3b8" font-size="8" text-anchor="middle">no Spring/Web stack · outbound WSS · Ed25519 identity</text>
         <text x="645" y="822" fill="#94a3b8" font-size="9" text-anchor="middle">commands · files · services · Docker / Swarm</text>
         <text x="645" y="842" fill="#34d399" font-size="8" text-anchor="middle">metrics · signed self-upgrade</text>
 
@@ -386,18 +388,99 @@
   </div>
 
   <script>
+    function reportExportError(btn, orig, error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(message);
+      btn.textContent = message.length > 28 ? `${message.slice(0, 28)}…` : message;
+      btn.title = message;
+      setTimeout(() => {
+        btn.textContent = orig;
+        btn.title = '';
+      }, 4000);
+    }
+
+    function requireHtml2Canvas() {
+      if (typeof window.html2canvas !== 'function') {
+        throw new Error('html2canvas 未加载，请检查网络或改用 SVG 导出');
+      }
+    }
+
+    function requireJsPdf() {
+      if (!window.jspdf || typeof window.jspdf.jsPDF !== 'function') {
+        throw new Error('jsPDF 未加载，请检查网络或改用 SVG/PNG 导出');
+      }
+      return window.jspdf.jsPDF;
+    }
+
+    async function captureReport() {
+      requireHtml2Canvas();
+      const report = document.getElementById('report-container');
+      const diagram = report.querySelector('.diagram-container');
+      const reportRect = report.getBoundingClientRect();
+      const pad = 32;
+      const fullWidth = Math.max(reportRect.width, diagram.scrollWidth + 48);
+      const clone = report.cloneNode(true);
+      const previousVisibility = report.style.visibility;
+
+      clone.id = 'architecture-export-clone';
+      clone.style.position = 'fixed';
+      clone.style.left = `${pad}px`;
+      clone.style.top = `${pad}px`;
+      clone.style.width = `${fullWidth}px`;
+      clone.style.maxWidth = 'none';
+      clone.style.margin = '0';
+      clone.style.background = '#020617';
+      clone.style.color = 'white';
+      clone.style.visibility = 'visible';
+      clone.querySelector('.toolbar')?.remove();
+      clone.querySelector('.diagram-container').style.overflow = 'visible';
+      clone.querySelector('.diagram-container').style.width = '100%';
+      clone.querySelector('svg').style.minWidth = '0';
+      clone.querySelector('svg').style.width = '100%';
+
+      report.style.visibility = 'hidden';
+      document.body.appendChild(clone);
+      try {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const r = clone.getBoundingClientRect();
+        return await window.html2canvas(document.body, {
+          backgroundColor: '#020617',
+          scale: 2,
+          useCORS: true,
+          ignoreElements: (e) => e.classList && e.classList.contains('toolbar'),
+          x: Math.max(0, r.left - pad),
+          y: Math.max(0, r.top - pad),
+          width: r.width + pad * 2,
+          height: r.height + pad * 2,
+          windowWidth: Math.ceil(r.width + pad * 2),
+          windowHeight: Math.ceil(r.height + pad * 2),
+          scrollX: 0,
+          scrollY: 0
+        });
+      } finally {
+        clone.remove();
+        report.style.visibility = previousVisibility;
+      }
+    }
+
     async function copyAsImage(btn) {
       const orig = btn.textContent;
       try {
-        const el = document.getElementById('report-container');
-        const r = el.getBoundingClientRect();
-        const pad = 32;
-        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        if (!window.isSecureContext || !navigator.clipboard || !window.ClipboardItem) {
+          throw new Error('当前环境不支持图片剪贴板，请使用 PNG 导出');
+        }
+        const canvas = await captureReport();
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        if (!blob) throw new Error('图片生成失败，请使用 SVG 导出');
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        } catch (error) {
+          throw new Error(`复制失败：${error.message || '剪贴板权限被拒绝'}；可改用 PNG 导出`);
+        }
         btn.textContent = 'Copied';
-      } catch (e) {
-        btn.textContent = 'Failed';
+      } catch (error) {
+        reportExportError(btn, orig, error);
+        return;
       }
       setTimeout(() => btn.textContent = orig, 2000);
     }
@@ -406,17 +489,15 @@
       const orig = btn.textContent;
       btn.textContent = '...';
       try {
-        const el = document.getElementById('report-container');
-        const r = el.getBoundingClientRect();
-        const pad = 32;
-        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const canvas = await captureReport();
         const link = document.createElement('a');
         link.download = 'lightningpom-architecture.png';
         link.href = canvas.toDataURL('image/png');
         link.click();
         btn.textContent = 'Done';
-      } catch (e) {
-        btn.textContent = 'Failed';
+      } catch (error) {
+        reportExportError(btn, orig, error);
+        return;
       }
       setTimeout(() => btn.textContent = orig, 2000);
     }
@@ -425,22 +506,64 @@
       const orig = btn.textContent;
       btn.textContent = '...';
       try {
-        const el = document.getElementById('report-container');
-        const r = el.getBoundingClientRect();
-        const pad = 32;
-        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const jsPDF = requireJsPdf();
+        const canvas = await captureReport();
         const imgData = canvas.toDataURL('image/png');
-        const { jsPDF } = window.jspdf;
         const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
         const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
         pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
         pdf.save('lightningpom-architecture.pdf');
         btn.textContent = 'Done';
-      } catch (e) {
-        btn.textContent = 'Failed';
+      } catch (error) {
+        reportExportError(btn, orig, error);
+        return;
       }
       setTimeout(() => btn.textContent = orig, 2000);
     }
+
+    function updateExportAvailability() {
+      const buttons = [...document.querySelectorAll('.toolbar-actions button')];
+      const disable = (name, message) => {
+        const button = buttons.find(item => item.textContent === name);
+        if (!button) return;
+        button.disabled = true;
+        button.title = message;
+        button.setAttribute('aria-label', `${name}: ${message}`);
+      };
+      if (typeof window.html2canvas !== 'function') {
+        disable('Copy', 'html2canvas 未加载；请使用 SVG 导出');
+        disable('PNG', 'html2canvas 未加载；请使用 SVG 导出');
+        disable('PDF', 'html2canvas 未加载；请使用 SVG 导出');
+      }
+      if (!window.jspdf || typeof window.jspdf.jsPDF !== 'function') {
+        disable('PDF', 'jsPDF 未加载；请使用 SVG 或 PNG 导出');
+      }
+      if (!window.isSecureContext || !navigator.clipboard || !window.ClipboardItem) {
+        disable('Copy', '当前环境不支持图片剪贴板；请使用 PNG 或 SVG 导出');
+      }
+    }
+
+    function downloadSVG(btn) {
+      const orig = btn.textContent;
+      try {
+        const svg = document.querySelector('#report-container svg');
+        const source = new XMLSerializer().serializeToString(svg);
+        const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${source}`], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.download = 'lightningpom-architecture.svg';
+        link.href = url;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        btn.textContent = 'Done';
+      } catch (error) {
+        reportExportError(btn, orig, error);
+        return;
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    updateExportAvailability();
   </script>
 </body>
 </html>

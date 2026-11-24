@@ -4,6 +4,14 @@ All notable user-visible changes to LightningPom are documented here. The format
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- MFA is now optional by default. Only accounts that explicitly enable and confirm an
+  authenticator are challenged at sign-in; role-based enrollment remains available as an
+  explicit deployment policy.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added

@@ -21,7 +21,7 @@ import java.util.Objects;
 public final class MfaStatusUseCase {
 
     private final MfaStore store;
-    /** The test seam documented in {@code the public API contract}; production defaults to true. */
+    /** Optional deployment policy; production defaults to false so enrollment is user-controlled. */
     private final boolean enforceRequiredRoles;
 
     public MfaStatusUseCase(MfaStore store, boolean enforceRequiredRoles) {

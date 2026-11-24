@@ -51,17 +51,18 @@ describe('the second-factor card in my account', () => {
 
     render(<MfaCard report={report} />);
 
-    await screen.findByText('已登记');
-    expect(screen.getByText('这个角色要求二次验证')).toBeTruthy();
+    await screen.findByText('已开启');
+    expect(screen.getByText('部署策略要求开启')).toBeTruthy();
     expect(
       screen.getByText('这个账号的角色要求二次验证，不能关闭；只有 OWNER 能重置它。'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: '关闭二次验证' })).toBeNull();
   });
 
-  it('enrolls, confirms a code and reads the state again', async () => {
+  it('waits for an explicit click, then enrolls and confirms a code', async () => {
     let status = NOT_ENROLLED;
     let activated: unknown = null;
+    let enrollCalls = 0;
     handler = async (url, init) => {
       if (url === '/api/v1/csrf') {
         return answered(200, { token: 't1', headerName: 'X-CSRF' });
@@ -70,6 +71,7 @@ describe('the second-factor card in my account', () => {
         return answered(200, status);
       }
       if (url === '/api/v1/session/mfa/enroll') {
+        enrollCalls += 1;
         return answered(200, { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/x' });
       }
       if (url === '/api/v1/session/mfa/activate') {
@@ -83,8 +85,12 @@ describe('the second-factor card in my account', () => {
 
     render(<MfaCard report={report} />);
 
-    await screen.findByText('JBSWY3DPEHPK3PXP');
+    await screen.findByText('未开启');
+    expect(enrollCalls).toBe(0);
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '开启二次验证' }));
+    await screen.findByText('JBSWY3DPEHPK3PXP');
+    expect(enrollCalls).toBe(1);
     const code = document.querySelector('#code');
     if (!(code instanceof HTMLInputElement)) {
       expect.fail('the enrollment panel did not render its code input');
@@ -93,7 +99,7 @@ describe('the second-factor card in my account', () => {
     await user.click(screen.getByRole('button', { name: '确认并启用' }));
 
     await waitFor(() => expect(activated).toEqual({ code: '123456' }));
-    await screen.findByText('已登记');
+    await screen.findByText('已开启');
   });
 
   it('shows the refusal sentence instead of claiming the state could not be read', async () => {

@@ -6,9 +6,9 @@ import java.util.Set;
 /**
  * Who must use a second factor.
  *
- * <p>The decision is about the roles a session stands with, not about the account: an OBSERVER promoted to
- * OPERATOR becomes subject to it from the next request, and an OPERATOR reduced to OBSERVER stops being
- * required. That is why the guard and the login path both ask this class rather than freezing a flag at sign-in.
+ * <p>This policy is consulted only when a deployment explicitly enables role-based enforcement. With the
+ * default optional mode, enrollment belongs to the account and only a confirmed factor is challenged at sign-in.
+ * When enforcement is enabled, the decision is about the roles a session stands with rather than the account.
  */
 public final class MfaPolicy {
 

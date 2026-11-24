@@ -301,8 +301,9 @@ class AuditActionVocabularyInventoryTest {
                         + " authenticator they just enrolled; the factor is now required for their next sign-ins");
         VOCABULARY.put(
                 "identity.mfa.disable",
-                "DisableMfaUseCase - a person whose roles only allow the factor"
-                        + " removed it after proving a current code");
+                "DisableMfaUseCase - a person removed an enrolled factor after proving a current"
+                        + " code; deployments that enforce role-based enrollment keep this route closed"
+                        + " to privileged roles");
         VOCABULARY.put(
                 "identity.mfa.reset",
                 "ResetMemberMfaUseCase - an OWNER cleared somebody else's"

@@ -38,26 +38,23 @@ public class MfaConfiguration {
         if (!cipher.available()) {
             log.error(
                     "MFA is not usable on this deployment: {}. Sign-in for an account without a second factor"
-                            + " still works, but OWNER/OPERATOR enrollment and every enrolled account will be refused"
-                            + " with MFA_UNAVAILABLE until the key is set.",
+                            + " still works, but enrollment and every enrolled account will be refused with"
+                            + " MFA_UNAVAILABLE until the key is set.",
                     cipher.problem());
         }
         return cipher;
     }
 
     /**
-     * The enforcement switch is a test seam, and the log says so at ERROR when it is off: with it off an OWNER who
-     * never enrolled signs in with a password alone and nothing else in the product complains. The property stays
-     * because the tests need it, but a deployment that sets it will find the sentence in its own log rather than in
-     * a document nobody read.
+     * Enrollment is optional by default. A deployment may explicitly require OWNER/OPERATOR enrollment, but the
+     * default product policy challenges only accounts that enabled a confirmed factor themselves.
      */
     @Bean
     MfaStatusUseCase mfaStatusUseCase(
-            MfaStore store, @Value("${lightningpom.mfa.enforce-required-roles:true}") boolean enforceRequiredRoles) {
-        if (!enforceRequiredRoles) {
-            log.error("MFA enforcement is DISABLED (lightningpom.mfa.enforce-required-roles=false): OWNER and OPERATOR"
-                    + " accounts without a second factor will sign in with a password alone. This switch exists for"
-                    + " tests; do not set it on a deployment.");
+            MfaStore store, @Value("${lightningpom.mfa.enforce-required-roles:false}") boolean enforceRequiredRoles) {
+        if (enforceRequiredRoles) {
+            log.warn("MFA role enforcement is ENABLED (lightningpom.mfa.enforce-required-roles=true): OWNER and"
+                    + " OPERATOR accounts without a second factor will be confined to enrollment routes.");
         }
         return new MfaStatusUseCase(store, enforceRequiredRoles);
     }
@@ -84,8 +81,9 @@ public class MfaConfiguration {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             SessionRegistry sessions,
-            UserStore users) {
-        return new DisableMfaUseCase(store, cipher, audit, unitOfWork, sessions, users);
+            UserStore users,
+            @Value("${lightningpom.mfa.enforce-required-roles:false}") boolean enforceRequiredRoles) {
+        return new DisableMfaUseCase(store, cipher, audit, unitOfWork, sessions, users, enforceRequiredRoles);
     }
 
     @Bean

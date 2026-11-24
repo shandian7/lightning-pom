@@ -32,15 +32,13 @@ from the control plane itself.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    U[Operator] --> C[Console · React + Ant Design]
-    C --> P[Control plane · HTTP API + WebSocket endpoint]
-    P <-->|WebSocket session · AES-GCM credential envelope| A[Agent · managed node]
-    P --> R[Runner · build execution]
-    R <-->|session protocol| A
-    P --- DB[(SQLite / MySQL)]
-```
+<p align="center">
+  <a href="docs/architecture.html">
+    <img src="docs/architecture.svg" alt="LightningPom architecture diagram" width="960">
+  </a>
+</p>
+
+[Open the interactive architecture diagram](docs/architecture.html) to copy it or export PNG/PDF.
 
 ## Repository layout
 

@@ -1,0 +1,132 @@
+package com.lightningpom.arch;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The committed console bundle, under a ceiling and above a floor.
+ *
+ * <p>The slot under {@code next-control-plane/src/main/resources/static/assets} is what ships inside the jar, so
+ * its size is a delivery fact, not a build-hall artifact: a UI change that doubles the vendor chunk would be
+ * visible here on every build, and the check is cheap because the files are committed. {@code T318} added it as
+ * the ui half of the perf item (D-1=A: a ratchet with a written headroom, not a per-PR byte budget).
+ *
+ * <p>The floor is the other half: a slot that shrank to nothing (a broken build, a deleted asset) would pass a
+ * ceiling-only check. Both numbers are measured values with a margin, and raising the ceiling is a conscious
+ * change that says why.
+ */
+class BundleSizeInventoryTest {
+
+    /**
+     * Measured 2026-11-21 (upgrade centre): 2,750,660 bytes of JavaScript, after ECharts entered through the
+     * console's own chart wrapper. The previous ceiling (2,150,000, measured on T318) predates charts: the
+     * chart component is registered modularly - four chart families, the grid, tooltip, legend, data-zoom and
+     * mark-line - and is still about seven hundred kilobytes. Raising the ceiling is the honest move rather
+     * than dropping the charts the upgrade centre's progress face and the fleet dashboards are built on; the
+     * number to watch is the shell chunk, which lazy-loads the chart chunk.
+     */
+    private static final long JS_CEILING = 2_800_000L;
+
+    /**
+     * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before
+     * antd's cssinjs extraction grew with the console's component set (the theme, the chart data tables, the
+     * upgrade cards); 20 KB of it is the single index file. CSS is a one-time download with the shell, so the
+     * ceiling tracks growth rather than budget - the number to watch is the per-file split.
+     */
+    private static final long CSS_CEILING = 28_000L;
+
+    /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
+    private static final long JS_FLOOR = 1_900_000L;
+
+    /**
+     * The per-chunk ceiling, the same number {@code ui/scripts/check-bundle-size.mjs} enforces as
+     * {@code BUDGET_CHUNK_BYTES}. The two must agree: the script is the frontend gate and this is the
+     * delivery-side witness, and a divergence would let a chunk grow past one of them.
+     *
+     * <p>The total ceiling above cannot see this. Measured 2026-12-02: the JS total was 2,764,730 bytes,
+     * under {@link #JS_CEILING}, while {@code HomeCharts-DafnUoft.js} alone was 630,846 bytes - 16,446
+     * over this ceiling. ECharts had entered through the console's own chart wrapper and landed in the
+     * lazily loaded chart chunk, so the sum looked fine while the largest single transfer did not.
+     */
+    private static final long CHUNK_CEILING = 600 * 1024L;
+
+    @Test
+    void theCommittedBundleStaysUnderItsCeiling() {
+        Path assets = repoRoot().resolve("next-control-plane/src/main/resources/static/assets");
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(assets)) {
+            files = walk.filter(Files::isRegularFile).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot read the committed bundle at " + assets, e);
+        }
+        long js = 0;
+        long css = 0;
+        int jsFiles = 0;
+        Path largestChunk = null;
+        long largestChunkBytes = 0;
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            if (name.endsWith(".js")) {
+                long bytes = size(file);
+                js += bytes;
+                jsFiles++;
+                if (bytes > largestChunkBytes) {
+                    largestChunkBytes = bytes;
+                    largestChunk = file;
+                }
+            } else if (name.endsWith(".css")) {
+                css += size(file);
+            }
+        }
+        System.out.println("[T318-bundle] jsFiles=" + jsFiles + " js=" + js + " css=" + css + " ceiling=" + JS_CEILING
+                + " largestChunk="
+                + (largestChunk == null ? "none" : largestChunk.getFileName() + "=" + largestChunkBytes)
+                + " chunkCeiling=" + CHUNK_CEILING);
+        assertTrue(
+                js <= JS_CEILING,
+                "the committed console bundle is " + js + " bytes of JavaScript, above the ceiling of " + JS_CEILING
+                        + " (measured 2,038,959 on T318). If the growth is intended, raise JS_CEILING in this test"
+                        + " with the new measurement and say why in the ledger");
+        assertTrue(
+                js >= JS_FLOOR,
+                "the committed bundle is " + js + " bytes, below the floor of " + JS_FLOOR
+                        + " - the slot looks truncated rather than trimmed");
+        assertTrue(css <= CSS_CEILING, "the committed CSS is " + css + " bytes, above the ceiling of " + CSS_CEILING);
+        assertTrue(jsFiles >= 20, "only " + jsFiles + " chunk files were found, a real build emits more");
+        assertTrue(
+                largestChunkBytes <= CHUNK_CEILING,
+                "the largest chunk is " + (largestChunk == null ? "none" : largestChunk.getFileName()) + " at "
+                        + largestChunkBytes + " bytes, above the per-chunk ceiling of " + CHUNK_CEILING
+                        + " (the JS total of " + js + " stays under " + JS_CEILING
+                        + ", which is why the total alone misses it). Split the chunk or raise CHUNK_CEILING here"
+                        + " and BUDGET_CHUNK_BYTES in ui/scripts/check-bundle-size.mjs together, with the new"
+                        + " measurement and the reason in the ledger");
+    }
+
+    private static long size(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot size " + file, e);
+        }
+    }
+
+    private static Path repoRoot() {
+        Path here = Path.of(System.getProperty("user.dir"));
+        if (Files.isDirectory(here.resolve("next-archtests"))) {
+            return here;
+        }
+        Path parent = here.getParent();
+        if (parent != null && Files.isDirectory(parent.resolve("next-archtests"))) {
+            return parent;
+        }
+        return here;
+    }
+}

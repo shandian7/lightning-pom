@@ -1,0 +1,165 @@
+import { ClockCircleOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Flex, Popconfirm, Space, Typography } from 'antd';
+import { ReadableTable } from '../../components/ReadableTable';
+import type { TableProps } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  DEFAULT_PAGE_SIZE,
+  evictSession,
+  isFailure,
+  listSessions,
+  type OperatorSession,
+  type Page,
+} from '../../api/api';
+import { when } from '../../utils/time';
+import type { Reporter } from '../../components/FailureAlert';
+import { PageBar } from '../../components/PageBar';
+import { t } from '../../i18n/i18n';
+
+/**
+ * The online sessions of the tenant the console stands in, and the one route that ends somebody else's.
+ * The read is OWNER-only on the control plane and the card does not hide itself by role: another role is
+ * answered 403 with its machine code, which is the same honesty the members card keeps.
+ *
+ * The list is read, not pushed: `lastSeenAt` is the freshness the operator sees, and refreshing is a click.
+ */
+export function SessionsCard(props: { report: Reporter }) {
+  const onRead = props.report('org-sessions');
+  const onWrite = props.report('org-session-write');
+  const [sessions, setSessions] = useState<Page<OperatorSession> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [evicting, setEvicting] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [pageNo, setPageNo] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const answer = await listSessions(pageNo, pageSize);
+    if (isFailure(answer)) {
+      onRead(answer);
+    } else {
+      onRead(null);
+      setSessions(answer);
+    }
+    setLoading(false);
+  }, [onRead, pageNo, pageSize]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const onEvict = useCallback(
+    async (row: OperatorSession) => {
+      setEvicting(row.id);
+      const answer = await evictSession(row.id);
+      setEvicting(null);
+      if (answer !== true) {
+        onWrite(answer);
+        return;
+      }
+      onWrite(null);
+      setNotice(t('org.sessions.evicted'));
+      void reload();
+    },
+    [onWrite, reload],
+  );
+
+  const columns: TableProps<OperatorSession>['columns'] = [
+    { title: t('org.members.loginName'), dataIndex: 'loginName', key: 'loginName' },
+    { title: t('org.members.displayName'), dataIndex: 'displayName', key: 'displayName' },
+    {
+      title: t('org.members.id'),
+      dataIndex: 'id',
+      key: 'id',
+      width: 180,
+      render: (value: string) => (
+        <Typography.Text code copyable={{ text: value }}>
+          {value}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: t('org.sessions.createdAt'),
+      dataIndex: 'createdAtEpochMillis',
+      key: 'createdAt',
+      render: when,
+    },
+    {
+      title: t('org.sessions.lastSeenAt'),
+      dataIndex: 'lastSeenAtEpochMillis',
+      key: 'lastSeenAt',
+      render: when,
+    },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      width: 120,
+      render: (_: unknown, row: OperatorSession) => (
+        <Popconfirm
+          title={t('org.sessions.evictConfirmTitle')}
+          description={t('org.sessions.evictConfirmBody')}
+          okText={t('org.sessions.evictOk')}
+          cancelText={t('common.rethink')}
+          onConfirm={() => void onEvict(row)}
+        >
+          <Button size="small" danger loading={evicting === row.id}>
+            {t('org.sessions.evict')}
+          </Button>
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  return (
+    <Card
+      title={
+        <Space size={8}>
+          <ClockCircleOutlined />
+          {t('org.sessions.title')}
+        </Space>
+      }
+      extra={
+        <Button
+          size="small"
+          icon={<ReloadOutlined />}
+          loading={loading}
+          onClick={() => void reload()}
+        >
+          {t('common.refresh')}
+        </Button>
+      }
+    >
+      <Flex vertical gap={12}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          {t('org.sessions.explainer')}
+        </Typography.Paragraph>
+        {notice !== null ? (
+          <Alert type="success" showIcon closable title={notice} onClose={() => setNotice(null)} />
+        ) : null}
+        <ReadableTable
+          rowKey="id"
+          size="small"
+          pagination={false}
+          loading={loading}
+          scroll={{ x: 760 }}
+          columns={columns}
+          reading={sessions?.records ?? null}
+          unreadText={t('org.sessions.unread')}
+          emptyText={t('org.sessions.empty')}
+          toolbarExtra={
+            <PageBar
+              page={sessions}
+              marginTop={0}
+              onChange={(current, size) => {
+                setPageNo(current);
+                setPageSize(size);
+              }}
+            />
+          }
+        />
+      </Flex>
+    </Card>
+  );
+}

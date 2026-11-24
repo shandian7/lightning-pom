@@ -1,0 +1,89 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App as AntApp } from 'antd';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Failure } from '../api/api';
+import type { Reporter } from './FailureAlert';
+import { TenantSwitcher } from './TenantSwitcher';
+
+function answered(status: number, body: object): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+let handler: (url: string, init?: RequestInit) => Promise<Response>;
+
+beforeEach(() => {
+  handler = async () => answered(404, {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => handler(url, init)),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function reporter() {
+  const slots = new Map<string, ReturnType<typeof vi.fn<(answer: Failure | null) => void>>>();
+  const report: Reporter = (owner: string) => {
+    let write = slots.get(owner);
+    if (write === undefined) {
+      write = vi.fn<(answer: Failure | null) => void>();
+      slots.set(owner, write);
+    }
+    return write;
+  };
+  return { report, slots };
+}
+
+const TENANTS = {
+  records: [
+    { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true },
+    { tenant: 't-2', displayName: 'Second', roles: ['OPERATOR'], current: false },
+  ],
+  truncated: false,
+};
+
+describe('the global tenant switcher', () => {
+  it('asks for confirmation, posts the move and hands control back to App', async () => {
+    let switched = false;
+    handler = async (url, init) => {
+      if (url.startsWith('/api/v1/tenants?')) {
+        return answered(200, TENANTS);
+      }
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (url === '/api/v1/tenants/select') {
+        switched = init?.method === 'POST';
+        return answered(200, { tenant: 't-2', roles: ['OPERATOR'], current: true });
+      }
+      return answered(404, {});
+    };
+    const onTenantChanged = vi.fn(async () => {});
+    const { report, slots } = reporter();
+    const user = userEvent.setup();
+
+    render(
+      <AntApp>
+        <TenantSwitcher
+          tenant="t-1"
+          compact={false}
+          report={report}
+          onTenantChanged={onTenantChanged}
+        />
+      </AntApp>,
+    );
+
+    const select = await screen.findByRole('combobox');
+    await user.click(select);
+    await user.click(await screen.findByText('Second'));
+    await user.click(await screen.findByRole('button', { name: '确认切换' }));
+
+    await waitFor(() => expect(onTenantChanged).toHaveBeenCalledTimes(1));
+    expect(switched).toBe(true);
+    expect(slots.get('tenant-switcher-write')?.mock.calls.at(-1)?.[0]).toBeNull();
+  });
+});

@@ -1,0 +1,43 @@
+{
+  "flow" : "agents-commands",
+  "domain" : "agents",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/agents",
+    "status" : 200,
+    "capture" : {
+      "agentId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].enrolledAtEpochMillis:number", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.records[].publicKeyFingerprint:string", "$.records[].revokedAtEpochMillis:null", "$.records[].versionMatches:boolean", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/commands",
+    "status" : 200,
+    "shape" : [ "$.commands:array", "$.heartbeatIntervalMillis:number", "$.observedAtEpochMillis:number", "$.runningCommandsAdvertised:boolean" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/agents/{{agentId}}/commands",
+    "body" : {
+      "argv" : [ "echo", "ok" ],
+      "timeoutMillis" : 5000
+    },
+    "status" : 202,
+    "capture" : {
+      "runId" : "$.runId"
+    },
+    "shape" : [ "$.runId:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/commands/runs/{{runId}}",
+    "status" : 200,
+    "capture" : {
+      "commandId" : "$.commandId"
+    },
+    "shape" : [ "$.agentId:string", "$.commandId:string", "$.createdAtEpochMillis:number", "$.events:array", "$.events[].atEpochMillis:number", "$.events[].exitCode:null", "$.events[].exitCode:number", "$.events[].failureReason:null", "$.events[].outputIncomplete:boolean", "$.events[].sequence:number", "$.events[].status:string", "$.events[].stderrBytes:number", "$.events[].stderrSha256:null", "$.events[].stderrSha256:string", "$.events[].stdoutBytes:number", "$.events[].stdoutSha256:null", "$.events[].stdoutSha256:string", "$.events[].truncated:boolean", "$.exitCode:number", "$.failureReason:null", "$.finishedAtEpochMillis:number", "$.outputIncomplete:boolean", "$.runId:string", "$.scriptId:null", "$.startedAtEpochMillis:number", "$.status:string", "$.stderrBytes:number", "$.stderrSha256:string", "$.stdoutBytes:number", "$.stdoutSha256:string", "$.truncated:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/commands/{{commandId}}/instruction",
+    "status" : 200,
+    "shape" : [ "$.commandId:string", "$.expiresAtEpochMillis:null", "$.requestedAtEpochMillis:null", "$.state:string", "$.stateAtEpochMillis:null" ]
+  } ]
+}

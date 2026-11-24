@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<assembly xmlns="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.3"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.3
+                              https://maven.apache.org/xsd/assembly-1.1.3.xsd">
+    <!--
+      One control plane, ready to start: the repackaged executable jar and a pair of scripts.
+
+      The jar ships as-is, including the operator interface that T108 put on its classpath - so the
+      UI and the API cannot be shipped separately and cannot get out of step. Nothing here copies a
+      static file: this module's job is the runnable unit, and the frontend build is dropped into
+      next-control-plane's own resources, which is the decision recorded in the handoff (D1).
+
+      Only the executable jar is staged. The plain next-control-plane jar is a library with no
+      Main-Class; staging both would put a file in the archive that starts with an error message and
+      looks like a packaging problem.
+    -->
+    <id>control-plane</id>
+    <formats>
+        <format>tar.gz</format>
+        <!--
+          dir as well as tar.gz: the tar.gz is the deliverable, the exploded directory is what
+          lets a test read the layout without re-implementing a tar reader. Assembly warns and skips a
+          missing fileSet directory, so "the archive exists" is not the claim worth machine-checking -
+          what is inside it is.
+        -->
+        <format>dir</format>
+    </formats>
+    <includeBaseDirectory>true</includeBaseDirectory>
+    <baseDirectory>${lightningpom.dist.control-plane.name}</baseDirectory>
+
+    <fileSets>
+        <!-- Only the shell scripts are executable; the service definitions below are data. -->
+        <fileSet>
+            <directory>${project.basedir}/src/main/distribution/bin/control-plane</directory>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
+            <fileMode>0755</fileMode>
+            <includes>
+                <include>*.sh</include>
+            </includes>
+        </fileSet>
+        <fileSet>
+            <directory>${project.basedir}/src/main/distribution/bin-wrapper</directory>
+            <outputDirectory>bin</outputDirectory>
+            <fileMode>0755</fileMode>
+            <includes><include>*.sh</include></includes>
+        </fileSet>
+        <fileSet>
+            <directory>${project.basedir}/src/main/distribution/bin-wrapper</directory>
+            <outputDirectory>bin</outputDirectory>
+            <fileMode>0644</fileMode>
+            <includes><include>*.bat</include></includes>
+        </fileSet>
+    </fileSets>
+
+    <files>
+        <file>
+            <source>${project.basedir}/src/main/distribution/VERSION</source>
+            <destName>releases/${project.version}/VERSION</destName>
+            <filtered>true</filtered>
+        </file>
+        <!--
+          The systemd unit is a template: its ${APP_HOME}/${JAVA_HOME} placeholders are the
+          operator's to fill, so it is copied unfiltered - a build machine's own values must never
+          leak into a unit file. The WinSW definition IS filtered, because the jar it must name
+          carries the project version and a hand-typed version is a file that rots on the next
+          release.
+        -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/control-plane/lightningpom-control-plane.service</source>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/control-plane/lightningpom-control-plane.xml</source>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
+            <filtered>true</filtered>
+        </file>
+        <!-- A portable pointer: the install/update helper rewrites this line; start scripts under a release still run that release. -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/current</source>
+            <destName>current</destName>
+            <filtered>true</filtered>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin-wrapper/use-release.cmd</source>
+            <outputDirectory>bin</outputDirectory>
+        </file>
+        <!-- Windows restart edge for the text `current` pointer (T333); the POSIX edge is restart.sh. -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin-wrapper/restart.cmd</source>
+            <outputDirectory>bin</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/control-plane/lightningpom-control-plane.service</source>
+            <destName>bin/lightningpom-control-plane.service</destName>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/control-plane/lightningpom-control-plane-outer.xml</source>
+            <destName>bin/lightningpom-control-plane.xml</destName>
+            <filtered>true</filtered>
+        </file>
+        <!--
+          WinSW launch wrapper for the text `current` pointer (T333): the executor writes a version string,
+          not a junction, so the service resolves the jar at start time. Kept beside the outer XML it serves.
+        -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/lightningpom-control-plane-run-current.cmd</source>
+            <destName>bin/run-current.cmd</destName>
+        </file>
+    </files>
+
+    <dependencySets>
+        <dependencySet>
+            <outputDirectory>releases/${project.version}/app</outputDirectory>
+            <outputFileNameMapping>next-control-plane.jar</outputFileNameMapping>
+            <useProjectArtifact>false</useProjectArtifact>
+            <useTransitiveDependencies>false</useTransitiveDependencies>
+            <includes>
+                <include>com.lightningpom:next-control-plane:jar:exec</include>
+            </includes>
+        </dependencySet>
+    </dependencySets>
+</assembly>

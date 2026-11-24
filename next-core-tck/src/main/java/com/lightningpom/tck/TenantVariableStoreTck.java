@@ -1,0 +1,91 @@
+package com.lightningpom.tck;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.variable.TenantVariable;
+import com.lightningpom.core.variable.TenantVariableStore;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Conformance suite every {@link TenantVariableStore} implementation has to pass. The set is the merge a run
+ * performs and the console reads, so the two deliveries must agree on the replace-keeps-createdAt rule, the
+ * name ordering the run path relies on, the delete-once semantics, and tenant isolation.
+ */
+public abstract class TenantVariableStoreTck {
+
+    protected static final Instant T0 = Instant.parse("2026-11-20T00:00:00Z");
+    protected static final TenantId TENANT = TenantId.STANDALONE;
+    protected static final TenantId OTHER = new TenantId(UUID.randomUUID());
+
+    protected abstract TenantVariableStore freshStore();
+
+    private static TenantVariable plain(TenantId tenant, String key, String value, Instant at) {
+        return new TenantVariable(tenant, key, value, null, at, "owner", at, "owner");
+    }
+
+    @Test
+    void saveThenFindAndListRoundTrip() {
+        TenantVariableStore store = freshStore();
+        store.save(plain(TENANT, "REGION", "edge", T0));
+
+        assertEquals("edge", store.find(TENANT, "REGION").orElseThrow().plainValue());
+        assertEquals(
+                List.of("REGION"),
+                store.listAll(TENANT).stream().map(TenantVariable::key).toList());
+        assertEquals(1, store.page(TENANT, PageRequest.of(1, 20)).total());
+    }
+
+    @Test
+    void replaceKeepsTheOriginalCreatedAt() {
+        TenantVariableStore store = freshStore();
+        store.save(plain(TENANT, "REGION", "edge", T0));
+        store.save(plain(TENANT, "REGION", "core", T0.plusSeconds(60)));
+
+        TenantVariable replaced = store.find(TENANT, "REGION").orElseThrow();
+        assertEquals("core", replaced.plainValue());
+        assertEquals(T0, replaced.createdAt(), "a replace is not a new row");
+        assertEquals(T0.plusSeconds(60), replaced.updatedAt());
+        assertEquals(1, store.listAll(TENANT).size(), "the replace did not add a second row");
+    }
+
+    @Test
+    void listAllIsOrderedByNameSoTwoRunsRenderIdentically() {
+        TenantVariableStore store = freshStore();
+        store.save(plain(TENANT, "ZULU", "z", T0));
+        store.save(plain(TENANT, "ALPHA", "a", T0));
+        store.save(plain(TENANT, "MIKE", "m", T0));
+
+        assertEquals(
+                List.of("ALPHA", "MIKE", "ZULU"),
+                store.listAll(TENANT).stream().map(TenantVariable::key).toList());
+    }
+
+    @Test
+    void deleteIsTrueOnceThenFalse() {
+        TenantVariableStore store = freshStore();
+        store.save(plain(TENANT, "REGION", "edge", T0));
+        assertTrue(store.delete(TENANT, "REGION"));
+        assertFalse(store.delete(TENANT, "REGION"));
+        assertTrue(store.find(TENANT, "REGION").isEmpty());
+    }
+
+    @Test
+    void oneTenantsVariablesAreInvisibleToAnother() {
+        TenantVariableStore store = freshStore();
+        store.save(plain(TENANT, "REGION", "mine", T0));
+        store.save(plain(OTHER, "REGION", "theirs", T0));
+
+        assertEquals("mine", store.find(TENANT, "REGION").orElseThrow().plainValue());
+        assertEquals("theirs", store.find(OTHER, "REGION").orElseThrow().plainValue());
+        // Deleting under one tenant leaves the other's same-named row alone.
+        assertTrue(store.delete(TENANT, "REGION"));
+        assertTrue(store.find(OTHER, "REGION").isPresent());
+    }
+}

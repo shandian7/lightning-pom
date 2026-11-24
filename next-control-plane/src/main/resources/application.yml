@@ -1,0 +1,273 @@
+spring:
+  application:
+    name: lightningpom-control-plane
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    # SQLite accepts a path only; the directory has to already exist, so keep the default beside the
+    # process and let deployments point LIGHTNINGPOM_DB anywhere they like.
+    url: ${LIGHTNINGPOM_DB:jdbc:sqlite:lightningpom.db}
+    # One writer: the audit chain treats a concurrent append as a conflict to retry, and SQLite would
+    # otherwise surface SQLITE_BUSY depending on scheduling.
+    hikari:
+      maximum-pool-size: 1
+  servlet:
+    multipart:
+      # Both limits come from the platform's own ceiling so the two cannot drift. The container's default is
+      # 1 MB per part and 10 MB per request, which would refuse an upload long before the spool ever saw it.
+      max-file-size: ${lightningpom.transfer.max-file-bytes:268435456}
+      max-request-size: ${lightningpom.transfer.max-file-bytes:268435456}
+
+server:
+  compression:
+    # The console is a ~1 MB script payload on a cold load and a few hundred KB of lazily loaded chunks after
+    # that; response compression is the one transfer win that costs no application code. Boot's default MIME list
+    # already covers JavaScript, CSS, JSON and XML; SVG is the one static type it omits, and the console draws its
+    # icons as SVG markup, so it is added rather than replacing the default list. Responses under the default
+    # server.compression.min-response-size (2 KB) are left alone - the small chunks would grow.
+    enabled: ${LIGHTNINGPOM_COMPRESSION_ENABLED:true}
+    additional-mime-types: image/svg+xml
+  # Whether to trust proxy headers (X-Forwarded-For/Proto/Host). The default is none: the console is served
+  # same-origin by this process, and trusting a header any client can send would let it pick its own scheme,
+  # host and client address - values the OIDC redirect URI, the secure-cookie decision and the audit trail
+  # all read. Behind a known reverse proxy set FRAMEWORK (Spring's forwarded-header filter) or NATIVE (the
+  # container's); never set either on a hop the public can reach.
+  forward-headers-strategy: ${LIGHTNINGPOM_FORWARD_HEADERS:none}
+  # Stop accepting new work and let in-flight requests finish instead of cutting a running command or
+  # transfer in half on restart. Bounded by spring.lifecycle.timeout-per-shutdown-phase (30s by default).
+  shutdown: graceful
+  servlet:
+    session:
+      # Long enough for a working day rather than the container's 30 minutes: the console is a browser session
+      # an operator returns to, and every expiry starts sign-in - and the second factor - again. This only
+      # bounds the idle gap; the routes that revoke a session still end it immediately.
+      timeout: ${LIGHTNINGPOM_SESSION_TIMEOUT:8h}
+      cookie:
+        # Defence in depth for a cookie-session API: a cross-site request cannot present the session
+        # cookie at all, which is the same thing the CSRF token is there to stop. The UI is served from
+        # the control plane itself, so lax is not a compromise; revisit if it ever moves origins.
+        same-site: lax
+        # false is the default because the standalone delivery may run over plain HTTP on an intranet, where a
+        # secure cookie is silently never sent - a broken sign-in instead of a warning. A deployment behind TLS
+        # sets LIGHTNINGPOM_COOKIE_SECURE=true so the session cookie cannot cross a plaintext hop; whether the
+        # deployment actually terminates TLS is not something this file can detect.
+        secure: ${LIGHTNINGPOM_COOKIE_SECURE:false}
+
+logging:
+  # H2 (2026-11-12): the console alone was the whole infrastructure. logback-spring.xml adds a rolling
+  # file; these keys are the Knobs an operator actually turns. The default lands in the JVM temp directory
+  # so the test suite leaves no logs/ tree in the module.
+  file:
+    name: ${LIGHTNINGPOM_LOG_FILE:${java.io.tmpdir}/lightningpom.log}
+  level:
+    root: ${LIGHTNINGPOM_LOG_LEVEL:INFO}
+    com.lightningpom: ${LIGHTNINGPOM_LOG_LEVEL:INFO}
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 30
+      total-size-cap: 1GB
+
+# The process's own read side. Only these two endpoints are exposed: /actuator/health is the probe
+# (200 with the status even anonymously) and /actuator/metrics is the Micrometer registry, readable by any
+# signed-in operator. Everything else the actuator can do - env, beans, loggers, heap dumps, shutdown - stays
+# unexposed, so wrapping all of /actuator/** in authentication is a second lock rather than the only one.
+# A scraper that is not a browser can present lightningpom.metrics.token as a bearer token on /actuator/prometheus;
+# when that property is blank the bearer door does not exist and only the operator session can read it.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      # The health endpoint is anonymous, so the status is all a probe gets; the component details (which
+      # name internals such as the database and the disk) are shown only to a signed-in operator.
+      show-details: when-authorized
+      roles:
+        - OWNER
+        - OPERATOR
+        - OBSERVER
+
+# Migrations are run by FlywayMigrator (chosen from the connection metadata), not by Boot's Flyway
+# auto-configuration, so there is deliberately no spring.flyway block here.
+
+lightningpom:
+  upgrade:
+    # Where "check for updates" reads releases from. Blank means the deployment's own upgrades/ directory
+    # (the air-gapped channel, the same directory the precheck reads); a value like owner/repo means the
+    # Gitee repository's tags and release attachments. The address is deployment configuration and is never
+    # accepted from a request. The package signature is still verified against
+    # lightningpom.system.upgrade-public-key, whichever channel answered.
+    channel-repo: ${LIGHTNINGPOM_UPGRADE_CHANNEL_REPO:}
+    # Optional read-only token for a PRIVATE release repository. Blank (the default) sends no Authorization
+    # header anywhere - that is the public-repository posture. A configured token rides the tags/releases
+    # reads and the first hop of a package download (which answers one authenticated 302 before the storage
+    # host serves the bytes); it is never re-sent to another host, and never accepted from a request.
+    channel-token: ${LIGHTNINGPOM_UPGRADE_CHANNEL_TOKEN:}
+    channel-timeout-seconds: ${LIGHTNINGPOM_UPGRADE_CHANNEL_TIMEOUT_SECONDS:10}
+    # Where the delivery keeps releases/ and the text `current` pointer. Blank means the process's working
+    # directory - the layout the packaged start.sh and systemd unit use. Override only for a custom install root.
+    install-root: ${LIGHTNINGPOM_UPGRADE_INSTALL_ROOT:}
+    # The restart right after the pointer swap. Blank (the default) makes the executor use the delivery's own
+    # bin/restart.sh when present, so a standard install closes the loop with no extra configuration. Set this
+    # to your service manager's command instead - e.g. `systemctl restart lightningpom-control-plane` - if the
+    # service is not started through bin/start.sh. With neither a command nor the delivery script the executor
+    # reports the restart as NOT requested and rolls back; it never claims an upgrade that did not come back.
+    restart-command: ${LIGHTNINGPOM_UPGRADE_RESTART_COMMAND:}
+    restart-timeout-seconds: ${LIGHTNINGPOM_UPGRADE_RESTART_TIMEOUT_SECONDS:60}
+    # The pre-upgrade backup. Blank means no backup step; the executor refuses the swap unless require-backup
+    # is explicitly set false (accepting that a failed upgrade cannot be undone past the swap).
+    backup-command: ${LIGHTNINGPOM_UPGRADE_BACKUP_COMMAND:}
+    backup-timeout-seconds: ${LIGHTNINGPOM_UPGRADE_BACKUP_TIMEOUT_SECONDS:900}
+    require-backup: ${LIGHTNINGPOM_UPGRADE_REQUIRE_BACKUP:true}
+    # How long the old process waits for the NEW one to declare the outcome before rolling back.
+    health-window-seconds: ${LIGHTNINGPOM_UPGRADE_HEALTH_WINDOW_SECONDS:30}
+  system:
+    backup:
+      # Optional S3-compatible mirror. When endpoint, bucket and both keys are set, every backup is also
+      # uploaded (path-style, SigV4); leave any blank to keep local-only backups. The local file stays the
+      # restore cache, so a missing local copy falls back to the object store.
+      s3:
+        endpoint: ${LIGHTNINGPOM_S3_ENDPOINT:}
+        bucket: ${LIGHTNINGPOM_S3_BUCKET:}
+        region: ${LIGHTNINGPOM_S3_REGION:us-east-1}
+        access-key: ${LIGHTNINGPOM_S3_ACCESS_KEY:}
+        secret-key: ${LIGHTNINGPOM_S3_SECRET_KEY:}
+        prefix: ${LIGHTNINGPOM_S3_PREFIX:lightningpom/backups}
+  metrics:
+    # Prometheus may scrape /actuator/prometheus with "Authorization: Bearer <token>". Blank keeps the
+    # operator-session door only; the token never enters the database, the audit chain or the logs.
+    token: ${LIGHTNINGPOM_METRICS_TOKEN:}
+  db:
+    migration:
+      # Where the schema is migrated from, when that is not the connection the application runs on.
+      # The arrangement this exists for is db/deploy/mysql-privileges.sql: the schema owner holds DDL
+      # and the runtime account holds row DML only, so Flyway cannot migrate through the runtime
+      # connection without being handed privileges the script exists to withhold. Blank URL means the
+      # main connection migrates, which is what a single-account deployment (and standalone) does.
+      # Setting the URL makes the username required - there is deliberately no fallback to the main
+      # connection's account, because that fallback is exactly how a deployment ends up migrating as
+      # the runtime role again. An empty password is passed as empty, not as "unset".
+      url: ${LIGHTNINGPOM_DB_MIGRATION_URL:}
+      username: ${LIGHTNINGPOM_DB_MIGRATION_USERNAME:}
+      password: ${LIGHTNINGPOM_DB_MIGRATION_PASSWORD:}
+  asset:
+    # Base64 of the 32-byte AES-256-GCM key that seals SSH asset credentials. A value belongs in the
+    # environment, never here. Standalone may leave it blank: the first start generates
+    # asset-credential.key beside the SQLite database (0600) and logs the path. Cluster refuses to start
+    # without it, because every instance has to open the same stored rows.
+    credential-key: ${LIGHTNINGPOM_ASSET_CREDENTIAL_KEY:}
+    # Where the standalone-generated key lives; blank means beside the SQLite file.
+    credential-key-file: ${LIGHTNINGPOM_ASSET_CREDENTIAL_KEY_FILE:}
+    files:
+      # Extract and compress hold a copy of the bytes on the control plane. Two at a time is the memory and
+      # temporary-disk bound one MANAGE_FILES account can take; a third request is refused with 503 rather
+      # than queued, so it does not hold a request thread waiting for somebody else's archive.
+      max-concurrent-archives: ${LIGHTNINGPOM_ASSET_FILE_MAX_CONCURRENT_ARCHIVES:2}
+      # The shared staging ceiling, in bytes. It has to hold at least one archive (64 MiB); a request that
+      # would cross it is refused before the disk fills, and the bytes are returned when the request ends.
+      staging-max-bytes: ${LIGHTNINGPOM_ASSET_FILE_STAGING_MAX_BYTES:1073741824}
+  mfa:
+    # Base64 of the 32-byte AES-256-GCM key that seals TOTP secrets. There is deliberately no
+    # auto-generated fallback: a key created on this machine would be lost with it, and a deployment
+    # that has not set this one refuses enrollment and every enrolled sign-in with MFA_UNAVAILABLE
+    # rather than pretending the second factor does not exist.
+    key: ${LIGHTNINGPOM_MFA_KEY:}
+    # The test seam documented in the public API contract. Production leaves the default: OWNER and
+    # OPERATOR must enroll, OBSERVER may.
+    enforce-required-roles: ${LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES:true}
+  oidc:
+    # A generic discovery issuer plus one client. Blank issuer/client-id/redirect-uri keeps the
+    # console's second button off and the password form unchanged; half of them set is logged and
+    # treated as disabled. The redirect URI is configured rather than inferred from the request,
+    # because behind a reverse proxy an inferred callback is an address the provider was never told.
+    issuer: ${LIGHTNINGPOM_OIDC_ISSUER:}
+    client-id: ${LIGHTNINGPOM_OIDC_CLIENT_ID:}
+    # Optional: a public client with PKCE may leave it blank. When set, the token endpoint
+    # authentication method is chosen from discovery.
+    client-secret: ${LIGHTNINGPOM_OIDC_CLIENT_SECRET:}
+    redirect-uri: ${LIGHTNINGPOM_OIDC_REDIRECT_URI:}
+    display-name: ${LIGHTNINGPOM_OIDC_DISPLAY_NAME:SSO}
+    scopes: ${LIGHTNINGPOM_OIDC_SCOPES:openid profile email}
+  terminal:
+    # How long a minted WebSocket ticket stays usable. It is one-use regardless; the TTL only bounds the
+    # window between the page asking for it and the socket opening.
+    ticket-ttl-seconds: ${LIGHTNINGPOM_TERMINAL_TICKET_TTL_SECONDS:30}
+    # Per-instance terminal limits. A cluster-wide number would need shared state and a heartbeat to age it.
+    max-per-user: ${LIGHTNINGPOM_TERMINAL_MAX_PER_USER:2}
+    max-per-tenant: ${LIGHTNINGPOM_TERMINAL_MAX_PER_TENANT:8}
+    # A terminal with no input for this long is closed; the absolute cap ends a session that stays busy.
+    idle-timeout-seconds: ${LIGHTNINGPOM_TERMINAL_IDLE_TIMEOUT_SECONDS:600}
+    max-duration-seconds: ${LIGHTNINGPOM_TERMINAL_MAX_DURATION_SECONDS:14400}
+  agent:
+    # Sent to every agent in HELLO_ACK and honoured by the daemon's scheduler. It is the control
+    # plane's number rather than the machine's so that raising write load on a large fleet is one
+    # setting here, not a redeployment of every box.
+    heartbeat-interval-millis: ${LIGHTNINGPOM_HEARTBEAT_MILLIS:15000}
+  transfer:
+    # The push sender's block size. It is capped by the protocol (FileOpen.MAX_CHUNK_BYTES) because the
+    # frame budget counts characters, and a larger value fails at startup rather than mid-file. The floor
+    # is the receiver's policy (PartialTransfer.MIN_CHUNK_BYTES): a 1-byte block turns one file into an
+    # acknowledgement and a bitmap update per byte, so a value below 4096 fails here rather than mid-file.
+    chunk-bytes: ${LIGHTNINGPOM_TRANSFER_CHUNK_BYTES:131072}
+    # How long the agent may keep a partial after a transfer gives up. The agent collects them against this
+    # deadline, so raising it costs disk on customer machines, not correctness.
+    expiry-hours: ${LIGHTNINGPOM_TRANSFER_EXPIRY_HOURS:4}
+    # Per-step wait for one frame from the peer. A transfer may run for minutes; this is how a machine
+    # that has died is told apart from one that is merely slow.
+    reply-timeout-millis: ${LIGHTNINGPOM_TRANSFER_REPLY_MILLIS:30000}
+    # Where a pull is spooled before it verifies. Defaults to the JVM temp directory; it is machine state,
+    # never user-visible output, and a published file is renamed out of it.
+    spool-directory: ${LIGHTNINGPOM_TRANSFER_SPOOL:}
+    # The largest file either direction may carry, in bytes, and the number the servlet container's own
+    # multipart limits are taken from above. The agent's root configuration may be tighter — it is the one
+    # holding the disk — and it refuses before a byte moves, so this is the platform's ceiling, not the
+    # customer machine's.
+    max-file-bytes: ${LIGHTNINGPOM_TRANSFER_MAX_FILE_BYTES:268435456}
+  security:
+    # A fresh install is created reachable: the first start makes this login an OWNER of the
+    # standalone tenant, but only when the user table is empty and the password property resolves.
+    # One name for this property: the YAML placeholder and Spring's relaxed binding read the same
+    # environment variable, so no second, higher-priority spelling can silently win.
+    bootstrap-admin-login: ${LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN:admin}
+    # No default for the password, and none belongs in this file. Supply it once with
+    # LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD, then drop it: the account exists after that and
+    # the bootstrap refuses to run again.
+
+---
+
+# Standalone SQLite connection tuning, in its own document activated by "not cluster" rather than in the base
+# document (which both deliveries load). MySQL has neither a WAL pragma nor a busy_timeout driver property, so
+# these keys must not reach a cluster start at all; Spring config data evaluates this expression against the
+# active profiles, and `--spring.profiles.active=cluster` therefore loads the base document alone.
+spring:
+  config:
+    activate:
+      on-profile: "!cluster"
+  autoconfigure:
+    # The distributed session store is a cluster concern. Its starter sits in the standalone build's test
+    # scope only so both Maven reactors can compile the same cluster-delivery test sources; this exclusion is
+    # what keeps the delivered standalone process on the container's own session. Naming an
+    # auto-configuration class that is not on the classpath is tolerated by Spring Boot (the excluded set is
+    # filtered by ClassUtils.isPresent), so the standalone runtime, which does not ship the starter, reads
+    # this line as a no-op. A cluster start skips this whole document and therefore keeps the store.
+    exclude:
+      - org.springframework.boot.session.jdbc.autoconfigure.JdbcSessionAutoConfiguration
+  datasource:
+    hikari:
+      # WAL is what the single writer wants: a commit appends to the log instead of rewriting the rollback
+      # journal, and a reader - an operator opening the file, a checkpoint - does not block the append the
+      # audit chain is making. The statement runs on every connection the pool opens; the pool is one
+      # connection, so it runs once at startup and the mode is then a property of the database file. WAL keeps
+      # -wal/-shm files beside the database, which a network filesystem cannot provide, so a deployment on one
+      # overrides this with spring.datasource.hikari.connection-init-sql="PRAGMA journal_mode = DELETE".
+      connection-init-sql: PRAGMA journal_mode = WAL
+      data-source-properties:
+        # SQLite's busy handler, in milliseconds: a writer that finds the database locked waits up to this long
+        # instead of failing immediately. It is a wait, not a second writer - the pool stays at one connection,
+        # so the single-writer assumption the audit chain relies on is unchanged. sqlite-jdbc's own default is
+        # 3000; this key makes the ceiling explicit and tunable per deployment without touching the base
+        # document that MySQL also reads.
+        busy_timeout: ${LIGHTNINGPOM_DB_BUSY_TIMEOUT_MILLIS:5000}

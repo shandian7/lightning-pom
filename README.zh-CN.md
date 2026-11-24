@@ -1,0 +1,136 @@
+# LightningPom
+
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![JDK](https://img.shields.io/badge/JDK-25+-orange.svg)](https://java.com)
+[![Node](https://img.shields.io/badge/Node-22-green.svg)](https://nodejs.org)
+
+LightningPom 是一个自托管运维平台：控制面（Java 25 + Spring Boot）与每台被管机器上的
+agent 通过一条 WebSocket 会话协作，构建跑在独立的 runner 上，控制台是同源部署的
+React + Ant Design 前端。
+
+> **仅在你拥有或获授权的机器上使用。** LightningPom 能在已纳管的节点上执行命令、传输
+> 文件和管理服务，请只在有权操作的范围内部署。
+
+## 能力
+
+- **控制面** — HTTP API、WebSocket 会话端点、安全链、调度、审计与告警。授权在用例层
+  默认拒绝，按角色与租户收口；每个租户一条 append-only 哈希链审计。
+- **agent** — 被管机器上的守护进程。一条 WebSocket 会话承载命令执行、文件浏览/写入、
+  Docker 操作与常驻服务监督，自身由 systemd 或 Windows 服务守护。
+- **runner** — 独立构建执行面，有自己的身份，复用 agent 会话协议做 Git/SVN 拉码与容器构建。
+- **控制台** — React + Ant Design，同源部署，构建产物随可执行 jar 出厂。
+- **账号与访问** — MFA、OIDC、邀请制、角色与租户范围。
+- **运维** — 脚本与命令模板、在线文件管理、Docker/Swarm、在线构建、agent 签名自升级、
+  分发发布与回滚、告警、监控与历史、备份、证书与升级预检。
+
+## 架构
+
+```mermaid
+flowchart LR
+    U[操作员] --> C[控制台 · React + Ant Design]
+    C --> P[控制面 · HTTP API + WebSocket 端点]
+    P <-->|WebSocket 会话 · AES-GCM 凭据信封| A[agent · 被管节点]
+    P --> R[runner · 构建执行]
+    R <-->|会话协议| A
+    P --- DB[(SQLite / MySQL)]
+```
+
+## 仓库结构
+
+| 模块 | 职责 |
+|---|---|
+| `next-protocol` | 帧与载荷编解码，`MsgType` 是帧号真相源 |
+| `next-core` | 用例、域模型、审计、凭据环（无框架依赖） |
+| `next-core-tck` | SPI 技术兼容 kit |
+| `next-session` | 会话原语 |
+| `next-credential` | 凭据库 |
+| `next-infra-jdbc` | JDBC 适配器（SQLite/MySQL 两方言） |
+| `next-infra-standalone` | standalone 适配器 |
+| `next-control-plane-adapters` | 控制面适配器（SSH/Docker/告警/加密） |
+| `next-control-plane` | 控制面（控制器/安全链/装配） |
+| `next-runner` | 构建执行 daemon |
+| `next-agent` | 节点 agent |
+| `next-contract-tests` | wire 契约测试 |
+| `next-archtests` | 架构/文档/清点守门 |
+| `next-dist` | 交付打包（控制面/agent/runner 三份 tar.gz） |
+| `next-cloud-alibaba` | 仅 cluster profile 编译：Nacos 配置中心 |
+| `ui` | 控制台前端 |
+
+## 环境要求
+
+- **JDK 25**：根 `pom.xml` 的 enforcer 把 JDK 钉在 `[25,26)`，编译器用 `release=25`。
+- **Maven 3.9+**：用仓库自带 wrapper（`./mvnw`，Maven 3.9.11）。wrapper 不选 JDK，
+  `JAVA_HOME` 仍需指向 JDK 25。
+- **Node 22** 与 **pnpm 12.21.0**：控制台构建（`ui/package.json` 的 `engines.node` 为
+  `>=20.19`，两份 CI 钉 pnpm 12.21.0）。
+
+## 快速开始（standalone，本地）
+
+standalone 用 SQLite，无中间件。
+
+```bash
+# 1. 后端（18081）
+export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS；其他系统指向你的 JDK 25
+SERVER_PORT=18081 ./mvnw -B -ntp -pl next-control-plane -am -P standalone spring-boot:run
+```
+
+引导管理员只在用户表为空时创建：
+
+```bash
+LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
+LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的随机口令' \
+  java -jar next-control-plane/target/next-control-plane-0.1.0-exec.jar --server.port=18081
+```
+
+本地开发可用 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=false` 免掉二次验证。数据库默认
+落在仓库根 `lightningpom.db`（可用 `LIGHTNINGPOM_DB` 覆盖）；standalone 首次启动会在库旁
+生成 `asset-credential.key`（0600）。
+
+```bash
+# 2. 控制台（Vite，5173，/api 代理到 18081）
+cd ui
+pnpm install
+pnpm dev
+```
+
+浏览器打开 <http://127.0.0.1:5173>，用 `admin` 登录。
+
+## 构建与测试
+
+```bash
+# standalone 全门（默认交付）
+./mvnw -B -ntp -Pstandalone clean verify
+
+# cluster profile（MySQL 方言 + Nacos 模块）
+./mvnw -B -ntp -Pcluster clean verify
+
+# 控制台四件套
+cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
+
+# 真浏览器 e2e（需 Chrome）
+./mvnw -B -ntp -pl next-control-plane -am -Pstandalone,ui-tests test
+```
+
+standalone 门覆盖单测/集成、架构与清点门、wire 契约、迁移 parity、覆盖率门与 `next-dist`
+打包。完整门禁表及其局限见 `CONTRIBUTING.md`。
+
+## 文档
+
+- `docs/API.md` / `docs/API.en.md`：HTTP 契约（中英两份）。
+- `docs/ROADMAP.md`：公开功能边界与后续优先级。
+- `docs/QUALITY-BASELINE.md`：必跑检查、自动契约与已知限制。
+- `docs/runbooks/`：运维手册（备份恢复、升级回滚、证书轮换、系统配置、批量发布）。
+
+## 参与贡献
+
+提交 PR 前请读 [CONTRIBUTING.md](CONTRIBUTING.md)。参与即表示同意
+[行为准则](CODE_OF_CONDUCT.md)。
+
+## 安全
+
+漏洞请按 [SECURITY.md](SECURITY.md) 私下报告，不要开公开 issue。
+
+## 许可证
+
+基于 [Apache License, Version 2.0](LICENSE) 分发。第三方声明见
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

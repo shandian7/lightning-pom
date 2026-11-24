@@ -1,0 +1,81 @@
+package com.lightningpom.core.command;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A batch as the console reads it: the row's facts plus the derived status and the per-target states. The
+ * status derivation is domain logic and lives here, not in the application service that loads the rows.
+ *
+ * <p>Successes are counted, not failures: TIMED_OUT / ABORTED / LOST are terminal but not SUCCEEDED, so an
+ * all-timed-out batch reads FAILED rather than slipping through as SUCCEEDED.
+ */
+public record CommandBatchView(
+        UUID id,
+        String scriptId,
+        String requestedBy,
+        String status,
+        int targetCount,
+        int concurrency,
+        long timeoutMillis,
+        boolean cancelRequested,
+        long createdAtEpochMillis,
+        int variableCount,
+        int secretCount,
+        List<CommandBatchTargetView> targets) {
+
+    public static final String RUNNING = "RUNNING";
+    public static final String SUCCEEDED = "SUCCEEDED";
+    public static final String FAILED = "FAILED";
+    public static final String PARTIAL = "PARTIAL";
+    public static final String CANCELLED = "CANCELLED";
+
+    public CommandBatchView {
+        targets = List.copyOf(targets);
+    }
+
+    /** Derives the batch status from its already-derived target states. */
+    public static CommandBatchView of(CommandBatch batch, List<CommandBatchTargetView> targets) {
+        int running = 0;
+        int succeeded = 0;
+        boolean allStopped = true;
+        for (CommandBatchTargetView target : targets) {
+            String state = target.state();
+            if (CommandBatchTargetView.QUEUED.equals(state) || RUNNING.equals(state)) {
+                running++;
+            }
+            if (SUCCEEDED.equals(state)) {
+                succeeded++;
+            }
+            if (!CommandBatchTargetView.CANCELLED.equals(state) && !"ABORTED".equals(state)) {
+                allStopped = false;
+            }
+        }
+        int total = targets.size();
+        String status;
+        if (running > 0) {
+            status = RUNNING;
+        } else if (batch.cancelRequested()) {
+            status = allStopped ? CANCELLED : PARTIAL;
+        } else if (succeeded == total) {
+            status = SUCCEEDED;
+        } else if (succeeded == 0) {
+            status = FAILED;
+        } else {
+            status = PARTIAL;
+        }
+        return new CommandBatchView(
+                batch.id(),
+                batch.scriptId().toString(),
+                batch.requestedBy(),
+                status,
+                batch.targetCount(),
+                batch.concurrency(),
+                batch.timeoutMillis(),
+                batch.cancelRequested(),
+                batch.createdAt().toEpochMilli(),
+                batch.variables().size(),
+                batch.secretRefs().size(),
+                targets);
+    }
+}

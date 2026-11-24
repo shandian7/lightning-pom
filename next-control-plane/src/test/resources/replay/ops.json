@@ -1,0 +1,45 @@
+{
+  "flow" : "ops",
+  "domain" : "ops",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/audit",
+    "status" : 200,
+    "shape" : [ "$.brokenAtSeq:null", "$.entries:array", "$.entries[].action:string", "$.entries[].actor:string", "$.entries[].detail:string", "$.entries[].hash:string", "$.entries[].id:string", "$.entries[].occurredAtEpochMillis:number", "$.entries[].prevHash:string", "$.entries[].seq:number", "$.entries[].target:string", "$.intact:boolean", "$.possiblyMore:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/audit/tail",
+    "status" : 200,
+    "shape" : [ "$.brokenAtSeq:null", "$.entries:array", "$.entries[].action:string", "$.entries[].actor:string", "$.entries[].detail:string", "$.entries[].hash:string", "$.entries[].id:string", "$.entries[].occurredAtEpochMillis:number", "$.entries[].prevHash:string", "$.entries[].seq:number", "$.entries[].target:string", "$.hasOlder:boolean", "$.intact:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/audit/health",
+    "status" : 200,
+    "shape" : [ "$.brokenAtSeq:null", "$.complete:boolean", "$.events:number", "$.intact:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/ops/agents",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].agentVersion:string", "$[].id:string", "$[].lastSeenAtEpochMillis:number", "$[].name:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/ops/agents/page",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/ops/upgrades",
+    "status" : 200,
+    "shape" : [ "$:array" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/ops/upgrades/page",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/ops/usage",
+    "status" : 200,
+    "shape" : [ "$.current.agents:number", "$.current.alerts:number", "$.current.builds:number", "$.current.scripts:number", "$.current.transfers:number", "$.timeline:array", "$.timeline[].alerts:number", "$.timeline[].builds:number", "$.timeline[].day:string", "$.timeline[].transfers:number" ]
+  } ]
+}

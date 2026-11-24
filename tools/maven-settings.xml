@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Maven settings the two build pipelines pass with -s.
+
+  Why it exists: Gitee Go starts a fresh container for every stage with an empty ~/.m2, and this
+  repository declares no <repositories>, so a cold run resolves 150 artifacts (about 137 MiB, plus
+  the plugins) from repo.maven.apache.org. From the self-hosted runner that download dominated the
+  stage: the same gate takes 3m22s on a warm developer machine and 32m5s in CI, and the test bodies
+  themselves account for only 160s of it. A mirror turns that half of the run into a local fetch.
+
+  What it is not: not a version pin, not a repository of this project's own artifacts (nothing is
+  installed to a remote repository here), and not a claim that the mirror is faster everywhere. It is
+  a Central proxy; a machine that reaches Central quickly can pass -s to its own settings file
+  instead. The two workflows carry the same command line so that CiCommandListInventoryTest keeps
+  reading one gate from two files.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+  <mirrors>
+    <mirror>
+      <id>aliyun-public</id>
+      <name>Aliyun public mirror of Maven Central</name>
+      <url>https://maven.aliyun.com/repository/public</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

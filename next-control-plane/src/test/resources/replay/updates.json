@@ -1,0 +1,23 @@
+{
+  "flow" : "updates",
+  "domain" : "updates",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/updates/check",
+    "status" : 200,
+    "shape" : [ "$.agents:array", "$.checkedAt:string", "$.platform.currentVersion:string", "$.platform.detail:string", "$.platform.latest:null", "$.platform.status:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/updates/jobs?target=PLATFORM&limit=20",
+    "status" : 200,
+    "capture" : {
+      "jobId" : "$[0].id"
+    },
+    "shape" : [ "$:array", "$[].agentId:null", "$[].createdAt:string", "$[].createdBy:string", "$[].detail:string", "$[].fromVersion:string", "$[].id:string", "$[].inFlight:boolean", "$[].packageName:string", "$[].packageSha256:string", "$[].percent:number", "$[].stage:string", "$[].target:string", "$[].tenantId:null", "$[].toVersion:string", "$[].updatedAt:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/updates/jobs/{{jobId}}",
+    "status" : 200,
+    "shape" : [ "$.agentId:null", "$.createdAt:string", "$.createdBy:string", "$.detail:string", "$.fromVersion:string", "$.id:string", "$.inFlight:boolean", "$.packageName:string", "$.packageSha256:string", "$.percent:number", "$.stage:string", "$.target:string", "$.tenantId:null", "$.toVersion:string", "$.updatedAt:string" ]
+  } ]
+}

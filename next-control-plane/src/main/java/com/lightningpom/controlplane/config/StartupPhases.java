@@ -1,0 +1,49 @@
+package com.lightningpom.controlplane.config;
+
+/**
+ * The startup timeline, written down instead of remembered.
+ *
+ * <p>What actually happens, in the order the platform guarantees it:
+ *
+ * <ol>
+ *   <li><strong>Migration</strong> — {@code FlywayMigrator} runs Flyway in its constructor, during singleton
+ *       instantiation; by the time the context refresh completes the schema is current, and every later step
+ *       assumes it.</li>
+ *   <li><strong>Pre-web bootstrap</strong> — {@code BootstrapAdminRunner} is a {@code
+ *       SmartInitializingSingleton} on purpose: singletons are done before the web server starts, so the
+ *       bootstrap admin exists by the time a port can answer. An {@code ApplicationRunner} would leave a
+ *       window where the port serves logins nobody can pass.</li>
+ *   <li><strong>Seed runners</strong> — the {@code ApplicationRunner}s below run in {@code @Order} after the
+ *       web server is up but before {@code ApplicationReadyEvent}: RBAC role templates first, the platform
+ *       admin grant second. They are independent today, and the order says which one to debug when a first
+ *       boot is half-seeded.</li>
+ *   <li><strong>Operational runners</strong> — upgrade outcome reporting and deployment warnings run last,
+ *       reading a platform the seeds have finished making.</li>
+ * </ol>
+ *
+ * <p>The schedulers are the honest caveat: {@code @Scheduled} tasks begin at refresh completion, which is
+ * <em>before</em> the seed runners run. On a first boot that is harmless (the tables are migrated but empty),
+ * and a scheduler whose first scan genuinely needs seeded state must add an explicit {@code initialDelay} or
+ * make the scan itself wait for readiness - the {@code MetricHistoryCleanupScheduler} already does the
+ * latter's job with a sixty-second delay. This paragraph is the contract: nobody gets to discover the race
+ * by accident twice.
+ *
+ * <p>The {@code StartupPhaseInventoryTest} reads the {@code @Order} values below instead of trusting bean
+ * definition order; a new runner without a phase fails that gate.
+ */
+public final class StartupPhases {
+
+    /** Tenant role templates: the foundation every permission decision later reads. */
+    public static final int SEED_RBAC = 100;
+
+    /** The platform administrator grant from deployment configuration. */
+    public static final int SEED_PLATFORM_ADMIN = 200;
+
+    /** Reporting the outcome of the last platform upgrade, once the platform is up to answer for it. */
+    public static final int OPERATIONAL = 300;
+
+    /** Deployment warnings that only read the environment. */
+    public static final int WARNINGS = 400;
+
+    private StartupPhases() {}
+}

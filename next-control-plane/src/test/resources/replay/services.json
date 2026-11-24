@@ -1,0 +1,41 @@
+{
+  "flow" : "services",
+  "domain" : "service",
+  "steps" : [ {
+    "method" : "POST",
+    "path" : "/api/v1/services",
+    "body" : {
+      "agentId" : "00000000-0000-0000-0000-000000000321",
+      "name" : "replay-svc",
+      "runMode" : "JAR",
+      "mainClass" : "com.acme.Main",
+      "workingDirectory" : "/srv/app",
+      "restartPolicy" : "ON_FAILURE",
+      "autoStart" : false
+    },
+    "status" : 201,
+    "capture" : {
+      "serviceId" : "$.id"
+    },
+    "shape" : [ "$.agentId:string", "$.args:null", "$.autoStart:boolean", "$.command:null", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.hasEnvironment:boolean", "$.id:string", "$.jvmArgs:null", "$.logKeepFiles:number", "$.logMaxBytes:number", "$.mainClass:string", "$.name:string", "$.probeFailureThreshold:number", "$.probeIntervalSeconds:number", "$.probeKind:string", "$.probePath:null", "$.probePort:null", "$.restartPolicy:string", "$.runMode:string", "$.runtime:null", "$.scriptId:null", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.version:number", "$.workingDirectory:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/services",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentId:string", "$.records[].args:null", "$.records[].autoStart:boolean", "$.records[].command:null", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].hasEnvironment:boolean", "$.records[].id:string", "$.records[].jvmArgs:null", "$.records[].logKeepFiles:number", "$.records[].logMaxBytes:number", "$.records[].mainClass:string", "$.records[].name:string", "$.records[].probeFailureThreshold:number", "$.records[].probeIntervalSeconds:number", "$.records[].probeKind:string", "$.records[].probePath:null", "$.records[].probePort:null", "$.records[].restartPolicy:string", "$.records[].runMode:string", "$.records[].runtime:null", "$.records[].scriptId:null", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.records[].version:number", "$.records[].workingDirectory:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/services/{{serviceId}}",
+    "status" : 200,
+    "shape" : [ "$.agentId:string", "$.args:null", "$.autoStart:boolean", "$.command:null", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.hasEnvironment:boolean", "$.id:string", "$.jvmArgs:null", "$.logKeepFiles:number", "$.logMaxBytes:number", "$.mainClass:string", "$.name:string", "$.probeFailureThreshold:number", "$.probeIntervalSeconds:number", "$.probeKind:string", "$.probePath:null", "$.probePort:null", "$.restartPolicy:string", "$.runMode:string", "$.runtime:null", "$.scriptId:null", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.version:number", "$.workingDirectory:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/services/{{serviceId}}/logs?tail=100",
+    "status" : 200,
+    "shape" : [ "$.lines:number", "$.serviceId:string", "$.text:string", "$.truncated:boolean" ]
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/services/{{serviceId}}?confirmName=replay-svc",
+    "status" : 204
+  } ]
+}

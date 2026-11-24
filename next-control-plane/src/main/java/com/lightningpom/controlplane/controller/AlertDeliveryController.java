@@ -1,0 +1,83 @@
+package com.lightningpom.controlplane.controller;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.Uuids;
+import com.lightningpom.core.alert.AlertDelivery;
+import com.lightningpom.core.alert.AlertDeliveryKind;
+import com.lightningpom.core.alert.AlertDeliveryStatus;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.usecase.ListAlertDeliveriesUseCase;
+import com.lightningpom.core.usecase.ResendAlertDeliveryUseCase;
+import java.time.Clock;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The delivery queue: what was sent, what is dead, and the one manual repair. */
+@RestController
+@RequestMapping("/api/v1/alert-deliveries")
+public class AlertDeliveryController {
+
+    private final ListAlertDeliveriesUseCase list;
+    private final ResendAlertDeliveryUseCase resend;
+    private final Clock clock;
+
+    public AlertDeliveryController(ListAlertDeliveriesUseCase list, ResendAlertDeliveryUseCase resend, Clock clock) {
+        this.list = list;
+        this.resend = resend;
+        this.clock = clock;
+    }
+
+    @GetMapping
+    public PageResult<AlertDeliveryView> list(
+            @AuthenticationPrincipal Principal caller,
+            @RequestParam(name = "current", required = false) Integer current,
+            @RequestParam(name = "size", required = false) Integer size) {
+        return list.page(caller, caller.tenant(), PageRequest.of(current, size)).map(AlertDeliveryView::of);
+    }
+
+    @PostMapping("/{deliveryId}/resend")
+    public AlertDeliveryView resend(@AuthenticationPrincipal Principal caller, @PathVariable String deliveryId) {
+        return AlertDeliveryView.of(
+                resend.resend(caller, caller.tenant(), Uuids.alertDelivery(deliveryId), clock.instant()));
+    }
+
+    /** The wire shape of a delivery: the domain row with its instants as epoch millis. */
+    public record AlertDeliveryView(
+            UUID id,
+            TenantId tenant,
+            UUID eventId,
+            UUID channelId,
+            AlertDeliveryKind kind,
+            AlertDeliveryStatus status,
+            int attempts,
+            int resendCount,
+            long nextAttemptAtEpochMillis,
+            Long lastAttemptAtEpochMillis,
+            String lastError,
+            long createdAtEpochMillis) {
+
+        static AlertDeliveryView of(AlertDelivery delivery) {
+            return new AlertDeliveryView(
+                    delivery.id(),
+                    delivery.tenant(),
+                    delivery.eventId(),
+                    delivery.channelId(),
+                    delivery.kind(),
+                    delivery.status(),
+                    delivery.attempts(),
+                    delivery.resendCount(),
+                    delivery.nextAttemptAt().toEpochMilli(),
+                    ViewTimes.epochMilli(delivery.lastAttemptAt()),
+                    delivery.lastError(),
+                    delivery.createdAt().toEpochMilli());
+        }
+    }
+}

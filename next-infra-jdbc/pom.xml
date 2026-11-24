@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-infra-jdbc</artifactId>
+    <name>LightningPom JDBC adapters</name>
+
+    <!--
+      Coverage floors for this bundle, one per path. Measured 95.0% on the standalone reactor at
+      T130; each floor is its path's reading minus two points, truncated to two decimals, so ordinary drift does not red the gate but a hole does. The cluster
+      value lives in the cluster profile below.
+    -->
+    <properties>
+        <jacoco.bundle.line.minimum>0.93</jacoco.bundle.line.minimum>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+        </dependency>
+        <!-- Declared because JdbcTransferLedger stores and reads the protocol's FileDirection: the column is
+             that enum's name, so this module's bytecode refers to the class and its pom has to say so. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+        <!-- JdbcScriptTriggerStore reads and writes the trigger's fixed parameter map (M15-4). The column is
+             JSON, the same shape command_batch.variables_json already uses, and a hand-written escaper for a
+             map of strings would be a second quoting rule nobody asked for. -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <!-- JdbcScriptTriggerStore names TypeReference (jackson-core) while reading the variables column
+                 back; the databind jar carries it transitively, and the analyze rule does not accept a
+                 compiled-against class from the transitive classpath - the same shape next-control-plane
+                 declares for DockerLogStreamPump. -->
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <!-- this module logs, and the dependency gate is right to insist it says so -->
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core-tck</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- only MysqlDialectTest reaches for these, and only when a server is configured -->
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <!--
+          No cluster profile dependencies here on purpose. MySQL and flyway-mysql belong to the delivery
+          that connects to MySQL (next-control-plane's cluster profile, runtime scope); this module reads
+          db/migration/mysql/*.sql as classpath resources and has no test that opens a MySQL connection
+          until T4 brings Testcontainers. Declaring a driver nothing reaches is how a module list stops
+          meaning anything.
+        -->
+        <profile>
+            <id>cluster</id>
+            <properties>
+                <!-- Measured 95.00% on the cluster path at T142; the floor is this reading minus two points, truncated to two decimals. -->
+                <jacoco.bundle.line.minimum>0.93</jacoco.bundle.line.minimum>
+            </properties>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!--
+                  Coverage is a claim each module makes about itself: declaring the plugin turns on the
+                  inherited check execution, which reads the floor named in this pom's properties.
+                -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>analyze-declared-usage</id>
+                        <configuration>
+                            <ignoredUnusedDeclaredDependencies combine.children="append">
+                                <!--
+                                  Moved out of the parent in T11h, to the one module that actually carries these:
+                                  the drivers and flyway-mysql are read by Flyway and the connection pool at runtime,
+                                  so nothing here compiles against them. Declared on the SAME execution id the parent
+                                  configures, and appended to its list rather than replacing it - measured, because a
+                                  plain configuration block here silently dropped the two entries the parent keeps.
+                                -->
+                                <ignoredUnusedDeclaredDependency>org.xerial:sqlite-jdbc</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>com.mysql:mysql-connector-j</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>org.flywaydb:flyway-mysql</ignoredUnusedDeclaredDependency>
+                            </ignoredUnusedDeclaredDependencies>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

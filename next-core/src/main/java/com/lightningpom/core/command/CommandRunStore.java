@@ -1,0 +1,56 @@
+package com.lightningpom.core.command;
+
+import com.lightningpom.core.TenantId;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * The run rows: the state machine an asynchronous command or script run moves through, and the history an
+ * operator reads after the request is gone.
+ *
+ * <p>The two writes are compare-and-set on "not terminal yet", because the dispatch thread and a shutdown can
+ * both try to close one row. The first writer wins; the other reads {@code false} and its reason is not the
+ * one the history keeps.
+ */
+public interface CommandRunStore {
+
+    /** Results are kept for the same window the build domain uses for its run history. */
+    int RETENTION_DAYS = 7;
+
+    CommandRun create(CommandRun run);
+
+    Optional<CommandRun> find(TenantId tenant, UUID id);
+
+    /**
+     * Several runs in one query, so a batch page assembles its targets' runs without a point query per row.
+     * Ids that do not exist (or belong to another tenant) are simply absent from the answer.
+     */
+    List<CommandRun> findMany(TenantId tenant, Collection<UUID> ids);
+
+    /** Moves a queued row to running; {@code false} when it already left the queue by another path. */
+    boolean markRunning(TenantId tenant, UUID id, Instant startedAt);
+
+    /**
+     * Ends a non-terminal row. {@code false} when the row was already terminal. The result fields are null
+     * for a queued row that never reached a machine; a failed transport carries the reason but no digest.
+     */
+    boolean finish(
+            TenantId tenant,
+            UUID id,
+            CommandRunStatus status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            Instant finishedAt);
+
+    /** Deletes this tenant's terminal rows that finished before {@code before}; returns how many rows went. */
+    int collect(TenantId tenant, Instant before);
+}

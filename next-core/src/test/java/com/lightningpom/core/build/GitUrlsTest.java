@@ -1,0 +1,91 @@
+package com.lightningpom.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
+
+/** The one URL shape a repository row may hold: https or ssh, never a credential inside the address. */
+class GitUrlsTest {
+
+    @Test
+    void anHttpsUrlIsAcceptedAndItsHostLowerCased() {
+        assertEquals(
+                "https://git.example.com/acme/widget.git",
+                GitUrls.require("  https://Git.Example.com/acme/widget.git  "));
+        assertEquals(
+                "https://git.example.com:8443/acme/widget.git",
+                GitUrls.require("https://git.example.com:8443/acme/widget.git"));
+    }
+
+    @Test
+    void bothSshSpellingsAreAccepted() {
+        assertEquals(
+                "git@git.example.com:acme/widget.git",
+                GitUrls.require("git@Git.Example.com:acme/widget.git"),
+                "the host lower-cases so the same repository spelled twice lands on one row");
+        assertEquals(
+                "ssh://git@git.example.com/acme/widget.git",
+                GitUrls.require("ssh://git@Git.Example.com/acme/widget.git"));
+    }
+
+    /**
+     * The ssh form used to lower-case the whole authority, user included - and SSH names are
+     * case-sensitive, so {@code Git@} and {@code git@} are two different login identities and the
+     * normalization silently pointed the clone at an account that may not exist. The scp form has always
+     * kept the user's case; both spellings now apply the one rule: only the host lower-cases.
+     */
+    @Test
+    void anSshUserKeepsItsCaseTheWayTheScpFormAlwaysHas() {
+        assertEquals(
+                "ssh://Git@git.example.com/acme/widget.git",
+                GitUrls.require("ssh://Git@Git.Example.com/acme/widget.git"),
+                "the transport user is a login identity, not a scheme or an address");
+        assertEquals(
+                "Git@git.example.com:acme/widget.git",
+                GitUrls.require("Git@Git.Example.com:acme/widget.git"),
+                "the scp form's existing rule, pinned beside the ssh form it now matches");
+    }
+
+    /**
+     * One rule across both spellings: the same repository written twice in the two accepted shapes
+     * normalizes to the same user and the same host, so neither spelling is a second, quieter rule. The
+     * two spellings stay distinct keys - they always have, V47 keys the row on the url as written - but
+     * what the transport will actually dial agrees between them.
+     */
+    @Test
+    void bothSpellingsNormalizeTheSameRepositoryToTheSameUserAndHost() {
+        String sshForm = GitUrls.require("ssh://Git@Git.Example.com/acme/widget.git");
+        String scpForm = GitUrls.require("Git@Git.Example.com:acme/widget.git");
+
+        assertEquals(
+                "Git",
+                sshForm.substring("ssh://".length(), sshForm.indexOf('@')),
+                "the ssh form's user is the login the operator wrote");
+        assertEquals("Git", scpForm.substring(0, scpForm.indexOf('@')), "the scp form's user is the same login");
+        assertEquals(
+                "git.example.com",
+                sshForm.substring(sshForm.indexOf('@') + 1, sshForm.indexOf('/', "ssh://".length())),
+                "the ssh form's host lower-cases");
+        assertEquals(
+                "git.example.com",
+                scpForm.substring(scpForm.indexOf('@') + 1, scpForm.indexOf(':')),
+                "the scp form's host lower-cases the same way");
+    }
+
+    @Test
+    void aUrlThatCarriesCredentialsIsRefusedInsteadOfStored() {
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require("https://ops:hunter2@git.example.com/a"));
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require("https://ops@git.example.com/a"));
+    }
+
+    @Test
+    void anythingElseIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require("ftp://git.example.com/a"));
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require("git.example.com/acme"));
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require("https://git.example.com/a b"));
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require("   "));
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require(null));
+        assertThrows(IllegalArgumentException.class, () -> GitUrls.require("https://" + "a".repeat(600)));
+    }
+}

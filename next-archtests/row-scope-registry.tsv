@@ -1,0 +1,46 @@
+# Row-scope registry: list-shaped store-port methods that are neither ResolvedScope-carrying nor
+# parent-scoped (no UUID/AgentId parameter). Parsed by RowScopeInventoryTest; columns are
+# store<TAB>method<TAB>kind<TAB>reason. Kinds:
+#   FEEDER    - raw tenant list that feeds the same port's scope-carrying page default (and, where
+#               noted, the alert evaluation snapshot builder, a worker path)
+#   DEFERRED  - Principal-reachable whole-tenant read; pushdown debt, the count may only shrink
+#   SYSTEM    - no Principal path: schedulers, dispatchers, workers, internal reconcile
+#   PLATFORM  - platform-level domain; platform admins hold no tenant row scope by design
+#   AGGREGATE - Principal-reachable but non-row data (aggregates, counts)
+#   CONFIG    - Principal-reachable tenant-config rows (roles, tenant variables), tenant-wide by design
+# Survey basis: 2026-11-22 (T325). Rows whose method gains a scope or parent parameter must be
+# deleted in the same change; the DEFERRED ceiling lives in RowScopeInventoryTest.
+GitRepositoryStore	list	FEEDER	feeds this port's scope-carrying page default
+BuildConfigStore	list	FEEDER	feeds this port's scope-carrying page default and the alert snapshot builder
+AgentStore	list	FEEDER	feeds this port's scope-carrying page default and the alert snapshot builder
+DockerRegistryStore	list	FEEDER	feeds this port's scope-carrying page default
+AlertRuleStore	page	CONFIG	tenant-level operational config; READ_ALERTS is ACTION_LEVEL by design, the full-tenant read is intended; created_by (V72) is audit metadata, not a row-scope key
+AlertChannelStore	page	CONFIG	tenant-level notification config; READ_ALERTS and MANAGE_ALERT_CHANNELS are ACTION_LEVEL; created_by (V70) is audit metadata
+AlertDeliveryStore	page	CONFIG	worker-written tenant-wide delivery history; V75 has no owner column and none should be added; READ_ALERTS is ACTION_LEVEL
+AgentUpgradeStore	listRecent	PLATFORM	platform-admin fleet view behind requirePlatformAdmin scanning the tenant roster; V103 created_by exists but is not the platform view's scope key; in-tenant history is the parent-scoped forAgent read
+BuildScheduleStore	due	SYSTEM	cron scheduler scans across tenants for due schedules
+AlertLeaseStore	due	SYSTEM	platform-wide lease scan for the alert evaluator
+AlertDeliveryStore	due	SYSTEM	delivery worker drains due deliveries
+AlertRuleStore	listEnabled	SYSTEM	evaluation worker loads enabled rules; no Principal
+AgentUpgradeStore	listApplying	SYSTEM	upgrade worker reconcile of applying jobs
+AgentStore	listRunners	SYSTEM	WebSocketBuildGateway picks a runner server-side during dispatch
+BuildReleaseFileStore	forTenant	SYSTEM	BuildReleaseRunner collects a tenant's files for release cleanup
+CommandBatchStore	claimDue	SYSTEM	dispatcher claims due batches
+CommandBatchStore	staleQueued	SYSTEM	dispatcher finds stale queued runs
+CredentialRotationStore	secretRows	SYSTEM	rotation worker reads every secret row
+ServiceRuntimeStore	list	SYSTEM	alert snapshot builder (evaluation worker) reads tenant runtime
+SystemCertificateStore	list	PLATFORM	platform domain, no tenant rows
+SystemBackupStore	list	PLATFORM	platform domain, no tenant rows
+UpgradeJobStore	list	PLATFORM	platform upgrade jobs; platform admin only, no tenant row scope applies
+TenantStore	listAll	PLATFORM	platform tenant list; platform admin only
+UsageStatsStore	buildsRequestedSince	AGGREGATE	tenant-wide aggregate timestamps, not row data
+UsageStatsStore	transfersOpenedSince	AGGREGATE	tenant-wide aggregate timestamps, not row data
+UsageStatsStore	alertsEvaluatedSince	AGGREGATE	tenant-wide aggregate timestamps, not row data
+CredentialRotationStore	countsByVersion	AGGREGATE	version counts for the keyring view and rotation worker; aggregate, not rows
+RoleStore	list	CONFIG	role management is tenant-config-shaped; every OWNER manages the tenant's roles
+TenantVariableStore	page	CONFIG	tenant variables are tenant-level config (T300), tenant-wide by design
+TenantVariableStore	listAll	CONFIG	tenant-level config; also read by StoredTenantVariables during resolution
+PlatformAdminStore	list	PLATFORM	platform admin accounts; platform domain
+SystemSettingsStore	readAll	PLATFORM	platform settings; no tenant rows
+RbacBootstrapStore	tenantIds	SYSTEM	bootstrap worker iterates tenants to seed RBAC rows
+UserStore	membersIn	SYSTEM	single caller ReadOpsSummaryUseCase sits behind requireRows; aggregation step

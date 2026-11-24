@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-agent</artifactId>
+    <name>LightningPom node agent</name>
+
+    <!--
+      Coverage floors for this bundle, one per path. Measured 74.49% on the standalone reactor at
+      the 2026-11-20 tech-debt cleanup batch; each floor is its path's reading minus two points,
+      truncated to two decimals, so ordinary drift does not red the gate but a hole does. The cluster
+      value lives in the cluster profile below.
+    -->
+    <properties>
+        <jacoco.bundle.line.minimum>0.72</jacoco.bundle.line.minimum>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <!-- The Docker port the agent implements lives in the core, next to every other port. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-session</artifactId>
+        </dependency>
+        <dependency>
+            <!-- The durable definition cache is written as JSON by this module; next-session decodes frames,
+                 not files, so the mapper is declared here rather than borrowed from a transitive classpath. -->
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-credential</artifactId>
+        </dependency>
+        <!--
+          docker-java is a chatty set of small artifacts: the client facade, the API model it returns,
+          the transport interface, and the Apache HttpClient 5 implementation of it. All four are
+          imported directly by this module, and dependency:analyze fails on a jar compiled against but
+          not declared, so all four are written here rather than left transitive.
+
+          bcpkix is excluded on purpose. This agent only ever talks to the socket on its own machine
+          (M6 decision 2A), so no TLS certificate handling is ever configured; keeping the jar would
+          drag BouncyCastle 1.76 into a classpath that already carries bcprov 1.86 for Argon2, and
+          dependencyConvergence would rightly refuse to pick one.
+        -->
+        <dependency>
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-core</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.bouncycastle</groupId>
+                    <artifactId>bcpkix-jdk18on</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-transport</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-transport-httpclient5</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Boot's BOM owns the version. The session/exec/file tests wait for a virtual thread or a
+                 child process to reach a state instead of sleeping a fixed time and hoping. -->
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <profile>
+            <id>cluster</id>
+            <properties>
+                <!-- Measured 73.16% on the cluster path at T142; the floor is this reading minus two points, truncated to two decimals. -->
+                <jacoco.bundle.line.minimum>0.71</jacoco.bundle.line.minimum>
+            </properties>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!--
+                  Coverage is a claim each module makes about itself: declaring the plugin turns on the
+                  inherited check execution, which reads the floor named in this pom's properties.
+                -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>com.lightningpom.agent.AgentApplication</mainClass>
+                            <!--
+                              A Main-Class alone is not an artifact anyone can run: the jar declared where
+                              the entry point lives, and nothing about the classes it needs, so
+                              `java -jar next-agent.jar` failed with NoClassDefFoundError and the only way
+                              to start an agent was a hand-assembled classpath (the trap HANDOFF §10
+                              recorded after it cost a wasted experiment). The manifest now names its own
+                              companions, and the goal below stages them next to the jar, so
+                              `target/next-agent.jar` plus `target/lib/` is the whole distribution.
+                            -->
+                            <addClasspath>true</addClasspath>
+                            <classpathPrefix>lib/</classpathPrefix>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>stage-runtime-libraries</id>
+                        <!--
+                          prepare-package, not package: the manifest is written while the jar is built, so
+                          the files it names have to be there by then. Runtime scope is deliberate — a
+                          test-scope jar in lib/ would ship something the agent cannot load, and an absent
+                          compile-scope one would ship a jar that cannot start.
+                        -->
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <overWriteIfNewer>true</overWriteIfNewer>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/AgentArtifactSmokeTest.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!--
+                          These tests start the jar this module builds, so they can only run after
+                          `package`: a second surefire execution bound to `verify` is the cheapest way to
+                          say that, and it keeps the smoke assertions inside `mvn verify` instead of in a
+                          recipe someone has to remember.
+                        -->
+                        <id>artifact-smoke</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>**/AgentArtifactSmokeTest.java</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-agent-is-framework-free</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.springframework:spring-core</exclude>
+                                        <exclude>org.springframework:spring-web</exclude>
+                                        <exclude>org.springframework:spring-websocket</exclude>
+                                        <exclude>org.springframework:spring-context</exclude>
+                                        <exclude>org.springframework.boot:spring-boot</exclude>
+                                        <exclude>org.springframework.boot:spring-boot-starter</exclude>
+                                        <exclude>jakarta.servlet:jakarta.servlet-api</exclude>
+                                        <exclude>jakarta.websocket:jakarta.websocket-api</exclude>
+                                        <exclude>com.alibaba.nacos:*</exclude>
+                                        <exclude>com.alibaba.csp:*</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

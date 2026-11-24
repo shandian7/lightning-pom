@@ -1,0 +1,146 @@
+import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Button, Flex, Space, Table, Tag, Typography } from 'antd';
+import type { TableProps } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  agentUpgradeTarget,
+  isFailure,
+  listAgentUpgrades,
+  precheckAgentUpgrade,
+  startAgentUpgrade,
+  type Agent,
+  type AgentUpgrade,
+  type AgentUpgradeTarget,
+} from '../../api/api';
+import type { Reporter } from '../../components/FailureAlert';
+import { when } from '../../utils/time';
+import { t } from '../../i18n/i18n';
+import { Can } from '../../permissions/PermissionProvider';
+
+/**
+ * One machine's signed self-upgrade: the version to move to, the precheck that says whether the package is
+ * ready, the start, and the ledger of what this machine has already been through.
+ *
+ * <p>It renders its own body and no card, because the upgrade screen is now its only home and that screen
+ * already supplies the frame (and the section tab that names it). The machine page used to wrap this in a
+ * card of its own; with that tab gone, a second frame would only double the borders.
+ */
+export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
+  const { agent } = props;
+  const onFailure = props.report('agent-upgrade');
+  const [rows, setRows] = useState<AgentUpgrade[] | null>(null);
+  const [target, setTarget] = useState<AgentUpgradeTarget | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const answer = await listAgentUpgrades(agent.id);
+    setLoading(false);
+    if (isFailure(answer)) {
+      onFailure(answer);
+      return;
+    }
+    onFailure(null);
+    setRows(answer);
+  }, [agent.id, onFailure]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // The target is the channel's newest agent release. A read that cannot answer (no channel, no agent
+  // package) leaves it null rather than blocking the upgrade button: the precheck still gives the reason.
+  useEffect(() => {
+    let cancelled = false;
+    void agentUpgradeTarget(agent.id).then((answer) => {
+      if (!cancelled && !isFailure(answer)) {
+        setTarget(answer);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [agent.id]);
+
+  const start = async () => {
+    setBusy(true);
+    // The target version is the channel's newest agent release. The platform checks the version and the
+    // signature before any byte moves, and the operator only ever sees one action.
+    const checked = await precheckAgentUpgrade(agent.id);
+    if (isFailure(checked)) {
+      setBusy(false);
+      onFailure(checked);
+      return;
+    }
+    const answer = await startAgentUpgrade(agent.id, checked.id);
+    setBusy(false);
+    if (isFailure(answer)) {
+      onFailure(answer);
+      return;
+    }
+    onFailure(null);
+    await load();
+  };
+
+  const columns: TableProps<AgentUpgrade>['columns'] = [
+    { title: t('system.agentUpgrade.from'), dataIndex: 'fromVersion', key: 'fromVersion' },
+    { title: t('system.agentUpgrade.to'), dataIndex: 'toVersion', key: 'toVersion' },
+    {
+      title: t('common.status'),
+      dataIndex: 'status',
+      key: 'status',
+      render: (status: string) => (
+        <Tag color={status === 'SUCCEEDED' ? 'green' : status === 'FAILED' ? 'red' : 'blue'}>
+          {status}
+        </Tag>
+      ),
+    },
+    { title: t('system.agentUpgrade.detail'), dataIndex: 'detail', key: 'detail', ellipsis: true },
+    {
+      title: t('system.agentUpgrade.updated'),
+      dataIndex: 'updatedAtEpochMillis',
+      key: 'updatedAt',
+      render: (at: string) => when(at),
+    },
+  ];
+
+  return (
+    <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+      <Typography.Paragraph type="secondary">
+        {t('system.agentUpgrade.explainer')}
+      </Typography.Paragraph>
+      <Space size={8} wrap>
+        <Typography.Text type="secondary">
+          {t('system.agentUpgrade.current')}: {agent.agentVersion ?? '—'}
+          {target === null ? '' : ` → ${target.version}`}
+        </Typography.Text>
+        <Can button="agents.revoke">
+          <Button danger icon={<ThunderboltOutlined />} loading={busy} onClick={() => void start()}>
+            {t('system.agentUpgrade.start')}
+          </Button>
+        </Can>
+      </Space>
+      <Flex justify="flex-end">
+        <Button
+          size="small"
+          icon={<ReloadOutlined />}
+          loading={loading}
+          onClick={() => void load()}
+        >
+          {t('common.refresh')}
+        </Button>
+      </Flex>
+      {rows === null ? null : (
+        <Table
+          rowKey="id"
+          size="small"
+          pagination={false}
+          columns={columns}
+          dataSource={rows}
+          scroll={{ x: 620 }}
+        />
+      )}
+    </Space>
+  );
+}

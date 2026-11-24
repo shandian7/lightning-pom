@@ -1,0 +1,96 @@
+package com.lightningpom.runner;
+
+import com.lightningpom.core.build.BuildFailedException;
+import com.lightningpom.core.port.BuildDaemon.Output;
+import com.lightningpom.protocol.BuildLogStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+
+/**
+ * The process plumbing every build step shares: streaming a child's output, noticing a cancel, quoting a path
+ * for the shell, and sweeping a child's whole tree and pipes when it has to die.
+ *
+ * <p>Static and stateless on purpose. A step that owns a child needs these answers and none of the daemon's
+ * configuration, so the steps and the daemon read one implementation rather than each keeping a copy.
+ */
+final class BuildProcesses {
+
+    private BuildProcesses() {}
+
+    /**
+     * Lets the reader take what the exited process already wrote before the pipes are closed. Without this a
+     * failure's own message - the only place the client's error code lives - could be cut off mid-line.
+     */
+    static void awaitDrain(Thread drain) {
+        try {
+            drain.join(2_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        drain.interrupt();
+    }
+
+    static Thread pump(InputStream stream, BuildLogStream tag, Output output) {
+        return Thread.ofVirtual().name("build-output-" + tag).start(() -> {
+            try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                char[] buffer = new char[8_192];
+                int read;
+                while ((read = reader.read(buffer)) >= 0) {
+                    if (read > 0) {
+                        output.line(tag, new String(buffer, 0, read));
+                    }
+                }
+            } catch (IOException e) {
+                // A killed process closes its pipes mid-read; whatever was streamed stays valid.
+            }
+        });
+    }
+
+    static void checkCancelled(BooleanSupplier cancelled) {
+        if (cancelled.getAsBoolean()) {
+            throw new BuildFailedException("CANCELLED", "the control plane cancelled the build");
+        }
+    }
+
+    /** One POSIX shell word for a path the platform chose: single-quoted, with embedded quotes escaped. */
+    static String shellQuote(Path path) {
+        return "'" + path.toString().replace("'", "'\\''") + "'";
+    }
+
+    /** The command runner's sweep: descendants first, then the child, then the pipes that would park a reader. */
+    static void killTree(Process process) {
+        for (ProcessHandle descendant : process.toHandle().descendants().toList()) {
+            descendant.destroyForcibly();
+        }
+        process.destroyForcibly();
+        try {
+            process.waitFor(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    static void closePipes(Process process) {
+        try {
+            process.getInputStream().close();
+        } catch (IOException e) {
+            // already closed by the kill
+        }
+        try {
+            process.getErrorStream().close();
+        } catch (IOException e) {
+            // same
+        }
+        try {
+            process.getOutputStream().close();
+        } catch (IOException e) {
+            // same
+        }
+    }
+}

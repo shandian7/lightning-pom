@@ -1,0 +1,10 @@
+{
+  "flow" : "read-me_permissions",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/me/permissions",
+    "status" : 200,
+    "shape" : [ "$.actions:array", "$.actions[]:string", "$.buttons:array", "$.buttons[]:string", "$.menus:array", "$.menus[]:string", "$.platformAdmin:boolean", "$.roles:array", "$.roles[].id:string", "$.roles[].nameKey:string", "$.roles[].slug:string", "$.scopes.AGENT.ids:array", "$.scopes.AGENT.kind:string", "$.scopes.AGENT.self:boolean", "$.scopes.ASSET.ids:array", "$.scopes.ASSET.kind:string", "$.scopes.ASSET.self:boolean", "$.scopes.AUDIT_EVENT.ids:array", "$.scopes.AUDIT_EVENT.kind:string", "$.scopes.AUDIT_EVENT.self:boolean", "$.scopes.BUILD_CONFIG.ids:array", "$.scopes.BUILD_CONFIG.kind:string", "$.scopes.BUILD_CONFIG.self:boolean", "$.scopes.BUILD_RUN.ids:array", "$.scopes.BUILD_RUN.kind:string", "$.scopes.BUILD_RUN.self:boolean", "$.scopes.DOCKER_REGISTRY.ids:array", "$.scopes.DOCKER_REGISTRY.kind:string", "$.scopes.DOCKER_REGISTRY.self:boolean", "$.scopes.GIT_REPOSITORY.ids:array", "$.scopes.GIT_REPOSITORY.kind:string", "$.scopes.GIT_REPOSITORY.self:boolean", "$.scopes.INVITATION.ids:array", "$.scopes.INVITATION.kind:string", "$.scopes.INVITATION.self:boolean", "$.scopes.MEMBERSHIP.ids:array", "$.scopes.MEMBERSHIP.kind:string", "$.scopes.MEMBERSHIP.self:boolean", "$.scopes.SCRIPT.ids:array", "$.scopes.SCRIPT.kind:string", "$.scopes.SCRIPT.self:boolean", "$.scopes.SESSION.ids:array", "$.scopes.SESSION.kind:string", "$.scopes.SESSION.self:boolean", "$.scopes.TENANT.ids:array", "$.scopes.TENANT.kind:string", "$.scopes.TENANT.self:boolean", "$.scopes.TRANSFER.ids:array", "$.scopes.TRANSFER.kind:string", "$.scopes.TRANSFER.self:boolean", "$.scopes.USER_IDENTITY.ids:array", "$.scopes.USER_IDENTITY.kind:string", "$.scopes.USER_IDENTITY.self:boolean", "$.tenantId:string", "$.userId:string" ]
+  } ]
+}

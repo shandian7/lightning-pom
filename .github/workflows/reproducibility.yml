@@ -1,0 +1,35 @@
+# The cross-directory byte gate: two clean builds of the same tree, four hashes, one line of
+# evidence. tools/dist-reproducibility.sh is the repeatable form of the T165 measurement; the
+# in-build -recheck pair cannot prove it, because two assemblies in one Maven invocation share the
+# JVM, the filesystem order and the clock.
+#
+# Scheduled rather than a push gate: the script performs two full clean builds, which is an order of
+# magnitude more expensive than the default verify. The delivery pipeline is Gitee Go; this mirror
+# job is the timed evidence, and tools/release-verify.sh is the pre-release check that runs beside
+# the packages themselves.
+name: reproducibility
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Sunday 05:00 UTC, after the weekly MySQL and security sweeps have finished.
+    - cron: "0 5 * * 0"
+
+jobs:
+  archives:
+    name: two clean builds, one hash per component
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The script resolves the Spotless ratchet base from git; a depth-1 clone cannot answer it.
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - run: mvn -version
+      # The script needs rsync, a JDK 25 and Maven; ubuntu-latest carries rsync, setup-java carries
+      # the other two. It prints the work directory so a failure can be read without re-running.
+      - run: bash tools/dist-reproducibility.sh

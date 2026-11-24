@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-control-plane-adapters</artifactId>
+    <name>LightningPom control plane adapters</name>
+
+    <!--
+      Coverage check skipped, and the skip is a calibration state rather than a claim that this bundle
+      is uninteresting: these classes were part of next-control-plane until this split, so every
+      recorded reading describes a different denominator. The first honest floor per path is the split
+      reactor's own report - `mvn -pl :next-control-plane-adapters -am verify` standalone and
+      `mvn -P cluster -pl :next-control-plane-adapters -am verify` - which this change cannot
+      produce. The calibration round replaces this property with the per-path
+      `jacoco.bundle.line.minimum` its report derives (reading minus two points, truncated, exactly
+      the derivation the other modules state), and the CoverageFloorInventoryTest holds every module
+      to either a floor or a stated skip, so leaving the decision out is not an option this pom took.
+    -->
+    <properties>
+        <jacoco.check.skip>true</jacoco.check.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+        </dependency>
+        <!--
+          The wire side of the adapters: the frame codec and the receive-side spool are what the agent
+          session speaks, so this bundle compiles against next-session directly rather than borrowing it
+          through next-core (which deliberately does not depend on it).
+        -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-session</artifactId>
+        </dependency>
+        <!-- Ed25519 and the single-use nonce the handshake verifies are next-credential's. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-credential</artifactId>
+        </dependency>
+        <dependency>
+            <!-- The OIDC documents, the docker pull progress and the session frames are encoded here. -->
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!--
+          The HTTP half of the terminal handshake (ServerHttpRequest, HttpStatus, UriComponentsBuilder)
+          is spring-web's; naming it directly is what makes the module graph say what the bytecode uses
+          instead of letting a starter's transitives answer for it.
+        -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <!-- WebSocketSession/TextMessage/WebSocketHandler: the agent session and the terminal transport. -->
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-websocket</artifactId>
+        </dependency>
+        <dependency>
+            <!-- SecurityContextHolder is read by the terminal handshake to attach the operator identity. -->
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-core</artifactId>
+        </dependency>
+        <dependency>
+            <!-- ControlPlaneMetrics and the Metered* gateways compile against MeterRegistry/Counter/Gauge. -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.sshd</groupId>
+            <artifactId>sshd-core</artifactId>
+            <exclusions>
+                <!--
+                  SSHD's parent POM pulls this commons-logging bridge. Spring Boot ships spring-jcl for
+                  the same job, the jar is not part of the offline repository this build runs from, and
+                  two bridges on one classpath is the kind of duplicate only a warning reports.
+                -->
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>jcl-over-slf4j</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.sshd</groupId>
+            <artifactId>sshd-common</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>jcl-over-slf4j</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- The file manager's channel: the SFTP client and its subsystem constants. -->
+            <groupId>org.apache.sshd</groupId>
+            <artifactId>sshd-sftp</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>jcl-over-slf4j</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <!-- Archives are read and written in-process: zip through the archive streams, tar.gz through
+                 the gzip + tar pair. Shelling out to tar would be a second privilege boundary and a second
+                 set of path rules. -->
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+        </dependency>
+        <dependency>
+            <!-- this module logs, and the dependency gate is right to insist it says so -->
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <!--
+              jakarta.websocket.Session is what the agent session reads off a NativeWebSocketSession, and
+              in this stack the API classes ship inside Tomcat's websocket module (spring-websocket's own
+              POM has no jakarta.websocket dependency). Declared explicitly because the class is named in
+              this bundle's bytecode, which is exactly the shape the dependency analysis refuses to accept
+              from whatever a starter happened to carry.
+            -->
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-websocket</artifactId>
+            <exclusions>
+                <exclusion>
+                    <!--
+                      The websocket API jar is all this bundle names; the embedded servlet container that
+                      comes with it is a runtime concern of the delivery modules and would be a compile
+                      dependency with no main-code bytecode here.
+                    -->
+                    <groupId>org.apache.tomcat.embed</groupId>
+                    <artifactId>tomcat-embed-core</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <dependency>
+            <!-- The handshake test drives MockHttpServletRequest, whose servlet types live in this jar.
+                 Test scope is enough: no main class here names a servlet type. -->
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!--
+              The shared test fakes live in this bundle's main jar: the session tests build a
+              DirectUnitOfWork because the handler takes a UnitOfWork, and the delivery modules that used
+              to keep a private copy now construct this one.
+            -->
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core-tck</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Boot's BOM owns the version. The tests that wait for a handler, a worker or a socket to
+                 reach a state use this instead of sleeping a fixed time and hoping. -->
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

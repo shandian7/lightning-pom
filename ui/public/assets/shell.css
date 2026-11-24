@@ -1,0 +1,64 @@
+/*
+  The one stylesheet the shell loads by absolute path (/assets/shell.css), so the control plane serves it as
+  itself instead of falling back to the SPA page - which is exactly the precedence claim in
+  next-control-plane's SpaShellTest checks. It lives in ui/public/ on purpose: files there are copied verbatim
+  by the build rather than hashed, so a fixed URL can keep pointing at them.
+
+  What is on screen is Ant Design's doing, not this file's. antd renders plain <input>, <button> and <label>
+  elements too, so element-level rules here would fight the component library on every control; the placeholder
+  page this file was written for is gone, and its styles went with it. Two things remain: the font stack, and
+  the first paint before any script has run - the same moment that made this file worth having at all.
+
+  The first paint carries the console's own ground now: the same cool neutral and soft blue/cyan wash the
+  bundle paints. The variables in src/styles.css take over from here; this copy exists only so the sentence
+  below the mount point is never painted on the browser's default white.
+*/
+:root {
+  color-scheme: light dark;
+  --shell-bg: #f4f6fa;
+  --shell-ink: #64748b;
+  --shell-glow: rgba(37, 99, 235, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shell-bg: #0b0e14;
+    --shell-ink: #8b97a8;
+    --shell-glow: rgba(37, 99, 235, 0.16);
+  }
+}
+
+html {
+  background: var(--shell-bg);
+}
+
+body {
+  margin: 0;
+  color: var(--shell-ink);
+  font-family:
+    "Avenir Next", "Segoe UI Variable", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC",
+    "Microsoft YaHei", sans-serif;
+  background-color: var(--shell-bg);
+  background-image: radial-gradient(1100px 560px at 100% -12%, var(--shell-glow), transparent 62%);
+}
+
+#lightningpom-shell > p {
+  max-width: 34rem;
+  margin: 4rem auto;
+  padding: 0 1.25rem;
+  color: var(--shell-ink);
+  font-size: 0.9rem;
+}
+
+#lightningpom-shell > noscript {
+  display: block;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  color: var(--shell-ink);
+  font-size: 0.9rem;
+}
+
+code {
+  font-family: "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+}

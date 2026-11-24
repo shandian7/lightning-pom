@@ -1,0 +1,190 @@
+package com.lightningpom.infra.jdbc.agent;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentAlreadyEnrolledException;
+import com.lightningpom.core.agent.AgentNameAlreadyTakenException;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.agent.SubjectKind;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.infra.jdbc.ConstraintViolations;
+import com.lightningpom.infra.jdbc.PagedQuery;
+import com.lightningpom.infra.jdbc.ScopeSql;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+
+public class JdbcAgentStore implements AgentStore {
+
+    private static final String COLUMNS = "tenant_id, id, name, public_key, agent_version, enrolled_at_epoch_millis,"
+            + " last_seen_at_epoch_millis, revoked_at_epoch_millis, kind";
+
+    private static final String INSERT = "INSERT INTO agent (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND id = ?";
+
+    private static final String SELECT_BY_NAME = "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND name = ?";
+
+    private static final String SELECT_ALL =
+            "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND kind = 'AGENT' ORDER BY name";
+
+    private static final String SELECT_ALL_RUNNERS =
+            "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND kind = 'RUNNER' ORDER BY name";
+
+    private static final String MARK_SEEN =
+            "UPDATE agent SET last_seen_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
+
+    private static final String MARK_SEEN_VERSION =
+            "UPDATE agent SET last_seen_at_epoch_millis = ?, agent_version = ?" + " WHERE tenant_id = ? AND id = ?";
+
+    private static final String MARK_REVOKED =
+            "UPDATE agent SET revoked_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
+
+    private static final String SELECT_BY_KEY = "SELECT " + COLUMNS + " FROM agent WHERE public_key = ?";
+
+    private static final String MARK_ADVERTISED =
+            "UPDATE agent SET running_commands_advertised = 1 WHERE tenant_id = ? AND id = ?";
+
+    private static final String SELECT_ADVERTISED =
+            "SELECT running_commands_advertised FROM agent WHERE tenant_id = ? AND id = ?";
+
+    private final JdbcTemplate jdbc;
+
+    public JdbcAgentStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public void save(AgentRecord agent) {
+        try {
+            jdbc.update(
+                    INSERT,
+                    agent.tenant().toString(),
+                    agent.id().toString(),
+                    agent.name(),
+                    agent.publicKey(),
+                    agent.agentVersion(),
+                    agent.enrolledAt().toEpochMilli(),
+                    agent.lastSeenAt().toEpochMilli(),
+                    epochOrNull(agent.revokedAt()),
+                    agent.kind().name());
+        } catch (DataAccessException e) {
+            if (ConstraintViolations.isUniqueViolationOnPublicKey(e)) {
+                throw new AgentAlreadyEnrolledException("this machine's key pair is"
+                        + " already managed as another agent; revoke that one before enrolling it again");
+            }
+            if (ConstraintViolations.isUniqueViolationOnName(e)) {
+                throw new AgentNameAlreadyTakenException("agent " + agent.name() + " already enrolled for this tenant");
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public Optional<AgentRecord> findById(TenantId tenant, AgentId id) {
+        return jdbc.query(SELECT_ONE, MAPPER, tenant.toString(), id.toString()).stream()
+                .findFirst();
+    }
+
+    @Override
+    public Optional<AgentRecord> findByName(TenantId tenant, String name) {
+        return jdbc.query(SELECT_BY_NAME, MAPPER, tenant.toString(), name).stream()
+                .findFirst();
+    }
+
+    @Override
+    public List<AgentRecord> list(TenantId tenant) {
+        return jdbc.query(SELECT_ALL, MAPPER, tenant.toString());
+    }
+
+    @Override
+    public PageResult<AgentRecord> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        ScopeSql scoped = ScopeSql.of(scope, callerId, "id", null);
+        String predicate = " FROM agent WHERE tenant_id = ? AND kind = 'AGENT' AND " + scoped.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(tenant.toString());
+        args.addAll(scoped.args());
+        return PagedQuery.fetch(
+                jdbc,
+                "SELECT COUNT(*)" + predicate,
+                "SELECT " + COLUMNS + predicate + " ORDER BY name LIMIT ? OFFSET ?",
+                MAPPER,
+                request,
+                args);
+    }
+
+    @Override
+    public List<AgentRecord> listRunners(TenantId tenant) {
+        return jdbc.query(SELECT_ALL_RUNNERS, MAPPER, tenant.toString());
+    }
+
+    @Override
+    public void markSeen(TenantId tenant, AgentId id, Instant seenAt) {
+        jdbc.update(MARK_SEEN, seenAt.toEpochMilli(), tenant.toString(), id.toString());
+    }
+
+    @Override
+    public void markSeen(TenantId tenant, AgentId id, Instant seenAt, String agentVersion) {
+        if (agentVersion == null || agentVersion.isBlank() || agentVersion.length() > AgentRecord.MAX_VERSION_CHARS) {
+            markSeen(tenant, id, seenAt);
+            return;
+        }
+        jdbc.update(MARK_SEEN_VERSION, seenAt.toEpochMilli(), agentVersion, tenant.toString(), id.toString());
+    }
+
+    @Override
+    public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
+        jdbc.update(MARK_REVOKED, revokedAt.toEpochMilli(), tenant.toString(), id.toString());
+    }
+
+    @Override
+    public void markRunningCommandsAdvertised(TenantId tenant, AgentId id) {
+        jdbc.update(MARK_ADVERTISED, tenant.toString(), id.toString());
+    }
+
+    @Override
+    public boolean runningCommandsAdvertised(TenantId tenant, AgentId id) {
+        return jdbc.queryForList(SELECT_ADVERTISED, Integer.class, tenant.toString(), id.toString()).stream()
+                        .findFirst()
+                        .orElse(0)
+                != 0;
+    }
+
+    @Override
+    public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
+        return jdbc.query(SELECT_BY_KEY, MAPPER, publicKeyHex).stream().findFirst();
+    }
+
+    private static Long epochOrNull(Instant instant) {
+        return instant == null ? null : instant.toEpochMilli();
+    }
+
+    private static final RowMapper<AgentRecord> MAPPER = new RowMapper<>() {
+        @Override
+        public AgentRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
+            long lastSeen = rs.getLong("last_seen_at_epoch_millis");
+            long revoked = rs.getLong("revoked_at_epoch_millis");
+            boolean revokedNull = rs.wasNull();
+            return new AgentRecord(
+                    new AgentId(UUID.fromString(rs.getString("id"))),
+                    TenantId.parse(rs.getString("tenant_id")),
+                    rs.getString("name"),
+                    rs.getString("public_key"),
+                    rs.getString("agent_version"),
+                    Instant.ofEpochMilli(rs.getLong("enrolled_at_epoch_millis")),
+                    Instant.ofEpochMilli(lastSeen),
+                    revokedNull ? null : Instant.ofEpochMilli(revoked),
+                    SubjectKind.valueOf(rs.getString("kind")));
+        }
+    };
+}

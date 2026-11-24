@@ -1,0 +1,322 @@
+import { App as AntApp, Button, Drawer, Form, Input, Select, Space, Tag, Typography } from 'antd';
+import { useEffect, useState } from 'react';
+import {
+  createRole,
+  isFailure,
+  updateRole,
+  type MenuView,
+  type RoleScopeBody,
+  type RoleView,
+} from '../../api/api';
+import { t } from '../../i18n/i18n';
+import type { Reporter } from '../../components/FailureAlert';
+import { rolePageLabel } from './roleLabels';
+
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+type EditorValues = {
+  slug: string;
+  menus: string[];
+  actions: string[];
+  template: string;
+};
+
+function scopeBodies(role: RoleView): RoleScopeBody[] {
+  return Object.entries(role.scopes).map(([resourceType, scope]) => ({
+    resourceType,
+    kind: scope.kind,
+    ids: scope.ids,
+  }));
+}
+
+/**
+ * The actions a role carries: everything its selected menus require, plus the actions the operator ticked
+ * by hand. Kept as a named function so the rule - hand-picked survives a menu switch, menu-derived goes
+ * with its menu - is stated once and testable without driving the antd multi-select.
+ */
+export function mergedRoleActions(required: Iterable<string>, manual: Iterable<string>): string[] {
+  return Array.from(new Set([...manual, ...required]));
+}
+
+/**
+ * A multiple select inside a form item: the item injects its own `value`/`onChange`, so the wrapper
+ * forwards those and then reports the change upward. Replacing the injected handler outright would leave
+ * the form field out of step with what the operator picked.
+ */
+function MenusGate(props: {
+  value?: string[];
+  onChange?: (value: string[]) => void;
+  options: { label: React.ReactNode; options: { value: string; label: string }[] }[];
+  onPicked: (value: string[]) => void;
+}) {
+  return (
+    <Select
+      mode="multiple"
+      allowClear
+      options={props.options}
+      optionFilterProp="label"
+      value={props.value}
+      onChange={(next) => {
+        props.onChange?.(next as string[]);
+        props.onPicked(next as string[]);
+      }}
+    />
+  );
+}
+
+/**
+ * The actions multi-select, which additionally reports what the operator explicitly picked, keeping a
+ * hand-toggled action from being dropped when the menus change underneath it.
+ */
+function ActionsGate(props: {
+  value?: string[];
+  onChange?: (value: string[]) => void;
+  options: { value: string; label: string }[];
+  onPick: (picked: Set<string>) => void;
+}) {
+  return (
+    <Select
+      mode="multiple"
+      allowClear
+      options={props.options}
+      optionFilterProp="label"
+      value={props.value}
+      onChange={(next) => {
+        const picked = new Set(next as string[]);
+        props.onChange?.(next as string[]);
+        props.onPick(picked);
+      }}
+    />
+  );
+}
+
+/**
+ * The role editor is the missing reader of the backend's menu catalog. A role's menus and actions are the
+ * two things an operator actually grades; scopes are security surface and are cloned from a chosen template
+ * on create, or carried unchanged through an edit, so changing a menu cannot silently widen a data scope.
+ */
+export function RoleEditor(props: {
+  open: boolean;
+  role: RoleView | null;
+  roles: RoleView[];
+  menus: MenuView[];
+  onClose: () => void;
+  onSaved: () => void;
+  report: Reporter;
+}) {
+  const { message } = AntApp.useApp();
+  const onWrite = props.report('org-role-write');
+  const [form] = Form.useForm<EditorValues>();
+  const [saving, setSaving] = useState(false);
+  const [template, setTemplate] = useState<string | null>(null);
+  // Actions the operator ticked by hand. They survive menu changes; actions a menu carries remain that
+  // menu's and go with it.
+  const [manualToggled, setManualToggled] = useState<Set<string>>(new Set());
+
+  const menuByCode = new Map(props.menus.map((menu) => [menu.code, menu]));
+
+  useEffect(() => {
+    if (!props.open) {
+      return;
+    }
+    if (props.role !== null) {
+      // Only actions ticked in this session are exempt; the role's stored actions are restored into the
+      // field but are not treated as hand-picked until the operator picks them.
+      setManualToggled(new Set());
+      form.setFieldsValue({
+        slug: props.role.slug,
+        menus: props.role.menus,
+        actions: props.role.actions,
+        template: '',
+      });
+      setTemplate(null);
+      return;
+    }
+    const first = props.roles[0]?.id ?? '';
+    setManualToggled(new Set());
+    form.setFieldsValue({ slug: '', menus: [], actions: [], template: first });
+    setTemplate(first);
+  }, [form, props.open, props.role, props.roles]);
+
+  /** The actions the currently selected menus carry; these belong to the menus, never to the operator's hand. */
+  const requiredOfMenus = (menus: string[]): Set<string> =>
+    new Set(
+      menus
+        .map((code) => menuByCode.get(code)?.actionCode ?? null)
+        .filter((code): code is string => code !== null),
+    );
+
+  /** Selecting a button's menu must carry the action the backend requires with it. */
+  const onMenusChange = (next: string[]) => {
+    // The menus contribute their own required actions; everything else in the field is what the operator
+    // ticked by hand and survives the switch. A menu-derived action is never treated as hand-ticked, so
+    // deselecting its menu still drops it.
+    form.setFieldsValue({
+      menus: next,
+      actions: mergedRoleActions(requiredOfMenus(next), manualToggled),
+    });
+  };
+
+  const chosenTemplate =
+    props.role ??
+    props.roles.find((role) => role.id === (template ?? '')) ??
+    props.roles[0] ??
+    null;
+
+  const pageOptions = props.menus
+    .filter((menu) => menu.kind === 'PAGE')
+    .map((menu) => ({
+      value: menu.code,
+      label: `${rolePageLabel(menu.code)} · ${menu.code}`,
+    }));
+  const buttonOptions = props.menus
+    .filter((menu) => menu.kind !== 'PAGE')
+    .map((menu) => ({
+      value: menu.code,
+      label: menu.actionCode === null ? menu.code : `${menu.code} → ${menu.actionCode}`,
+    }));
+  const actionOptions = Array.from(
+    new Set([
+      ...props.roles.flatMap((role) => role.actions),
+      ...props.menus.map((menu) => menu.actionCode).filter((code): code is string => code !== null),
+    ]),
+  )
+    .sort()
+    .map((code) => ({ value: code, label: code }));
+
+  const submit = async (values: EditorValues) => {
+    const required = values.menus
+      .map((code) => menuByCode.get(code)?.actionCode ?? null)
+      .filter((code): code is string => code !== null);
+    const mergedActions = mergedRoleActions(required, values.actions);
+    const templateRole =
+      props.role ?? props.roles.find((role) => role.id === values.template) ?? props.roles[0];
+    if (templateRole === undefined) {
+      return;
+    }
+    setSaving(true);
+    const answer = props.role
+      ? await updateRole(props.role.id, {
+          nameKey: props.role.nameKey,
+          actions: mergedActions,
+          menus: values.menus,
+          scopes: scopeBodies(props.role),
+          expectedVersion: props.role.version,
+        })
+      : await createRole({
+          slug: values.slug,
+          nameKey: `role.custom.${values.slug}`,
+          actions: mergedActions,
+          menus: values.menus,
+          scopes: scopeBodies(templateRole),
+        });
+    setSaving(false);
+    if (isFailure(answer)) {
+      onWrite(answer);
+      return;
+    }
+    onWrite(null);
+    message.success(t('org.roles.editor.saved'));
+    props.onSaved();
+  };
+
+  return (
+    <Drawer
+      open={props.open}
+      size="min(560px, 100vw)"
+      title={
+        props.role === null
+          ? t('org.roles.editor.createTitle')
+          : t('org.roles.editor.editTitle', { slug: props.role.slug })
+      }
+      onClose={props.onClose}
+      footer={
+        <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <Button onClick={props.onClose}>{t('common.cancel')}</Button>
+          <Button type="primary" loading={saving} onClick={() => form.submit()}>
+            {t('org.roles.editor.save')}
+          </Button>
+        </Space>
+      }
+    >
+      <Form form={form} layout="vertical" onFinish={submit} disabled={saving}>
+        <Form.Item
+          name="slug"
+          label={t('org.roles.editor.slug')}
+          extra={t('org.roles.editor.slugHint')}
+          rules={[
+            { required: true, message: t('org.roles.editor.needSlug') },
+            {
+              pattern: SLUG_PATTERN,
+              message: t('org.roles.editor.slugInvalid'),
+            },
+          ]}
+        >
+          <Input
+            disabled={props.role !== null}
+            placeholder="delivery-operator"
+            spellCheck={false}
+          />
+        </Form.Item>
+
+        <Form.Item
+          name="menus"
+          label={t('org.roles.editor.menus')}
+          extra={t('org.roles.editor.menusHint')}
+        >
+          <MenusGate
+            options={[
+              { label: t('org.roles.editor.menuPages'), options: pageOptions },
+              { label: t('org.roles.editor.menuButtons'), options: buttonOptions },
+            ].filter((group) => group.options.length > 0)}
+            onPicked={onMenusChange}
+          />
+        </Form.Item>
+
+        <Form.Item name="actions" label={t('org.roles.editor.actions')}>
+          <ActionsGate
+            options={actionOptions}
+            onPick={(picked) => {
+              // The select reports its whole checked list, the menus' own actions included. Those are the
+              // menus', not the operator's - subtracting them keeps one touch of this select from turning
+              // a menu-derived action into a hand-picked exemption its menu switch could never drop.
+              const required = requiredOfMenus(form.getFieldValue('menus'));
+              setManualToggled(new Set([...picked].filter((code) => !required.has(code))));
+            }}
+          />
+        </Form.Item>
+
+        {props.role === null ? (
+          <Form.Item
+            name="template"
+            label={t('org.roles.editor.template')}
+            extra={t('org.roles.editor.templateHint')}
+            rules={[{ required: true, message: t('org.roles.editor.needTemplate') }]}
+          >
+            <Select
+              options={props.roles.map((role) => ({ value: role.id, label: role.slug }))}
+              onChange={(value: string) => setTemplate(value)}
+            />
+          </Form.Item>
+        ) : null}
+
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+          {t('org.roles.editor.scopesHint')}
+        </Typography.Paragraph>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {t('org.roles.editor.scopes')}
+        </Typography.Text>
+        <Space size={[4, 4]} wrap style={{ marginTop: 6 }}>
+          {chosenTemplate === null
+            ? null
+            : Object.entries(chosenTemplate.scopes).map(([type, scope]) => (
+                <Tag key={type}>
+                  {type} · {scope.kind}
+                  {scope.ids.length > 0 ? ` (${scope.ids.length})` : ''}
+                </Tag>
+              ))}
+        </Space>
+      </Form>
+    </Drawer>
+  );
+}

@@ -1,0 +1,75 @@
+package com.lightningpom.infra.jdbc.terminal;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.terminal.TerminalTicket;
+import com.lightningpom.core.terminal.TerminalTicketStore;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+
+/**
+ * The JDBC ticket store. Consumption is a read followed by a delete on the same digest: two handshakes that
+ * read the same row race on the delete, and only the one whose delete returns a row gets the ticket.
+ */
+public class JdbcTerminalTicketStore implements TerminalTicketStore {
+
+    private static final String COLUMNS = "token_digest, tenant_id, user_id, asset_id, expires_at_epoch_millis,"
+            + " created_at_epoch_millis, session_digest";
+
+    private static final String INSERT = "INSERT INTO terminal_ticket (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String SELECT_LIVE =
+            "SELECT " + COLUMNS + " FROM terminal_ticket" + " WHERE token_digest = ? AND expires_at_epoch_millis > ?";
+
+    private static final String DELETE = "DELETE FROM terminal_ticket WHERE token_digest = ?";
+
+    private static final String DELETE_EXPIRED = "DELETE FROM terminal_ticket WHERE expires_at_epoch_millis <= ?";
+
+    private final JdbcTemplate jdbc;
+
+    public JdbcTerminalTicketStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public void create(TerminalTicket ticket) {
+        jdbc.update(DELETE_EXPIRED, ticket.createdAt().toEpochMilli());
+        jdbc.update(
+                INSERT,
+                ticket.tokenDigest(),
+                ticket.tenant().toString(),
+                ticket.userId(),
+                ticket.assetId().toString(),
+                ticket.expiresAt().toEpochMilli(),
+                ticket.createdAt().toEpochMilli(),
+                ticket.sessionDigest());
+    }
+
+    @Override
+    public Optional<TerminalTicket> consume(String tokenDigest, Instant now) {
+        List<TerminalTicket> live = jdbc.query(SELECT_LIVE, MAPPER, tokenDigest, now.toEpochMilli());
+        if (live.isEmpty()) {
+            return Optional.empty();
+        }
+        return jdbc.update(DELETE, tokenDigest) == 1 ? Optional.of(live.getFirst()) : Optional.empty();
+    }
+
+    private static final RowMapper<TerminalTicket> MAPPER = new RowMapper<>() {
+        @Override
+        public TerminalTicket mapRow(ResultSet rs, int rowNum) throws SQLException {
+            return new TerminalTicket(
+                    rs.getString("token_digest"),
+                    TenantId.parse(rs.getString("tenant_id")),
+                    rs.getString("user_id"),
+                    UUID.fromString(rs.getString("asset_id")),
+                    Instant.ofEpochMilli(rs.getLong("expires_at_epoch_millis")),
+                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                    rs.getString("session_digest"));
+        }
+    };
+}

@@ -1,0 +1,107 @@
+package com.lightningpom.infra.jdbc.identity.rbac;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.usecase.RbacBootstrap;
+import com.lightningpom.infra.jdbc.SqliteFixture;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+class JdbcRbacBootstrapStoreTest {
+
+    private static final Instant AT = Instant.parse("2026-11-15T00:00:00Z");
+
+    @Test
+    void oneBootCreatesTheThreeRolesAndBackfillsMembership(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rbac.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seedTenant(fixture, tenant, "user-owner", "OWNER");
+            seedTenant(fixture, tenant, "user-reader", "OBSERVER");
+
+            JdbcRbacBootstrapStore store =
+                    new JdbcRbacBootstrapStore(fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource()));
+            RbacBootstrap bootstrap = new RbacBootstrap(store);
+            bootstrap.run(AT);
+
+            assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
+            // 43 actions for the owner: the rollback opened its own action (T275), the services writes their
+            // own (T288), and the tenant variables theirs (T300).
+            assertEquals(
+                    44,
+                    count(
+                            fixture,
+                            "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
+                                    + " ON r.tenant_id = a.tenant_id AND r.id = a.role_id"
+                                    + " WHERE a.tenant_id = ? AND r.slug = 'owner'",
+                            tenant));
+            assertEquals(
+                    7,
+                    count(
+                            fixture,
+                            "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
+                                    + " ON r.tenant_id = a.tenant_id AND r.id = a.role_id"
+                                    + " WHERE a.tenant_id = ? AND r.slug = 'observer'",
+                            tenant));
+            assertEquals(
+                    42,
+                    count(fixture, "SELECT COUNT(*) FROM tenant_role_scope WHERE tenant_id = ?", tenant.toString()));
+            assertEquals(2, count(fixture, "SELECT COUNT(*) FROM member_role WHERE tenant_id = ?", tenant.toString()));
+            assertEquals(
+                    10,
+                    count(
+                            fixture,
+                            "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"
+                                    + " (SELECT id FROM tenant_role WHERE tenant_id = ? AND slug = 'observer')",
+                            tenant.toString(),
+                            tenant.toString()));
+            // 30 menus for the owner: the rollback button rides the new action, and the registry page and
+            // its two buttons joined with the console's object split.
+            assertEquals(
+                    30,
+                    count(
+                            fixture,
+                            "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"
+                                    + " (SELECT id FROM tenant_role WHERE tenant_id = ? AND slug = 'owner')",
+                            tenant.toString(),
+                            tenant.toString()));
+
+            bootstrap.run(AT.plusSeconds(60));
+            assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
+            assertEquals(2, count(fixture, "SELECT COUNT(*) FROM member_role WHERE tenant_id = ?", tenant));
+        }
+    }
+
+    private static void seedTenant(SqliteFixture fixture, TenantId tenant, String userId, String role) {
+        fixture.jdbc()
+                .update(
+                        "INSERT OR IGNORE INTO tenant (id, display_name, created_at_epoch_millis) VALUES (?, ?, ?)",
+                        tenant.toString(),
+                        "tenant-" + tenant,
+                        AT.toEpochMilli());
+        fixture.jdbc()
+                .update(
+                        "INSERT OR IGNORE INTO app_user (id, login_name, display_name, identity_source, status,"
+                                + " created_at_epoch_millis) VALUES (?, ?, ?, 'LOCAL', 'ACTIVE', ?)",
+                        userId,
+                        userId,
+                        userId,
+                        AT.toEpochMilli());
+        fixture.jdbc()
+                .update(
+                        "INSERT OR IGNORE INTO app_membership (user_id, tenant_id, role, created_at_epoch_millis)"
+                                + " VALUES (?, ?, ?, ?)",
+                        userId,
+                        tenant.toString(),
+                        role,
+                        AT.toEpochMilli());
+    }
+
+    private static int count(SqliteFixture fixture, String sql, Object... args) {
+        return fixture.jdbc().queryForObject(sql, Integer.class, args);
+    }
+}

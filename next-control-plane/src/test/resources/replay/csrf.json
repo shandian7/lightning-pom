@@ -1,0 +1,10 @@
+{
+  "flow" : "read-csrf",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/csrf",
+    "status" : 200,
+    "shape" : [ "$.headerName:string", "$.parameterName:string", "$.token:string" ]
+  } ]
+}

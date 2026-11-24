@@ -1,0 +1,277 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentNotFoundException;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.agent.AgentUpgradeRecord;
+import com.lightningpom.core.agent.AgentUpgradeStatus;
+import com.lightningpom.core.agent.AgentUpgradeStore;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.port.AgentUpgradeGateway;
+import com.lightningpom.core.port.AgentUpgradePackageSource;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PlatformAdminStore;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.protocol.AgentUpgradeApplyAck;
+import com.lightningpom.protocol.AgentUpgradeOfferAck;
+import com.lightningpom.protocol.AgentUpgradePhase;
+import com.lightningpom.protocol.AgentUpgradeReport;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Drives one prechecked upgrade: offer, push, wait for STAGED, then apply (M15-10). */
+public final class AgentUpgradeStartUseCase {
+
+    public static final Action ACTION = Action.REVOKE_AGENT;
+    public static final String VERB = "agent.upgrade.start";
+
+    /**
+     * How long one attempt holds the driving lease. The attempt is an offer, a package push and an apply,
+     * and the push alone can take minutes - so the lease is longer than the slowest step it covers, and a
+     * holder that dies takes that long to be replaced.
+     */
+    public static final long LEASE_MILLIS = 10 * 60 * 1000L;
+
+    private final AgentStore agents;
+    private final AgentUpgradeStore upgrades;
+    private final AgentUpgradePackageSource packages;
+    private final TenantStore tenants;
+    private final PlatformAdminStore platformAdmins;
+    private final AgentUpgradeGateway gateway;
+    private final AuditRecorder audit;
+    private final UnitOfWork unitOfWork;
+    private final AuditGapCounter gaps;
+
+    public AgentUpgradeStartUseCase(
+            AgentStore agents,
+            AgentUpgradeStore upgrades,
+            AgentUpgradePackageSource packages,
+            TenantStore tenants,
+            PlatformAdminStore platformAdmins,
+            AgentUpgradeGateway gateway,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AuditGapCounter gaps) {
+        this.agents = agents;
+        this.upgrades = upgrades;
+        this.packages = packages;
+        this.tenants = tenants;
+        this.platformAdmins = platformAdmins;
+        this.gateway = gateway;
+        this.audit = audit;
+        this.unitOfWork = unitOfWork;
+        this.gaps = gaps;
+    }
+
+    public AgentUpgradeRecord start(Principal caller, TenantId tenant, String upgradeId, Instant now) {
+        // Same shape as precheck: the caller's own tenant answers first, and a miss opens the
+        // platform-admin gate before the tenant roster is swept. The drive then continues scoped to the
+        // record's own tenant - its transitions and its audit line land in the machine's tenant chain.
+        AgentUpgradeRecord record = upgrades.find(tenant, upgradeId).orElseGet(() -> {
+            RoleBasedAuthorizer.requirePlatformAdmin(platformAdmins, caller);
+            return resolveAcrossTenants(upgradeId);
+        });
+        TenantId recordTenant = record.tenant();
+        if (recordTenant.equals(tenant)) {
+            RoleBasedAuthorizer.require(caller, ACTION, recordTenant);
+        }
+        if (record.status() != AgentUpgradeStatus.PRECHECKED) {
+            throw new IllegalStateException("this upgrade is " + record.status() + ", not PRECHECKED");
+        }
+        // One row is one attempt, and an attempt drives an agent through minutes of work. Taking the
+        // lease first is what makes a second driver refuse rather than push the package a second time.
+        String owner = "control-plane:" + caller.id();
+        if (!upgrades.claim(
+                recordTenant, upgradeId, AgentUpgradeStatus.PRECHECKED, owner, now, now.plusMillis(LEASE_MILLIS))) {
+            throw new IllegalStateException("this upgrade is already being driven by another request");
+        }
+        // The attempt is on record before the agent is touched: a drive that dies half way leaves the
+        // chain saying someone tried, which is the fact an operator needs.
+        auditAttempt(caller, recordTenant, record, upgradeId, now);
+        try {
+            return drive(caller, recordTenant, record, owner, upgradeId, now);
+        } finally {
+            // The lease is released whatever happened, so a failed attempt can be started again rather
+            // than sitting locked until it expires.
+            upgrades.release(recordTenant, upgradeId, owner, now);
+        }
+    }
+
+    private AgentUpgradeRecord drive(
+            Principal caller,
+            TenantId recordTenant,
+            AgentUpgradeRecord record,
+            String owner,
+            String upgradeId,
+            Instant now) {
+        AgentRecord agent = agents.findById(recordTenant, record.agentId())
+                .orElseThrow(() -> new AgentNotFoundException("no such agent in this tenant"));
+        byte[] bytes;
+        byte[] signature;
+        try {
+            bytes = packages.bytes();
+            signature = packages.signature();
+            if (!packages.sha256Hex(bytes).equals(record.packageSha256())) {
+                throw new IllegalStateException("the configured package changed since precheck");
+            }
+        } catch (IllegalStateException refused) {
+            throw refused;
+        } catch (Exception failed) {
+            throw new IllegalStateException("cannot read the signed package: " + failed.getMessage());
+        }
+        String transferId = UUID.randomUUID().toString();
+        var offer = packages.offer(upgradeId, transferId, record.toVersion(), bytes, signature);
+        // Every way this attempt can fail has to leave the ledger saying so. A row that stays PRECHECKED
+        // after a failed drive reads as "nothing happened", which is both a lie and an invitation to
+        // start the same attempt again - the silent retry the design forbids.
+        AgentUpgradeOfferAck offered;
+        try {
+            offered = gateway.offer(agent, offer);
+        } catch (RuntimeException failed) {
+            fail(
+                    caller,
+                    recordTenant,
+                    record,
+                    upgradeId,
+                    "the agent could not be reached: " + failed.getMessage(),
+                    now);
+            throw failed;
+        }
+        if (!offered.accepted()) {
+            fail(caller, recordTenant, record, upgradeId, "the agent refused the offer: " + offered.reason(), now);
+            throw new IllegalStateException("the agent refused the offer: " + offered.reason());
+        }
+        AgentUpgradeReport staged;
+        try {
+            staged = gateway.push(agent, offer, bytes);
+        } catch (RuntimeException failed) {
+            fail(
+                    caller,
+                    recordTenant,
+                    record,
+                    upgradeId,
+                    "the package could not be pushed: " + failed.getMessage(),
+                    now);
+            throw failed;
+        }
+        if (staged.phase() != AgentUpgradePhase.STAGED) {
+            fail(
+                    caller,
+                    recordTenant,
+                    record,
+                    upgradeId,
+                    "the agent did not stage the package: " + staged.reason(),
+                    now);
+            throw new IllegalStateException("the agent did not stage the package: " + staged.reason());
+        }
+        move(recordTenant, upgradeId, AgentUpgradeStatus.PRECHECKED, AgentUpgradeStatus.STAGED, "", now);
+        AgentUpgradeApplyAck applied;
+        try {
+            applied = gateway.apply(agent, upgradeId);
+        } catch (RuntimeException failed) {
+            fail(
+                    caller,
+                    recordTenant,
+                    record,
+                    upgradeId,
+                    "the agent could not be applied: " + failed.getMessage(),
+                    now);
+            throw failed;
+        }
+        AgentUpgradeStatus next = applied.accepted() ? AgentUpgradeStatus.APPLYING : AgentUpgradeStatus.FAILED;
+        move(recordTenant, upgradeId, AgentUpgradeStatus.STAGED, next, applied.reason(), now);
+        if (!applied.accepted()) {
+            throw new IllegalStateException("the agent refused to apply: " + applied.reason());
+        }
+        return upgrades.find(recordTenant, upgradeId).orElseThrow();
+    }
+
+    /**
+     * Moves the row and insists it moved. A transition that matched nothing means another writer got
+     * there first, and carrying on would drive an agent against a ledger that says something else.
+     */
+    private void move(
+            TenantId tenant,
+            String upgradeId,
+            AgentUpgradeStatus expected,
+            AgentUpgradeStatus next,
+            String detail,
+            Instant now) {
+        if (!upgrades.transition(tenant, upgradeId, expected, next, detail, null, null, now)) {
+            throw new IllegalStateException("this upgrade moved to another state while it was being driven");
+        }
+    }
+
+    /**
+     * Records the failure of an attempt: the row says FAILED, and the attempt is in the audit chain.
+     *
+     * <p>The audit line is written by {@link #auditAttempt} - once, when the attempt starts - because the
+     * chain is append-only and a drive that never finished is exactly the thing an operator needs to find.
+     * What changes here is only the ledger row.
+     */
+    private void fail(
+            Principal caller,
+            TenantId tenant,
+            AgentUpgradeRecord record,
+            String upgradeId,
+            String reason,
+            Instant now) {
+        try {
+            upgrades.transition(tenant, upgradeId, record.status(), AgentUpgradeStatus.FAILED, reason, null, null, now);
+        } catch (RuntimeException ignored) {
+            // swallow: the ledger is already in a state this attempt cannot move it out of; the audit line was
+            // written when the attempt started, so the attempt is still on record.
+        }
+    }
+
+    /**
+     * Puts the attempt in the audit chain. Written when the attempt starts rather than when it ends, so
+     * an attempt that dies mid-drive - a control plane that restarts, a network that drops - is still
+     * there to be found. The chain is append-only, so a second line for the same attempt would be a
+     * second fact; the outcome belongs in the ledger row, which is where the observer writes it.
+     */
+    private void auditAttempt(
+            Principal caller, TenantId tenant, AgentUpgradeRecord record, String upgradeId, Instant now) {
+        try {
+            unitOfWork.run(() -> {
+                audit.append(AuditEvent.of(
+                        tenant,
+                        caller.id(),
+                        VERB,
+                        AuditTargets.AGENT + record.agentId(),
+                        AuditDetails.of("upgrade", upgradeId),
+                        now));
+                // The platform's own chain names the attempt rather than the machine, so an attempt can be
+                // followed across tenants by its id alone.
+                audit.append(AuditEvent.of(
+                        TenantId.STANDALONE,
+                        caller.id(),
+                        VERB,
+                        AuditTargets.SYSTEM_UPGRADE + upgradeId,
+                        AuditDetails.of(
+                                "upgrade", upgradeId, "agent", record.agentId().toString()),
+                        now));
+                return null;
+            });
+        } catch (RuntimeException failed) {
+            gaps.record();
+        }
+    }
+
+    private AgentUpgradeRecord resolveAcrossTenants(String upgradeId) {
+        return FleetSweep.sweep(tenants)
+                .map(tenant -> upgrades.find(tenant, upgradeId))
+                .flatMap(Optional::stream)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("no such upgrade"));
+    }
+}

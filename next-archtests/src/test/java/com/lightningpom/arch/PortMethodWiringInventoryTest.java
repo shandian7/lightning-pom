@@ -1,0 +1,284 @@
+package com.lightningpom.arch;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Every method a core port declares is either called by somebody in the production code, or is on this list
+ * with a reason.
+ *
+ * <p>This is the axis {@code T10e} found by hand: {@code TransferLedger.collect} had a declaration, two
+ * adapters and a TCK, and no caller for three rounds — so a documented rule ("rows too old to be evidence get
+ * pruned") was really a claim about a method nothing ever ran. The same shape can appear on any other port,
+ * and nobody is going to re-read fifteen interfaces twice.
+ *
+ * <p>Called is read from bytecode, not from a text search, and a call counts only when the caller is a
+ * different class than the owner of the called method. That is what stops a port's own default body, or an
+ * adapter calling itself, from certifying its own wiring.
+ *
+ * <p>Both directions are asserted, for the reason {@code ProtocolWireInventoryTest} asserts both: an uncalled
+ * method outside the reserved list fails, and a reserved method that <em>gains</em> a caller fails too,
+ * because at that point the reservation note is the lie.
+ */
+class PortMethodWiringInventoryTest {
+
+    private static final JavaClasses CLASSES = new ClassFileImporter()
+            .withImportOption(new ImportOption.DoNotIncludeTests())
+            .withImportOption(new ImportOption.DoNotIncludePackageInfos())
+            .importPackages("com.lightningpom");
+
+    /** The ports are the interfaces the core declares for its adapters and gateways. */
+    private static final String CORE_PACKAGE = "com.lightningpom.core";
+
+    /** Declared by a port, called by no production class today. Each entry says why that is not an oversight. */
+    private static final Map<String, String> RESERVED = Map.of(
+            "PermissionContext$CheckedSupplier.get",
+                    "the JDK 25 ScopedValue migration's checked-exception adapter for the servlet filter: its get"
+                            + " is invoked by ScopedValue.call through the lambda, not by a source-level call in"
+                            + " production code, so a textual call search cannot see it. The filter's"
+                            + " PermissionContextFilterTest exercises both the success and the IOException path.",
+            "BuildConfigStore.findByName",
+                    "the one-name-per-tenant rule is the unique index uq_build_config_name, which the create"
+                            + " and update paths read back through the violation (the same shape the agent"
+                            + " roster uses) - asking here first would be the read-then-decide shape T8l and"
+                            + " T8m removed from the ports. The lookup exists for tests to observe a row"
+                            + " without writing, and its renderer is the M7-9 build screen.",
+            "GitRepositoryStore.findByUrl",
+                    "the same M7-4 boundary: a build configuration will name a repository by url, and the create"
+                            + " path refuses duplicates through the unique index rather than through a read-then-write"
+                            + " here. The method is the lookup half of that promise and is exercised by"
+                            + " JdbcGitRepositoryStoreTest until then.",
+            "EnrollmentCodeStore.find",
+                    "redemption goes through redeem, which claims the row and checks its"
+                            + " expiry in the same statement, and that is the only production path. This is the"
+                            + " non-consuming read next to it: a caller that asked here first would be reading a state"
+                            + " it then decides on, which is the shape T8l and T8m removed from the other ports and the"
+                            + " shape redeem's own javadoc warns about. Nothing may start calling it; tests use it to"
+                            + " observe a row without spending it.",
+            "AgentStore.findByName",
+                    "the rule it looks like - one name per tenant - is enforced by the statement"
+                            + " itself rather than by a read before it: uq_agent_name (V2, both engines) plus"
+                            + " JdbcAgentStore.save, which translates that violation into AgentNameAlreadyTakenException."
+                            + " A pre-check through this method is the read-then-decide shape T8l and T8m took off the"
+                            + " ports, so nothing should start calling it. It stays because tests read a row back by"
+                            + " name; deleting it is open work.",
+            "BuildReleaseRollbackStore.recentForBatch",
+                    "the bounded non-paged read is the fallback behind pageRecentForBatch for adapters without"
+                            + " a database, and the only production caller is the interface's own default; the"
+                            + " JDBC adapter counts and limits in the engine. Tests use it to read rows back"
+                            + " without asserting a page, and the console's history route never calls it.",
+            "BuildReleaseFileStore.forTarget",
+                    "the per-target read is the detail a future rollback screen needs ('what did this release"
+                            + " touch on this machine'); the driver reads the whole batch once instead of"
+                            + " querying per target. Tests use it to hold the target scoping claim; nothing"
+                            + " starts calling it from a loop.",
+            "ScriptStore.findByName",
+                    "the same shape as AgentStore.findByName: one name per tenant is"
+                            + " enforced by uq_script_name (V19, both engines) plus JdbcScriptStore, which translates"
+                            + " that violation into ScriptNameTakenException. A pre-check through this method would"
+                            + " be the read-then-decide shape T8l and T8m removed. It stays because tests read a row"
+                            + " back by name.",
+            "ReleaseChannel.byVersion",
+                    "the channel can name an exact release and nothing asks it to yet: the executor installs"
+                            + " the newest the channel offers, because accepting a caller-named version is the"
+                            + " arbitrary-version door the trust model refuses. It stays because a future"
+                            + " rollback-to-a-named-release flow is the one legitimate caller, and deleting it"
+                            + " would leave that flow re-deriving the version from the tag list.");
+
+    /**
+     * Floors for the measuring instrument, not for the ports: a scan that quietly found nothing would make both
+     * assertions above pass forever, which is the failure mode {@code T11k} and {@code T11s} each hit once.
+     */
+    private static final int PORTS_FLOOR = 13;
+
+    private static final int DECLARED_METHODS_FLOOR = 50;
+
+    @Test
+    void everyPortMethodIsCalledOrExplicitlyReserved() {
+        Set<String> calls = productionCalls();
+        List<String> uncalled = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> port : ports().entrySet()) {
+            // reserved keys name the port the way a reader names it in prose: by simple type name.
+            String named = simpleName(port.getKey());
+            for (String signature : port.getValue()) {
+                String method = signature.substring(0, signature.indexOf('('));
+                if (isCalled(port.getKey(), signature, calls) || RESERVED.containsKey(named + "." + method)) {
+                    continue;
+                }
+                uncalled.add(named + "." + signature);
+            }
+        }
+        assertTrue(
+                uncalled.isEmpty(),
+                "these port methods are declared but nothing in the production code calls"
+                        + " them, so the port advertises a capability the platform never runs: " + uncalled
+                        + "\nif one is deliberately unwired, add it to RESERVED naming what enforces its rule instead"
+                        + " and where the open work is; otherwise call it, or delete it");
+    }
+
+    @Test
+    void reservedPortMethodsStillHaveNoCaller() {
+        Set<String> calls = productionCalls();
+        Map<String, Set<String>> ports = ports();
+        List<String> nowCalled = new ArrayList<>();
+        for (String reserved : RESERVED.keySet()) {
+            int split = reserved.lastIndexOf('.');
+            String port = portOf(ports, reserved.substring(0, split));
+            String method = reserved.substring(split + 1);
+            Set<String> signatures = port == null ? null : ports.get(port);
+            if (signatures == null) {
+                nowCalled.add(reserved + " (no such port method any more - the reason is filed under a port"
+                        + " that no longer declares it)");
+                continue;
+            }
+            for (String signature : signatures) {
+                if (signature.startsWith(method + "(") && isCalled(port, signature, calls)) {
+                    nowCalled.add(reserved + "." + signature.substring(signature.indexOf('(')));
+                }
+            }
+        }
+        assertTrue(
+                nowCalled.isEmpty(),
+                "these reserved port methods now have a production caller, so the"
+                        + " reservation note is stale and has to be replaced by the wiring it describes: " + nowCalled);
+    }
+
+    @Test
+    void theScanSeesTheWholePortSurface() {
+        Map<String, Set<String>> ports = ports();
+        int methods = ports.values().stream().mapToInt(Set::size).sum();
+        Set<String> named = new TreeSet<>();
+        for (String port : ports.keySet()) {
+            named.add(simpleName(port));
+        }
+        System.out.println("[T12-ports] ports=" + ports.size() + " declaredMethods=" + methods
+                + " reserved=" + RESERVED.size() + " productionCalls="
+                + productionCalls().size()
+                + " portNames=" + named);
+        assertTrue(
+                ports.size() >= PORTS_FLOOR,
+                "the scan found " + ports.size() + " core ports, below the floor of "
+                        + PORTS_FLOOR
+                        + " this inventory was built against - the measuring instrument has a problem, not"
+                        + " the ports");
+        assertTrue(
+                methods >= DECLARED_METHODS_FLOOR,
+                "the scan found " + methods + " port methods, below the floor" + " of " + DECLARED_METHODS_FLOOR
+                        + ", so declarations are being missed rather than called");
+    }
+
+    /** port full class name -> every signature it declares. */
+    private static Map<String, Set<String>> ports() {
+        Map<String, Set<String>> out = new LinkedHashMap<>();
+        for (JavaClass clazz : CLASSES) {
+            if (!clazz.isInterface() || !clazz.getPackageName().startsWith(CORE_PACKAGE)) {
+                continue;
+            }
+            Set<String> signatures = new LinkedHashSet<>();
+            for (JavaMethod method : clazz.getMethods()) {
+                if (method.getModifiers().contains(JavaModifier.SYNTHETIC)) {
+                    continue;
+                }
+                // A port capability is what an adapter implements or overrides; a private/static helper
+                // (LoginThrottle.digest) is shared machinery, not a capability, and its only callers are
+                // the interface's own methods - which productionCalls() deliberately does not count.
+                if (method.getModifiers().contains(JavaModifier.PRIVATE)
+                        || method.getModifiers().contains(JavaModifier.STATIC)) {
+                    continue;
+                }
+                signatures.add(signature(method));
+            }
+            if (!signatures.isEmpty()) {
+                out.put(clazz.getName(), signatures);
+            }
+        }
+        return out;
+    }
+
+    /** {@code ownerFullName#method(Type,Type)} for every call a production class makes at another class. */
+    private static Set<String> productionCalls() {
+        Set<String> called = new LinkedHashSet<>();
+        for (JavaClass clazz : CLASSES) {
+            for (JavaMethodCall call : clazz.getMethodCallsFromSelf()) {
+                JavaClass owner = call.getTargetOwner();
+                if (owner.equals(clazz)) {
+                    continue;
+                }
+                called.add(owner.getName() + "#"
+                        + signature(call.getTarget().getName(), call.getTarget().getRawParameterTypes()));
+            }
+        }
+        return called;
+    }
+
+    /**
+     * Called on the port, or on any class implementing it: an adapter's override is the same delivery, and code
+     * holding the concrete adapter type is still production code using the capability.
+     */
+    private static boolean isCalled(String port, String signature, Set<String> calls) {
+        if (calls.contains(port + "#" + signature)) {
+            return true;
+        }
+        for (JavaClass clazz : CLASSES) {
+            if (clazz.isInterface() || !implementsPort(clazz, port)) {
+                continue;
+            }
+            if (calls.contains(clazz.getName() + "#" + signature)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean implementsPort(JavaClass clazz, String port) {
+        for (JavaClass face : clazz.getAllRawInterfaces()) {
+            if (face.getName().equals(port)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String simpleName(String fullName) {
+        int lastDot = fullName.lastIndexOf('.');
+        return fullName.substring(lastDot + 1);
+    }
+
+    /** the port a reserved note names, or null when no scanned port carries that simple name any more. */
+    private static String portOf(Map<String, Set<String>> ports, String named) {
+        for (String port : ports.keySet()) {
+            if (simpleName(port).equals(named)) {
+                return port;
+            }
+        }
+        return null;
+    }
+
+    private static String signature(JavaMethod method) {
+        return signature(method.getName(), method.getRawParameterTypes());
+    }
+
+    /** {@code method(Type,Type)}, the way both a declaration and a call site spell it after erasure. */
+    private static String signature(String name, List<JavaClass> params) {
+        List<String> spelled = new ArrayList<>();
+        for (JavaClass type : params) {
+            spelled.add(type.getSimpleName());
+        }
+        return name + "(" + String.join(",", spelled) + ")";
+    }
+}

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-credential</artifactId>
+    <name>LightningPom credential vault</name>
+
+    <!--
+      Coverage floors for this bundle, one per path. Measured 81.0% on the standalone reactor at
+      T130; each floor is its path's reading minus two points, truncated to two decimals, so ordinary drift does not red the gate but a hole does. The cluster
+      value lives in the cluster profile below.
+    -->
+    <properties>
+        <jacoco.bundle.line.minimum>0.79</jacoco.bundle.line.minimum>
+    </properties>
+
+    <dependencies>
+        <!-- no next-core here on purpose: the credential vault is primitives over the wire types, and
+             an edge it does not compile against is an edge the module graph does not need -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <profiles>
+        <profile>
+            <id>cluster</id>
+            <properties>
+                <!-- Measured 82.76% on the cluster path at T142; the floor is this reading minus two points, truncated to two decimals. -->
+                <jacoco.bundle.line.minimum>0.80</jacoco.bundle.line.minimum>
+            </properties>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!--
+                  Coverage is a claim each module makes about itself: declaring the plugin turns on the
+                  inherited check execution, which reads the floor named in this pom's properties.
+                -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

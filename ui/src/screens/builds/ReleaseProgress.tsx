@@ -1,0 +1,123 @@
+import { Button, Descriptions, Space, Table, Tag, Typography } from 'antd';
+import type { TableProps } from 'antd';
+import type { BuildReleaseTargetView, BuildReleaseView } from '../../api/api';
+import { RELEASE_STATUS_COLOR } from './constants';
+import { t } from '../../i18n/i18n';
+
+/** The release-target table's columns; the agent column resolves ids through the screen's roster. */
+export function releaseTargetColumns(
+  agentName: (id: string) => string,
+): TableProps<BuildReleaseTargetView>['columns'] {
+  return [
+    {
+      title: t('builds.release.target'),
+      dataIndex: 'agentId',
+      render: (id: string) => agentName(id),
+    },
+    {
+      title: t('builds.release.root'),
+      dataIndex: 'rootId',
+    },
+    {
+      title: t('builds.release.path'),
+      dataIndex: 'targetPath',
+    },
+    {
+      title: t('builds.release.status'),
+      dataIndex: 'status',
+      render: (status: BuildReleaseTargetView['status']) => (
+        <Tag color={RELEASE_STATUS_COLOR[status]}>{status}</Tag>
+      ),
+    },
+    {
+      title: t('builds.release.count'),
+      dataIndex: 'artifactCount',
+    },
+    {
+      title: t('builds.release.failure'),
+      dataIndex: 'failureReason',
+      render: (reason: string | null) => reason ?? '—',
+    },
+  ];
+}
+
+/** The modal footer: submit/close while the release is being shaped, close-only once it is in flight. */
+export function releaseModalFooter(props: {
+  shaping: boolean;
+  submitting: boolean;
+  onCancel: () => void;
+  onSubmit: () => void;
+  onClose: () => void;
+}) {
+  if (props.shaping) {
+    return [
+      <Button key="cancel" onClick={props.onCancel}>
+        {t('common.cancel')}
+      </Button>,
+      <Button key="submit" type="primary" loading={props.submitting} onClick={props.onSubmit}>
+        {t('builds.release.submit')}
+      </Button>,
+    ];
+  }
+  return [
+    <Button key="close" onClick={props.onClose}>
+      {t('common.close')}
+    </Button>,
+  ];
+}
+
+/** The in-flight view: the release's own facts, its per-target outcomes, and a plain running/closed line. */
+export function ReleaseProgress(props: {
+  release: BuildReleaseView | null;
+  agentName: (id: string) => string;
+}) {
+  const release = props.release;
+  return (
+    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+      {release === null ? (
+        <Typography.Text type="secondary">{t('builds.release.running')}</Typography.Text>
+      ) : (
+        <>
+          <Descriptions column={2} size="small" bordered>
+            <Descriptions.Item label={t('builds.release.status')}>
+              <Tag color={RELEASE_STATUS_COLOR[release.status]}>{release.status}</Tag>
+            </Descriptions.Item>
+            <Descriptions.Item
+              label={t('builds.release.counts', {
+                succeeded: release.succeededCount,
+                failed: release.failedCount,
+              })}
+            >
+              {release.succeededCount + release.failedCount} / {release.targetCount}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('builds.release.count')}>
+              {release.artifactCount}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('builds.release.bytes')}>
+              {release.artifactBytes}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('builds.release.failure')} span={2}>
+              {release.failureReason ?? '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('builds.release.detail')} span={2}>
+              {release.failureDetail ?? '—'}
+            </Descriptions.Item>
+          </Descriptions>
+          <Table
+            size="small"
+            rowKey="id"
+            pagination={false}
+            columns={releaseTargetColumns(props.agentName)}
+            dataSource={release.targets}
+            scroll={{ x: 560 }}
+          />
+          {release.status === 'RUNNING' ? (
+            <Typography.Text type="secondary">{t('builds.release.running')}</Typography.Text>
+          ) : (
+            <Typography.Text type="secondary">{t('builds.release.closed')}</Typography.Text>
+          )}
+        </>
+      )}
+    </Space>
+  );
+}

@@ -1,0 +1,43 @@
+# Dependency-security sweep.
+#
+# The delivery pipeline is a push gate and deliberately does not carry NVD downloads or a network-
+# dependent scanner; this scheduled job is the complement HANDOFF §4 records as the operator-run
+# profile. It fails on CVSS >= 7 so a known high/critical issue becomes a red run instead of a report
+# nobody opens. NVD_API_KEY is optional (the NVD allows anonymous requests at a lower rate); set it
+# as a repository secret to keep the run inside the API's budget.
+name: security
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Thursday 04:00 UTC, offset from the MySQL job so the two weekly sweeps do not queue together.
+    - cron: "0 4 * * 4"
+
+jobs:
+  dependency-check:
+    name: OWASP dependency-check (fail on CVSS >= 7)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: dependency-check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: >-
+          mvn -B -ntp -Pdependency-check verify -DskipTests
+          -DfailBuildOnCVSS=7
+          -DnvdApiKey="$NVD_API_KEY"
+          -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+      - name: upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-check-report
+          path: target/dependency-check-report.html
+          if-no-files-found: ignore

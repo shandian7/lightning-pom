@@ -1,0 +1,33 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import { clearChunkRecovery, installChunkRecovery } from './bootstrap/chunkRecovery';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { t } from './i18n/i18n';
+import './styles.css';
+import { initialThemeMode } from './theme';
+
+const shell = document.getElementById('lightningpom-shell');
+if (shell === null) {
+  // The delivery assertion in next-archtests looks for this id inside the packaged jar, so a page without it
+  // means the build did not land where the backend expects it - worth failing loudly at load time.
+  throw new Error(t('shell.mountMissing'));
+}
+
+// Set before the first render: the stylesheet keys its painted surfaces on this attribute, and an operator
+// whose machine is dark should not get one light frame while React resolves the same preference.
+document.documentElement.dataset.theme = initialThemeMode();
+
+// Installed before the first render so a modulepreload failure during the initial load is caught too. A clean
+// mount clears the retry mark, giving the next deploy a fresh single retry.
+installChunkRecovery();
+createRoot(shell).render(
+  <StrictMode>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  </StrictMode>,
+);
+// React 19 dropped render's completion callback; a microtask after the synchronous commit clears the retry
+// mark once the app is up, giving the next deploy a fresh single retry.
+queueMicrotask(clearChunkRecovery);

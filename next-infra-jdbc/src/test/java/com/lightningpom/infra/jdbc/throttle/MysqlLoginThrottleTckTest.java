@@ -1,0 +1,59 @@
+package com.lightningpom.infra.jdbc.throttle;
+
+import com.lightningpom.core.port.LoginThrottle;
+import com.lightningpom.infra.jdbc.FlywayMigrator;
+import com.lightningpom.tck.LoginThrottleTck;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The same conformance suite the in-memory and SQLite adapters pass, against MySQL.
+ *
+ * <p>The point is the SQL, which is portable only until someone writes a dialect-specific statement:
+ * the DELETE-then-INSERT on a keyed table and the window count are exercised here rather than assumed
+ * from the SQLite run.
+ */
+@EnabledIfSystemProperty(named = "lightningpom.test.mysql.url", matches = ".+")
+class MysqlLoginThrottleTckTest extends LoginThrottleTck {
+
+    static HikariDataSource dataSource;
+
+    @BeforeAll
+    static void connect() {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(System.getProperty("lightningpom.test.mysql.url"));
+        config.setUsername(System.getProperty("lightningpom.test.mysql.username", "root"));
+        config.setPassword(System.getProperty("lightningpom.test.mysql.password", ""));
+        config.setMaximumPoolSize(1);
+        dataSource = new HikariDataSource(config);
+        // Migrates here rather than relying on another test class having run first: on an empty
+        // database the JUnit class order decides, and this class lost that race.
+        new FlywayMigrator(dataSource);
+    }
+
+    @AfterAll
+    static void close() {
+        dataSource.close();
+    }
+
+    @Override
+    protected LoginThrottle freshThrottle() {
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.execute("DELETE FROM login_failure");
+        } catch (SQLException e) {
+            throw new IllegalStateException("cannot clear login_failure", e);
+        }
+        return new JdbcLoginThrottle(
+                new JdbcTemplate(dataSource), new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
+    }
+}

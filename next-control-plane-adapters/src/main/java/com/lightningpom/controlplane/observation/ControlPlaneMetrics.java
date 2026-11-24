@@ -1,0 +1,256 @@
+package com.lightningpom.controlplane.observation;
+
+import com.lightningpom.core.observation.AuditGapCounter;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * The process-local numbers this control plane publishes about its own work.
+ *
+ * <p>They live beside the operations page rather than on it. That page is a read of the database
+ * ({@code ReadOpsSummaryUseCase}), so it can only report state that was written down; the connection a
+ * machine currently holds, the command a thread is parked on and the transfer a driver is moving are all
+ * facts about this process's memory that no row names. Micrometer's registry is the shape an external
+ * monitor already knows how to scrape, and {@code /actuator/metrics} is where the same numbers become
+ * readable without inventing a second JSON contract for the console.
+ *
+ * <p>Recording is one atomic increment on a pre-built meter: no lock, no I/O, no blocking, so a business
+ * thread pays no more than it did before. Nothing here is a source of truth - a metric is sampled at scrape
+ * time and a restart resets it, which is why the operations page keeps its own counts where the row is the
+ * evidence.
+ *
+ * <p>The names are constants rather than string literals at every call site: {@code /actuator/metrics/<name>}
+ * is the URL an operator is given, so the identifier is contract-shaped even though the endpoint is only
+ * exposed to a signed-in operator.
+ */
+public final class ControlPlaneMetrics {
+
+    /** Authenticated agent sessions this instance currently holds. */
+    public static final String AGENT_SESSIONS_ACTIVE = "lightningpom.agent.sessions.active";
+
+    /** Every transport open on the agent endpoint, including the ones still handshaking. */
+    public static final String AGENT_CONNECTIONS_OPEN = "lightningpom.agent.connections.open";
+
+    /** Sockets that ended, tagged by protocol close code and whether the peer had authenticated. */
+    public static final String AGENT_SESSIONS_CLOSED = "lightningpom.agent.sessions.closed";
+
+    /** Dispatch calls handed to the command gateway, successful and failed alike. */
+    public static final String COMMAND_DISPATCH = "lightningpom.command.dispatch";
+
+    /** Dispatches that waited out their deadline; the process may still be running. */
+    public static final String COMMAND_TIMED_OUT = "lightningpom.command.timed_out";
+
+    /** Dispatches whose result frame never arrived although the machine said the command had ended. */
+    public static final String COMMAND_RESULT_LOST = "lightningpom.command.result_lost";
+
+    /** Dispatches whose agent had no live session, or whose socket died before the result. */
+    public static final String COMMAND_UNREACHABLE = "lightningpom.command.unreachable";
+
+    /** File transfers being driven right now, by direction. */
+    public static final String TRANSFER_IN_FLIGHT = "lightningpom.transfer.in_flight";
+
+    /** File transfers that finished and were acknowledged, by direction. */
+    public static final String TRANSFER_COMPLETED = "lightningpom.transfer.completed";
+
+    /** File transfers that ended any other way, by direction; the refusal itself keeps its own exception. */
+    public static final String TRANSFER_FAILED = "lightningpom.transfer.failed";
+
+    /** Audit rows this instance lost since startup; the same object the operations page reads. */
+    public static final String AUDIT_GAPS = "lightningpom.audit.gaps";
+
+    /** Completed alert scans, one per scheduler pass that reached the evaluator. */
+    public static final String ALERT_SCAN_PASSES = "lightningpom.alert.scan.passes";
+
+    /** Tenants the evaluator claimed in those passes; the sum, not the current number of tenants. */
+    public static final String ALERT_SCAN_TENANTS = "lightningpom.alert.scan.tenants";
+
+    /** Average CPU across agents that sent a sample; NaN when none has. */
+    public static final String AGENT_CPU_PERCENT = "lightningpom.agent.cpu.percent";
+
+    /** Average used-memory ratio across agents that sent a sample. */
+    public static final String AGENT_MEMORY_USED_RATIO = "lightningpom.agent.memory.used.ratio";
+
+    /** Average used-disk ratio across agents that sent a sample. */
+    public static final String AGENT_DISK_USED_RATIO = "lightningpom.agent.disk.used.ratio";
+
+    /** Average one-minute load across agents that sent a sample. */
+    public static final String AGENT_LOAD1 = "lightningpom.agent.load1";
+
+    /** Average process count across agents that sent a sample. */
+    public static final String AGENT_PROCESSES = "lightningpom.agent.processes";
+
+    /** Sessions that have sent at least one sample, so a dashboard can tell "zero" from "nobody reported". */
+    public static final String AGENT_METRICS_SAMPLES = "lightningpom.agent.metrics.samples";
+
+    private static final String DIRECTION = "direction";
+
+    /** The two directions a transfer can move in; the tag value is the lower-case name. */
+    public enum TransferDirection {
+        PUSH,
+        PULL;
+
+        String tag() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private final MeterRegistry registry;
+    private final Counter commandDispatch;
+    private final Counter commandTimedOut;
+    private final Counter commandResultLost;
+    private final Counter commandUnreachable;
+    private final Counter pushCompleted;
+    private final Counter pullCompleted;
+    private final Counter pushFailed;
+    private final Counter pullFailed;
+    private final Counter alertScanPasses;
+    private final Counter alertScanTenants;
+    private final AtomicInteger pushesInFlight = new AtomicInteger();
+    private final AtomicInteger pullsInFlight = new AtomicInteger();
+
+    public ControlPlaneMetrics(MeterRegistry registry) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.commandDispatch = Counter.builder(COMMAND_DISPATCH)
+                .description("command dispatches handed to the gateway")
+                .register(registry);
+        this.commandTimedOut = Counter.builder(COMMAND_TIMED_OUT)
+                .description("command dispatches that waited out their deadline")
+                .register(registry);
+        this.commandResultLost = Counter.builder(COMMAND_RESULT_LOST)
+                .description("command dispatches whose result frame never arrived")
+                .register(registry);
+        this.commandUnreachable = Counter.builder(COMMAND_UNREACHABLE)
+                .description("command dispatches whose agent session was gone")
+                .register(registry);
+        this.pushCompleted = transferCounter(TransferDirection.PUSH, TRANSFER_COMPLETED, "push transfers published");
+        this.pullCompleted = transferCounter(TransferDirection.PULL, TRANSFER_COMPLETED, "pull transfers published");
+        this.pushFailed =
+                transferCounter(TransferDirection.PUSH, TRANSFER_FAILED, "push transfers that did not finish");
+        this.pullFailed =
+                transferCounter(TransferDirection.PULL, TRANSFER_FAILED, "pull transfers that did not finish");
+        this.alertScanPasses = Counter.builder(ALERT_SCAN_PASSES)
+                .description("alert scans that reached the evaluator")
+                .register(registry);
+        this.alertScanTenants = Counter.builder(ALERT_SCAN_TENANTS)
+                .description("tenants claimed by alert scans")
+                .register(registry);
+        // The gauge holds the counter object, not the value: a scrape reads the number the drivers moved,
+        // and the object lives as long as this process does.
+        Gauge.builder(TRANSFER_IN_FLIGHT, pushesInFlight, AtomicInteger::get)
+                .tag(DIRECTION, TransferDirection.PUSH.tag())
+                .description("file transfers being driven right now")
+                .register(registry);
+        Gauge.builder(TRANSFER_IN_FLIGHT, pullsInFlight, AtomicInteger::get)
+                .tag(DIRECTION, TransferDirection.PULL.tag())
+                .description("file transfers being driven right now")
+                .register(registry);
+    }
+
+    /**
+     * The same meters plus the one number that already existed as an object: {@code AuditGapCounter} is shared
+     * with the dispatch use case, so the gauge reads the instance the loss was recorded on.
+     */
+    public ControlPlaneMetrics(MeterRegistry registry, AuditGapCounter auditGaps) {
+        this(registry);
+        Objects.requireNonNull(auditGaps, "auditGaps");
+        Gauge.builder(AUDIT_GAPS, auditGaps, AuditGapCounter::count)
+                .description("audit rows this instance lost since startup")
+                .register(registry);
+    }
+
+    /**
+     * The shape the delivery tests were built against: a private registry nobody scrapes. The numbers still
+     * exist, so calling code needs no null branch; they simply have no reader.
+     */
+    public static ControlPlaneMetrics unrecorded() {
+        return new ControlPlaneMetrics(new SimpleMeterRegistry());
+    }
+
+    /** One completed scan pass and the tenants it claimed. */
+    public void alertScan(int tenants) {
+        alertScanPasses.increment();
+        if (tenants > 0) {
+            alertScanTenants.increment(tenants);
+        }
+    }
+
+    /** One dispatch attempt, before the gateway decides whether a socket exists. */
+    public void commandDispatch() {
+        commandDispatch.increment();
+    }
+
+    public void commandTimedOut() {
+        commandTimedOut.increment();
+    }
+
+    public void commandResultLost() {
+        commandResultLost.increment();
+    }
+
+    public void commandUnreachable() {
+        commandUnreachable.increment();
+    }
+
+    /**
+     * One agent socket ended. The close code is what the protocol carries; the free-text reason is
+     * peer-supplied and unbounded, so it stays on the single {@code AGENT_SESSION_CLOSED} log line rather than
+     * becoming a tag an attacker can multiply.
+     */
+    public void sessionClosed(int closeStatus, boolean authenticated) {
+        registry.counter(
+                        AGENT_SESSIONS_CLOSED,
+                        "status",
+                        Integer.toString(closeStatus),
+                        "authenticated",
+                        Boolean.toString(authenticated))
+                .increment();
+    }
+
+    /** A transfer call entered a driver; paired with {@link #transferFinished}. */
+    public void transferStarted(TransferDirection direction) {
+        inFlight(direction).incrementAndGet();
+    }
+
+    /**
+     * A transfer call left its driver, whether it published or not. Callers pair this with
+     * {@link #transferStarted} in a {@code finally}, so a failed transfer still takes its share of the gauge
+     * back out.
+     */
+    public void transferFinished(TransferDirection direction, boolean completed) {
+        inFlight(direction).decrementAndGet();
+        (completed ? completedCounter(direction) : failedCounter(direction)).increment();
+    }
+
+    private AtomicInteger inFlight(TransferDirection direction) {
+        return switch (direction) {
+            case PUSH -> pushesInFlight;
+            case PULL -> pullsInFlight;
+        };
+    }
+
+    private Counter completedCounter(TransferDirection direction) {
+        return switch (direction) {
+            case PUSH -> pushCompleted;
+            case PULL -> pullCompleted;
+        };
+    }
+
+    private Counter failedCounter(TransferDirection direction) {
+        return switch (direction) {
+            case PUSH -> pushFailed;
+            case PULL -> pullFailed;
+        };
+    }
+
+    private Counter transferCounter(TransferDirection direction, String name, String description) {
+        return Counter.builder(name)
+                .tag(DIRECTION, direction.tag())
+                .description(description)
+                .register(registry);
+    }
+}

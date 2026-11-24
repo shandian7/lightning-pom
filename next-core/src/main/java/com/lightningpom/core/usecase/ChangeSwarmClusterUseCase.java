@@ -1,0 +1,143 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.port.DockerSwarmGateway;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.protocol.SwarmClusterActionArgs;
+import com.lightningpom.protocol.SwarmServiceAction;
+import java.time.Instant;
+
+/**
+ * The cluster's own lifecycle: init, join, leave, and removing or changing a node.
+ *
+ * <p>Owner-only ({@link Action#MANAGE_DOCKER_SWARM_CLUSTER}). The service action is the daily-operations door;
+ * this one changes who the fleet is, so an account that may restart a container may not dissolve the cluster
+ * that runs it.
+ *
+ * <p>One verb per action, because the chain is read to answer "who took this node out" and a generic
+ * {@code docker.swarm.cluster.change} would push the distinction into a detail nobody filters on. The detail
+ * carries the node and the fields that changed, never the join token: the token is a credential, and a chain
+ * row that carried it would be a second copy of a secret. The destructive echo fields travel in the request
+ * and are checked by the agent next to the engine, so they are not chain content either.
+ *
+ * <p>Audited after the engine accepted the action, the same order every other write uses: a refused request
+ * leaves no event, because nothing on the machine changed. The reverse is the dispatch gap - the action stands
+ * when the append rolls back, so the loss keeps the shared evidence and a structured WARN is the only line it
+ * leaves.
+ */
+public final class ChangeSwarmClusterUseCase {
+
+    public static final Action ACTION = Action.MANAGE_DOCKER_SWARM_CLUSTER;
+
+    public static final String INIT_ACTION = "docker.swarm.init";
+    public static final String JOIN_ACTION = "docker.swarm.join";
+    public static final String LEAVE_ACTION = "docker.swarm.leave";
+    public static final String NODE_UPDATE_ACTION = "docker.swarm.node.update";
+    public static final String NODE_REMOVE_ACTION = "docker.swarm.node.remove";
+
+    private static final System.Logger LOG = System.getLogger(ChangeSwarmClusterUseCase.class.getName());
+
+    private final AgentStore agents;
+    private final DockerSwarmGateway gateways;
+    private final AuditRecorder audit;
+    private final UnitOfWork unitOfWork;
+    private final AuditGapCounter auditGaps;
+
+    public ChangeSwarmClusterUseCase(
+            AgentStore agents, DockerSwarmGateway gateways, AuditRecorder audit, UnitOfWork unitOfWork) {
+        this(agents, gateways, audit, unitOfWork, new AuditGapCounter());
+    }
+
+    public ChangeSwarmClusterUseCase(
+            AgentStore agents,
+            DockerSwarmGateway gateways,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AuditGapCounter auditGaps) {
+        this.agents = agents;
+        this.gateways = gateways;
+        this.audit = audit;
+        this.unitOfWork = unitOfWork;
+        this.auditGaps = auditGaps;
+    }
+
+    /**
+     * Applies one cluster action after authorising it on both the tenant and the row. The action's argument
+     * shape was checked by the wire record; the two echoes only the engine can confirm are checked by the
+     * agent, because a control plane that kept its own copy of the swarm id or the node list would be a second
+     * truth that drifts.
+     */
+    public void change(
+            Principal caller,
+            TenantId tenant,
+            AgentId agentId,
+            SwarmServiceAction action,
+            SwarmClusterActionArgs args,
+            Instant now) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, tenant, agentId.value(), null);
+        if (!action.isCluster()) {
+            throw new IllegalArgumentException(action + " is not a cluster action");
+        }
+        // The wire record repeats this on the agent; the control plane applies it first so a direct API
+        // caller gets its 400 before any machine is asked.
+        args.validateFor(action);
+
+        gateways.changeCluster(DockerReadScope.resolve(agents, tenant, agentId), action, args);
+
+        String detail;
+        switch (action) {
+            case INIT -> detail = AuditDetails.of("force", Boolean.TRUE.equals(args.force()));
+            case JOIN -> detail = AuditDetails.of("count", args.remoteAddrs().size());
+            case LEAVE -> detail = AuditDetails.of("force", args.force());
+            case REMOVE_NODE -> detail = AuditDetails.of("node", args.nodeId());
+            case UPDATE_NODE ->
+                detail = args.availability() != null && args.role() != null
+                        ? AuditDetails.of(
+                                "node", args.nodeId(), "availability", args.availability(), "role", args.role())
+                        : args.availability() != null
+                                ? AuditDetails.of("node", args.nodeId(), "availability", args.availability())
+                                : AuditDetails.of("node", args.nodeId(), "role", args.role());
+            default -> throw new IllegalArgumentException(action + " is not a cluster action");
+        }
+        try {
+            unitOfWork.run(() -> {
+                audit.append(
+                        AuditEvent.of(tenant, caller.id(), verb(action), AuditTargets.AGENT + agentId, detail, now));
+                return null;
+            });
+        } catch (RuntimeException rolledBack) {
+            auditGaps.record();
+            LOG.log(
+                    System.Logger.Level.ERROR,
+                    "AUDIT_GAP action=" + verb(action)
+                            + " agentId=" + agentId
+                            + " tenant=" + tenant
+                            + " cause=" + rolledBack.getClass().getSimpleName()
+                            + " chainCheckCannotDetect=true");
+        }
+    }
+
+    /** Exposed so the vocabulary inventory and the tests read the same table the code uses. */
+    static String verb(SwarmServiceAction action) {
+        return switch (action) {
+            case INIT -> INIT_ACTION;
+            case JOIN -> JOIN_ACTION;
+            case LEAVE -> LEAVE_ACTION;
+            case REMOVE_NODE -> NODE_REMOVE_ACTION;
+            case UPDATE_NODE -> NODE_UPDATE_ACTION;
+            default -> throw new IllegalArgumentException(action + " is not a cluster action");
+        };
+    }
+}

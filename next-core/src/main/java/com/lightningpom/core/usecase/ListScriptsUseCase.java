@@ -1,0 +1,40 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.script.Script;
+import com.lightningpom.core.script.ScriptNotFoundException;
+import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.util.UUID;
+
+/**
+ * The script library as the caller's tenant sees it. Reading a body is granted to the monitoring role too,
+ * because a script is platform configuration rather than a customer machine's data — the same reasoning that
+ * lets OBSERVER read the command mirror. The body never carries a secret: injection happens at run time.
+ */
+public final class ListScriptsUseCase {
+
+    private final ScriptStore scripts;
+
+    public ListScriptsUseCase(ScriptStore scripts) {
+        this.scripts = scripts;
+    }
+
+    /** One page with the scope pushed down; SELF means scripts the caller created. */
+    public PageResult<Script> page(Principal caller, PageRequest request) {
+        ResolvedScope scope = RoleBasedAuthorizer.requireRows(caller, Action.READ_SCRIPTS, ResourceType.SCRIPT);
+        return scripts.page(caller.tenant(), scope, caller.id(), request);
+    }
+
+    public Script find(Principal caller, UUID id) {
+        ResolvedScope scope = RoleBasedAuthorizer.requireRows(caller, Action.READ_SCRIPTS, ResourceType.SCRIPT);
+        return scripts.find(caller.tenant(), id)
+                .filter(script -> scope.allows(script.id(), script.createdBy(), caller.id()))
+                .orElseThrow(() -> new ScriptNotFoundException("no script " + id + " in this tenant"));
+    }
+}

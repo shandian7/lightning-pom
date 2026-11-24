@@ -1,0 +1,62 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigNotFoundException;
+import com.lightningpom.core.build.BuildConfigStore;
+import com.lightningpom.core.build.BuildReleaseBatch;
+import com.lightningpom.core.build.BuildReleaseNotFoundException;
+import com.lightningpom.core.build.BuildReleaseSnapshot;
+import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.util.UUID;
+
+/**
+ * One release, addressed through the run it ships.
+ *
+ * <p>The answer carries the batch and its target rows. The batch answers the aggregate ("3 of 5 succeeded"),
+ * each target answers which machine failed and why. It deliberately carries no transcript - the two transfer
+ * ledgers are the operational record, and these rows are the state.
+ *
+ * <p>The scope is the same as the run's read: another tenant, another configuration or another run
+ * answers 404, so the address cannot be used to probe ids across those boundaries.
+ */
+public final class ViewBuildReleaseUseCase {
+
+    private final BuildReleaseStore releases;
+    private final BuildConfigStore configs;
+
+    public ViewBuildReleaseUseCase(BuildReleaseStore releases) {
+        this(releases, null);
+    }
+
+    public ViewBuildReleaseUseCase(BuildReleaseStore releases, BuildConfigStore configs) {
+        this.releases = releases;
+        this.configs = configs;
+    }
+
+    public BuildReleaseSnapshot view(Principal caller, TenantId tenant, UUID configId, UUID runId, UUID releaseId) {
+        RoleBasedAuthorizer.require(caller, Action.READ_BUILDS, tenant);
+        BuildReleaseBatch batch = releases.findBatch(tenant, releaseId)
+                .filter(found ->
+                        found.configId().equals(configId) && found.runId().equals(runId))
+                .orElseThrow(() -> new BuildReleaseNotFoundException(
+                        "no release " + releaseId + " of run " + runId + " in this tenant"));
+        requireConfig(caller, tenant, configId);
+        return new BuildReleaseSnapshot(batch, releases.targets(tenant, releaseId));
+    }
+
+    private void requireConfig(Principal caller, TenantId tenant, UUID configId) {
+        if (configs == null) {
+            return;
+        }
+        BuildConfig config = configs.find(tenant, configId)
+                .orElseThrow(() ->
+                        new BuildConfigNotFoundException("no build configuration " + configId + " in this tenant"));
+        RoleBasedAuthorizer.requireRow(
+                caller, Action.READ_BUILDS, ResourceType.BUILD_CONFIG, tenant, config.id(), config.createdBy());
+    }
+}

@@ -1,0 +1,42 @@
+{
+  "flow" : "agents-swarm",
+  "domain" : "agents",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/agents",
+    "status" : 200,
+    "capture" : {
+      "agentId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].enrolledAtEpochMillis:number", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.records[].publicKeyFingerprint:string", "$.records[].revokedAtEpochMillis:null", "$.records[].versionMatches:boolean", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/swarm/nodes",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].address:string", "$[].availability:string", "$[].id:string", "$[].name:string", "$[].role:string", "$[].state:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/swarm/services",
+    "status" : 200,
+    "capture" : {
+      "serviceId" : "$[0].id"
+    },
+    "shape" : [ "$:array", "$[].id:string", "$[].image:string", "$[].mode:string", "$[].name:string", "$[].replicas:number", "$[].spec:null", "$[].version:null" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/swarm/tasks",
+    "status" : 200,
+    "capture" : {
+      "taskId" : "$[0].id"
+    },
+    "shape" : [ "$:array", "$[].desiredState:string", "$[].id:string", "$[].name:string", "$[].nodeId:string", "$[].serviceId:string", "$[].state:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/swarm/services/{{serviceId}}/logs",
+    "status" : 200
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/swarm/tasks/{{taskId}}/logs",
+    "status" : 200
+  } ]
+}

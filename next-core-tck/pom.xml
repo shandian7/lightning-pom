@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-core-tck</artifactId>
+    <name>LightningPom SPI technology compatibility kit</name>
+
+    <!--
+      Coverage check skipped: its suites are abstract conformances that run inside the adapters' own reactors, so this
+      bundle's own coverage number describes the TCK, not the platform.
+    -->
+    <properties>
+        <jacoco.check.skip>true</jacoco.check.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+            <!--
+              L8 (2026-11-12): provided rather than compile. The TCK's classes speak next-core types in their
+              signatures, so the dependency has to be on the compile classpath; making it non-transitive means
+              an adapter that consumes the TCK must declare next-core itself instead of inheriting it through
+              this bundle. Splitting the ports into their own artifact is a module-boundary decision and is
+              deliberately not part of this change.
+            -->
+            <scope>provided</scope>
+        </dependency>
+        <!-- Named directly because TransferLedgerTck speaks FileDirection: the suite would compile without
+             it, inherited through next-core, and that is exactly how a module ends up depending on a class
+             its own pom does not admit to using. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <!--
+          OidcTestProvider (support/) mints the discovery document, the JWKS and the tokens that the
+          adapter tests and the control plane's API tests read over a real socket; the JSON writing is
+          Jackson's, so the dependency is declared rather than borrowed from whichever consumer happens
+          to carry the jar.
+        -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+        </dependency>
+    </dependencies>
+</project>

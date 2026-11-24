@@ -1,0 +1,339 @@
+import { AlertOutlined } from '@ant-design/icons';
+import { Card, Modal, Space } from 'antd';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  deleteAlertChannel,
+  deleteAlertRule,
+  isFailure,
+  listAlertChannels,
+  listAlertDeliveries,
+  listAlertEvents,
+  listAlertRules,
+  previewAlertRule,
+  resendAlertDelivery,
+  testAlertChannel,
+  type AlertChannelView,
+  type AlertDeliveryView,
+  type AlertEventView,
+  type AlertRuleView,
+} from '../api/api';
+import type { Reporter } from '../components/FailureAlert';
+import { useHashRoute } from '../hooks/useHashRoute';
+import { usePagedRead } from '../hooks/usePagedRead';
+import { t } from '../i18n/i18n';
+import { usePermissions } from '../permissions/PermissionProvider';
+import {
+  alertChannelColumns,
+  alertDeliveryColumns,
+  alertEventColumns,
+  alertRuleColumns,
+} from './alerts/columns';
+import { AlertsExtra, AlertsTabs } from './alerts/AlertsTabs';
+import { ChannelEditor } from './alerts/ChannelEditor';
+import { PreviewModal, type RulePreview } from './alerts/PreviewModal';
+import { RuleEditor } from './alerts/RuleEditor';
+import { SilenceDialog } from './alerts/SilenceDialog';
+
+const ALERT_SECTIONS = ['rules', 'events', 'channels', 'deliveries'] as const;
+type AlertSection = (typeof ALERT_SECTIONS)[number];
+
+function alertSectionOf(value: string | undefined): AlertSection {
+  return (ALERT_SECTIONS as readonly string[]).includes(value ?? '')
+    ? (value as AlertSection)
+    : 'rules';
+}
+
+/**
+ * The alert console: rules, their transition log, channels and the delivery queue. Every route is one the
+ * backend already guards; the screen adds no evaluation, it only calls preview (the shared predicate core) and
+ * shows what came back.
+ *
+ * <p>The tab is a hash segment (`#/alerts/events`), so a hand-over link opens the same tab and a reload
+ * keeps it.
+ */
+export function AlertsScreen(props: { report: Reporter }) {
+  const onFailure = props.report('alerts');
+  const permissions = usePermissions();
+  const { segments, navigate } = useHashRoute('alerts');
+  const tab = alertSectionOf(segments[1]);
+  const selectTab = (next: string) => {
+    navigate(alertSectionOf(next), true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const canWriteRules = permissions.can('MANAGE_ALERTS');
+  const canWriteChannels = permissions.can('MANAGE_ALERT_CHANNELS');
+  const [eventRule, setEventRule] = useState<string | null>(null);
+  // Four server-paged reads, one per tab. Rules and channels feed the header actions and the rule
+  // editor, so they read with the screen; the transition log and the delivery queue only read once
+  // their tab is opened, which is what `enabled` preserves.
+  const rulesRead = usePagedRead<AlertRuleView>({ fetch: listAlertRules, onFailure });
+  const channelsRead = usePagedRead<AlertChannelView>({ fetch: listAlertChannels, onFailure });
+  const eventsFetch = useCallback(
+    (current: number, size: number) => listAlertEvents(eventRule, current, size),
+    [eventRule],
+  );
+  const eventsRead = usePagedRead<AlertEventView>({
+    fetch: eventsFetch,
+    onFailure,
+    enabled: tab === 'events',
+  });
+  const deliveriesRead = usePagedRead<AlertDeliveryView>({
+    fetch: listAlertDeliveries,
+    onFailure,
+    enabled: tab === 'deliveries',
+  });
+  const rules = rulesRead.page;
+  const channels = channelsRead.page;
+  const events = eventsRead.page;
+  const deliveries = deliveriesRead.page;
+  const [busy, setBusy] = useState(false);
+  const [editor, setEditor] = useState<{ open: boolean; editing: AlertRuleView | null }>({
+    open: false,
+    editing: null,
+  });
+  const [preview, setPreview] = useState<RulePreview | null>(null);
+  const [silencing, setSilencing] = useState<AlertRuleView | null>(null);
+  const [channelEditor, setChannelEditor] = useState<{
+    open: boolean;
+    editing: AlertChannelView | null;
+  }>({ open: false, editing: null });
+
+  const removeRule = useCallback(
+    async (rule: AlertRuleView) => {
+      setBusy(true);
+      try {
+        const answer = await deleteAlertRule(rule.id);
+        if (answer !== true) {
+          onFailure(answer);
+          return;
+        }
+        onFailure(null);
+        void rulesRead.reload();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onFailure, rulesRead.reload],
+  );
+
+  const removeChannel = useCallback(
+    async (channel: AlertChannelView) => {
+      setBusy(true);
+      try {
+        const answer = await deleteAlertChannel(channel.id);
+        if (answer !== true) {
+          onFailure(answer);
+          return;
+        }
+        onFailure(null);
+        void channelsRead.reload();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [channelsRead.reload, onFailure],
+  );
+
+  const testChannel = useCallback(
+    async (channel: AlertChannelView) => {
+      setBusy(true);
+      try {
+        const answer = await testAlertChannel(channel.id);
+        if (isFailure(answer)) {
+          onFailure(answer);
+          return;
+        }
+        onFailure(null);
+        Modal.info({
+          title: t('alerts.testResult'),
+          content: answer.sent ? t('alerts.testSent') : answer.detail,
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onFailure],
+  );
+
+  const resend = useCallback(
+    async (delivery: AlertDeliveryView) => {
+      setBusy(true);
+      try {
+        const answer = await resendAlertDelivery(delivery.id);
+        if (isFailure(answer)) {
+          onFailure(answer);
+          return;
+        }
+        onFailure(null);
+        void deliveriesRead.reload();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [deliveriesRead.reload, onFailure],
+  );
+
+  const runPreview = useCallback(
+    async (rule: AlertRuleView) => {
+      // A preview is a read, but it opens a modal; sharing the write busy flag keeps two actions from
+      // interleaving their failure alerts and modal state.
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      try {
+        const answer = await previewAlertRule(rule.id);
+        if (isFailure(answer)) {
+          onFailure(answer);
+          return;
+        }
+        onFailure(null);
+        setPreview({
+          rule,
+          complete: answer.complete,
+          candidates: answer.candidates as Record<string, unknown>[],
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, onFailure],
+  );
+
+  const ruleColumns = useMemo(
+    () =>
+      alertRuleColumns({
+        canWriteRules,
+        busy,
+        runPreview: (row) => void runPreview(row),
+        editRule: (row) => setEditor({ open: true, editing: row }),
+        silenceRule: (row) => setSilencing(row),
+        removeRule: (row) => void removeRule(row),
+      }),
+    [busy, canWriteRules, removeRule, runPreview],
+  );
+
+  const channelColumns = useMemo(
+    () =>
+      alertChannelColumns({
+        canWriteChannels,
+        busy,
+        testChannel: (row) => void testChannel(row),
+        editChannel: (row) => setChannelEditor({ open: true, editing: row }),
+        removeChannel: (row) => void removeChannel(row),
+      }),
+    [busy, canWriteChannels, removeChannel, testChannel],
+  );
+
+  const eventColumns = useMemo(() => alertEventColumns(), []);
+
+  const deliveryColumns = useMemo(
+    () =>
+      alertDeliveryColumns({
+        canWriteRules,
+        busy,
+        resend: (row) => void resend(row),
+      }),
+    [busy, canWriteRules, resend],
+  );
+
+  return (
+    <>
+      <Card
+        title={
+          <Space>
+            <AlertOutlined />
+            {t('alerts.title')}
+          </Space>
+        }
+        extra={
+          <AlertsExtra
+            tab={tab}
+            canWriteRules={canWriteRules}
+            canWriteChannels={canWriteChannels}
+            onCreateRule={() => setEditor({ open: true, editing: null })}
+            onCreateChannel={() => setChannelEditor({ open: true, editing: null })}
+            onRefresh={() =>
+              void (tab === 'rules'
+                ? rulesRead.reload()
+                : tab === 'events'
+                  ? eventsRead.reload()
+                  : tab === 'channels'
+                    ? channelsRead.reload()
+                    : deliveriesRead.reload())
+            }
+          />
+        }
+      >
+        <AlertsTabs
+          tab={tab}
+          onTab={selectTab}
+          rules={rules}
+          ruleColumns={ruleColumns}
+          onRulesPage={(current, size) => {
+            rulesRead.setPageNo(current);
+            rulesRead.setPageSize(size);
+          }}
+          events={events}
+          eventColumns={eventColumns}
+          onEventsPage={(current, size) => {
+            eventsRead.setPageNo(current);
+            eventsRead.setPageSize(size);
+          }}
+          eventRule={eventRule}
+          onEventRuleChange={(ruleId) => {
+            setEventRule(ruleId);
+            eventsRead.setPageNo(1);
+          }}
+          channels={channels}
+          channelColumns={channelColumns}
+          onChannelsPage={(current, size) => {
+            channelsRead.setPageNo(current);
+            channelsRead.setPageSize(size);
+          }}
+          deliveries={deliveries}
+          deliveryColumns={deliveryColumns}
+          onDeliveriesPage={(current, size) => {
+            deliveriesRead.setPageNo(current);
+            deliveriesRead.setPageSize(size);
+          }}
+        />
+      </Card>
+
+      <RuleEditor
+        open={editor.open}
+        editing={editor.editing}
+        channels={channels?.records ?? []}
+        report={props.report}
+        onClose={() => setEditor({ open: false, editing: null })}
+        onSaved={() => {
+          setEditor({ open: false, editing: null });
+          void rulesRead.reload();
+        }}
+      />
+
+      <ChannelEditor
+        open={channelEditor.open}
+        editing={channelEditor.editing}
+        report={props.report}
+        onClose={() => setChannelEditor({ open: false, editing: null })}
+        onSaved={() => {
+          setChannelEditor({ open: false, editing: null });
+          void channelsRead.reload();
+        }}
+      />
+
+      <SilenceDialog
+        rule={silencing}
+        report={props.report}
+        onClose={() => setSilencing(null)}
+        onSaved={() => {
+          setSilencing(null);
+          void rulesRead.reload();
+        }}
+      />
+
+      <PreviewModal preview={preview} onClose={() => setPreview(null)} />
+    </>
+  );
+}

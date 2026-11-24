@@ -1,0 +1,135 @@
+package com.lightningpom.infra.jdbc.variable;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.variable.TenantVariable;
+import com.lightningpom.infra.jdbc.SqliteFixture;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DataAccessException;
+
+/**
+ * The variable table on the real engine. Four questions a map double cannot answer: a sealed row stores no
+ * plaintext, a plaintext row carries no envelope, the name is unique per tenant, and a write replaces rather
+ * than duplicates.
+ */
+class JdbcTenantVariableStoreTest {
+
+    private static final Instant T0 = Instant.parse("2026-11-18T13:00:00Z");
+
+    private static TenantVariable plain(TenantId tenant, String key, String value, Instant at) {
+        return new TenantVariable(tenant, key, value, null, at, "owner", at, "owner");
+    }
+
+    private static TenantVariable sealed(TenantId tenant, String key, String ciphertext, Instant at) {
+        return new TenantVariable(tenant, key, null, new SealedSecret(ciphertext, 1), at, "owner", at, "owner");
+    }
+
+    @Test
+    void aPlaintextRowRoundTripsAndKeepsItsNameOrder(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
+            JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
+            store.save(plain(TenantId.STANDALONE, "ZONE", "eu-west", T0));
+            store.save(plain(TenantId.STANDALONE, "DB_HOST", "db.internal", T0));
+
+            assertEquals(
+                    List.of("DB_HOST", "ZONE"),
+                    store.listAll(TenantId.STANDALONE).stream()
+                            .map(TenantVariable::key)
+                            .toList(),
+                    "the run path renders in a stable order, so two runs of one script look the same");
+            TenantVariable read = store.find(TenantId.STANDALONE, "DB_HOST").orElseThrow();
+            assertEquals("db.internal", read.plainValue());
+            assertFalse(read.isSecret());
+            assertEquals(T0, read.createdAt());
+            assertEquals(
+                    2, store.page(TenantId.STANDALONE, PageRequest.of(1, 20)).total());
+        }
+    }
+
+    @Test
+    void aSealedRowStoresNoPlaintextAndCarriesItsKeyVersion(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
+            JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
+            store.save(sealed(TenantId.STANDALONE, "TOKEN", "v1:nonce:ciphertext", T0));
+
+            TenantVariable read = store.find(TenantId.STANDALONE, "TOKEN").orElseThrow();
+            assertTrue(read.isSecret());
+            assertEquals("v1:nonce:ciphertext", read.sealed().ciphertext());
+            assertEquals(1, read.sealed().keyVersion());
+            assertEquals(
+                    null,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT plain_value FROM tenant_variable WHERE var_key = 'TOKEN'", String.class),
+                    "the sealed shape leaves the plaintext column null rather than storing a copy");
+        }
+    }
+
+    @Test
+    void theShapeCheckRefusesARowThatIsBothOrNeither(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
+            JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
+            store.save(plain(TenantId.STANDALONE, "OK", "value", T0));
+
+            assertThrows(
+                    DataAccessException.class,
+                    () -> fixture.jdbc()
+                            .update("UPDATE tenant_variable SET sealed_value = 'x', key_version = 1"
+                                    + " WHERE var_key = 'OK'"),
+                    "the engine refuses a row that is both plaintext and sealed");
+        }
+    }
+
+    @Test
+    void aSecondWriteReplacesTheRowInsteadOfDuplicatingIt(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
+            JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
+            store.save(plain(TenantId.STANDALONE, "DB_HOST", "old", T0));
+            store.save(plain(TenantId.STANDALONE, "DB_HOST", "new", T0.plusSeconds(60)));
+
+            assertEquals(
+                    "new",
+                    store.find(TenantId.STANDALONE, "DB_HOST").orElseThrow().plainValue());
+            assertEquals(
+                    1, store.page(TenantId.STANDALONE, PageRequest.of(1, 20)).total());
+        }
+    }
+
+    @Test
+    void oneTenantCannotSeeOrRemoveAnothersVariable(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
+            JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
+            store.save(plain(TenantId.STANDALONE, "SHARED", "mine", T0));
+            TenantId other = new TenantId(UUID.randomUUID());
+
+            assertTrue(store.find(other, "SHARED").isEmpty());
+            assertEquals(0, store.page(other, PageRequest.of(1, 20)).total());
+            assertTrue(store.listAll(other).isEmpty());
+            assertFalse(store.delete(other, "SHARED"));
+            assertTrue(store.find(TenantId.STANDALONE, "SHARED").isPresent());
+        }
+    }
+
+    @Test
+    void aNameOutsideThePlaceholderRuleNeverReachesTheRow(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("variables.db"))) {
+            JdbcTenantVariableStore store = new JdbcTenantVariableStore(fixture.jdbc());
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> store.save(plain(TenantId.STANDALONE, "not a name", "x", T0)));
+            assertEquals(
+                    0, store.page(TenantId.STANDALONE, PageRequest.of(1, 20)).total());
+        }
+    }
+}

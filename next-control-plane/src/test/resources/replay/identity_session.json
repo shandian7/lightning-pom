@@ -1,0 +1,22 @@
+{
+  "flow" : "identity-session",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/session/mfa",
+    "status" : 200,
+    "shape" : [ "$.enrolled:boolean", "$.pending:boolean", "$.required:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/sessions",
+    "status" : 200,
+    "capture" : {
+      "sessionId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].createdAtEpochMillis:number", "$.records[].displayName:string", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].loginName:string", "$.records[].userId:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/sessions/{{sessionId}}",
+    "status" : 204
+  } ]
+}

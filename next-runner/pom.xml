@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-runner</artifactId>
+    <name>LightningPom execution plane</name>
+
+    <!--
+      Measured 65.69% on the standalone reactor at the 2026-11-20 tech-debt cleanup batch; the floor is
+      this reading minus two points, truncated to two decimals. Re-measured after the big-class split and
+      the shared launch-args extraction lifted this bundle; the daemon's reconnect loop and the application
+      entry point are process scaffolding, so the reading is carried by the build daemon and its settings.
+    -->
+    <properties>
+        <jacoco.bundle.line.minimum>0.63</jacoco.bundle.line.minimum>
+    </properties>
+
+    <dependencies>
+        <!--
+          The runner reuses the agent's session client and enrollment as a library: the wire protocol,
+          the handshake and the reconnect policy must not fork. The runner uses the same line protocol
+          with a different identity. The cost is docker-java riding along unused for now; extracting the
+          session client into a shared module remains a follow-up if that weight ever matters.
+        -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-agent</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+        </dependency>
+        <!-- HelloAck comes straight from the protocol: the daemon reads its heartbeat interval. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-credential</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!--
+                  Coverage is a claim each module makes about itself: declaring the plugin turns on the
+                  inherited check execution, which reads the floor named in this pom's properties. The
+                  module skipped it while its only behavior was a composition of covered parts; the build
+                  session (M7-4) is real behavior, so the claim is made here.
+                -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>com.lightningpom.runner.RunnerApplication</mainClass>
+                            <!-- Same shape as the agent's jar: a Main-Class that names its companions, so
+                                 `java -jar next-runner.jar` plus the staged lib/ directory is the whole
+                                 distribution and the dist package does not have to re-implement it. -->
+                            <addClasspath>true</addClasspath>
+                            <classpathPrefix>lib/</classpathPrefix>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-runner-dependencies</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <overWriteIfNewer>true</overWriteIfNewer>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-runner-is-middleware-free</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>com.alibaba.nacos:*</exclude>
+                                        <exclude>com.alibaba.csp:*</exclude>
+                                        <exclude>com.alibaba.cloud:*</exclude>
+                                        <exclude>com.lightningpom:next-cloud-alibaba</exclude>
+                                        <exclude>com.lightningpom:next-control-plane</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

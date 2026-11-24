@@ -1,0 +1,157 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.alert.AlertChannel;
+import com.lightningpom.core.alert.AlertChannelCipher;
+import com.lightningpom.core.alert.AlertChannelConfig;
+import com.lightningpom.core.alert.AlertChannelSender;
+import com.lightningpom.core.alert.AlertChannelStore;
+import com.lightningpom.core.alert.AlertDelivery;
+import com.lightningpom.core.alert.AlertDeliveryKind;
+import com.lightningpom.core.alert.AlertDeliveryPolicy;
+import com.lightningpom.core.alert.AlertDeliveryStatus;
+import com.lightningpom.core.alert.AlertDeliveryStore;
+import com.lightningpom.core.alert.AlertEvent;
+import com.lightningpom.core.alert.AlertRule;
+import com.lightningpom.core.alert.AlertRuleStore;
+import com.lightningpom.core.alert.AlertStateStore;
+import java.time.Instant;
+import java.util.Optional;
+
+/**
+ * Sends the deliveries that are due for one tenant. It runs under the evaluator's lease, so only one instance
+ * touches a tenant at a time; a send that takes long enough to outlive the lease is retried from the row, not
+ * from a second in-memory attempt.
+ */
+public final class DeliverAlertsUseCase {
+
+    static final int DUE_LIMIT = 20;
+
+    private final AlertDeliveryStore deliveries;
+    private final AlertChannelStore channels;
+    private final AlertChannelCipher cipher;
+    private final AlertChannelSender sender;
+    private final AlertStateStore states;
+    private final AlertRuleStore rules;
+
+    public DeliverAlertsUseCase(
+            AlertDeliveryStore deliveries,
+            AlertChannelStore channels,
+            AlertChannelCipher cipher,
+            AlertChannelSender sender,
+            AlertStateStore states,
+            AlertRuleStore rules) {
+        this.deliveries = deliveries;
+        this.channels = channels;
+        this.cipher = cipher;
+        this.sender = sender;
+        this.states = states;
+        this.rules = rules;
+    }
+
+    public int deliverDue(TenantId tenant, Instant now, int limit) {
+        int attempted = 0;
+        for (AlertDelivery delivery : deliveries.due(tenant, now, Math.min(limit, DUE_LIMIT))) {
+            if (delivery.status() != AlertDeliveryStatus.PENDING) {
+                continue;
+            }
+            Optional<AlertChannel> found = channels.find(tenant, delivery.channelId());
+            if (found.isEmpty() || !found.get().enabled()) {
+                dead(delivery, "channel unavailable", now);
+                attempted++;
+                continue;
+            }
+            AlertChannel channel = found.get();
+            String subject;
+            String body;
+            if (delivery.kind() == AlertDeliveryKind.TEST) {
+                subject = TestAlertChannelUseCase.SUBJECT;
+                body = TestAlertChannelUseCase.BODY;
+            } else {
+                Optional<AlertEvent> event = states.findEvent(tenant, delivery.eventId());
+                Optional<AlertRule> rule = event.flatMap(e -> rules.find(tenant, e.ruleId()));
+                if (event.isEmpty() || rule.isEmpty()) {
+                    dead(delivery, "event or rule no longer exists", now);
+                    attempted++;
+                    continue;
+                }
+                subject = "[LightningPom] " + rule.get().name() + " "
+                        + event.get().state();
+                body = "规则：" + rule.get().name() + "\n对象：" + event.get().targetKey()
+                        + "\n当前值：" + event.get().value() + "\n阈值：" + event.get().threshold()
+                        + "\n时间：" + event.get().evaluatedAt();
+            }
+            AlertChannelConfig config;
+            try {
+                config = cipher.open(channel.config());
+            } catch (RuntimeException cannotOpen) {
+                dead(delivery, "the stored config cannot be opened", now);
+                attempted++;
+                continue;
+            }
+            AlertChannelSender.Delivery result = sender.send(channel, config, subject, body, now);
+            attempted++;
+            int attempts = delivery.attempts() + 1;
+            if (result.sent()) {
+                deliveries.update(new AlertDelivery(
+                        delivery.id(),
+                        delivery.tenant(),
+                        delivery.eventId(),
+                        delivery.channelId(),
+                        delivery.kind(),
+                        AlertDeliveryStatus.SENT,
+                        attempts,
+                        delivery.resendCount(),
+                        now,
+                        now,
+                        null,
+                        delivery.createdAt()));
+            } else if (attempts >= AlertDeliveryPolicy.MAX_ATTEMPTS || !result.retryable()) {
+                deliveries.update(new AlertDelivery(
+                        delivery.id(),
+                        delivery.tenant(),
+                        delivery.eventId(),
+                        delivery.channelId(),
+                        delivery.kind(),
+                        AlertDeliveryStatus.DEAD,
+                        attempts,
+                        delivery.resendCount(),
+                        now,
+                        now,
+                        result.detail(),
+                        delivery.createdAt()));
+            } else {
+                deliveries.update(new AlertDelivery(
+                        delivery.id(),
+                        delivery.tenant(),
+                        delivery.eventId(),
+                        delivery.channelId(),
+                        delivery.kind(),
+                        AlertDeliveryStatus.PENDING,
+                        attempts,
+                        delivery.resendCount(),
+                        AlertDeliveryPolicy.nextAttempt(attempts, now),
+                        now,
+                        result.detail(),
+                        delivery.createdAt()));
+            }
+        }
+        return attempted;
+    }
+
+    private void dead(AlertDelivery delivery, String reason, Instant now) {
+        deliveries.update(new AlertDelivery(
+                delivery.id(),
+                delivery.tenant(),
+                delivery.eventId(),
+                delivery.channelId(),
+                delivery.kind(),
+                AlertDeliveryStatus.DEAD,
+                delivery.attempts() + 1,
+                delivery.resendCount(),
+                now,
+                now,
+                reason,
+                delivery.createdAt()));
+    }
+}

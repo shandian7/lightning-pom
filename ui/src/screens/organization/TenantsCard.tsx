@@ -1,0 +1,114 @@
+import { ApartmentOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Card, Flex, Space, Tag, Typography } from 'antd';
+import type { TableProps } from 'antd';
+import { ReadableTable } from '../../components/ReadableTable';
+import { PageBar } from '../../components/PageBar';
+import { usePagedRead } from '../../hooks/usePagedRead';
+import type { Reporter } from '../../components/FailureAlert';
+import { listOwnTenants, type TenantOption } from '../../api/api';
+import { t } from '../../i18n/i18n';
+
+/**
+ * The tenant's own reference row: which tenants this account can stand in, their ids and its roles. The
+ * switch itself lives in the rail's global tenant control; this card is what an operator reads when they
+ * need an id or want to confirm the roles they hold here, so it has no competing switch button.
+ */
+export function TenantsCard(props: { report: Reporter }) {
+  const onRead = props.report('org-tenants');
+  const {
+    page: tenants,
+    setPageNo,
+    setPageSize,
+    loading,
+    reload,
+  } = usePagedRead<TenantOption>({
+    fetch: listOwnTenants,
+    onFailure: onRead,
+  });
+
+  const columns: TableProps<TenantOption>['columns'] = [
+    {
+      title: t('common.name'),
+      dataIndex: 'displayName',
+      key: 'displayName',
+      render: (value: string | null, row) => (
+        <Space size={6} wrap>
+          {value ?? t('org.tenant.unnamed')}
+          {row.current ? <Tag color="blue">{t('org.tenant.current')}</Tag> : null}
+        </Space>
+      ),
+    },
+    {
+      title: t('org.tenant.id'),
+      dataIndex: 'tenant',
+      key: 'tenant',
+      render: (value: string) => (
+        <Typography.Text code copyable={{ text: value }}>
+          {value}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: t('org.roles'),
+      dataIndex: 'roles',
+      key: 'roles',
+      render: (value: string[]) => (
+        <Space size={4} wrap>
+          {value.map((role) => (
+            <Tag key={role} variant="filled">
+              {role}
+            </Tag>
+          ))}
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <Card
+      title={
+        <Space size={8}>
+          <ApartmentOutlined />
+          {t('org.tenant.title')}
+        </Space>
+      }
+      extra={
+        <Button
+          size="small"
+          icon={<ReloadOutlined />}
+          loading={loading}
+          onClick={() => void reload()}
+        >
+          {t('common.refresh')}
+        </Button>
+      }
+    >
+      <Flex vertical gap={12}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          {t('org.tenant.explainer')}
+        </Typography.Paragraph>
+        <ReadableTable
+          rowKey="tenant"
+          className="lp-tenant-table"
+          size="small"
+          pagination={false}
+          loading={loading}
+          columns={columns}
+          reading={tenants?.records ?? null}
+          unreadText={t('org.tenant.unread')}
+          emptyText={t('org.tenant.noTenants')}
+          toolbarExtra={
+            <PageBar
+              page={tenants}
+              marginTop={0}
+              onChange={(current, size) => {
+                setPageNo(current);
+                setPageSize(size);
+              }}
+            />
+          }
+        />
+      </Flex>
+    </Card>
+  );
+}

@@ -1,0 +1,82 @@
+package com.lightningpom.controlplane.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.port.AgentUpgradePackageSource;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The configuration keys an operator reads the runbook for (M15-10).
+ *
+ * <p>The runbook is what an operator holds when something does not work, and the three keys below are the
+ * ones it names. The implementation used to spell two of them differently from the runbook and did not
+ * read the third at all - so an operator who followed the runbook exactly got a blank public key (every
+ * precheck refused the package), a blank minimum version (the gate skipped itself) and an observation
+ * window nobody could change. A key that the runbook names and the code does not read is a runbook that
+ * does not work.
+ *
+ * <p>The claim here is narrow and checkable: the code reads the key the runbook names. The runbook itself
+ * is checked against the design by the documentation gate.
+ */
+class AgentUpgradeConfigurationKeysTest {
+
+    @Test
+    void theKeysAreTheOnesTheRunbookNames() {
+        String configuration = read("AgentUpgradeConfiguration.java");
+
+        assertTrue(
+                configuration.contains("lightningpom.agent.upgrade-public-key"),
+                "the runbook names lightningpom.agent.upgrade-public-key for the agent's release key");
+        assertTrue(
+                configuration.contains("lightningpom.agent.min-version"),
+                "the runbook names lightningpom.agent.min-version for the minimum version");
+        assertTrue(
+                configuration.contains("lightningpom.agent.upgrade-timeout-seconds"),
+                "the design names lightningpom.agent.upgrade-timeout-seconds for the observation window");
+    }
+
+    /** The window has a default, and the default is the one the design names. */
+    @Test
+    void theObservationWindowDefaultsToTheDesignedValue() {
+        assertEquals(Duration.ofSeconds(180), window());
+    }
+
+    /** A window of zero would expire every attempt the moment it started. */
+    @Test
+    void aWindowThatIsNotUsableIsRefusedRatherThanApplied() {
+        assertEquals(Duration.ofSeconds(1), window(0));
+        assertEquals(Duration.ofSeconds(1), window(-5));
+        assertEquals(Duration.ofSeconds(600), window(600));
+    }
+
+    /** The public key and the minimum version are the only package settings left; there is no package path. */
+    @Test
+    void thePackageSourceIsWiredFromThoseKeys() {
+        AgentUpgradePackageSource source =
+                new AgentUpgradeConfiguration().agentUpgradePackages(null, null, "", "1.0.0", "");
+
+        assertEquals("1.0.0", source.minVersion());
+    }
+
+    private static Duration window() {
+        return window(180);
+    }
+
+    private static Duration window(long seconds) {
+        return new AgentUpgradeConfiguration().agentUpgradeObservationWindow(seconds);
+    }
+
+    private static String read(String file) {
+        try {
+            Path source = Path.of("src/main/java/com/lightningpom/controlplane/config/" + file);
+            return Files.readString(source);
+        } catch (IOException unreadable) {
+            throw new IllegalStateException("cannot read " + file, unreadable);
+        }
+    }
+}

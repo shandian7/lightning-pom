@@ -1,0 +1,41 @@
+{
+  "flow" : "agents-files",
+  "domain" : "agents",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/agents",
+    "status" : 200,
+    "capture" : {
+      "agentId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].enrolledAtEpochMillis:number", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.records[].publicKeyFingerprint:string", "$.records[].revokedAtEpochMillis:null", "$.records[].versionMatches:boolean", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/files/roots",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].directory:boolean", "$[].modifiedAtEpochMillis:number", "$[].name:string", "$[].path:string", "$[].sizeBytes:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/files/browse?rootId=files&path=",
+    "status" : 200,
+    "capture" : {
+      "fromMillis" : "$[0].modifiedAtEpochMillis",
+      "toMillis" : "$[1].modifiedAtEpochMillis"
+    },
+    "shape" : [ "$:array", "$[].directory:boolean", "$[].modifiedAtEpochMillis:number", "$[].name:string", "$[].path:string", "$[].sizeBytes:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/files/text?rootId=files&path=hello.txt",
+    "status" : 200,
+    "shape" : [ "$.binary:boolean", "$.sizeBytes:number", "$.text:string", "$.truncated:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/files/content?rootId=files&path=hello.txt",
+    "status" : 200
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/metrics/history?from={{fromMillis}}&to={{toMillis}}",
+    "status" : 200,
+    "shape" : [ "$.agentId:string", "$.fromEpochMillis:number", "$.points:array", "$.step:string", "$.toEpochMillis:number" ]
+  } ]
+}

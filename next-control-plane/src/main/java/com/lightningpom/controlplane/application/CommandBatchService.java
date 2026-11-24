@@ -1,0 +1,299 @@
+package com.lightningpom.controlplane.application;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.agent.SubjectKind;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.command.CommandBatch;
+import com.lightningpom.core.command.CommandBatchNotFoundException;
+import com.lightningpom.core.command.CommandBatchStore;
+import com.lightningpom.core.command.CommandBatchTarget;
+import com.lightningpom.core.command.CommandBatchTargetView;
+import com.lightningpom.core.command.CommandBatchVariables;
+import com.lightningpom.core.command.CommandBatchView;
+import com.lightningpom.core.command.CommandRun;
+import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.script.Script;
+import com.lightningpom.core.script.ScriptNotFoundException;
+import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.usecase.AbortCommandUseCase;
+import com.lightningpom.core.usecase.RunScriptUseCase;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * One script template fanned out to a bounded set of machines. The service is the thin orchestration layer:
+ * authorization, the audit summary and the unit-of-work boundary. The batch model, its limits and its status
+ * derivation live in {@code next-core}; the rows live behind {@link CommandBatchStore}. Every target still uses
+ * the existing script run row and command channel, so there is no second execution model.
+ */
+public final class CommandBatchService {
+
+    public static final String ACTION = "command.batch.dispatch";
+    public static final String CANCEL_ACTION = "command.batch.cancel";
+    private static final String CANCEL_REASON = "batch cancelled";
+
+    private final CommandBatchStore batches;
+    private final ScriptStore scripts;
+    private final AgentStore agents;
+    private final RunScriptUseCase runScript;
+    private final CommandRunStore runs;
+    private final AuditRecorder audit;
+    private final UnitOfWork unitOfWork;
+    private final AbortCommandUseCase abortCommand;
+
+    public CommandBatchService(
+            CommandBatchStore batches,
+            ScriptStore scripts,
+            AgentStore agents,
+            RunScriptUseCase runScript,
+            CommandRunStore runs,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AbortCommandUseCase abortCommand) {
+        this.batches = batches;
+        this.scripts = scripts;
+        this.agents = agents;
+        this.runScript = runScript;
+        this.runs = runs;
+        this.audit = audit;
+        this.unitOfWork = unitOfWork;
+        this.abortCommand = abortCommand;
+    }
+
+    /** The M12 shape: a batch with no variables. Kept for callers written before M15-3. */
+    public CommandBatchView create(
+            Principal caller,
+            UUID scriptId,
+            List<String> agentIds,
+            Long timeoutMillis,
+            Integer concurrency,
+            Instant now) {
+        return create(caller, scriptId, agentIds, timeoutMillis, concurrency, null, null, now);
+    }
+
+    /**
+     * Records one batch. The variables and secret references are validated here, before a row exists, and stored
+     * on the batch because the dispatcher runs later and may run on another instance. Values are never put in
+     * the audit detail: the chain records how many, not what.
+     */
+    public CommandBatchView create(
+            Principal caller,
+            UUID scriptId,
+            List<String> agentIds,
+            Long timeoutMillis,
+            Integer concurrency,
+            Map<String, String> variables,
+            Map<String, String> secretRefs,
+            Instant now) {
+        if (scriptId == null) {
+            throw new IllegalArgumentException("scriptId is required");
+        }
+        if (agentIds == null || agentIds.isEmpty() || agentIds.size() > CommandBatch.MAX_TARGETS) {
+            throw new IllegalArgumentException("agentIds must contain 1 to " + CommandBatch.MAX_TARGETS + " machines");
+        }
+        int parallel = concurrency == null ? CommandBatch.DEFAULT_CONCURRENCY : concurrency;
+        if (parallel < 1 || parallel > CommandBatch.MAX_CONCURRENCY) {
+            throw new IllegalArgumentException("concurrency must be between 1 and " + CommandBatch.MAX_CONCURRENCY);
+        }
+        long timeout = timeoutMillis == null ? RunScriptUseCase.DEFAULT_TIMEOUT_MILLIS : timeoutMillis;
+        if (timeout < 1 || timeout > CommandBatch.MAX_TIMEOUT_MILLIS) {
+            throw new IllegalArgumentException(
+                    "timeoutMillis must be between 1 and " + CommandBatch.MAX_TIMEOUT_MILLIS);
+        }
+        CommandBatchVariables.validate(variables, secretRefs);
+        Map<String, String> batchVariables = variables == null ? Map.of() : variables;
+        Map<String, String> batchSecrets = secretRefs == null ? Map.of() : secretRefs;
+
+        List<AgentId> targets = agentIds.stream().distinct().map(AgentId::parse).toList();
+        RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
+        Script script = scripts.find(caller.tenant(), scriptId)
+                .orElseThrow(() -> new ScriptNotFoundException("no script " + scriptId + " for this tenant"));
+        RoleBasedAuthorizer.requireRow(
+                caller, Action.DISPATCH_COMMAND, ResourceType.SCRIPT, script.id(), script.createdBy());
+        for (AgentId target : targets) {
+            RoleBasedAuthorizer.requireRow(
+                    caller, Action.DISPATCH_COMMAND, ResourceType.AGENT, caller.tenant(), target.value(), null);
+            AgentRecord agent = agents.findById(caller.tenant(), target)
+                    .orElseThrow(() -> new IllegalArgumentException("no agent " + target.value()));
+            if (agent.isRevoked() || agent.kind() != SubjectKind.AGENT) {
+                throw new IllegalArgumentException("agent " + target.value() + " is not a dispatchable machine");
+            }
+        }
+
+        UUID batchId = UUID.randomUUID();
+        unitOfWork.run(() -> {
+            // Sweep on dispatch over the same window the command run rows use, so a batch never outlives the
+            // runs its targets point at - a swept run_id would otherwise read back as LOST forever.
+            Instant cutoff = now.minus(Duration.ofDays(CommandRunStore.RETENTION_DAYS));
+            batches.sweep(caller.tenant(), cutoff);
+            CommandBatch batch = CommandBatch.unleased(
+                    batchId,
+                    caller.tenant(),
+                    script.id(),
+                    caller.id(),
+                    targets.size(),
+                    parallel,
+                    timeout,
+                    now,
+                    batchVariables,
+                    batchSecrets);
+            List<CommandBatchTarget> rows = new ArrayList<>();
+            for (AgentId target : targets) {
+                rows.add(CommandBatchTarget.pending(batchId, target, now));
+            }
+            batches.create(batch, rows);
+            audit.append(AuditEvent.of(
+                    caller.tenant(),
+                    caller.id(),
+                    ACTION,
+                    AuditTargets.COMMAND_BATCH + batchId,
+                    AuditDetails.of(
+                            "count",
+                            Integer.toString(targets.size()),
+                            "name",
+                            script.id().toString(),
+                            "code",
+                            Integer.toString(parallel),
+                            "variables",
+                            Integer.toString(batchVariables.size()),
+                            "secrets",
+                            Integer.toString(batchSecrets.size())),
+                    now));
+            return null;
+        });
+
+        // The rows are the queue; CommandBatchDispatcher fills the free slots under a DB lease.
+        return view(caller, batchId);
+    }
+
+    public PageResult<CommandBatchView> list(Principal caller, PageRequest request) {
+        // A batch is a dispatch of a script, so its row scope is the SCRIPT resource - one of the two scopes
+        // DISPATCH_COMMAND carries. The scope is pushed into the page query, not filtered after the fact.
+        ResolvedScope scope =
+                RoleBasedAuthorizer.requireRows(caller, Action.DISPATCH_COMMAND, ResourceType.SCRIPT, caller.tenant());
+        // One unit of work binds the connection for the whole read: the page, its targets and their runs are
+        // assembled in a fixed number of queries rather than a point query per target row.
+        return unitOfWork.run(() -> {
+            PageResult<CommandBatch> page = batches.page(caller.tenant(), scope, caller.id(), request);
+            List<UUID> batchIds = page.records().stream().map(CommandBatch::id).toList();
+            List<CommandBatchTarget> allTargets = batches.targetsFor(batchIds);
+            Map<UUID, CommandRun> runIndex = runIndex(caller.tenant(), allTargets);
+            Map<UUID, List<CommandBatchTarget>> byBatch = new HashMap<>();
+            for (CommandBatchTarget target : allTargets) {
+                byBatch.computeIfAbsent(target.batchId(), k -> new ArrayList<>())
+                        .add(target);
+            }
+            return page.map(batch -> assemble(batch, byBatch.getOrDefault(batch.id(), List.of()), runIndex));
+        });
+    }
+
+    public CommandBatchView view(Principal caller, UUID batchId) {
+        RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
+        return unitOfWork.run(() -> {
+            CommandBatch batch = batches.find(caller.tenant(), batchId)
+                    .orElseThrow(() -> new CommandBatchNotFoundException("no batch " + batchId + " for this tenant"));
+            List<CommandBatchTarget> targets = batches.targets(batchId);
+            return assemble(batch, targets, runIndex(caller.tenant(), targets));
+        });
+    }
+
+    /**
+     * Stops what is still stoppable: targets that never left QUEUED read as CANCELLED, and every target whose
+     * run is not terminal is handed to the existing abort use case. A target the abort refuses is left with its
+     * reason in {@code error}; a finished target is left exactly as it finished.
+     *
+     * <p>Repeated cancels are idempotent - the flag flips once, so the chain sees one {@code command.batch.cancel}
+     * and the read-back is the same view.
+     */
+    public CommandBatchView cancel(Principal caller, UUID batchId, Instant now) {
+        RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
+        boolean flipped = unitOfWork.run(() -> {
+            if (!batches.requestCancel(caller.tenant(), batchId)) {
+                return false;
+            }
+            List<CommandBatchTarget> targets = batches.targets(batchId);
+            int undispatched = 0;
+            for (CommandBatchTarget target : targets) {
+                if (target.runId() == null && target.error() == null) {
+                    undispatched++;
+                }
+            }
+            audit.append(AuditEvent.of(
+                    caller.tenant(),
+                    caller.id(),
+                    CANCEL_ACTION,
+                    AuditTargets.COMMAND_BATCH + batchId,
+                    AuditDetails.of("count", Integer.toString(targets.size()), "code", Integer.toString(undispatched)),
+                    now));
+            return true;
+        });
+        if (!flipped) {
+            return view(caller, batchId);
+        }
+        cancelRunningTargets(caller, batchId, now);
+        return view(caller, batchId);
+    }
+
+    private void cancelRunningTargets(Principal caller, UUID batchId, Instant now) {
+        List<CommandBatchTarget> targets = batches.targets(batchId);
+        Map<UUID, CommandRun> runIndex = runIndex(caller.tenant(), targets);
+        for (CommandBatchTarget target : targets) {
+            if (target.error() != null || target.runId() == null) {
+                continue;
+            }
+            CommandRun run = runIndex.get(target.runId());
+            if (run == null || run.status().isTerminal()) {
+                continue;
+            }
+            try {
+                abortCommand.abort(
+                        caller, caller.tenant(), target.agent(), target.runId().toString(), CANCEL_REASON, now);
+            } catch (RuntimeException refused) {
+                batches.failTarget(batchId, target.agent(), refused.getMessage());
+            }
+        }
+    }
+
+    private Map<UUID, CommandRun> runIndex(TenantId tenant, List<CommandBatchTarget> targets) {
+        List<UUID> runIds = targets.stream()
+                .map(CommandBatchTarget::runId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, CommandRun> index = new HashMap<>();
+        for (CommandRun run : runs.findMany(tenant, runIds)) {
+            index.put(run.id(), run);
+        }
+        return index;
+    }
+
+    private static CommandBatchView assemble(
+            CommandBatch batch, List<CommandBatchTarget> targets, Map<UUID, CommandRun> runIndex) {
+        List<CommandBatchTargetView> views = new ArrayList<>();
+        for (CommandBatchTarget target : targets) {
+            CommandRun run = target.runId() == null ? null : runIndex.get(target.runId());
+            views.add(CommandBatchTargetView.of(target, run, batch.cancelRequested()));
+        }
+        return CommandBatchView.of(batch, views);
+    }
+}

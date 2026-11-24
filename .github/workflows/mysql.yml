@@ -1,0 +1,60 @@
+# MySQL-backed integration gate.
+#
+# This file is the GitHub-mirror surface: the delivery lives on Gitee, whose pipeline
+# (.workflow/build.yml) has no service containers, so the MySQL-only suites are skipped there and
+# remain operator-run until that platform offers one. On a GitHub mirror the service below supplies
+# the engine, and the two commands are the same ones HANDOFF §9 records as the operator procedure.
+#
+# What turns from "skipped" to "run" here: 75 next-infra-jdbc tests (dialect, CHECK enforcement,
+# unique-index collisions, TCK against InnoDB) and the control-plane's MySQL-conditional suites
+# (ClusterAssemblyTest, ClusterTransferOnMysqlTest, TenantMembershipOnMysqlTest).
+name: mysql
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Monday 03:00 UTC. The delivery pipeline is the push gate; this is the weekly real-engine check.
+    - cron: "0 3 * * 1"
+
+jobs:
+  mysql:
+    name: verify (cluster delivery against MySQL 8)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: lightningpom
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # The JDBC suite migrates its own schema (FlywayMigrator in each *Mysql test), so an empty
+      # database is the right starting state; the control-plane suites then run against the same
+      # migrated schema. Both commands use the property names HANDOFF §9 documents.
+      - name: next-infra-jdbc against InnoDB
+        run: >-
+          mvn -B -ntp -pl :next-infra-jdbc -am test
+          -Dlightningpom.test.mysql.url='jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
+          -Dlightningpom.test.mysql.username=root
+          -Dlightningpom.test.mysql.password=root
+      - name: control plane against InnoDB
+        run: >-
+          mvn -B -ntp -Pcluster -pl :next-control-plane -am verify
+          -Dlightningpom.test.mysql.url='jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
+          -Dlightningpom.test.mysql.username=root
+          -Dlightningpom.test.mysql.password=root
+          -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"

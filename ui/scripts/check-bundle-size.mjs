@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+/**
+ * Bundle budget gate: reads the built assets the delivery writes into the control plane's static
+ * resources and fails when the payload outgrows its budget. The chunk splitting in vite.config.ts is
+ * deliberate; without an assertion, one careless dependency ships a megabyte to first paint and nobody
+ * notices until an operator on a slow link does.
+ *
+ * Budgets are generous on purpose - they are a ceiling against dependency explosions, not a tuning
+ * tool. Raising one is a deliberate change, like raising the coverage floors.
+ */
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// `fileURLToPath`, not `.pathname`: on Windows the latter keeps the leading `/` of `E:/...`, so the
+// path is read as a relative name and the scan dies with `ENOENT: E:\E:\...` - the gate was
+// unrunnable on the platform that produced the readings it was meant to check.
+const ASSETS = fileURLToPath(
+  new URL('../../next-control-plane/src/main/resources/static/assets', import.meta.url),
+);
+
+const BUDGET_TOTAL_BYTES = 3 * 1024 * 1024;
+const BUDGET_CHUNK_BYTES = 600 * 1024;
+
+const sizes = readdirSync(ASSETS)
+  .filter((name) => name.endsWith('.js'))
+  .map((name) => ({ name, bytes: statSync(join(ASSETS, name)).size }));
+
+const total = sizes.reduce((sum, file) => sum + file.bytes, 0);
+const failures = [];
+for (const file of sizes) {
+  if (file.bytes > BUDGET_CHUNK_BYTES) {
+    failures.push(`${file.name}: ${file.bytes} bytes (chunk budget ${BUDGET_CHUNK_BYTES})`);
+  }
+}
+if (total > BUDGET_TOTAL_BYTES) {
+  failures.push(`total JS: ${total} bytes (budget ${BUDGET_TOTAL_BYTES})`);
+}
+
+if (failures.length > 0) {
+  console.error('Bundle budget exceeded:');
+  for (const line of failures) console.error(`  ${line}`);
+  console.error('\nAudit the dependency first; raise the budget only as a deliberate change.');
+  process.exit(1);
+}
+console.log(
+  `bundle: ${total} bytes across ${sizes.length} chunks, largest ${
+    Math.max(...sizes.map((file) => file.bytes))
+  } - within budget`,
+);

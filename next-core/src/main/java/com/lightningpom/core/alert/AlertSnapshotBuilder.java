@@ -1,0 +1,109 @@
+package com.lightningpom.core.alert;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigStore;
+import com.lightningpom.core.build.BuildReleaseBatch;
+import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.build.BuildRun;
+import com.lightningpom.core.build.BuildRunStore;
+import com.lightningpom.core.port.TransferLedger;
+import com.lightningpom.core.service.ServiceRuntime;
+import com.lightningpom.core.service.ServiceRuntimeStore;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Reads the facts for one tenant once, with explicit caps. The caps are the evaluator's honesty: when a scan
+ * hits one, {@link AlertSnapshot#completeFor} is false and a missing target is UNKNOWN rather than resolved.
+ */
+public final class AlertSnapshotBuilder implements AlertSnapshotSource {
+
+    static final int WINDOW = 200;
+    static final int MAX_CONFIGS = 200;
+    static final int MAX_SERVICES = 200;
+
+    private final AgentStore agents;
+    private final TransferLedger transfers;
+    private final BuildConfigStore configs;
+    private final BuildRunStore runs;
+    private final BuildReleaseStore releases;
+    private final AgentResourceSource resources;
+    private final ServiceRuntimeStore services;
+
+    public AlertSnapshotBuilder(
+            AgentStore agents,
+            TransferLedger transfers,
+            BuildConfigStore configs,
+            BuildRunStore runs,
+            BuildReleaseStore releases,
+            AgentResourceSource resources,
+            ServiceRuntimeStore services) {
+        this.agents = agents;
+        this.transfers = transfers;
+        this.configs = configs;
+        this.runs = runs;
+        this.releases = releases;
+        this.resources = resources;
+        this.services = services;
+    }
+
+    public AlertSnapshot build(TenantId tenant, Instant now) {
+        List<AgentRecord> agentsList = agents.list(tenant);
+        List<TransferLedger.RecentTransfer> transfersList = new ArrayList<>();
+        boolean transfersComplete = true;
+        for (TransferLedger.AgentWindow window : transfers.recentForAgents(
+                tenant, agentsList.stream().map(AgentRecord::id).toList(), WINDOW)) {
+            if (window.rows().size() >= WINDOW) {
+                transfersComplete = false;
+            }
+            transfersList.addAll(window.rows());
+        }
+
+        List<BuildConfig> allConfigs = configs.list(tenant);
+        boolean configsComplete = allConfigs.size() <= MAX_CONFIGS;
+        List<BuildConfig> visibleConfigs = allConfigs.subList(0, Math.min(allConfigs.size(), MAX_CONFIGS));
+        List<BuildRun> runsList = new ArrayList<>();
+        List<BuildReleaseBatch> releasesList = new ArrayList<>();
+        boolean runsComplete = configsComplete;
+        boolean releasesComplete = configsComplete;
+        for (BuildConfig config : visibleConfigs) {
+            List<BuildRun> recentRuns = runs.recent(tenant, config.id(), WINDOW);
+            if (recentRuns.size() >= WINDOW) {
+                runsComplete = false;
+            }
+            runsList.addAll(recentRuns);
+            List<BuildReleaseBatch> recentReleases = releases.recentForConfig(tenant, config.id(), WINDOW);
+            if (recentReleases.size() >= WINDOW) {
+                releasesComplete = false;
+            }
+            releasesList.addAll(recentReleases);
+        }
+        List<ServiceRuntime> allServices = services.list(tenant);
+        boolean servicesComplete = allServices.size() <= MAX_SERVICES;
+        List<ServiceRuntime> visibleServices = allServices.subList(0, Math.min(allServices.size(), MAX_SERVICES));
+
+        return new AlertSnapshot(
+                tenant,
+                now,
+                agentsList,
+                transfersList,
+                transfersComplete,
+                visibleConfigs,
+                runsList,
+                runsComplete,
+                releasesList,
+                releasesComplete,
+                resources.samples(
+                        tenant,
+                        agentsList.stream()
+                                .map(AgentRecord::id)
+                                .map(id -> id.value())
+                                .toList()),
+                visibleServices,
+                servicesComplete);
+    }
+}

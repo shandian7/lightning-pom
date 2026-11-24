@@ -1,0 +1,10 @@
+{
+  "flow" : "read-tenants",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/tenants",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].current:boolean", "$.records[].displayName:null", "$.records[].roles:array", "$.records[].roles[]:string", "$.records[].tenant:string", "$.size:number", "$.total:number" ]
+  } ]
+}

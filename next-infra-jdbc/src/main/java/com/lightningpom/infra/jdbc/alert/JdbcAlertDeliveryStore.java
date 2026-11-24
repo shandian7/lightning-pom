@@ -1,0 +1,127 @@
+package com.lightningpom.infra.jdbc.alert;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.alert.AlertDelivery;
+import com.lightningpom.core.alert.AlertDeliveryKind;
+import com.lightningpom.core.alert.AlertDeliveryStatus;
+import com.lightningpom.core.alert.AlertDeliveryStore;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.infra.jdbc.PagedQuery;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+
+/** The delivery queue. Due rows are selected by the same tenant filter every other read uses. */
+public class JdbcAlertDeliveryStore implements AlertDeliveryStore {
+
+    private static final String COLUMNS = "id, tenant_id, event_id, channel_id, kind, status, attempts,"
+            + " resend_count, next_attempt_at_epoch_millis, last_attempt_at_epoch_millis, last_error,"
+            + " created_at_epoch_millis";
+
+    private static final String INSERT =
+            "INSERT INTO alert_delivery (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String UPDATE = "UPDATE alert_delivery SET status = ?, attempts = ?, resend_count = ?,"
+            + " next_attempt_at_epoch_millis = ?, last_attempt_at_epoch_millis = ?, last_error = ?"
+            + " WHERE tenant_id = ? AND id = ?";
+
+    private static final String SELECT_ONE =
+            "SELECT " + COLUMNS + " FROM alert_delivery WHERE tenant_id = ? AND id = ?";
+
+    private static final String DUE = "SELECT " + COLUMNS + " FROM alert_delivery"
+            + " WHERE tenant_id = ? AND status = 'PENDING' AND next_attempt_at_epoch_millis <= ?"
+            + " ORDER BY next_attempt_at_epoch_millis LIMIT ?";
+
+    private final JdbcTemplate jdbc;
+
+    public JdbcAlertDeliveryStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public void create(AlertDelivery delivery) {
+        jdbc.update(
+                INSERT,
+                delivery.id().toString(),
+                delivery.tenant().toString(),
+                delivery.eventId() == null ? null : delivery.eventId().toString(),
+                delivery.channelId().toString(),
+                delivery.kind().name(),
+                delivery.status().name(),
+                delivery.attempts(),
+                delivery.resendCount(),
+                delivery.nextAttemptAt().toEpochMilli(),
+                delivery.lastAttemptAt() == null
+                        ? null
+                        : delivery.lastAttemptAt().toEpochMilli(),
+                delivery.lastError(),
+                delivery.createdAt().toEpochMilli());
+    }
+
+    @Override
+    public List<AlertDelivery> due(TenantId tenant, Instant now, int limit) {
+        return jdbc.query(DUE, MAPPER, tenant.toString(), now.toEpochMilli(), limit);
+    }
+
+    @Override
+    public Optional<AlertDelivery> find(TenantId tenant, UUID id) {
+        return jdbc.query(SELECT_ONE, MAPPER, tenant.toString(), id.toString()).stream()
+                .findFirst();
+    }
+
+    @Override
+    public void update(AlertDelivery delivery) {
+        jdbc.update(
+                UPDATE,
+                delivery.status().name(),
+                delivery.attempts(),
+                delivery.resendCount(),
+                delivery.nextAttemptAt().toEpochMilli(),
+                delivery.lastAttemptAt() == null
+                        ? null
+                        : delivery.lastAttemptAt().toEpochMilli(),
+                delivery.lastError(),
+                delivery.tenant().toString(),
+                delivery.id().toString());
+    }
+
+    @Override
+    public PageResult<AlertDelivery> page(TenantId tenant, PageRequest request) {
+        return PagedQuery.fetch(
+                jdbc,
+                "SELECT COUNT(*) FROM alert_delivery WHERE tenant_id = ?",
+                "SELECT " + COLUMNS + " FROM alert_delivery WHERE tenant_id = ?"
+                        + " ORDER BY created_at_epoch_millis DESC, id DESC LIMIT ? OFFSET ?",
+                MAPPER,
+                request,
+                List.of(tenant.toString()));
+    }
+
+    private static final RowMapper<AlertDelivery> MAPPER = new RowMapper<>() {
+        @Override
+        public AlertDelivery mapRow(ResultSet rs, int rowNum) throws SQLException {
+            String eventId = rs.getString("event_id");
+            long lastAttempt = rs.getLong("last_attempt_at_epoch_millis");
+            boolean lastAttemptNull = rs.wasNull();
+            return new AlertDelivery(
+                    UUID.fromString(rs.getString("id")),
+                    TenantId.parse(rs.getString("tenant_id")),
+                    eventId == null ? null : UUID.fromString(eventId),
+                    UUID.fromString(rs.getString("channel_id")),
+                    AlertDeliveryKind.valueOf(rs.getString("kind")),
+                    AlertDeliveryStatus.valueOf(rs.getString("status")),
+                    rs.getInt("attempts"),
+                    rs.getInt("resend_count"),
+                    Instant.ofEpochMilli(rs.getLong("next_attempt_at_epoch_millis")),
+                    lastAttemptNull ? null : Instant.ofEpochMilli(lastAttempt),
+                    rs.getString("last_error"),
+                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
+        }
+    };
+}

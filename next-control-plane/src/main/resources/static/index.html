@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6fa" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e14" />
+    <title>LightningPom 控制台</title>
+    <!-- Inline SVG so the tab icon carries no extra request or file: the bolt is the shell's own mark. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M9.5 1 3 9h3.2L5.5 15 13 6.5H9.2L9.5 1z' fill='%231677ff'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/assets/shell.css" />
+    <script type="module" crossorigin src="/assets/index-7iG0ISKI.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-XKyaHtl9.js">
+    <link rel="modulepreload" crossorigin href="/assets/react-vendor-C1iE8mnY.js">
+    <link rel="modulepreload" crossorigin href="/assets/antd-icons-Curojme-.js">
+    <link rel="modulepreload" crossorigin href="/assets/rc-vendor-DOhOCp3i.js">
+    <link rel="modulepreload" crossorigin href="/assets/antd-vendor-D0F_yhZR.js">
+    <link rel="modulepreload" crossorigin href="/assets/app-core-BvNTeC-j.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-FWIwvP2S.css">
+  </head>
+  <body>
+    <!--
+      id="lightningpom-shell" is not decoration: the delivery assertion in next-archtests checks that the page
+      inside the packaged jar is this application's shell. Keep the id when the markup changes.
+
+      The sentence inside the div is what the browser paints before any script runs. That is deliberate -
+      if the bundle fails to load, the operator reads a real sentence instead of a blank window, which is
+      the same reason the placeholder page existed before there was a build.
+    -->
+    <div id="lightningpom-shell">
+      <p>正在载入操作员界面…（若长时间停留在此，说明脚本未能加载，请检查网络或浏览器控制台）</p>
+      <noscript>这个界面需要 JavaScript。接口的形状在没有脚本时同样可用：见仓库内的 <code>docs/API.md</code>。</noscript>
+    </div>
+  </body>
+</html>

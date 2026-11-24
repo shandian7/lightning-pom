@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: lightningpom-runner
+  threads:
+    virtual:
+      enabled: true

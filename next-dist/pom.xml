@@ -1,0 +1,304 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-dist</artifactId>
+    <packaging>pom</packaging>
+    <name>LightningPom distribution matrix</name>
+
+    <!--
+      The three archive names live here, once, so a version bump touches one string and the three
+      distributions cannot drift apart from each other. The start scripts do NOT name these files:
+      they look for a jar under app/ by artifact-name glob, which is why bumping the version does
+      not require editing a shell script (and why the pairing that matters - "the script finds the
+      jar the descriptor staged" - is settled by starting the packaged process, not by reading two
+      files that were written to agree).
+    -->
+    <properties>
+        <!--
+          Coverage check skipped: the module is an assembly - it builds no classes,
+          so there is no bundle whose coverage could be a claim.
+        -->
+        <jacoco.check.skip>true</jacoco.check.skip>
+        <lightningpom.dist.control-plane.name>lightningpom-control-plane-${project.version}</lightningpom.dist.control-plane.name>
+        <lightningpom.dist.agent.name>lightningpom-agent-${project.version}</lightningpom.dist.agent.name>
+        <lightningpom.dist.runner.name>lightningpom-runner-${project.version}</lightningpom.dist.runner.name>
+    </properties>
+
+    <dependencies>
+        <!--
+          The classifier is the whole point: the plain next-control-plane jar is a library - no
+          Main-Class, no bundled runtime - and only the repackaged one is something an operator can
+          start. The agent arrives the other way round on purpose: its own jar plus the lib/ directory
+          its manifest already names, because that manifest is what makes `java -jar` work without
+          Maven on the machine (HANDOFF §10 records the experiment that cost a wasted run before the
+          manifest existed).
+        -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-control-plane</artifactId>
+            <classifier>exec</classifier>
+            <version>${project.version}</version>
+            <!--
+              Wildcard exclusion, and it is load-bearing rather than tidy. This one module assembles
+              both archives, so its resolved graph is what every dependencySet filters from. The
+              executable jar already carries its own runtime inside BOOT-INF/lib, so nothing here
+              needs its Maven transitives - and if they stayed in the graph, they would show up in
+              the agent archive's app/lib/ next to the companion jars its manifest actually names, which
+              is the difference between a packaged agent that starts and a packaged agent that loads
+              a Spring nobody asked for.
+            -->
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-agent</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runner</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <executions>
+                    <!--
+                      Both executions stay at `package`, and that is a measured boundary rather than a
+                      default: the first version of this file moved them to process-test-resources so
+                      the guard module could unpack archives while running `mvn ... test`, and the build
+                      died with "Error adding file com.lightningpom:next-control-plane:jar:exec" - upstream
+                      modules in the same reactor only reach the requested phase, so at that moment the
+                      executable jar does not exist yet. The consequence is spelled out in HANDOFF §8.1 A:
+                      reading the delivery claims requires `verify`, which is what the gates already do.
+                    -->
+                    <execution>
+                        <id>assemble-control-plane</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.control-plane.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/control-plane.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-agent</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.agent.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/agent.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <!--
+                      The same two descriptors run a second time under a distinct finalName. T165 measured that
+                      four separate clean builds produced eight archives landing on two hashes, but that
+                      measurement lived in the handoff: a regression in the archiver's timestamps, ownership
+                      fields or gzip header would move the bytes with nothing going red. The second pair is the
+                      witness: PackagedDeliveryConformanceTest compares it with the first byte for byte, so a
+                      recipe that starts depending on the clock, the filesystem order or the build machine's user
+                      fails the build. The internal base directory is the descriptor's, not the finalName's, so
+                      both archives claim the same paths; only the file names differ.
+                    -->
+                    <execution>
+                        <id>assemble-control-plane-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <!-- A witness, not a deliverable: attaching it would make the last execution
+                                 the project's main artifact, so install/deploy would publish the recheck. -->
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.control-plane.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/control-plane.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-runner</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <finalName>${lightningpom.dist.runner.name}</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/runner.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-agent-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <!-- A witness, not a deliverable: attaching it would make the last execution
+                                 the project's main artifact, so install/deploy would publish the recheck. -->
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.agent.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/agent.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>assemble-runner-recheck</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <!-- A witness, not a deliverable: attaching it would make the last execution
+                                 the project's main artifact, so install/deploy would publish the recheck. -->
+                            <attach>false</attach>
+                            <finalName>${lightningpom.dist.runner.name}-recheck</finalName>
+                            <descriptors>
+                                <descriptor>src/assembly/runner.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>wipe-the-exploded-layouts</id>
+                        <!--
+                          The exploded layouts are the input to the delivery claims, and assembly does
+                          not clear them: measured in this round, a mutation that added a file to
+                          app/lib/ left it there after the source was restored, and the next build
+                          failed a claim about a tree that no longer existed. A version bump would do
+                          the same honestly - jackson-3.1.8 staged beside the leftover jackson-3.1.7,
+                          and the check would report an extra entry rather than a stale directory.
+                          So the layouts are wiped before assembly writes them, and only the layouts:
+                          excludeDefaultDirectories keeps `mvn clean` exactly as it is. The phase is
+                          prepare-package, not initialize: dependency:analyze forks a test-compile
+                          lifecycle for this module, and a bound initialize therefore runs a second
+                          time AFTER assembly wrote the layouts - measured, and the second wipe deleted
+                          the archives it had just built, which reddened all seven delivery claims at
+                          once with nothing but "no exploded layout" to say for itself.
+                        -->
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset>
+                                    <directory>${project.build.directory}</directory>
+                                    <includes>
+                                        <include>lightningpom-*/**</include>
+                                    </includes>
+                                </fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>the-archive-recipes-are-in-the-repo</id>
+                        <!--
+                          Bound to validate, i.e. before assembly could quietly skip a directory that
+                          is not there. This is not defensive coding for a hypothetical: the launch
+                          files first lived under src/main/dist/, .gitignore line 10 ignores "dist/",
+                          and so the first commit of this module shipped the two descriptors and NOT
+                          the four scripts or VERSION - a fresh clone would have assembled archives
+                          with no bin/ in them, while every BUILD SUCCESS still printed. An assembly
+                          fileSet whose directory is missing is a warning, not a failure; this rule is
+                          what turns "the recipe lost a step" into a build that stops.
+                        -->
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireFilesExist>
+                                    <files>
+                                        <file>${project.basedir}/src/assembly/control-plane.xml</file>
+                                        <file>${project.basedir}/src/assembly/agent.xml</file>
+                                        <file>${project.basedir}/src/assembly/runner.xml</file>
+                                        <file>${project.basedir}/src/main/distribution/VERSION</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/control-plane/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/control-plane/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/agent/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/agent/stop.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/runner/start.sh</file>
+                                        <file>${project.basedir}/src/main/distribution/bin/runner/stop.sh</file>
+                                    </files>
+                                </requireFilesExist>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>every-archive-was-produced</id>
+                        <!--
+                          Bound to verify, after the assembly executions, so this is a claim about what the
+                          build just did and not about what it was supposed to do. It answers one specific
+                          accident: a descriptor whose id or format stops matching the name this module and
+                          the handoff both quote, which would otherwise ship a matrix that produces nothing
+                          while every BUILD SUCCESS still prints.
+                        -->
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireFilesExist>
+                                    <files>
+                                        <file>${project.build.directory}/${lightningpom.dist.control-plane.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.agent.name}.tar.gz</file>
+                                        <file>${project.build.directory}/${lightningpom.dist.runner.name}.tar.gz</file>
+                                    </files>
+                                </requireFilesExist>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

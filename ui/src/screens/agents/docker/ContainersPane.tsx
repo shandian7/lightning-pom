@@ -1,0 +1,204 @@
+import { ReadableTable } from '../../../components/ReadableTable';
+import { ReloadOutlined } from '@ant-design/icons';
+import { Button, Popconfirm, Space, Tag, Typography } from 'antd';
+import type { TableProps } from 'antd';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  containerAction,
+  isFailure,
+  listContainers,
+  type Agent,
+  type ContainerAction,
+  type ContainerView,
+} from '../../../api/api';
+import type { Reporter } from '../../../components/FailureAlert';
+import { TruncationNotice } from '../../../components/TruncationNotice';
+import { Can } from '../../../permissions/PermissionProvider';
+import { t } from '../../../i18n/i18n';
+
+/**
+ * The machine's containers and the lifecycle writes. The six actions are the backend's six verbs with no
+ * client-side reinvention: each answers 204 and the list reloads, because the row the operator just acted on
+ * may have changed shape (a stopped container reads differently than a running one). Remove asks first - it
+ * is the one action whose answer is not "try again" - and its `force` stays off unless the operator asks for
+ * it, since force is what removes a container the engine still holds a reference to.
+ */
+export function ContainersPane(props: { agent: Agent; report: Reporter }) {
+  const { agent } = props;
+  const onFailure = props.report('docker.containers');
+  const [rows, setRows] = useState<ContainerView[] | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // A read started for the previous machine must not land on the new one's table.
+  const seqRef = useRef(0);
+
+  const reload = useCallback(async () => {
+    const seq = ++seqRef.current;
+    const answer = await listContainers(agent.id);
+    if (seq !== seqRef.current) {
+      return false;
+    }
+    // A refused read is still an answer: without this flag the table would spin forever, because its
+    // loading condition is "nothing has been read" and a refusal never puts rows on screen.
+    setLoaded(true);
+    if (isFailure(answer)) {
+      onFailure(answer);
+      return false;
+    }
+    onFailure(null);
+    setRows(answer.rows);
+    setTruncated(answer.truncated);
+    return true;
+  }, [agent.id, onFailure]);
+
+  useEffect(() => {
+    setRows(null);
+    setLoaded(false);
+    void reload();
+  }, [reload]);
+
+  const onAction = useCallback(
+    async (containerId: string, action: ContainerAction, force: boolean) => {
+      setBusyId(containerId);
+      const answer = await containerAction(agent.id, containerId, action, force);
+      setBusyId(null);
+      if (answer !== true) {
+        onFailure(answer);
+        return;
+      }
+      onFailure(null);
+      void reload();
+    },
+    [agent.id, onFailure, reload],
+  );
+
+  const columns: TableProps<ContainerView>['columns'] = [
+    {
+      title: t('docker.containers.name'),
+      dataIndex: 'name',
+      ellipsis: true,
+      render: (name: string, row: ContainerView) => (
+        <Space size={4}>
+          <Typography.Text strong>{name}</Typography.Text>
+          <Typography.Text code copyable={{ text: row.id }} style={{ fontSize: 12 }}>
+            {row.id.slice(0, 12)}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    { title: t('docker.containers.image'), dataIndex: 'image', ellipsis: true },
+    {
+      title: t('docker.containers.state'),
+      dataIndex: 'state',
+      width: 110,
+      render: (state: string, row: ContainerView) => (
+        <Tag color={state === 'running' ? 'green' : row.state === 'paused' ? 'orange' : 'default'}>
+          {state}
+        </Tag>
+      ),
+    },
+    { title: t('docker.containers.status'), dataIndex: 'status', ellipsis: true },
+    {
+      title: t('docker.containers.actions'),
+      key: 'actions',
+      width: 320,
+      render: (_: unknown, row: ContainerView) => {
+        const running = row.state === 'running';
+        return (
+          <Space size={4} wrap>
+            {running ? (
+              <>
+                <Can action="MANAGE_DOCKER">
+                  <Button
+                    size="small"
+                    disabled={busyId !== null}
+                    onClick={() => void onAction(row.id, 'stop', false)}
+                  >
+                    {t('docker.action.stop')}
+                  </Button>
+                </Can>
+                <Can action="MANAGE_DOCKER">
+                  <Button
+                    size="small"
+                    disabled={busyId !== null}
+                    onClick={() => void onAction(row.id, 'restart', false)}
+                  >
+                    {t('docker.action.restart')}
+                  </Button>
+                </Can>
+                <Can action="MANAGE_DOCKER">
+                  <Button
+                    size="small"
+                    disabled={busyId !== null}
+                    onClick={() => void onAction(row.id, 'pause', false)}
+                  >
+                    {t('docker.action.pause')}
+                  </Button>
+                </Can>
+              </>
+            ) : (
+              <>
+                <Can action="MANAGE_DOCKER">
+                  <Button
+                    size="small"
+                    disabled={busyId !== null}
+                    onClick={() => void onAction(row.id, 'start', false)}
+                  >
+                    {t('docker.action.start')}
+                  </Button>
+                </Can>
+                {row.state === 'paused' ? (
+                  <Can action="MANAGE_DOCKER">
+                    <Button
+                      size="small"
+                      disabled={busyId !== null}
+                      onClick={() => void onAction(row.id, 'unpause', false)}
+                    >
+                      {t('docker.action.unpause')}
+                    </Button>
+                  </Can>
+                ) : null}
+              </>
+            )}
+            <Can action="MANAGE_DOCKER">
+              <Popconfirm
+                title={t('docker.removeConfirmTitle')}
+                description={t('docker.removeConfirmBody')}
+                okText={t('docker.confirmOk')}
+                cancelText={t('common.cancel')}
+                onConfirm={() => void onAction(row.id, 'remove', false)}
+              >
+                <Button size="small" danger disabled={busyId !== null}>
+                  {t('docker.action.remove')}
+                </Button>
+              </Popconfirm>
+            </Can>
+          </Space>
+        );
+      },
+    },
+  ];
+
+  return (
+    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+      <Space size={8}>
+        <Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>
+          {t('common.refresh')}
+        </Button>
+        <TruncationNotice truncated={truncated} shown={rows?.length} />
+      </Space>
+      <ReadableTable
+        rowKey="id"
+        size="small"
+        pagination={false}
+        loading={!loaded}
+        columns={columns}
+        reading={rows ?? null}
+        scroll={{ x: 700 }}
+        emptyText={t('docker.containers.empty')}
+      />
+    </Space>
+  );
+}

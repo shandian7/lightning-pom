@@ -1,0 +1,48 @@
+lightningpom distribution
+------------------
+  version        ${project.version}
+  written by     next-dist, during `mvn verify` - all three archives carry this file with the same bytes
+  needs          Java 25 or newer, and nothing else: not Maven, not a source tree, not a settings.xml
+
+control plane
+  app/           one executable Spring Boot jar (the `-exec` classifier). It is the only jar in this
+                 archive on purpose: the plain next-control-plane jar is a library with no Main-Class,
+                 and a second file in app/ that refuses to start reads like a packaging mistake.
+  the UI         the operator interface is served from INSIDE that jar (BOOT-INF/classes/static/).
+                 There is no web/ directory in this archive because there is no second copy of the
+                 frontend to keep in step - see the handoff's D1 decision.
+  conf           none. Everything an operator tunes is a flag or an environment variable, listed in
+                 HANDOFF §2 and §9; passing them to bin/start.sh is enough.
+
+agent
+  app/           next-agent jar, plus app/lib/ with its runtime companions.
+  why two dirs   the agent's manifest lists those companions by relative name and starts with
+                 `java -jar`. A shaded single jar would put that measured manifest under a relocation
+                 nobody needs: the agent's whole closure is 28 companion jars and no Spring. This is the shape
+                 HANDOFF §10 bought when a jar with a Main-Class and no classpath shipped something
+                 nobody could start.
+  --server         the WHOLE session URL - wss://host:port/api/v1/agent/session, not host:port. A value with
+                 no ws:// or wss:// scheme is refused when the agent starts (exit 2, naming the scheme it
+                 got). One that carries the scheme but not the path still enrolls - that call derives its
+                 own path from the authority - and then never opens the session. The daemon says so rather
+                 than retrying in silence: a WARNING after three failed attempts names the endpoint and the
+                 last failure, then one per backoff window (the wait doubles to a 60 s ceiling, spread by
+                 +/-20% jitter), in logs/<name>.log.
+
+bin/start.sh     backgrounds the process, writes run/<name>.pid, appends to logs/<name>.log
+bin/stop.sh      sends TERM and waits; it does NOT send KILL, because an agent that is killed
+                 mid-command leaves a child process nobody owns.
+
+service (systemd)
+  bin/<name>.service   a TEMPLATE, not a drop-in file: replace the APP_HOME and JAVA_HOME placeholders,
+                       copy it to /etc/systemd/system, daemon-reload, enable --now. It runs bin/start.sh
+                       as Type=forking against the pid file those scripts already write, so "find a
+                       Java and the one jar" stays one implementation. Not exercised by this build:
+                       the build machine has no systemd.
+
+service (Windows)
+  bin/<name>.xml       a WinSW 3.x definition. WinSW itself is NOT bundled: download winsw.exe, put it
+                       beside this file, rename it to <name>.exe, then install and start it. The build
+                       fills in the jar name (and therefore the version); java must be on the service
+                       PATH, or edit the executable line to an absolute java.exe. Not exercised by this
+                       build: the build machine is not Windows.

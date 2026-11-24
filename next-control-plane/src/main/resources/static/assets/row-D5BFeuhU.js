@@ -1,0 +1,1 @@
+import{m as e,p as t}from"./antd-vendor-D0F_yhZR.js";var n=e,r=t;export{n,r as t};

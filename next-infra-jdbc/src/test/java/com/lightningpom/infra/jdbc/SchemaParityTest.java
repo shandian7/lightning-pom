@@ -1,0 +1,311 @@
+package com.lightningpom.infra.jdbc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The migration scripts are the one place where dialects legitimately differ, and the one place they
+ * must not. Compared file by file, so a table added to one vendor without the other fails the build.
+ */
+class SchemaParityTest {
+
+    /**
+     * The two dialect directories, listed from the classpath. This used to be a hand-copied list of file
+     * names, which meant the guard could not see a migration nobody remembered to add to the list: a V11 pair
+     * differing between dialects stayed green here while failing to run anywhere else.
+     */
+    private static final String SQLITE = "sqlite";
+
+    private static final String MYSQL = "mysql";
+
+    /** A floor, not a constant to match: an empty listing must report a broken scan, not an empty duty. */
+    private static final int MIGRATIONS_FLOOR = 10;
+
+    private static final Pattern TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\n\\)", Pattern.DOTALL);
+    private static final Pattern COLUMN = Pattern.compile("^[ ]{4}([A-Za-z_]+)[ ]+\\w", Pattern.MULTILINE);
+    private static final Set<String> CONSTRAINT_KEYWORDS =
+            Set.of("PRIMARY", "UNIQUE", "KEY", "CONSTRAINT", "FOREIGN", "INDEX", "CREATE", "ALTER");
+
+    /**
+     * A column added by an ALTER belongs to its table's cumulative shape. Without this the parity claim would
+     * compare V6's twelve columns against a later rebuild's fourteen and report a difference that is the scan's.
+     */
+    private static final Pattern ALTER_ADD_COLUMN = Pattern.compile("ALTER TABLE (\\w+) ADD COLUMN (\\w+)");
+
+    private static final Pattern DROP_TABLE = Pattern.compile("DROP TABLE (?:IF EXISTS )?(\\w+)");
+    private static final Pattern RENAME_TABLE = Pattern.compile("ALTER TABLE (\\w+) RENAME TO (\\w+)");
+
+    @Test
+    void bothDialectsShipTheSameMigrationFiles() throws IOException {
+        assertEquals(
+                migrations(SQLITE),
+                migrations(MYSQL),
+                "a migration exists in one dialect only - the two engines would then diverge at first boot");
+    }
+
+    @Test
+    void everyMigrationFileDeclaresTheSameTablesAndColumnsInBothDialects() throws IOException {
+        for (String migration : migrations(SQLITE)) {
+            Map<String, Set<String>> sqlite = read(SQLITE + "/" + migration);
+            Map<String, Set<String>> mysql = read(MYSQL + "/" + migration);
+            if (!sqlite.keySet().equals(mysql.keySet())) {
+                // One dialect re-declares a table here and the other does not. That is the shape SQLite forces
+                // when a constraint has to be added (V11) and the shape V43 has too: SQLite rebuilds
+                // audit_event to attach the foreign key while MySQL only creates audit_action. The per-file
+                // reading cannot judge the table sets then, but it still owns the columns of every table both
+                // files declare; the claim below owns the set each engine ends up with.
+                for (String table : sqlite.keySet()) {
+                    if (mysql.containsKey(table)) {
+                        assertEquals(
+                                sqlite.get(table), mysql.get(table), "columns of " + table + " differ in " + migration);
+                    }
+                }
+                continue;
+            }
+            assertEquals(sqlite.keySet(), mysql.keySet(), "table sets differ in " + migration);
+            for (String table : sqlite.keySet()) {
+                assertEquals(sqlite.get(table), mysql.get(table), "columns of " + table + " differ in " + migration);
+            }
+        }
+    }
+
+    /**
+     * The parity that has to hold when the files are done: the same tables, with the same columns, on both
+     * engines. A column added by an ALTER in one file is credited to its table - without that, V6's twelve
+     * columns would be compared against V11's fourteen and the mismatch would be this scan's blind spot
+     * rather than the schema's.
+     */
+    @Test
+    void theTwoDialectsEndUpOwningTheSameTablesAndColumns() throws IOException {
+        Map<String, Set<String>> sqlite = cumulative(SQLITE);
+        Map<String, Set<String>> mysql = cumulative(MYSQL);
+        assertEquals(
+                mysql.keySet(),
+                sqlite.keySet(),
+                "the tables the two engines end up owning differ: sqlite "
+                        + "arrives at " + sqlite.keySet() + " while mysql arrives at " + mysql.keySet()
+                        + " - a re-declaration that renames is folded onto its target here, so a name surviving in"
+                        + " one list only means a table one engine never builds");
+        for (String table : sqlite.keySet()) {
+            assertEquals(
+                    mysql.get(table),
+                    sqlite.get(table),
+                    "both engines build " + table
+                            + " but not with the same columns: sqlite has " + sqlite.get(table) + ", mysql has "
+                            + mysql.get(table));
+        }
+    }
+
+    @Test
+    void theMigrationsTogetherCoverTheExpectedTables() throws IOException {
+        assertEquals(
+                Set.of(
+                        "tenant",
+                        "enrollment_code",
+                        "audit_event",
+                        "agent",
+                        "agent_label",
+                        "agent_upgrade",
+                        "upgrade_job",
+                        "alert_channel",
+                        "alert_rule",
+                        "alert_rule_owner",
+                        "alert_rule_channel",
+                        "alert_state",
+                        "alert_event",
+                        "alert_eval_lease",
+                        "alert_delivery",
+                        "system_backup",
+                        "system_config",
+                        "system_certificate",
+                        "command_batch",
+                        "command_batch_target",
+                        "app_user",
+                        "app_membership",
+                        "app_user_oidc",
+                        "login_failure",
+                        "chain_head",
+                        "file_transfer",
+                        "command_abort",
+                        "command_run",
+                        "command_running",
+                        "asset",
+                        "terminal_ticket",
+                        "script",
+                        "script_run",
+                        "operator_session",
+                        "app_user_mfa",
+                        "account_invitation",
+                        "docker_registry",
+                        "git_repository",
+                        "build_config",
+                        "build_run",
+                        "build_release",
+                        "build_release_batch",
+                        "build_release_step",
+                        "build_release_file",
+                        "build_release_rollback",
+                        "agent_metric_sample",
+                        "agent_metric_rollup",
+                        "agent_metric_cleanup",
+                        "service_definition",
+                        "service_runtime",
+                        "script_trigger",
+                        "tenant_variable",
+                        "build_hook",
+                        "build_trigger",
+                        "build_schedule",
+                        "audit_action",
+                        "SPRING_SESSION",
+                        "SPRING_SESSION_ATTRIBUTES",
+                        "platform_role_template",
+                        "platform_role_template_action",
+                        "menu_item",
+                        "tenant_role",
+                        "tenant_role_action",
+                        "tenant_role_menu",
+                        "tenant_role_scope",
+                        "tenant_role_scope_resource",
+                        "member_role",
+                        "platform_admin",
+                        "tenant_member_rbac",
+                        "tenant_status",
+                        "tenant_rbac_lock"),
+                cumulative(SQLITE).keySet());
+        assertTrue(
+                cumulative(SQLITE).get("file_transfer").contains("progress_at_epoch_millis"),
+                "the cumulative read lost a column an ALTER added, so the parity test above is comparing"
+                        + " twelve columns against fourteen again");
+        assertTrue(read(SQLITE + "/V2__agent.sql").get("agent").contains("public_key"));
+    }
+
+    /**
+     * What one dialect owns after every file has been applied: every CREATE TABLE body, plus the columns an
+     * ALTER ADD COLUMN gave to a table declared earlier. A migration that re-declares a table under the same
+     * name it always had (V11 on SQLite) simply restates it; the name set is what both engines have to agree on,
+     * and the rebuild keeps it the same by construction rather than by this scan forgiving a difference.
+     */
+    private Map<String, Set<String>> cumulative(String dialect) throws IOException {
+        Map<String, Set<String>> out = new TreeMap<>();
+        for (String file : migrations(dialect)) {
+            String sql = sqlOf(dialect + "/" + file);
+            // In statement order: a rebuild renames the old table, creates the new one, copies, then drops
+            // the old one. Reading all CREATEs first would put the drop before the rename and leave the
+            // temporary name behind.
+            for (String statement : sql.split(";")) {
+                Matcher table = TABLE.matcher(statement);
+                if (table.find()) {
+                    out.put(table.group(1), columns(table.group(2)));
+                    continue;
+                }
+                Matcher dropped = DROP_TABLE.matcher(statement);
+                if (dropped.find()) {
+                    out.remove(dropped.group(1));
+                    continue;
+                }
+                Matcher renamed = RENAME_TABLE.matcher(statement);
+                if (renamed.find()) {
+                    Set<String> moved = out.remove(renamed.group(1));
+                    if (moved != null) {
+                        out.put(renamed.group(2), moved);
+                    }
+                    continue;
+                }
+                Matcher added = ALTER_ADD_COLUMN.matcher(statement);
+                if (added.find()) {
+                    out.computeIfAbsent(added.group(1), key -> new LinkedHashSet<>())
+                            .add(added.group(2));
+                }
+            }
+        }
+        return out;
+    }
+
+    @Test
+    void theScanSeesTheWholeMigrationSet() throws IOException {
+        List<String> found = migrations(SQLITE);
+        System.out.println("[T13-schema] migrations=" + found.size() + " first=" + found.get(0) + " last="
+                + found.get(found.size() - 1));
+        assertTrue(
+                found.size() >= MIGRATIONS_FLOOR,
+                "the listing found " + found.size()
+                        + " migrations on the classpath, below the floor of " + MIGRATIONS_FLOOR
+                        + " - the scan is broken, not the schema");
+    }
+
+    /** The .sql files of one dialect, in version order, read from where Flyway will read them. */
+    private List<String> migrations(String dialect) throws IOException {
+        var dir = getClass().getClassLoader().getResource("db/migration/" + dialect);
+        assertNotNull(dir, "no db/migration/" + dialect + " on the classpath");
+        try (var files = Files.list(Path.of(dir.toURI()))) {
+            return files.map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".sql"))
+                    .sorted(Comparator.comparingInt(SchemaParityTest::versionOf))
+                    .toList();
+        } catch (URISyntaxException impossible) {
+            throw new IOException("cannot list db/migration/" + dialect, impossible);
+        }
+    }
+
+    private static int versionOf(String name) {
+        return Integer.parseInt(name.substring(1, name.indexOf("__")));
+    }
+
+    /** The raw text of one migration file, for the statements that are not CREATE TABLE bodies. */
+    private String sqlOf(String resource) throws IOException {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("db/migration/" + resource)) {
+            assertNotNull(in, "missing classpath resource " + resource);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("${quote}", "");
+        }
+    }
+
+    private static Set<String> columns(String body) {
+        Set<String> columns = new LinkedHashSet<>();
+        Matcher column = COLUMN.matcher(body);
+        while (column.find()) {
+            if (!CONSTRAINT_KEYWORDS.contains(column.group(1).toUpperCase())) {
+                columns.add(column.group(1));
+            }
+        }
+        return columns;
+    }
+
+    private Map<String, Set<String>> read(String resource) throws IOException {
+        String path = "db/migration/" + resource;
+        Map<String, Set<String>> tables = new TreeMap<>();
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream(path)) {
+            assertNotNull(in, "missing classpath resource " + path);
+            String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("${quote}", "");
+
+            Matcher table = TABLE.matcher(sql);
+            while (table.find()) {
+                Set<String> columns = new LinkedHashSet<>();
+                Matcher column = COLUMN.matcher(table.group(2));
+                while (column.find()) {
+                    if (!CONSTRAINT_KEYWORDS.contains(column.group(1).toUpperCase())) {
+                        columns.add(column.group(1));
+                    }
+                }
+                tables.put(table.group(1), columns);
+            }
+        }
+        return tables;
+    }
+}

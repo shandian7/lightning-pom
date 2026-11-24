@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-core</artifactId>
+    <name>LightningPom core</name>
+
+    <!--
+      Coverage floors for this bundle, one per path. Measured 83.1% on the standalone reactor at
+      T130; each floor is its path's reading minus two points, truncated to two decimals, so ordinary drift does not red the gate but a hole does. The cluster
+      value lives in the cluster profile below.
+    -->
+    <properties>
+        <jacoco.bundle.line.minimum>0.81</jacoco.bundle.line.minimum>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <profile>
+            <id>cluster</id>
+            <properties>
+                <!-- Measured 83.20% on the cluster path at T142; the floor is this reading minus two points, truncated to two decimals. -->
+                <jacoco.bundle.line.minimum>0.81</jacoco.bundle.line.minimum>
+            </properties>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!--
+                  Coverage is a claim each module makes about itself: declaring the plugin turns on the
+                  inherited check execution, which reads the floor named in this pom's properties.
+                -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-no-framework-in-core</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.springframework:spring-web</exclude>
+                                        <exclude>org.springframework:spring-webmvc</exclude>
+                                        <exclude>org.springframework:spring-websocket</exclude>
+                                        <exclude>org.springframework.boot:spring-boot-starter</exclude>
+                                        <exclude>jakarta.servlet:jakarta.servlet-api</exclude>
+                                        <exclude>jakarta.websocket:jakarta.websocket-api</exclude>
+                                        <exclude>com.zaxxer:HikariCP</exclude>
+                                        <exclude>org.flywaydb:flyway-core</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

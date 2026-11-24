@@ -1,0 +1,158 @@
+package com.lightningpom.controlplane.controller;
+
+import com.lightningpom.controlplane.security.OidcMfaGuard;
+import com.lightningpom.core.identity.MfaCodeRejectedException;
+import com.lightningpom.core.identity.MfaNotPendingException;
+import com.lightningpom.core.identity.MfaStatus;
+import com.lightningpom.core.identity.MfaVerifyThrottledException;
+import com.lightningpom.core.port.LoginThrottle;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.SessionTokens;
+import com.lightningpom.core.usecase.BeginMfaEnrollmentUseCase;
+import com.lightningpom.core.usecase.ConfirmMfaEnrollmentUseCase;
+import com.lightningpom.core.usecase.DisableMfaUseCase;
+import com.lightningpom.core.usecase.MfaStatusUseCase;
+import com.lightningpom.core.usecase.VerifyMfaLoginUseCase;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.time.Clock;
+import java.time.Instant;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The caller's own second factor: what state it is in, beginning an enrollment, confirming it, and removing it.
+ *
+ * <p>Every route is self-scoped. None takes an account id, because a route that did would be a second way to
+ * change somebody else's factor - and the one administrative route that exists for that lives on the user
+ * controller with its own OWNER-only action.
+ *
+ * <p>The enrollment response carries the secret and the {@code otpauth://} URI. It is returned once, from the
+ * route that generates it; no read exposes it again, and the stored form is sealed.
+ */
+@RestController
+@RequestMapping(path = "/api/v1/session/mfa", produces = MediaType.APPLICATION_JSON_VALUE)
+public class MfaController {
+
+    private final MfaStatusUseCase status;
+    private final BeginMfaEnrollmentUseCase begin;
+    private final ConfirmMfaEnrollmentUseCase confirm;
+    private final DisableMfaUseCase disable;
+    private final VerifyMfaLoginUseCase verifyLogin;
+    private final LoginThrottle throttle;
+    private final Clock clock;
+
+    public MfaController(
+            MfaStatusUseCase status,
+            BeginMfaEnrollmentUseCase begin,
+            ConfirmMfaEnrollmentUseCase confirm,
+            DisableMfaUseCase disable,
+            VerifyMfaLoginUseCase verifyLogin,
+            LoginThrottle throttle,
+            Clock clock) {
+        this.status = status;
+        this.begin = begin;
+        this.confirm = confirm;
+        this.disable = disable;
+        this.verifyLogin = verifyLogin;
+        this.throttle = throttle;
+        this.clock = clock;
+    }
+
+    @GetMapping
+    public MfaStatusView own(@AuthenticationPrincipal Principal caller) {
+        MfaStatus current = status.status(caller);
+        return new MfaStatusView(current.enrolled(), current.pending(), current.required());
+    }
+
+    @PostMapping("/enroll")
+    public MfaEnrollmentView enroll(@AuthenticationPrincipal Principal caller) {
+        BeginMfaEnrollmentUseCase.Enrollment enrollment = begin.begin(caller, clock.instant());
+        return new MfaEnrollmentView(enrollment.secret(), enrollment.otpauthUri());
+    }
+
+    /**
+     * 204 and nothing back: the fact that a code was accepted is the whole answer. The browser that made the
+     * change keeps its session; every other browser of this account is ended by the use case.
+     */
+    @PostMapping("/activate")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void activate(@AuthenticationPrincipal Principal caller, @RequestBody Code body, HttpSession session) {
+        confirm.confirm(caller, body.code(), digest(session), clock.instant());
+    }
+
+    @PostMapping("/disable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disable(@AuthenticationPrincipal Principal caller, @RequestBody Code body, HttpSession session) {
+        disable.disable(caller, body.code(), digest(session), clock.instant());
+    }
+
+    /**
+     * The second half of an OIDC sign-in. The session exists but is confined here by {@link OidcMfaGuard}; the code
+     * is checked exactly as the password route checks it, including the step-replay rule and the shared throttle.
+     * The throttle key names the account rather than a login name, because this route has no login name to offer and
+     * the source address is the only other value it knows.
+     */
+    @PostMapping("/verify")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verify(
+            @AuthenticationPrincipal Principal caller,
+            @RequestBody Code body,
+            HttpSession session,
+            HttpServletRequest request) {
+        if (session.getAttribute(OidcMfaGuard.PENDING_ATTRIBUTE) == null) {
+            throw new MfaNotPendingException();
+        }
+        Instant now = clock.instant();
+        String sourceKey = LoginThrottle.keyFor(request.getRemoteAddr(), "oidc:" + caller.id(), caller.tenant());
+        String accountKey = LoginThrottle.accountKeyForUser(caller.tenant(), caller.id());
+        if (throttle.isBlocked(sourceKey, now)
+                || throttle.isBlocked(
+                        accountKey, now, LoginThrottle.ACCOUNT_MAX_FAILURES, LoginThrottle.ACCOUNT_WINDOW)) {
+            throw new MfaVerifyThrottledException();
+        }
+        switch (verifyLogin.verify(caller, body.code(), now)) {
+            case OK, NOT_REQUIRED -> {
+                session.removeAttribute(OidcMfaGuard.PENDING_ATTRIBUTE);
+                throttle.clear(sourceKey);
+                throttle.clear(accountKey);
+            }
+            case INVALID -> {
+                throttle.recordFailure(sourceKey, now);
+                throttle.recordFailure(accountKey, now);
+                throw new MfaCodeRejectedException(false);
+            }
+            case REPLAYED -> {
+                throttle.recordFailure(sourceKey, now);
+                throttle.recordFailure(accountKey, now);
+                throw new MfaCodeRejectedException(true);
+            }
+            case REQUIRED -> throw new MfaCodeRejectedException(false);
+        }
+    }
+
+    private static String digest(HttpSession session) {
+        Object token = session.getAttribute(SessionTokens.ATTRIBUTE);
+        return token instanceof String value && !value.isBlank() ? SessionTokens.digestOf(value) : null;
+    }
+
+    public record MfaStatusView(boolean enrolled, boolean pending, boolean required) {}
+
+    public record MfaEnrollmentView(String secret, String otpauthUri) {}
+
+    public record Code(String code) {
+
+        public Code {
+            if (code == null || code.isBlank()) {
+                throw new IllegalArgumentException("code is required");
+            }
+        }
+    }
+}

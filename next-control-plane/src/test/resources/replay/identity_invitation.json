@@ -1,0 +1,28 @@
+{
+  "flow" : "identity-invitation",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "POST",
+    "path" : "/api/v1/invitations",
+    "body" : {
+      "loginName" : "replay_invitee",
+      "displayName" : "Replay Invitee",
+      "roles" : [ "OPERATOR" ],
+      "ttlHours" : 72
+    },
+    "status" : 201,
+    "capture" : {
+      "invitationId" : "$.id"
+    },
+    "shape" : [ "$.code:string", "$.expiresAtEpochMillis:number", "$.id:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/invitations",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].displayName:string", "$.records[].expired:boolean", "$.records[].expiresAtEpochMillis:number", "$.records[].id:string", "$.records[].loginName:string", "$.records[].roles:array", "$.records[].roles[]:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/invitations/{{invitationId}}",
+    "status" : 204
+  } ]
+}

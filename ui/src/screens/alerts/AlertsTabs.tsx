@@ -1,0 +1,193 @@
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Select, Space, Tabs } from 'antd';
+import { PageBar } from '../../components/PageBar';
+import { ReadableTable } from '../../components/ReadableTable';
+import type { TableProps } from 'antd';
+import type {
+  AlertChannelView,
+  AlertDeliveryView,
+  AlertEventView,
+  AlertRuleView,
+  PageOf,
+} from '../../api/api';
+import { t } from '../../i18n/i18n';
+import { AlertSeverityChart, DeliveryStatusChart } from '../../components/charts/HomeCharts';
+
+type PageSetter = (current: number, size: number) => void;
+
+/**
+ * The four alert tabs. Each pane is the same shape - a table over one server page plus its pager - and
+ * the events pane adds the rule filter in front. The columns arrive prebuilt; the pagers write straight
+ * back into the screen's page state, which is what re-reads from the server.
+ */
+export function AlertsTabs(props: {
+  tab: string;
+  onTab: (key: string) => void;
+  rules: PageOf<AlertRuleView> | null;
+  ruleColumns: TableProps<AlertRuleView>['columns'];
+  onRulesPage: PageSetter;
+  events: PageOf<AlertEventView> | null;
+  eventColumns: TableProps<AlertEventView>['columns'];
+  onEventsPage: PageSetter;
+  eventRule: string | null;
+  onEventRuleChange: (ruleId: string | null) => void;
+  channels: PageOf<AlertChannelView> | null;
+  channelColumns: TableProps<AlertChannelView>['columns'];
+  onChannelsPage: PageSetter;
+  deliveries: PageOf<AlertDeliveryView> | null;
+  deliveryColumns: TableProps<AlertDeliveryView>['columns'];
+  onDeliveriesPage: PageSetter;
+}) {
+  return (
+    <Tabs
+      activeKey={props.tab}
+      onChange={props.onTab}
+      items={[
+        {
+          key: 'rules',
+          label: t('alerts.tab.rules'),
+          children: (
+            <>
+              <AlertSeverityChart rules={props.rules?.records ?? []} />
+              <ReadableTable<AlertRuleView>
+                rowKey="id"
+                size="small"
+                loading={props.rules === null}
+                reading={props.rules?.records ?? null}
+                unreadText={t('alerts.rules.unread')}
+                emptyText={t('alerts.rules.empty')}
+                columns={props.ruleColumns}
+                pagination={false}
+                scroll={{ x: 980 }}
+                toolbarExtra={
+                  <PageBar page={props.rules} marginTop={0} onChange={props.onRulesPage} />
+                }
+              />
+            </>
+          ),
+        },
+        {
+          key: 'events',
+          label: t('alerts.tab.events'),
+          children: (
+            <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+              <Select
+                allowClear
+                aria-label={t('alerts.filterRule')}
+                placeholder={t('alerts.filterRule')}
+                style={{ width: 320 }}
+                value={props.eventRule}
+                onChange={props.onEventRuleChange}
+                options={(props.rules?.records ?? []).map((rule) => ({
+                  value: rule.id,
+                  label: rule.name,
+                }))}
+              />
+              <ReadableTable<AlertEventView>
+                rowKey="id"
+                size="small"
+                loading={props.events === null}
+                reading={props.events?.records ?? null}
+                unreadText={t('alerts.events.unread')}
+                emptyText={t('alerts.events.empty')}
+                columns={props.eventColumns}
+                pagination={false}
+                scroll={{ x: 1080 }}
+                toolbarExtra={
+                  <PageBar page={props.events} marginTop={0} onChange={props.onEventsPage} />
+                }
+              />
+            </Space>
+          ),
+        },
+        {
+          key: 'channels',
+          label: t('alerts.tab.channels'),
+          children: (
+            <>
+              <ReadableTable<AlertChannelView>
+                rowKey="id"
+                size="small"
+                loading={props.channels === null}
+                reading={props.channels?.records ?? null}
+                unreadText={t('alerts.channels.unread')}
+                emptyText={t('alerts.channels.empty')}
+                columns={props.channelColumns}
+                pagination={false}
+                scroll={{ x: 850 }}
+                toolbarExtra={
+                  <PageBar page={props.channels} marginTop={0} onChange={props.onChannelsPage} />
+                }
+              />
+            </>
+          ),
+        },
+        {
+          key: 'deliveries',
+          label: t('alerts.tab.deliveries'),
+          children: (
+            <>
+              <DeliveryStatusChart deliveries={props.deliveries?.records ?? []} />
+              <ReadableTable<AlertDeliveryView>
+                rowKey="id"
+                size="small"
+                loading={props.deliveries === null}
+                reading={props.deliveries?.records ?? null}
+                unreadText={t('alerts.deliveries.unread')}
+                emptyText={t('alerts.deliveries.empty')}
+                columns={props.deliveryColumns}
+                pagination={false}
+                scroll={{ x: 830 }}
+                toolbarExtra={
+                  <PageBar
+                    page={props.deliveries}
+                    marginTop={0}
+                    onChange={props.onDeliveriesPage}
+                  />
+                }
+              />
+            </>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** The header actions that follow the active tab: one create per writable domain, and the tab's own refresh. */
+export function AlertsExtra(props: {
+  tab: string;
+  canWriteRules: boolean;
+  canWriteChannels: boolean;
+  onCreateRule: () => void;
+  onCreateChannel: () => void;
+  onRefresh: () => void;
+}) {
+  return (
+    <Space>
+      {props.tab === 'rules' ? (
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          disabled={!props.canWriteRules}
+          onClick={props.onCreateRule}
+        >
+          {t('alerts.action.create')}
+        </Button>
+      ) : null}
+      {props.tab === 'channels' ? (
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          disabled={!props.canWriteChannels}
+          onClick={props.onCreateChannel}
+        >
+          {t('alerts.action.createChannel')}
+        </Button>
+      ) : null}
+      <Button icon={<ReloadOutlined />} onClick={props.onRefresh}>
+        {t('common.refresh')}
+      </Button>
+    </Space>
+  );
+}

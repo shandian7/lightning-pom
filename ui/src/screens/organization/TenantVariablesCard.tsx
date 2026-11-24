@@ -1,0 +1,243 @@
+import { KeyOutlined, ReloadOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Flex,
+  Form,
+  Input,
+  Popconfirm,
+  Space,
+  Tag,
+  Typography,
+} from 'antd';
+import { ReadableTable } from '../../components/ReadableTable';
+import type { TableProps } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  DEFAULT_PAGE_SIZE,
+  deleteTenantVariable,
+  isFailure,
+  listTenantVariables,
+  setTenantVariable,
+  type Page,
+  type TenantVariableView,
+} from '../../api/api';
+import { when } from '../../utils/time';
+import type { Reporter } from '../../components/FailureAlert';
+import { PageBar } from '../../components/PageBar';
+import { t } from '../../i18n/i18n';
+
+/**
+ * The tenant's environment variables (M15-5).
+ *
+ * <p>The table shows names, never values: a sealed value has no read path, and a plaintext one is withheld
+ * because this page manages the set rather than displaying it. The form is the only place a value is typed, and
+ * the precedence sentence is not decoration - an operator who wonders why a run used a different value than the
+ * one on this page needs to know which layer won.
+ */
+export function TenantVariablesCard(props: { report: Reporter }) {
+  const onFailure = props.report('tenant-variables');
+  const [rows, setRows] = useState<Page<TenantVariableView> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [form] = Form.useForm<VariableForm>();
+  const secret = Form.useWatch('secret', form) ?? false;
+
+  const [pageNo, setPageNo] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const answer = await listTenantVariables(pageNo, pageSize);
+    if (isFailure(answer)) {
+      onFailure(answer);
+    } else {
+      onFailure(null);
+      setRows(answer);
+    }
+    setLoading(false);
+  }, [onFailure, pageNo, pageSize]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const onSave = useCallback(
+    async (values: VariableForm) => {
+      setBusy('save');
+      const answer = await setTenantVariable(values.key, {
+        value: values.value,
+        secret: values.secret,
+      });
+      setBusy(null);
+      if (isFailure(answer)) {
+        onFailure(answer);
+        return;
+      }
+      onFailure(null);
+      setNotice(t('variables.saved', { key: answer.key }));
+      form.resetFields();
+      void reload();
+    },
+    [form, onFailure, reload],
+  );
+
+  const onDelete = useCallback(
+    async (row: TenantVariableView) => {
+      setBusy(`delete:${row.key}`);
+      const answer = await deleteTenantVariable(row.key);
+      setBusy(null);
+      if (isFailure(answer)) {
+        onFailure(answer);
+        return;
+      }
+      onFailure(null);
+      setNotice(
+        answer.removed ? t('variables.deleted', { key: row.key }) : t('variables.deleteMissing'),
+      );
+      void reload();
+    },
+    [onFailure, reload],
+  );
+
+  const columns: TableProps<TenantVariableView>['columns'] = [
+    { title: t('variables.key'), dataIndex: 'key', key: 'key', width: 220 },
+    {
+      title: t('variables.secret'),
+      dataIndex: 'secret',
+      key: 'secret',
+      width: 120,
+      render: (value: boolean) => (
+        <Tag color={value ? 'gold' : undefined}>
+          {t(value ? 'variables.sealed' : 'variables.plain')}
+        </Tag>
+      ),
+    },
+    {
+      title: t('variables.updatedAt'),
+      dataIndex: 'updatedAtEpochMillis',
+      key: 'updatedAt',
+      width: 180,
+      render: when,
+    },
+    { title: t('variables.updatedBy'), dataIndex: 'updatedBy', key: 'updatedBy', width: 180 },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      width: 100,
+      render: (_: unknown, row: TenantVariableView) => (
+        <Popconfirm
+          title={t('variables.deleteConfirmTitle')}
+          description={t('variables.deleteConfirmBody', { key: row.key })}
+          okText={t('common.delete')}
+          cancelText={t('common.rethink')}
+          onConfirm={() => void onDelete(row)}
+        >
+          <Button size="small" danger loading={busy === `delete:${row.key}`}>
+            {t('common.delete')}
+          </Button>
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  return (
+    <Card
+      title={
+        <Space size={8}>
+          <KeyOutlined />
+          {t('variables.title')}
+        </Space>
+      }
+      extra={
+        <Button
+          size="small"
+          icon={<ReloadOutlined />}
+          loading={loading}
+          onClick={() => void reload()}
+        >
+          {t('common.refresh')}
+        </Button>
+      }
+    >
+      <Flex vertical gap={12}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          {t('variables.explainer')}
+        </Typography.Paragraph>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          {t('variables.precedence')}
+        </Typography.Paragraph>
+
+        {notice !== null ? (
+          <Alert type="success" showIcon closable title={notice} onClose={() => setNotice(null)} />
+        ) : null}
+
+        <ReadableTable
+          rowKey="key"
+          size="small"
+          pagination={false}
+          tableLayout="fixed"
+          scroll={{ x: 800 }}
+          columns={columns}
+          loading={loading && rows === null}
+          reading={rows?.records ?? null}
+          unreadText={t('variables.unread')}
+          emptyText={t('variables.empty')}
+          toolbarExtra={
+            <PageBar
+              page={rows}
+              marginTop={0}
+              onChange={(current, size) => {
+                setPageNo(current);
+                setPageSize(size);
+              }}
+            />
+          }
+        />
+
+        <Form form={form} layout="inline" onFinish={onSave} disabled={busy === 'save'}>
+          <Form.Item
+            name="key"
+            label={t('variables.key')}
+            rules={[
+              { required: true, message: t('variables.needKey') },
+              { pattern: /^[A-Za-z_][A-Za-z0-9_]*$/, message: t('variables.keyHint') },
+            ]}
+          >
+            <Input placeholder="DB_HOST" style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item
+            name="value"
+            label={t('variables.value')}
+            rules={[{ required: true, message: t('variables.needValue') }]}
+          >
+            <Input.Password
+              placeholder={secret ? t('variables.secretHint') : 'db.internal'}
+              style={{ width: 240 }}
+            />
+          </Form.Item>
+          <Form.Item name="secret" label={t('variables.secret')} valuePropName="checked">
+            <Checkbox />
+          </Form.Item>
+          <Form.Item>
+            <Button type="primary" htmlType="submit" loading={busy === 'save'}>
+              {t('variables.save')}
+            </Button>
+          </Form.Item>
+        </Form>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+          {t('variables.secretHint')}
+        </Typography.Paragraph>
+      </Flex>
+    </Card>
+  );
+}
+
+type VariableForm = {
+  key: string;
+  value: string;
+  secret?: boolean;
+};

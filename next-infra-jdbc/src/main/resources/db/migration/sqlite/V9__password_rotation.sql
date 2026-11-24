@@ -1,0 +1,11 @@
+-- V9: a secret somebody else chose for you is not a secret you are done with.
+--
+-- T8d made it possible for an administrator to create an account with an initial password. Until now that
+-- password was permanent: the account would keep a secret a third party knew for its whole life. This column
+-- is the promise that it does not — set when an account is created by somebody else, lifted by the first
+-- change the account's own holder makes (see UserStore.updatePassword).
+--
+-- Existing accounts get 0, which is the honest default: nobody can claim an account from before T8d was
+-- created with a secret an administrator picked on their behalf. A deployment that wants to force rotation on
+-- accounts it did not create has to say so deliberately, with an UPDATE of its own.
+ALTER TABLE app_user ADD COLUMN password_change_required INTEGER NOT NULL DEFAULT 0;

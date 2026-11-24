@@ -1,0 +1,21 @@
+-- V16: the audit chain's action column gets the domain check it was deliberately left without.
+--
+-- T98 measured `audit_event.action` as the only string domain in the schema with no CHECK, and said the
+-- absence was design rather than an omission: actions are string constants spread over the use cases, and
+-- AuditActionVocabularyInventoryTest is what keeps the list and its meanings honest. The open question left
+-- there was whether the engine should also refuse a verb Java never declares. It is answered here: the chain
+-- is append-only evidence, and a row naming an action nobody can look up is a row an operator cannot
+-- interpret - the same finding T32/T97 paid for on the two ledger columns, one column over.
+--
+-- The list below is a second copy of the vocabulary, as every CHECK list is. AuditActionVocabularyInventoryTest
+-- imports this file's list and compares it, in both directions, with the constants the chain-writing classes
+-- declare; a new action and this migration therefore have to move together. The price of asking the engine is
+-- that adding an action takes a migration, which is the decision this file records.
+--
+-- MySQL parsed CHECK clauses without enforcing them before 8.0.16, so "the migration ran" is not the evidence
+-- here either. AuditEventActionDomainConstraintOnMysqlTest asks the server which constraints it holds and then
+-- tries an out-of-vocabulary write; it runs only when a server is configured.
+
+-- The CHECK is one line on purpose: BoundedColumnInventoryTest reads constraints line by line, and a clause
+-- wrapped across lines would be a constraint the account silently stops seeing.
+ALTER TABLE audit_event ADD CONSTRAINT ck_audit_event_action CHECK (action IN ('agent.register', 'agent.revoke', 'asset.create', 'asset.update', 'asset.credential.rotate', 'asset.delete', 'asset.host_key.pin', 'asset.host_key.reset', 'command.dispatch', 'command.abort', 'enrollment.code.create', 'file.push.start', 'file.push.finish', 'file.push.reconcile', 'file.pull.start', 'file.pull.finish', 'file.pull.reconcile', 'file.transfer.cancel', 'identity.bootstrap', 'identity.login', 'identity.membership.grant', 'identity.membership.revoke', 'identity.password.change', 'identity.password.reset', 'identity.tenant.create', 'identity.tenant.select', 'identity.user.create', 'identity.user.disable', 'identity.user.enable', 'terminal.open', 'terminal.close'));

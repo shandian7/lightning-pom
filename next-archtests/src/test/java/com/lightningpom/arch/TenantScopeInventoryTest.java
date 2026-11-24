@@ -1,0 +1,739 @@
+package com.lightningpom.arch;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Which statements in the JDBC layer can reach a row that is not the caller's, and why that is allowed.
+ *
+ * <p>Tenant scoping in this project lives in the {@code WHERE} clause rather than in a read before the write -
+ * the handoff records that choice as the thing the suspend, revoke, cancel and progress guards all share. A
+ * write whose predicate omits the tenant is therefore not a missing nicety, it is the missing check. {@code T41}
+ * found one such statement by accident: {@code JdbcTransferLedger} reopened a transfer keyed on the id alone,
+ * which would let a second tenant presenting that id retarget the first tenant's row.
+ *
+ * <p>The statements are read off the loaded classes - {@code javac} folds the literals, so what the scan sees
+ * is exactly what the driver receives - and the classes themselves are discovered from the built module, not
+ * copied into a list here, because a hand-copied list of files to check is how the first version of this class
+ * managed to leave the audit adapter out. The hand-written half is only the reasons.
+ */
+class TenantScopeInventoryTest {
+
+    /** Tables whose rows belong to a tenant, so an insert into one has to carry the column. */
+    private static final Set<String> TENANT_BEARING = Set.of(
+            "agent",
+            "app_membership",
+            "audit_event",
+            "enrollment_code",
+            "file_transfer",
+            "operator_session",
+            "account_invitation",
+            "docker_registry",
+            "asset",
+            "command_abort",
+            "command_running",
+            "script",
+            "script_run",
+            "script_trigger",
+            "build_trigger",
+            "tenant_variable",
+            "terminal_ticket",
+            "tenant_status");
+
+    /** Writes whose predicate names no tenant, and the argument each one was made on. */
+    private static final Map<String, String> UNSCOPED_WRITES = unscopedWrites();
+
+    /** Reads whose predicate names no tenant - global by design, and named so the set has one answer. */
+    private static final Map<String, String> UNSCOPED_READS = unscopedReads();
+
+    /**
+     * Adapters that contribute no CRUD statement for the field scan to see, each with the reason it is still
+     * a legitimate part of the JDBC layer. Such a class is still opened by the inline-literal check below, so
+     * registering one here only excuses the "must contribute a statement" half - it never hides a literal query.
+     */
+    private static final Map<String, String> NO_STATEMENT_ADAPTERS = Map.of(
+            "JdbcPlatformDatabase",
+            "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
+                    + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"
+                    + " operation is installation-wide with no tenant dimension");
+
+    private static Map<String, String> unscopedWrites() {
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put(
+                "JdbcRunningCommandStore.COLLECT",
+                "the same fleet-wide aging as the other two collectors: a row whose machine stopped beating has"
+                        + " stopped being evidence for its own tenant too, and pruning per tenant would need a tenant"
+                        + " still beating to do it. Rows this statement can reach were all written by a beat, so it cannot"
+                        + " retarget anybody's live claim.");
+        out.put(
+                "JdbcCommandAbortStore.EXPIRE",
+                "the same fleet-wide aging as the transfer ledger's collector: an instruction whose command ended"
+                        + " without anybody consuming it has stopped being evidence for every tenant, and pruning per"
+                        + " tenant would need somebody per tenant alive to do it. The statement carries no tenant in its"
+                        + " WHERE on purpose; it only ever moves a pending row whose own window expired to expired, and it"
+                        + " cannot retarget anybody's decision.");
+        out.put(
+                "JdbcCommandAbortStore.COLLECT_TERMINAL",
+                "the retention half of the same collector: a delivered or expired row is evidence for one window and"
+                        + " then garbage for every tenant alike. It names no tenant because the rows it can reach are only"
+                        + " terminal rows whose own state timestamp is older than the window - a pending row is never"
+                        + " deletable here, so no live claim can be removed.");
+        out.put(
+                "JdbcSystemBackupStore.UPDATE_STATUS",
+                "same platform-level row: a restore mark is a fact about the installation, not a tenant");
+        out.put(
+                "JdbcSystemBackupStore.DELETE",
+                "same platform-level row: deleting a backup removes an installation-wide artifact");
+        out.put(
+                "JdbcSystemCertificateStore.DELETE",
+                "same platform-level row: removing a certificate cannot retarget a tenant's data");
+        out.put(
+                "JdbcSystemSettingsStore.UPDATE",
+                "system_config is installation-wide and has no tenant column; SystemSettingsService.update calls"
+                        + " requirePlatformAdmin() before this write, and the row is keyed by config_key alone, so it"
+                        + " cannot retarget any tenant's data");
+        out.put(
+                "JdbcPlatformAdminStore.DELETE",
+                "platform administrators are the one identity list that deliberately has no tenant column:"
+                        + " the row is keyed by the account id alone, and the caller's right to remove it was checked"
+                        + " against the same global list before this statement runs");
+        out.put(
+                "JdbcTransferLedger.COLLECT",
+                "the expired-row collector is deliberately fleet-wide: a row"
+                        + " nobody has reported on inside the window has stopped being evidence for its own tenant too,"
+                        + " and pruning per tenant would need somebody per tenant to be alive to do it (T10e is what"
+                        + " wired this statement to a caller)");
+        out.put(
+                "JdbcEnrollmentCodeStore.REDEEM",
+                "the digest is the capability, so whoever presents it is"
+                        + " answered by the row holding it and the tenant is read out of that row rather than supplied"
+                        + " by the caller - V8 added the index for exactly this lookup, and single-use-ness is enforced"
+                        + " in the same WHERE");
+        out.put(
+                "JdbcScriptTriggerStore.CLAIM",
+                "the claim is the public door's own rate limit: the caller presents a token and has no tenant to"
+                        + " name, so the digest identifies the row and every condition that follows - not revoked, not"
+                        + " expired, minimum interval elapsed - is read from that row. It moves only the row's own"
+                        + " last-used stamp, never a row another tenant could present a different digest for");
+        out.put(
+                "JdbcBuildTriggerStore.CLAIM",
+                "the bearer-token door's own rate limit: the caller presents a token and has no tenant to name, so"
+                        + " the digest identifies the row and every condition - not revoked, not expired, interval"
+                        + " elapsed - is read from that row. It moves only that row's last-used stamp");
+        out.put(
+                "JdbcUserStore.UPDATE_PASSWORD",
+                "accounts are global while rosters are per tenant (the V3"
+                        + " carve-out): who may move a credential is the use case's question, and the tenant's view of"
+                        + " the same person is a separate membership row");
+        out.put(
+                "JdbcUserStore.UPDATE_PASSWORD_REQUIRING_ROTATION",
+                "same carve-out as UPDATE_PASSWORD, with"
+                        + " the flag written in the same statement so the two cannot disagree");
+        out.put(
+                "JdbcUserStore.REINSTATE",
+                "same carve-out; the counterpart suspension is not on this list"
+                        + " because its own statement carries the last-active-owner guard");
+        out.put(
+                "JdbcUserStore.SUSPEND_UNLESS_LAST_ACTIVE_OWNER",
+                "the row it writes is the global account"
+                        + " (V3's carve-out), and the tenant condition inside it is not a scope but the strand-check"
+                        + " itself: it deliberately spans EVERY tenant this person is an OWNER of, because suspending"
+                        + " them would strand each of those too. That is why no tenant is bound with an equals - the"
+                        + " guard is allowed to refuse for a tenant the caller is not standing in, never to write for"
+                        + " one (T8m, and SnapshotOrderProbeTest measured what a preceding count would have cost)");
+        out.put(
+                "JdbcLoginThrottle.DELETE_EXPIRED",
+                "the throttle key is a digest of address, login name and"
+                        + " tenant, so the tenant is inside the key - and the counter exists precisely for attempts"
+                        + " that never resolved to a user (V4's own comment)");
+        out.put(
+                "JdbcLoginThrottle.DELETE_EXPIRED_ANYWHERE",
+                "the global half of the same prune: it deletes only rows"
+                        + " whose failure is older than the longest window any caller asks about, so it can never"
+                        + " touch a counter that could still block somebody. The keys it removes are the ones"
+                        + " no successful login will ever clear - random names an unauthenticated guesser made up"
+                        + " - and the tenant is already inside each of those rows' digested keys");
+        out.put(
+                "JdbcLoginThrottle.DELETE_KEY",
+                "same key argument as DELETE_EXPIRED: clearing is what a"
+                        + " successful login owes whoever it had locked out");
+        out.put(
+                "JdbcTerminalTicketStore.DELETE",
+                "the token digest is the scope: the row was minted for one"
+                        + " tenant, user and asset, and the handshake validates that binding from the row it deleted");
+        out.put(
+                "JdbcTerminalTicketStore.DELETE_EXPIRED",
+                "ticket pruning is global by design - an expired"
+                        + " ticket is worthless in every tenant, and the digest is not an address anybody can aim");
+        out.put(
+                "JdbcOperatorSessionRegistry.TOUCH",
+                "the row is found by the token digest, which names exactly"
+                        + " one session; a last-seen write has no tenant question because the row already carries it");
+        out.put(
+                "JdbcOperatorSessionRegistry.DELETE_BY_DIGEST",
+                "logout is the digest's own act: the token is"
+                        + " the capability, and the row it names is the one being ended - no tenant is consulted");
+        out.put(
+                "JdbcOperatorSessionRegistry.DELETE_FOR_USER",
+                "suspension is a global account fact: it has to"
+                        + " end every session the person holds, in every tenant they could be standing in");
+        out.put(
+                "JdbcOperatorSessionRegistry.DELETE_FOR_USER_EXCEPT_DIGEST",
+                "adding or removing a second factor ends the account's"
+                        + " other browsers while keeping the one that made the change; the digest names that one row"
+                        + " and the user id is the global account, so no tenant narrows it");
+        out.put(
+                "JdbcOperatorSessionRegistry.DELETE_STALE",
+                "the collector removes rows whose own last-seen is older than the platform's generous ceiling; an"
+                        + " expired row is garbage in every tenant alike");
+        out.put(
+                "JdbcMfaStore.CONFIRM",
+                "confirmation writes the global registration row identified by user id; the"
+                        + " conditional is 'not confirmed yet', not a tenant predicate");
+        out.put(
+                "JdbcMfaStore.CONSUME_STEP",
+                "spending a TOTP step is a global per-account fact: the code is the same in"
+                        + " every tenant, and the conditional update is what stops a concurrent replay");
+        out.put(
+                "JdbcMfaStore.DELETE",
+                "removing a registration is the end of a global account fact, reached only by"
+                        + " the account itself or by an OWNER whose target is checked in the use case");
+        out.put(
+                "JdbcOidcIdentityStore.RECORD_LOGIN",
+                "the last-login stamp is evidence on the same global row, updated by the"
+                        + " issuer and subject that name it rather than by a tenant the session has not entered yet");
+        out.put(
+                "JdbcOidcIdentityStore.UNBIND",
+                "the binding row is global, keyed by user id and issuer like every other"
+                        + " credential row; the tenant boundary is the use case's OWNER authorization and roster"
+                        + " check (BindOidcIdentityUseCase.unbind), not a predicate on this delete");
+        out.put(
+                "JdbcAccountInvitationStore.REDEEM",
+                "the accepting caller is not signed in and cannot name a tenant: the"
+                        + " digest names the row, the row names the tenant, and the condition is unaccepted, unrevoked"
+                        + " and unexpired - claiming it cannot retarget any other tenant's row because the id, the"
+                        + " digest and the claim all have to agree");
+        out.put(
+                "JdbcMetricHistoryStore.CLAIM_CLEANUP",
+                "the metric cleanup lease is a single installation-wide row (V90): it names no tenant because"
+                        + " the work it gates - deleting expired samples for every tenant - is deployment-wide, and the"
+                        + " conditional update cannot retarget any tenant's row");
+        out.put(
+                "JdbcMetricHistoryStore.DELETE_RAW",
+                "retention is a deployment-wide age: the statement deletes only samples older than the caller's"
+                        + " cutoff, and a sample inside its window is never reachable regardless of tenant");
+        out.put(
+                "JdbcMetricHistoryStore.DELETE_ROLLUP",
+                "the rollup half of the same age-based retention; it can only remove buckets older than the"
+                        + " caller's cutoff, so no tenant's live curve is touched");
+        out.put(
+                "JdbcMetricHistoryStore.FINISH_CLEANUP",
+                "the same installation-wide lease row: the owner condition is the lock, and the row carries no"
+                        + " tenant because the cleanup is one job for the deployment");
+        for (String keyed : List.of("JdbcCommandBatchStore.UPDATE_LINK", "JdbcCommandBatchStore.UPDATE_FAIL")) {
+            out.put(
+                    keyed,
+                    "keyed by batch_id and agent_id, and the key is the scope: the batch was resolved under the"
+                            + " caller's tenant before the dispatcher links or fails a target, so this write can only"
+                            + " move a target row of a batch this tenant already owns");
+        }
+        out.put(
+                "JdbcCommandBatchStore.UPDATE_CLAIM",
+                "the dispatcher's lease claim is fleet-wide, the same shape as the alert lease and build cron: the"
+                        + " WHERE binds the lease window (unleased or expired), the owner it writes is the lock, and a"
+                        + " second instance cannot claim a batch another holds until the lease expires");
+        out.put(
+                "JdbcCommandBatchStore.UPDATE_RENEW_LEASE",
+                "the lease renewal half of the same claim: the dispatch_owner condition is the lock, so only the"
+                        + " instance that claimed the batch can extend its lease");
+        return out;
+    }
+
+    private static Map<String, String> unscopedReads() {
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put(
+                "JdbcBuildTriggerStore.SELECT_BY_HASH",
+                "the public token door has no session and therefore no tenant to search within; the digest is the"
+                        + " address and the row it resolves to carries the tenant (same shape as the script trigger)");
+        out.put(
+                "JdbcAgentStore.SELECT_BY_KEY",
+                "identity is resolved from the key before any tenant context"
+                        + " exists (AgentStore's javadoc names this as the one read in that interface that is not"
+                        + " tenant scoped, and the unique index on the key is what makes the answer unambiguous)");
+        out.put(
+                "JdbcBuildConfigStore.SELECT_BY_ID",
+                "the webhook door cannot know the tenant before it has read the configuration: the id in the"
+                        + " URL is a UUID the platform minted rather than a name a caller can guess, and the"
+                        + " tenant is read out of the row, then every later read and the run itself are scoped"
+                        + " to it. Enrollment codes resolve the same way - the capability names the row, the"
+                        + " row names the tenant");
+        out.put(
+                "JdbcScriptTriggerStore.SELECT_BY_HASH",
+                "a trigger's public door has no session and therefore no tenant to search within: the token"
+                        + " digest is the address, the row it resolves to names the tenant, and every later read"
+                        + " and the run itself are scoped to that row's tenant. The digest is 256 bits minted by"
+                        + " this platform, not a name a caller can aim at another tenant");
+        out.put(
+                "JdbcRoleWriteStore.COUNT_USER",
+                "a membership is an account-level fact: the account table has no tenant column, so the write"
+                        + " checks that the id exists globally and every role it then names is checked against the tenant");
+        out.put(
+                "JdbcPermissionResolver.PLATFORM_ADMIN",
+                "a platform administrator is a global identity: the lookup has no tenant column by design,"
+                        + " and the answer only flips a boolean; every tenant row query in the same resolver is scoped");
+        out.put(
+                "JdbcRbacBootstrapStore.TENANT_IDS",
+                "the startup backfill has to enumerate every tenant before it can initialize one; the query"
+                        + " reads only ids, and every following write in the same store is tenant-scoped");
+        out.put(
+                "JdbcBuildScheduleStore.SELECT_DUE",
+                "a scheduled scan is fleet-wide by design: every instance must see every tenant's due row,"
+                        + " and the row carries the tenant that the claim, the start and the advance then use;"
+                        + " no caller supplies or sees another tenant's schedule");
+        out.put(
+                "JdbcUserStore.SELECT_USER",
+                "authentication resolves a person before a tenant is"
+                        + " known, so the login lookup is global for the same reason as the key lookup - the roster is"
+                        + " where the tenant comes back in");
+        out.put(
+                "JdbcUserStore.COUNT_USERS",
+                "the bootstrap question is 'does this deployment have any account"
+                        + " at all', which is a fleet-wide question by construction");
+        out.put(
+                "JdbcEnrollmentCodeStore.SELECT",
+                "the digest is the capability, so the row is found by it and"
+                        + " the tenant is read out of the row - the same carve-out as REDEEM above, and the reason the"
+                        + " code never resolves a redeeming machine by name");
+        out.put(
+                "JdbcMfaStore.SELECT",
+                "the second factor is a global account fact read before a tenant is"
+                        + " chosen, the same carve-out as JdbcUserStore.SELECT_USER; a tenant predicate here would"
+                        + " make enrollment depend on where the person happened to be standing");
+        out.put(
+                "JdbcSessionAccountStateStore.SELECT_LIVE_SESSION",
+                "the session digest is the capability and the caller's account id is the other half of the same"
+                        + " binding, so the row found is the one live session of the person making the request - the"
+                        + " session-side carve-out already recorded for JdbcOperatorSessionRegistry.SELECT_LIVE, extended"
+                        + " with the account and registration rows it joins. It is read before any tenant is chosen (the"
+                        + " guards run before the authorization decision), and the join exists so the request asks the"
+                        + " database once instead of three times");
+        out.put(
+                "JdbcUserStore.SELECT_MEMBERSHIPS",
+                "which tenants a person belongs to is the question the"
+                        + " tenant chooser answers, and it cannot be answered inside one tenant - the rows it returns"
+                        + " are memberships, each carrying its own tenant, rather than one tenant's rows");
+        out.put(
+                "JdbcUserStore.SELECT_MEMBERSHIP_TENANTS",
+                "the paged half of the same chooser question: the tenant ids come from the caller's own"
+                        + " membership rows, so binding a tenant would be binding the answer; the page is cut on"
+                        + " distinct tenants and each returned row carries its own tenant");
+        out.put(
+                "JdbcUserStore.COUNT_MEMBERSHIPS_OF",
+                "the exact total of that same chooser list; keyed by the account id alone because the tenants"
+                        + " are the answer, not the filter");
+        out.put(
+                "JdbcUserStore.SELECT_MEMBERSHIP_ROLES",
+                "the roles for a page of tenant ids the query above already bounded to the caller's own"
+                        + " memberships; its IN list is a page filter over those ids, not a tenant supplied by the"
+                        + " caller, and the answer never crosses into a tenant the caller did not join");
+        out.put(
+                "JdbcPlatformAdminStore.EXISTS",
+                "the platform administrator identity is global by design; the account id is the whole key and"
+                        + " there is no tenant column to bind");
+        out.put(
+                "JdbcPlatformAdminStore.USER_EXISTS",
+                "app_user is the identity table, global before any tenant membership chooses a roster; this is"
+                        + " the same carve-out as JdbcUserStore.SELECT_USER");
+        out.put(
+                "JdbcPlatformAdminStore.LIST",
+                "the platform administrator list is intentionally not scoped to one tenant; seeing it is itself"
+                        + " the platform-admin decision, checked before this read");
+        out.put(
+                "JdbcPlatformAdminStore.COUNT",
+                "the last-administrator invariant counts the global platform list; a per-tenant count would"
+                        + " answer a different question");
+        out.put(
+                "JdbcTenantStore.SELECT_ALL",
+                "the platform tenant registry is global by design: the caller is a platform administrator, and"
+                        + " the rows are tenant metadata rather than any tenant's business rows");
+        out.put(
+                "JdbcTenantStore.SELECT_NAME",
+                "the tenant id is the scope itself, so a lookup by id needs no" + " second copy of it");
+        out.put(
+                "JdbcLoginThrottle.COUNT_WINDOW",
+                "keyed by the same digest as the rows it counts, so the" + " tenant is inside the key");
+        out.put(
+                "JdbcTerminalTicketStore.SELECT_LIVE",
+                "the digest is the capability, exactly like the"
+                        + " enrollment code's: the row is found by it and the tenant/user/asset binding is read out of"
+                        + " the row and checked by the handshake");
+        out.put(
+                "JdbcTransferLedger.SELECT_BY_ID",
+                "the spool reconciler holds a transfer id and nothing else -"
+                        + " the row it finds carries its tenant, and the close it enables is written back with that"
+                        + " tenant, so this read answers whose the row is rather than stepping around the question");
+        out.put(
+                "JdbcOperatorSessionRegistry.SELECT_LIVE",
+                "the token digest is the capability: the session"
+                        + " filter has no tenant to bind before it knows whether the row exists, and the row it finds"
+                        + " carries the tenant the session stands in");
+        out.put(
+                "JdbcOidcIdentityStore.SELECT_USER_ID",
+                "an external sign-in resolves a person before a tenant is chosen,"
+                        + " the same carve-out as JdbcUserStore.SELECT_USER and JdbcMfaStore.SELECT; the binding's"
+                        + " own tenant is read from the memberships afterwards");
+        out.put(
+                "JdbcSystemBackupStore.SELECT",
+                "backups are installation-wide; the table has no tenant column, and the platform-admin check"
+                        + " sits in SystemBackupService before this read");
+        out.put(
+                "JdbcSystemCertificateStore.SELECT",
+                "certificates are installation-wide; the platform-admin check sits in SystemCertificateService"
+                        + " before this read");
+        out.put(
+                "JdbcSystemSettingsStore.SELECT_ALL",
+                "system_config is installation-wide and has no tenant column; SystemSettingsService.list calls"
+                        + " requirePlatformAdmin() before this read");
+        out.put(
+                "JdbcSystemSettingsStore.SELECT_VALUE",
+                "the single-key read of the same installation-wide table, behind the same requirePlatformAdmin()"
+                        + " in SystemSettingsService; the row is named by config_key alone");
+        out.put(
+                "JdbcSystemSettingsStore.COUNT_KEY",
+                "the existence check inside the same platform-admin settings write; it counts rows of the"
+                        + " tenant-free system_config table by config_key");
+        out.put(
+                "JdbcUpgradeJobStore.SELECT",
+                "upgrade_job carries a nullable tenant: a platform job has none, and the fleet sweep asks for"
+                        + " every job of a target. The tenant-narrowed read is a separate constant"
+                        + " (BY_TARGET_TENANT); this unscoped form is reached only after requirePlatformAdmin()"
+                        + " or a REVOKE_AGENT check in UpgradeJobService.list.");
+        out.put(
+                "JdbcUpgradeJobStore.BY_TARGET",
+                "the fleet sweep's own statement: every job of a target across all tenants, reached only from"
+                        + " UpgradeJobService.list after requirePlatformAdmin(). A tenant caller gets"
+                        + " BY_TARGET_TENANT instead, so this constant is the platform-administrator path and"
+                        + " nothing else.");
+        out.put(
+                "JdbcAccountInvitationStore.SELECT_BY_DIGEST",
+                "the accepting caller is anonymous and cannot name a tenant, so the"
+                        + " secret has to answer which tenant invited them - the same carve-out as the enrollment"
+                        + " code's SELECT, and the reason REDEEM above is also tenant-free");
+        out.put(
+                "JdbcCredentialRotationStore.ROWS",
+                "key rotation is a platform-wide operation: the platform administrator re-seals every tenant's"
+                        + " rows in one transaction, so the read is deliberately cross-tenant and the use case is"
+                        + " the only caller");
+        out.put(
+                "JdbcCommandBatchStore.SELECT_BATCH",
+                "the shared batch column list: find and page append the caller's tenant_id = ? predicate to it,"
+                        + " so the constant itself names no tenant while every query built from it is scoped");
+        for (String keyed : List.of(
+                "JdbcCommandBatchStore.SELECT_TARGETS",
+                "JdbcCommandBatchStore.SELECT_TARGETS_FOR_BASE",
+                "JdbcCommandBatchStore.SELECT_ACTIVE_COUNT",
+                "JdbcCommandBatchStore.SELECT_PENDING")) {
+            out.put(
+                    keyed,
+                    "keyed by batch_id, and the key is the scope: the batch row is resolved under the caller's"
+                            + " tenant (find/page/requestCancel all bind tenant_id = ?) before any target statement"
+                            + " runs, so a batch id belonging to another tenant is unreachable from this read");
+        }
+        out.put(
+                "JdbcCommandBatchStore.SELECT_CLAIM_DUE",
+                "the dispatcher's fairness query is fleet-wide by design, the same shape as JdbcAlertLeaseStore.DUE"
+                        + " and JdbcBuildScheduleStore.SELECT_DUE: it picks which unleased batches are due across every"
+                        + " tenant, then claims one batch at a time under a DB row lease; the tenant is read from the"
+                        + " claimed row, not supplied by a caller");
+        out.put(
+                "JdbcCommandBatchStore.SELECT_STALE_QUEUED",
+                "the stale-queued sweep is fleet-wide for the same reason as the claim scan: it finds linked runs"
+                        + " whose executor died before they started, across every tenant, and reads each row's tenant"
+                        + " from the joined batch row to close it");
+        for (String counts : List.of(
+                "JdbcCredentialRotationStore.ASSET_COUNTS",
+                "JdbcCredentialRotationStore.REGISTRY_COUNTS",
+                "JdbcCredentialRotationStore.REPOSITORY_COUNTS",
+                "JdbcCredentialRotationStore.HOOK_COUNTS",
+                "JdbcCredentialRotationStore.CHANNEL_COUNTS",
+                "JdbcCredentialRotationStore.VARIABLE_COUNTS")) {
+            out.put(
+                    "JdbcAlertLeaseStore.DUE",
+                    "the evaluator's fairness query is fleet-wide by design: it picks which tenants are due"
+                            + " across every tenant, then claims one tenant at a time");
+            out.put(
+                    counts,
+                    "the keyring read surface is platform-wide: it reports how many rows of every tenant still"
+                            + " name each key version, so the operator can decide when an old key may leave the ring");
+        }
+        return out;
+    }
+
+    @Test
+    void everyWriteWhosePredicateNamesNoTenantIsListedHereWithAReason() {
+        Map<String, String> statements = statements();
+        Set<String> unscoped = new TreeSet<>();
+        statements.forEach((name, sql) -> {
+            if (isWrite(sql) && !predicateMentionsTenant(sql)) {
+                unscoped.add(name);
+            }
+        });
+        assertEquals(
+                UNSCOPED_WRITES.keySet(),
+                unscoped,
+                "the set of tenant-unscoped writes moved. A new one"
+                        + " is either a statement that can retarget another tenant's row - which is what the ledger's"
+                        + " reopen did until T41 - or a decision that belongs here with its reason; a disappeared one"
+                        + " means this account is defending a statement that no longer exists. scan=" + unscoped
+                        + " account=" + UNSCOPED_WRITES.keySet());
+    }
+
+    @Test
+    void theCrossTenantReadsAreNamed() {
+        Set<String> reads = new TreeSet<>();
+        statements().forEach((name, sql) -> {
+            if (sql.strip().toUpperCase().startsWith("SELECT") && !predicateMentionsTenant(sql)) {
+                reads.add(name);
+            }
+        });
+        Set<String> named = new TreeSet<>(UNSCOPED_READS.keySet());
+        assertEquals(
+                named,
+                reads,
+                "the set of reads carrying no tenant condition moved; each one below is"
+                        + " global by design (identity before scope, accounts global, the fleet-wide bootstrap"
+                        + " question, a lookup whose key is the scope), and a new one has to be argued the same way."
+                        + " scan=" + reads + " account=" + named);
+    }
+
+    /**
+     * The other half of the same rule: a tenant-owned row cannot be created without saying whose it is. This is
+     * also what makes the reopen refusal in {@code T41} answerable at all - there is an owner on the row to
+     * disagree with.
+     */
+    @Test
+    void everyInsertIntoATenantBearingTableCarriesTheTenant() {
+        List<String> missing = new ArrayList<>();
+        Set<String> checked = new TreeSet<>();
+        statements().forEach((name, sql) -> {
+            String table = insertTarget(sql);
+            if (table == null || !TENANT_BEARING.contains(table)) {
+                return;
+            }
+            checked.add(name);
+            if (!sql.toLowerCase().contains("tenant_id")) {
+                missing.add(name + " -> " + sql);
+            }
+        });
+        System.out.println("[T41-scope] writes=" + UNSCOPED_WRITES.size() + " reads=" + UNSCOPED_READS.size()
+                + " tenantBearingInserts=" + checked);
+        assertTrue(
+                missing.isEmpty(),
+                "these inserts write a tenant-owned table without the tenant column:" + " " + missing);
+        assertEquals(
+                TENANT_BEARING.size(),
+                checked.size(),
+                "the scan read inserts for " + checked
+                        + ", one per tenant-bearing table expected - a table with no insert here means the scan is"
+                        + " not reading every adapter class");
+    }
+
+    /**
+     * Both claims above are only as wide as the scan, and the scan reads named constants. This is the check
+     * that the constants are the whole layer: no call hands the driver a literal, and every adapter class in
+     * the built module was opened. A new adapter with an inline statement would otherwise be invisible here
+     * and green in every gate.
+     */
+    @Test
+    void theScanCannotMissAStatement() throws IOException {
+        List<String> inline = new ArrayList<>();
+        Map<String, String> statements = statements();
+        for (String source : adapterSources()) {
+            Matcher calls = Pattern.compile("jdbc\\.(update|query|queryForObject)\\s*\\(\\s*\"")
+                    .matcher(new String(Files.readAllBytes(Path.of(source)), StandardCharsets.UTF_8));
+            while (calls.find()) {
+                inline.add(source + " passes a literal straight to the driver");
+            }
+        }
+        assertTrue(
+                inline.isEmpty(),
+                "these statements are not constants, so the field scan above cannot see"
+                        + " them and the two sets would be quietly incomplete: " + inline);
+
+        Set<String> classes = new TreeSet<>();
+        statements.keySet().forEach(name -> classes.add(name.substring(0, name.indexOf('.'))));
+        List<String> walkedAdapters = adapterClassNames().stream()
+                .map(name -> name.substring(name.lastIndexOf('.') + 1))
+                .toList();
+        long walked = walkedAdapters.size();
+        List<String> statementless = new ArrayList<>(walkedAdapters);
+        statementless.removeAll(classes);
+        statementless.removeAll(NO_STATEMENT_ADAPTERS.keySet());
+        System.out.println("[T41-scope] adapters=" + classes + " statements=" + statements.size() + " statementless="
+                + statementless);
+        assertTrue(
+                classes.size() >= 6,
+                "the scan read SQL from " + classes + "; the module has more adapters"
+                        + " than that, so a class holding statements is being skipped");
+        assertTrue(
+                statementless.isEmpty(),
+                "the walk saw adapter classes that neither contributed a statement nor were registered as"
+                        + " statementless with a reason: " + statementless
+                        + " - one of them may be holding an inline query nothing is claiming");
+        assertTrue(
+                statements.size() >= 35,
+                "read " + statements.size() + " statements - below the point where"
+                        + " this module's layer is described, so the instrument is reading the wrong thing");
+    }
+
+    /** An adapter's own simple name joined with a field name -> the statement, as the driver will receive it. */
+    private static Map<String, String> statements() {
+        Map<String, String> out = new TreeMap<>();
+        for (String className : adapterClassNames()) {
+            Class<?> adapter;
+            try {
+                adapter = Class.forName(className);
+            } catch (ClassNotFoundException missing) {
+                throw new AssertionError(className + " was found on disk but cannot be loaded", missing);
+            }
+            for (Field field : adapter.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers()) || field.getType() != String.class) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    if (field.get(null) instanceof String sql && isStatement(sql)) {
+                        out.put(adapter.getSimpleName() + "." + field.getName(), sql.trim());
+                    }
+                } catch (ReflectiveOperationException unreadable) {
+                    throw new AssertionError(
+                            "cannot read " + adapter.getSimpleName() + "." + field.getName()
+                                    + " - the scan has no view of the layer it is meant to check",
+                            unreadable);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Every adapter class compiled into the JDBC module, discovered rather than listed. */
+    private static List<String> adapterClassNames() {
+        List<String> out = new ArrayList<>();
+        for (Path root : builtClassRoots()) {
+            try (var walk = Files.walk(root)) {
+                walk.filter(path -> path.getFileName().toString().endsWith(".class"))
+                        .filter(path -> path.getFileName().toString().startsWith("Jdbc"))
+                        .filter(path -> !path.getFileName().toString().contains("$"))
+                        .forEach(path -> out.add(relative(root, path)));
+            } catch (IOException unreadable) {
+                throw new UncheckedIOException("cannot walk " + root, unreadable);
+            }
+        }
+        assertTrue(
+                !out.isEmpty(),
+                "no Jdbc* classes found under */target/classes - the module was not built"
+                        + " here, so every claim in this class would be vacuous");
+        return out;
+    }
+
+    private static List<String> adapterSources() {
+        List<String> out = new ArrayList<>();
+        Path here = Path.of(System.getProperty("user.dir"));
+        Path root = here.getParent() == null ? here : here.getParent();
+        Path sources =
+                root.resolve("next-infra-jdbc").resolve("src").resolve("main").resolve("java");
+        assertTrue(Files.isDirectory(sources), "cannot find " + sources + " to check for inline statements");
+        try (var walk = Files.walk(sources)) {
+            walk.filter(path -> path.getFileName().toString().startsWith("Jdbc"))
+                    .forEach(path -> out.add(path.toString()));
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException("cannot walk " + sources, unreadable);
+        }
+        assertTrue(!out.isEmpty(), "no Jdbc* sources found under " + sources);
+        return out;
+    }
+
+    private static List<Path> builtClassRoots() {
+        Path here = Path.of(System.getProperty("user.dir"));
+        List<Path> roots = new ArrayList<>();
+        for (Path candidate : List.of(
+                here.resolve("next-infra-jdbc").resolve("target").resolve("classes"),
+                here.getParent() == null
+                        ? here
+                        : here.getParent()
+                                .resolve("next-infra-jdbc")
+                                .resolve("target")
+                                .resolve("classes"))) {
+            if (Files.isDirectory(candidate)) {
+                roots.add(candidate);
+            }
+        }
+        assertTrue(
+                !roots.isEmpty(),
+                "no next-infra-jdbc/target/classes on disk - this class compares the"
+                        + " built layer and has nothing to read");
+        return roots;
+    }
+
+    private static String relative(Path root, Path classFile) {
+        return root.relativize(classFile)
+                .toString()
+                .replace(File.separatorChar, '.')
+                .replaceAll("\\.class$", "");
+    }
+
+    private static boolean isStatement(String sql) {
+        String head = sql.strip().toUpperCase();
+        return head.startsWith("SELECT")
+                || head.startsWith("UPDATE")
+                || head.startsWith("DELETE")
+                || head.startsWith("INSERT");
+    }
+
+    private static boolean isWrite(String sql) {
+        String head = sql.strip().toUpperCase();
+        return head.startsWith("UPDATE") || head.startsWith("DELETE");
+    }
+
+    /**
+     * Scoped means the predicate binds the caller's tenant: a {@code tenant_id = ?} comparison. Mentioning the
+     * column anywhere else - in a projection, or inside a subquery that only compares one tenant's id to
+     * another's - is not scoping, and the last-owner guard in {@code JdbcUserStore} is the example: it names
+     * {@code mine.tenant_id} deliberately across every tenant the person holds, so it is on the account below
+     * rather than passing for a scoped write.
+     */
+    private static boolean predicateMentionsTenant(String sql) {
+        return Pattern.compile("tenant_id\\s*=\\s*\\?", Pattern.CASE_INSENSITIVE)
+                .matcher(sql)
+                .find();
+    }
+
+    private static String insertTarget(String sql) {
+        String flat = sql.replaceAll("\\s+", " ");
+        if (!flat.toUpperCase().startsWith("INSERT INTO ")) {
+            return null;
+        }
+        String rest = flat.substring("INSERT INTO ".length());
+        int space = rest.indexOf(' ');
+        return space < 0 ? rest : rest.substring(0, space);
+    }
+}

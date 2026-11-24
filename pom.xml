@@ -1,0 +1,731 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.lightningpom</groupId>
+    <artifactId>lightningpom-parent</artifactId>
+    <version>0.1.0</version>
+    <packaging>pom</packaging>
+    <name>LightningPom parent</name>
+    <description>Self-hosted operations platform: control plane, agent, runner and console.</description>
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <properties>
+        <!-- CI checks every file: on a push-to-main build HEAD == origin/main, so a ratchet
+             against that ref selects nothing and the check is vacuous. A shallow Gitee checkout
+             with no parent falls back to the same full-tree check; the tree is kept spotless-clean. -->
+        <spotless.ratchetFrom>origin/main</spotless.ratchetFrom>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <maven.compiler.release>25</maven.compiler.release>
+        <!--
+          Byte reproducibility is a delivery promise, so the archive entry timestamp is declared here
+          rather than left to the build clock. This root POM has no parent: Spring Boot is imported as
+          a BOM and a BOM does not carry properties, so nothing upstream supplies a value. T165
+          measured identical tar.gz bytes across two clean builds in two directories with this value;
+          T168 measured that clearing this property makes VERSION carry the build time instead.
+        -->
+        <project.build.outputTimestamp>1980-02-01T00:00:00Z</project.build.outputTimestamp>
+
+        <spring-boot.version>4.1.3</spring-boot.version>
+        <spring-cloud.version>2025.1.5</spring-cloud.version>
+        <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
+
+        <archunit.version>1.5.1</archunit.version>
+        <!--
+          Boot's BOM does not manage BouncyCastle, so the version that implements Argon2id has an
+          owner here rather than being inherited. Bump it with the same cadence as the JDK patch.
+        -->
+        <bouncycastle.version>1.87</bouncycastle.version>
+
+        <!--
+          The SSH client the asset probe and (later) the web terminal talk through. Apache MINA SSHD is
+          maintained and ships both halves in one coordinate; the old product used a JSch fork. The
+          version is pinned here so an offline gate resolves exactly the jars the build machine has.
+        -->
+        <sshd.version>2.20.1</sshd.version>
+        <commons-compress.version>1.28.0</commons-compress.version>
+        <!--
+          The Docker engine client the agent speaks to its own machine with (M6 decision 1B). The four
+          coordinates are pinned together because docker-java publishes them as one release; the three
+          entries after them are transitive versions Spring Boot's BOM does not manage, so they need an
+          owner here or `dependencyConvergence`/`requireUpperBoundDeps` would red on the first build.
+        -->
+        <docker-java.version>3.7.1</docker-java.version>
+        <guava.version>33.8.0-jre</guava.version>
+        <commons-io.version>2.22.0</commons-io.version>
+        <jna.version>5.19.1</jna.version>
+
+        <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
+        <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
+        <maven-failsafe-plugin.version>3.6.1</maven-failsafe-plugin.version>
+        <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
+        <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
+        <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
+        <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
+        <!--
+          next-dist assembles the two archives. This version is the one the build machine already
+          has; naming it here keeps a POM-packaging module from inheriting whatever Maven thinks is
+          current, which is how an offline `mvn -o` turns into a download failure mid-gate.
+        -->
+        <maven-assembly-plugin.version>3.3.0</maven-assembly-plugin.version>
+        <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
+        <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
+        <spotless-maven-plugin.version>3.10.4</spotless-maven-plugin.version>
+        <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+
+        <!--
+          Coverage is opt-in per module: the executions live in pluginManagement, and a module that
+          wants its bundle judged declares the plugin and names its own floor property, with no
+          default here — a default floor is a floor nobody chose. A module whose bundle is not a
+          coverage claim (assembly-only, SPI skeletons, test-only suites) states that in its own pom
+          instead, and the CoverageFloorInventoryTest holds every module to one of the two answers.
+          Floors are per path: each path's floor is calibrated from that path's own reading, two
+          points under it - standalone readings from T130, cluster readings from T138, the cluster
+          value living in each module's cluster profile - so ordinary drift does not red the gate
+          but a hole does.
+        -->
+    </properties>
+
+    <modules>
+        <module>next-protocol</module>
+        <module>next-core</module>
+        <module>next-core-tck</module>
+        <module>next-session</module>
+        <module>next-credential</module>
+        <module>next-infra-jdbc</module>
+        <module>next-infra-standalone</module>
+        <module>next-control-plane-adapters</module>
+        <module>next-control-plane</module>
+        <module>next-runner</module>
+        <module>next-agent</module>
+        <module>next-contract-tests</module>
+        <module>next-archtests</module>
+        <module>next-dist</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <!--
+              Spring Session 4.1.1 declares commons-logging 1.4.0 while Boot's BOM still carries the
+              previous lower bound; the enforcer's RequireUpperBoundDeps refuses the pair before any
+              test runs. One owner for the version is enough: pin the upper bound here rather than
+              letting each path inherit whichever value its own BOM happened to state.
+            -->
+            <dependency>
+                <groupId>commons-logging</groupId>
+                <artifactId>commons-logging</artifactId>
+                <version>1.4.0</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-protocol</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-core-tck</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-session</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-credential</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-infra-jdbc</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-infra-standalone</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-cloud-alibaba</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-control-plane-adapters</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-control-plane</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-runner</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.lightningpom</groupId>
+                <artifactId>next-agent</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit-junit5</artifactId>
+                <version>${archunit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit-junit5-api</artifactId>
+                <version>${archunit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit</artifactId>
+                <version>${archunit.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>${bouncycastle.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.apache.sshd</groupId>
+                <artifactId>sshd-core</artifactId>
+                <version>${sshd.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.sshd</groupId>
+                <artifactId>sshd-common</artifactId>
+                <version>${sshd.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.sshd</groupId>
+                <artifactId>sshd-sftp</artifactId>
+                <version>${sshd.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-compress</artifactId>
+                <version>${commons-compress.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-api</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-core</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-transport</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-transport-httpclient5</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>${commons-io.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.java.dev.jna</groupId>
+                <artifactId>jna</artifactId>
+                <version>${jna.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco-maven-plugin.version}</version>
+                    <executions>
+                        <execution>
+                            <id>jacoco-prepare-agent</id>
+                            <goals>
+                                <goal>prepare-agent</goal>
+                            </goals>
+                        </execution>
+                        <execution>
+                            <id>jacoco-check</id>
+                            <goals>
+                                <goal>check</goal>
+                            </goals>
+                            <configuration>
+                                <!--
+                                  Both values are per-module properties on purpose: a module that declares
+                                  this plugin inherits this execution and must name its own floor, so a
+                                  forgotten floor is a build error rather than a silent skip.
+                                -->
+                                <skip>${jacoco.check.skip}</skip>
+                                <rules>
+                                    <rule>
+                                        <element>BUNDLE</element>
+                                        <limits>
+                                            <limit>
+                                                <counter>LINE</counter>
+                                                <value>COVEREDRATIO</value>
+                                                <minimum>${jacoco.bundle.line.minimum}</minimum>
+                                            </limit>
+                                        </limits>
+                                    </rule>
+                                </rules>
+                            </configuration>
+                        </execution>
+                        <execution>
+                            <id>jacoco-report</id>
+                            <goals>
+                                <goal>report</goal>
+                            </goals>
+                            <phase>verify</phase>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>${maven-compiler-plugin.version}</version>
+                    <configuration>
+                        <release>${maven.compiler.release}</release>
+                        <parameters>true</parameters>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>${maven-surefire-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-failsafe-plugin</artifactId>
+                    <version>${maven-failsafe-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>${maven-jar-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>${maven-resources-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-install-plugin</artifactId>
+                    <version>${maven-install-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>${maven-dependency-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                    <version>${spring-boot.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-assembly-plugin</artifactId>
+                    <version>${maven-assembly-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-clean-plugin</artifactId>
+                    <version>${maven-clean-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>com.diffplug.spotless</groupId>
+                    <artifactId>spotless-maven-plugin</artifactId>
+                    <version>${spotless-maven-plugin.version}</version>
+                    <configuration>
+                        <!--
+                          Locally only files that differ from origin/main are checked, so formatting is
+                          enforced on new work. Verified to be a real check rather than a placebo: a file
+                          with a trailing tab fails it.
+
+                          The base is computed by tools/format-ratchet-base.sh, the single entry point every
+                          gate calls: a GitHub push uses github.event.before, so every commit in a multi-commit
+                          push is checked; anywhere origin/main resolves (the local gates, GitHub's full clone)
+                          it uses origin/main and covers all unpushed commits; Gitee Go checks out with depth 1
+                          and has neither, so after failing to fetch a parent the script deliberately emits an
+                          empty base. Empty means "check the whole tree", not "disable the gate": the tree is
+                          kept spotless-clean, so this is a real full-tree check. The formatter version below is
+                          pinned because the plugin's default can move under us and turn that full check red.
+                        -->
+                        <ratchetFrom>${spotless.ratchetFrom}</ratchetFrom>
+                        <java>
+                            <palantirJavaFormat>
+                                <version>2.102.0</version>
+                            </palantirJavaFormat>
+                            <lineEndings>UNIX</lineEndings>
+                            <trimTrailingWhitespace/>
+                            <endWithNewline/>
+                        </java>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${maven-enforcer-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>enforce-global</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[25,26)</version>
+                                    <message>JDK 25 is required to build LightningPom</message>
+                                </requireJavaVersion>
+                                <requireMavenVersion>
+                                    <version>[3.9,)</version>
+                                </requireMavenVersion>
+                                <requireUpperBoundDeps/>
+                                <dependencyConvergence/>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>javax.servlet:*</exclude>
+                                        <exclude>javax.servlet.jsp:*</exclude>
+                                        <exclude>com.alibaba:fastjson:[1.0,2.0.0)</exclude>
+                                        <exclude>cn.hutool:hutool-all</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <!--
+                      M9 (2026-11-12): the *Test classes that existed when this gate landed stay where they
+                      are and keep running under surefire with their JUnit tags; renaming them would have
+                      been a mechanical migration with no coverage gain. The count is deliberately not
+                      repeated here - it was 172 on the day this was written and every new test moves it,
+                      which is how a comment starts disagreeing with the tree.
+
+                      2026-12-02: the contract module's end-to-end suites now run here, so the configuration
+                      finally has an object. The include is the module's package rather than a name suffix,
+                      and that is deliberate: `*ContractTest` would also have matched the protocol module's
+                      own FileTransferContractTest, putting one class in both plugins, and two of the nine
+                      suites (the session end-to-end and the daemon reconnect) never carried the Contract
+                      word at all. A class is either a unit test surefire picks up or an integration test
+                      this picks up, never both - next-contract-tests excludes the same package from surefire.
+                    -->
+                    <execution>
+                        <id>integration-tests</id>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <includes>
+                        <include>**/*IT.java</include>
+                        <include>**/contract/*Test.java</include>
+                    </includes>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>spotless-check</id>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <phase>verify</phase>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>analyze-declared-usage</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>analyze</goal>
+                        </goals>
+                        <configuration>
+                            <failOnWarning>true</failOnWarning>
+                            <ignoreUnusedRuntime>true</ignoreUnusedRuntime>
+                            <!--
+                              The direction that matters is never exempt: no module may compile against a
+                              sibling it did not declare. That is the failure mode LightningPom's common modules
+                              created: code reaching whatever a dependency happened to drag in, and the
+                              module graph drifting from the module list until nobody could tell what
+                              depended on what.
+
+                              Declared-but-not-compiled is also a failure, with the two exceptions listed
+                              below and a reason each: modules whose beans or post-processors Boot loads
+                              reflectively cannot be seen in any bytecode. The cluster build dropping
+                              next-infra-standalone from the reactor entirely is the stronger guarantee,
+                              and both deliveries assert which throttle they assembled.
+
+                              Framework jars reachable only through a Boot starter or the JUnit
+                              aggregator are exempt in the used-undeclared direction: naming every
+                              spring-* jar a starter brings would duplicate the starter's purpose, and
+                              the boundary that actually matters (no Spring in protocol, core or agent)
+                              is enforced by the enforcer bans and by ArchUnit, which cannot be exempted
+                              this way.
+                            -->
+                            <ignoredUsedUndeclaredDependencies>
+                                <ignoredUsedUndeclaredDependency>org.springframework:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.springframework.security:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.springframework.boot:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.apache.tomcat.embed:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>jakarta.annotation:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>jakarta.websocket:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.slf4j:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.junit:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.junit.jupiter:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.junit.platform:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.opentest4j:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.apiguardian:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.assertj:assertj-core</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.awaitility:awaitility</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.hamcrest:hamcrest</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>com.jayway.jsonpath:json-path</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.mockito:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>net.bytebuddy:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.objenesis:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.xmlunit:*</ignoredUsedUndeclaredDependency>
+                                <ignoredUsedUndeclaredDependency>org.springframework.hateoas:*</ignoredUsedUndeclaredDependency>
+                            </ignoredUsedUndeclaredDependencies>
+                            <ignoredUnusedDeclaredDependencies>
+                                <!--
+                                  Two entries stay here because every module needs them: the JUnit aggregator
+                                  and Boot's test starter are declared to bring a runtime, so no module
+                                  compiles against them and listing them fifteen times would add no checking.
+
+                                  Everything else that used to sit here has moved to the pom of the module
+                                  that actually declares it — the two reflectively-wired delivery modules
+                                  (next-infra-standalone's auto-configuration, next-cloud-alibaba's
+                                  nacos-config EnvironmentPostProcessor), the JDBC drivers and flyway-mysql
+                                  (next-infra-jdbc, next-control-plane) and the starters next-control-plane
+                                  needs. A blanket exemption forgives the mistake everywhere; the same entry
+                                  in one pom forgives it once, where there is a reason for it. That is the
+                                  difference between a gate and a habit: measured by adding a driver to a
+                                  module that does not need it, which this narrowing turns into a build
+                                  failure where before it was silent.
+                                -->
+                                <ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-starter-test</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>org.junit.jupiter:junit-jupiter</ignoredUnusedDeclaredDependency>
+                            </ignoredUnusedDeclaredDependencies>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>standalone</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+        </profile>
+        <profile>
+            <id>cluster</id>
+            <modules>
+                <module>next-cloud-alibaba</module>
+            </modules>
+            <dependencyManagement>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.alibaba.cloud</groupId>
+                        <artifactId>spring-cloud-alibaba-dependencies</artifactId>
+                        <version>${spring-cloud-alibaba.version}</version>
+                        <type>pom</type>
+                        <scope>import</scope>
+                    </dependency>
+                </dependencies>
+            </dependencyManagement>
+        </profile>
+        <profile>
+            <id>dependency-check</id>
+            <!--
+              Software composition analysis, opt-in and network-bound on purpose: it pulls the NVD
+              feed, which the default four gates must never need, so a machine without that feed can
+              still verify. Run as `mvn -Pdependency-check verify`; the report lands in
+              target/dependency-check-report.html. failBuildOnCVSS stays at its default (never fail),
+              so a finding reports instead of failing the build - raising the bar is a separate
+              decision, not a side effect of adding the scanner. The first run downloads the
+              multi-gigabyte NVD feed; without an NVD API key it is rate-limited and can take a very
+              long time, so this profile is for a scheduled or operator-run job, not a push gate.
+            -->
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>12.1.0</version>
+                        <!-- aggregate is an aggregator goal, but Maven only honours that for forked
+                             executions: inherited by default, it would run one full NVD scan per reactor
+                             module and write each module's report instead of the root one. -->
+                        <inherited>false</inherited>
+                        <configuration>
+                            <skipSystemScope>true</skipSystemScope>
+                            <skipProvidedScope>true</skipProvidedScope>
+                            <formats>
+                                <format>HTML</format>
+                                <format>XML</format>
+                            </formats>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>aggregate</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>quality</id>
+            <!--
+              Clone detection, opt-in like dependency-check and for the same reason: it is an
+              aggregator scan of every module's main and test sources at once, a different ruler from
+              the per-module compilation the push gates use. Run as "mvn -P quality verify"; the
+              report lands in target/cpd.xml and CloneBaselineInventoryTest compares it with
+              next-archtests/clone-baseline.tsv - an unregistered duplication reds, and a registered
+              one that disappeared reds too, so the baseline can only shrink. The token floor is 100
+              (D-3); -Dcpd.minimumTokens=70 gives the comparison reading the decision was made on.
+            -->
+            <properties>
+                <cpd.minimumTokens>100</cpd.minimumTokens>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-pmd-plugin</artifactId>
+                        <version>3.28.0</version>
+                        <!-- aggregate is an aggregator goal, but Maven only honours that for forked
+                             executions: inherited, it would scan the whole tree once per module. -->
+                        <inherited>false</inherited>
+                        <configuration>
+                            <minimumTokens>${cpd.minimumTokens}</minimumTokens>
+                            <includeTests>true</includeTests>
+                            <failOnViolation>false</failOnViolation>
+                            <format>xml</format>
+                            <aggregate>true</aggregate>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>cpd-baseline</id>
+                                <phase>validate</phase>
+                                <goals>
+                                    <goal>cpd-check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>pitest</id>
+            <!--
+              Mutation testing, opt-in and slow on purpose: it runs each test once per surviving
+              mutant, so it is a scheduled or operator-run job, never a push gate. Run it for one
+              module and a bounded class set, e.g.
+                mvn -P pitest -pl :next-core org.pitest:pitest-maven:mutationCoverage \
+                  -DtargetClasses='com.lightningpom.core.usecase.*'
+              and read target/pit-reports/index.html. The thresholds stay at zero so a mutant reports
+              rather than failing the build; the handoff's per-change mutations remain the push-time
+              discipline, and this is the systematic sweep that discipline cannot reach.
+            -->
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>1.16.1</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>1.2.2</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <outputFormats>
+                                <outputFormat>HTML</outputFormat>
+                            </outputFormats>
+                            <timestampedReports>false</timestampedReports>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

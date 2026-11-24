@@ -1,0 +1,41 @@
+{
+  "flow" : "identity-role",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "POST",
+    "path" : "/api/v1/roles",
+    "body" : {
+      "slug" : "replay-role",
+      "nameKey" : "role.replay",
+      "actions" : [ "READ_AGENTS" ],
+      "menus" : [ ],
+      "scopes" : [ ]
+    },
+    "status" : 201,
+    "capture" : {
+      "roleId" : "$.id"
+    },
+    "shape" : [ "$.actions:array", "$.actions[]:string", "$.builtin:boolean", "$.id:string", "$.menus:array", "$.nameKey:string", "$.slug:string", "$.version:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/roles",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].actions:array", "$[].actions[]:string", "$[].builtin:boolean", "$[].id:string", "$[].menus:array", "$[].menus[]:string", "$[].nameKey:string", "$[].scopes.AGENT.ids:array", "$[].scopes.AGENT.kind:string", "$[].scopes.ASSET.ids:array", "$[].scopes.ASSET.kind:string", "$[].scopes.AUDIT_EVENT.ids:array", "$[].scopes.AUDIT_EVENT.kind:string", "$[].scopes.BUILD_CONFIG.ids:array", "$[].scopes.BUILD_CONFIG.kind:string", "$[].scopes.BUILD_RUN.ids:array", "$[].scopes.BUILD_RUN.kind:string", "$[].scopes.DOCKER_REGISTRY.ids:array", "$[].scopes.DOCKER_REGISTRY.kind:string", "$[].scopes.GIT_REPOSITORY.ids:array", "$[].scopes.GIT_REPOSITORY.kind:string", "$[].scopes.INVITATION.ids:array", "$[].scopes.INVITATION.kind:string", "$[].scopes.MEMBERSHIP.ids:array", "$[].scopes.MEMBERSHIP.kind:string", "$[].scopes.SCRIPT.ids:array", "$[].scopes.SCRIPT.kind:string", "$[].scopes.SESSION.ids:array", "$[].scopes.SESSION.kind:string", "$[].scopes.TENANT.ids:array", "$[].scopes.TENANT.kind:string", "$[].scopes.TRANSFER.ids:array", "$[].scopes.TRANSFER.kind:string", "$[].scopes.USER_IDENTITY.ids:array", "$[].scopes.USER_IDENTITY.kind:string", "$[].slug:string", "$[].version:number" ]
+  }, {
+    "method" : "PUT",
+    "path" : "/api/v1/roles/{{roleId}}",
+    "body" : {
+      "nameKey" : "role.replay.updated",
+      "actions" : [ "READ_AGENTS" ],
+      "menus" : [ ],
+      "scopes" : [ ],
+      "expectedVersion" : 0
+    },
+    "status" : 200,
+    "shape" : [ "$.actions:array", "$.actions[]:string", "$.builtin:boolean", "$.id:string", "$.menus:array", "$.nameKey:string", "$.slug:string", "$.version:number" ]
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/roles/{{roleId}}",
+    "status" : 204
+  } ]
+}

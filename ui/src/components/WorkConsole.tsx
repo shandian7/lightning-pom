@@ -1,0 +1,203 @@
+import { Alert, Button, Drawer, Grid, Layout, Result, Spin } from 'antd';
+import { useEffect } from 'react';
+import type { Failure, Principal } from '../api/api';
+import { useTabVisibility } from '../hooks/useTabVisibility';
+import { t } from '../i18n/i18n';
+import { usePermissions } from '../permissions/PermissionProvider';
+import { PreferenceScopeProvider } from '../preferences/PreferenceScope';
+import { ScreenOutlet } from '../screens/ScreenOutlet';
+import { TABS, type Tab } from '../tabs';
+import { ConsoleMenu } from './ConsoleMenu';
+import { FailureAlerts } from './FailureAlerts';
+import type { Reporter } from './FailureAlert';
+import { RailPane } from './RailPane';
+import { TenantSwitcher } from './TenantSwitcher';
+
+const WIDE_TAB_LIST = [
+  'home',
+  'agents',
+  'assets',
+  'scripts',
+  'builds',
+  'registries',
+  'alerts',
+  'audit',
+  'org',
+];
+
+/** The screens that lead with charts get the wider canvas; the account screen stays on the reading measure. */
+const WIDE_TABS = new Set<string>(WIDE_TAB_LIST);
+
+/**
+ * The signed-in shell: the menu on the left, the alert region and the selected screen on the right. Which
+ * screen renders is the outlet's decision; this component only places the two halves of the work console.
+ *
+ * The shell is where the console's one responsiveness ladder lives. Down to 992px nothing moves. Below it
+ * the sidebar drops its labels and keeps the icons; below 768px the sidebar is gone entirely and the same
+ * navigation arrives in a drawer that the header's hamburger opens - the drawer state itself lives in the
+ * shell above this one, because the hamburger is the header's and the drawer is the console's.
+ */
+export function WorkConsole(props: {
+  who: Principal;
+  tab: Tab;
+  onSelectTab: (next: Tab, replace?: boolean) => void;
+  /** Bumped when the platform came back, so the screen on display refetches instead of showing pre-restart data. */
+  revision: number;
+  /** The console is waiting for a platform that stopped answering; see `components/FailureAlerts`. */
+  reconnecting: boolean;
+  failures: Record<string, Failure>;
+  oidcBound: boolean;
+  onDismissOidcBound: () => void;
+  report: Reporter;
+  onTenantChanged: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  navOpen: boolean;
+  onNavClose: () => void;
+}) {
+  // The provider lives above the shell (see `App`), so the header and the console read one permission
+  // snapshot. Keeping a second one here would fetch the same answer twice and let the two drift.
+  return <ConsoleBody {...props} />;
+}
+
+function ConsoleBody(props: {
+  who: Principal;
+  tab: Tab;
+  onSelectTab: (next: Tab, replace?: boolean) => void;
+  /** Bumped when the platform came back, so the screen on display refetches instead of showing pre-restart data. */
+  revision: number;
+  /** The console is waiting for a platform that stopped answering; see `components/FailureAlerts`. */
+  reconnecting: boolean;
+  failures: Record<string, Failure>;
+  oidcBound: boolean;
+  onDismissOidcBound: () => void;
+  report: Reporter;
+  onTenantChanged: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  navOpen: boolean;
+  onNavClose: () => void;
+}) {
+  // The two flags read off Ant Design's breakpoint observer: `undefined` means the observer has not
+  // reported yet, which keeps the desktop shape for the first paint the way the e2e viewport expects it.
+  // The hook sits above the early returns - a hook after a conditional exit would reorder the calls.
+  const screens = Grid.useBreakpoint();
+  const narrow = screens.md === false; // below 768: no sidebar at all, the drawer carries the nav
+  const compact = screens.lg === false; // below 992: the sidebar keeps its icons but drops its labels
+  const permissions = usePermissions();
+  const canOpen = useTabVisibility(permissions);
+  const visible = (tab: Tab) => canOpen(tab);
+
+  // The URL fragment is not an authorization, but a hidden page should not be the landing screen either.
+  // A fallback is a replacement, not a push: otherwise Back returns to the denied fragment and bounces again.
+  useEffect(() => {
+    if (!permissions.loaded || !permissions.permissions || canOpen(props.tab)) {
+      return;
+    }
+    const first = TABS.find((tab) => canOpen(tab));
+    if (first !== undefined) {
+      props.onSelectTab(first, true);
+    }
+  }, [
+    permissions.loaded,
+    permissions.permissions,
+    props.tab,
+    props.onSelectTab,
+    permissions,
+    canOpen,
+  ]);
+
+  if (!permissions.loaded) {
+    return (
+      <Layout.Content className="lp-content" style={{ padding: 32 }}>
+        <Spin description={t('permission.loading')} />
+      </Layout.Content>
+    );
+  }
+
+  if (permissions.failed || permissions.permissions === null) {
+    return (
+      <Layout.Content className="lp-content" style={{ padding: 32 }}>
+        <Result
+          status="403"
+          title={t('permission.unavailable')}
+          extra={
+            <Button type="primary" onClick={() => void permissions.reload()}>
+              {t('common.refresh')}
+            </Button>
+          }
+        />
+      </Layout.Content>
+    );
+  }
+
+  return (
+    <Layout className="lp-console">
+      {narrow ? null : (
+        <RailPane
+          selected={props.tab}
+          onSelect={props.onSelectTab}
+          visible={visible}
+          compact={compact}
+          tenant={props.who.tenant}
+          report={props.report}
+          onTenantChanged={props.onTenantChanged}
+        />
+      )}
+      <Layout.Content
+        className={`lp-content ${WIDE_TABS.has(props.tab) ? 'lp-content--wide' : ''}`}
+      >
+        <div className="lp-page">
+          {props.oidcBound ? (
+            <Alert
+              type="success"
+              showIcon
+              closable
+              title={t('me.oidc.boundNotice')}
+              onClose={props.onDismissOidcBound}
+              style={{ marginBottom: 16 }}
+            />
+          ) : null}
+          <FailureAlerts
+            failures={props.failures}
+            report={props.report}
+            reconnecting={props.reconnecting}
+          />
+          <PreferenceScopeProvider value={{ userId: props.who.id, tenant: props.who.tenant }}>
+            <ScreenOutlet
+              key={props.revision}
+              tab={props.tab}
+              who={props.who}
+              report={props.report}
+              onTenantChanged={props.onTenantChanged}
+              onSignOut={props.onSignOut}
+            />
+          </PreferenceScopeProvider>
+        </div>
+      </Layout.Content>
+      {narrow ? (
+        <Drawer
+          className="lp-drawer"
+          open={props.navOpen}
+          onClose={props.onNavClose}
+          placement="left"
+          size={232}
+          title={t('nav.drawerTitle')}
+        >
+          <TenantSwitcher
+            tenant={props.who.tenant}
+            compact={false}
+            report={props.report}
+            onTenantChanged={props.onTenantChanged}
+          />
+          <ConsoleMenu
+            selected={props.tab}
+            onSelect={(tab) => {
+              props.onSelectTab(tab);
+              props.onNavClose();
+            }}
+            visible={visible}
+          />
+        </Drawer>
+      ) : null}
+    </Layout>
+  );
+}

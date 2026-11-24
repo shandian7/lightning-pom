@@ -1,0 +1,180 @@
+import { App as AntApp, ConfigProvider, Layout, Spin } from 'antd';
+import enUS from 'antd/locale/en_US';
+import zhCN from 'antd/locale/zh_CN';
+import { useCallback, useEffect, useState } from 'react';
+import { AppHeader } from './components/AppHeader';
+import { WorkConsole } from './components/WorkConsole';
+import { useReconnect } from './hooks/useReconnect';
+import { useSessionMachine } from './hooks/useSessionMachine';
+import { t, useUiLocale, type Locale } from './i18n/i18n';
+import { PermissionProvider } from './permissions/PermissionProvider';
+import { SignInGate } from './screens/SignInGate';
+import { themeTokens, useUiTheme } from './theme';
+import { type Tab, tabFromHash } from './tabs';
+
+export { TABS, tabFromHash } from './tabs';
+export type { Tab } from './tabs';
+
+/**
+ * The console's assembly, and nothing else: the theme and language providers around one session, a header
+ * that is drawn for every stage, and the two surfaces a session can be on - the sign-in gate with its cards,
+ * or the work console with its menu and screen. The session state machine lives in `useSessionMachine`, the
+ * work console in `components/WorkConsole`, and which screen renders is `screens/ScreenOutlet`'s decision.
+ * What stays here is the one piece of routing the shell owns: the tab, and the URL fragment that names it.
+ */
+export function App() {
+  const { mode, algorithm, toggle } = useUiTheme();
+  const { locale, setLocale } = useUiLocale();
+  const contrast = themeTokens(mode);
+
+  return (
+    <ConfigProvider
+      theme={{
+        algorithm,
+        token: { borderRadius: 6, ...contrast.token },
+        components: contrast.components,
+      }}
+      locale={locale === 'zh' ? zhCN : enUS}
+    >
+      <AntApp>
+        <Console mode={mode} onToggleTheme={toggle} locale={locale} onSetLocale={setLocale} />
+      </AntApp>
+    </ConfigProvider>
+  );
+}
+
+function Console(props: {
+  mode: 'light' | 'dark';
+  onToggleTheme: () => void;
+  locale: Locale;
+  onSetLocale: (next: Locale) => void;
+}) {
+  const machine = useSessionMachine();
+  /**
+   * The count is not a value any screen reads: it is the identity of the console's data. Bumping it after a
+   * reconnect remounts the screen, which is the one way this shell can say "everything you were showing is
+   * from before the restart" without teaching every read about restarts.
+   */
+  const [revision, setRevision] = useState(0);
+  const reconnect = useReconnect({
+    failures: machine.failures,
+    onRecovered: () => {
+      machine.clearUnreachable();
+      setRevision((count) => count + 1);
+    },
+  });
+  const { screen } = machine;
+  // A completed bind lands on `/?oidc=bound` with no fragment: the account screen is where its card lives,
+  // so the landing tab is the one place the success can be read next to the door that caused it.
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get('oidc') === 'bound'
+      ? 'me'
+      : tabFromHash(window.location.hash),
+  );
+  // The nav drawer belongs to the signed-in stage: below 768px the console has no sidebar left to show,
+  // so the header carries the only way in. Dropping the session must drop the open drawer with it, or
+  // the next sign-in would arrive with the navigation already spread over the gate.
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    if (screen.stage !== 'signedIn') {
+      setNavOpen(false);
+    }
+  }, [screen.stage]);
+  const closeNav = useCallback(() => setNavOpen(false), []);
+
+  useEffect(() => {
+    const sync = () => setTab(tabFromHash(window.location.hash));
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  const clearFailures = machine.clearFailures;
+  const onSelectTab = useCallback(
+    (next: Tab, replace = false) => {
+      setTab(next);
+      if (replace) {
+        window.history.replaceState(null, '', `#/${next}`);
+      } else {
+        window.location.hash = `/${next}`;
+      }
+      clearFailures();
+    },
+    [clearFailures],
+  );
+  // A deep link from the header's upgrade menu names a screen and one of its sections (`#/upgrades/agent`),
+  // so it cannot go through `onSelectTab`, which only knows a whole tab.
+  const onNavigate = useCallback(
+    (route: string) => {
+      window.location.hash = route;
+      setTab(tabFromHash(route));
+      clearFailures();
+    },
+    [clearFailures],
+  );
+
+  // The permission snapshot is read by the header as well as the console, so it wraps both. Keyed by the
+  // tenant: a tenant switch must refetch rather than carry the old tenant's grants into the new one. Before
+  // a session there is no tenant to ask about, and the header's own gate keeps its upgrade entry hidden.
+  const who = 'who' in screen ? screen.who : null;
+  const shell = (
+    <Layout className="lp-shell">
+      <AppHeader
+        mode={props.mode}
+        onToggleTheme={props.onToggleTheme}
+        locale={props.locale}
+        onSetLocale={props.onSetLocale}
+        onOpenMenu={screen.stage === 'signedIn' ? () => setNavOpen(true) : undefined}
+        onNavigate={screen.stage === 'signedIn' ? onNavigate : undefined}
+      />
+
+      {screen.stage === 'checking' ? (
+        <Layout.Content style={{ padding: 32 }}>
+          <Spin description={t('app.checkingSession')} />
+        </Layout.Content>
+      ) : null}
+
+      {screen.stage !== 'checking' && screen.stage !== 'signedIn' ? (
+        <SignInGate
+          screen={screen}
+          busy={machine.busy}
+          inviteCode={machine.inviteCode}
+          reconnecting={reconnect.reconnecting}
+          failures={machine.failures}
+          report={machine.report}
+          onSignIn={machine.onSignIn}
+          onAcceptInvite={machine.onAcceptInvite}
+          onDiscardInvite={machine.onDiscardInvite}
+          onRotate={machine.onRotate}
+          onMfaEnrolled={machine.onMfaEnrolled}
+          onVerifyMfa={machine.onVerifyMfa}
+          onSignOut={machine.onSignOut}
+        />
+      ) : null}
+
+      {screen.stage === 'signedIn' ? (
+        <WorkConsole
+          who={screen.who}
+          tab={tab}
+          onSelectTab={onSelectTab}
+          revision={revision}
+          reconnecting={reconnect.reconnecting}
+          failures={machine.failures}
+          oidcBound={machine.oidcBound}
+          onDismissOidcBound={machine.dismissOidcBound}
+          report={machine.report}
+          onTenantChanged={machine.onTenantChanged}
+          onSignOut={machine.onSignOut}
+          navOpen={navOpen}
+          onNavClose={closeNav}
+        />
+      ) : null}
+    </Layout>
+  );
+  return who === null ? (
+    shell
+  ) : (
+    <PermissionProvider key={who.tenant} tenant={who.tenant}>
+      {shell}
+    </PermissionProvider>
+  );
+}

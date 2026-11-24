@@ -1,0 +1,59 @@
+package com.lightningpom.agent.file;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.protocol.FileWriteRequest;
+import com.lightningpom.protocol.FileWriteResult;
+import com.lightningpom.protocol.MsgType;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class FileWriteServingTest {
+
+    @TempDir
+    Path temp;
+
+    @Test
+    void writeMkdirRenameDeleteAndChmodStayInsideTheRoot() throws Exception {
+        Path root = temp.resolve("files");
+        Files.createDirectories(root);
+        FileWriteServing serving =
+                new FileWriteServing(FileRoots.parse("files=" + root, 4_096), temp.resolve("backups"));
+        List<FileWriteResult> answers = new ArrayList<>();
+        TransferSink sink = (type, body) -> {
+            assertEquals(MsgType.FILE_WRITE_RESULT, type);
+            answers.add((FileWriteResult) body);
+        };
+
+        serving.handle(FileWriteRequest.writeText("w1", "files", "a.txt", "one"), sink);
+        assertTrue(answers.getLast().accepted());
+        assertEquals("one", Files.readString(root.resolve("a.txt")));
+
+        serving.handle(FileWriteRequest.writeText("w2", "files", "a.txt", "two"), sink);
+        assertTrue(answers.getLast().accepted());
+        assertEquals("two", Files.readString(root.resolve("a.txt")));
+        assertTrue(answers.getLast().backupPath() != null);
+
+        serving.handle(FileWriteRequest.mkdir("w3", "files", "dir"), sink);
+        assertTrue(Files.isDirectory(root.resolve("dir")));
+
+        serving.handle(FileWriteRequest.rename("w4", "files", "a.txt", "dir/b.txt"), sink);
+        assertTrue(Files.exists(root.resolve("dir/b.txt")));
+        assertFalse(Files.exists(root.resolve("a.txt")));
+
+        serving.handle(FileWriteRequest.chmod("w5", "files", "dir/b.txt", "600"), sink);
+        assertTrue(answers.getLast().accepted());
+
+        serving.handle(FileWriteRequest.delete("w6", "files", "dir/b.txt"), sink);
+        assertFalse(Files.exists(root.resolve("dir/b.txt")));
+
+        serving.handle(FileWriteRequest.writeText("w7", "files", "../escape.txt", "x"), sink);
+        assertFalse(answers.getLast().accepted());
+    }
+}

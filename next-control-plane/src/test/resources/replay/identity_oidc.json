@@ -1,0 +1,19 @@
+{
+  "flow" : "identity-oidc",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/oidc/status",
+    "status" : 200,
+    "shape" : [ "$.displayName:string", "$.enabled:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/oidc/authorize",
+    "status" : 404,
+    "shape" : [ "$.code:string", "$.error:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/oidc/callback",
+    "status" : 302
+  } ]
+}

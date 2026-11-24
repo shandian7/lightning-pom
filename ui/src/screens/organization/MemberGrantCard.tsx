@@ -1,0 +1,77 @@
+import { Button, Card, Form, Input, Segmented, Select } from 'antd';
+import { TENANT_ROLES } from '../../api/api';
+import { t } from '../../i18n/i18n';
+import { Can } from '../../permissions/PermissionProvider';
+
+export type MemberGrantValues = {
+  mode: 'userId' | 'loginName';
+  userId?: string;
+  loginName?: string;
+  roles: string[];
+};
+
+/**
+ * The "grant membership" form. The form instance lives with the caller so the roster's "fill from a
+ * former member" button can prefill it; this card only draws the fields and reads the mode back.
+ */
+export function MemberGrantCard(props: {
+  form: ReturnType<typeof Form.useForm<MemberGrantValues>>[0];
+  acting: string | null;
+  onGrant: (values: MemberGrantValues) => void;
+}) {
+  const grantMode = Form.useWatch('mode', props.form) ?? 'userId';
+  return (
+    <Card size="small" title={t('org.members.grantTitle')} style={{ marginTop: 12 }}>
+      <Form
+        form={props.form}
+        layout="vertical"
+        initialValues={{ mode: 'userId' }}
+        onFinish={props.onGrant}
+      >
+        <Form.Item name="mode" label={t('org.members.grantBy')}>
+          <Segmented
+            options={[
+              { label: t('org.members.byId'), value: 'userId' },
+              { label: t('org.members.byLoginName'), value: 'loginName' },
+            ]}
+          />
+        </Form.Item>
+        {grantMode === 'loginName' ? (
+          <Form.Item
+            name="loginName"
+            label={t('org.members.loginName')}
+            extra={t('org.members.loginNameHint')}
+            rules={[{ required: true, message: t('org.members.needLoginName') }]}
+          >
+            <Input autoComplete="off" />
+          </Form.Item>
+        ) : (
+          <Form.Item
+            name="userId"
+            label={t('org.members.id')}
+            rules={[{ required: true, message: t('org.members.needUserId') }]}
+          >
+            <Input placeholder={t('org.members.idFromRoster')} />
+          </Form.Item>
+        )}
+        <Form.Item
+          name="roles"
+          label={t('org.roles')}
+          rules={[{ required: true, message: t('org.roles.need') }]}
+        >
+          <Select
+            mode="multiple"
+            options={TENANT_ROLES.map((role) => ({ label: role, value: role }))}
+          />
+        </Form.Item>
+        <Form.Item style={{ marginBottom: 0 }}>
+          <Can button="org.roles">
+            <Button type="primary" htmlType="submit" loading={props.acting === 'grant'}>
+              {t('org.members.grant')}
+            </Button>
+          </Can>
+        </Form.Item>
+      </Form>
+    </Card>
+  );
+}

@@ -1,0 +1,9 @@
+# T317 (M16-6): duplications that are structural parallelism, registered with a witness instead of removed.
+#
+# A duplication whose files are all inside one family below is exempt from the clone ratchet. The exemption is
+# not a silent pass: the family names its files, the witness names the test that proves they really are one
+# shape, and CloneBaselineInventoryTest refuses a family that no longer produces a duplication (a registration
+# without a copy is a lie) and a baseline key that the filter would have removed (double accounting).
+#
+# family   files (repo-relative, joined by |)   witness   reason
+protocol-build-frames	next-protocol/src/main/java/com/lightningpom/protocol/BuildOpen.java|next-protocol/src/main/java/com/lightningpom/protocol/DockerBuildOpen.java|next-protocol/src/main/java/com/lightningpom/protocol/SvnBuildOpen.java|next-protocol/src/main/java/com/lightningpom/protocol/SvnInfoRequest.java	CloneBaselineInventoryTest#theFrameFamilyIsOneShapeForEveryBuildKind	D-2=A: a frame per build flavour is the wire contract's own discipline. The four records carry the same request fields for git, docker, svn and svn-info; deduplicating them would change the wire shape and make one frame's field a function of another's. The witness proves the family is exactly these four and that each is a record with the shared request components.

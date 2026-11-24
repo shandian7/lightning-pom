@@ -1,0 +1,179 @@
+import { act, cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { GrantAll } from '../test/permissions';
+
+// Production wraps every screen in a PermissionProvider; the fallback fails closed, so a bare render
+// supplies the whole surface here to let gated buttons appear (see src/test/permissions.tsx).
+const render = (ui: ReactNode) => rtlRender(<GrantAll>{ui}</GrantAll>);
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AlertsScreen } from './Alerts';
+import type { Reporter } from '../components/FailureAlert';
+
+const RULE = {
+  id: 'rule-1',
+  name: 'agents stale',
+  type: 'AGENT_STALE',
+  severity: 'WARNING',
+  enabled: true,
+  params: { staleMinutes: 15 },
+  repeatMinutes: 60,
+  resolveAfterClean: 2,
+  notifyOnResolve: true,
+  silentUntilEpochMillis: null,
+  ownerUserIds: ['00000000-0000-0000-0000-000000000001'],
+  channelIds: ['channel-1'],
+  createdBy: 'operator',
+  createdAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+  updatedBy: 'operator',
+  updatedAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+};
+
+const CHANNEL = {
+  id: 'channel-1',
+  name: 'ops webhook',
+  kind: 'WEBHOOK',
+  provider: 'GENERIC',
+  endpointHint: 'hooks.example.com',
+  enabled: true,
+  createdBy: 'operator',
+  createdAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+  updatedBy: 'operator',
+  updatedAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+};
+
+const write = vi.fn();
+const report: Reporter = () => write;
+let calls: { url: string; method: string }[] = [];
+
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function pageOf(records: unknown[]): object {
+  return { records, total: records.length, size: 20, current: 1, pages: 1 };
+}
+
+beforeEach(() => {
+  calls = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string | URL, init?: RequestInit) => {
+      const text = String(url);
+      calls.push({ url: text, method: init?.method ?? 'GET' });
+      if (text === '/api/v1/csrf') {
+        return Promise.resolve(json({ token: 't1', headerName: 'X-CSRF' }));
+      }
+      if (text.includes('/alert-rules?') && !text.includes('/preview')) {
+        return Promise.resolve(json(pageOf([RULE])));
+      }
+      if (text.includes('/alert-channels?')) {
+        return Promise.resolve(json(pageOf([CHANNEL])));
+      }
+      if (text.includes('/alert-events?')) {
+        return Promise.resolve(
+          json(
+            pageOf([
+              {
+                id: 'event-1',
+                tenant: '00000000-0000-0000-0000-000000000001',
+                ruleId: 'rule-1',
+                targetKey: 'agent-1',
+                state: 'FIRING',
+                value: '15',
+                threshold: '10',
+                dataUntrusted: false,
+                evaluatedAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+                evaluatorInstance: 'instance-1',
+              },
+            ]),
+          ),
+        );
+      }
+      if (text.includes('/alert-deliveries?')) {
+        return Promise.resolve(
+          json(
+            pageOf([
+              {
+                id: 'delivery-1',
+                tenant: '00000000-0000-0000-0000-000000000001',
+                eventId: 'event-1',
+                channelId: 'channel-1',
+                kind: 'ALERT',
+                status: 'DEAD',
+                attempts: 5,
+                resendCount: 0,
+                nextAttemptAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+                lastAttemptAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+                lastError: 'HTTP 500',
+                createdAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+              },
+            ]),
+          ),
+        );
+      }
+      if (text.includes('/preview')) {
+        return Promise.resolve(
+          json({
+            ruleId: 'rule-1',
+            evaluatedAtEpochMillis: Date.parse('2026-11-16T00:00:00Z'),
+            complete: true,
+            candidates: [{ targetKey: 'agent-1', value: '15', threshold: '10', verdict: 'TRUE' }],
+          }),
+        );
+      }
+      if (text.includes('/resend')) {
+        return Promise.resolve(json({ id: 'delivery-1' }));
+      }
+      throw new Error(`unrouted fetch: ${text}`);
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  // The tab is a hash segment now; jsdom keeps it across a file.
+  window.location.hash = '';
+});
+
+describe('the alert console', () => {
+  it('renders rules and channels and previews a rule', async () => {
+    render(<AlertsScreen report={report} />);
+
+    await screen.findByText('agents stale');
+
+    fireEvent.click(screen.getByRole('button', { name: /试\s*算/ }));
+    await screen.findByText('TRUE');
+    expect(calls.some((call) => call.url.includes('/preview'))).toBe(true);
+  });
+
+  it('lists events and resends a dead delivery', async () => {
+    render(<AlertsScreen report={report} />);
+    await screen.findByText('agents stale');
+
+    fireEvent.click(screen.getByRole('tab', { name: '事件' }));
+    await screen.findByText('FIRING');
+    expect(screen.getByText('instance-1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '投递' }));
+    // The status chart's legend names the same buckets as the table, so both surfaces carry the word.
+    expect((await screen.findAllByText('DEAD')).length).toBeGreaterThan(0);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /重\s*发/ }));
+      await Promise.resolve();
+    });
+    // Resending pokes an external channel, so it confirms first: the popconfirm carries the same label.
+    const confirmResend = screen.getAllByRole('button', { name: /重\s*发/ }).at(-1);
+    if (confirmResend === undefined) {
+      throw new Error('the resend confirm did not open');
+    }
+    await act(async () => {
+      fireEvent.click(confirmResend);
+      await Promise.resolve();
+    });
+    expect(calls.some((call) => call.url.includes('/resend'))).toBe(true);
+  });
+});

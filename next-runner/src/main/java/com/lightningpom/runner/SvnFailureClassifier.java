@@ -1,0 +1,56 @@
+package com.lightningpom.runner;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The three SVN reasons M13b-4 promised, read off the client's own error codes (M13b-4).
+ *
+ * <p>The svn command line answers almost every failure with exit code 1, so the exit code alone cannot tell a
+ * refused credential from an unreachable host. Its messages carry the APR error code ({@code svn: E170001:
+ * Authorization failed}), which is the client's own vocabulary and stable across versions. This maps those
+ * codes to the platform's three reasons; anything else stays a generic failure and the transcript keeps the
+ * original text for the operator.
+ *
+ * <p>Precedence is credential first, then permission, then reachability: a message that carries both a
+ * connection wrapper ({@code E170013}) and an authorization failure is a credential problem, not a network one.
+ */
+final class SvnFailureClassifier {
+
+    static final String AUTH_FAILED = "SVN_AUTH_FAILED";
+    static final String FORBIDDEN = "SVN_FORBIDDEN";
+    static final String UNAVAILABLE = "SVN_UNAVAILABLE";
+
+    private static final Pattern CODE = Pattern.compile("E([0-9]{6})");
+
+    private SvnFailureClassifier() {}
+
+    /** The platform reason the client's output names, or null when nothing in it is one of the three. */
+    static String classify(String output) {
+        if (output == null || output.isEmpty()) {
+            return null;
+        }
+        boolean auth = false;
+        boolean forbidden = false;
+        boolean unavailable = false;
+        Matcher matcher = CODE.matcher(output);
+        while (matcher.find()) {
+            switch (matcher.group(1)) {
+                case "170001", "215004" -> auth = true;
+                case "175013" -> forbidden = true;
+                case "170013", "175002", "670002", "120171", "230001", "180001", "000104", "000110", "000111" ->
+                    unavailable = true;
+                default -> {
+                    // Not one of the three; the generic SVN_FAILED answer stands.
+                }
+            }
+        }
+        if (auth) {
+            return AUTH_FAILED;
+        }
+        if (forbidden) {
+            return FORBIDDEN;
+        }
+        return unavailable ? UNAVAILABLE : null;
+    }
+}

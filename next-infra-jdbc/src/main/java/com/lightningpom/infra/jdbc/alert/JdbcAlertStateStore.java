@@ -1,0 +1,194 @@
+package com.lightningpom.infra.jdbc.alert;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.alert.AlertEvent;
+import com.lightningpom.core.alert.AlertEventState;
+import com.lightningpom.core.alert.AlertState;
+import com.lightningpom.core.alert.AlertStateStore;
+import com.lightningpom.core.alert.AlertStateValue;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.infra.jdbc.PagedQuery;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+
+/** Current states and the transition log. Writes are single-tenant because the evaluator holds the lease. */
+public class JdbcAlertStateStore implements AlertStateStore {
+
+    private static final String STATE_COLUMNS = "tenant_id, rule_id, target_key, state, since_epoch_millis,"
+            + " `last_value`, last_threshold, data_untrusted, last_evaluated_at_epoch_millis,"
+            + " last_evaluator, consecutive_clean";
+
+    private static final String SELECT_STATES =
+            "SELECT " + STATE_COLUMNS + " FROM alert_state WHERE tenant_id = ? AND rule_id = ?";
+
+    private static final String UPDATE_STATE = "UPDATE alert_state SET state = ?, since_epoch_millis = ?,"
+            + " `last_value` = ?, last_threshold = ?, data_untrusted = ?, last_evaluated_at_epoch_millis = ?,"
+            + " last_evaluator = ?, consecutive_clean = ? WHERE tenant_id = ? AND rule_id = ? AND target_key = ?";
+
+    private static final String INSERT_STATE =
+            "INSERT INTO alert_state (" + STATE_COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String DELETE_STATE =
+            "DELETE FROM alert_state WHERE tenant_id = ? AND rule_id = ? AND target_key = ?";
+
+    private static final String EVENT_COLUMNS = "id, tenant_id, rule_id, target_key, state, value, threshold,"
+            + " data_untrusted, evaluated_at_epoch_millis, evaluator_instance";
+
+    private static final String INSERT_EVENT =
+            "INSERT INTO alert_event (" + EVENT_COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    private final JdbcTemplate jdbc;
+
+    public JdbcAlertStateStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public List<AlertState> list(TenantId tenant, UUID ruleId) {
+        return jdbc.query(SELECT_STATES, STATE_MAPPER, tenant.toString(), ruleId.toString());
+    }
+
+    @Override
+    public void upsert(AlertState state) {
+        int updated = jdbc.update(
+                UPDATE_STATE,
+                state.state().name(),
+                state.since().toEpochMilli(),
+                state.lastValue(),
+                state.lastThreshold(),
+                state.dataUntrusted(),
+                state.lastEvaluatedAt().toEpochMilli(),
+                state.lastEvaluator(),
+                state.consecutiveClean(),
+                state.tenant().toString(),
+                state.ruleId().toString(),
+                state.targetKey());
+        if (updated > 0) {
+            return;
+        }
+        jdbc.update(
+                INSERT_STATE,
+                state.tenant().toString(),
+                state.ruleId().toString(),
+                state.targetKey(),
+                state.state().name(),
+                state.since().toEpochMilli(),
+                state.lastValue(),
+                state.lastThreshold(),
+                state.dataUntrusted(),
+                state.lastEvaluatedAt().toEpochMilli(),
+                state.lastEvaluator(),
+                state.consecutiveClean());
+    }
+
+    @Override
+    public void delete(TenantId tenant, UUID ruleId, String targetKey) {
+        jdbc.update(DELETE_STATE, tenant.toString(), ruleId.toString(), targetKey);
+    }
+
+    @Override
+    public void append(AlertEvent event) {
+        jdbc.update(
+                INSERT_EVENT,
+                event.id().toString(),
+                event.tenant().toString(),
+                event.ruleId().toString(),
+                event.targetKey(),
+                event.state().name(),
+                event.value(),
+                event.threshold(),
+                event.dataUntrusted(),
+                event.evaluatedAt().toEpochMilli(),
+                event.evaluatorInstance());
+    }
+
+    @Override
+    public Optional<Instant> lastFiringEventAt(TenantId tenant, UUID ruleId, String targetKey) {
+        // Backed by idx_alert_event_rule_time (tenant_id, rule_id, evaluated_at). FIRING only: a repeat
+        // notification is a second FIRING for a target that never left the state.
+        List<Long> latest = jdbc.queryForList(
+                "SELECT MAX(evaluated_at_epoch_millis) FROM alert_event"
+                        + " WHERE tenant_id = ? AND rule_id = ? AND target_key = ? AND state = 'FIRING'",
+                Long.class,
+                tenant.toString(),
+                ruleId.toString(),
+                targetKey);
+        Long millis = latest.isEmpty() ? null : latest.getFirst();
+        return millis == null ? Optional.empty() : Optional.of(Instant.ofEpochMilli(millis));
+    }
+
+    @Override
+    public Optional<AlertEvent> findEvent(TenantId tenant, UUID id) {
+        return jdbc
+                .query(
+                        "SELECT " + EVENT_COLUMNS + " FROM alert_event WHERE tenant_id = ? AND id = ?",
+                        EVENT_MAPPER,
+                        tenant.toString(),
+                        id.toString())
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public PageResult<AlertEvent> pageEvents(TenantId tenant, UUID ruleId, PageRequest request) {
+        String predicate = ruleId == null
+                ? " FROM alert_event WHERE tenant_id = ?"
+                : " FROM alert_event WHERE tenant_id = ? AND rule_id = ?";
+        List<Object> args = new ArrayList<>();
+        args.add(tenant.toString());
+        if (ruleId != null) {
+            args.add(ruleId.toString());
+        }
+        return PagedQuery.fetch(
+                jdbc,
+                "SELECT COUNT(*)" + predicate,
+                "SELECT " + EVENT_COLUMNS + predicate
+                        + " ORDER BY evaluated_at_epoch_millis DESC, id DESC LIMIT ? OFFSET ?",
+                EVENT_MAPPER,
+                request,
+                args);
+    }
+
+    private static final RowMapper<AlertState> STATE_MAPPER = new RowMapper<>() {
+        @Override
+        public AlertState mapRow(ResultSet rs, int rowNum) throws SQLException {
+            return new AlertState(
+                    TenantId.parse(rs.getString("tenant_id")),
+                    UUID.fromString(rs.getString("rule_id")),
+                    rs.getString("target_key"),
+                    AlertStateValue.valueOf(rs.getString("state")),
+                    Instant.ofEpochMilli(rs.getLong("since_epoch_millis")),
+                    rs.getString("last_value"),
+                    rs.getString("last_threshold"),
+                    rs.getBoolean("data_untrusted"),
+                    Instant.ofEpochMilli(rs.getLong("last_evaluated_at_epoch_millis")),
+                    rs.getString("last_evaluator"),
+                    rs.getInt("consecutive_clean"));
+        }
+    };
+
+    private static final RowMapper<AlertEvent> EVENT_MAPPER = new RowMapper<>() {
+        @Override
+        public AlertEvent mapRow(ResultSet rs, int rowNum) throws SQLException {
+            return new AlertEvent(
+                    UUID.fromString(rs.getString("id")),
+                    TenantId.parse(rs.getString("tenant_id")),
+                    UUID.fromString(rs.getString("rule_id")),
+                    rs.getString("target_key"),
+                    AlertEventState.valueOf(rs.getString("state")),
+                    rs.getString("value"),
+                    rs.getString("threshold"),
+                    rs.getBoolean("data_untrusted"),
+                    Instant.ofEpochMilli(rs.getLong("evaluated_at_epoch_millis")),
+                    rs.getString("evaluator_instance"));
+        }
+    };
+}

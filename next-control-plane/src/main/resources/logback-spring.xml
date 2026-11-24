@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+The control plane's logging configuration (T201 remediation, H2).
+
+Before this file the product had log statements and log tests but no infrastructure: Boot's console-only
+default, no file appender, no rotation, no per-profile levels. An operator debugging a cluster could only
+see what the terminal still held. This configuration keeps the console for foreground use and adds a
+rolling file appender, both driven by the standard Boot properties so a deployment tunes them the same
+way it tunes everything else:
+
+  LOGGING_FILE_NAME=...                 (or LIGHTNINGPOM_LOG_FILE, see application.yml)
+  LOGGING_LEVEL_COM_LIGHTNINGPOM=DEBUG     (or LIGHTNINGPOM_LOG_LEVEL)
+  LOGGING_LOGBACK_ROLLINGPOLICY_MAX_FILE_SIZE / _MAX_HISTORY / _TOTAL_SIZE_CAP
+
+The default file is under the JVM temp directory rather than the working directory, so running the test
+suite does not leave a logs/ tree in the module. A deployment that wants durable logs sets the path.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- The request correlation id (RequestIdFilter -> MDC) rides in every line, so a call can be followed
+         across the control plane and quoted from a response's X-Request-Id. Empty for machine-initiated work
+         (a scheduled sweep has no request). Defined after defaults.xml and before the appender includes so it
+         overrides Boot's pattern rather than being overridden by it. -->
+    <property name="CONSOLE_LOG_PATTERN"
+              value="%clr(%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd'T'HH:mm:ss.SSSXXX}}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr([%X{requestId:-}]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
+    <property name="FILE_LOG_PATTERN"
+              value="%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd'T'HH:mm:ss.SSSXXX}} ${LOG_LEVEL_PATTERN:-%5p} ${PID:- } --- [%t] [%X{requestId:-}] %-40.40logger{39} : %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
+
+    <springProperty scope="context" name="LOG_FILE" source="logging.file.name"
+                    defaultValue="${java.io.tmpdir}/lightningpom.log"/>
+
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <include resource="org/springframework/boot/logging/logback/file-appender.xml"/>
+
+    <root level="${LOG_LEVEL:-INFO}">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+
+    <!-- The platform's own packages are the ones an operator turns up when investigating. -->
+    <logger name="com.lightningpom" level="${LIGHTNINGPOM_LOG_LEVEL:-INFO}"/>
+</configuration>

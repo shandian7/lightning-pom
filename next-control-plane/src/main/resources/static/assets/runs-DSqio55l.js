@@ -1,0 +1,1 @@
+function e(e){return e===`SUCCEEDED`||e===`FAILED`||e===`ABORTED`||e===`TIMED_OUT`}export{e as t};

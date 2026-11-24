@@ -1,0 +1,194 @@
+package com.lightningpom.infra.jdbc.script;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.script.Script;
+import com.lightningpom.core.script.ScriptKind;
+import com.lightningpom.core.script.ScriptNameTakenException;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.infra.jdbc.SqliteFixture;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DataAccessException;
+
+/**
+ * The script library on the real engine, asked about the three things a map double cannot answer: the unique
+ * index really refuses a duplicate name, the optimistic update really compares the snapshot in SQL, and the
+ * tenant really is in every WHERE.
+ */
+class JdbcScriptStoreTest {
+
+    private static final Instant T0 = Instant.parse("2026-11-11T08:00:00Z");
+
+    private static Script script(UUID id, TenantId tenant, String name, String body, Instant at) {
+        return script(id, tenant, name, body, ScriptKind.SHELL, at);
+    }
+
+    private static Script script(UUID id, TenantId tenant, String name, String body, ScriptKind kind, Instant at) {
+        return new Script(id, tenant, name, "", body, "", at, "operator", at, "operator", kind);
+    }
+
+    @Test
+    void aScriptRoundTripsWithItsBodyIntact(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            UUID id = UUID.randomUUID();
+            String body = "#!/bin/sh\necho 'hello'\n";
+            store.create(script(id, TenantId.STANDALONE, "deploy", body, T0));
+
+            Script read = store.find(TenantId.STANDALONE, id).orElseThrow();
+            assertEquals(body, read.body(), "the body is stored as written, not trimmed or rendered");
+            assertEquals("deploy", read.name());
+            assertEquals(T0, read.createdAt());
+            assertEquals(read, store.findByName(TenantId.STANDALONE, "deploy").orElseThrow());
+        }
+    }
+
+    @Test
+    void theKindRoundTripsAndTheEngineRefusesOneJavaCannotRead(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            UUID id = UUID.randomUUID();
+            store.create(script(id, TenantId.STANDALONE, "restart", "systemctl\nrestart", ScriptKind.ARGV, T0));
+
+            Script read = store.find(TenantId.STANDALONE, id).orElseThrow();
+            assertEquals(ScriptKind.ARGV, read.kind());
+            assertEquals("systemctl\nrestart", read.body(), "the argument lines are stored as written");
+
+            assertThrows(
+                    DataAccessException.class,
+                    () -> fixture.jdbc().update("UPDATE script SET kind = 'BOGUS'"),
+                    "the CHECK is the engine's answer, not a Java enum lookup");
+        }
+    }
+
+    @Test
+    void oneNamePerTenantOnly(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            store.create(script(UUID.randomUUID(), TenantId.STANDALONE, "same", "echo", T0));
+
+            assertThrows(
+                    ScriptNameTakenException.class,
+                    () -> store.create(script(UUID.randomUUID(), TenantId.STANDALONE, "same", "echo", T0)));
+
+            TenantId other = new TenantId(UUID.randomUUID());
+            store.create(script(UUID.randomUUID(), other, "same", "echo", T0));
+            assertEquals(
+                    1,
+                    store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                            .records()
+                            .size(),
+                    "another tenant may reuse the name");
+            assertEquals(
+                    1,
+                    store.page(other, ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                            .records()
+                            .size());
+        }
+    }
+
+    @Test
+    void anUpdateThatLostTheRaceChangesNothing(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            UUID id = UUID.randomUUID();
+            store.create(script(id, TenantId.STANDALONE, "s", "echo one", T0));
+
+            Script winner = script(id, TenantId.STANDALONE, "s", "echo two", T0.plusSeconds(1));
+            assertTrue(store.update(winner, T0));
+
+            Script loser = script(id, TenantId.STANDALONE, "s", "echo three", T0.plusSeconds(2));
+            assertFalse(store.update(loser, T0), "the snapshot no longer matches, so the write must not land");
+            assertEquals(
+                    "echo two",
+                    store.find(TenantId.STANDALONE, id).orElseThrow().body());
+        }
+    }
+
+    /**
+     * The defect the revision column exists for, on the script side too: two edits prepared from the same read,
+     * both stamped with the same millisecond, so the timestamp predicate alone could not tell them apart. Only
+     * one may land now.
+     */
+    @Test
+    void twoWritesPreparedFromTheSameMillisecondCannotBothLand(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            UUID id = UUID.randomUUID();
+            store.create(script(id, TenantId.STANDALONE, "s", "echo one", T0));
+
+            Script winner = script(id, TenantId.STANDALONE, "s", "echo two", T0);
+            Script loser = script(id, TenantId.STANDALONE, "s", "echo three", T0);
+
+            assertTrue(store.update(winner, T0), "the first of the two writes has no reason to lose");
+            assertFalse(
+                    store.update(loser, T0),
+                    "the second write was prepared from the same snapshot, so it must lose rather than"
+                            + " silently overwrite the first");
+            assertEquals(
+                    "echo two",
+                    store.find(TenantId.STANDALONE, id).orElseThrow().body());
+            assertEquals(
+                    1L,
+                    fixture.jdbc()
+                            .queryForObject("SELECT revision FROM script WHERE id = ?", Long.class, id.toString()),
+                    "the one write that landed advanced the row's revision exactly once");
+        }
+    }
+
+    @Test
+    void readsAndWritesNeverCrossTenants(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            TenantId other = new TenantId(UUID.randomUUID());
+            UUID id = UUID.randomUUID();
+            store.create(script(id, TenantId.STANDALONE, "mine", "echo", T0));
+
+            assertTrue(store.find(other, id).isEmpty());
+            assertTrue(store.findByName(other, "mine").isEmpty());
+            assertFalse(store.delete(other, id));
+            assertFalse(store.update(script(id, other, "stolen", "echo", T0.plusSeconds(1)), T0));
+            assertEquals(
+                    "mine", store.find(TenantId.STANDALONE, id).orElseThrow().name());
+        }
+    }
+
+    @Test
+    void deleteReportsWhetherThereWasAnythingToDelete(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            UUID id = UUID.randomUUID();
+            store.create(script(id, TenantId.STANDALONE, "s", "echo", T0));
+
+            assertTrue(store.delete(TenantId.STANDALONE, id));
+            assertFalse(store.delete(TenantId.STANDALONE, id));
+            assertTrue(store.find(TenantId.STANDALONE, id).isEmpty());
+        }
+    }
+
+    @Test
+    void renamingOntoAnotherScriptsNameIsRefused(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("scripts.db"))) {
+            JdbcScriptStore store = new JdbcScriptStore(fixture.jdbc());
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            store.create(script(first, TenantId.STANDALONE, "a", "echo", T0));
+            store.create(script(second, TenantId.STANDALONE, "b", "echo", T0));
+
+            assertThrows(
+                    ScriptNameTakenException.class,
+                    () -> store.update(script(second, TenantId.STANDALONE, "a", "echo", T0.plusSeconds(1)), T0));
+            assertEquals(
+                    "b", store.find(TenantId.STANDALONE, second).orElseThrow().name());
+        }
+    }
+}

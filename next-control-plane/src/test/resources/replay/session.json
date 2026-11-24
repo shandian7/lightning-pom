@@ -1,0 +1,10 @@
+{
+  "flow" : "read-session",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/session",
+    "status" : 200,
+    "shape" : [ "$.id:string", "$.mfaEnrolled:boolean", "$.mfaEnrollmentRequired:boolean", "$.mfaVerifyRequired:boolean", "$.passwordChangeRequired:boolean", "$.roles:array", "$.roles[]:string", "$.tenant:string" ]
+  } ]
+}

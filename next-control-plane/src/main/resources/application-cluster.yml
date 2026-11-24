@@ -1,0 +1,58 @@
+# Cluster / SaaS delivery. Loaded only when the "cluster" Spring profile is active.
+#
+# The import is optional: a control plane that cannot reach Nacos still starts and keeps serving from
+# its own configuration. Making it non-optional would turn a config-server outage into a total outage.
+#
+# What the unreachable case actually costs, measured on macOS (nacos-client 3.1.1, nothing listening on
+# 8848/9848): the context still boots, and it pays about 3.2s of gRPC connect retries for it (5.596s with
+# the address dead against 2.377s served by a live server, same machine, same build). The retries also land
+# in ~/logs/nacos/remote.log, which the client writes without rotation, so a deployment that points at a
+# Nacos it cannot reach grows that file for the life of the process.
+spring:
+  config:
+    import: "optional:nacos:lightningpom.yaml"
+  cloud:
+    nacos:
+      server-addr: ${LIGHTNINGPOM_NACOS_ADDR:127.0.0.1:8848}
+      # What this client presents when the config server enforces authentication. Blank is the no-auth
+      # shape, and it is the only shape a server without auth accepts; against a server with auth enabled
+      # the client is refused and the configuration silently does not arrive (the context still starts,
+      # because the import above is optional). Spelled out as placeholders rather than left to relaxed
+      # binding so that the deployment learns the two names from the same file that names the address -
+      # and so a second spelling cannot win at a higher property source without anybody noticing.
+      username: ${LIGHTNINGPOM_NACOS_USERNAME:}
+      password: ${LIGHTNINGPOM_NACOS_PASSWORD:}
+      config:
+        namespace: ${LIGHTNINGPOM_NACOS_NAMESPACE:}
+  datasource:
+    # The default is a local/dev connection: no TLS and public-key retrieval enabled. Production must
+    # supply LIGHTNINGPOM_DB explicitly with TLS (L4, HANDOFF §9); the default is deliberately not changed
+    # because that would break existing intranet and local deployments for a deployment decision.
+    url: ${LIGHTNINGPOM_DB:jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      # The audit chain treats a concurrent append as a conflict to retry, so it needs more than one
+      # writer to make that path observable rather than theoretical.
+      maximum-pool-size: 10
+  session:
+    # The operator's session lives in the shared database instead of this instance's memory (A-8): a request
+    # that lands on another instance after a sign-in finds it, so the load balancer no longer needs sticky
+    # sessions. The store is Spring Session JDBC over the datasource above; Boot derives the idle timeout from
+    # server.servlet.session.timeout and the cookie attributes from server.servlet.session.cookie, so those
+    # stay in application.yml rather than being restated here.
+    jdbc:
+      # The schema is Flyway's V45, not Boot's script. The runtime account is deliberately denied DDL by
+      # db/deploy/mysql-privileges.sql, and initialize-schema would run Boot's script as that account - the
+      # exact grant the deployment file exists to withhold. "never" also says the delivery never creates these
+      # tables itself, on either engine.
+      initialize-schema: never
+
+server:
+  servlet:
+    session:
+      cookie:
+        # The container's session used this name; the store behind it changes but the name a browser and a
+        # proxy have always seen does not. The other attributes (SameSite=lax, HttpOnly, secure) stay in
+        # application.yml, and Boot's session auto-configuration applies them to Spring Session's cookie
+        # serializer, so the posture is not duplicated into a second place that could drift.
+        name: JSESSIONID

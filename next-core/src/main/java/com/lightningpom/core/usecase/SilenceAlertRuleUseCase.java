@@ -1,0 +1,52 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.alert.AlertRule;
+import com.lightningpom.core.alert.AlertRuleNotFoundException;
+import com.lightningpom.core.alert.AlertRuleStore;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Sets or clears one rule's silence stamp. Events and state still move while a rule is silent; only the
+ * notification is suppressed, which is why this is not the same operation as disabling the rule.
+ */
+public final class SilenceAlertRuleUseCase {
+
+    public static final Action ACTION = Action.MANAGE_ALERTS;
+
+    public static final String VERB = "alert.rule.silence";
+
+    private final AlertRuleStore rules;
+    private final AuditRecorder audit;
+    private final UnitOfWork unitOfWork;
+
+    public SilenceAlertRuleUseCase(AlertRuleStore rules, AuditRecorder audit, UnitOfWork unitOfWork) {
+        this.rules = rules;
+        this.audit = audit;
+        this.unitOfWork = unitOfWork;
+    }
+
+    public AlertRule silence(Principal caller, TenantId tenant, UUID id, Instant until, Instant now) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        AlertRule existing = rules.find(tenant, id).orElseThrow(() -> new AlertRuleNotFoundException("no such rule"));
+        if (until != null && !until.isAfter(now)) {
+            throw new IllegalArgumentException("silentUntil must be in the future; send null to clear it");
+        }
+        String detail = AuditDetails.of("name", existing.name(), "result", until == null ? "cleared" : "silenced");
+        unitOfWork.run(() -> {
+            rules.silence(tenant, id, until, caller.id(), now);
+            audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_RULE + id, detail, now));
+            return null;
+        });
+        return rules.find(tenant, id).orElseThrow(() -> new AlertRuleNotFoundException("no such rule"));
+    }
+}

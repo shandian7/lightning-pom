@@ -1,0 +1,78 @@
+{
+  "flow" : "system",
+  "domain" : "system",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/system/info",
+    "status" : 200,
+    "shape" : [ "$.database:string", "$.instance:string", "$.version:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/system/config",
+    "status" : 200,
+    "shape" : [ "$.metrics.raw-retention-hours:string", "$.metrics.rollup-retention-days:string", "$.site.base-url:string", "$.site.name:string" ]
+  }, {
+    "method" : "PUT",
+    "path" : "/api/v1/system/config",
+    "body" : {
+      "values" : {
+        "site.name" : "Replay Site"
+      }
+    },
+    "status" : 200,
+    "shape" : [ "$.metrics.raw-retention-hours:string", "$.metrics.rollup-retention-days:string", "$.site.base-url:string", "$.site.name:string" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/system/backups",
+    "body" : {
+      "note" : "replay backup"
+    },
+    "status" : 201,
+    "capture" : {
+      "backupId" : "$.id"
+    },
+    "shape" : [ "$.createdAtEpochMillis:number", "$.createdBy:string", "$.formatVersion:number", "$.id:string", "$.note:string", "$.offsite:boolean", "$.sha256:string", "$.sizeBytes:number", "$.status:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/system/backups",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].createdAtEpochMillis:number", "$[].createdBy:string", "$[].formatVersion:number", "$[].id:string", "$[].note:string", "$[].offsite:boolean", "$[].sha256:string", "$[].sizeBytes:number", "$[].status:string" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/system/certificates",
+    "body" : {
+      "name" : "replay-tls",
+      "purpose" : "TLS",
+      "certificatePem" : "-----BEGIN CERTIFICATE-----\nMIIC6DCCAdCgAwIBAgIUQ4BGaMRPew78s3DR5K0OujjompEwDQYJKoZIhvcNAQEL\nBQAwFDESMBAGA1UEAwwJanBvbS10ZXN0MB4XDTI2MTExNjE2MjI1OVoXDTM2MTEx\nMzE2MjI1OVowFDESMBAGA1UEAwwJanBvbS10ZXN0MIIBIjANBgkqhkiG9w0BAQEF\nAAOCAQ8AMIIBCgKCAQEAvCNzlkOlKS+UmK8kDv+uGWyGh6DwbxOYviLQq1ttCYkl\ncBrNag+PSwLS0TLge5h4+ZCKxEDWkjGelajNreDLj5lp3zIp2wC/u3M/48rdthjj\n9iZR4zG/mqOiuzoJV4WPKs+Tk5vBgx9/VakheV2/ZoawZRbTtImHH8p9zVqsGhTv\npFoj298yNBqz/+pf1SfEg9XPSBVRmElYLl7uA9gQaJlrrXKSatMOUt5xJeSaPsG6\nyYwvx8Xr9KwuwRFiUsbxqgU4Rhr73o45m4JnQ2emVxOd4Ot/AncDmMZOvlZ2K7Uu\nfSXVIb5T93/87xGRA83SsT3TJJcwjTnAgcQWjdLlVwIDAQABozIwMDAdBgNVHQ4E\nFgQUzB53MLesxTuY6smjAvWD2l/3SBUwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG\n9w0BAQsFAAOCAQEAUT5Aev0665R9yyS9BPQ4HtAWWToNCRRUsXp++5TF3E/c+sY1\nG7PJs4T/3qWLcoJe2XPLkMOGsRFOHKeu/tfAFYkrvhNaZOuhV1pRn6WKCrMgzC7l\nPnIYB/MQIlFxB/I8yD5KF9Bj8YMmzcjgDZZrROFQuMxCPLiDrL8HofTMjnvRs8gq\n5BjPEuY+1Xjwmom48JIpD4ETT1odtr/OcKr4WoDkCmPDSvunO4iCC51o+AcQpoDh\nx5qwMY0FMoLumYEkDwhF1JOGi2A3dC4ensUfO1kO5Fikd3TSYsksv3LAq7xKqjqH\nQyrBdLrKkUy7+Q56WmRuTiTyTpTUM/mpdSr3qA==\n-----END CERTIFICATE-----",
+      "privateKeyPem" : "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC8I3OWQ6UpL5SY\nryQO/64ZbIaHoPBvE5i+ItCrW20JiSVwGs1qD49LAtLRMuB7mHj5kIrEQNaSMZ6V\nqM2t4MuPmWnfMinbAL+7cz/jyt22GOP2JlHjMb+ao6K7OglXhY8qz5OTm8GDH39V\nqSF5Xb9mhrBlFtO0iYcfyn3NWqwaFO+kWiPb3zI0GrP/6l/VJ8SD1c9IFVGYSVgu\nXu4D2BBomWutcpJq0w5S3nEl5Jo+wbrJjC/Hxev0rC7BEWJSxvGqBThGGvvejjmb\ngmdDZ6ZXE53g638CdwOYxk6+VnYrtS59JdUhvlP3f/zvEZEDzdKxPdMklzCNOcCB\nxBaN0uVXAgMBAAECggEAW7vheSwklO9pQgVrzJBogGcFNY6IjXB9sn/hRRxADz06\n7u1yqTtLACUxS+XFxR30JqOOteBzfzcIfyqelyCbwLnqAHVCKVG1Kx4n0dcxwb9j\nL7tBhEjWhv0wtJ+4vF8YDqTF7Vwtv9SUzty3wKiwUbpsue2mbkn8g8jFDGMgtVoV\n+1SrvgUISDkkcXqkFCAV94s1DM/2MdDUINUkp8Oc4oHhRvtGkKWfTfVFw/RA69mm\nfCkaEvs3iOvi6R54d0p3TrN09yRHY/Dz3NpcmuCO92vrK3gnBCsz9BSU2YeU+g6C\n/i+zvSkBQYTIuml710CsgfIOkbi7KGL57XrTUZSZMQKBgQD7bqZVODqMu5FNVub8\nLjn9PhcFY9WH5k9WvI3BXvomKgv2DKPXG2/kvsyX/7Wi1lNdVkGaa4iK6B+BRl1b\n/kZw86lIoOCTeJiRL33kwKuRPmCPIUPn19leyqlpeS4nvL1D4Vog5x1q3U7C2nHv\n2lmRD90TbHZXAOcERq1nFYlzjwKBgQC/jnAchOv332fuwCg4eSSjiYLcD50y/TPC\nYfPeBa5MgnMvK5D134Ius3H6Rh/NVwasK6p59gu0gmA3atBXAWTFYCTOJUEVvomU\nWOaj4C1CQZLnVo9uwUxFuaPKMv4RIlhCcEHGT8GeAi6lMIqGnV1xNE7bChjhKnj2\nZ6xcjM3tuQKBgQDeWv6SgwWUjBR2FxJzltYF1bE6PQ4L/2vOwzWB+2Kx+aFWWdtT\nUppj6zC4g5W4il5zPuMJk2vPnHSwOPA7eOYG4hWle1DgWlhinWNyt8mCy21NZxfM\noyFDKWslMdvVnJ6st1CjpIBpj4ol3FXCzpFDLopOsS7+xneHWpHjhjJmlQKBgA/c\nCSgzUR4anw5DVpEmZoQrtGvn1woLsKddWMV/DulCu6qiHsRclviq3rrr52Im3GSQ\n0PJ8DogJa1HrRAiQEvnMdf+jUfos5lMj8SSMQPMFXtZMcl+nHVuAfTEWe7aLc2c8\nyBVVMSCV6aq/lBiFGuFuhUDZWyn5TD6KYtjex4XxAoGBAKvxoUEmxtv95Yibxgv/\nqPC0hdrGukwmaw7m2AtarPfZUQxPrJWwATFv2trcWO5qpcD0e9OEX8UGK2rFOtQ/\nfBb0xhWt8p2wi1bQn2KRwKPS/T/WFFUwCqo+oc1W2Tl39msqW2wYV5MMfXp1d7jS\nfrUAitJpYzG5ofIpVdX4bfsb\n-----END PRIVATE KEY-----"
+    },
+    "status" : 201,
+    "capture" : {
+      "certId" : "$.id"
+    },
+    "shape" : [ "$.certificatePem:string", "$.createdAt:string", "$.createdBy:string", "$.enabled:boolean", "$.expiry:string", "$.fingerprint:string", "$.id:string", "$.name:string", "$.notAfter:string", "$.notBefore:string", "$.purpose:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/system/certificates",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].certificatePem:string", "$[].createdAt:string", "$[].createdBy:string", "$[].enabled:boolean", "$[].expiry:string", "$[].fingerprint:string", "$[].id:string", "$[].name:string", "$[].notAfter:string", "$[].notBefore:string", "$[].purpose:string" ]
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/system/certificates/{{certId}}",
+    "status" : 204
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/system/backups/{{backupId}}",
+    "status" : 204
+  }, {
+    "method" : "PUT",
+    "path" : "/api/v1/system/config",
+    "body" : {
+      "values" : {
+        "site.name" : "LightningPom"
+      }
+    },
+    "status" : 200,
+    "shape" : [ "$.metrics.raw-retention-hours:string", "$.metrics.rollup-retention-days:string", "$.site.base-url:string", "$.site.name:string" ]
+  } ]
+}

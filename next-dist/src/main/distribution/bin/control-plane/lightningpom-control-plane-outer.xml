@@ -1,0 +1,28 @@
+<!--
+  LightningPom control plane - Windows service wrapper via WinSW 3.x.
+
+  WinSW is NOT bundled: download winsw.exe, put it in this directory, rename it to
+  lightningpom-control-plane.exe, then from an Administrator prompt:
+    lightningpom-control-plane.exe install
+    lightningpom-control-plane.exe start
+  Java must be resolvable as `java` by the service, or replace the java line in run-current.cmd with
+  an absolute path. %BASE% is WinSW's own variable for this directory, one level below the package root.
+
+  Launch goes through bin\run-current.cmd rather than a static -jar current\app\... path: the upgrade executor
+  maintains `current` as a TEXT version pointer (the new process reads it to report the outcome), so a jar path
+  cannot be baked into WinSW's arguments. The wrapper reads the pointer at each start and runs that release's
+  jar in the foreground, which keeps WinSW in charge of stop/restart/onfailure. This is the same read-the-pointer
+  shape the POSIX systemd unit gets from bin/start.sh - the two service forms no longer disagree about what
+  `current` is.
+-->
+<configuration>
+  <id>lightningpom-control-plane</id>
+  <name>LightningPom control plane</name>
+  <description>LightningPom control plane (Spring Boot)</description>
+  <executable>cmd.exe</executable>
+  <arguments>/c "%BASE%\run-current.cmd"</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <log mode="roll"/>
+  <onfailure action="restart" delay="10 sec"/>
+  <stoptimeout>30 sec</stoptimeout>
+</configuration>

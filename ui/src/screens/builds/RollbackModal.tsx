@@ -1,0 +1,185 @@
+import { Alert, Button, Checkbox, Input, Modal, Space, Tag, Typography } from 'antd';
+import type { TableProps } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  isFailure,
+  listBuildReleaseRollbacks,
+  rollbackBuildRelease,
+  type BuildReleaseRollbackView,
+  type BuildReleaseView,
+} from '../../api/api';
+import type { Reporter } from '../../components/FailureAlert';
+import { ReadableTable } from '../../components/ReadableTable';
+import { when } from '../../utils/time';
+import { t } from '../../i18n/i18n';
+
+const ROLLBACK_STATUS_COLOR: Record<BuildReleaseRollbackView['status'], string> = {
+  RUNNING: 'processing',
+  SUCCEEDED: 'success',
+  PARTIAL: 'warning',
+  FAILED: 'error',
+};
+
+/**
+ * Takes a terminal release's files back.
+ *
+ * <p>What an operator is choosing here is file-level, not version-level: the files this release replaced
+ * are pushed back from the copies the platform kept, and the files it created are removed. The other
+ * "rollback" button in the history drawer ships an older successful run again; the two are deliberately
+ * worded differently because they undo different things.
+ *
+ * <p>The echo is the confirmation. The operator has to type the selected target ids (or copy them), and
+ * the control plane refuses anything else: on a screen where machines are small, "take this release back"
+ * must not be one click away from "take those three machines back".
+ */
+export function RollbackModal(props: {
+  release: BuildReleaseView;
+  agentName: (id: string) => string;
+  report: Reporter;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const onWriteFailure = props.report('build-release-rollback');
+  const onHistoryFailure = props.report('build-release-rollback-history');
+  const [selected, setSelected] = useState<string[]>(
+    props.release.targets.map((target) => target.id),
+  );
+  const [echo, setEcho] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [history, setHistory] = useState<BuildReleaseRollbackView[] | null>(null);
+
+  const expected = selected.join(',');
+  const ready = selected.length > 0 && echo.trim() === expected;
+
+  const loadHistory = useCallback(async () => {
+    const answer = await listBuildReleaseRollbacks(props.release.id, 1, 20);
+    if (isFailure(answer)) {
+      onHistoryFailure(answer);
+      return;
+    }
+    onHistoryFailure(null);
+    setHistory(answer.records);
+  }, [onHistoryFailure, props.release.id]);
+
+  useEffect(() => {
+    void loadHistory();
+    const timer = window.setInterval(() => {
+      void loadHistory();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [loadHistory]);
+
+  const submit = useCallback(async () => {
+    if (!ready) {
+      return;
+    }
+    setBusy(true);
+    const answer = await rollbackBuildRelease(props.release.id, selected, echo.trim());
+    setBusy(false);
+    if (isFailure(answer)) {
+      onWriteFailure(answer);
+      return;
+    }
+    onWriteFailure(null);
+    setNotice(t('builds.rollback.filed'));
+    setEcho('');
+    await loadHistory();
+    props.onDone();
+  }, [echo, loadHistory, onWriteFailure, props, ready, selected]);
+
+  const columns: TableProps<BuildReleaseRollbackView>['columns'] = [
+    {
+      title: t('builds.rollback.requestedAt'),
+      dataIndex: 'requestedAtEpochMillis',
+      key: 'requestedAt',
+      render: (value: string) => when(value),
+    },
+    {
+      title: t('builds.rollback.status'),
+      dataIndex: 'status',
+      key: 'status',
+      render: (status: BuildReleaseRollbackView['status']) => (
+        <Tag color={ROLLBACK_STATUS_COLOR[status]}>{status}</Tag>
+      ),
+    },
+    {
+      title: t('builds.rollback.counts'),
+      key: 'counts',
+      render: (_: unknown, row: BuildReleaseRollbackView) =>
+        t('builds.rollback.countsValue', {
+          succeeded: row.succeededCount,
+          failed: row.failedCount,
+        }),
+    },
+    {
+      title: t('builds.rollback.finishedAt'),
+      dataIndex: 'finishedAtEpochMillis',
+      key: 'finishedAt',
+      render: (value: string | null) => (value === null ? '—' : when(value)),
+    },
+  ];
+
+  return (
+    <Modal
+      open
+      width={760}
+      title={t('builds.rollback.title')}
+      onCancel={props.onClose}
+      footer={
+        <Space>
+          <Button onClick={props.onClose}>{t('common.close')}</Button>
+          <Button
+            type="primary"
+            danger
+            loading={busy}
+            disabled={!ready}
+            onClick={() => void submit()}
+          >
+            {t('builds.rollback.submit')}
+          </Button>
+        </Space>
+      }
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <Typography.Text type="secondary">{t('builds.rollback.explainer')}</Typography.Text>
+        {notice === null ? null : <Alert type="success" showIcon title={notice} />}
+        <Typography.Text strong>{t('builds.rollback.targets')}</Typography.Text>
+        <Checkbox.Group
+          value={selected}
+          onChange={(values) => setSelected(values.map(String))}
+          style={{ width: '100%' }}
+        >
+          <Space orientation="vertical">
+            {props.release.targets.map((target) => (
+              <Checkbox key={target.id} value={target.id}>
+                {props.agentName(target.agentId)} · {target.rootId}:{target.targetPath} ·{' '}
+                {target.status}
+              </Checkbox>
+            ))}
+          </Space>
+        </Checkbox.Group>
+        <Typography.Text type="secondary">{t('builds.rollback.echoHint')}</Typography.Text>
+        <Space.Compact style={{ width: '100%' }}>
+          <Input
+            value={echo}
+            onChange={(event) => setEcho(event.target.value)}
+            placeholder={expected}
+            aria-label={t('builds.rollback.echo')}
+          />
+          <Button onClick={() => setEcho(expected)}>{t('builds.rollback.copyEcho')}</Button>
+        </Space.Compact>
+        <Typography.Text type="secondary">{t('builds.rollback.history')}</Typography.Text>
+        <ReadableTable<BuildReleaseRollbackView>
+          rowKey="id"
+          size="small"
+          pagination={false}
+          columns={columns}
+          reading={history ?? null}
+          scroll={{ x: 560 }}
+          emptyText={t('builds.rollback.noHistory')}
+        />
+      </Space>
+    </Modal>
+  );
+}

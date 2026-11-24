@@ -1,0 +1,45 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+.idea/
+*.iml
+*.ipr
+.vscode/
+
+node_modules/
+dist/
+coverage/
+
+*.log
+.env
+.env.*
+!.env.example
+
+.claude/
+.DS_Store
+Thumbs.db
+
+# Qoder session notes - tool state, never part of the delivery
+.workbuddy/
+
+# Local control-plane runtime artifacts: the SQLite file a run leaves behind and the asset
+# credential it generated. Neither is source, and the key must never be committed.
+lightningpom.db
+lightningpom.db.bak-*
+lightningpom.db-shm
+lightningpom.db-wal
+asset-credential.key
+
+# Local runtime workspace: SQLite backups, SSH probe host keys, Maven temp dirs and logs
+# produced by a running control plane. Never source, and some of it is sensitive.
+/work/
+
+# Local screenshots and assistant tool state: never part of the delivery.
+.screenshots/
+.meituan-catpaw/
+
+# Local open-source release backup (mirror clone + bundle) created before history cleanup.
+.open-backup/
+
+# IDE-local project state (IntelliJ): never part of the code changeset.
+.openidea/

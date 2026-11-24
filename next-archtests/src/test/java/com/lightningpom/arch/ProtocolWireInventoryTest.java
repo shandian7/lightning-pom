@@ -1,0 +1,124 @@
+package com.lightningpom.arch;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.tngtech.archunit.core.domain.Dependency;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Every message the contract declares is either built by somebody outside the contract, or is on this list
+ * with a reason.
+ *
+ * <p>A frame type that nothing ever constructs is invisible in exactly the way the old project was: the
+ * protocol module advertises it, {@code MsgType} reserves its number, the codec can carry it, and the two ends
+ * never speak it — so "cancel a running command" read as supported until somebody tried it. Both directions
+ * are asserted: an unwired payload outside the reserved list fails, and a reserved payload that <em>gains</em>
+ * a user fails too, because at that point the reservation note is the lie.
+ *
+ * <p>Since {@code T101} the list is empty: {@code CommandAbort} was the last entry and aborting a running
+ * command is now wired on both ends. The build frames (T225) do not need a reservation here because the
+ * runner's dispatcher reads the requests and the worker sends the answers; the control plane's missing
+ * branch is registered in {@code MsgTypeReaderInventoryTest} instead. The second claim below is therefore
+ * vacuous today and is kept anyway - it is the half of the book that will fire the next time somebody
+ * reserves a frame, and deleting it would leave that future reservation unpoliced. Its emptiness is a fact
+ * about this tree, not a floor.
+ */
+class ProtocolWireInventoryTest {
+
+    private static final JavaClasses CLASSES = new ClassFileImporter()
+            .withImportOption(new ImportOption.DoNotIncludeTests())
+            .withImportOption(new ImportOption.DoNotIncludePackageInfos())
+            .importPackages("com.lightningpom");
+
+    /** Declared by the contract, sent by nobody today. Each entry says why that is not an oversight. */
+    private static final Map<String, String> RESERVED = Map.of();
+
+    @Test
+    void everyDeclaredMessageIsSentOrExplicitlyReserved() {
+        Map<String, Set<String>> users = usersOfEach();
+        List<String> unwired = new ArrayList<>();
+        for (JavaClass record : payloadRecords()) {
+            if (!isSent(record, users) && !RESERVED.containsKey(record.getSimpleName())) {
+                unwired.add(record.getFullName());
+            }
+        }
+        assertTrue(
+                unwired.isEmpty(),
+                "these protocol messages are declared but carried by nothing outside"
+                        + " com.lightningpom.protocol, so the contract promises more than the platform does: " + unwired
+                        + "\nif one is deliberately unwired, add it to RESERVED naming the reason and where the"
+                        + " feature it stands for actually lives instead");
+    }
+
+    @Test
+    void reservedMessagesStillHaveNoSender() {
+        Map<String, Set<String>> users = usersOfEach();
+        List<String> nowSent = new ArrayList<>();
+        for (JavaClass record : payloadRecords()) {
+            String reason = RESERVED.get(record.getSimpleName());
+            if (reason != null && isSent(record, users)) {
+                nowSent.add(record.getFullName());
+            }
+        }
+        assertTrue(
+                nowSent.isEmpty(),
+                "these reserved contract messages now have a user, so the reservation"
+                        + " note is stale and has to be replaced by the wiring it describes: " + nowSent
+                        + "\nreasons on file: " + RESERVED);
+    }
+
+    /** The message payloads: records declared directly in the protocol package. */
+    private static List<JavaClass> payloadRecords() {
+        List<JavaClass> out = new ArrayList<>();
+        for (JavaClass clazz : CLASSES) {
+            if (clazz.isRecord() && clazz.getPackageName().equals("com.lightningpom.protocol")) {
+                out.add(clazz);
+            }
+        }
+        return out;
+    }
+
+    /** target class name -> the classes that depend on it. */
+    private static Map<String, Set<String>> usersOfEach() {
+        Map<String, Set<String>> users = new LinkedHashMap<>();
+        for (JavaClass clazz : CLASSES) {
+            for (Dependency dependency : clazz.getDirectDependenciesFromSelf()) {
+                users.computeIfAbsent(dependency.getTargetClass().getFullName(), k -> new HashSet<>())
+                        .add(clazz.getFullName());
+            }
+        }
+        return users;
+    }
+
+    /**
+     * A payload counts as sent when some class outside the contract depends on it — directly, or through
+     * another contract type, which is how a record nested inside a frame that is actually sent counts.
+     */
+    private static boolean isSent(JavaClass target, Map<String, Set<String>> users) {
+        Deque<String> frontier = new ArrayDeque<>(users.getOrDefault(target.getFullName(), Set.of()));
+        Set<String> seen = new HashSet<>();
+        while (!frontier.isEmpty()) {
+            String name = frontier.removeFirst();
+            if (!seen.add(name)) {
+                continue;
+            }
+            if (!name.startsWith("com.lightningpom.protocol")) {
+                return true;
+            }
+            frontier.addAll(users.getOrDefault(name, Set.of()));
+        }
+        return false;
+    }
+}

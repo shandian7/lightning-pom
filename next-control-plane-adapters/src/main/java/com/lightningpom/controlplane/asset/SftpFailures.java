@@ -1,0 +1,37 @@
+package com.lightningpom.controlplane.asset;
+
+import com.lightningpom.core.asset.AssetFileAccessDeniedException;
+import com.lightningpom.core.asset.AssetFileConflictException;
+import com.lightningpom.core.asset.AssetFileNotFoundException;
+import com.lightningpom.core.asset.AssetUnreachableException;
+import java.io.IOException;
+import org.apache.sshd.sftp.common.SftpConstants;
+import org.apache.sshd.sftp.common.SftpException;
+
+/**
+ * The adapter's one translation from an SFTP failure to the port's refusals.
+ *
+ * <p>A missing path, a refused permission and an existing name are answers about the file; everything else - a
+ * dropped connection, a broken subsystem, a malformed reply - is the host being unreachable. The difference is
+ * the operator's next step, so it is decided once here rather than at each call site.
+ */
+final class SftpFailures {
+
+    private SftpFailures() {}
+
+    static RuntimeException classify(String path, IOException failure) {
+        if (failure instanceof SftpException sftp) {
+            if (sftp.getStatus() == SftpConstants.SSH_FX_NO_SUCH_FILE
+                    || sftp.getStatus() == SftpConstants.SSH_FX_NO_SUCH_PATH) {
+                return new AssetFileNotFoundException("no such file or directory: " + path);
+            }
+            if (sftp.getStatus() == SftpConstants.SSH_FX_PERMISSION_DENIED) {
+                return new AssetFileAccessDeniedException("the host refused " + path + " to this account");
+            }
+            if (sftp.getStatus() == SftpConstants.SSH_FX_FILE_ALREADY_EXISTS) {
+                return new AssetFileConflictException(path + " already exists");
+            }
+        }
+        return new AssetUnreachableException("cannot read " + path + " over SFTP", failure);
+    }
+}

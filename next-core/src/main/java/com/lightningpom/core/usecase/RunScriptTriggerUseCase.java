@@ -1,0 +1,197 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.command.CommandRun;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.script.ScriptTrigger;
+import com.lightningpom.core.script.ScriptTriggerForbiddenException;
+import com.lightningpom.core.script.ScriptTriggerRejectedException;
+import com.lightningpom.core.script.ScriptTriggerStore;
+import com.lightningpom.core.script.ScriptTriggerThrottledException;
+import com.lightningpom.core.script.ScriptTriggerTokens;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionResolver;
+import com.lightningpom.core.security.PermissionSnapshot;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.Role;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Runs a stored script through a public trigger (M15-4).
+ *
+ * <p>There is no Principal on this door. The token resolves to one row, and the row names the account that
+ * created it; that account's <em>current</em> permissions are reloaded here, never the ones it held when the
+ * trigger was minted. A token therefore cannot outlive its creator's right to dispatch: revoking the person -
+ * or narrowing their role - closes every door they opened, without anyone having to remember the doors.
+ *
+ * <p>The order is deliberate. State checks come first (unknown, revoked, expired), then the owner's live
+ * permissions, then the claim. The claim is the rate limit and the last liveness check in one conditional
+ * update, so two instances of the control plane cannot spend the same window. A refusal after the claim has
+ * already moved {@code last_used_at} costs the caller one interval; that is the conservative direction - a
+ * failed attempt that did not count would let a caller hammer a broken script through a public door.
+ *
+ * <p>The audit line is {@code script.trigger} with {@code script-trigger:<id>} as the actor. The run's own
+ * {@code script.run} event still names the creator, because that is who the platform acted as. Neither line
+ * carries the token or a variable value: the detail holds ids and the one-word outcome.
+ */
+public final class RunScriptTriggerUseCase {
+
+    public static final String ACTION = "script.trigger";
+
+    /** The actor spelling a chain reader filters by; the row id follows it. */
+    public static final String ACTOR_PREFIX = "script-trigger:";
+
+    private static final System.Logger LOG = System.getLogger(RunScriptTriggerUseCase.class.getName());
+
+    private final ScriptTriggerStore triggers;
+    private final PermissionResolver permissions;
+    private final UserStore users;
+    private final TenantStore tenants;
+    private final RunScriptUseCase runs;
+    private final AuditRecorder audit;
+    private final AuditGapCounter auditGaps;
+
+    public RunScriptTriggerUseCase(
+            ScriptTriggerStore triggers,
+            PermissionResolver permissions,
+            UserStore users,
+            TenantStore tenants,
+            RunScriptUseCase runs,
+            AuditRecorder audit) {
+        this(triggers, permissions, users, tenants, runs, audit, new AuditGapCounter());
+    }
+
+    public RunScriptTriggerUseCase(
+            ScriptTriggerStore triggers,
+            PermissionResolver permissions,
+            UserStore users,
+            TenantStore tenants,
+            RunScriptUseCase runs,
+            AuditRecorder audit,
+            AuditGapCounter auditGaps) {
+        this.triggers = triggers;
+        this.permissions = permissions;
+        this.users = users;
+        this.tenants = tenants;
+        this.runs = runs;
+        this.audit = audit;
+        this.auditGaps = auditGaps;
+    }
+
+    public TriggeredRun run(String token, Instant now) {
+        String digest = digestOf(token);
+        ScriptTrigger trigger = triggers.findByTokenHash(digest).orElse(null);
+        if (trigger == null) {
+            LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=unknown");
+            throw rejected();
+        }
+        if (trigger.revoked()) {
+            LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=revoked triggerId=" + trigger.id());
+            throw rejected();
+        }
+        if (trigger.expiredAt(now)) {
+            LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=expired triggerId=" + trigger.id());
+            throw rejected();
+        }
+        if (tenants.statusOf(trigger.tenant()) == TenantStatus.SUSPENDED) {
+            LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=suspended triggerId=" + trigger.id());
+            throw new ScriptTriggerForbiddenException("this tenant is suspended");
+        }
+
+        PermissionSnapshot snapshot = permissions.resolve(trigger.tenant(), trigger.createdBy());
+        Set<Role> roles;
+        try {
+            roles = users.rolesOf(UUID.fromString(trigger.createdBy()), trigger.tenant());
+        } catch (RuntimeException unresolvable) {
+            roles = Set.of();
+        }
+        if (snapshot == null || !snapshot.allows(Action.DISPATCH_COMMAND) || roles.isEmpty()) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "SCRIPT_TRIGGER_REJECTED reason=owner-cannot-dispatch triggerId=" + trigger.id());
+            throw new ScriptTriggerForbiddenException();
+        }
+
+        if (!triggers.claim(digest, now)) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "SCRIPT_TRIGGER_REJECTED reason=min-interval triggerId=" + trigger.id() + " minIntervalSeconds="
+                            + trigger.minIntervalSeconds());
+            throw new ScriptTriggerThrottledException(trigger.minIntervalSeconds());
+        }
+
+        Principal owner = new Principal(trigger.createdBy(), trigger.tenant(), roles);
+        // The synchronous half of a run - the row-scope check on the script and the command row - reads the
+        // request-scoped snapshot. This door has no request, so it binds the owner's for exactly that half;
+        // the scoped binding cannot leak onto the pooled request thread.
+        CommandRun run = PermissionContext.callWith(
+                snapshot,
+                () -> runs.start(
+                        owner, trigger.scriptId(), trigger.agentId(), trigger.variables(), Map.of(), null, now));
+        record(trigger, run, now);
+        return new TriggeredRun(trigger.scriptId(), trigger.agentId(), run.id());
+    }
+
+    private void record(ScriptTrigger trigger, CommandRun run, Instant at) {
+        try {
+            audit.append(AuditEvent.of(
+                    trigger.tenant(),
+                    ACTOR_PREFIX + trigger.id(),
+                    ACTION,
+                    AuditTargets.SCRIPT + trigger.scriptId(),
+                    AuditDetails.of(
+                            "scriptId",
+                            trigger.scriptId(),
+                            "triggerId",
+                            trigger.id(),
+                            "agentId",
+                            trigger.agentId(),
+                            "runId",
+                            run.id(),
+                            "result",
+                            "ACCEPTED"),
+                    at));
+        } catch (RuntimeException rolledBack) {
+            auditGaps.record();
+            LOG.log(
+                    System.Logger.Level.ERROR,
+                    "AUDIT_GAP action=" + ACTION
+                            + " triggerId=" + trigger.id()
+                            + " runId=" + run.id()
+                            + " tenant=" + trigger.tenant()
+                            + " cause=" + rolledBack.getClass().getSimpleName()
+                            + " chainCheckCannotDetect=true");
+        }
+    }
+
+    private static String digestOf(String token) {
+        if (token == null || token.isBlank()) {
+            LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=missing-token");
+            throw rejected();
+        }
+        try {
+            return ScriptTriggerTokens.digest(token);
+        } catch (IllegalArgumentException malformed) {
+            LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=malformed-token");
+            throw rejected();
+        }
+    }
+
+    private static ScriptTriggerRejectedException rejected() {
+        return new ScriptTriggerRejectedException("the trigger token was not accepted");
+    }
+
+    /** What the public route answers with: the script, the machine, and the run to poll. */
+    public record TriggeredRun(UUID scriptId, AgentId agentId, UUID runId) {}
+}

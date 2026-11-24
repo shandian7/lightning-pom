@@ -1,0 +1,10 @@
+{
+  "flow" : "read-ops_watch",
+  "domain" : "ops",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/ops/watch",
+    "status" : 200,
+    "shape" : [ "$.agents:number", "$.auditGaps:number", "$.cancelRequestedTransfers:number", "$.complete:boolean", "$.expiredAbortInstructions:number", "$.flags:array", "$.inFlightTransfers:number", "$.judged:boolean", "$.revokedAgents:number", "$.staleAgents:number", "$.staleMinutes:number", "$.stalledInFlightTransfers:number" ]
+  } ]
+}

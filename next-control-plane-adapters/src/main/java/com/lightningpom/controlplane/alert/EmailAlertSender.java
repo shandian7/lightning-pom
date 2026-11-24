@@ -1,0 +1,163 @@
+package com.lightningpom.controlplane.alert;
+
+import com.lightningpom.core.alert.AlertChannel;
+import com.lightningpom.core.alert.AlertChannelConfig;
+import com.lightningpom.core.alert.AlertChannelSender;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Base64;
+import java.util.List;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+
+/**
+ * A small SMTP client: one recipient, plain text, optional STARTTLS/TLS and AUTH LOGIN. It exists instead of a
+ * mail starter because the platform needs exactly this much SMTP and nothing about it is tenant-tunable beyond
+ * the channel row.
+ */
+public final class EmailAlertSender {
+
+    public AlertChannelSender.Delivery send(
+            AlertChannel channel, AlertChannelConfig.Email config, String subject, String body, Instant now) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(config.host(), config.port()), config.timeoutMillis());
+            socket.setSoTimeout(config.timeoutMillis());
+            BufferedReader in =
+                    new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            OutputStream out = socket.getOutputStream();
+            require(in, 220);
+            Socket session = socket;
+            if (config.security() == AlertChannelConfig.Security.TLS) {
+                session = tls(socket, config);
+                in = new BufferedReader(new InputStreamReader(session.getInputStream(), StandardCharsets.US_ASCII));
+                out = session.getOutputStream();
+            }
+            hello(in, out);
+            if (config.security() == AlertChannelConfig.Security.STARTTLS) {
+                command(in, out, "STARTTLS", 220);
+                session = tls(socket, config);
+                in = new BufferedReader(new InputStreamReader(session.getInputStream(), StandardCharsets.US_ASCII));
+                out = session.getOutputStream();
+                hello(in, out);
+            }
+            if (config.username() != null && !config.username().isEmpty()) {
+                command(in, out, "AUTH LOGIN", 334);
+                command(
+                        in,
+                        out,
+                        Base64.getEncoder().encodeToString(config.username().getBytes(StandardCharsets.UTF_8)),
+                        334);
+                command(
+                        in,
+                        out,
+                        Base64.getEncoder()
+                                .encodeToString((config.password() == null ? "" : config.password())
+                                        .getBytes(StandardCharsets.UTF_8)),
+                        235);
+            }
+            command(in, out, "MAIL FROM:<" + config.fromAddress() + ">", 250);
+            command(in, out, "RCPT TO:<" + config.toAddress() + ">", 250, 251);
+            command(in, out, "DATA", 354);
+            writeMessage(out, config, subject, body, now);
+            require(in, 250);
+            command(in, out, "QUIT", 221);
+            return new AlertChannelSender.Delivery(true, "smtp accepted", false);
+        } catch (IOException e) {
+            return new AlertChannelSender.Delivery(
+                    false, "the smtp conversation failed: " + AlertChannelSender.boundedCause(e), true);
+        } catch (RuntimeException e) {
+            return new AlertChannelSender.Delivery(
+                    false, "the smtp conversation failed: " + AlertChannelSender.boundedCause(e), true);
+        }
+    }
+
+    private static Socket tls(Socket plain, AlertChannelConfig.Email config) throws IOException {
+        SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
+                .createSocket(plain, config.host(), config.port(), true);
+        SSLParameters parameters = ssl.getSSLParameters();
+        parameters.setServerNames(List.of(new SNIHostName(config.host())));
+        parameters.setEndpointIdentificationAlgorithm("HTTPS");
+        ssl.setSSLParameters(parameters);
+        ssl.startHandshake();
+        return ssl;
+    }
+
+    private static void hello(BufferedReader in, OutputStream out) throws IOException {
+        command(in, out, "EHLO lightningpom", 250);
+    }
+
+    private static void writeMessage(
+            OutputStream out, AlertChannelConfig.Email config, String subject, String body, Instant now)
+            throws IOException {
+        String from = config.fromName() == null || config.fromName().isBlank()
+                ? config.fromAddress()
+                : encodeHeader(config.fromName()) + " <" + config.fromAddress() + ">";
+        StringBuilder message = new StringBuilder();
+        message.append("From: ").append(from).append("\r\n");
+        message.append("To: ").append(config.toAddress()).append("\r\n");
+        message.append("Subject: ").append(encodeHeader(subject)).append("\r\n");
+        message.append("Date: ")
+                .append(DateTimeFormatter.RFC_1123_DATE_TIME.format(now.atZone(ZoneOffset.UTC)))
+                .append("\r\n");
+        message.append("MIME-Version: 1.0\r\n");
+        message.append("Content-Type: text/plain; charset=UTF-8\r\n");
+        message.append("Content-Transfer-Encoding: base64\r\n\r\n");
+        String encoded = Base64.getMimeEncoder(76, "\r\n".getBytes(StandardCharsets.US_ASCII))
+                .encodeToString(body.getBytes(StandardCharsets.UTF_8));
+        message.append(encoded).append("\r\n");
+        commandRaw(out, message.toString() + ".");
+    }
+
+    private static String encodeHeader(String value) {
+        return "=?UTF-8?B?" + Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)) + "?=";
+    }
+
+    private static void command(BufferedReader in, OutputStream out, String command, int... expected)
+            throws IOException {
+        commandRaw(out, command);
+        int code = read(in);
+        for (int allowed : expected) {
+            if (code == allowed) {
+                return;
+            }
+        }
+        throw new IOException("unexpected smtp status " + code);
+    }
+
+    private static void commandRaw(OutputStream out, String line) throws IOException {
+        out.write((line + "\r\n").getBytes(StandardCharsets.UTF_8));
+        out.flush();
+    }
+
+    private static void require(BufferedReader in, int expected) throws IOException {
+        int code = read(in);
+        if (code != expected) {
+            throw new IOException("unexpected smtp status " + code);
+        }
+    }
+
+    private static int read(BufferedReader in) throws IOException {
+        String line = in.readLine();
+        if (line == null || line.length() < 3) {
+            throw new IOException("smtp closed the conversation");
+        }
+        int code = Integer.parseInt(line.substring(0, 3));
+        while (line.length() > 3 && line.charAt(3) == '-') {
+            line = in.readLine();
+            if (line == null) {
+                throw new IOException("smtp closed the conversation");
+            }
+        }
+        return code;
+    }
+}

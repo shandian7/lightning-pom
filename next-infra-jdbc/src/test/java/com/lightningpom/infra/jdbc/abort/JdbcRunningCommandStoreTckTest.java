@@ -1,0 +1,56 @@
+package com.lightningpom.infra.jdbc.abort;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.lightningpom.core.port.RunningCommandStore;
+import com.lightningpom.infra.jdbc.SqliteFixture;
+import com.lightningpom.tck.RunningCommandStoreTck;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The clustered mirror through the same suite as the in-memory one, plus the claim this table exists for:
+ * a report written by one instance is readable by another over the same engine.
+ */
+class JdbcRunningCommandStoreTckTest extends RunningCommandStoreTck {
+
+    @TempDir
+    static Path dir;
+
+    static SqliteFixture fixture;
+
+    @BeforeAll
+    static void migrate() {
+        fixture = new SqliteFixture(dir.resolve("command-running.db"));
+    }
+
+    @AfterAll
+    static void close() {
+        fixture.close();
+    }
+
+    @Override
+    protected RunningCommandStore freshStore() {
+        fixture.jdbc().update("DELETE FROM command_running");
+        return new JdbcRunningCommandStore(fixture.jdbc());
+    }
+
+    @Test
+    void aReportWrittenByOneInstanceIsReadByAnotherOverTheSameEngine() {
+        RunningCommandStore holding = freshStore();
+        RunningCommandStore answering = new JdbcRunningCommandStore(fixture.jdbc());
+
+        holding.report(TENANT, AGENT, List.of("c-from-somewhere-else"), T0);
+
+        assertEquals(
+                List.of("c-from-somewhere-else"),
+                answering.list(TENANT, AGENT, 10).stream()
+                        .map(RunningCommandStore.Running::commandId)
+                        .toList(),
+                "the instance that answers the operator cannot see what the instance holding the socket said");
+    }
+}

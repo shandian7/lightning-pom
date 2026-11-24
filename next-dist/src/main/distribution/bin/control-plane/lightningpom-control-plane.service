@@ -1,0 +1,30 @@
+# LightningPom control plane - systemd unit TEMPLATE (not a drop-in file).
+#
+# Four steps:
+#   1. replace ${APP_HOME} with this package's absolute path and ${JAVA_HOME} with a JDK 25 home
+#      (if `java` is already on the service's PATH you may drop the Environment line instead);
+#   2. copy this file to /etc/systemd/system/lightningpom-control-plane.service;
+#   3. systemctl daemon-reload;
+#   4. systemctl enable --now lightningpom-control-plane.
+#
+# The unit reuses bin/start.sh and bin/stop.sh on purpose: "find a Java, find the one jar, write the
+# pid file" stays one implementation in this package instead of a second copy written in a unit
+# file. Those scripts background the process, which is why this is Type=forking with a PIDFile
+# rather than Type=simple.
+[Unit]
+Description=LightningPom control plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+PIDFile=${APP_HOME}/run/control-plane.pid
+Environment="JAVA_HOME=${JAVA_HOME}"
+WorkingDirectory=${APP_HOME}
+ExecStart=${APP_HOME}/bin/start.sh
+ExecStop=${APP_HOME}/bin/stop.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

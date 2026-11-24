@@ -1,0 +1,75 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentUpgradeRecord;
+import com.lightningpom.core.agent.AgentUpgradeStore;
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PlatformAdminStore;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.util.Comparator;
+import java.util.List;
+
+/** Reading the upgrade ledger: one machine's attempts, or the platform administrator's whole fleet. */
+public final class ListAgentUpgradesUseCase {
+
+    public static final Action ACTION = Action.READ_AGENTS;
+
+    private final AgentUpgradeStore upgrades;
+    private final TenantStore tenants;
+    private final PlatformAdminStore platformAdmins;
+
+    public ListAgentUpgradesUseCase(
+            AgentUpgradeStore upgrades, TenantStore tenants, PlatformAdminStore platformAdmins) {
+        this.upgrades = upgrades;
+        this.tenants = tenants;
+        this.platformAdmins = platformAdmins;
+    }
+
+    public List<AgentUpgradeRecord> forAgent(Principal caller, TenantId tenant, AgentId agentId, int limit) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        return upgrades.listForAgent(tenant, agentId, Math.max(1, Math.min(limit, 100)));
+    }
+
+    /**
+     * The platform administrator's history across every tenant (M15-10). Each per-tenant read is scoped and
+     * the sweep is the tenant roster, not an unscoped statement: a caller refused by the gate learns nothing,
+     * and the registry of unscoped reads does not grow for this view.
+     */
+    public List<AgentUpgradeRecord> fleet(Principal caller, int limit) {
+        return fleet(caller, limit, null);
+    }
+
+    /**
+     * The platform administrator's history across every tenant (M15-10). Each per-tenant read is scoped and
+     * the sweep is the tenant roster, not an unscoped statement: a caller refused by the gate learns nothing,
+     * and the registry of unscoped reads does not grow for this view.
+     *
+     * <p>An {@code agentId} narrows the sweep to that machine's attempts wherever it lives, which is what
+     * makes an attempt followable across tenants by the machine it was for.
+     */
+    public List<AgentUpgradeRecord> fleet(Principal caller, int limit, AgentId agentId) {
+        RoleBasedAuthorizer.requirePlatformAdmin(platformAdmins, caller);
+        int cap = Math.max(1, Math.min(limit, 100));
+        return FleetSweep.sweep(tenants)
+                .flatMap(tenant -> (agentId == null
+                                ? upgrades.listRecent(tenant, cap)
+                                : upgrades.listForAgent(tenant, agentId, cap))
+                        .stream())
+                .sorted(Comparator.comparing(AgentUpgradeRecord::createdAt).reversed())
+                .limit(cap)
+                .toList();
+    }
+
+    /** One page of the platform administrator's history. */
+    public PageResult<AgentUpgradeRecord> fleetPage(Principal caller, AgentId agentId, PageRequest request) {
+        List<AgentUpgradeRecord> all = fleet(caller, PageRequest.MAX_SIZE, agentId);
+        int from = (int) Math.min(request.offset(), all.size());
+        int to = (int) Math.min(from + request.size(), all.size());
+        return PageResult.of(all.subList(from, to), all.size(), request);
+    }
+}

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<assembly xmlns="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.3"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.3
+                              https://maven.apache.org/xsd/assembly-1.1.3.xsd">
+    <!--
+      One build runner, ready to start with nothing on the machine but a Java.
+
+      This is deliberately NOT a fat jar. next-runner's manifest already names its own companions in
+      lib/ - the fix that came out of HANDOFF §10, where a jar with a Main-Class and no classpath
+      shipped something nobody could start - and shipping a shaded single jar would put that
+      measured manifest under a relocation nobody needs: the runner's whole runtime closure is 28
+      companion jars and no Spring. The directory layout below is what makes that manifest true again: the
+      agent jar sits in app/, its companions sit in app/lib/ beside it.
+
+      The control plane is a dependency of this module (its archive has to ship that jar), so the
+      lib set is filtered down the runner's own subtree instead of the whole reactor closure.
+    -->
+    <id>runner</id>
+    <formats>
+        <format>tar.gz</format>
+        <!--
+          dir as well as tar.gz: the tar.gz is the deliverable, the exploded directory is what
+          lets a test read the layout without re-implementing a tar reader. Assembly warns and skips a
+          missing fileSet directory, so "the archive exists" is not the claim worth machine-checking -
+          what is inside it is.
+        -->
+        <format>dir</format>
+    </formats>
+    <includeBaseDirectory>true</includeBaseDirectory>
+    <baseDirectory>${lightningpom.dist.runner.name}</baseDirectory>
+
+    <fileSets>
+        <!-- Only the shell scripts are executable; the service definitions below are data. -->
+        <fileSet>
+            <directory>${project.basedir}/src/main/distribution/bin/runner</directory>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
+            <fileMode>0755</fileMode>
+            <includes>
+                <include>*.sh</include>
+            </includes>
+        </fileSet>
+        <fileSet>
+            <directory>${project.basedir}/src/main/distribution/bin-wrapper</directory>
+            <outputDirectory>bin</outputDirectory>
+            <fileMode>0755</fileMode>
+            <includes><include>*.sh</include></includes>
+        </fileSet>
+        <fileSet>
+            <directory>${project.basedir}/src/main/distribution/bin-wrapper</directory>
+            <outputDirectory>bin</outputDirectory>
+            <fileMode>0644</fileMode>
+            <includes><include>*.bat</include></includes>
+        </fileSet>
+    </fileSets>
+
+    <files>
+        <file>
+            <source>${project.basedir}/src/main/distribution/VERSION</source>
+            <destName>releases/${project.version}/VERSION</destName>
+            <filtered>true</filtered>
+        </file>
+        <!--
+          The systemd unit is a template: its ${APP_HOME}/${JAVA_HOME} placeholders are the
+          operator's to fill, so it is copied unfiltered - a build machine's own values must never
+          leak into a unit file. The WinSW definition IS filtered, because the jar it must name
+          carries the project version and a hand-typed version is a file that rots on the next
+          release.
+        -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/runner/lightningpom-runner.service</source>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/runner/lightningpom-runner.xml</source>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
+            <filtered>true</filtered>
+        </file>
+        <!-- A portable pointer: the install/update helper rewrites this line; start scripts under a release still run that release. -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/current</source>
+            <destName>current</destName>
+            <filtered>true</filtered>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin-wrapper/use-release.cmd</source>
+            <outputDirectory>bin</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/runner/lightningpom-runner.service</source>
+            <destName>bin/lightningpom-runner.service</destName>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/runner/lightningpom-runner-outer.xml</source>
+            <destName>bin/lightningpom-runner.xml</destName>
+            <filtered>true</filtered>
+        </file>
+    </files>
+
+    <dependencySets>
+        <dependencySet>
+            <outputDirectory>releases/${project.version}/app</outputDirectory>
+            <outputFileNameMapping>next-runner.jar</outputFileNameMapping>
+            <useProjectArtifact>false</useProjectArtifact>
+            <useTransitiveDependencies>false</useTransitiveDependencies>
+            <includes>
+                <include>com.lightningpom:next-runner</include>
+            </includes>
+        </dependencySet>
+        <!--
+          The companions the manifest names. Filtering here is deliberately NOT transitive: the first
+          version of this file put an include on next-agent with transitive filtering on, and the
+          archive it produced had app/lib/ containing a second copy of the agent jar and none of the
+          28 companion jars beside it - which is the HANDOFF §10 accident shipped as a tarball. With the
+          control plane's own transitives excluded in the POM, the closure left here is exactly the
+          agent's, so the flat exclude below only has to keep the two head jars out of lib/.
+        -->
+        <dependencySet>
+            <outputDirectory>releases/${project.version}/app/lib</outputDirectory>
+            <useProjectArtifact>false</useProjectArtifact>
+            <useTransitiveDependencies>true</useTransitiveDependencies>
+            <useTransitiveFiltering>false</useTransitiveFiltering>
+            <scope>runtime</scope>
+            <excludes>
+                <exclude>com.lightningpom:next-runner</exclude>
+                <exclude>com.lightningpom:next-control-plane</exclude>
+            </excludes>
+        </dependencySet>
+    </dependencySets>
+</assembly>

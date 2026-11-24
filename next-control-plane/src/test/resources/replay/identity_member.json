@@ -1,0 +1,42 @@
+{
+  "flow" : "identity-member",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "POST",
+    "path" : "/api/v1/users",
+    "body" : {
+      "loginName" : "replay_member",
+      "displayName" : "Replay Member",
+      "password" : "Replay-Pass-12345",
+      "roles" : [ "OPERATOR" ]
+    },
+    "status" : 201,
+    "capture" : {
+      "userId" : "$.id"
+    },
+    "shape" : [ "$.displayName:string", "$.id:string", "$.loginName:string", "$.roles:array", "$.roles[]:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/tenants/members",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].displayName:string", "$.records[].id:string", "$.records[].loginName:string", "$.records[].mfaEnrolled:boolean", "$.records[].passwordChangeRequired:boolean", "$.records[].roles:array", "$.records[].roles[]:string", "$.records[].status:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/members/{{userId}}/roles",
+    "status" : 200,
+    "shape" : [ "$.roleIds:array", "$.roleIds[]:string" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/tenants/members/revoke",
+    "body" : {
+      "userId" : "{{userId}}",
+      "roles" : [ "OPERATOR" ]
+    },
+    "status" : 204
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/tenants/members/former",
+    "status" : 200,
+    "shape" : [ "$.complete:boolean", "$.eventsRead:number", "$.members:array", "$.members[].displayName:string", "$.members[].id:string", "$.members[].loginName:string", "$.members[].removedAtEpochMillis:number", "$.members[].removedAtSeq:number" ]
+  } ]
+}

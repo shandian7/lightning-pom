@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-contract-tests</artifactId>
+    <name>LightningPom wire contract tests</name>
+
+    <!--
+      Coverage check skipped: the module is all tests and no product classes: its coverage claim is the control plane's
+      own bundle, which is checked where the classes live.
+    -->
+    <properties>
+        <jacoco.check.skip>true</jacoco.check.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-session</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-credential</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-agent</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-control-plane</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- FileTransferContractOnMysqlTest drives JdbcTransferLedger directly; naming the adapter here
+                 keeps the contract module compiling without relying on a transitive edge that the delivery
+                 profile may not carry. -->
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-infra-jdbc</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Boot's BOM owns the version. These suites drive a real agent over a real socket, so the
+                 "eventually" waits are stated as conditions rather than as fixed sleeps. -->
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <configuration>
+                    <!--
+                      No main sources here: the module is a set of tests whose whole job is to put two
+                      shipped artifacts (control plane and agent) on one classpath and talk between them.
+                      The analyzer reported next-session as declared-but-unused even though two of these
+                      files import com.lightningpom.session.SessionPaths, so its test-scope attribution for a
+                      module without target/classes is not a signal to enforce. The declaration check that
+                      does matter for this module is the sibling list below, which is short and explicit.
+                    -->
+                    <skip>true</skip>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!--
+                      The module's end-to-end suites run under failsafe, not here: the root pom's failsafe
+                      include selects the com.lightningpom.contract package, and a class both plugins pick up
+                      runs twice - once driving a real agent over a real socket and again, minutes later,
+                      driving it again. This exclude is the module-level half of that split; the include is
+                      the parent's.
+                    -->
+                    <excludes>
+                        <exclude>**/contract/*Test.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>standalone</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <!--
+                              The pairing has to hold in both directions: the cluster build below excludes
+                              the standalone slices, and this excludes the cluster ones. Tagged rather than
+                              listed by file name, for the reason the cluster block gives — a stale name
+                              exclude fails in the other profile's build, where nobody is looking.
+                            -->
+                            <excludedGroups>cluster-delivery</excludedGroups>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <!-- Mirrors the surefire exclude beside it: the contract suites that run here are the
+                                 standalone slices, so the cluster slice steps aside for this gate. -->
+                            <excludedGroups>cluster-delivery</excludedGroups>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>cluster</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <!--
+                                Every test here is a standalone-delivery slice test: the cluster
+                                classpath carries nacos-config, whose import check refuses a context
+                                without spring.config.import. Tagged rather than listed by file name,
+                                so a renamed test cannot leave a stale exclude behind. A live Nacos
+                                (Testcontainers) is needed to verify cluster startup.
+                            -->
+                            <excludedGroups>standalone-delivery</excludedGroups>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <!-- Mirrors the surefire exclude beside it: the contract suites that run here are the
+                                 cluster slices, so the standalone slices step aside for this gate. -->
+                            <excludedGroups>standalone-delivery</excludedGroups>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

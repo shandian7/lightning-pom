@@ -1,0 +1,72 @@
+{
+  "flow" : "command-scripts",
+  "domain" : "command",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/agents",
+    "status" : 200,
+    "capture" : {
+      "agentId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].enrolledAtEpochMillis:number", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.records[].publicKeyFingerprint:string", "$.records[].revokedAtEpochMillis:null", "$.records[].versionMatches:boolean", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/scripts",
+    "body" : {
+      "name" : "replay-script",
+      "description" : "",
+      "body" : "echo ok",
+      "defaultArgs" : ""
+    },
+    "status" : 201,
+    "capture" : {
+      "scriptId" : "$.id"
+    },
+    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/scripts",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].body:string", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].defaultArgs:string", "$.records[].description:string", "$.records[].id:string", "$.records[].kind:string", "$.records[].name:string", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/scripts/{{scriptId}}",
+    "status" : 200,
+    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/scripts/{{scriptId}}/run",
+    "body" : {
+      "agentId" : "{{agentId}}"
+    },
+    "status" : 202,
+    "capture" : {
+      "runId" : "$.runId"
+    },
+    "shape" : [ "$.runId:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/scripts/{{scriptId}}/runs/{{runId}}",
+    "status" : 200,
+    "shape" : [ "$.agentId:string", "$.commandId:string", "$.createdAtEpochMillis:number", "$.events:array", "$.events[].atEpochMillis:number", "$.events[].exitCode:null", "$.events[].exitCode:number", "$.events[].failureReason:null", "$.events[].outputIncomplete:boolean", "$.events[].sequence:number", "$.events[].status:string", "$.events[].stderrBytes:number", "$.events[].stderrSha256:null", "$.events[].stderrSha256:string", "$.events[].stdoutBytes:number", "$.events[].stdoutSha256:null", "$.events[].stdoutSha256:string", "$.events[].truncated:boolean", "$.exitCode:number", "$.failureReason:null", "$.finishedAtEpochMillis:number", "$.outputIncomplete:boolean", "$.runId:string", "$.scriptId:string", "$.startedAtEpochMillis:number", "$.status:string", "$.stderrBytes:number", "$.stderrSha256:string", "$.stdoutBytes:number", "$.stdoutSha256:string", "$.truncated:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/scripts/{{scriptId}}/runs",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].actor:string", "$.records[].agentId:string", "$.records[].commandId:string", "$.records[].exitCode:number", "$.records[].id:string", "$.records[].startedAtEpochMillis:number", "$.records[].status:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/scripts/{{scriptId}}/triggers",
+    "body" : {
+      "name" : "replay-trigger",
+      "agentId" : "{{agentId}}"
+    },
+    "status" : 201,
+    "shape" : [ "$.token:string", "$.trigger.agentId:string", "$.trigger.createdAtEpochMillis:number", "$.trigger.createdBy:string", "$.trigger.expiresAtEpochMillis:null", "$.trigger.id:string", "$.trigger.lastUsedAtEpochMillis:null", "$.trigger.minIntervalSeconds:number", "$.trigger.name:string", "$.trigger.revokedAtEpochMillis:null", "$.trigger.state:string", "$.trigger.tokenPrefix:string", "$.trigger.variables:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/scripts/{{scriptId}}/triggers",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentId:string", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].expiresAtEpochMillis:null", "$.records[].id:string", "$.records[].lastUsedAtEpochMillis:null", "$.records[].minIntervalSeconds:number", "$.records[].name:string", "$.records[].revokedAtEpochMillis:null", "$.records[].state:string", "$.records[].tokenPrefix:string", "$.records[].variables:number", "$.size:number", "$.total:number" ]
+  } ]
+}

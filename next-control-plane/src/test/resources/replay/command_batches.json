@@ -1,0 +1,51 @@
+{
+  "flow" : "command-batches",
+  "domain" : "command",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/agents",
+    "status" : 200,
+    "capture" : {
+      "agentId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].enrolledAtEpochMillis:number", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.records[].publicKeyFingerprint:string", "$.records[].revokedAtEpochMillis:null", "$.records[].versionMatches:boolean", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/scripts",
+    "body" : {
+      "name" : "replay-batch-script",
+      "description" : "",
+      "body" : "echo ok",
+      "defaultArgs" : ""
+    },
+    "status" : 201,
+    "capture" : {
+      "batchScriptId" : "$.id"
+    },
+    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/command-batches",
+    "body" : {
+      "scriptId" : "{{batchScriptId}}",
+      "agentIds" : [ "{{agentId}}" ],
+      "timeoutMillis" : 5000,
+      "concurrency" : 1
+    },
+    "status" : 202,
+    "capture" : {
+      "batchId" : "$.id"
+    },
+    "shape" : [ "$.id:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/command-batches",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].cancelRequested:boolean", "$.records[].concurrency:number", "$.records[].createdAtEpochMillis:number", "$.records[].id:string", "$.records[].requestedBy:string", "$.records[].scriptId:string", "$.records[].secretCount:number", "$.records[].status:string", "$.records[].targetCount:number", "$.records[].targets:array", "$.records[].targets[].agentId:string", "$.records[].targets[].error:null", "$.records[].targets[].runId:null", "$.records[].targets[].state:string", "$.records[].timeoutMillis:number", "$.records[].variableCount:number", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/command-batches/{{batchId}}",
+    "status" : 200,
+    "shape" : [ "$.cancelRequested:boolean", "$.concurrency:number", "$.createdAtEpochMillis:number", "$.id:string", "$.requestedBy:string", "$.scriptId:string", "$.secretCount:number", "$.status:string", "$.targetCount:number", "$.targets:array", "$.targets[].agentId:string", "$.targets[].error:null", "$.targets[].runId:null", "$.targets[].state:string", "$.timeoutMillis:number", "$.variableCount:number" ]
+  } ]
+}

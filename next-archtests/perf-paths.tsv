@@ -1,0 +1,17 @@
+# T318 (M16-7): the hot paths the quality baseline names, each with a benchmark or a written reason.
+#
+# D-1=A: the gate compares a run with a recorded baseline (trend) and reds a disaster (10x) outright; it never
+# enforces an absolute nanosecond budget on a shared runner. "Reasoned" is not a silent exemption: the reason
+# says why a benchmark would measure the harness or the operator's machine instead of this code.
+#
+# path   benchmark (Class#method, |-joined) or -   reason when there is no benchmark
+core: ScriptTemplate render	ScriptRenderBench#render	-
+core: AesGcmBox seal/open	AesGcmBench#seal|AesGcmBench#open	-
+protocol: frame codec encode/decode	FrameCodecBench#encode|FrameCodecBench#decode	-
+core: AlertPredicates	-	The predicate walks a handful of typed fields; its cost is branch prediction, not a loop the code owns. AlertPredicatesTest proves the semantics, and a forked benchmark over two rule shapes would mostly measure JMH's own call overhead. Revisit if the evaluator ever becomes a timed scan of many rules.
+core: Digests streaming digest	-	The digest's wall time is the file's I/O, not the SHA-256 loop (JDK intrinsics are faster than the read). T174's timing script measures the transfer end to end, which is the number an operator acts on.
+jdbc: paged COUNT+LIMIT and rollup	-	Needs a seeded InnoDB schema; the cost is the server's plan and buffer pool. The JDBC paging suites prove correctness, and the latency belongs to the operator's database rather than to this gate.
+agent: CommandRunner read, TransferSpool, ServiceProbeRunner	-	A child process's pipes and a loopback probe: the benchmark would include the OS scheduler and the probe target. The contract suites exercise them, and transfer wall time is measured by T174.
+runner: build daemon	-	A real build clones a repository and runs a container; the time is the machine's toolchain and network, not a loop in this module.
+control-plane: evaluator scan and FleetSweep	-	N tenants x rows against a database; the shape needs a seeded schema and the numbers fold in JDBC and locking. The alert and ops suites prove ordering; a latency baseline here would be a database benchmark.
+ui: committed bundle size	-	Measured by BundleSizeInventoryTest: the committed static slot is walked on every build and compared with a ceiling and a floor (2,038,959 bytes of JavaScript on T318, ceiling 2,150,000). It is a size ratchet rather than a JMH benchmark because the artifact, not a call, is what ships.

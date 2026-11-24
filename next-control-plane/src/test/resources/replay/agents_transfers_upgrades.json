@@ -1,0 +1,28 @@
+{
+  "flow" : "agents-transfers-upgrades",
+  "domain" : "agents",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/agents",
+    "status" : 200,
+    "capture" : {
+      "agentId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].enrolledAtEpochMillis:number", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.records[].publicKeyFingerprint:string", "$.records[].revokedAtEpochMillis:null", "$.records[].versionMatches:boolean", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/transfers",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].bytesTransferred:number", "$.records[].detail:string", "$.records[].direction:string", "$.records[].openedAtEpochMillis:number", "$.records[].pathDigest:string", "$.records[].progressAtEpochMillis:number", "$.records[].sha256:string", "$.records[].sizeBytes:number", "$.records[].state:string", "$.records[].transferId:string", "$.records[].updatedAtEpochMillis:number", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/upgrades",
+    "status" : 200,
+    "shape" : [ "$:array" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/upgrade/target",
+    "status" : 400,
+    "shape" : [ "$.code:string", "$.error:string" ]
+  } ]
+}

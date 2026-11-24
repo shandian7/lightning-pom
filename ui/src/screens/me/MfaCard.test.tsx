@@ -1,0 +1,113 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MfaCard } from './MfaCard';
+import type { Reporter } from '../../components/FailureAlert';
+
+function answered(status: number, body: object): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+type Handler = (url: string, init?: RequestInit) => Promise<Response>;
+let handler: Handler;
+
+beforeEach(() => {
+  handler = async () => answered(404, {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => handler(url, init)),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function reporter() {
+  const slots = new Map<string, (answer: unknown) => void>();
+  const report: Reporter = (owner: string) => {
+    let write = slots.get(owner);
+    if (write === undefined) {
+      write = vi.fn();
+      slots.set(owner, write);
+    }
+    return write as (answer: unknown) => void;
+  };
+  return { report, slots };
+}
+
+const NOT_ENROLLED = { enrolled: false, pending: false, required: false };
+
+describe('the second-factor card in my account', () => {
+  it('does not offer to disable a factor the roles require', async () => {
+    handler = async (url) => {
+      if (url === '/api/v1/session/mfa') {
+        return answered(200, { enrolled: true, pending: false, required: true });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(<MfaCard report={report} />);
+
+    await screen.findByText('已登记');
+    expect(screen.getByText('这个角色要求二次验证')).toBeTruthy();
+    expect(
+      screen.getByText('这个账号的角色要求二次验证，不能关闭；只有 OWNER 能重置它。'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '关闭二次验证' })).toBeNull();
+  });
+
+  it('enrolls, confirms a code and reads the state again', async () => {
+    let status = NOT_ENROLLED;
+    let activated: unknown = null;
+    handler = async (url, init) => {
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (url === '/api/v1/session/mfa' && (init?.method ?? 'GET') === 'GET') {
+        return answered(200, status);
+      }
+      if (url === '/api/v1/session/mfa/enroll') {
+        return answered(200, { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/x' });
+      }
+      if (url === '/api/v1/session/mfa/activate') {
+        activated = JSON.parse(String(init?.body));
+        status = { enrolled: true, pending: false, required: false };
+        return new Response(null, { status: 204 });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(<MfaCard report={report} />);
+
+    await screen.findByText('JBSWY3DPEHPK3PXP');
+    const user = userEvent.setup();
+    const code = document.querySelector('#code');
+    if (!(code instanceof HTMLInputElement)) {
+      expect.fail('the enrollment panel did not render its code input');
+    }
+    await user.type(code, '123456');
+    await user.click(screen.getByRole('button', { name: '确认并启用' }));
+
+    await waitFor(() => expect(activated).toEqual({ code: '123456' }));
+    await screen.findByText('已登记');
+  });
+
+  it('shows the refusal sentence instead of claiming the state could not be read', async () => {
+    handler = async (url) => {
+      if (url === '/api/v1/session/mfa') {
+        return answered(403, { error: 'principal may not', code: 'FORBIDDEN' });
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+
+    render(<MfaCard report={report} />);
+
+    await screen.findByText('没读到二次验证状态');
+    expect(slots.get('mfa-status')).toBeDefined();
+  });
+});

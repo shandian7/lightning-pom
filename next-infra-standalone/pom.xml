@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-infra-standalone</artifactId>
+    <name>LightningPom standalone adapters</name>
+
+    <!--
+      Coverage floors for this bundle, one per path. Measured 96.4% on the standalone reactor at
+      T130; each floor is its path's reading minus two points, truncated to two decimals, so ordinary drift does not red the gate but a hole does. The cluster
+      value lives in the cluster profile below.
+    -->
+    <properties>
+        <jacoco.bundle.line.minimum>0.94</jacoco.bundle.line.minimum>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+        </dependency>
+        <!-- Declared because InMemoryTransferLedger holds the protocol's FileDirection in its rows; the
+             dependency gate fails the build on a used-but-undeclared com.lightningpom direction rather than
+             letting a module depend on a class its own pom does not admit to. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <dependency>
+            <!-- the standalone module contributes its default beans through Boot's auto-configuration,
+                 which is how the cluster build stays free of the classes it must not be able to wire -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core-tck</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <profile>
+            <id>cluster</id>
+            <properties>
+                <!-- Measured 96.35% on the cluster path at T142; the floor is this reading minus two points, truncated to two decimals. -->
+                <jacoco.bundle.line.minimum>0.94</jacoco.bundle.line.minimum>
+            </properties>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!--
+                  Coverage is a claim each module makes about itself: declaring the plugin turns on the
+                  inherited check execution, which reads the floor named in this pom's properties.
+                -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-no-cloud-in-standalone</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>com.alibaba.nacos:*</exclude>
+                                        <exclude>com.alibaba.csp:*</exclude>
+                                        <exclude>com.alibaba.cloud:*</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

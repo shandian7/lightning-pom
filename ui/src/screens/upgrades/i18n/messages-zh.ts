@@ -1,0 +1,30 @@
+// screens/upgrades 的文案（中文）。命名空间：upgrade, upgrades。
+// 键必须与同目录的 messages-en.ts 一一对应，改这里请同步另一份。
+
+export const upgradesZh = {
+  'upgrade.title': '升级',
+  'upgrade.menu': '升级',
+  'upgrades.check.title': '检查更新',
+  'upgrades.check.run': '检查更新',
+  'upgrades.check.start': '立即更新',
+  'upgrades.check.empty': '还没有检查过',
+  'upgrades.check.upToDate': '已是最新',
+  'upgrades.check.available': '有更新',
+  'upgrades.check.unknown': '无法确认',
+  'upgrades.check.behind': '落后',
+  'upgrades.check.current': '当前',
+  'upgrades.check.latest': '最新',
+  'upgrades.check.checkedAt': '检查时间 {at}',
+  'upgrades.job.title': '升级进度',
+  'upgrades.job.stage': '阶段',
+  'upgrades.job.progress': '进度',
+  'upgrades.job.version': '版本',
+  'upgrades.job.empty': '还没有升级任务',
+  'upgrade.section.platform': '平台升级',
+  'upgrade.section.agent': 'Agent 升级',
+  'upgrade.agentPicker.placeholder': '选择要升级的机器',
+  'upgrade.agentPicker.hint': '先选一台机器，再填目标版本做预检。',
+  'upgrade.agentPicker.empty': '这个租户没有机器可升级',
+  'upgrade.denied': '你没有可用的升级功能',
+  'upgrades.check.startConfirm': '开始安装会重启平台，确定继续？',
+};

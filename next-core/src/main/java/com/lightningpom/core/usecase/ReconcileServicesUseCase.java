@@ -1,0 +1,82 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.core.port.ServiceGateway;
+import com.lightningpom.core.service.ServiceDefinition;
+import com.lightningpom.core.service.ServiceDefinitionStore;
+import com.lightningpom.core.service.ServiceEnvironmentCipher;
+import com.lightningpom.core.service.ServiceRejectedException;
+import com.lightningpom.protocol.ServiceDefinitionPayload;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Re-delivers an agent's definitions when its session authenticates (M14-3). The control plane is the truth and
+ * the agent caches the last frame it accepted, so a connect is the moment edits made while the agent was offline
+ * catch up. Re-delivery is idempotent on the agent: an identical version is acknowledged without disturbing the
+ * running process. A delete made while the agent was offline is not tombstoned here — full snapshot reconciliation
+ * (the agent naming what it still holds) is M14-7's closeout.
+ */
+public final class ReconcileServicesUseCase {
+
+    private final ServiceDefinitionStore definitions;
+    private final ServiceEnvironmentCipher cipher;
+    private final AgentStore agents;
+    private final ServiceGateway gateway;
+
+    public ReconcileServicesUseCase(
+            ServiceDefinitionStore definitions,
+            ServiceEnvironmentCipher cipher,
+            AgentStore agents,
+            ServiceGateway gateway) {
+        this.definitions = definitions;
+        this.cipher = cipher;
+        this.agents = agents;
+        this.gateway = gateway;
+    }
+
+    public void reconcile(TenantId tenant, AgentId agentId) {
+        AgentRecord agent = agents.findById(tenant, agentId).orElse(null);
+        if (agent == null || agent.revokedAt() != null) {
+            return;
+        }
+        List<ServiceDefinition> owned = definitions.listByAgent(tenant, agentId.value());
+        List<String> snapshot = new ArrayList<>(owned.size());
+        for (ServiceDefinition definition : owned) {
+            snapshot.add(definition.id().toString());
+            Map<String, String> environment =
+                    definition.environment() == null ? Map.of() : cipher.open(definition.environment());
+            ServiceDefinitionPayload payload = new ServiceDefinitionPayload(
+                    definition.id().toString(),
+                    definition.agentId().toString(),
+                    definition.name(),
+                    definition.runMode(),
+                    definition.mainClass(),
+                    definition.jvmArgs(),
+                    definition.args(),
+                    definition.command(),
+                    definition.scriptId() == null ? null : definition.scriptId().toString(),
+                    definition.workingDirectory(),
+                    environment,
+                    definition.restartPolicy(),
+                    definition.autoStart(),
+                    definition.logMaxBytes(),
+                    definition.logKeepFiles(),
+                    definition.version(),
+                    definition.probe());
+            try {
+                gateway.deliverDefinition(agent, payload);
+            } catch (AgentUnreachableException gone) {
+                return;
+            } catch (ServiceRejectedException refused) {
+                // One stale row must not stop the rest of the snapshot reaching the agent.
+            }
+        }
+        gateway.deliverSnapshot(agent, snapshot);
+    }
+}

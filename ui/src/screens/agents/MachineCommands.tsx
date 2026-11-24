@@ -1,0 +1,354 @@
+import { ReloadOutlined, StopOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Flex, Form, Input, InputNumber, Space, Tag, Typography } from 'antd';
+import type { TableProps } from 'antd';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  abortCommand,
+  dispatchCommand,
+  getCommandRun,
+  isFailure,
+  listRunningCommands,
+  readFiledInstruction,
+  type AbortAnswer,
+  type Agent,
+  type CommandRun,
+  type FiledInstruction,
+  type RunningCommand,
+  type RunningCommandsPage,
+} from '../../api/api';
+import { isTerminal } from '../../api/runs';
+import { when } from '../../utils/time';
+import { t } from '../../i18n/i18n';
+import { ReadableTable } from '../../components/ReadableTable';
+import type { Reporter } from '../../components/FailureAlert';
+import { Can } from '../../permissions/PermissionProvider';
+import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
+import { ResultView } from './ResultView';
+import { instructionStateKey, runningEmptyKey } from './runKeys';
+
+/**
+ * The command tab: the heartbeat mirror and the synchronous dispatch form. The two busy flags stay
+ * separate - a short dispatch answer must not put the abort button into a loading state for the whole run.
+ */
+export function MachineCommands(props: { agent: Agent; report: Reporter }) {
+  const { agent } = props;
+  const onFailure = props.report('machine');
+  const [running, setRunning] = useState<RunningCommandsPage | null>(null);
+  const [reason, setReason] = useState('');
+  const [dispatching, setDispatching] = useState(false);
+  // Which row's abort is in flight, so one abort does not put every row into a loading state.
+  const [abortingId, setAbortingId] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<AbortAnswer | null>(null);
+  const [instruction, setInstruction] = useState<FiledInstruction | null>(null);
+  const [result, setResult] = useState<CommandRun | null>(null);
+  // The poll chain is self-scheduled, so it needs its own life: a tab switched away or a machine switched
+  // underneath must stop the timer and stop writing into the new machine's view.
+  const mounted = useRef(true);
+  const liveAgent = useRef(agent.id);
+  liveAgent.current = agent.id;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const reloadRunning = useCallback(async () => {
+    const answer = await listRunningCommands(agent.id);
+    if (isFailure(answer)) {
+      onFailure(answer);
+      return false;
+    }
+    onFailure(null);
+    setRunning(answer);
+    return true;
+  }, [agent.id, onFailure]);
+
+  useEffect(() => {
+    setResult(null);
+    setOutcome(null);
+    setInstruction(null);
+  }, [agent.id]);
+
+  const {
+    refresh: refreshRunning,
+    lastReadAt,
+    stale,
+  } = useLiveRefresh(reloadRunning, {
+    active: (running?.commands.length ?? 0) > 0,
+    subject: agent.id,
+  });
+
+  const askInstruction = useCallback(
+    async (commandId: string) => {
+      const answer = await readFiledInstruction(agent.id, commandId);
+      if (isFailure(answer)) {
+        onFailure(answer);
+        return;
+      }
+      onFailure(null);
+      setInstruction(answer);
+    },
+    [agent.id, onFailure],
+  );
+
+  const onAbort = useCallback(
+    async (commandId: string) => {
+      setAbortingId(commandId);
+      const answer = await abortCommand(agent.id, commandId, reason);
+      if (isFailure(answer)) {
+        onFailure(answer);
+      } else {
+        onFailure(null);
+        setOutcome(answer);
+        setInstruction(null);
+        if (answer.outcome === 'recorded') {
+          void askInstruction(commandId);
+        }
+      }
+      setAbortingId(null);
+    },
+    [agent.id, askInstruction, onFailure, reason],
+  );
+
+  const pollRun = useCallback(
+    async (runId: string, after = 0) => {
+      const answer = await getCommandRun(agent.id, runId, after);
+      if (!mounted.current || liveAgent.current !== agent.id) {
+        return;
+      }
+      if (isFailure(answer)) {
+        onFailure(answer);
+        return;
+      }
+      onFailure(null);
+      setResult(answer);
+      if (!isTerminal(answer.status)) {
+        const last = answer.events.at(-1);
+        const nextAfter = last ? last.sequence : after;
+        window.setTimeout(() => void pollRun(runId, nextAfter), 1_000);
+      }
+    },
+    [agent.id, onFailure],
+  );
+
+  const onDispatch = useCallback(
+    async (values: {
+      argv: string;
+      workingDirectory?: string;
+      timeoutMillis: number;
+      environment?: string;
+    }) => {
+      const argv = values.argv.split('\n').filter((line) => line.length > 0);
+      if (argv.length === 0) {
+        onFailure({
+          kind: 'unknown',
+          code: null,
+          message: { key: 'agents.dispatch.needFirstArg' },
+          detail: { key: 'common.noRequestSent' },
+        });
+        return;
+      }
+      const environment: Record<string, string> = {};
+      for (const line of (values.environment ?? '').split('\n').filter((l) => l.length > 0)) {
+        const at = line.indexOf('=');
+        if (at <= 0) {
+          onFailure({
+            kind: 'unknown',
+            code: null,
+            message: { key: 'agents.dispatch.badEnvLine' },
+            detail: { text: line },
+          });
+          return;
+        }
+        environment[line.slice(0, at)] = line.slice(at + 1);
+      }
+      setDispatching(true);
+      const answer = await dispatchCommand(agent.id, {
+        argv,
+        workingDirectory: values.workingDirectory?.length ? values.workingDirectory : undefined,
+        timeoutMillis: values.timeoutMillis,
+        environment: Object.keys(environment).length > 0 ? environment : undefined,
+      });
+      setDispatching(false);
+      if (isFailure(answer)) {
+        onFailure(answer);
+        return;
+      }
+      onFailure(null);
+      void pollRun(answer.runId);
+      void refreshRunning();
+    },
+    [agent.id, onFailure, pollRun, refreshRunning],
+  );
+
+  const runningColumns: TableProps<RunningCommand>['columns'] = [
+    {
+      title: t('common.commandId'),
+      dataIndex: 'commandId',
+      key: 'commandId',
+      render: (id: string) => (
+        <Typography.Text code copyable={{ text: id }}>
+          {id.slice(0, 8)}…
+        </Typography.Text>
+      ),
+    },
+    {
+      title: t('agents.running.firstReported'),
+      dataIndex: 'firstReportedAtEpochMillis',
+      key: 'firstReportedAt',
+      render: when,
+    },
+    {
+      title: t('agents.running.reported'),
+      dataIndex: 'reportedAtEpochMillis',
+      key: 'reportedAt',
+      render: when,
+    },
+    {
+      title: t('common.actions'),
+      key: 'abort',
+      render: (_: unknown, row: RunningCommand) => (
+        <Can button="agents.abort">
+          <Button
+            size="small"
+            danger
+            icon={<StopOutlined />}
+            loading={abortingId === row.commandId}
+            disabled={abortingId !== null}
+            onClick={() => void onAbort(row.commandId)}
+          >
+            {t('agents.abort')}
+          </Button>
+        </Can>
+      ),
+    },
+  ];
+
+  return (
+    <Flex vertical gap={16}>
+      <Card
+        title={t('agents.running.title')}
+        extra={
+          <Space size={8}>
+            <ReadStamp lastReadAt={lastReadAt} stale={stale} />
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => void refreshRunning()}>
+              {t('common.refresh')}
+            </Button>
+          </Space>
+        }
+      >
+        <Flex vertical gap={12}>
+          <Alert
+            type="info"
+            showIcon
+            title={t('agents.freshness')}
+            description={
+              running === null
+                ? undefined
+                : t('agents.observedAt', {
+                    at: when(running.observedAtEpochMillis),
+                    beat: running.heartbeatIntervalMillis,
+                  })
+            }
+          />
+          {outcome !== null ? (
+            <Alert
+              type={outcome.outcome === 'aborting' ? 'success' : 'warning'}
+              showIcon
+              closable
+              title={
+                outcome.outcome === 'aborting' ? t('agents.abort.sent') : t('agents.abort.filed')
+              }
+              description={outcome.detail}
+              onClose={() => {
+                setOutcome(null);
+                setInstruction(null);
+              }}
+            />
+          ) : null}
+          {instruction !== null ? (
+            <Space wrap>
+              <Tag
+                color={
+                  instruction.state === 'DELIVERED'
+                    ? 'green'
+                    : instruction.state === 'EXPIRED'
+                      ? 'red'
+                      : 'orange'
+                }
+              >
+                {t(instructionStateKey(instruction.state))}
+              </Tag>
+              <Button size="small" onClick={() => void askInstruction(instruction.commandId)}>
+                {t('agents.instruction.askAgain')}
+              </Button>
+              {instruction.state === 'DELIVERED' ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('agents.instruction.deliveredCaveat')}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          ) : null}
+          <Space>
+            <Input
+              placeholder={t('agents.abortReason')}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              style={{ width: 320 }}
+            />
+          </Space>
+          <ReadableTable
+            rowKey="commandId"
+            size="small"
+            pagination={false}
+            columns={runningColumns}
+            reading={running === null ? null : running.commands}
+            unreadText={t(runningEmptyKey(null))}
+            emptyText={t(runningEmptyKey(running))}
+            scroll={{ x: 660 }}
+          />
+        </Flex>
+      </Card>
+
+      <Card
+        title={t('agents.dispatch.title')}
+        extra={<Tag icon={<ThunderboltOutlined />}>{t('agents.dispatch.sync')}</Tag>}
+      >
+        <Form layout="vertical" onFinish={onDispatch} disabled={dispatching}>
+          <Form.Item
+            name="argv"
+            label={t('agents.dispatch.argv')}
+            extra={t('agents.dispatch.argvExtra')}
+            rules={[{ required: true, message: t('agents.dispatch.needArgv') }]}
+          >
+            <Input.TextArea rows={3} placeholder={'sleep\n60'} />
+          </Form.Item>
+          <Form.Item name="workingDirectory" label={t('agents.dispatch.workingDirectory')}>
+            <Input placeholder={t('agents.dispatch.absolutePath')} />
+          </Form.Item>
+          <Form.Item
+            name="timeoutMillis"
+            label={t('agents.dispatch.timeout')}
+            initialValue={30000}
+            rules={[{ required: true, message: t('agents.dispatch.needTimeout') }]}
+          >
+            <InputNumber min={1} max={600000} step={1000} style={{ width: 220 }} />
+          </Form.Item>
+          <Form.Item name="environment" label={t('agents.dispatch.environment')}>
+            <Input.TextArea rows={2} placeholder={'LANG=zh_CN.UTF-8'} />
+          </Form.Item>
+          <Form.Item>
+            <Can button="agents.dispatch">
+              <Button type="primary" htmlType="submit" loading={dispatching}>
+                {t('agents.dispatch.submit')}
+              </Button>
+            </Can>
+          </Form.Item>
+        </Form>
+        {result !== null ? <ResultView result={result} /> : null}
+      </Card>
+    </Flex>
+  );
+}

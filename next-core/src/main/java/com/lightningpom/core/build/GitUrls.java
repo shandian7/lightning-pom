@@ -1,0 +1,89 @@
+package com.lightningpom.core.build;
+
+import java.util.Locale;
+
+/**
+ * The one shape a repository URL may take before it becomes a key in a tenant's table and the address a
+ * build clones. Two spellings are accepted - the https form and the scp-like ssh form - because those are
+ * what a hosted forge hands an operator to copy. Credentials are deliberately not expressible: a URL that
+ * carries a user info segment is refused, because the row, not the URL, is where a credential lives.
+ */
+public final class GitUrls {
+
+    public static final int MAX_CHARS = 512;
+
+    private GitUrls() {}
+
+    /**
+     * Validates and normalizes one URL. The scheme and host are lower-cased (neither is case-sensitive);
+     * the path keeps its case, because repository paths on the forge are, and an ssh user keeps its case,
+     * because SSH names are case-sensitive - the same rule the scp form has always applied.
+     */
+    public static String require(String url) {
+        if (url == null || url.isBlank()) {
+            throw new IllegalArgumentException("a repository url is required");
+        }
+        String trimmed = url.trim();
+        if (trimmed.length() > MAX_CHARS) {
+            throw new IllegalArgumentException("a repository url is at most " + MAX_CHARS + " characters");
+        }
+        if (trimmed.matches("https://[^/]+/\\S+")) {
+            return normalizeHttps(trimmed);
+        }
+        if (trimmed.matches("ssh://\\S+")) {
+            return normalizeSshUrl(trimmed);
+        }
+        if (trimmed.matches("[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:\\S+")) {
+            return normalizeScp(trimmed);
+        }
+        throw new IllegalArgumentException(
+                "a repository url is an https URL or an ssh spelling (ssh:// or git@host:path),"
+                        + " without embedded credentials");
+    }
+
+    private static String normalizeHttps(String url) {
+        if (url.matches("https://[^/@]+:[^/@]*@.*")) {
+            throw new IllegalArgumentException(
+                    "a repository url does not carry credentials - record them on the repository row instead");
+        }
+        int afterScheme = "https://".length();
+        int slash = url.indexOf('/', afterScheme);
+        String host = url.substring(afterScheme, slash).toLowerCase(Locale.ROOT);
+        if (host.contains("@")) {
+            throw new IllegalArgumentException(
+                    "a repository url does not carry credentials - record them on the repository row instead");
+        }
+        return "https://" + host + url.substring(slash);
+    }
+
+    private static String normalizeSshUrl(String url) {
+        int afterScheme = "ssh://".length();
+        int slash = url.indexOf('/', afterScheme);
+        if (slash < 0) {
+            throw new IllegalArgumentException("an ssh repository url names a host and a path");
+        }
+        String authority = url.substring(afterScheme, slash);
+        String host = authority;
+        int at = authority.lastIndexOf('@');
+        if (at >= 0) {
+            // ssh://git@host/path is a user for the transport, not a credential; keep it, but the host
+            // itself still normalizes so the same repository spelled twice lands on one row. The user keeps
+            // its case too, and for the same reason the scp form keeps it: SSH names are case-sensitive, so
+            // Git@ and git@ are two different login identities and lower-casing one of them silently points
+            // the clone at an account that may not exist.
+            host = authority.substring(at + 1);
+        }
+        if (host.isEmpty() || host.contains(":") && !host.matches(".+:\\d{1,5}")) {
+            throw new IllegalArgumentException("an ssh repository url names a host and a path");
+        }
+        String user = at >= 0 ? authority.substring(0, at + 1) : "";
+        return "ssh://" + user + host.toLowerCase(Locale.ROOT) + url.substring(slash);
+    }
+
+    private static String normalizeScp(String url) {
+        int at = url.indexOf('@');
+        int colon = url.indexOf(':', at);
+        String host = url.substring(at + 1, colon).toLowerCase(Locale.ROOT);
+        return url.substring(0, at + 1) + host + url.substring(colon);
+    }
+}

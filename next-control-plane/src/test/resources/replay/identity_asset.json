@@ -1,0 +1,54 @@
+{
+  "flow" : "identity-asset",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "POST",
+    "path" : "/api/v1/assets",
+    "body" : {
+      "name" : "replay-asset",
+      "host" : "127.0.0.1",
+      "port" : 22,
+      "username" : "replay",
+      "password" : "replay-pass",
+      "remark" : "replay"
+    },
+    "status" : 201,
+    "capture" : {
+      "assetId" : "$.id"
+    },
+    "shape" : [ "$.authType:string", "$.createdAtEpochMillis:number", "$.host:string", "$.hostKeyFingerprint:null", "$.id:string", "$.name:string", "$.port:number", "$.remark:string", "$.updatedAtEpochMillis:number", "$.username:string" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/assets/{{assetId}}/probe",
+    "status" : 200,
+    "shape" : [ "$.hostKeyFingerprint:string", "$.pinnedNow:boolean" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/assets",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].authType:string", "$.records[].createdAtEpochMillis:number", "$.records[].host:string", "$.records[].hostKeyFingerprint:string", "$.records[].id:string", "$.records[].name:string", "$.records[].port:number", "$.records[].remark:string", "$.records[].updatedAtEpochMillis:number", "$.records[].username:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/assets/{{assetId}}",
+    "status" : 200,
+    "shape" : [ "$.authType:string", "$.createdAtEpochMillis:number", "$.host:string", "$.hostKeyFingerprint:string", "$.id:string", "$.name:string", "$.port:number", "$.remark:string", "$.updatedAtEpochMillis:number", "$.username:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/assets/{{assetId}}/files?path=/",
+    "status" : 200,
+    "shape" : [ "$.entries:array", "$.entries[].editable:boolean", "$.entries[].group:string", "$.entries[].link:null", "$.entries[].mode:string", "$.entries[].mtime:string", "$.entries[].name:string", "$.entries[].owner:string", "$.entries[].size:number", "$.entries[].type:string", "$.parent:null", "$.path:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/assets/{{assetId}}/files/text?path=/replay.txt",
+    "status" : 200,
+    "shape" : [ "$.content:string", "$.group:string", "$.mode:string", "$.mtimeEpochMillis:number", "$.owner:string", "$.path:string", "$.sha256:string", "$.size:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/assets/{{assetId}}/files/content?path=/replay.txt",
+    "status" : 200
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/assets/{{assetId}}",
+    "status" : 204
+  } ]
+}

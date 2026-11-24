@@ -1,0 +1,21 @@
+# Expand-contract register: the contract half of a schema change, and the releases on either side of it.
+#
+# Read by ExpandContractMigrationTest. A migration numbered above the line that rule landed on (V106) may not
+# take schema away unless it has a row here, and the row has to name both the earlier migration that added the
+# new shape and the released version that carried it. The rule is the code half of the release discipline in
+# docs/runbooks/upgrade-rollback.md: expand in one release, dual-read through it, contract in the
+# next one, once nothing reads the old shape any more.
+#
+# Columns, tab-separated:
+#   migration            the file name, without the dialect directory - both dialects ship as a pair
+#   dialects             which of sqlite/mysql carry a destructive statement (informational; the rule reads
+#                        both, because a pair that is safe in one dialect is the thing being reviewed)
+#   expanded-in          the earlier migration that added the shape this one removes; must exist and be older
+#   expanded-in-version  the released version that carried it; must be a row of next-archtests/version-ledger.tsv
+#                        and must not be the newest row, because the newest row is the release being assembled
+#   note                 a person's judgement: why an instance still running the previous release survives this
+#
+# No rows: everything through V106 predates the rule and is frozen history, and the ledger holds a single
+# version - so today there is no earlier release a contract half could point at, and none may be registered.
+# The first real contract half will be the first row here, and it can only land after a second release exists.
+V109__drop_system_upgrade_check.sql	both	V82__system_upgrade_check.sql	0.0.1-SNAPSHOT	A hand-typed precheck is retired: its code, verb and history read are gone from 0.0.2, and V109 takes the table. An instance still on 0.0.1-SNAPSHOT has the table but nothing reads it after the upgrade; the row-level DML grants for it are dropped with it.

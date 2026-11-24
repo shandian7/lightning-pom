@@ -1,0 +1,72 @@
+{
+  "flow" : "agents-docker",
+  "domain" : "agents",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/agents",
+    "status" : 200,
+    "capture" : {
+      "agentId" : "$.records[0].id"
+    },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].agentVersion:string", "$.records[].enrolledAtEpochMillis:number", "$.records[].id:string", "$.records[].lastSeenAtEpochMillis:number", "$.records[].name:string", "$.records[].publicKeyFingerprint:string", "$.records[].revokedAtEpochMillis:null", "$.records[].versionMatches:boolean", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/containers",
+    "status" : 200,
+    "capture" : {
+      "containerId" : "$[0].id"
+    },
+    "shape" : [ "$:array", "$[].id:string", "$[].image:string", "$[].name:string", "$[].state:string", "$[].status:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/images",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].createdEpochSeconds:number", "$[].id:string", "$[].repoTags:array", "$[].repoTags[]:string", "$[].sizeBytes:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/networks",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].driver:string", "$[].id:string", "$[].name:string", "$[].scope:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/volumes",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].driver:string", "$[].mountpoint:string", "$[].name:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/containers/{{containerId}}/logs",
+    "status" : 200
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/agents/{{agentId}}/docker/containers/{{containerId}}/exec",
+    "body" : {
+      "command" : [ "sh" ]
+    },
+    "status" : 202,
+    "capture" : {
+      "execId" : "$.execId"
+    },
+    "shape" : [ "$.execId:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/containers/{{containerId}}/exec/{{execId}}",
+    "status" : 200,
+    "shape" : [ "$.chunks:array", "$.exitCode:null", "$.failed:null", "$.running:boolean" ]
+  }, {
+    "method" : "POST",
+    "path" : "/api/v1/agents/{{agentId}}/docker/images/pull",
+    "body" : {
+      "image" : "nginx:1.27"
+    },
+    "status" : 202,
+    "capture" : {
+      "pullId" : "$.pullId"
+    },
+    "shape" : [ "$.pullId:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/agents/{{agentId}}/docker/images/pulls/{{pullId}}",
+    "status" : 200,
+    "shape" : [ "$.agent.value:string", "$.current:number", "$.id:string", "$.image:string", "$.reason:null", "$.state:string", "$.status:string", "$.tenant.value:string", "$.total:number", "$.updatedAt:string" ]
+  } ]
+}

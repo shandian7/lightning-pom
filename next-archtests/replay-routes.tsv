@@ -1,0 +1,102 @@
+# T319 (M16-8): every GET route on the contract, with a recorded fixture or the reason and the slice that records it.
+#
+# The fixture rows are the replay layer: SurfaceReplayTest re-asks each recorded flow on a fresh installation and
+# compares the status and the JSON shape (path:type leaves) of every step with src/test/resources/replay/<slug>.json.
+# A read is a one-step flow; a write flow seeds state, reads it back and tears it down. A pending
+# row is not an exemption: its reason names what has to be seeded and which slice records it, and
+# ReplayInventoryTest refuses a row without one. The ratchet only moves one way: fixtures grow as slices land.
+#
+# route	path	domain	status	detail
+GET	/api/v1/agent-labels	agents	fixture	agents_labels.json
+GET	/api/v1/agents	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/commands	agents	fixture	agents_commands.json
+GET	/api/v1/agents/{agentId}/commands/runs/{runId}	agents	fixture	agents_commands.json
+GET	/api/v1/agents/{agentId}/commands/{commandId}/instruction	agents	fixture	agents_commands.json
+GET	/api/v1/agents/{agentId}/docker/containers	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/docker/containers/{containerId}/exec/{execId}	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/docker/containers/{containerId}/logs	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/docker/images	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/docker/images/pulls/{pullId}	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/docker/networks	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/docker/swarm/nodes	agents	fixture	agents_swarm.json
+GET	/api/v1/agents/{agentId}/docker/swarm/services	agents	fixture	agents_swarm.json
+GET	/api/v1/agents/{agentId}/docker/swarm/services/{serviceId}/logs	agents	fixture	agents_swarm.json
+GET	/api/v1/agents/{agentId}/docker/swarm/tasks	agents	fixture	agents_swarm.json
+GET	/api/v1/agents/{agentId}/docker/swarm/tasks/{taskId}/logs	agents	fixture	agents_swarm.json
+GET	/api/v1/agents/{agentId}/docker/volumes	agents	fixture	agents_docker.json
+GET	/api/v1/agents/{agentId}/files/browse	agents	fixture	agents_files.json
+GET	/api/v1/agents/{agentId}/files/content	agents	fixture	agents_files.json
+GET	/api/v1/agents/{agentId}/files/roots	agents	fixture	agents_files.json
+GET	/api/v1/agents/{agentId}/files/text	agents	fixture	agents_files.json
+GET	/api/v1/agents/{agentId}/labels	agents	fixture	agents_labels.json
+GET	/api/v1/agents/{agentId}/metrics/history	agents	fixture	agents_files.json
+GET	/api/v1/agents/{agentId}/transfers	agents	fixture	agents_transfers_upgrades.json
+GET	/api/v1/agents/{agentId}/upgrade/target	agents	fixture	agents_transfers_upgrades.json
+GET	/api/v1/agents/{agentId}/upgrades	agents	fixture	agents_transfers_upgrades.json
+GET	/api/v1/alert-channels	alert	fixture	alerts.json
+GET	/api/v1/alert-deliveries	alert	fixture	alerts.json
+GET	/api/v1/alert-events	alert	fixture	alerts.json
+GET	/api/v1/alert-rules	alert	fixture	alerts.json
+GET	/api/v1/assets	identity	fixture	identity_asset.json
+GET	/api/v1/assets/{assetId}/files	identity	fixture	identity_asset.json
+GET	/api/v1/assets/{assetId}/files/content	identity	fixture	identity_asset.json
+GET	/api/v1/assets/{assetId}/files/text	identity	fixture	identity_asset.json
+GET	/api/v1/assets/{id}	identity	fixture	identity_asset.json
+GET	/api/v1/audit	ops	fixture	ops.json
+GET	/api/v1/audit/health	ops	fixture	ops.json
+GET	/api/v1/audit/tail	ops	fixture	ops.json
+GET	/api/v1/build-configs	build	fixture	build.json
+GET	/api/v1/build-configs/{configId}/releases	build	fixture	build.json
+GET	/api/v1/build-configs/{configId}/runs	build	fixture	build.json
+GET	/api/v1/build-configs/{configId}/runs/{runId}	build	fixture	build.json
+GET	/api/v1/build-configs/{configId}/runs/{runId}/releases	build	fixture	build.json
+GET	/api/v1/build-configs/{configId}/runs/{runId}/releases/{releaseId}	build	fixture	build.json
+GET	/api/v1/build-configs/{configId}/runs/{runId}/releases/{releaseId}/steps	build	fixture	build.json
+GET	/api/v1/build-releases/{id}/rollbacks	build	fixture	build.json
+GET	/api/v1/command-batches	command	fixture	command_batches.json
+GET	/api/v1/command-batches/{id}	command	fixture	command_batches.json
+GET	/api/v1/csrf	identity	fixture	csrf.json
+GET	/api/v1/docker-registries	docker	fixture	docker_registries.json
+GET	/api/v1/git-repositories	build	fixture	build.json
+GET	/api/v1/invitations	identity	fixture	identity_invitation.json
+GET	/api/v1/me/events	identity	fixture	identity_menu_trail.json
+GET	/api/v1/me/permissions	identity	fixture	me_permissions.json
+GET	/api/v1/members/{userId}/roles	identity	fixture	identity_member.json
+GET	/api/v1/menus	identity	fixture	identity_menu_trail.json
+GET	/api/v1/oidc/authorize	identity	fixture	identity_oidc.json
+GET	/api/v1/oidc/callback	identity	fixture	identity_oidc.json
+GET	/api/v1/oidc/status	identity	fixture	identity_oidc.json
+GET	/api/v1/ops/agents	ops	fixture	ops.json
+GET	/api/v1/ops/agents/page	ops	fixture	ops.json
+GET	/api/v1/ops/summary	ops	fixture	ops_summary.json
+GET	/api/v1/ops/upgrades	ops	fixture	ops.json
+GET	/api/v1/ops/upgrades/page	ops	fixture	ops.json
+GET	/api/v1/ops/usage	ops	fixture	ops.json
+GET	/api/v1/ops/watch	ops	fixture	ops_watch.json
+GET	/api/v1/platform/admins	identity	fixture	identity_platform.json
+GET	/api/v1/platform/credentials/keyring	identity	fixture	identity_platform.json
+GET	/api/v1/platform/tenants	identity	fixture	identity_platform.json
+GET	/api/v1/roles	identity	fixture	identity_role.json
+GET	/api/v1/scripts	command	fixture	command_scripts.json
+GET	/api/v1/scripts/{id}	command	fixture	command_scripts.json
+GET	/api/v1/scripts/{id}/runs	command	fixture	command_scripts.json
+GET	/api/v1/scripts/{id}/runs/{runId}	command	fixture	command_scripts.json
+GET	/api/v1/scripts/{id}/triggers	command	fixture	command_scripts.json
+GET	/api/v1/services	service	fixture	services.json
+GET	/api/v1/services/{id}	service	fixture	services.json
+GET	/api/v1/services/{id}/logs	service	fixture	services.json
+GET	/api/v1/session	identity	fixture	session.json
+GET	/api/v1/session/mfa	identity	fixture	identity_session.json
+GET	/api/v1/sessions	identity	fixture	identity_session.json
+GET	/api/v1/system/backups	system	fixture	system.json
+GET	/api/v1/system/certificates	system	fixture	system.json
+GET	/api/v1/system/config	system	fixture	system.json
+GET	/api/v1/system/info	system	fixture	system.json
+GET	/api/v1/tenant-variables	identity	fixture	identity_tenant_variable.json
+GET	/api/v1/tenants	identity	fixture	tenants.json
+GET	/api/v1/tenants/members	identity	fixture	identity_member.json
+GET	/api/v1/tenants/members/former	identity	fixture	identity_member.json
+GET	/api/v1/updates/check	updates	fixture	updates.json
+GET	/api/v1/updates/jobs	updates	fixture	updates.json
+GET	/api/v1/updates/jobs/{id}	updates	fixture	updates.json
+GET	/api/v1/build-configs/{configId}/triggers	build	fixture	build.json

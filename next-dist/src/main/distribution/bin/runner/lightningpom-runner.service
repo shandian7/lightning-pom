@@ -1,0 +1,39 @@
+# LightningPom build runner - systemd unit TEMPLATE (not a drop-in file).
+#
+# Five steps:
+#   1. replace ${APP_HOME} with this package's absolute path and ${JAVA_HOME} with a JDK 25 home
+#      (if `java` is already on the service's PATH you may drop the Environment line instead);
+#   2. replace the two REPLACE_ME values below: LIGHTNINGPOM_SERVER is the WHOLE session URL
+#      (wss://host:port/api/v1/agent/session; plain ws:// only for loopback) and
+#      LIGHTNINGPOM_RUNNER_NAME is the name this machine is known by in the console. Both are required:
+#      the runner refuses to start without them;
+#   3. copy this file to /etc/systemd/system/lightningpom-runner.service;
+#   4. systemctl daemon-reload;
+#   5. systemctl enable --now lightningpom-runner.
+#
+# The unit reuses bin/start.sh and bin/stop.sh on purpose: "find a Java, find the one jar, write the
+# pid file" stays one implementation in this package instead of a second copy written in a unit
+# file. Those scripts background the process, which is why this is Type=forking with a PIDFile
+# rather than Type=simple.
+[Unit]
+Description=LightningPom build runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+PIDFile=${APP_HOME}/run/runner.pid
+Environment="JAVA_HOME=${JAVA_HOME}"
+# The two required values. start.sh insists on seeing --server= in its arguments, so ExecStart
+# passes these through; AgentSettings reads the same names, which keeps one spelling of the
+# configuration between the wrapper and the daemon.
+Environment="LIGHTNINGPOM_SERVER=REPLACE_ME_WITH_THE_FULL_SESSION_URL"
+Environment="LIGHTNINGPOM_RUNNER_NAME=REPLACE_ME_WITH_THIS_RUNNER_NAME"
+WorkingDirectory=${APP_HOME}
+ExecStart=${APP_HOME}/bin/start.sh --server=${LIGHTNINGPOM_SERVER} --name=${LIGHTNINGPOM_RUNNER_NAME}
+ExecStop=${APP_HOME}/bin/stop.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

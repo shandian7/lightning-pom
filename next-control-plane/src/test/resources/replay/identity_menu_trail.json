@@ -1,0 +1,15 @@
+{
+  "flow" : "identity-menu-trail",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/menus",
+    "status" : 200,
+    "shape" : [ "$:array", "$[].actionCode:null", "$[].actionCode:string", "$[].code:string", "$[].kind:string", "$[].orderNo:number", "$[].parentCode:null", "$[].parentCode:string", "$[].route:null", "$[].route:string", "$[].titleKey:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/me/events",
+    "status" : 200,
+    "shape" : [ "$.complete:boolean", "$.events:array", "$.eventsRead:number", "$.events[].action:string", "$.events[].actor:string", "$.events[].actorDisplayName:null", "$.events[].detail:string", "$.events[].occurredAtEpochMillis:number", "$.events[].seq:number" ]
+  } ]
+}

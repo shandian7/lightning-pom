@@ -1,0 +1,119 @@
+# Gitee Go pipeline: the same three jobs .github/workflows/build.yml declares.
+#
+# The delivery lives on Gitee, so GitHub Actions never executes the workflow file beside this one;
+# this is the surface that can actually run. The three jobs are copied deliberately rather than
+# invented: standalone is a full `mvn verify -Pstandalone`, cluster is `-Pcluster`, and the frontend
+# job is the same frozen-lockfile install plus Biome, the vitest coverage gate and the slot build.
+#
+# What this pipeline does NOT do, and why it is not an omission:
+#   * no MySQL and no live Nacos: the full gates skip those classes visibly, and the real-engine
+#     runs documented in HANDOFF §10 are operator-run because they need a server (and credentials)
+#     that do not belong in a push gate;
+#   * no `-P standalone,ui-tests`: that gate boots headless Chrome, and the image below does not
+#     carry one. The browser gate is T181's local gate until a CI image with Chrome is chosen;
+#   * the first two runs (2026-11-10, 23:15:06 and 23:16:05) were red on `mvn verify -Pstandalone`.
+#     That red is closed: the 2026-11-18 run's log was obtained, the two causes were found and fixed
+#     in the tests (the command reader's two-teardown budget, the non-root launch guard, and the
+#     zombie-vs-alive reading), and the run that closed it reports the three stages green.
+#
+# What the three stages cost, so a slower run is not read as a regression: the stages run one after
+# another (Gitee Go has no stage-level parallelism; a stage's `strategy` is its failure policy), and
+# the closing run measured 11m17s / 5m29s / 10m12s, about 27 minutes end to end. The dominant cost is
+# the empty `~/.m2`: every stage starts a fresh container and re-resolves the dependency closure
+# (150 jars / 137 MiB). `tools/maven-settings.xml` took that from 32m5s to the figure above; what
+# remains is the download itself. This pipeline configures no cache because `execute@docker` exposes
+# no cache input - switching to `build@maven` for its cache would trade the reviewable image and the
+# two-file command inventory for those minutes, which is not a change to make quietly.
+#
+# The Docker images carry the runtimes the pom and ui/package.json declare (Java 25, Node >=
+# 20.19). The tags pin the major, not the patch: `node:22` and `maven:3.9-*` move inside their
+# major, so two runs are comparable only within it. `execute@docker` is used instead of `build@maven`
+# because the reference project's maven step fixes older JDKs; the image makes the runtime choice
+# explicit and reviewable.
+
+version: '1.0'
+name: build
+displayName: build
+triggers:
+  trigger: auto
+  push:
+    branches:
+      precise:
+        - main
+  # The push trigger alone reports a red only after the commit is on main, which is what happened
+  # on 2026-11-18: the frontend stage went red inside `pnpm build` and needed a follow-up commit to
+  # recover. The same three stages run on the pull request instead, so the red lands where it can
+  # still be fixed before the merge. Mirrors `pull_request:` in the GitHub twin.
+  pr:
+    branches:
+      precise:
+        - main
+stages:
+  - name: standalone
+    displayName: verify (standalone, then cluster, in one container)
+    strategy: naturally
+    trigger: auto
+    steps:
+      - step: execute@docker
+        name: verify_standalone
+        displayName: mvn verify -Pstandalone, then -Pcluster
+        # DaoCloud mirror prefix: a self-hosted runner that cannot reach Docker Hub fails before
+        # the first step runs, which is the one failure mode that leaves the log empty. The tag
+        # stays identical to the runtime the pom declares.
+        image: docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-25
+        command:
+          # Runtime probe first: if the container never starts (image pull failure, runner offline)
+          # nothing below runs and the log stays empty, so this line is what separates "no container"
+          # from "container up, build failed". Kept identical to the GitHub twin for the inventory.
+          - mvn -version
+          # Version-bump gate (upgrade centre P1): refuses a version number that moved with no code behind
+          # it. It reads the root pom at the ratchet base and at HEAD, so a push cannot carry an empty
+          # release. Mirrored in the GitHub twin and compared by CiCommandListInventoryTest.
+          - bash tools/version-bump-gate.sh
+          # The format ratchet base comes from tools/format-ratchet-base.sh. Gitee Go exposes no
+          # pre-push variable and checks out depth 1, so when the parent cannot be fetched the script
+          # deliberately emits an empty base: Spotless then checks the whole tree, which is kept clean.
+          # The diagnostics stay on stderr; the empty fallback is a real check, not a disabled gate.
+          - mvn -B -ntp -s tools/maven-settings.xml verify -Pstandalone -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+          # Both profiles share this one container on purpose. `execute@docker` starts a fresh
+          # container per stage, so two Maven stages meant resolving the whole dependency closure
+          # twice (150 jars / 137 MiB) and compiling the shared modules twice. One container, two
+          # profiles, one download: the commands still run in order, and a red standalone stops the
+          # stage before cluster starts. The cost is that the two gates no longer show as two columns,
+          # so the log is where a failure names its profile.
+          - mvn -B -ntp -s tools/maven-settings.xml verify -Pcluster -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+        strategy:
+          retry: '0'
+  - name: ui
+    displayName: verify (frontend lint, coverage, typecheck and slot build)
+    strategy: naturally
+    trigger: auto
+    steps:
+      - step: execute@docker
+        name: verify_ui
+        displayName: pnpm check, coverage, test and build
+        image: docker.m.daocloud.io/library/node:22
+        command:
+          # Pinned rather than floating: `pnpm@10` resolved to a different major than the machine
+          # that produces every green frontend reading (`pnpm -v` is 12.21.0 there), so the local
+          # gate and this one were not the same toolchain. The lockfile is version 9.0 and pnpm 12
+          # reads it with `--frozen-lockfile` unchanged ("resolution step is skipped"), which is
+          # what makes pinning to the developer version safe rather than a lockfile rewrite.
+          - npm install -g pnpm@12.21.0
+          # Runtime probe: pnpm must exist before the frozen install; a failure here is a setup
+          # problem, not a lockfile drift. Mirrored in the GitHub twin.
+          - pnpm -v
+          # One shell line on purpose: the install, the lint, the coverage-gated tests, the slot
+          # build and the bundle budget share the working directory. The lockfile is frozen for the
+          # same reason the GitHub job freezes it - UiSlotFreshnessTest checks the committed bundle
+          # against this lockfile's digest. `test:coverage` runs the floors in vitest.config.ts,
+          # `check:bundle` reads the chunk sizes the build just wrote, and the final diff refuses a
+          # build that rewrote a committed deliverable instead of leaving the tree clean.
+          - cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm test:coverage && pnpm build && pnpm check:bundle && git diff --exit-code
+        strategy:
+          retry: '0'
+strategy:
+  blocking: true
+permissions:
+  - role: admin
+    members: []

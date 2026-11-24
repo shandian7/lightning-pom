@@ -1,0 +1,27 @@
+<!--
+  LightningPom build runner - Windows service wrapper via WinSW 3.x.
+
+  WinSW is NOT bundled: download winsw.exe, put it in this directory, rename it to
+  lightningpom-runner.exe, then from an Administrator prompt:
+    lightningpom-runner.exe install
+    lightningpom-runner.exe start
+  Java must be resolvable as `java` by the service, or replace the executable below with an
+  absolute java.exe path. %BASE% is WinSW's own variable for this directory, so the jar and the
+  working directory are one level up, where the package puts app/ and the default data directory.
+  Before installing, replace the two REPLACE_ME values: LIGHTNINGPOM_SERVER is the WHOLE session URL
+  (wss://host:port/api/v1/agent/session; plain ws:// only for loopback) and LIGHTNINGPOM_RUNNER_NAME is
+  the name this machine is known by in the console. The agent refuses to start without them.
+-->
+<configuration>
+  <id>lightningpom-runner</id>
+  <name>LightningPom build runner</name>
+  <description>LightningPom build runner (outbound WebSocket session)</description>
+  <executable>java</executable>
+  <arguments>-jar "%BASE%\..\app\next-runner.jar"</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <env name="LIGHTNINGPOM_SERVER" value="REPLACE_ME_WITH_THE_FULL_SESSION_URL"/>
+  <env name="LIGHTNINGPOM_RUNNER_NAME" value="REPLACE_ME_WITH_THIS_RUNNER_NAME"/>
+  <log mode="roll"/>
+  <onfailure action="restart" delay="10 sec"/>
+  <stoptimeout>30 sec</stoptimeout>
+</configuration>

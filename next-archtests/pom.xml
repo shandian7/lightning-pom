@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.lightningpom</groupId>
+        <artifactId>lightningpom-parent</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>next-archtests</artifactId>
+    <name>LightningPom architecture rules</name>
+
+    <!--
+      Coverage check skipped: the module is all tests and no product classes, same shape as next-contract-tests.
+    -->
+    <properties>
+        <jacoco.check.skip>true</jacoco.check.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-protocol</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-session</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-credential</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!--
+          Test scope, and the point is the edge, not the classes: next-dist is packaging=pom and
+          contributes nothing to a classpath. Depending on it puts the distribution matrix ahead of
+          this module in the reactor, so the delivery conformance claims read archives that this same
+          invocation built rather than whatever an earlier run happened to leave in a target dir.
+        -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-dist</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-infra-jdbc</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-infra-standalone</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-control-plane</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runner</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-agent</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- the rule files compile against these directly, not through the aggregator -->
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- ArchUnit shades its own ASM under thirdparty/, so the monitor reader declares the real one. -->
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm</artifactId>
+            <version>9.11.1</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!--
+              The delivered tar.gz is the artifact, not the exploded directory beside it. Reading its
+              entries is the only way to assert the timestamp promise on the bytes that ship.
+            -->
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.28.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!--
+          JMH, test scope: the benchmarks are an opt-in run (tools/perf-gate.sh), not a gate that
+          executes on every build. The generator is on the annotation-processor path so the benchmark
+          index is produced at compile time; without it the runner finds no benchmarks and reports an
+          empty run, which is the vacuous-green shape the perf gate must not have.
+        -->
+        <dependency>
+            <groupId>org.openjdk.jmh</groupId>
+            <artifactId>jmh-core</artifactId>
+            <version>1.37</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.openjdk.jmh</groupId>
+            <artifactId>jmh-generator-annprocess</artifactId>
+            <version>1.37</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.openjdk.jmh</groupId>
+                            <artifactId>jmh-generator-annprocess</artifactId>
+                            <version>1.37</version>
+                        </path>
+                    </annotationProcessorPaths>
+                    <!--
+                      The processor writes META-INF/BenchmarkList beside the generated sources; pointing
+                      that directory at test-classes puts the index on the classpath the runner reads,
+                      so there is no second copy step to forget.
+                    -->
+                    <compilerArgs>
+                        <arg>-Ajmh.generatedSourcesDir=${project.build.directory}/test-classes</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <configuration>
+                    <!--
+                      Skipped, and the reason is structural rather than convenience: this module has no
+                      main sources, and every sibling it declares IS the input to the analysis rather
+                      than a compile-time reference. Bytecode analysis therefore reports them as declared
+                      but unused, which is true and also irrelevant. What this module has to guarantee is
+                      that the rules cover every module, and the module list in the parent pom is the
+                      thing that says so.
+                    -->
+                    <skip>true</skip>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>cluster</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.lightningpom</groupId>
+                    <artifactId>next-cloud-alibaba</artifactId>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+</project>

@@ -1,0 +1,247 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: the fixtures quote the script placeholder syntax
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import type { Failure } from '../api/api';
+import { ScriptsScreen } from './Scripts';
+import type { Reporter } from '../components/FailureAlert';
+import { GrantAll } from '../test/permissions';
+
+/**
+ * Three facts the screen has to keep apart: a refused list is not an empty library, an edit carries the
+ * snapshot the operator read, and a run sends exactly the two maps plus the timeout it collected. The list
+ * is the roster; the writes live on the script's own page, so each case walks through the 详情 door.
+ */
+
+function answered(status: number, body: object): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+type Handler = (url: string, init?: RequestInit) => Promise<Response>;
+let handler: Handler;
+
+beforeEach(() => {
+  handler = async () => answered(404, {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => handler(url, init)),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  // The hash is the router's state and jsdom keeps it across a file; a test that navigates would
+  // otherwise leave the next one already inside a detail page.
+  window.location.hash = '';
+});
+
+function reporter() {
+  const slots = new Map<string, Mock<(answer: Failure | null) => void>>();
+  const report: Reporter = (owner: string) => {
+    let write = slots.get(owner);
+    if (write === undefined) {
+      write = vi.fn<(answer: Failure | null) => void>();
+      slots.set(owner, write);
+    }
+    return write;
+  };
+  return { report, slots };
+}
+
+const SCRIPT = {
+  id: 's-1',
+  name: 'deploy',
+  description: 'one deploy step',
+  body: 'echo ${target}',
+  kind: 'SHELL',
+  defaultArgs: '',
+  createdAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
+  createdBy: 'u-1',
+  updatedAtEpochMillis: Date.parse('2026-11-11T09:00:00Z'),
+  updatedBy: 'u-1',
+};
+
+const AGENT = {
+  id: 'ag-1',
+  name: 'edge-1',
+  publicKeyFingerprint: 'SHA-256:00key',
+  agentVersion: '1.0.0',
+  enrolledAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
+  lastSeenAtEpochMillis: Date.parse('2026-11-11T09:00:00Z'),
+  revokedAtEpochMillis: null as string | null,
+  versionMatches: true,
+};
+
+describe('the script library', () => {
+  it('does not claim the tenant has no scripts when the read was refused', async () => {
+    handler = async (url) => {
+      if (url === '/api/v1/scripts') {
+        return answered(403, { error: 'principal may not READ_SCRIPTS', code: 'FORBIDDEN' });
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+
+    render(<ScriptsScreen report={report} />);
+
+    await screen.findByText('没读到脚本列表');
+    expect(screen.queryByText('这个租户还没有脚本')).toBeNull();
+    expect(slots.get('script-list')?.mock.calls.at(-1)?.[0]).toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it('sends the updatedAt it read as the optimistic snapshot on an edit', async () => {
+    let putBody: string | null = null;
+    handler = async (url, init) => {
+      if (url === '/api/v1/scripts') {
+        return answered(200, { records: [SCRIPT], truncated: false });
+      }
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (url === '/api/v1/scripts/s-1' && init?.method === 'PUT') {
+        putBody = String(init.body);
+        return answered(200, { ...SCRIPT, name: 'deploy-2' });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(
+      <GrantAll>
+        <ScriptsScreen report={report} />
+      </GrantAll>,
+    );
+    await screen.findByText('deploy');
+    await userEvent.setup().click(screen.getByRole('button', { name: /详\s*情/ }));
+    await screen.findByRole('button', { name: /返\s*回\s*脚\s*本\s*库/ });
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /编\s*辑/ }));
+    const name = screen.getByLabelText('名称');
+    await userEvent.setup().clear(name);
+    await userEvent.setup().type(name, 'deploy-2');
+    await userEvent.setup().click(screen.getByRole('button', { name: /保\s*存/ }));
+
+    await waitFor(() => expect(putBody).not.toBeNull());
+    expect(JSON.parse(putBody ?? '{}')).toMatchObject({
+      name: 'deploy-2',
+      body: 'echo ${target}',
+      kind: 'SHELL',
+      expectedUpdatedAtEpochMillis: SCRIPT.updatedAtEpochMillis,
+    });
+  });
+
+  it('keeps an ARGV body and its kind when the edit is saved', async () => {
+    const argvScript = { ...SCRIPT, kind: 'ARGV', body: 'systemctl\nrestart\n${service}' };
+    let putBody: string | null = null;
+    handler = async (url, init) => {
+      if (url === '/api/v1/scripts') {
+        return answered(200, { records: [argvScript], truncated: false });
+      }
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (url === '/api/v1/scripts/s-1' && init?.method === 'PUT') {
+        putBody = String(init.body);
+        return answered(200, argvScript);
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(
+      <GrantAll>
+        <ScriptsScreen report={report} />
+      </GrantAll>,
+    );
+    await screen.findByText('deploy');
+    // The roster renders the kind as `code`; the script-kind chart's data table repeats the same word as
+    // plain text, so an unscoped query would find both.
+    expect(screen.getByText('ARGV', { selector: 'code' })).toBeTruthy();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /详\s*情/ }));
+    await screen.findByRole('button', { name: /返\s*回\s*脚\s*本\s*库/ });
+    await userEvent.setup().click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /保\s*存/ }));
+
+    await waitFor(() => expect(putBody).not.toBeNull());
+    expect(JSON.parse(putBody ?? '{}')).toMatchObject({
+      kind: 'ARGV',
+      body: 'systemctl\nrestart\n${service}',
+    });
+  });
+
+  it('sends the machine, both maps and the timeout from the run tab', async () => {
+    let runBody: string | null = null;
+    handler = async (url, init) => {
+      if (url === '/api/v1/scripts') {
+        return answered(200, { records: [SCRIPT], truncated: false });
+      }
+      if (url === '/api/v1/scripts/s-1' && init?.method === 'PUT') {
+        return answered(200, SCRIPT);
+      }
+      if (url === '/api/v1/agents') {
+        return answered(200, { records: [AGENT], truncated: false });
+      }
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (url === '/api/v1/scripts/s-1/run' && init?.method === 'POST') {
+        runBody = String(init.body);
+        return answered(202, { runId: 'run-1' });
+      }
+      if (url.startsWith('/api/v1/scripts/s-1/runs/run-1')) {
+        return answered(200, {
+          runId: 'run-1',
+          agentId: 'ag-1',
+          commandId: 'cmd-1',
+          scriptId: 's-1',
+          status: 'SUCCEEDED',
+          failureReason: null,
+          exitCode: 0,
+          stdoutSha256: 'abc123',
+          stdoutBytes: 12,
+          stderrSha256: 'def456',
+          stderrBytes: 0,
+          truncated: false,
+          outputIncomplete: false,
+          createdAtEpochMillis: Date.parse('2026-11-11T09:30:00Z'),
+          startedAtEpochMillis: Date.parse('2026-11-11T09:30:00Z'),
+          finishedAtEpochMillis: Date.parse('2026-11-11T09:30:01Z'),
+          events: [],
+        });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(
+      <GrantAll>
+        <ScriptsScreen report={report} />
+      </GrantAll>,
+    );
+    await screen.findByText('deploy');
+    await userEvent.setup().click(screen.getByRole('button', { name: /详\s*情/ }));
+    await screen.findByRole('button', { name: /返\s*回\s*脚\s*本\s*库/ });
+
+    await userEvent.setup().click(screen.getByRole('tab', { name: /运\s*行/ }));
+    await screen.findByText('edge-1');
+
+    await userEvent.setup().type(screen.getByPlaceholderText('例如 target=api-1'), 'target=api-1');
+    await userEvent
+      .setup()
+      .type(screen.getByPlaceholderText('例如 token=3f2a…（资产 id）'), 'token=asset-1');
+    await userEvent.setup().click(screen.getByRole('button', { name: /执\s*行\s*脚\s*本/ }));
+
+    await screen.findByText('SUCCEEDED');
+    await screen.findByText('abc123');
+    expect(JSON.parse(runBody ?? '{}')).toMatchObject({
+      agentId: 'ag-1',
+      variables: { target: 'api-1' },
+      secretRefs: { token: 'asset-1' },
+      timeoutMillis: 60_000,
+    });
+  });
+});

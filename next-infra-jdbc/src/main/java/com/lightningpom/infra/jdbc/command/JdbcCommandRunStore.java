@@ -1,0 +1,178 @@
+package com.lightningpom.infra.jdbc.command;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.command.CommandRun;
+import com.lightningpom.core.command.CommandRunStatus;
+import com.lightningpom.core.command.CommandRunStore;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * The asynchronous run rows. Two facts live only here: the terminal compare-and-set and the retention sweep.
+ */
+public class JdbcCommandRunStore implements CommandRunStore {
+
+    private static final String COLUMNS =
+            "tenant_id, id, agent_id, actor, command_id, script_id, status, failure_reason, exit_code,"
+                    + " stdout_sha256, stdout_bytes, stderr_sha256, stderr_bytes, truncated, output_incomplete,"
+                    + " created_at_epoch_millis, started_at_epoch_millis, finished_at_epoch_millis";
+
+    private static final String INSERT =
+            "INSERT INTO command_run (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM command_run WHERE tenant_id = ? AND id = ?";
+
+    private static final String SELECT_MANY_BASE =
+            "SELECT " + COLUMNS + " FROM command_run WHERE tenant_id = ? AND id IN (";
+
+    private static final String MARK_RUNNING = "UPDATE command_run SET status = 'RUNNING', started_at_epoch_millis = ?"
+            + " WHERE tenant_id = ? AND id = ? AND status = 'QUEUED'";
+
+    private static final String FINISH =
+            "UPDATE command_run SET status = ?, failure_reason = ?, exit_code = ?, stdout_sha256 = ?,"
+                    + " stdout_bytes = ?, stderr_sha256 = ?, stderr_bytes = ?, truncated = ?, output_incomplete = ?,"
+                    + " finished_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND status IN ('QUEUED', 'RUNNING')";
+
+    private static final String COLLECT = "DELETE FROM command_run WHERE tenant_id = ?"
+            + " AND status IN ('SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED_OUT')"
+            + " AND finished_at_epoch_millis < ?";
+
+    private final JdbcTemplate jdbc;
+
+    public JdbcCommandRunStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public CommandRun create(CommandRun run) {
+        jdbc.update(
+                INSERT,
+                run.tenant().toString(),
+                run.id().toString(),
+                run.agent().toString(),
+                run.actor(),
+                run.commandId(),
+                run.scriptId() == null ? null : run.scriptId().toString(),
+                run.status().name(),
+                run.failureReason(),
+                run.exitCode(),
+                run.stdoutSha256(),
+                run.stdoutBytes(),
+                run.stderrSha256(),
+                run.stderrBytes(),
+                run.truncated(),
+                run.outputIncomplete(),
+                run.createdAt().toEpochMilli(),
+                instant(run.startedAt()),
+                instant(run.finishedAt()));
+        return run;
+    }
+
+    @Override
+    public Optional<CommandRun> find(TenantId tenant, UUID id) {
+        return jdbc.query(SELECT_ONE, this::map, tenant.toString(), id.toString()).stream()
+                .findFirst();
+    }
+
+    @Override
+    public List<CommandRun> findMany(TenantId tenant, Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(", ", Collections.nCopies(ids.size(), "?"));
+        List<Object> args = new ArrayList<>();
+        args.add(tenant.toString());
+        for (UUID id : ids) {
+            args.add(id.toString());
+        }
+        return jdbc.query(SELECT_MANY_BASE + placeholders + ")", this::map, args.toArray());
+    }
+
+    @Override
+    public boolean markRunning(TenantId tenant, UUID id, Instant startedAt) {
+        return jdbc.update(MARK_RUNNING, startedAt.toEpochMilli(), tenant.toString(), id.toString()) == 1;
+    }
+
+    @Override
+    public boolean finish(
+            TenantId tenant,
+            UUID id,
+            CommandRunStatus status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            Instant finishedAt) {
+        return jdbc.update(
+                        FINISH,
+                        status.name(),
+                        failureReason,
+                        exitCode,
+                        stdoutSha256,
+                        stdoutBytes,
+                        stderrSha256,
+                        stderrBytes,
+                        truncated,
+                        outputIncomplete,
+                        finishedAt.toEpochMilli(),
+                        tenant.toString(),
+                        id.toString())
+                == 1;
+    }
+
+    @Override
+    public int collect(TenantId tenant, Instant before) {
+        return jdbc.update(COLLECT, tenant.toString(), before.toEpochMilli());
+    }
+
+    private CommandRun map(ResultSet row, int index) throws SQLException {
+        String script = row.getString("script_id");
+        return new CommandRun(
+                UUID.fromString(row.getString("id")),
+                TenantId.parse(row.getString("tenant_id")),
+                AgentId.parse(row.getString("agent_id")),
+                row.getString("actor"),
+                row.getString("command_id"),
+                script == null ? null : UUID.fromString(script),
+                CommandRunStatus.valueOf(row.getString("status")),
+                row.getString("failure_reason"),
+                integer(row, "exit_code"),
+                row.getString("stdout_sha256"),
+                row.getInt("stdout_bytes"),
+                row.getString("stderr_sha256"),
+                row.getInt("stderr_bytes"),
+                row.getBoolean("truncated"),
+                row.getBoolean("output_incomplete"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                instant(row, "started_at_epoch_millis"),
+                instant(row, "finished_at_epoch_millis"));
+    }
+
+    private static Long instant(Instant value) {
+        return value == null ? null : value.toEpochMilli();
+    }
+
+    private static Instant instant(ResultSet row, String column) throws SQLException {
+        long value = row.getLong(column);
+        return row.wasNull() ? null : Instant.ofEpochMilli(value);
+    }
+
+    private static Integer integer(ResultSet row, String column) throws SQLException {
+        int value = row.getInt(column);
+        return row.wasNull() ? null : value;
+    }
+}

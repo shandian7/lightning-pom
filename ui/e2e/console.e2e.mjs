@@ -1,0 +1,240 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BASE, freshContext, openBrowser, requireEnv } from './support.mjs';
+
+/**
+ * A real browser against a real control plane. The console gate runs this file with
+ * `LIGHTNINGPOM_E2E_REQUIRED=1`: it is handed a booted control plane, launches its own headless
+ * Chrome, and fails rather than skips when either prerequisite is missing. A manual `pnpm e2e`
+ * keeps the older shape - attach over CDP to a Chrome the operator started, skip visibly when one
+ * is not there.
+ *
+ * Preconditions are in ui/README.md. The SSH terminal case lives in terminal.e2e.mjs because the
+ * default gate has no SSH host; its absence would otherwise be a permanent skip in a gate that is
+ * meant to red when its own prerequisites are missing.
+ *
+ * Each test drives a fresh browser context rather than the profile the Chrome was started with: the
+ * first test asserts "a signed-out console", and a session cookie or a remembered locale left in
+ * that profile by an earlier run would make the claim untestable - or fail it on a product that is
+ * fine.
+ */
+test('a signed-out console paints the real sign-in form', async (t) => {
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await page.locator('#lightningpom-shell').waitFor();
+    assert.match(await page.title(), /LightningPom/);
+    await page.locator('input[autocomplete="username"]').waitFor({ state: 'visible' });
+  } finally {
+    await context.close();
+    // connectOverCDP detaches from the operator's Chrome; it does not close their browser.
+    await browser.close();
+  }
+});
+
+test('sign in, see the 404 error shape, and sign out on the 204 answer', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the signed-in chain needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
+    await page
+      .locator('input[autocomplete="current-password"]')
+      .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
+    // Ant Design inserts a space between two Chinese characters (`autoInsertSpace`), so the accessible
+    // name is "登 录", not "登录". Matching on the characters rather than the spacing keeps this honest.
+    await page.getByRole('button', { name: /登\s*录/ }).click();
+    // The shell's menu is the language-independent evidence that sign-in landed: the item labels are
+    // translated, the menu structure is not.
+    await page.locator('li.ant-menu-item').first().waitFor();
+
+    // The two contract changes of T154, asked against the assembled server rather than a mocked fetch.
+    const missing = await context.request.get(`${BASE}/api/v1/definitely-not-a-route`);
+    assert.equal(missing.status(), 404);
+    assert.equal((await missing.json()).code, 'UNKNOWN_PATH');
+
+    await page.locator('li.ant-menu-item').filter({ hasText: '我的账号' }).first().click();
+    const logout = page.waitForResponse((answer) => answer.url().endsWith('/api/v1/logout'));
+    await page.getByRole('button', { name: /退\s*出/ }).click();
+    assert.equal((await logout).status(), 204);
+    await page.locator('input[autocomplete="username"]').waitFor({ state: 'visible' });
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('on a phone viewport the navigation lives in the header drawer, not a sidebar', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the responsive chain needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser, { width: 390, height: 844 });
+  try {
+    const page = await context.newPage();
+    const hamburger = page.locator('button[aria-label="打开导航菜单"]');
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
+    await page
+      .locator('input[autocomplete="current-password"]')
+      .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
+    await page.getByRole('button', { name: /登\s*录/ }).click();
+    // On the phone the menu lives inside the closed drawer, so the login-landed evidence is the
+    // hamburger, not a visible menu item.
+    await hamburger.waitFor({ state: 'visible' });
+
+    // Below 768px the sidebar is gone entirely, and the header carries the only way into the
+    // navigation: the hamburger. The console must also fit the phone - a horizontal scrollbar here
+    // is the exact finding the 2026-11-20 audit raised (A1).
+    assert.equal(await page.locator('.ant-layout-sider').count(), 0);
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(scrollWidth <= 390, `document overflows the phone viewport: ${scrollWidth}px`);
+
+    // The hamburger opens the drawer; the drawer's menu marks the current screen and picks tabs.
+    await hamburger.click();
+    const drawer = page.locator('.ant-drawer-open');
+    await drawer.waitFor();
+    assert.equal(await drawer.locator('nav').count(), 1);
+    await drawer.locator('.ant-menu-item-selected').waitFor();
+    await drawer.locator('li.ant-menu-item').filter({ hasText: '我的账号' }).first().click();
+
+    // Picking a screen writes its fragment and closes the drawer.
+    await page.waitForURL(/#\/me$/);
+    assert.equal(await page.locator('.ant-drawer-open').count(), 0);
+
+    // Back on the designed window the sidebar returns and the hamburger retires.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('.ant-layout-sider').waitFor({ state: 'visible' });
+    assert.equal(await hamburger.count(), 0);
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('pseudo-localised labels do not overflow the phone viewport', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the pseudo-localisation chain needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser, { width: 390, height: 844 }, { pseudo: true });
+  try {
+    const page = await context.newPage();
+    const fits = async (where) => {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(
+        scrollWidth <= 390,
+        `${where} overflows the phone viewport under pseudo-localisation: ${scrollWidth}px`,
+      );
+    };
+
+    // The URL asks for the lens as well as the init script's localStorage key: two independent ways in,
+    // and the query string is what forces a fresh document for every screen below.
+    const screen = (tab) => `${BASE}?pseudo=1&screen=${tab}#/${tab}`;
+    await page.goto(`${BASE}?pseudo=1`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#lightningpom-shell').waitFor();
+    // A green overflow assertion only means something if the lens is really on: without this guard a
+    // build that lost the pseudo hook would measure ordinary Chinese labels and pass for the wrong
+    // reason. The document title is written through the same catalog, so its stretched length is the
+    // cheapest proof that every t() below is the lens output.
+    const title = await page.title();
+    assert.ok(
+      title.length > 'LightningPom 控制台'.length,
+      `the pseudo-localisation lens is not on: document title is still "${title}"`,
+    );
+    await fits('the sign-in gate');
+
+    await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
+    await page
+      .locator('input[autocomplete="current-password"]')
+      .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
+    await page.getByRole('button', { name: /登\s*录/ }).click();
+    // On the phone the sidebar is gone and the menu lives in the closed drawer, so the signed-in
+    // evidence is the header's hamburger - addressed by its prefix, because the lens stretches the
+    // rest of the aria-label too.
+    const hamburger = page.locator('button[aria-label^="打开导航菜单"]');
+    await hamburger.waitFor({ state: 'visible' });
+
+    // The lens stretches every catalog sentence by a third, so a label that only fits the Chinese
+    // text shows its overflow here. The five widest surfaces are the ones worth asking.
+    const content = page.locator('.ant-layout-content');
+    for (const tab of ['alerts', 'builds', 'org', 'agents']) {
+      // A distinct query string makes this a new document rather than a same-document hash change:
+      // the waits below then belong to this screen alone, never to what the previous one left behind.
+      await page.goto(screen(tab), { waitUntil: 'domcontentloaded' });
+      try {
+        // Signed-in evidence first, so a lost session is not measured as a screen.
+        await hamburger.waitFor({ state: 'visible', timeout: 15_000 });
+        // Every screen does paint a card, and scoping the wait to the content area keeps a closed
+        // drawer's portal from satisfying it - the hidden-table trap that made the old `.ant-table`
+        // wait hang on the Tabs panes.
+        await content.locator('.ant-card').first().waitFor({ state: 'visible', timeout: 15_000 });
+        // The cards' own reads are still in flight when the card mounts; measuring then reads the
+        // "loading" sentence rather than the labels that stay. Wait until no visible spinner remains.
+        await page.waitForFunction(
+          () => {
+            const area = document.querySelector('.ant-layout-content');
+            if (area === null) {
+              return false;
+            }
+            return [...area.querySelectorAll('.ant-spin-spinning')].every(
+              (spin) => spin.getClientRects().length === 0,
+            );
+          },
+          undefined,
+          { timeout: 15_000 },
+        );
+      } catch (error) {
+        const state = await page.evaluate(() => ({
+          url: window.location.href,
+          hash: window.location.hash,
+          content: document.querySelector('.ant-layout-content') !== null,
+          cards: document.querySelectorAll('.ant-layout-content .ant-card').length,
+          spinning: document.querySelectorAll('.ant-layout-content .ant-spin-spinning').length,
+          text: document.body.textContent.replaceAll(/\s+/g, ' ').slice(0, 300),
+        }));
+        throw new Error(`${tab} screen did not settle: ${error.message} ${JSON.stringify(state)}`);
+      }
+      await fits(`the ${tab} screen`);
+    }
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});

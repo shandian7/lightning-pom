@@ -1,0 +1,1705 @@
+package com.lightningpom.arch;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.controlplane.security.Argon2PasswordHasher;
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentUpgradeStatus;
+import com.lightningpom.core.agent.SubjectKind;
+import com.lightningpom.core.alert.AlertChannelKind;
+import com.lightningpom.core.alert.AlertDeliveryKind;
+import com.lightningpom.core.alert.AlertDeliveryStatus;
+import com.lightningpom.core.alert.AlertEventState;
+import com.lightningpom.core.alert.AlertRuleType;
+import com.lightningpom.core.alert.AlertSeverity;
+import com.lightningpom.core.alert.AlertStateValue;
+import com.lightningpom.core.asset.AssetAuthType;
+import com.lightningpom.core.build.BuildReleaseBatchStatus;
+import com.lightningpom.core.build.BuildReleaseFileAction;
+import com.lightningpom.core.build.BuildReleaseFileRollbackState;
+import com.lightningpom.core.build.BuildReleaseRollbackStatus;
+import com.lightningpom.core.build.BuildReleaseStatus;
+import com.lightningpom.core.build.BuildReleaseStepKind;
+import com.lightningpom.core.build.BuildReleaseStepStatus;
+import com.lightningpom.core.build.BuildRunStatus;
+import com.lightningpom.core.build.BuildType;
+import com.lightningpom.core.build.RepositoryKind;
+import com.lightningpom.core.command.CommandRunStatus;
+import com.lightningpom.core.enroll.EnrollmentCode;
+import com.lightningpom.core.identity.AccountPolicy;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.UserAccount;
+import com.lightningpom.core.observation.AgentMetricKind;
+import com.lightningpom.core.port.CommandAbortStore;
+import com.lightningpom.core.port.LoginThrottle;
+import com.lightningpom.core.port.TransferLedger;
+import com.lightningpom.core.script.ScriptKind;
+import com.lightningpom.core.script.ScriptRunStatus;
+import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.SessionTokens;
+import com.lightningpom.core.system.SystemBackup.Status;
+import com.lightningpom.core.system.UpgradeStage;
+import com.lightningpom.core.system.UpgradeTarget;
+import com.lightningpom.protocol.FileChunk;
+import com.lightningpom.protocol.FileDirection;
+import com.lightningpom.protocol.ServiceActualState;
+import com.lightningpom.protocol.ServiceDesiredState;
+import com.lightningpom.protocol.ServiceHealth;
+import com.lightningpom.protocol.ServiceProbeKind;
+import com.lightningpom.protocol.ServiceRestartPolicy;
+import com.lightningpom.protocol.ServiceRunMode;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Every column that declares a width, and what keeps a write inside it.
+ *
+ * <p>{@code T35} and {@code T36} fixed three columns by naming a bound in code and comparing it with the
+ * declaration, and {@code T36} then surveyed the whole schema by hand and wrote the result into the handoff as
+ * prose: forty bounded columns, exactly one dialect divergence. A sentence like that goes wrong the day someone
+ * adds a column, and it carries no citation to fail against. This class makes the survey itself the input: the
+ * columns are enumerated from the migrations, and the only hand-written part is the reason each one is safe.
+ *
+ * <p>Two of those reasons are measured rather than asserted, which is the part worth defending: the digest
+ * columns are proven by running the digest functions, and the three CHECK-constrained vocabularies are compared
+ * against the Java enums whose names are written into them. A fourth — {@code file_transfer.state} — is
+ * registered as deliberately unchecked, and {@code T32} owns that claim.
+ *
+ * <p>What this does <em>not</em> do is re-compare the numeric bounds with the declarations: that lives in
+ * {@link RowTextWidthInventoryTest}, and the reasons below name it, so the same number is never kept in two
+ * places.
+ */
+class BoundedColumnInventoryTest {
+
+    private static final List<String> DIALECTS = List.of("mysql", "sqlite");
+
+    /**
+     * A floor, not a target: the scan reading fewer columns than the schema has is a broken instrument, not a
+     * smaller schema.
+     */
+    private static final int BOUNDED_COLUMNS_FLOOR = 40;
+
+    private static final Pattern CREATE_BLOCK = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\n\\)", Pattern.DOTALL);
+    private static final Pattern COLUMN_VARCHAR =
+            Pattern.compile("^[ ]{4}(\\w+) +VARCHAR\\((\\d+)\\)", Pattern.MULTILINE);
+    private static final Pattern COLUMN_TEXT = Pattern.compile("^[ ]{4}(\\w+) +TEXT\\b", Pattern.MULTILINE);
+    private static final Pattern ADDED_VARCHAR =
+            Pattern.compile("ALTER TABLE (\\w+) ADD COLUMN (\\w+) +VARCHAR\\((\\d+)\\)");
+    private static final Pattern ADDED_TEXT = Pattern.compile("ALTER TABLE (\\w+) ADD COLUMN (\\w+) +TEXT\\b");
+    private static final Pattern CHECK_LIST = Pattern.compile("CHECK \\((\\w+) IN \\(([^)]*)\\)\\)");
+
+    /** The one place the two engines are allowed to disagree about a width. */
+    private static final String REGISTERED_WIDTH_DIVERGENCE = "file_transfer.cancel_requested";
+
+    /**
+     * {@code table.column} -> why a write cannot exceed the declared width. The first token names the family, so
+     * the claims that are measured here can be driven off this list instead of a second copy of it; the rest of
+     * the text says where a claim lives that this class cannot measure itself.
+     */
+    private static final Map<String, String> REASONS = reasons();
+
+    private static Map<String, String> reasons() {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String column : List.of(
+                "tenant.id",
+                "enrollment_code.tenant_id",
+                "audit_event.tenant_id",
+                "audit_event.event_id",
+                "agent.tenant_id",
+                "agent.id",
+                "app_user.id",
+                "app_membership.user_id",
+                "app_membership.tenant_id",
+                "chain_head.tenant_id",
+                "file_transfer.tenant_id",
+                "file_transfer.agent_id",
+                "command_abort.tenant_id",
+                "command_abort.agent_id",
+                "asset.tenant_id",
+                "asset.id",
+                "docker_registry.tenant_id",
+                "docker_registry.id",
+                "alert_channel.tenant_id",
+                "alert_channel.id",
+                "alert_rule.tenant_id",
+                "alert_rule.id",
+                "alert_rule_owner.tenant_id",
+                "alert_rule_owner.rule_id",
+                "alert_rule_owner.user_id",
+                "alert_rule_channel.tenant_id",
+                "alert_rule_channel.rule_id",
+                "alert_rule_channel.channel_id",
+                "alert_state.tenant_id",
+                "alert_state.rule_id",
+                "alert_event.id",
+                "alert_event.tenant_id",
+                "alert_event.rule_id",
+                "alert_eval_lease.tenant_id",
+                "alert_delivery.id",
+                "alert_delivery.tenant_id",
+                "alert_delivery.event_id",
+                "alert_delivery.channel_id",
+                "system_backup.id",
+                "system_certificate.id",
+                "git_repository.tenant_id",
+                "git_repository.id",
+                "build_config.tenant_id",
+                "build_config.id",
+                "build_config.repository_id",
+                "build_hook.tenant_id",
+                "build_hook.config_id",
+                "build_run.tenant_id",
+                "build_run.id",
+                "build_run.config_id",
+                "build_run.runner_id",
+                "build_release.tenant_id",
+                "build_release.id",
+                "build_release.batch_id",
+                "build_release.config_id",
+                "build_release.run_id",
+                "build_release.running_run_id",
+                "build_release.target_agent_id",
+                "build_release.pre_script_id",
+                "build_release.post_script_id",
+                "build_release_batch.tenant_id",
+                "build_release_batch.id",
+                "build_release_batch.config_id",
+                "build_release_batch.run_id",
+                "build_release_batch.running_run_id",
+                "build_release_batch.pre_script_id",
+                "build_release_batch.post_script_id",
+                "build_schedule.tenant_id",
+                "build_schedule.config_id",
+                "terminal_ticket.tenant_id",
+                "terminal_ticket.asset_id",
+                "script.tenant_id",
+                "script.id",
+                "script_run.tenant_id",
+                "script_run.id",
+                "script_run.script_id",
+                "script_run.agent_id",
+                "operator_session.id",
+                "operator_session.user_id",
+                "operator_session.tenant_id",
+                "account_invitation.id",
+                "account_invitation.tenant_id",
+                "account_invitation.created_by",
+                "app_user_oidc.user_id")) {
+            out.put(column, "uuid|minted from a java.util.UUID; the length is measured in this class");
+        }
+        for (String column : List.of(
+                "enrollment_code.digest",
+                "audit_event.prev_hash",
+                "audit_event.hash",
+                "chain_head.last_hash",
+                "file_transfer.path_digest",
+                "file_transfer.sha256",
+                "login_failure.throttle_key",
+                "terminal_ticket.token_digest",
+                "terminal_ticket.session_digest",
+                "operator_session.session_digest",
+                "account_invitation.digest")) {
+            out.put(column, "digest|sha-256 rendered as hex; each producer is measured in this class");
+        }
+        out.put(
+                "agent.kind",
+                "enum|SubjectKind, checked against the column and its CHECK (V48): both kinds"
+                        + " share the roster table and the handshake, and part ways at the frames");
+        out.put("app_user.identity_source", "enum|UserAccount.Origin, checked against the column and its CHECK");
+        out.put("app_user.status", "enum|UserAccount.Status, checked against the column and its CHECK");
+        out.put("app_membership.role", "enum|Role, checked against the column and its CHECK");
+        out.put("file_transfer.direction", "enum|FileDirection, checked against the column and its CHECK");
+        out.put("file_transfer.state", "enum|TransferLedger.State, checked against the column and its CHECK");
+        out.put(
+                "command_abort.state",
+                "enum|CommandAbortStore.InstructionState, checked against the column and its CHECK");
+        out.put("asset.auth_type", "enum|AssetAuthType, checked against the column and its CHECK");
+        out.put("asset.name", "bound|Asset.MAX_NAME_CHARS, compared in RowTextWidthInventoryTest");
+        out.put("asset.host", "bound|Asset.MAX_HOST_CHARS, compared in RowTextWidthInventoryTest");
+        out.put("asset.username", "bound|Asset.MAX_USERNAME_CHARS, compared in RowTextWidthInventoryTest");
+        out.put("asset.remark", "bound|Asset.MAX_REMARK_CHARS, compared in RowTextWidthInventoryTest");
+        out.put(
+                "asset.host_key_fingerprint",
+                "bound|Asset.MAX_FINGERPRINT_CHARS, compared in" + " RowTextWidthInventoryTest");
+        out.put("script.name", "bound|Script.MAX_NAME_CHARS, compared in RowTextWidthInventoryTest");
+        out.put("script.description", "bound|Script.MAX_DESCRIPTION_CHARS, compared in RowTextWidthInventoryTest");
+        out.put("script.kind", "enum|ScriptKind, checked against the column and its CHECK");
+        out.put("script.default_args", "bound|Script.MAX_DEFAULT_ARGS_CHARS, compared in RowTextWidthInventoryTest");
+        out.put(
+                "script.body",
+                "bound|Script.MAX_BODY_CHARS, refused in the record before the write because"
+                        + " this engine's STRICT mode would otherwise truncate where SQLite accepts");
+        out.put(
+                "script.created_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put(
+                "script.updated_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put(
+                "script_run.command_id",
+                "minted|RunScriptUseCase mints the command id as a UUID; the column"
+                        + " leaves room for a future command-id shape, the same allowance command_running makes");
+        out.put(
+                "script_run.actor",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put("script_run.status", "enum|ScriptRunStatus, checked against the column and its CHECK");
+        out.put(
+                "script_trigger.tenant_id",
+                "uuid|the tenant id every tenant-scoped row carries; written by the M15-4 trigger store");
+        out.put("build_trigger.tenant_id", "uuid|the tenant id every tenant-scoped row carries; P2#17 trigger store");
+        out.put("build_trigger.id", "uuid|the trigger id minted by CreateBuildTriggerUseCase");
+        out.put(
+                "build_trigger.config_id",
+                "uuid|the build configuration the trigger starts, validated before the write");
+        out.put("build_trigger.name", "bound|BuildTrigger.MAX_NAME_CHARS, refused by the record constructor");
+        out.put("build_trigger.token_hash", "bound|64 hex characters of SHA-256, enforced by the CHECK");
+        out.put("build_trigger.token_prefix", "bound|BuildTrigger.MAX_PREFIX_CHARS, display only");
+        out.put(
+                "build_trigger.created_by",
+                "bound|the operator id that minted it; the door re-reads this person rights");
+        out.put("script_trigger.id", "uuid|the trigger id minted by CreateScriptTriggerUseCase");
+        out.put(
+                "script_trigger.script_id",
+                "uuid|the script row the trigger fires, validated by the use case before the row is written");
+        out.put(
+                "script_trigger.agent_id",
+                "uuid|the one machine a trigger may target, fixed at creation so the public route cannot choose one");
+        out.put(
+                "script_trigger.name",
+                "bound|ScriptTrigger.MAX_NAME_CHARS, refused by the record constructor before the row is written");
+        out.put(
+                "script_trigger.token_hash",
+                "digest|ScriptTriggerTokens.digest, the SHA-256 hex of the token the public door presents");
+        out.put(
+                "script_trigger.token_prefix",
+                "bound|ScriptTriggerTokens.prefix, eight characters; the column leaves room for a future prefix shape");
+        out.put(
+                "script_trigger.variables_json",
+                "bound|ScriptTriggerVariables, at most 32 entries of at most 2048 characters each, refused before"
+                        + " the write; TEXT because the map's total is bounded by those two counts rather than by a"
+                        + " second column width");
+        out.put("tenant_variable.tenant_id", "uuid|the tenant the variable belongs to (M15-5)");
+        out.put(
+                "tenant_variable.var_key",
+                "bound|TenantVariable.MAX_KEY_CHARS, refused by the record constructor before the row is written");
+        out.put(
+                "tenant_variable.plain_value",
+                "bound|TenantVariable.MAX_VALUE_CHARS, refused by the record constructor before the row is written");
+        out.put(
+                "tenant_variable.sealed_value",
+                "bound|TenantVariableCipher's envelope: TEXT in both dialects, because the ciphertext length is the"
+                        + " envelope format's business rather than a column this record can measure");
+        out.put(
+                "tenant_variable.created_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put(
+                "tenant_variable.updated_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put(
+                "script_trigger.created_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put(
+                "asset.created_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put(
+                "asset.updated_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column"
+                        + " leaves room for a future actor shape");
+        out.put(
+                "asset.secret_ciphertext",
+                "bound|AesGcmAssetSecretCipher's v1: envelope; TEXT in both dialects,"
+                        + " as the column carries the variable-length nonce and ciphertext");
+        out.put(
+                "terminal_ticket.user_id",
+                "bound|Principal.id, a 36-character UUID string in production; the"
+                        + " column leaves room for a future actor shape");
+        out.put(
+                "tenant.display_name",
+                "bound|AccountPolicy.MAX_DISPLAY_NAME_CHARS, compared in" + " RowTextWidthInventoryTest");
+        out.put(
+                "app_user.display_name",
+                "bound|AccountPolicy.MAX_DISPLAY_NAME_CHARS, compared in" + " RowTextWidthInventoryTest");
+        out.put(
+                "account_invitation.display_name",
+                "bound|AccountPolicy.MAX_DISPLAY_NAME_CHARS, checked by"
+                        + " CreateInvitationUseCase before the row is written and compared in"
+                        + " RowTextWidthInventoryTest");
+        out.put(
+                "app_user_mfa.user_id",
+                "bound|Principal.id, a 36-character UUID string in production; the"
+                        + " column leaves room for a future actor shape, like every other user-id column");
+        out.put(
+                "app_user_mfa.secret_ciphertext",
+                "bound|AesGcmMfaSecretCipher's v1: envelope; the column carries a"
+                        + " variable-length nonce and ciphertext, and 512 is the same headroom the asset secret"
+                        + " column takes for the identical shape");
+        out.put(
+                "app_user_oidc.issuer",
+                "bound|the configured discovery issuer, refused above 255 characters by OidcIdentity before"
+                        + " anything is written - the same ceiling the OIDC discovery document names");
+        out.put(
+                "app_user_oidc.subject",
+                "bound|the ID Token's sub claim, refused above 255 characters by OidcIdentity before anything"
+                        + " is written; the claim is the issuer's stable identifier for the person");
+        out.put(
+                "app_user_oidc.email",
+                "bound|RFC 5321's 320-character forward-path ceiling, refused by OidcIdentity; the column is"
+                        + " evidence of the address seen, never a matching input after the first sign-in");
+        out.put(
+                "enrollment_code.agent_name",
+                "bound|AgentRecord.MAX_NAME_CHARS, compared in" + " RowTextWidthInventoryTest");
+        out.put("agent.name", "bound|AgentRecord.MAX_NAME_CHARS, compared in RowTextWidthInventoryTest");
+        out.put(
+                "build_config.name",
+                "bound|BuildConfig.MAX_NAME_CHARS, refused by the record's canonical constructor before"
+                        + " anything is written; the same bound the script name takes");
+        out.put(
+                "build_config.branch",
+                "bound|BuildConfig.MAX_BRANCH_CHARS and the ref charset, refused by the record before"
+                        + " anything is written - a ref is a clone argument, not free text");
+        out.put(
+                "build_config.artifact_paths",
+                "bound|newline-joined declared paths, each at most BuildConfig.MAX_ARTIFACT_PATH_CHARS"
+                        + " and at most MAX_ARTIFACT_PATHS of them, traversal refused, by the record");
+        out.put(
+                "build_config.build_command",
+                "bound|BuildConfig.MAX_COMMAND_CHARS, the same ceiling the script body takes, refused by"
+                        + " the record before anything is written");
+        out.put(
+                "build_config.build_type",
+                "enum|BuildType, checked against the column and its CHECK (V53): a configuration is either a"
+                        + " shell build or a container build, and a third value would be an executor nobody wrote");
+        out.put(
+                "build_config.dockerfile",
+                "bound|BuildConfig.MAX_DOCKERFILE_CHARS, relative and traversal-free, null for a shell build;"
+                        + " the record refuses the path the runner would join to its workspace");
+        out.put(
+                "build_config.image_tag",
+                "bound|BuildConfig.MAX_IMAGE_TAG_CHARS, a lower-case Docker reference with an optional tag,"
+                        + " null for a shell build; the record refuses anything the engine could not tag");
+        out.put(
+                "build_run.status",
+                "enum|BuildRunStatus, checked against the column and its CHECK (V51, widened by V56 for the"
+                        + " up-to-date terminal): the six states are the state machine, and a value outside them would"
+                        + " be a row no reader can place");
+        out.put(
+                "build_release.status",
+                "enum|BuildReleaseStatus, checked against the column and its CHECK (V57): a release is running"
+                        + " or it has ended well or badly, and a fourth value would be a row no reader can place");
+        out.put(
+                "build_release.root_id",
+                "bound|BuildRelease.MAX_ROOT_CHARS, refused by the record before anything is written; the id is"
+                        + " one the target agent itself configured and travels on the file wire");
+        out.put(
+                "build_release.target_path",
+                "bound|BuildRelease.MAX_TARGET_PATH_CHARS, refused by the record before anything is written -"
+                        + " relative, traversal-free and without a trailing slash, the same shape the agent's"
+                        + " FileRoots enforces on the far end");
+        out.put(
+                "build_release.requested_by",
+                "bound|caller.id() at StartBuildReleaseUseCase, a UUID string; the id column's family measures"
+                        + " the same shape, and the column leaves room for a future actor shape");
+        out.put(
+                "build_release.failure_reason",
+                "bound|BuildRelease's platform codes (NOT_SUCCEEDED, RUNNER_LOST, MANIFEST_MISSING,"
+                        + " MANIFEST_INVALID, PULL_FAILED, PUSH_FAILED, PRE_SCRIPT_FAILED, POST_SCRIPT_FAILED,"
+                        + " TARGET_UNREACHABLE, INTERNAL), each at most the column's width by construction; the code"
+                        + " is a word, not free text");
+        out.put(
+                "build_release.failure_detail",
+                "bound|BuildRelease.MAX_DETAIL_CHARS, clipped by FinishBuildReleaseUseCase before the write and"
+                        + " refused by the record above that width; the sentence is the operator's explanation, the"
+                        + " code is what the console branches on");
+        out.put(
+                "build_release_batch.status",
+                "enum|BuildReleaseBatchStatus, checked against the column and its CHECK (V58): the batch is running,"
+                        + " all targets succeeded, some did, or all failed; a value outside those four would be a row"
+                        + " the console cannot place");
+        out.put(
+                "build_release_batch.requested_by",
+                "bound|caller.id() at StartBuildReleaseUseCase, a UUID string; the id column's family measures"
+                        + " the same shape, and the column leaves room for a future actor shape");
+        out.put(
+                "build_release_batch.failure_reason",
+                "bound|BuildReleaseBatch's platform codes (TARGETS_FAILED and the shared target codes), each at"
+                        + " most the column's width by construction; the code is a word, not free text");
+        out.put(
+                "build_release_batch.failure_detail",
+                "bound|BuildReleaseBatch.MAX_DETAIL_CHARS, clipped by FinishBuildReleaseUseCase before the write and"
+                        + " refused by the record above that width; the sentence is the operator's explanation");
+        out.put(
+                "build_release_file.tenant_id",
+                "uuid|the rollback capture runs under the caller's tenant, the same 36-character shape measured here");
+        out.put(
+                "build_release_file.id",
+                "uuid|BuildReleaseRunner mints one id per captured file, the same java.util.UUID string measured here");
+        out.put(
+                "build_release_file.batch_id",
+                "uuid|the release batch the capture belongs to; the record takes the same UUID string");
+        out.put(
+                "build_release_file.target_id",
+                "uuid|the target row the file was captured on; the record takes the same UUID string");
+        out.put(
+                "build_release_file.relative_path",
+                "bound|BuildReleaseFile.MAX_RELATIVE_PATH_CHARS, refused by the record before the write -"
+                        + " relative, traversal-free and without empty or '.' segments, the same shape the"
+                        + " agent's FileRoots enforces on the far end");
+        out.put(
+                "build_release_file.file_action",
+                "enum|BuildReleaseFileAction, checked against the column and its CHECK (V88): a file was either"
+                        + " created by the release or replaced by it, and a third value would be a rollback that"
+                        + " cannot decide whether to push or delete");
+        out.put(
+                "build_release_file.old_sha256",
+                "bound|BuildReleaseFile.MAX_SHA256_CHARS, refused by the record for a replaced file; a created"
+                        + " file carries null, which the CHECK also states");
+        out.put(
+                "build_release_file.backup_path",
+                "bound|BuildReleaseFile.MAX_BACKUP_PATH_CHARS, refused by the record and resolved by the spool"
+                        + " store against its release ground; a created file carries null");
+        out.put(
+                "build_release_file.rollback_state",
+                "enum|BuildReleaseFileRollbackState, checked against the column and its CHECK (V88): pending,"
+                        + " rolled back or failed, and the record carries the time for the two terminal values");
+        out.put(
+                "build_release_rollback.tenant_id",
+                "uuid|the rollback is filed under the caller's tenant, the same 36-character shape measured here");
+        out.put(
+                "build_release_rollback.id",
+                "uuid|RollbackBuildReleaseUseCase mints one id per attempt, the same java.util.UUID string measured here");
+        out.put(
+                "build_release_rollback.batch_id",
+                "uuid|the release the rollback undoes; the record takes the same UUID string");
+        out.put(
+                "build_release_rollback.running_batch_id",
+                "uuid|null while no rollback runs, the batch id while one does; the unique index over"
+                        + " (tenant_id, running_batch_id) is the one-at-a-time claim");
+        out.put(
+                "build_release_rollback.status",
+                "enum|BuildReleaseRollbackStatus, checked against the column and its CHECK (V88): running,"
+                        + " succeeded, partial or failed, and the record's counts have to agree with the state");
+        out.put(
+                "build_release_rollback.requested_by",
+                "bound|BuildReleaseRollback.MAX_REQUESTED_BY_CHARS, refused by the record; caller.id() is a UUID"
+                        + " string, and the column leaves room for a future actor shape");
+        out.put(
+                "build_release_rollback.failure_reason",
+                "bound|the platform's one batch code (TARGETS_FAILED), a word by construction; the record refuses"
+                        + " a blank actor but the code is written by the runner");
+        out.put(
+                "build_release_rollback.failure_detail",
+                "bound|BuildReleaseRollback.MAX_DETAIL_CHARS, the runner's bounded summary of how many targets"
+                        + " could not be taken back; the code is what the console branches on");
+        out.put(
+                "agent_metric_sample.tenant_id",
+                "uuid|the session that received the sample supplies its tenant, the same 36-character shape measured here");
+        out.put(
+                "agent_metric_sample.id",
+                "uuid|JdbcMetricHistoryStore mints one id per append, the same java.util.UUID string measured here");
+        out.put(
+                "agent_metric_sample.agent_id",
+                "uuid|the authenticated session's AgentId, the same 36-character shape measured here");
+        out.put(
+                "agent_metric_rollup.tenant_id",
+                "uuid|the sample's tenant, carried into the bucket row by the same writer");
+        out.put(
+                "agent_metric_rollup.agent_id",
+                "uuid|the sample's machine id, carried into the bucket row by the same writer");
+        out.put(
+                "agent_metric_rollup.metric",
+                "enum|AgentMetricKind, checked against the column and its CHECK (V89): a bucket is one of the seven"
+                        + " named metrics, and a value outside them would be a row the history chart cannot label");
+        out.put(
+                "agent_metric_cleanup.id",
+                "bound|the one literal this table is seeded with ('metrics'), refused by no code path because"
+                        + " no code inserts a second row; the primary key is the row's identity");
+        out.put(
+                "agent_metric_cleanup.lease_owner",
+                "bound|an instance's UUID string from MetricHistoryCleanupScheduler, at most 36 characters against"
+                        + " the column's 64; null while no cleanup is running");
+        out.put(
+                "build_release_step.tenant_id",
+                "uuid|minted by StartBuildReleaseUseCase from the caller's tenant, the same 36-character shape"
+                        + " measured in this class");
+        out.put(
+                "build_release_step.batch_id",
+                "uuid|StartBuildReleaseUseCase mints one batch id per request; the record and the column take the"
+                        + " same java.util.UUID string measured in this class");
+        out.put(
+                "build_release_step.target_id",
+                "uuid|StartBuildReleaseUseCase mints one target id per row and the orchestrator copies it; null is"
+                        + " the shared pull, which names no target");
+        out.put(
+                "build_release_step.step",
+                "enum|BuildReleaseStepKind, checked against the column and its CHECK (V59, widened by V88): the seven named points"
+                        + " are the log's vocabulary, and a value outside them would be a line the console cannot label");
+        out.put(
+                "build_release_step.status",
+                "enum|BuildReleaseStepStatus, checked against the column and its CHECK (V59): a step is written when"
+                        + " it ends, and SKIPPED says a script was configured away rather than failed");
+        out.put(
+                "build_release_step.detail",
+                "bound|BuildReleaseStep.MAX_DETAIL_CHARS, clipped by BuildReleaseRunner before the record is built;"
+                        + " the text names exit codes, output digests and artifact sizes, never the output itself");
+        out.put(
+                "build_hook.updated_by",
+                "composition|caller.id() at ConfigureBuildHookUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "build_hook.secret_ciphertext",
+                "bound|AesGcmBox's v1 envelope around the base64 hook secret; TEXT in both dialects, the"
+                        + " same variable-length nonce and ciphertext the git and registry secret columns carry");
+        out.put(
+                "build_run.requested_by",
+                "bound|caller.id() at StartBuildRunUseCase, a UUID string; the id column's family measures the"
+                        + " same shape");
+        out.put(
+                "build_run.failure_reason",
+                "bound|the platform's reason codes (BUSY, CANCELLED, TIMED_OUT, GIT_FAILED, RUNNER_LOST...),"
+                        + " each at most the column's width by construction; the code is a word, not free text");
+        out.put(
+                "build_run.commit_sha",
+                "bound|git rev-parse HEAD prints 40 or 64 lower-case hex characters, and BuildEnd refuses any"
+                        + " other shape before the recorder writes the row (V56), so the column's 64 is the widest"
+                        + " object name git can emit");
+        out.put(
+                "build_config.schedule_cron",
+                "bound|CronSchedule refuses an expression longer than its MAX_CHARS before the record is"
+                        + " stored, and the same parser decides the fire times, so the column never carries text the"
+                        + " scheduler could not read");
+        out.put(
+                "build_schedule.lease_owner",
+                "composition|UUID.randomUUID().toString() at BuildCronScheduler, the same 36-character shape"
+                        + " every id column in this file carries; a lease owner is an instance identity, not a name");
+        out.put(
+                "build_config.created_by",
+                "composition|caller.id() at CreateBuildConfigUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "build_config.updated_by",
+                "composition|caller.id() at UpdateBuildConfigUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "git_repository.url",
+                "bound|GitUrls.MAX_CHARS, refused by GitUrls.require before anything is"
+                        + " written; the host inside the url is lower-cased, so the ceiling is on the normalized form");
+        out.put(
+                "git_repository.username",
+                "bound|GitCredentials.MAX_USERNAME_CHARS, refused by the record constructor before anything is"
+                        + " sealed - the same constructor bounds the password and private key secrets, whose"
+                        + " encrypted form is what this column actually carries");
+        out.put(
+                "git_repository.kind",
+                "enum|RepositoryKind, parsed by RepositoryKind.parse before anything is written; V91's CHECK"
+                        + " holds the same GIT/SVN set and the enum check below compares both dialects");
+        out.put(
+                "git_repository.svn_url",
+                "bound|SvnUrls.MAX_CHARS, refused by SvnUrls.require before anything is written; the host inside"
+                        + " the url is lower-cased, so the ceiling is on the normalized form");
+        out.put(
+                "git_repository.svn_username",
+                "bound|GitCredentials.MAX_USERNAME_CHARS, refused by the credentials record before anything is"
+                        + " sealed - the same constructor the git username uses");
+        out.put(
+                "git_repository.svn_secret_ciphertext",
+                "bound|AesGcmBox's v1: envelope; this column carries the same variable-length nonce and ciphertext"
+                        + " as git_repository.secret_ciphertext, for the same reason");
+        out.put(
+                "git_repository.svn_trust_anchor",
+                "bound|GitRepository.MAX_TRUST_ANCHOR_CHARS, refused by the record constructor before the row is"
+                        + " written; null when the operator did not configure one");
+        out.put(
+                "service_definition.tenant_id",
+                "uuid|the tenant id every control-plane row carries; written by the M14-3 service store");
+        out.put("service_definition.id", "uuid|the service id minted by the control-plane service store in M14-3");
+        out.put(
+                "service_definition.agent_id",
+                "uuid|the agent id the definition targets, parsed before the row is written in M14-3");
+        out.put(
+                "service_definition.name",
+                "bound|ServiceDefinitionPayload.MAX_NAME_CHARS, refused by the frame and to be refused by the M14-3 write");
+        out.put(
+                "service_definition.run_mode",
+                "enum|ServiceRunMode, parsed by the frame and V93's CHECK; JAR/FILE/SCRIPT");
+        out.put(
+                "service_definition.main_class",
+                "bound|ServiceDefinitionPayload.MAX_CLASS_CHARS, refused by the frame before the row exists");
+        out.put(
+                "service_definition.jvm_args",
+                "bound|ServiceDefinitionPayload.MAX_JVM_ARGS_CHARS, refused by the frame before the row exists");
+        out.put(
+                "service_definition.args",
+                "bound|ServiceDefinitionPayload.MAX_ARGS_CHARS, refused by the frame before the row exists");
+        out.put(
+                "service_definition.command",
+                "bound|ServiceDefinitionPayload.MAX_COMMAND_CHARS, refused by the frame before the row exists");
+        out.put(
+                "service_definition.script_id",
+                "uuid|the script row a SCRIPT definition names, validated by the frame and the M14-3 store");
+        out.put(
+                "service_definition.working_directory",
+                "bound|ServiceDefinitionPayload.MAX_WORKING_DIRECTORY_CHARS, refused by the frame before the row exists");
+        out.put(
+                "service_definition.environment_ciphertext",
+                "bound|AesGcmBox's v1: envelope, the same variable-length shape every environment/secret column takes");
+        out.put(
+                "service_definition.restart_policy",
+                "enum|ServiceRestartPolicy, parsed by the frame and V93's CHECK; ON_FAILURE/ALWAYS/NEVER");
+        out.put(
+                "service_definition.probe_kind",
+                "enum|ServiceProbeKind, parsed by the frame and V97's CHECK; NONE/TCP/HTTP");
+        out.put(
+                "service_definition.probe_path",
+                "bound|ServiceProbe.MAX_PATH_CHARS, refused by the record before the row exists; null for"
+                        + " NONE and TCP");
+        out.put(
+                "service_runtime.health",
+                "enum|ServiceHealth, parsed by the frame and V97's CHECK; UNKNOWN/HEALTHY/UNHEALTHY");
+        out.put(
+                "service_runtime.probe_error",
+                "bound|ServiceRuntimeReport.MAX_LAST_ERROR_CHARS, refused by the frame before the row exists");
+        out.put(
+                "service_definition.created_by",
+                "uuid|the caller id M14-3 records, a UUID string like every other created_by");
+        out.put(
+                "service_definition.updated_by",
+                "uuid|the caller id M14-3 records, a UUID string like every other updated_by");
+        out.put("service_runtime.tenant_id", "uuid|the tenant id every runtime mirror row carries; written by M14-3");
+        out.put(
+                "service_runtime.service_id",
+                "uuid|the service id the report names, parsed by ServiceRuntimeReport before it reaches the row");
+        out.put(
+                "service_runtime.agent_id",
+                "uuid|the reporting agent id, parsed by ServiceRuntimeReport before it reaches the row");
+        out.put(
+                "service_runtime.desired_state",
+                "enum|ServiceDesiredState, parsed by the frame and V93's CHECK; RUNNING/STOPPED");
+        out.put(
+                "service_runtime.actual_state",
+                "enum|ServiceActualState, parsed by the frame and V93's CHECK; five observed states");
+        out.put(
+                "service_runtime.crash_timestamps",
+                "bound|ServiceRuntimeReport.MAX_CRASH_TIMESTAMPS, the frame refuses more before the JSON reaches the row");
+        out.put(
+                "service_runtime.last_error",
+                "bound|ServiceRuntimeReport.MAX_LAST_ERROR_CHARS, refused by the frame before the row exists");
+        out.put(
+                "git_repository.svn_depth",
+                "enum|the four SVN checkout depths (empty/files/immediates/infinity), parsed by GitRepository before"
+                        + " anything is written; null is the old/infinity shape and V92's CHECK holds the set");
+        out.put(
+                "git_repository.created_by",
+                "composition|caller.id() at CreateGitRepositoryUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "git_repository.secret_ciphertext",
+                "bound|AesGcmBox's v1: envelope; the column carries a variable-length nonce and ciphertext, the"
+                        + " same headroom the asset, MFA and registry secret columns take for the identical shape");
+        out.put(
+                "docker_registry.host",
+                "bound|DockerRegistryHosts.MAX_CHARS, refused by DockerRegistryHosts.require before anything is"
+                        + " written; the host is lower-cased, so the ceiling is on the normalized form");
+        out.put(
+                "docker_registry.username",
+                "bound|DockerRegistryCredentials.MAX_USERNAME_CHARS, refused by the record constructor before"
+                        + " anything is sealed - the same constructor bounds the secret, whose encrypted form is"
+                        + " what this column actually carries");
+        out.put(
+                "docker_registry.created_by",
+                "composition|caller.id() at CreateDockerRegistryUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "docker_registry.secret_ciphertext",
+                "bound|AesGcmBox's v1: envelope; the column carries a variable-length nonce and ciphertext, the"
+                        + " same headroom the asset and MFA secret columns take for the identical shape");
+        out.put(
+                "alert_channel.name",
+                "bound|AlertChannelNames.MAX_CHARS, refused before anything is sealed; names are unique per tenant");
+        out.put("alert_channel.kind", "enum|AlertChannelKind");
+        out.put(
+                "alert_channel.provider",
+                "bound|a nullable provider name; the CHECK's IS NULL branch sits outside the scanner's IN-list"
+                        + " shape, so the 16-character column and the writer's enum are what bound it");
+        out.put(
+                "alert_channel.endpoint_hint",
+                "bound|AlertChannelConfig's endpointHint: a host of at most 253 characters plus an optional"
+                        + " colon and port, so 300 is the declared headroom");
+        out.put(
+                "alert_channel.config_ciphertext",
+                "bound|AesGcmBox's A1 envelope over the typed config; the column carries a variable-length nonce"
+                        + " and ciphertext, the same headroom the registry and hook secrets take");
+        out.put(
+                "alert_channel.created_by",
+                "composition|caller.id() at CreateAlertChannelUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "alert_channel.updated_by",
+                "composition|caller.id() at UpdateAlertChannelUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "alert_rule.name",
+                "bound|AlertRuleNames.MAX_CHARS, refused before anything is written; names are unique per tenant");
+        out.put("alert_rule.rule_type", "enum|AlertRuleType");
+        out.put("alert_rule.severity", "enum|AlertSeverity");
+        out.put(
+                "alert_rule.params_json",
+                "bound|AlertRuleParamsCodec's compact fields: six rule types carry at most four integers,"
+                        + " SERVICE_FAILED carries none, and the 512-character column is far above the longest encoding");
+        out.put(
+                "alert_rule.created_by",
+                "composition|caller.id() at CreateAlertRuleUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "alert_rule.updated_by",
+                "composition|caller.id() at UpdateAlertRuleUseCase, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put("alert_state.state", "enum|AlertStateValue");
+        out.put(
+                "alert_state.target_key",
+                "bound|the evaluator's target ids are UUID strings (agents, configurations, batches) or transfer"
+                        + " ids; 64 characters is the widest of them");
+        out.put("alert_state.last_value", "bound|a decimal count or a state name, bounded by the evaluator at 128");
+        out.put("alert_state.last_threshold", "bound|a decimal count or a window label, bounded at 128");
+        out.put(
+                "alert_state.last_evaluator",
+                "composition|the scheduled scan's owner UUID, the same shape as the id columns");
+        out.put("alert_event.state", "enum|AlertEventState");
+        out.put("alert_event.target_key", "bound|the same target ids the state row carries, at most 64 characters");
+        out.put("alert_event.value", "bound|a decimal count or a state name, bounded by the evaluator at 128");
+        out.put("alert_event.threshold", "bound|a decimal count or a window label, bounded at 128");
+        out.put(
+                "alert_event.evaluator_instance",
+                "composition|the scheduled scan's owner UUID, the same shape as the id columns");
+        out.put(
+                "alert_eval_lease.owner",
+                "composition|the scheduled scan's owner UUID, the same shape as the id columns");
+        out.put("system_backup.id", "composition|a platform backup UUID, the same shape as the id columns");
+        out.put("system_backup.status", "enum|SystemBackup.Status");
+        out.put("system_config.config_key", "bound|one of the two registered keys, each under 64 characters");
+        out.put("system_config.config_value", "bound|the validator caps the value at 512 characters before the table");
+        out.put("system_config.updated_by", "bound|Principal.id, the same 64-character actor column");
+        out.put("system_certificate.id", "composition|a platform certificate UUID, the same shape as the id columns");
+        out.put("system_certificate.name", "bound|SystemCertificateService caps the name at 128 characters");
+        out.put("system_certificate.purpose", "bound|SystemCertificateService caps the purpose at 64 characters");
+        out.put("system_certificate.fingerprint", "bound|64 hex characters from the certificate DER");
+        out.put(
+                "system_certificate.sealed_certificate",
+                "bound|AES-GCM envelope of the certificate PEM, length bounded by the input");
+        out.put(
+                "system_certificate.sealed_private_key",
+                "bound|AES-GCM envelope of the PKCS#8 PEM, length bounded by the key");
+        out.put("system_certificate.created_by", "bound|Principal.id, the same 64-character actor column");
+        out.put("system_certificate.updated_by", "bound|Principal.id, the same 64-character actor column");
+        out.put("system_backup.sha256", "bound|64 hex characters, verified before restore");
+        out.put(
+                "system_backup.storage_path",
+                "bound|Path.toString of the archive under the configured backup directory");
+        out.put("system_backup.created_by", "bound|Principal.id, the same 64-character actor column");
+        out.put("system_backup.note", "bound|SystemBackupService clips the operator note at 256 characters");
+        out.put(
+                "system_backup.remote_key",
+                "bound|the object key under the configured S3 prefix, at most 512 characters");
+        out.put("command_batch.id", "composition|a batch UUID, the same shape as the id columns");
+        out.put("command_batch.tenant_id", "bound|TenantId.value, at most 64 characters");
+        out.put("command_batch.script_id", "composition|the script UUID being fanned out");
+        out.put("command_batch.requested_by", "bound|Principal.id, the same 64-character actor column");
+        out.put("command_batch.dispatch_owner", "bound|the control-plane instance id, at most 64 characters");
+        out.put("command_batch_target.batch_id", "composition|the parent batch UUID");
+        out.put("command_batch_target.agent_id", "composition|an agent UUID");
+        out.put("command_batch_target.run_id", "composition|the command run UUID, nullable until dispatched");
+        out.put("command_batch_target.error", "bound|a launch refusal, clipped to the 256-character column");
+        out.put("agent_upgrade.tenant_id", "uuid|the tenant the attempt belongs to");
+        out.put("agent_upgrade.id", "uuid|the attempt id the agent reports against");
+        out.put("agent_upgrade.agent_id", "uuid|the machine being upgraded");
+        out.put("agent_upgrade.package_name", "bound|AgentUpgradeOffer.MAX_PACKAGE_NAME_CHARS, a bare file name");
+        out.put("agent_upgrade.from_version", "bound|AgentUpgradeOffer.MAX_VERSION_CHARS, semver");
+        out.put("agent_upgrade.to_version", "bound|AgentUpgradeOffer.MAX_VERSION_CHARS, semver");
+        out.put("agent_upgrade.package_sha256", "bound|a SHA-256 is 64 hex characters");
+        out.put("agent_upgrade.status", "enum|AgentUpgradeStatus, checked by ck_agent_upgrade_status in both dialects");
+        out.put("agent_upgrade.detail", "bound|AgentUpgradeRecord.MAX_DETAIL_CHARS, written by the use case");
+        out.put("agent_upgrade.lease_owner", "uuid|the opaque lease holder string, at most 64 characters");
+        out.put("agent_upgrade.created_by", "bound|the caller id, at most 64 characters");
+        out.put("agent_label.tenant_id", "uuid|the tenant every label row carries");
+        out.put("agent_label.agent_id", "uuid|the machine the label belongs to, parsed before the row exists");
+        out.put(
+                "agent_label.label_key",
+                "bound|AgentLabel.MAX_KEY_CHARS, refused by the record before the row is written");
+        out.put(
+                "agent_label.label_value",
+                "bound|AgentLabel.MAX_VALUE_CHARS, refused by the record before the row is written");
+        out.put(
+                "command_batch.variables_json",
+                "bound|CommandBatchVariables.validate caps the map at MAX_VARIABLES and each value at"
+                        + " MAX_VALUE_CHARS before the row exists; the JSON's own size is the product of those"
+                        + " two bounds plus names");
+        out.put(
+                "command_batch.secret_refs_json",
+                "bound|CommandBatchVariables.validate caps the map at MAX_SECRET_REFS and every value is a UUID"
+                        + " string, so the JSON's size is bounded by that count and the name rule");
+        out.put("alert_delivery.kind", "enum|AlertDeliveryKind");
+        out.put("alert_delivery.status", "enum|AlertDeliveryStatus");
+        out.put(
+                "alert_delivery.last_error",
+                "bound|AlertChannelSender.Delivery's 400-character detail, clipped at the sender boundary");
+        out.put(
+                "agent.agent_version",
+                "bound|AgentRecord.MAX_VERSION_CHARS, compared in" + " RowTextWidthInventoryTest");
+        out.put("audit_event.detail", "bound|AuditEvent.MAX_DETAIL_CHARS, compared in RowTextWidthInventoryTest");
+        out.put(
+                "file_transfer.detail",
+                "bound|TransferLedger.MAX_ROW_TEXT_CHARS, compared in" + " RowTextWidthInventoryTest");
+        out.put(
+                "file_transfer.cancel_requested",
+                "bound|TransferLedger.MAX_ROW_TEXT_CHARS, clipped at both"
+                        + " adapters and compared in RowTextWidthInventoryTest; SQLite declares it widthless");
+        out.put(
+                "audit_event.action",
+                "verb|the audit vocabulary, measured against this width by"
+                        + " AuditActionVocabularyInventoryTest; since V43 the list itself lives in the audit_action"
+                        + " reference table and this column is the foreign key into it, so the engine refuses a verb"
+                        + " Java never declares without a CHECK list to widen");
+        out.put(
+                "audit_action.code",
+                "verb|the audit vocabulary's only source: the primary key V43 seeds with exactly the verbs"
+                        + " AuditActionVocabularyInventoryTest lists, and the parent of audit_event.action's foreign"
+                        + " key. A row outside the seed is what the FK (MySQL) and V43's triggers (SQLite) refuse; the"
+                        + " seed rows are written by migrations, never by the runtime account");
+        out.put(
+                "audit_event.target",
+                "composition|AuditTargets prefix plus an id, the prefixes are owned by"
+                        + " AuditActionVocabularyInventoryTest's neighbour AuditTargets and the reader in"
+                        + " ListFormerTenantMembersUseCase");
+        out.put(
+                "audit_event.actor",
+                "composition|the caller id (a UUID string, measured here) or the words"
+                        + " system / enrollment:+caller id; LocalAuthentication.java:61 is the only production mint");
+        out.put(
+                "enrollment_code.created_by",
+                "composition|caller.id() at CreateEnrollmentCodeUseCase:55, a UUID" + " string, measured here");
+        out.put(
+                "app_user.password_hash",
+                "hash|the Argon2 encoded form, whose length does not grow with the"
+                        + " password; produced and measured in this class");
+        out.put(
+                "app_user.login_name",
+                "bound|AccountPolicy.MAX_LOGIN_LENGTH, the rule the two account doors"
+                        + " share; compared in this class against the column");
+        out.put(
+                "account_invitation.login_name",
+                "bound|AccountPolicy.MAX_LOGIN_LENGTH, the same rule the account doors"
+                        + " share: CreateInvitationUseCase calls validLoginName before writing, and the invitation"
+                        + " can never hold a name the account it creates could not");
+        out.put(
+                "account_invitation.roles",
+                "bound|the three Role enum names joined by commas, at most 22 characters;"
+                        + " CreateInvitationUseCase refuses an empty set and the names come from the enum rather"
+                        + " than from free text, so the column's 64 cannot be reached");
+        out.put(
+                "agent.public_key",
+                "hexkey|the enrollment door caps it at 256 hex characters (AgentEnrollmentController.java:44), and"
+                        + " AgentEnrollmentApiTest's malformed-request case now pins both sides of that width");
+        out.put("command_run.tenant_id", "uuid|minted from a java.util.UUID; the length is measured in this class");
+        out.put(
+                "command_run.id",
+                "uuid|UUID.randomUUID().toString() at StartCommandRunUseCase, the same 36-character shape every id column carries");
+        out.put(
+                "command_run.agent_id",
+                "uuid|AgentId.value() at StartCommandRunUseCase, the same 36-character shape every agent id carries");
+        out.put(
+                "command_run.actor",
+                "composition|caller.id() at StartCommandRunUseCase, a UUID string; the id column's family measures the same shape");
+        out.put(
+                "command_run.command_id",
+                "minted|the dispatcher's UUID string (CommandController.java:81), the same 64-character column and allowance command_running makes");
+        out.put(
+                "command_run.script_id",
+                "uuid|the script id when the run came from the library, null for a raw command; the same 36-character shape every id column carries");
+        out.put(
+                "command_run.status",
+                "enum|CommandRunStatus, checked against the column and its CHECK (V65): queued, running, succeeded, failed, aborted or timed out");
+        out.put(
+                "command_run.failure_reason",
+                "bound|CommandRun's platform codes (EXIT_CODE, RESULT_LOST, AGENT_UNREACHABLE, ERROR), each at most the column's width by construction; null for every non-failed state");
+        out.put(
+                "command_run.stdout_sha256",
+                "digest|SHA-256 hex, 64 lower-case characters, the same width every digest column carries; null until a result arrives");
+        out.put(
+                "command_run.stderr_sha256",
+                "digest|SHA-256 hex, 64 lower-case characters, the same width every digest column carries; null until a result arrives");
+        out.put("command_running.tenant_id", "uuid|minted from a java.util.UUID; the length is measured in this class");
+        out.put(
+                "command_running.command_id",
+                "minted|the id the dispatcher minted (CommandController.java:81), mirrored from the machine's own"
+                        + " report - the writer never takes an id from a caller here, so nothing longer than this column"
+                        + " can reach it");
+        for (String column : List.of(
+                "member_role.role_id",
+                "member_role.tenant_id",
+                "member_role.user_id",
+                "platform_admin.created_by",
+                "platform_admin.user_id",
+                "platform_role_template.id",
+                "platform_role_template_action.template_id",
+                "tenant_member_rbac.tenant_id",
+                "tenant_status.tenant_id",
+                "tenant_member_rbac.user_id",
+                "tenant_rbac_lock.tenant_id",
+                "tenant_role.created_by",
+                "tenant_role.id",
+                "tenant_role.template_id",
+                "tenant_role.tenant_id",
+                "tenant_role_action.role_id",
+                "tenant_role_action.tenant_id",
+                "tenant_role_menu.role_id",
+                "tenant_role_menu.tenant_id",
+                "tenant_role_scope.role_id",
+                "tenant_role_scope.tenant_id",
+                "tenant_role_scope_resource.role_id",
+                "tenant_role_scope_resource.resource_id",
+                "tenant_role_scope_resource.tenant_id")) {
+            out.put(
+                    column,
+                    "uuid|minted by java.util.UUID.toString() or copied from a UUID column; the exact width, not a caller string");
+        }
+        out.put(
+                "menu_item.code",
+                "bound|MenuCatalog's fixed code list; a code is a stable machine identifier, never free text");
+        out.put(
+                "menu_item.parent_code",
+                "bound|MenuCatalog's fixed page code that the button names; same fixed list as menu_item.code");
+        out.put(
+                "menu_item.route",
+                "bound|the fixed client route table; a page route is authored in MenuCatalog, not accepted from a request");
+        out.put(
+                "menu_item.title_key",
+                "bound|the i18n dictionary key prefix plus a menu code, both from the fixed catalog");
+        out.put(
+                "menu_item.action_code",
+                "bound|Action.name() for a button whose action is fixed in MenuCatalog; no caller text reaches this column");
+        out.put(
+                "menu_item.kind",
+                "enum|MenuKind, checked against the column's CHECK: PAGE or BUTTON, and a third value would be a menu nobody can render");
+        out.put(
+                "platform_role_template.slug",
+                "bound|RoleRules validates the lowercase slug shape and a 64-character ceiling before the row is written");
+        out.put(
+                "platform_role_template.name_key",
+                "bound|the fixed role dictionary keys the migration and RoleBootstrap author; not a request value");
+        out.put(
+                "platform_role_template_action.action",
+                "bound|Action.name() from the tree's own enum; a value outside it cannot be written by the bootstrap");
+        out.put(
+                "tenant_role.name_key",
+                "bound|RoleRules validates the role dictionary key; the copy is authored from a platform template");
+        out.put(
+                "tenant_role.slug",
+                "bound|RoleRules validates the lowercase slug shape and a 64-character ceiling before the row is written");
+        out.put(
+                "tenant_role_action.action",
+                "bound|Action.name() from the tree's own enum; no request body is copied into this column");
+        out.put(
+                "tenant_role_menu.menu_code",
+                "bound|menu_item.code from the fixed catalog, with a foreign key to menu_item.code");
+        out.put(
+                "tenant_status.status",
+                "enum|TenantStatus, checked against the column's CHECK: ACTIVE or SUSPENDED; a third state would be a lifecycle the login/filter pair does not implement");
+        out.put(
+                "tenant_role_scope.kind",
+                "enum|ScopeKind, checked against the column's CHECK: TENANT, SELF or CUSTOM, and a fourth value would be a scope no query builder can honour");
+        out.put(
+                "tenant_role_scope.resource_type",
+                "bound|ResourceType.name() from the tree's own enum; no request string is stored here");
+        out.put(
+                "tenant_role_scope_resource.resource_type",
+                "bound|ResourceType.name() from the tree's own enum; no request string is stored here");
+        out.put("command_running.agent_id", "uuid|minted from a java.util.UUID; the length is measured in this class");
+        out.put(
+                "command_abort.command_id",
+                "minted|CommandController mints a UUID (CommandController.java:81). The operator-facing abort path"
+                        + " takes a command id as a path variable and nothing bounds its length today, so no caller may"
+                        + " file an instruction from a raw path value until the writer checks it - that check is open work"
+                        + " for the slice that wires the writer, and filing an over-long id against this column would be"
+                        + " refused by MySQL rather than silently shortened.");
+        out.put(
+                "command_abort.reason",
+                "bound|CommandAbortStore.MAX_ROW_TEXT_CHARS, clipped at both adapters; compared in"
+                        + " RowTextWidthInventoryTest once a production caller exists to drive it.");
+        out.put(
+                "file_transfer.transfer_id",
+                "minted|FileController accepts the caller's transfer id (FileController.java:91) and builds"
+                        + " the answer from the id the use case minted (FileController.java:104); a resume"
+                        + " that names an id nobody owns is refused as unknown before anything is written, which is what"
+                        + " aResumeNamingSomebodyElsesTransferReachesNoMachine in FileApiTest pins, including an id longer"
+                        + " than this column");
+        out.put(
+                "SPRING_SESSION_ATTRIBUTES.ATTRIBUTE_NAME",
+                "framework|Spring Session's own column: it holds the HTTP session attribute's name, and the tree"
+                        + " writes no caller-supplied string there - the names are the fixed constants in"
+                        + " SessionTokens, OidcFlow and Spring Security's CSRF repository, the longest of which is the"
+                        + " CSRF token's 78-character key. The VARCHAR(200) is the framework's declared shape, kept"
+                        + " verbatim from its schema script so a later Spring Session upgrade finds the table it"
+                        + " expects");
+        out.put(
+                "SPRING_SESSION.PRINCIPAL_NAME",
+                "framework|Spring Session fills this from the authenticated principal's name; the control plane's"
+                        + " Principal is a java.security.Principal whose name is its 36-character UUID id (not the"
+                        + " record's wider toString), and that id is what the resolver writes. The VARCHAR(100) is the"
+                        + " framework's own declaration, kept so a session save can never be refused for a longer"
+                        + " value on MySQL - the same shape Spring Session's schema-mysql.sql ships");
+        out.put("upgrade_job.id", "uuid|the job id minted by UpgradeJobService");
+        out.put(
+                "upgrade_job.tenant_id",
+                "uuid|the owning tenant for an agent job; NULL for a platform job, and the store filters on it");
+        out.put("upgrade_job.agent_id", "uuid|the machine an agent job upgrades; NULL for a platform job");
+        out.put(
+                "upgrade_job.from_version",
+                "bound|AgentRecord.MAX_VERSION_CHARS, the same bound both halves enforce before the row is"
+                        + " written");
+        out.put(
+                "upgrade_job.to_version",
+                "bound|AgentRecord.MAX_VERSION_CHARS, the same bound both halves enforce before the row is"
+                        + " written");
+        out.put("upgrade_job.stage", "enum|UpgradeStage, checked against the column and its CHECK");
+        out.put("upgrade_job.target", "enum|UpgradeTarget, checked against the column and its CHECK");
+        out.put(
+                "upgrade_job.detail",
+                "bound|512; a stage's one-line explanation, written by the executor and the frame handler");
+        out.put(
+                "upgrade_job.package_name",
+                "bound|255; the release's file name as the channel names it, never a caller-supplied path");
+        out.put(
+                "upgrade_job.package_sha256",
+                "digest|sha-256 rendered as hex; compared by UpgradePackage before the pointer is switched");
+        out.put(
+                "upgrade_job.created_by",
+                "bound|Principal.id, a 36-character UUID string in production; the column leaves room for a"
+                        + " future actor shape");
+        return out;
+    }
+
+    @Test
+    void everyBoundedColumnInTheSchemaIsAccountedForAndEveryReasonStillNamesAColumn() throws IOException {
+        Map<String, String> scanned = scan();
+        List<String> unregistered = new ArrayList<>();
+        for (String column : scanned.keySet()) {
+            if (!REASONS.containsKey(column)) {
+                unregistered.add(column + "=" + scanned.get(column));
+            }
+        }
+        assertTrue(
+                unregistered.isEmpty(),
+                "these columns declare a width that nothing in the tree accounts for:" + " " + unregistered
+                        + " - either bound them, or register why they cannot be exceeded");
+
+        List<String> stale = new ArrayList<>();
+        for (String registered : REASONS.keySet()) {
+            if (!scanned.containsKey(registered)) {
+                stale.add(registered);
+            }
+        }
+        assertTrue(
+                stale.isEmpty(),
+                "these reasons name columns the migrations no longer declare, so the"
+                        + " account is being kept against a column that is gone: " + stale);
+    }
+
+    /**
+     * The {@code T36} survey said "one divergence between the dialects" in prose. Here it is as a claim: the two
+     * engines declare the same columns, and exactly one of them disagrees about a width - which is also why the
+     * clipping has to happen in code rather than being left to whichever engine happens to be underneath.
+     */
+    @Test
+    void theDialectsDeclareTheSameColumnsAndDisagreeAboutExactlyOneWidth() throws IOException {
+        Map<String, String> mysql = scanFor("mysql");
+        Map<String, String> sqlite = scanFor("sqlite");
+
+        assertEquals(mysql.keySet(), sqlite.keySet(), "one dialect declares a column the other does not");
+
+        List<String> diverging = new ArrayList<>();
+        for (String column : mysql.keySet()) {
+            if (!mysql.get(column).equals(sqlite.get(column))) {
+                diverging.add(column + "{mysql=" + mysql.get(column) + ", sqlite=" + sqlite.get(column) + "}");
+            }
+        }
+        System.out.println(
+                "[T38-parity] mysql=" + mysql.size() + " sqlite=" + sqlite.size() + " diverging=" + diverging);
+        assertEquals(
+                1,
+                diverging.size(),
+                "the handoff records exactly one dialect divergence in declared"
+                        + " widths; a second one means an engine now answers the same write two ways: " + diverging);
+        assertEquals(
+                REGISTERED_WIDTH_DIVERGENCE + "{mysql=512, sqlite=TEXT}",
+                diverging.get(0),
+                "the registered divergence is SQLite leaving the cancel column widthless - if this moved, the"
+                        + " reason registered for " + REGISTERED_WIDTH_DIVERGENCE + " moved with it");
+    }
+
+    /**
+     * The families that can be produced here are produced here, so the reasons above are measurements and not
+     * prose: the id columns are compared against what a {@code UUID} actually renders as, the digest columns
+     * against what the digest helpers actually return, the enum columns against the enums themselves, and the
+     * login-name bound against the column it is meant to protect.
+     */
+    @Test
+    void theFamiliesRegisteredAsMeasuredProduceWhatTheyClaim() throws IOException {
+        Map<String, String> scanned = scan();
+
+        int uuidChars = UUID.randomUUID().toString().length();
+        assertEquals(
+                36,
+                uuidChars,
+                "a UUID renders as 36 characters - if it does not, the id columns are not"
+                        + " the family this class registers them as");
+        assertEquals(36, new TenantId(UUID.randomUUID()).toString().length(), "the tenant id is the same string");
+        assertEquals(36, TenantId.STANDALONE.toString().length(), "including the fixed standalone tenant");
+        assertEquals(36, AgentId.random().toString().length(), "and the machine id");
+        for (Map.Entry<String, String> reason : REASONS.entrySet()) {
+            if (reason.getValue().startsWith("uuid|")) {
+                int declared = widthOf(scanned, reason.getKey());
+                assertTrue(
+                        uuidChars <= declared,
+                        reason.getKey() + " holds a UUID string of " + uuidChars
+                                + " characters but the column is declared as " + reason.getValue() + " wide");
+            }
+        }
+
+        TenantId tenant = new TenantId(UUID.randomUUID());
+        Set<Integer> digestLengths = new LinkedHashSet<>();
+        digestLengths.add(LoginThrottle.keyFor("fe80::1%eth0".repeat(4), "n".repeat(64), tenant)
+                .length());
+        digestLengths.add(EnrollmentCode.digestOf("c".repeat(512)).length());
+        digestLengths.add(TransferLedger.pathDigest("apps", "a/b/c".repeat(200)).length());
+        digestLengths.add(FileChunk.digestOf(new byte[4_096]).toHex().length());
+        digestLengths.add(SessionTokens.digestOf("a-session-token").length());
+        assertEquals(
+                Set.of(64),
+                digestLengths,
+                "these are the five digest producers in the tree and each is"
+                        + " registered as filling a 64-character column; they render as " + digestLengths);
+        for (Map.Entry<String, String> reason : REASONS.entrySet()) {
+            if (reason.getValue().startsWith("digest|")) {
+                int declared = widthOf(scanned, reason.getKey());
+                assertTrue(64 <= declared, reason.getKey() + " holds a sha-256 hex of 64 but declares " + declared);
+            }
+        }
+
+        Map<String, Set<String>> enums = new LinkedHashMap<>();
+        enums.put("agent.kind", names(SubjectKind.values()));
+        enums.put("app_user.identity_source", names(UserAccount.Origin.values()));
+        enums.put("app_user.status", names(UserAccount.Status.values()));
+        enums.put("app_membership.role", names(Role.values()));
+        enums.put("file_transfer.direction", names(FileDirection.values()));
+        enums.put("file_transfer.state", names(TransferLedger.State.values()));
+        enums.put("asset.auth_type", names(AssetAuthType.values()));
+        enums.put("command_abort.state", names(CommandAbortStore.InstructionState.values()));
+        enums.put("command_run.status", names(CommandRunStatus.values()));
+        enums.put("script.kind", names(ScriptKind.values()));
+        enums.put("script_run.status", names(ScriptRunStatus.values()));
+        enums.put("build_release_step.step", names(BuildReleaseStepKind.values()));
+        enums.put("build_release_step.status", names(BuildReleaseStepStatus.values()));
+        for (Map.Entry<String, Set<String>> family : enums.entrySet()) {
+            int declared = widthOf(scanned, family.getKey());
+            int widest =
+                    family.getValue().stream().mapToInt(String::length).max().orElseThrow();
+            assertTrue(
+                    widest <= declared,
+                    family.getKey() + " is declared " + declared + " wide while the"
+                            + " widest name its enum writes is " + widest + " (" + family.getValue() + ")");
+        }
+
+        int loginChars = AccountPolicy.MAX_LOGIN_LENGTH;
+        assertTrue(
+                loginChars <= widthOf(scanned, "app_user.login_name"),
+                "the login-name rule is " + loginChars
+                        + " while app_user.login_name is VARCHAR(" + widthOf(scanned, "app_user.login_name")
+                        + ") - the two numbers are in different files and nothing else compares them");
+
+        // The hash column is the one width nobody can reach from the Java side: the encoded form is built by
+        // the hasher, not by a caller. Producing it twice - once from the shortest password the rules accept
+        // and once from a long one - is what makes "255 is room enough" a measurement.
+        Argon2PasswordHasher hasher = new Argon2PasswordHasher();
+        int shortest = hasher.hash("twelve-char-secret".toCharArray()).length();
+        int longest = hasher.hash("p".repeat(4_096).toCharArray()).length();
+        assertEquals(
+                shortest,
+                longest,
+                "the encoded form is a fixed salt plus a fixed digest, so a longer"
+                        + " password cannot make a longer hash - if this moved, app_user.password_hash has to be"
+                        + " re-read with it");
+        int hashWidth = widthOf(scanned, "app_user.password_hash");
+        assertTrue(
+                longest <= hashWidth,
+                "the hasher renders " + longest + " characters while"
+                        + " app_user.password_hash is declared " + hashWidth + " - on MySQL the row would be refused"
+                        + " and nobody could be given an account");
+
+        int actorChars = ("enrollment:" + UUID.randomUUID()).length();
+        assertTrue(
+                actorChars <= widthOf(scanned, "audit_event.actor"),
+                "the longest actor the enrollment path"
+                        + " composes is " + actorChars + " characters while audit_event.actor is declared "
+                        + widthOf(scanned, "audit_event.actor") + " - the prefix lives in RegisterAgentUseCase:63 and"
+                        + " the id it appends is a UUID string");
+    }
+
+    /**
+     * Every short vocabulary column is constrained by the schema itself, and each constraint is a list of
+     * names. That list is a second copy of a Java list: add a new constant to {@code Role} and every Java-side
+     * test stays green while both engines refuse the membership row, because SQLite does enforce CHECK even
+     * though it ignores widths. This compares the two lists, in both dialects.
+     *
+     * <p>{@code audit_event.action} left this set in V43: the chain's free vocabulary moved out of a CHECK and
+     * into the {@code audit_action} reference table - a foreign key, plus triggers on SQLite - because a new
+     * verb used to cost a widened constraint in two dialects and a rebuild of the chain table. Its list is
+     * still compared with the Java constants, by {@link AuditActionVocabularyInventoryTest}, against the
+     * table's seed rows; it is just no longer a CHECK this class can read.
+     */
+    @Test
+    void theCheckConstrainedVocabulariesAreExactlyTheNamesJavaWrites() throws IOException {
+        Map<String, Set<String>> checked = null;
+        for (String dialect : DIALECTS) {
+            Map<String, Set<String>> declared = checksOf(dialect);
+            if (checked == null) {
+                checked = declared;
+            } else {
+                assertEquals(
+                        checked,
+                        declared,
+                        dialect + " constrains a different set of columns, or names a"
+                                + " different set of values inside the same constraint - the two engines then accept"
+                                + " different rows for one Java value");
+            }
+        }
+        System.out.println("[T38-checks] constrained=" + checked.keySet());
+
+        Map<String, Set<String>> expected = new TreeMap<>();
+        expected.put("agent.kind", names(SubjectKind.values()));
+        expected.put("git_repository.kind", names(RepositoryKind.values()));
+        expected.put("git_repository.svn_depth", Set.of("empty", "files", "immediates", "infinity"));
+        expected.put("service_definition.run_mode", names(ServiceRunMode.values()));
+        expected.put("service_definition.restart_policy", names(ServiceRestartPolicy.values()));
+        expected.put("service_runtime.desired_state", names(ServiceDesiredState.values()));
+        expected.put("service_runtime.actual_state", names(ServiceActualState.values()));
+        expected.put("service_definition.probe_kind", names(ServiceProbeKind.values()));
+        expected.put("service_runtime.health", names(ServiceHealth.values()));
+        expected.put("alert_channel.kind", names(AlertChannelKind.values()));
+        expected.put("alert_rule.rule_type", names(AlertRuleType.values()));
+        expected.put("alert_rule.severity", names(AlertSeverity.values()));
+        expected.put("alert_state.state", names(AlertStateValue.values()));
+        expected.put("alert_event.state", names(AlertEventState.values()));
+        expected.put("alert_delivery.kind", names(AlertDeliveryKind.values()));
+        expected.put("alert_delivery.status", names(AlertDeliveryStatus.values()));
+        expected.put("system_backup.status", names(Status.values()));
+        expected.put("app_user.identity_source", names(UserAccount.Origin.values()));
+        expected.put("app_user.status", names(UserAccount.Status.values()));
+        expected.put("app_membership.role", names(Role.values()));
+        expected.put("file_transfer.state", names(TransferLedger.State.values()));
+        expected.put("file_transfer.direction", names(FileDirection.values()));
+        expected.put("asset.auth_type", names(AssetAuthType.values()));
+        expected.put("command_abort.state", names(CommandAbortStore.InstructionState.values()));
+        expected.put("command_run.status", names(CommandRunStatus.values()));
+        expected.put("script.kind", names(ScriptKind.values()));
+        expected.put("script_run.status", names(ScriptRunStatus.values()));
+        expected.put("build_run.status", names(BuildRunStatus.values()));
+        expected.put("build_release.status", names(BuildReleaseStatus.values()));
+        expected.put("build_release_batch.status", names(BuildReleaseBatchStatus.values()));
+        expected.put("build_config.build_type", names(BuildType.values()));
+        expected.put("menu_item.kind", Set.of("PAGE", "BUTTON"));
+        expected.put("tenant_role_scope.kind", Set.of("TENANT", "SELF", "CUSTOM"));
+        expected.put("tenant_status.status", names(TenantStatus.values()));
+        expected.put("agent_metric_rollup.metric", names(AgentMetricKind.values()));
+        expected.put("agent_upgrade.status", names(AgentUpgradeStatus.values()));
+        expected.put("upgrade_job.stage", names(UpgradeStage.values()));
+        expected.put("upgrade_job.target", names(UpgradeTarget.values()));
+        expected.put("build_release_file.file_action", names(BuildReleaseFileAction.values()));
+        expected.put("build_release_file.rollback_state", names(BuildReleaseFileRollbackState.values()));
+        expected.put("build_release_rollback.status", names(BuildReleaseRollbackStatus.values()));
+        expected.put("build_release_step.step", names(BuildReleaseStepKind.values()));
+        expected.put("build_release_step.status", names(BuildReleaseStepStatus.values()));
+        for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
+            Set<String> declared = checked.get(entry.getKey());
+            assertNotNull(
+                    declared,
+                    entry.getKey() + " used to be constrained by a CHECK naming the enum;"
+                            + " without it a value outside the enum is only caught when something reads it back");
+            assertEquals(
+                    entry.getValue(),
+                    declared,
+                    entry.getKey() + ": the schema names " + declared
+                            + " while the Java enum writes " + entry.getValue() + " - whichever side moved, the other"
+                            + " one now refuses rows\nIf this is an enum RENAME, the recipe is three versions, not one"
+                            + " (HANDOFF §6, decided 2026-11-07): (1) add the new constant in Java AND widen the CHECK"
+                            + " list in both dialects, (2) rewrite the rows still holding the old name, (3) narrow the"
+                            + " list and delete the old constant. Each of those three trees keeps this equality true,"
+                            + " which is why a list that merely temporarily names a constant Java no longer declares"
+                            + " reddens here instead of being waved through - a widened list that is never narrowed"
+                            + " back is how a dropped value stops being anybody's finding");
+        }
+        assertEquals(
+                expected.keySet(),
+                checked.keySet(),
+                "the set of CHECK-constrained columns moved."
+                        + " Since V43 the audit vocabulary is no longer one of them - it lives in audit_action and is"
+                        + " held there by a foreign key instead - and since T97 the two ledger columns belong to the"
+                        + " engine, so T32's story about a row that can only be read back by throwing stays closed;"
+                        + " if one of these stops being constrained, that story comes back and has to be re-told"
+                        + " rather than assumed. This class is the only thing comparing the two dialects' lists: "
+                        + checked.keySet());
+    }
+
+    /**
+     * The audit's answer, kept as a claim rather than a sentence. Every string column whose registered reason
+     * names a Java enum has to be refused by the engine, in both dialects - because that is exactly how the two
+     * ledger columns slipped through: their reasons said {@code enum|...}, and nothing asked the schema to agree.
+     * A new enum-backed column that forgets its constraint is therefore loud at the moment it is added, which is
+     * the only difference between a rule and a habit.
+     */
+    @Test
+    void everyColumnWhoseReasonCallsItselfAnEnumIsConstrainedByTheEngine() throws IOException {
+        for (String dialect : DIALECTS) {
+            Map<String, Set<String>> checked = checksOf(dialect);
+            List<String> unguarded = new ArrayList<>();
+            int tagged = 0;
+            for (Map.Entry<String, String> entry : REASONS.entrySet()) {
+                if (!entry.getValue().startsWith("enum|")) {
+                    continue;
+                }
+                tagged++;
+                if (!checked.containsKey(entry.getKey())) {
+                    unguarded.add(entry.getKey() + " (" + entry.getValue() + ")");
+                }
+            }
+            System.out.println("[T98-enums] dialect=" + dialect + " enumTagged=" + tagged + " constrained="
+                    + checked.size() + " unguarded=" + unguarded);
+            assertTrue(
+                    unguarded.isEmpty(),
+                    "these columns are described in this very file as holding a Java enum,"
+                            + " and neither engine refuses a value outside it: " + unguarded
+                            + "\nthat is the shape T97 closed for file_transfer.state and file_transfer.direction - the"
+                            + " reason text said enum, the schema did not, and the only thing that met an"
+                            + " out-of-domain row was the reader throwing");
+        }
+    }
+
+    /**
+     * The other direction: a constraint nobody explained as an enum is either a domain this file lost track of
+     * or a CHECK over something free-form. Both are worth a red, because the first means the account stopped
+     * being complete and the second means the engine now refuses rows the code does not know it refuses.
+     *
+     * <p>There is no second family allowed any more. {@code T182} accepted the audit vocabulary as a
+     * {@code verb|}-tagged exception; V43 moved that list into the {@code audit_action} reference table, so
+     * every CHECK-constrained column left in the schema is a Java enum and nothing is excused here. A new
+     * {@code verb|} row would therefore be a CHECK over free-form text, which is the decision this test asks
+     * somebody to make rather than inherit.
+     */
+    @Test
+    void everyEngineConstrainedColumnIsExplainedAsAnEnum() throws IOException {
+        for (String dialect : DIALECTS) {
+            List<String> unexplained = new ArrayList<>();
+            for (String column : checksOf(dialect).keySet()) {
+                String reason = REASONS.get(column);
+                if (reason == null || !reason.startsWith("enum|")) {
+                    unexplained.add(column + " (" + reason + ")");
+                }
+            }
+            assertTrue(
+                    unexplained.isEmpty(),
+                    "these CHECK-constrained columns are not in this file's account as"
+                            + " enum domains: " + unexplained
+                            + " - either the account lost one (then the claim above is being met by luck) or someone"
+                            + " constrained free-form text, which is a different decision and wants its own row");
+        }
+    }
+
+    @Test
+    void theScanSeesBothDialectsAndTheWholeColumnSet() throws IOException {
+        Map<String, String> scanned = scan();
+        List<String> families = new ArrayList<>();
+        REASONS.values().forEach(reason -> families.add(reason.substring(0, reason.indexOf('|'))));
+        System.out.println("[T38-columns] columns=" + scanned.size() + " reasons=" + REASONS.size() + " families="
+                + new LinkedHashSet<>(families));
+
+        assertTrue(
+                scanned.size() >= BOUNDED_COLUMNS_FLOOR,
+                "the scan found " + scanned.size()
+                        + " bounded columns, below the floor of " + BOUNDED_COLUMNS_FLOOR + " the account was written"
+                        + " against - the instrument is not seeing the migrations, which is not the same finding as an"
+                        + " unaccounted column");
+        for (String dialect : DIALECTS) {
+            assertTrue(
+                    scanFor(dialect).size() >= BOUNDED_COLUMNS_FLOOR - 1,
+                    "the " + dialect + " side alone"
+                            + " yielded " + scanFor(dialect).size() + " columns: the dialect directory is not being"
+                            + " read");
+        }
+        assertEquals(
+                REASONS.size(),
+                scanned.size(),
+                "the account has " + REASONS.size() + " entries while the"
+                        + " schema declares " + scanned.size() + " columns; both directions are checked separately, so"
+                        + " this can only mean the two lists stopped being the same size");
+        assertEquals(
+                families.size(),
+                REASONS.size(),
+                "a reason without its family separator would silently"
+                        + " drop a column out of the family-driven checks");
+    }
+
+    /** {@code table.column} -> the declared width, or the literal {@code TEXT} when the dialect gave none. */
+    private static Map<String, String> scan() throws IOException {
+        Map<String, String> out = new TreeMap<>();
+        for (String dialect : DIALECTS) {
+            out.putAll(scanFor(dialect));
+        }
+        return out;
+    }
+
+    private static Map<String, String> scanFor(String dialect) throws IOException {
+        Map<String, String> out = new TreeMap<>();
+        for (String migration : migrations(dialect)) {
+            String sql = read(dialect, migration);
+            // Statement order: a rebuild renames the old table away, creates the new body, copies, drops the
+            // old name and renames back. Reading every CREATE first would leave the temporary name in the
+            // account and make the schema look larger than it is.
+            for (String statement : sql.split(";")) {
+                Matcher blocks = CREATE_BLOCK.matcher(statement);
+                if (blocks.find()) {
+                    String table = blocks.group(1);
+                    String body = blocks.group(2);
+                    Matcher varchar = COLUMN_VARCHAR.matcher(body);
+                    while (varchar.find()) {
+                        out.put(table + "." + varchar.group(1), varchar.group(2));
+                    }
+                    Matcher text = COLUMN_TEXT.matcher(body);
+                    while (text.find()) {
+                        out.put(table + "." + text.group(1), "TEXT");
+                    }
+                    continue;
+                }
+                Matcher dropped =
+                        Pattern.compile("DROP TABLE (?:IF EXISTS )?(\\w+)").matcher(statement);
+                if (dropped.find()) {
+                    String prefix = dropped.group(1) + ".";
+                    out.keySet().removeIf(column -> column.startsWith(prefix));
+                    continue;
+                }
+                Matcher renamed =
+                        Pattern.compile("ALTER TABLE (\\w+) RENAME TO (\\w+)").matcher(statement);
+                if (renamed.find()) {
+                    String from = renamed.group(1) + ".";
+                    String to = renamed.group(2) + ".";
+                    Map<String, String> moved = new TreeMap<>();
+                    out.forEach((column, width) -> {
+                        if (column.startsWith(from)) {
+                            moved.put(to + column.substring(from.length()), width);
+                        }
+                    });
+                    out.keySet().removeIf(column -> column.startsWith(from));
+                    out.putAll(moved);
+                    continue;
+                }
+                Matcher added = ADDED_VARCHAR.matcher(statement);
+                if (added.find()) {
+                    out.put(added.group(1) + "." + added.group(2), added.group(3));
+                    continue;
+                }
+                Matcher addedText = ADDED_TEXT.matcher(statement);
+                if (addedText.find()) {
+                    out.put(addedText.group(1) + "." + addedText.group(2), "TEXT");
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * {@code table.column} -> the names its CHECK constraint allows, sorted, as the table ends up with it. The
+     * owner is whichever table the file is talking about: a CREATE TABLE for the dialect that re-declares the
+     * table, an ALTER TABLE for the one that can state the constraint in place. Reading only CREATE would file
+     * the second engine's constraint under no table at all, which is how a per-dialect difference would have
+     * been reported as a difference between the engines rather than between two shapes of the same migration.
+     *
+     * <p>Two statements take a constraint away again and both matter here: {@code DROP CHECK}/{@code DROP
+     * CONSTRAINT} is how MySQL removes the audit vocabulary's CHECK in V43, and a re-declared table is how
+     * SQLite rebuilds one - the rebuild replaces the old table and every constraint on it, so the previous
+     * copy's entries are dropped before the new body is read. Without either reading the final schema would
+     * still be seen carrying constraints V43 removed, which is the one thing this account must not do.
+     */
+    private static Map<String, Set<String>> checksOf(String dialect) throws IOException {
+        Map<String, Set<String>> out = new TreeMap<>();
+        Map<String, String> named = new TreeMap<>();
+        for (String migration : migrations(dialect)) {
+            String table = null;
+            for (String line : read(dialect, migration).split("\n")) {
+                Matcher renamed =
+                        Pattern.compile("ALTER TABLE (\\w+) RENAME TO (\\w+)").matcher(line);
+                if (renamed.find()) {
+                    String from = renamed.group(1) + ".";
+                    String to = renamed.group(2) + ".";
+                    Map<String, Set<String>> moved = new TreeMap<>();
+                    out.forEach((column, names) -> {
+                        if (column.startsWith(from)) {
+                            moved.put(to + column.substring(from.length()), names);
+                        }
+                    });
+                    out.keySet().removeIf(column -> column.startsWith(from));
+                    out.putAll(moved);
+                    named.replaceAll((constraint, column) ->
+                            column.startsWith(from) ? to + column.substring(from.length()) : column);
+                    table = renamed.group(2);
+                    continue;
+                }
+                Matcher droppedTable =
+                        Pattern.compile("DROP TABLE (?:IF EXISTS )?(\\w+)").matcher(line);
+                if (droppedTable.find()) {
+                    String prefix = droppedTable.group(1) + ".";
+                    out.keySet().removeIf(column -> column.startsWith(prefix));
+                    continue;
+                }
+                Matcher created = Pattern.compile("CREATE TABLE (\\w+)|ALTER TABLE (\\w+)")
+                        .matcher(line);
+                if (created.find()) {
+                    table = created.group(1) != null ? created.group(1) : created.group(2);
+                    if (created.group(1) != null) {
+                        String restated = table;
+                        out.keySet().removeIf(column -> column.startsWith(restated + "."));
+                    }
+                }
+                Matcher dropped =
+                        Pattern.compile("DROP (?:CHECK|CONSTRAINT) (\\w+)").matcher(line);
+                while (dropped.find()) {
+                    String column = named.remove(dropped.group(1));
+                    if (column != null) {
+                        out.remove(column);
+                    }
+                }
+                Matcher check = CHECK_LIST.matcher(line);
+                while (check.find()) {
+                    List<String> names = new ArrayList<>();
+                    for (String quoted : check.group(2).split(",")) {
+                        names.add(quoted.trim().replace("'", ""));
+                    }
+                    String column = table + "." + check.group(1);
+                    out.put(column, new LinkedHashSet<>(names));
+                    Matcher constraint =
+                            Pattern.compile("CONSTRAINT (\\w+) CHECK").matcher(line);
+                    if (constraint.find()) {
+                        named.put(constraint.group(1), column);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static int widthOf(Map<String, String> scanned, String column) {
+        String declared = scanned.get(column);
+        assertNotNull(declared, column + " is registered here but the scan did not find it");
+        try {
+            return Integer.parseInt(declared);
+        } catch (NumberFormatException widthless) {
+            throw new AssertionError(column + " declares no width (" + declared + ") but a family check"
+                    + " assumed one - register it as the divergence it is instead");
+        }
+    }
+
+    private static Set<String> names(Enum<?>[] values) {
+        Set<String> out = new LinkedHashSet<>();
+        for (Enum<?> value : values) {
+            out.add(value.name());
+        }
+        return out;
+    }
+
+    /**
+     * The .sql files of one dialect, in version order.
+     *
+     * <p>The names come from the built resources directory on disk, not from listing the classpath: by the
+     * time the two full gates reach this module, {@code next-infra-jdbc} has been packaged, and a jar entry is
+     * not a filesystem path. Measured 2026-11-05 — the classpath listing that {@code SchemaParityTest} uses
+     * works under {@code -pl :next-archtests -am test}, where siblings are still {@code target/classes}, and
+     * throws {@code FileSystemNotFoundException} inside {@code clean verify}. The text of every file is still
+     * read through the classloader, so what gets asserted is what Flyway will load.
+     */
+    private static List<String> migrations(String dialect) {
+        Path dir = null;
+        Path here = Path.of(System.getProperty("user.dir"));
+        List<Path> roots = new ArrayList<>();
+        roots.add(here);
+        if (here.getParent() != null) {
+            roots.add(here.getParent());
+        }
+        for (Path root : roots) {
+            if (!Files.isDirectory(root)) {
+                continue;
+            }
+            try (var modules = Files.list(root)) {
+                dir = modules.map(module -> module.resolve("target")
+                                .resolve("classes")
+                                .resolve("db")
+                                .resolve("migration")
+                                .resolve(dialect))
+                        .filter(Files::isDirectory)
+                        .findFirst()
+                        .orElse(null);
+            } catch (IOException unreadable) {
+                throw new UncheckedIOException("cannot walk " + root, unreadable);
+            }
+            if (dir != null) {
+                break;
+            }
+        }
+        assertNotNull(
+                dir,
+                "no */target/classes/db/migration/" + dialect + " on disk - the module whose"
+                        + " migrations this class reads was not built here, so the scan would be comparing nothing");
+        try (var files = Files.list(dir)) {
+            return files.map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".sql"))
+                    .sorted(Comparator.comparingInt(BoundedColumnInventoryTest::versionOf))
+                    .toList();
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException("cannot list " + dir, unreadable);
+        }
+    }
+
+    private static int versionOf(String name) {
+        return Integer.parseInt(name.substring(1, name.indexOf("__")));
+    }
+
+    private static String read(String dialect, String migration) throws IOException {
+        try (InputStream in = BoundedColumnInventoryTest.class
+                .getClassLoader()
+                .getResourceAsStream("db/migration/" + dialect + "/" + migration)) {
+            assertTrue(in != null, "cannot read " + dialect + "/" + migration + " from the classpath");
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("${quote}", "");
+        }
+    }
+}

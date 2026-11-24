@@ -1,0 +1,147 @@
+# LightningPom
+
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![JDK](https://img.shields.io/badge/JDK-25+-orange.svg)](https://java.com)
+[![Node](https://img.shields.io/badge/Node-22-green.svg)](https://nodejs.org)
+
+LightningPom is a self-hosted operations platform: a control plane (Java 25 + Spring
+Boot) that collaborates with an agent on each managed machine over a single WebSocket
+session, plus an independent runner for builds and a React/Ant Design console served
+from the control plane itself.
+
+> **Use it only on machines you own or are authorised to manage.** LightningPom can
+> execute commands, transfer files and manage services on enrolled nodes. Deploy it
+> only where you have the right to do so.
+
+## Features
+
+- **Control plane** — HTTP API, WebSocket session endpoint, security chain, scheduling,
+  audit and alerting. Authorisation is deny-by-default at the use-case layer, scoped by
+  role and tenant; every tenant gets an append-only hash-chained audit log.
+- **Agent** — a daemon on the managed machine. One WebSocket session carries command
+  execution, file browsing/writing, Docker operations and long-running service
+  supervision. It is itself supervised by systemd or a Windows service.
+- **Runner** — a separate build execution plane with its own identity, reusing the agent
+  session protocol for Git/SVN checkouts and container builds.
+- **Console** — React + Ant Design, served same-origin from the control plane; the built
+  assets ship inside the executable jar.
+- **Accounts & access** — MFA, OIDC, invite-only enrollment, role and tenant scoping.
+- **Operations** — scripts and command templates, online file management, Docker/Swarm,
+  online builds, signed agent self-upgrade, distribution release and rollback, alerting,
+  monitoring and history, backups, certificates and upgrade pre-flight checks.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Operator] --> C[Console · React + Ant Design]
+    C --> P[Control plane · HTTP API + WebSocket endpoint]
+    P <-->|WebSocket session · AES-GCM credential envelope| A[Agent · managed node]
+    P --> R[Runner · build execution]
+    R <-->|session protocol| A
+    P --- DB[(SQLite / MySQL)]
+```
+
+## Repository layout
+
+| Module | Responsibility |
+|---|---|
+| `next-protocol` | Frame and payload codec; `MsgType` is the source of truth for frame numbers |
+| `next-core` | Use cases, domain model, audit, credential ring (no framework dependency) |
+| `next-core-tck` | SPI technology compatibility kit |
+| `next-session` | Session primitives |
+| `next-credential` | Credential store |
+| `next-infra-jdbc` | JDBC adapters (SQLite and MySQL dialects) |
+| `next-infra-standalone` | Standalone adapters |
+| `next-control-plane-adapters` | Control-plane adapters (SSH, Docker, alerting, crypto) |
+| `next-control-plane` | Control plane (controllers, security chain, wiring) |
+| `next-runner` | Build execution daemon |
+| `next-agent` | Node agent |
+| `next-contract-tests` | Wire contract tests |
+| `next-archtests` | Architecture, documentation and inventory gates |
+| `next-dist` | Distribution packaging (control plane / agent / runner tar.gz) |
+| `next-cloud-alibaba` | Cluster profile only: Nacos config center |
+| `ui` | Console frontend (React + Ant Design) |
+
+## Requirements
+
+- **JDK 25** — the root POM's enforcer pins `[25,26)`; the compiler uses `release=25`.
+- **Maven 3.9+** — use the bundled wrapper (`./mvnw`, Maven 3.9.11). The wrapper does not
+  select a JDK, so `JAVA_HOME` must point at JDK 25.
+- **Node 22** and **pnpm 12.21.0** for the console (`ui/package.json` declares
+  `engines.node >= 20.19`; the CI pipelines pin pnpm 12.21.0).
+
+## Quick start (standalone, local)
+
+Standalone mode uses SQLite and no middleware.
+
+```bash
+# 1. Backend (port 18081)
+export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS; elsewhere point at your JDK 25
+SERVER_PORT=18081 ./mvnw -B -ntp -pl next-control-plane -am -P standalone spring-boot:run
+```
+
+The bootstrap administrator is created only when the user table is empty:
+
+```bash
+LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
+LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='a-long-random-password' \
+  java -jar next-control-plane/target/next-control-plane-0.1.0-exec.jar --server.port=18081
+```
+
+For local development you may disable the second factor with
+`LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=false`. The database defaults to
+`lightningpom.db` in the repository root (override with `LIGHTNINGPOM_DB`); the first
+standalone start also generates `asset-credential.key` (mode 0600) next to it.
+
+```bash
+# 2. Console (Vite dev server, port 5173, proxies /api to 18081)
+cd ui
+pnpm install
+pnpm dev
+```
+
+Open <http://127.0.0.1:5173> and sign in as `admin`.
+
+## Build and test
+
+```bash
+# Full standalone gate (default delivery)
+./mvnw -B -ntp -Pstandalone clean verify
+
+# Cluster profile (MySQL dialect + Nacos module)
+./mvnw -B -ntp -Pcluster clean verify
+
+# Console gates
+cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
+
+# Real-browser console e2e (needs Chrome)
+./mvnw -B -ntp -pl next-control-plane -am -Pstandalone,ui-tests test
+```
+
+The standalone gate covers unit and integration tests, architecture and inventory gates,
+wire contract tests, migration parity, coverage gates and `next-dist` packaging. See
+`CONTRIBUTING.md` for the full gate table and its limits.
+
+## Documentation
+
+- `docs/API.md` / `docs/API.en.md` — HTTP contract (Chinese and English).
+- `docs/ROADMAP.md` — public feature boundary and next priorities.
+- `docs/QUALITY-BASELINE.md` — required checks, automated contracts and known limits.
+- `docs/runbooks/` — operational runbooks (backup/restore, upgrade rollback, certificate
+  rotation, system configuration, batch release).
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. By participating
+you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+To report a vulnerability, follow [SECURITY.md](SECURITY.md). Do not open a public issue
+for security reports.
+
+## License
+
+Distributed under the [Apache License, Version 2.0](LICENSE). Third-party notices are in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

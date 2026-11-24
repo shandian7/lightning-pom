@@ -89,8 +89,9 @@ LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='a-long-random-password' \
   java -jar next-control-plane/target/next-control-plane-0.1.0-exec.jar --server.port=18081
 ```
 
-For local development you may disable the second factor with
-`LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=false`. The database defaults to
+MFA is optional by default: only accounts that enable and confirm an authenticator are
+challenged at sign-in. Set `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` only when
+deployment policy requires OWNER/OPERATOR enrollment. The database defaults to
 `lightningpom.db` in the repository root (override with `LIGHTNINGPOM_DB`); the first
 standalone start also generates `asset-credential.key` (mode 0600) next to it.
 

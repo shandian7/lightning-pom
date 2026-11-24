@@ -1,6 +1,6 @@
 import { KeyOutlined } from '@ant-design/icons';
 import { Alert, Button, Descriptions, Form, Input, Spin, Typography } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   beginMfaEnrollment,
   confirmMfaEnrollment,
@@ -13,15 +13,22 @@ import { t } from '../../i18n/i18n';
 /**
  * The one enrollment form, used by the forced screen and by the optional card in "my account".
  *
- * <p>It asks the control plane for a fresh secret on mount, shows it once with the {@code otpauth://} URI, and
- * activates only after a six-digit code. The secret is never read back from the server, so leaving this panel and
- * returning generates a new pending one.
+ * <p>The forced screen starts immediately. The optional card waits for an explicit click, so merely opening the
+ * account page never creates a pending secret. After enrollment starts, the secret is shown once with the
+ * {@code otpauth://} URI and takes effect only after a six-digit code is confirmed.
  */
-export function MfaEnrollmentPanel(props: { report: Reporter; onEnrolled: () => Promise<void> }) {
+export function MfaEnrollmentPanel(props: {
+  report: Reporter;
+  onEnrolled: () => Promise<void>;
+  autoStart?: boolean;
+}) {
+  const autoStart = props.autoStart ?? true;
   const onRead = props.report('mfa-enroll-read');
   const onWrite = props.report('mfa-enroll-write');
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [started, setStarted] = useState(autoStart);
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(autoStart);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -31,7 +38,16 @@ export function MfaEnrollmentPanel(props: { report: Reporter; onEnrolled: () => 
   // newest answer, and the abort stops the older request from landing at all.
   const latest = useRef(0);
 
+  const begin = useCallback(() => {
+    setStarted(true);
+    setLoading(true);
+    setAttempt((value) => value + 1);
+  }, []);
+
   useEffect(() => {
+    if (!started) {
+      return undefined;
+    }
     const controller = new AbortController();
     const mine = ++latest.current;
     let cancelled = false;
@@ -51,7 +67,7 @@ export function MfaEnrollmentPanel(props: { report: Reporter; onEnrolled: () => 
       cancelled = true;
       controller.abort();
     };
-  }, [onRead]);
+  }, [attempt, onRead, started]);
 
   const onFinish = async (values: { code: string }) => {
     setBusy(true);
@@ -66,11 +82,23 @@ export function MfaEnrollmentPanel(props: { report: Reporter; onEnrolled: () => 
     await props.onEnrolled();
   };
 
+  if (!started) {
+    return (
+      <Button type="primary" onClick={begin}>
+        {t('mfa.enroll')}
+      </Button>
+    );
+  }
   if (loading && enrollment === null) {
     return <Spin description={t('mfa.loading')} />;
   }
   if (enrollment === null) {
-    return <Typography.Paragraph type="secondary">{t('mfa.unread')}</Typography.Paragraph>;
+    return (
+      <>
+        <Typography.Paragraph type="secondary">{t('mfa.unread')}</Typography.Paragraph>
+        <Button onClick={begin}>{t('mfa.retry')}</Button>
+      </>
+    );
   }
 
   return (

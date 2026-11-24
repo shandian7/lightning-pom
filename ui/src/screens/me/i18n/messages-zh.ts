@@ -63,14 +63,15 @@ export const meZh = {
 
   'mfa.title': '二次验证',
   'mfa.explainer':
-    'OWNER 与 OPERATOR 必须登记；OBSERVER 可选。验证器里的六位码每 30 秒换一次，同一个码只能用一次。',
+    '二次验证默认关闭。只有你主动登记并确认验证器后，登录时才需要六位验证码；同一个码只能使用一次。',
   'mfa.loading': '正在读二次验证状态…',
   'mfa.unread': '没读到二次验证状态',
-  'mfa.enrolled': '已登记',
-  'mfa.notEnrolled': '未登记',
-  'mfa.required': '这个角色要求二次验证',
-  'mfa.optional': '这个角色可选二次验证',
-  'mfa.enroll': '登记验证器',
+  'mfa.enrolled': '已开启',
+  'mfa.notEnrolled': '未开启',
+  'mfa.required': '部署策略要求开启',
+  'mfa.optional': '由你自行开启',
+  'mfa.enroll': '开启二次验证',
+  'mfa.retry': '重试登记',
   'mfa.enrollExplainer':
     '把下面这串密钥手动输进验证器，或复制 otpauth 链接；确认一个六位码后才会生效。',
   'mfa.secret': '密钥',

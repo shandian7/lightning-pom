@@ -19,7 +19,7 @@
 | 登出 | `POST /api/v1/logout`，由 Spring Security 直接注册 | **它不在控制器路由名单里**，所以从控制器数路由数不到它——别因此以为没有登出 |
 | 租户 | 登录后 `POST /api/v1/tenants/select` 选当前租户，会话带租户 | 所有读写的租户都取自会话，**请求体里没有 tenant 这一项**（除了登录那一次） |
 
-**已交付（M5 收口）**：OIDC（`T208`）、邀请制与密码变更/管理员重置口令时的逐出（`T209`）、MFA/TOTP（`T207`）。**仍未交付**："记住我"、token 刷新、邮件发送（邀请链接由发起人自己复制转达）。**MFA/TOTP**：OWNER 与 OPERATOR 强制登记，OBSERVER 可选；部署必须配置 `LIGHTNINGPOM_MFA_KEY`（32 字节 Base64），未配置时登记与已登记账号的登录都回 503 `MFA_UNAVAILABLE`——这是失败关闭，不是"当作没登记"。
+**已交付（M5 收口）**：OIDC（`T208`）、邀请制与密码变更/管理员重置口令时的逐出（`T209`）、MFA/TOTP（`T207`）。**仍未交付**："记住我"、token 刷新、邮件发送（邀请链接由发起人自己复制转达）。**MFA/TOTP 默认关闭**：只有账号主动登记并确认验证器后，登录才要求六位码；OWNER/OPERATOR 也不会被角色强制登记。部署若显式设置 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` 才恢复角色强制策略。启用或登录已启用账号需要 `LIGHTNINGPOM_MFA_KEY`（32 字节 Base64），未配置时回 503 `MFA_UNAVAILABLE`——这是失败关闭，不是"当作没登记"。
 
 ---
 
@@ -73,7 +73,7 @@
 | `GET /api/v1/session/mfa` | — | `{enrolled, pending, required}` | 读调用者自己的登记状态；`pending` 是"生成了密钥但还没确认码" |
 | `POST /api/v1/session/mfa/enroll` | — | `{secret, otpauthUri}` | 生成/替换 pending 密钥；明文只在这条回答里出现一次。已确认登记回 409 `MFA_ALREADY_ENROLLED` |
 | `POST /api/v1/session/mfa/activate` | `{code}` | 204 | 确认六位码后登记生效，写 `identity.mfa.enroll`；其他会话结束，当前会话保留 |
-| `POST /api/v1/session/mfa/disable` | `{code}` | 204 | 只有角色不强制（OBSERVER）时可用；当前码证明持有。OWNER/OPERATOR 回 403 `FORBIDDEN`；写 `identity.mfa.disable` |
+| `POST /api/v1/session/mfa/disable` | `{code}` | 204 | 默认策略下任何已启用账号都可用当前码关闭；写 `identity.mfa.disable`。只有显式开启 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true` 时，OWNER/OPERATOR 才回 403 `FORBIDDEN` |
 | `POST /api/v1/users/mfa/reset` | `{userId}` | 204 | 只给 OWNER（`RESET_MEMBER_MFA`）；清掉目标登记、结束其所有会话、写 `identity.mfa.reset`；目标必须在本租户，且不能是自己 |
 | `GET /api/v1/sessions` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{id, userId, loginName, displayName, createdAtEpochMillis, lastSeenAtEpochMillis}], total, size, current, pages}` | 只给 OWNER；只列当前租户、最近 30 分钟有活动的会话。`id` 是逐出路由要的公开 id，**不是**令牌或其摘要 |
 | `DELETE /api/v1/sessions/{sessionId}` | — | 204 | 只给 OWNER；按公开 id + 当前租户结束一条会话，下一请求 401。不存在或不属于本租户都回 400，不确认存在性 |

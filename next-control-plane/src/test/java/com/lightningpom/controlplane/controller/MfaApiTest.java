@@ -30,9 +30,9 @@ import org.springframework.test.web.servlet.MvcResult;
 /**
  * The second factor over HTTP, with enforcement switched on for this class only.
  *
- * <p>Most classes sign in as the bootstrap OWNER and call work routes; the test properties leave enforcement off
- * for them. Here the real policy is on, and the bootstrap OWNER itself has to enroll before it can administer
- * anything - which is the upgrade path a deployment takes, and therefore what the tests exercise.
+ * <p>Most classes sign in as the bootstrap OWNER and call work routes under the default optional policy. Here the
+ * stricter policy is explicitly switched on, and the bootstrap OWNER itself has to enroll before it can administer
+ * anything - which is the upgrade path an enforced deployment takes, and therefore what the tests exercise.
  */
 @AutoConfigureMockMvc
 @Tag("standalone-delivery")

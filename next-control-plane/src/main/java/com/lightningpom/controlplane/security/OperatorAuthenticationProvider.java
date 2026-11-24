@@ -102,7 +102,7 @@ public final class OperatorAuthenticationProvider implements AuthenticationProvi
                 throw new MfaCodeRejectedException(true);
             }
             case OK, NOT_REQUIRED -> {
-                // A confirmed factor passed, or the account has none and the role policy does not require one.
+                // A confirmed factor passed, or the account has no confirmed factor to challenge.
             }
         }
 

@@ -175,9 +175,9 @@ lightningpom:
     # that has not set this one refuses enrollment and every enrolled sign-in with MFA_UNAVAILABLE
     # rather than pretending the second factor does not exist.
     key: ${LIGHTNINGPOM_MFA_KEY:}
-    # The test seam documented in the public API contract. Production leaves the default: OWNER and
-    # OPERATOR must enroll, OBSERVER may.
-    enforce-required-roles: ${LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES:true}
+    # MFA is optional by default: only accounts that enroll and confirm an authenticator are challenged
+    # at sign-in. Set this to true only when deployment policy requires OWNER/OPERATOR enrollment.
+    enforce-required-roles: ${LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES:false}
   oidc:
     # A generic discovery issuer plus one client. Blank issuer/client-id/redirect-uri keeps the
     # console's second button off and the password form unchanged; half of them set is logged and

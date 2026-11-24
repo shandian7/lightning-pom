@@ -140,6 +140,20 @@ class MfaUseCaseTest {
     }
 
     @Test
+    void anOwnerMayRemoveAUserEnabledFactorWhenRoleEnforcementIsOff() {
+        Fixture fixture = new Fixture();
+        fixture.users.put(OWNER_ID, "alice", Role.OWNER);
+        byte[] secret = confirmed(fixture);
+        DisableMfaUseCase optional = new DisableMfaUseCase(
+                fixture.store, fixture.cipher, fixture.audit, fixture.unitOfWork, fixture.sessions, fixture.users.port);
+
+        optional.disable(OWNER, Totp.code(secret, Totp.stepAt(NOW)), "current-digest", NOW);
+
+        assertTrue(fixture.store.find(OWNER_ID).isEmpty());
+        assertEquals(List.of(DisableMfaUseCase.ACTION), fixture.audit.actions());
+    }
+
+    @Test
     void resetRequiresOwnerAndRefusesNamingYourself() {
         Fixture fixture = new Fixture();
         UUID target = UUID.randomUUID();
@@ -214,7 +228,8 @@ class MfaUseCaseTest {
         final BeginMfaEnrollmentUseCase begin = new BeginMfaEnrollmentUseCase(store, cipher, users.port);
         final ConfirmMfaEnrollmentUseCase confirm =
                 new ConfirmMfaEnrollmentUseCase(store, cipher, audit, unitOfWork, sessions);
-        final DisableMfaUseCase disable = new DisableMfaUseCase(store, cipher, audit, unitOfWork, sessions, users.port);
+        final DisableMfaUseCase disable =
+                new DisableMfaUseCase(store, cipher, audit, unitOfWork, sessions, users.port, true);
         final ResetMemberMfaUseCase reset = new ResetMemberMfaUseCase(users.port, store, audit, unitOfWork, sessions);
         final VerifyMfaLoginUseCase verify = new VerifyMfaLoginUseCase(store, cipher);
     }

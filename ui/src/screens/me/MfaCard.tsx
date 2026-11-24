@@ -9,8 +9,8 @@ import { MfaEnrollmentPanel } from './MfaEnrollmentPanel';
 /**
  * The optional card in "my account". It shows the live state and offers the two self-service acts.
  *
- * <p>Disabling requires a current code, and the button is not offered at all when the role requires the factor:
- * that is a statement the control plane makes too, not a hidden permission.
+ * <p>Enrollment starts only after the operator asks for it. Disabling requires a current code, and the button is
+ * not offered only when an explicit deployment policy requires the factor.
  */
 export function MfaCard(props: { report: Reporter }) {
   const onRead = props.report('mfa-status');
@@ -111,7 +111,7 @@ export function MfaCard(props: { report: Reporter }) {
               </Form>
             )
           ) : (
-            <MfaEnrollmentPanel report={props.report} onEnrolled={reload} />
+            <MfaEnrollmentPanel report={props.report} onEnrolled={reload} autoStart={false} />
           )}
         </Flex>
       )}

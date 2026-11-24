@@ -68,14 +68,15 @@ export const meEn = {
 
   'mfa.title': 'Second factor',
   'mfa.explainer':
-    'OWNER and OPERATOR must enroll; OBSERVER may. The six-digit code changes every 30 seconds, and one code is spent once.',
+    'The second factor is off by default. Only after you enroll and confirm an authenticator will sign-in ask for the six-digit code; one code is spent once.',
   'mfa.loading': 'Reading the second-factor status…',
   'mfa.unread': 'The second-factor status could not be read',
-  'mfa.enrolled': 'Enrolled',
-  'mfa.notEnrolled': 'Not enrolled',
-  'mfa.required': 'This role requires a second factor',
-  'mfa.optional': 'This role may use a second factor',
-  'mfa.enroll': 'Enroll an authenticator',
+  'mfa.enrolled': 'Enabled',
+  'mfa.notEnrolled': 'Not enabled',
+  'mfa.required': 'Required by deployment policy',
+  'mfa.optional': 'You may enable it',
+  'mfa.enroll': 'Enable the second factor',
+  'mfa.retry': 'Retry enrollment',
   'mfa.enrollExplainer':
     'Type the secret below into the authenticator, or copy the otpauth link. It takes effect only after one six-digit code is confirmed.',
   'mfa.secret': 'Secret',

@@ -14,7 +14,8 @@ import java.util.UUID;
  * The second-factor half of a sign-in, called only after the password has been proved.
  *
  * <p>{@code NOT_REQUIRED} covers both "never enrolled" and "enrollment started but never confirmed": a half-finished
- * registration must not satisfy a requirement, and the caller decides separately whether the roles demand one.
+ * registration is not a factor and must not challenge the sign-in. Role-based enrollment enforcement is a separate
+ * request-time guard; this use case challenges only accounts that confirmed an authenticator themselves.
  */
 public final class VerifyMfaLoginUseCase {
 

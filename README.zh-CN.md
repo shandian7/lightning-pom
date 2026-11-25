@@ -45,6 +45,7 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 | `next-credential` | 凭据库 |
 | `next-infra-jdbc` | JDBC 适配器（SQLite/MySQL 两方言） |
 | `next-infra-standalone` | standalone 适配器 |
+| `next-cloud-alibaba` | 仅 cluster profile 编译：Nacos 配置中心 |
 | `next-control-plane-adapters` | 控制面适配器（SSH/Docker/告警/加密） |
 | `next-control-plane` | 控制面（控制器/安全链/装配） |
 | `next-runner` | 构建执行 daemon |
@@ -52,7 +53,6 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 | `next-contract-tests` | wire 契约测试 |
 | `next-archtests` | 架构/文档/清点守门 |
 | `next-dist` | 交付打包（控制面/agent/runner 三份 tar.gz） |
-| `next-cloud-alibaba` | 仅 cluster profile 编译：Nacos 配置中心 |
 | `ui` | 控制台前端 |
 
 ## 环境要求
@@ -106,8 +106,10 @@ pnpm dev
 # 控制台四件套
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# 真浏览器 e2e（需 Chrome）
-./mvnw -B -ntp -pl next-control-plane -am -Pstandalone,ui-tests test
+# 真引擎门（MySQL 8.4 / 无头 Chrome / 运维提供的 Nacos）
+bash tools/real-engines.sh mysql
+bash tools/real-engines.sh browser
+bash tools/real-engines.sh nacos
 ```
 
 standalone 门覆盖单测/集成、架构与清点门、wire 契约、迁移 parity、覆盖率门与 `next-dist`

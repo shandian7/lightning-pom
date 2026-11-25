@@ -1,14 +1,13 @@
-# Gitee Go pipeline: the same three jobs .github/workflows/build.yml declares.
-#
-# The delivery lives on Gitee, so GitHub Actions never executes the workflow file beside this one;
-# this is the surface that can actually run. The three jobs are copied deliberately rather than
-# invented: standalone is a full `mvn verify -Pstandalone`, cluster is `-Pcluster`, and the frontend
-# job is the same frozen-lockfile install plus Biome, the vitest coverage gate and the slot build.
+# Gitee Go delivery pipeline. The GitHub Actions twin in .github/workflows/build.yml is runnable and
+# command-equivalent; CiCommandListInventoryTest compares the two command lists on every gate.
+# The gates are copied deliberately rather than invented: standalone is a full
+# `mvn verify -Pstandalone`, cluster is `-Pcluster`, and the frontend job is the same frozen-lockfile
+# install plus Biome, the vitest coverage gate and the slot build.
 #
 # What this pipeline does NOT do, and why it is not an omission:
-#   * no MySQL and no live Nacos: the full gates skip those classes visibly, and the real-engine
-#     runs documented in HANDOFF §10 are operator-run because they need a server (and credentials)
-#     that do not belong in a push gate;
+#   * no MySQL and no live Nacos in this stage: the full gates skip those classes visibly, and the
+#     real-engine runs described in docs/QUALITY-BASELINE.md need a server that this image cannot
+#     host; their reproducible entry point is tools/real-engines.sh and the GitHub mysql workflow;
 #   * no `-P standalone,ui-tests`: that gate boots headless Chrome, and the image below does not
 #     carry one. The browser gate is T181's local gate until a CI image with Chrome is chosen;
 #   * the first two runs (2026-11-10, 23:15:06 and 23:16:05) were red on `mvn verify -Pstandalone`.
@@ -82,6 +81,12 @@ stages:
           # stage before cluster starts. The cost is that the two gates no longer show as two columns,
           # so the log is where a failure names its profile.
           - mvn -B -ntp -s tools/maven-settings.xml verify -Pcluster -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+          # Supply-chain gate, identical to the GitHub twin. NVD data is not cached here (Gitee Go
+          # exposes no cache input), so the first scan on a runner is slower; it is still a real gate,
+          # not a skipped case. An empty NVD_API_KEY means anonymous, rate-limited access.
+          - mvn -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         strategy:
           retry: '0'
   - name: ui

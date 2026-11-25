@@ -30,11 +30,19 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 ## Current baselines
 
 - Contract counts: tenant actions 44 / platform actions 3, menu buttons 20, tables **74**, audit verbs **131**.
-- Console tests: 344 tests across 65 files.
-- Console coverage floors: 50% lines, 50% functions, 45% branches and 50% statements.
+- Console tests: 361 tests across 72 files.
+- Console coverage floors: 65% lines, 65% functions, 58% branches and 65% statements.
 - Console bundle: 2,722,641 bytes across 42 chunks; largest chunk 561,449 bytes.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
-## Conditional suites
+## Real-engine gates
 
-The default gate skips live MySQL, live Nacos, real-browser and external-engine cases visibly. Those suites require operator-provided infrastructure and credentials; see the operational runbooks and CI workflow definitions. A skipped case is not a passing real-engine measurement.
+The default gate still skips live MySQL, live Nacos and real-browser cases visibly. Those skips are not passing measurements. One command runs the exact tests behind each skip:
+
+```bash
+bash tools/real-engines.sh mysql     # 21 MySQL-conditional classes; needs MySQL 8.4 on 127.0.0.1:3306
+bash tools/real-engines.sh browser   # ui-tests profile + headless Chrome; needs pnpm and Chrome
+bash tools/real-engines.sh nacos     # ClusterConfigOnNacosTest; needs LIGHTNINGPOM_NACOS_ADDR/NAMESPACE
+```
+
+`.github/workflows/real-engines.yml` runs the MySQL and browser gates on every push and pull request, using a MySQL 8.4 service container and the runner's Chrome. Nacos needs an operator-owned namespace and therefore runs only on manual dispatch with `LIGHTNINGPOM_NACOS_ADDR` and `LIGHTNINGPOM_NACOS_NAMESPACE`. Gitee Go has no service containers or browser in its image, so its push gate does not claim these engines; the same script is the local and hosted entry point. Docker and SVN have no real-engine suites: their adapters are exercised through mocks and `ProcessBuilder` fakes.

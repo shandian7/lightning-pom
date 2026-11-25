@@ -23,8 +23,10 @@ submit changes without breaking the gates.
 # Console gates
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# Real-browser console e2e (needs Chrome)
-./mvnw -B -ntp -pl next-control-plane -am -Pstandalone,ui-tests test
+# Real-engine gates (MySQL 8.4 / headless Chrome / operator-owned Nacos)
+bash tools/real-engines.sh mysql
+bash tools/real-engines.sh browser
+bash tools/real-engines.sh nacos
 ```
 
 ### What each gate does and does not prove
@@ -34,8 +36,8 @@ cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 | standalone | `mvn -B -ntp clean verify` | All module unit/integration tests, architecture and inventory gates, wire contracts, migration parity, coverage, `next-dist` packaging; SQLite by default | Real InnoDB, real browser, real Docker/SVN engines; coverage green ≠ correct behaviour |
 | cluster | `mvn -B -ntp -Pcluster clean verify` | MySQL-dialect migrations, `next-cloud-alibaba` compilation, cluster wiring | Real MySQL (conditional cases skip without a server), live Nacos |
 | console | `pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build` | vitest coverage, Biome lint/format, `tsc` types, production build | Real browser behaviour (vitest uses jsdom mocks), backend integration |
-| ui-tests | `mvn -B -ntp -pl next-control-plane -am -Pstandalone,ui-tests test` | Real-browser console e2e | Non-Chrome browsers |
-| security | OWASP dependency-check (CI) | Known CVEs in dependencies | Runtime exploitability, business-logic flaws |
+| real engines | `bash tools/real-engines.sh {mysql,browser,nacos}` | InnoDB, headless Chrome and live Nacos cases that the default gate skips visibly | Docker/SVN real engines (no such suites exist); Nacos without an operator-owned namespace |
+| security | `mvn -Pdependency-check verify -DfailBuildOnCVSS=7` in both push pipelines | Known CVEs in dependencies | Runtime exploitability, business-logic flaws |
 
 A green gate only proves the surface it covers. Read the "does not prove" column before
 claiming a change is safe.

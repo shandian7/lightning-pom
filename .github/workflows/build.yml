@@ -1,6 +1,6 @@
-# The delivery lives on Gitee, so this file cannot run as-is; the pipeline that can is
-# .workflow/build.yml (Gitee Go, the same three jobs). Keep the two command lists in step:
-# when a gate command moves, it moves in both files.
+# Runnable GitHub Actions mirror of the delivery pipeline in .workflow/build.yml (Gitee Go).
+# Both files declare the same gate commands and CiCommandListInventoryTest fails when they drift;
+# Gitee remains the delivery system, but this is an executable surface, not a dead copy.
 name: build
 
 on:
@@ -13,6 +13,8 @@ jobs:
   standalone:
     name: verify (standalone, then cluster, one runner)
     runs-on: ubuntu-latest
+    env:
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
     steps:
       # The format ratchet base comes from tools/format-ratchet-base.sh: on a push it is the exact
       # pre-push tip (github.event.before), so a multi-commit push checks every pushed commit's files,
@@ -36,6 +38,11 @@ jobs:
       # dependency closure is resolved once instead of once per job. The commands run in order and a
       # red standalone stops the job before cluster starts.
       - run: mvn -B -ntp -s tools/maven-settings.xml verify -Pcluster -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+      # Supply-chain gate: a CVSS >= 7 dependency finding fails the push. The NVD data lives under
+      # ~/.m2/repository/org/owasp/dependency-check-data, which setup-java's Maven cache already
+      # covers; without NVD_API_KEY the scan is anonymous and rate-limited, not skipped.
+      - run: mvn -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+
 
   ui:
     name: verify (frontend lint, coverage, typecheck and slot build)

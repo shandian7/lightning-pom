@@ -1,10 +1,10 @@
-# Dependency-security sweep.
+# Weekly dependency-security sweep and NVD cache warmer.
 #
-# The delivery pipeline is a push gate and deliberately does not carry NVD downloads or a network-
-# dependent scanner; this scheduled job is the complement HANDOFF §4 records as the operator-run
-# profile. It fails on CVSS >= 7 so a known high/critical issue becomes a red run instead of a report
-# nobody opens. NVD_API_KEY is optional (the NVD allows anonymous requests at a lower rate); set it
-# as a repository secret to keep the run inside the API's budget.
+# The same -Pdependency-check command is a push gate in build.yml, so a CVSS >= 7 finding already
+# fails pull requests. This scheduled run refreshes the NVD data that setup-java's Maven cache
+# carries into those push gates and keeps the report artifact available for review. NVD_API_KEY is
+# optional (anonymous access is rate-limited); set it as a repository secret to stay inside the
+# API budget.
 name: security
 
 on:

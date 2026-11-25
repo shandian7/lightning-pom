@@ -611,14 +611,14 @@
         <profile>
             <id>dependency-check</id>
             <!--
-              Software composition analysis, opt-in and network-bound on purpose: it pulls the NVD
-              feed, which the default four gates must never need, so a machine without that feed can
-              still verify. Run as `mvn -Pdependency-check verify`; the report lands in
-              target/dependency-check-report.html. failBuildOnCVSS stays at its default (never fail),
-              so a finding reports instead of failing the build - raising the bar is a separate
-              decision, not a side effect of adding the scanner. The first run downloads the
-              multi-gigabyte NVD feed; without an NVD API key it is rate-limited and can take a very
-              long time, so this profile is for a scheduled or operator-run job, not a push gate.
+              Software composition analysis. The two delivery pipelines pass
+              `-DfailBuildOnCVSS=7`, so a high/critical finding is a red push gate; a local
+              `mvn -Pdependency-check verify` keeps the plugin default (never fail), so an operator
+              can inspect target/dependency-check-report.html without a warm NVD cache. The profile
+              stays opt-in because the default four gates must never need the NVD feed. The first
+              run downloads that feed; without NVD_API_KEY it is anonymous and rate-limited. Both
+              pipelines cache ~/.m2/repository/org/owasp/dependency-check-data through Maven's
+              repository cache (Gitee Go has no cache input and says so in its own file).
             -->
             <build>
                 <plugins>

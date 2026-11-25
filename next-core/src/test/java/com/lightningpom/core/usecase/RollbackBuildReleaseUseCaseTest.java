@@ -32,7 +32,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -82,6 +84,10 @@ class RollbackBuildReleaseUseCaseTest {
 
         assertEquals(BuildReleaseRollbackStatus.RUNNING, rollback.status());
         assertEquals(2, rollback.targetCount(), "the two targets the request named are the two it rolls back");
+        assertEquals(
+                List.of(TARGET.value(), TARGET_TWO.value()),
+                world.rollbacks.targetIds(TENANT, rollback.id()),
+                "the exact target selection is persisted with the rollback");
         assertEquals(1, world.rollbacks.rows.size());
         assertEquals(
                 1,
@@ -109,6 +115,28 @@ class RollbackBuildReleaseUseCaseTest {
                         NOW);
 
         assertEquals(2, rollback.targetCount(), "no target named means every target of the release");
+    }
+
+    @Test
+    void aSubsetIsPersistedWithoutTheOtherTargets() {
+        World world = new World();
+        world.release(terminalBatch());
+        world.target(targetRow(TARGET));
+        world.target(targetRow(TARGET_TWO));
+        world.captured(replaced(TARGET, "apps/widget/artifact-0-app.jar"));
+        world.captured(replaced(TARGET_TWO, "apps/widget/artifact-0-app.jar"));
+
+        BuildReleaseRollback rollback = world.useCase()
+                .rollback(
+                        OPERATOR,
+                        TENANT,
+                        BATCH,
+                        new RollbackBuildReleaseUseCase.RollbackRequest(
+                                List.of(TARGET.value()), TARGET.value().toString()),
+                        NOW);
+
+        assertEquals(1, rollback.targetCount());
+        assertEquals(List.of(TARGET.value()), world.rollbacks.targetIds(TENANT, rollback.id()));
     }
 
     @Test
@@ -528,15 +556,22 @@ class RollbackBuildReleaseUseCaseTest {
     private static final class Rollbacks implements BuildReleaseRollbackStore {
 
         private final List<BuildReleaseRollback> rows = new ArrayList<>();
+        private final Map<UUID, List<UUID>> targets = new HashMap<>();
         private boolean alreadyRunning;
 
         @Override
-        public boolean createRunning(BuildReleaseRollback rollback) {
+        public boolean createRunning(BuildReleaseRollback rollback, List<UUID> targetIds) {
             if (alreadyRunning) {
                 return false;
             }
             rows.add(rollback);
+            targets.put(rollback.id(), List.copyOf(targetIds));
             return true;
+        }
+
+        @Override
+        public List<UUID> targetIds(TenantId tenant, UUID rollbackId) {
+            return targets.getOrDefault(rollbackId, List.of());
         }
 
         @Override

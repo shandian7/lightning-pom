@@ -43,6 +43,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +98,42 @@ class BuildReleaseRollbackRunnerTest {
                 world.captured.rows.get(1).rollbackState());
         assertEquals(BuildReleaseRollbackStatus.SUCCEEDED, world.rollbacks.finished.status());
         assertEquals(1, world.rollbacks.finished.succeededCount());
+    }
+
+    @Test
+    void aSubsetRollbackDoesNotTouchTheOtherTarget(@TempDir Path dir) {
+        World world = new World(dir);
+        UUID batchId = UUID.randomUUID();
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        world.releases.targets.add(targetRow(batchId, firstId, AgentId.random()));
+        world.releases.targets.add(targetRow(batchId, secondId, AgentId.random()));
+        world.captured.rows.add(created(batchId, firstId, "apps/one.txt"));
+        world.captured.rows.add(created(batchId, secondId, "apps/two.txt"));
+
+        world.runner.undo(world.running(batchId, 1), OPERATOR);
+
+        assertEquals(List.of("delete:apps/one.txt"), world.timeline);
+        assertEquals(BuildReleaseRollbackStatus.SUCCEEDED, world.rollbacks.finished.status());
+        assertEquals(1, world.rollbacks.finished.succeededCount());
+        assertEquals(0, world.rollbacks.finished.failedCount());
+    }
+
+    @Test
+    void aRollbackWithoutATargetMappingFailsClosed(@TempDir Path dir) {
+        World world = new World(dir);
+        UUID batchId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        world.releases.targets.add(targetRow(batchId, targetId, AgentId.random()));
+        world.captured.rows.add(created(batchId, targetId, "apps/one.txt"));
+        BuildReleaseRollback running = world.running(batchId, 1);
+        world.rollbacks.targets.remove(running.id());
+
+        world.runner.undo(running, OPERATOR);
+
+        assertTrue(world.timeline.isEmpty());
+        assertEquals(BuildReleaseRollbackStatus.FAILED, world.rollbacks.finished.status());
+        assertEquals("TARGETS_MISSING", world.rollbacks.finished.failureReason());
     }
 
     @Test
@@ -252,7 +289,7 @@ class BuildReleaseRollbackRunnerTest {
         }
 
         BuildReleaseRollback running(UUID batchId, int targets) {
-            return new BuildReleaseRollback(
+            BuildReleaseRollback running = new BuildReleaseRollback(
                     UUID.randomUUID(),
                     TENANT,
                     batchId,
@@ -265,6 +302,14 @@ class BuildReleaseRollbackRunnerTest {
                     null,
                     null,
                     null);
+            rollbacks.targets.put(
+                    running.id(),
+                    releases.targets.stream()
+                            .filter(target -> target.batchId().equals(batchId))
+                            .limit(targets)
+                            .map(BuildRelease::id)
+                            .toList());
+            return running;
         }
     }
 
@@ -420,10 +465,17 @@ class BuildReleaseRollbackRunnerTest {
 
     private static final class Rollbacks implements BuildReleaseRollbackStore {
         BuildReleaseRollback finished;
+        final Map<UUID, List<UUID>> targets = new HashMap<>();
 
         @Override
-        public boolean createRunning(BuildReleaseRollback rollback) {
+        public boolean createRunning(BuildReleaseRollback rollback, List<UUID> targetIds) {
+            targets.put(rollback.id(), List.copyOf(targetIds));
             return true;
+        }
+
+        @Override
+        public List<UUID> targetIds(TenantId tenant, UUID rollbackId) {
+            return targets.getOrDefault(rollbackId, List.of());
         }
 
         @Override

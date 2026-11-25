@@ -15,16 +15,13 @@ import com.lightningpom.core.system.RestartHook;
 import com.lightningpom.core.system.UpgradeJobStore;
 import com.lightningpom.core.system.UpgradePackage;
 import com.lightningpom.core.usecase.ListFleetAgentsUseCase;
-import java.io.IOException;
 import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -128,36 +125,17 @@ public class UpdateConfiguration {
     BackupHook backupHook(
             @Value("${lightningpom.upgrade.backup-command:}") String command,
             @Value("${lightningpom.upgrade.backup-timeout-seconds:900}") long timeoutSeconds) {
-        return reason -> {
-            if (command.isBlank()) {
+        List<String> argv = CommandRestartHook.parse(command);
+        if (argv.isEmpty()) {
+            return reason -> {
                 log.info(
                         "no pre-upgrade backup step is configured ({}); the executor decides whether that is"
                                 + " acceptable for this deployment",
                         reason);
                 return Optional.empty();
-            }
-            try {
-                Process process = new ProcessBuilder(command.split(" "))
-                        .redirectErrorStream(true)
-                        .start();
-                String printed = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-                if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
-                    throw new IllegalStateException(
-                            "the backup command did not finish within " + timeoutSeconds + " seconds");
-                }
-                int code = process.exitValue();
-                if (code != 0) {
-                    throw new IllegalStateException("the backup command exited " + code + ": " + printed);
-                }
-                return printed.isEmpty() ? Optional.of("the backup command reported success") : Optional.of(printed);
-            } catch (IOException | InterruptedException refused) {
-                if (refused instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
-                throw new IllegalStateException("the backup command could not run: " + refused.getMessage(), refused);
-            }
-        };
+            };
+        }
+        return new CommandBackupHook(argv, Duration.ofSeconds(timeoutSeconds));
     }
 
     @Bean

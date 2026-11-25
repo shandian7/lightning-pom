@@ -582,6 +582,15 @@ class BoundedColumnInventoryTest {
                 "bound|BuildReleaseRollback.MAX_DETAIL_CHARS, the runner's bounded summary of how many targets"
                         + " could not be taken back; the code is what the console branches on");
         out.put(
+                "build_release_rollback_target.tenant_id",
+                "uuid|the rollback's tenant, copied into the target association by JdbcBuildReleaseRollbackStore");
+        out.put(
+                "build_release_rollback_target.rollback_id",
+                "uuid|RollbackBuildReleaseUseCase mints one id per attempt, the same java.util.UUID string measured here");
+        out.put(
+                "build_release_rollback_target.target_id",
+                "uuid|the selected BuildRelease id, validated by the use case and persisted by the rollback store");
+        out.put(
                 "agent_metric_sample.tenant_id",
                 "uuid|the session that received the sample supplies its tenant, the same 36-character shape measured here");
         out.put(

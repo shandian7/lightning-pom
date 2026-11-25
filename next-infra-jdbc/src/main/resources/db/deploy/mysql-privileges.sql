@@ -175,6 +175,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 -- and read back: the four row verbs the state machine uses.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.build_release_rollback TO 'lightningpom_app'@'%';
+-- The selected targets are written with the rollback row and read by its driver: ordinary row DML.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.build_release_rollback_target TO 'lightningpom_app'@'%';
 -- The schedule row is inserted and read by every instance, claimed by one, advanced after the attempt and
 -- deleted when a configuration stops carrying a cron: all four are ordinary row DML on the lease row.
 GRANT SELECT, INSERT, UPDATE, DELETE

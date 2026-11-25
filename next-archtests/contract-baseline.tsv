@@ -203,6 +203,7 @@ migration	V118	pipeline_menus
 migration	V119	pipeline_core
 migration	V12	command_abort
 migration	V120	pipeline_logs
+migration	V121	build_release_rollback_target
 migration	V13	command_running
 migration	V14	asset
 migration	V15	terminal_ticket
@@ -575,6 +576,7 @@ table	build_release
 table	build_release_batch	
 table	build_release_file	
 table	build_release_rollback	
+table	build_release_rollback_target	
 table	build_release_step	
 table	build_run	
 table	build_schedule	

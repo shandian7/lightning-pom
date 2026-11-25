@@ -159,6 +159,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
      */
     JobView run(JobView job, ReleaseInfo release) {
         Path target = null;
+        boolean targetCreated = false;
         boolean swapped = false;
         try {
             Path staging = contained(installRoot.resolve(STAGING).resolve(job.id()));
@@ -183,6 +184,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             if (Files.exists(target)) {
                 throw new IllegalStateException("release " + release.version() + " is already installed");
             }
+            targetCreated = true;
             packages.unpack(archive, target);
 
             // The backup is the last thing before the pointer moves, and it is why the rollback past this point
@@ -203,7 +205,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             }
             return awaitOutcome(uuid(job));
         } catch (RuntimeException | IOException refused) {
-            rollback(job, target, swapped, refused.getMessage());
+            rollback(job, target, targetCreated, swapped, refused.getMessage());
             throw new IllegalStateException("the upgrade failed and was rolled back: " + refused.getMessage(), refused);
         }
     }
@@ -260,7 +262,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
      * Puts the installation back. A failure before the swap restarts nothing: the pointer never moved, and
      * bouncing a healthy control plane because a download was corrupt is an outage nobody asked for.
      */
-    private void rollback(JobView job, Path target, boolean swapped, String why) {
+    private void rollback(JobView job, Path target, boolean targetCreated, boolean swapped, String why) {
         try {
             if (swapped) {
                 String previous = readResultPreviousPointer();
@@ -268,7 +270,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
                     writeCurrent(previous);
                 }
             }
-            if (target != null) {
+            if (targetCreated) {
                 deleteTree(target);
             }
             if (swapped) {

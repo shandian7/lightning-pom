@@ -72,6 +72,10 @@ FROM build_release_file WHERE tenant_id = ? AND batch_id = ? ORDER BY captured_a
 -- 回滚尝试
 SELECT id, status, target_count, succeeded_count, failed_count, requested_at_epoch_millis
 FROM build_release_rollback WHERE tenant_id = ? AND batch_id = ? ORDER BY requested_at_epoch_millis DESC;
+
+-- 某次回滚实际选择的目标
+SELECT target_id FROM build_release_rollback_target
+WHERE tenant_id = ? AND rollback_id = ? ORDER BY target_id;
 ```
 
 - 备份是否真的在盘上：检查 spool 的 `backups/<releaseId>/<targetId>/<relativePath>`；rollback 行 409 时先确认请求落在哪个实例。

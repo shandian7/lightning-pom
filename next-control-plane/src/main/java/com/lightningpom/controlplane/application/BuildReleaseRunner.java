@@ -178,10 +178,14 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
         } catch (RejectedExecutionException shuttingDown) {
             // The rows are already written and the caller is about to hear 202; leaving them RUNNING would
             // claim a driver that does not exist. The terminal says the platform refused to start.
+            StepLog log = new StepLog(steps, batch, clock);
+            List<TargetRun> work = targets.stream()
+                    .map(row -> new TargetRun(finish, row, log, clock))
+                    .toList();
             failAll(
                     batch,
-                    targets,
-                    new StepLog(steps, batch, clock),
+                    work,
+                    log,
                     BuildRelease.INTERNAL,
                     "the release could not be scheduled; this instance is shutting down");
         }
@@ -253,13 +257,13 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
             }
             finishBatch(batch, work);
         } catch (ReleaseFailure failed) {
-            failAll(batch, work.stream().map(TargetRun::row).toList(), log, failed.code, failed.getMessage());
+            failAll(batch, work, log, failed.code, failed.getMessage());
         } catch (RuntimeException unexpected) {
             LOG.log(
                     System.Logger.Level.ERROR,
                     "build release " + batch.id() + " of run " + batch.runId() + " failed unexpectedly",
                     unexpected);
-            failAll(batch, work.stream().map(TargetRun::row).toList(), log, BuildRelease.INTERNAL, bounded(unexpected));
+            failAll(batch, work, log, BuildRelease.INTERNAL, bounded(unexpected));
         }
     }
 
@@ -332,7 +336,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                         BuildReleaseStepKind.PULL,
                         BuildReleaseStepStatus.FAILED,
                         failed.code + ": " + failed.getMessage());
-                failAll(batch, active.stream().map(TargetRun::row).toList(), log, failed.code, failed.getMessage());
+                failAll(batch, active, log, failed.code, failed.getMessage());
                 return;
             }
             log.shared(
@@ -677,13 +681,9 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
      * could not start. Targets that already have a terminal keep it - the same compare-and-set the store uses.
      * Only a row this call actually ended gets a finish step, so a second failure cannot append a second one.
      */
-    private void failAll(BuildReleaseBatch batch, List<BuildRelease> targets, StepLog log, String code, String detail) {
-        for (BuildRelease target : targets) {
-            boolean ended = finish.finishTarget(
-                    batch.tenant(), target.id(), BuildReleaseStatus.FAILED, 0, 0, code, detail, clock.instant());
-            if (ended) {
-                log.target(target, BuildReleaseStepKind.FINISH, BuildReleaseStepStatus.FAILED, code + ": " + detail);
-            }
+    private void failAll(BuildReleaseBatch batch, List<TargetRun> targets, StepLog log, String code, String detail) {
+        for (TargetRun target : targets) {
+            target.fail(code, detail);
         }
         List<BuildRelease> current = releases.targets(batch.tenant(), batch.id());
         int succeeded = 0;

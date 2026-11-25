@@ -513,6 +513,28 @@ class BuildReleaseRunnerTest {
     }
 
     @Test
+    void aLaterPullFailureKeepsWhatEarlierArtifactsAlreadyDelivered(@TempDir Path dir) {
+        World world = new World(dir);
+        world.files.put(
+                "manifest.txt",
+                "v2\nfile artifact-0-app.jar 3\nfile artifact-1-web.tar.gz 3\n".getBytes(StandardCharsets.UTF_8));
+        world.files.put("artifact-0-app.jar", "jar".getBytes(StandardCharsets.UTF_8));
+        ReleaseCase release = world.runningRelease(null, null, TARGET);
+
+        world.runner.ship(release.batch(), release.targets(), OPERATOR);
+
+        BuildRelease target = world.targetRows(release.batch().id()).get(TARGET);
+        assertEquals(BuildReleaseStatus.FAILED, target.status());
+        assertEquals(BuildRelease.PULL_FAILED, target.failureReason());
+        assertEquals(1, target.artifactCount(), "the first artifact reached the target before the second pull failed");
+        assertEquals(3L, target.artifactBytes());
+        BuildReleaseBatch batch =
+                world.releases.findBatch(TENANT, release.batch().id()).orElseThrow();
+        assertEquals(1, batch.artifactCount());
+        assertEquals(3L, batch.artifactBytes());
+    }
+
+    @Test
     void thePreScriptRunsOnItsOwnTargetAndItsFailureOnlyFailsThatTarget(@TempDir Path dir) {
         World world = new World(dir);
         Script pre = world.scripts.put();

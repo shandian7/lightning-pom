@@ -173,6 +173,7 @@ class SchemaParityTest {
                         "build_release_step",
                         "build_release_file",
                         "build_release_rollback",
+                        "build_release_rollback_target",
                         "agent_metric_sample",
                         "agent_metric_rollup",
                         "agent_metric_cleanup",

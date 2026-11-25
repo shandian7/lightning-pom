@@ -45,6 +45,7 @@ class JdbcBuildReleaseRollbackStoreTest {
     private static final Instant AT = Instant.parse("2026-11-17T09:00:00Z");
     private static final TenantId TENANT = TenantId.STANDALONE;
     private static final AgentId TARGET = new AgentId(UUID.randomUUID());
+    private static final AgentId TARGET_TWO = new AgentId(UUID.randomUUID());
 
     @Test
     void aRunningRollbackIsWrittenAndFound(@TempDir Path dir) {
@@ -53,18 +54,53 @@ class JdbcBuildReleaseRollbackStoreTest {
             UUID batchId = release(fixture);
 
             UUID id = UUID.randomUUID();
-            assertTrue(rollbacks.createRunning(running(id, batchId, 2)));
+            assertTrue(rollbacks.createRunning(
+                    running(id, batchId, 2), List.of(targetId(batchId, 0), targetId(batchId, 1))));
 
             BuildReleaseRollback found = rollbacks.find(TENANT, id).orElseThrow();
             assertEquals(id, found.id());
             assertEquals(batchId, found.batchId());
             assertEquals(BuildReleaseRollbackStatus.RUNNING, found.status());
             assertEquals(2, found.targetCount());
+            assertEquals(
+                    List.of(targetId(batchId, 0), targetId(batchId, 1)).stream()
+                            .sorted()
+                            .toList(),
+                    rollbacks.targetIds(TENANT, id).stream().sorted().toList());
             assertEquals(0, found.succeededCount());
             assertEquals(0, found.failedCount());
             assertEquals("operator-1", found.requestedBy());
             assertEquals(AT, found.requestedAt());
             assertNull(found.finishedAt(), "a running rollback has not finished anything yet");
+        }
+    }
+
+    @Test
+    void aSubsetOfTargetsIsPersistedAndScoped(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rollback.db"))) {
+            JdbcBuildReleaseRollbackStore rollbacks = store(fixture);
+            UUID batchId = release(fixture);
+            UUID id = UUID.randomUUID();
+
+            assertTrue(rollbacks.createRunning(running(id, batchId, 1), List.of(targetId(batchId, 0))));
+
+            assertEquals(List.of(targetId(batchId, 0)), rollbacks.targetIds(TENANT, id));
+            TenantId other = new TenantId(UUID.randomUUID());
+            assertTrue(rollbacks.targetIds(other, id).isEmpty());
+        }
+    }
+
+    @Test
+    void aRollbackNeedsOneDistinctPersistedIdPerTarget(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rollback.db"))) {
+            JdbcBuildReleaseRollbackStore rollbacks = store(fixture);
+            UUID batchId = release(fixture);
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> rollbacks.createRunning(
+                            running(UUID.randomUUID(), batchId, 2),
+                            List.of(targetId(batchId, 0), targetId(batchId, 0))));
         }
     }
 
@@ -77,10 +113,10 @@ class JdbcBuildReleaseRollbackStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rollback.db"))) {
             JdbcBuildReleaseRollbackStore rollbacks = store(fixture);
             UUID batchId = release(fixture);
-            assertTrue(rollbacks.createRunning(running(UUID.randomUUID(), batchId, 1)));
+            assertTrue(rollbacks.createRunning(running(UUID.randomUUID(), batchId, 1), List.of(targetId(batchId, 0))));
 
             assertFalse(
-                    rollbacks.createRunning(running(UUID.randomUUID(), batchId, 1)),
+                    rollbacks.createRunning(running(UUID.randomUUID(), batchId, 1), List.of(targetId(batchId, 0))),
                     "two rollbacks over one release's files would undo the same file twice");
             assertThrows(
                     DataAccessException.class,
@@ -105,7 +141,7 @@ class JdbcBuildReleaseRollbackStoreTest {
             JdbcBuildReleaseRollbackStore rollbacks = store(fixture);
             UUID batchId = release(fixture);
             UUID id = UUID.randomUUID();
-            assertTrue(rollbacks.createRunning(running(id, batchId, 1)));
+            assertTrue(rollbacks.createRunning(running(id, batchId, 1), List.of(targetId(batchId, 0))));
 
             assertTrue(rollbacks.finish(
                     TENANT, id, BuildReleaseRollbackStatus.SUCCEEDED, 1, 0, null, null, AT.plusSeconds(5)));
@@ -129,7 +165,7 @@ class JdbcBuildReleaseRollbackStoreTest {
             assertNull(finished.failureReason());
 
             assertTrue(
-                    rollbacks.createRunning(running(UUID.randomUUID(), batchId, 1)),
+                    rollbacks.createRunning(running(UUID.randomUUID(), batchId, 1), List.of(targetId(batchId, 0))),
                     "the slot is the running claim, not the release's whole history; a retry is a new row");
         }
     }
@@ -140,7 +176,8 @@ class JdbcBuildReleaseRollbackStoreTest {
             JdbcBuildReleaseRollbackStore rollbacks = store(fixture);
             UUID batchId = release(fixture);
             UUID id = UUID.randomUUID();
-            assertTrue(rollbacks.createRunning(running(id, batchId, 2)));
+            assertTrue(rollbacks.createRunning(
+                    running(id, batchId, 2), List.of(targetId(batchId, 0), targetId(batchId, 1))));
 
             assertTrue(rollbacks.finish(
                     TENANT, id, BuildReleaseRollbackStatus.PARTIAL, 1, 1, null, null, AT.plusSeconds(5)));
@@ -162,10 +199,11 @@ class JdbcBuildReleaseRollbackStoreTest {
 
             UUID first = UUID.randomUUID();
             UUID second = UUID.randomUUID();
-            assertTrue(rollbacks.createRunning(running(first, batchId, 1)));
+            assertTrue(rollbacks.createRunning(running(first, batchId, 1), List.of(targetId(batchId, 0))));
             assertTrue(rollbacks.finish(
                     TENANT, first, BuildReleaseRollbackStatus.SUCCEEDED, 1, 0, null, null, AT.plusSeconds(1)));
-            assertTrue(rollbacks.createRunning(running(second, batchId, 1, AT.plusSeconds(1))));
+            assertTrue(rollbacks.createRunning(
+                    running(second, batchId, 1, AT.plusSeconds(1)), List.of(targetId(batchId, 0))));
 
             List<BuildReleaseRollback> recent = rollbacks.recentForBatch(TENANT, batchId, 10);
             assertEquals(
@@ -182,7 +220,7 @@ class JdbcBuildReleaseRollbackStoreTest {
             JdbcBuildReleaseRollbackStore rollbacks = store(fixture);
             UUID batchId = release(fixture);
             UUID id = UUID.randomUUID();
-            assertTrue(rollbacks.createRunning(running(id, batchId, 1)));
+            assertTrue(rollbacks.createRunning(running(id, batchId, 1), List.of(targetId(batchId, 0))));
 
             TenantId other = new TenantId(UUID.randomUUID());
             assertTrue(rollbacks.find(other, id).isEmpty());
@@ -204,7 +242,8 @@ class JdbcBuildReleaseRollbackStoreTest {
             UUID batchId = release(fixture);
             for (int index = 0; index < 3; index++) {
                 UUID id = UUID.randomUUID();
-                assertTrue(rollbacks.createRunning(running(id, batchId, 1, AT.plusSeconds(index))));
+                assertTrue(rollbacks.createRunning(
+                        running(id, batchId, 1, AT.plusSeconds(index)), List.of(targetId(batchId, 0))));
                 assertTrue(rollbacks.finish(
                         TENANT, id, BuildReleaseRollbackStatus.SUCCEEDED, 1, 0, null, null, AT.plusSeconds(index + 1)));
             }
@@ -243,22 +282,51 @@ class JdbcBuildReleaseRollbackStoreTest {
                 null);
     }
 
-    /** One release with one target: the batch a rollback hangs under. */
+    /** One release with two targets: the batch a rollback hangs under. */
     private static UUID release(SqliteFixture fixture) {
         BuildRun run = seedRun(fixture);
         UUID batchId = UUID.randomUUID();
         JdbcBuildReleaseStore releases = new JdbcBuildReleaseStore(
                 fixture.jdbc(), new TransactionTemplate(new DataSourceTransactionManager(fixture.dataSource())));
-        BuildRelease target = new BuildRelease(
-                UUID.randomUUID(),
+        BuildRelease first = target(run, batchId, targetId(batchId, 0), TARGET, "apps/one");
+        BuildRelease second = target(run, batchId, targetId(batchId, 1), TARGET_TWO, "apps/two");
+        BuildReleaseBatch batch = new BuildReleaseBatch(
+                batchId,
+                TENANT,
+                run.configId(),
+                run.id(),
+                BuildReleaseBatchStatus.RUNNING,
+                2,
+                0,
+                0,
+                null,
+                null,
+                "operator-1",
+                AT,
+                null,
+                0,
+                0,
+                null,
+                null);
+        assertTrue(releases.createRunning(batch, List.of(first, second)));
+        return batchId;
+    }
+
+    private static UUID targetId(UUID batchId, int index) {
+        return new UUID(batchId.getMostSignificantBits(), batchId.getLeastSignificantBits() + index);
+    }
+
+    private static BuildRelease target(BuildRun run, UUID batchId, UUID id, AgentId agent, String path) {
+        return new BuildRelease(
+                id,
                 batchId,
                 TENANT,
                 run.configId(),
                 run.id(),
                 BuildReleaseStatus.RUNNING,
-                TARGET,
+                agent,
                 "artifacts",
-                "apps",
+                path,
                 false,
                 null,
                 null,
@@ -270,26 +338,6 @@ class JdbcBuildReleaseRollbackStoreTest {
                 0,
                 null,
                 null);
-        BuildReleaseBatch batch = new BuildReleaseBatch(
-                batchId,
-                TENANT,
-                run.configId(),
-                run.id(),
-                BuildReleaseBatchStatus.RUNNING,
-                1,
-                0,
-                0,
-                null,
-                null,
-                "operator-1",
-                AT,
-                null,
-                0,
-                0,
-                null,
-                null);
-        assertTrue(releases.createRunning(batch, List.of(target)));
-        return batchId;
     }
 
     /** Seeds one repository, configuration and succeeded run; answers the run. */

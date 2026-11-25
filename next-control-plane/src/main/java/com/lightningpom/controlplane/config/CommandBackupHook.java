@@ -1,0 +1,86 @@
+package com.lightningpom.controlplane.config;
+
+import com.lightningpom.core.system.BackupHook;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+final class CommandBackupHook implements BackupHook {
+    private static final Logger log = LoggerFactory.getLogger(CommandBackupHook.class);
+    private static final int MAX_OUTPUT_BYTES = 64 * 1024;
+
+    private final List<String> command;
+    private final Duration timeout;
+
+    CommandBackupHook(List<String> command, Duration timeout) {
+        this.command = List.copyOf(command);
+        this.timeout = timeout;
+    }
+
+    @Override
+    public Optional<String> backup(String reason) {
+        Process process;
+        try {
+            process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        } catch (IOException refused) {
+            throw new IllegalStateException("the backup command could not start: " + refused.getMessage(), refused);
+        }
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Thread drain = Thread.ofVirtual().name("backup-command-output").start(() -> drain(process, output));
+        try {
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                awaitDrain(drain);
+                throw new IllegalStateException(
+                        "the backup command did not finish within " + timeout.toSeconds() + " seconds");
+            }
+        } catch (InterruptedException interrupted) {
+            process.destroyForcibly();
+            awaitDrain(drain);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("the backup command was interrupted", interrupted);
+        }
+        awaitDrain(drain);
+
+        int code = process.exitValue();
+        String printed = output.toString(StandardCharsets.UTF_8).trim();
+        if (code != 0) {
+            throw new IllegalStateException("the backup command exited " + code + ": " + printed);
+        }
+        log.info("backup command completed for {}{}", reason, printed.isEmpty() ? "" : ": " + printed);
+        return printed.isEmpty() ? Optional.of("the backup command reported success") : Optional.of(printed);
+    }
+
+    private static void drain(Process process, ByteArrayOutputStream output) {
+        try (InputStream in = process.getInputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) >= 0) {
+                int kept = Math.min(read, MAX_OUTPUT_BYTES - output.size());
+                if (kept > 0) {
+                    output.write(buffer, 0, kept);
+                }
+            }
+        } catch (IOException ignored) {
+            // The exit code or timeout is the answer when the pipe closes early.
+        }
+    }
+
+    private static void awaitDrain(Thread drain) {
+        try {
+            drain.join(2000);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            drain.interrupt();
+        }
+    }
+}

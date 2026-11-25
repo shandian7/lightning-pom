@@ -30,4 +30,3 @@ All notable user-visible changes to LightningPom are documented here. The format
 ### Notes
 
 - `v0.0.x` tags are pre-release and are not supported.
-- Public documentation is limited to API contracts, the roadmap, quality baseline and user-facing runbooks.

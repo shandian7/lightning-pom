@@ -1,0 +1,54 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Reporter } from '../../components/FailureAlert';
+import { TenantsCard } from './TenantsCard';
+
+const listOwnTenants = vi.fn(async () => ({
+  records: [
+    {
+      tenant: 't-1',
+      displayName: '运营租户',
+      roles: ['OWNER'],
+      current: true,
+      status: 'ACTIVE' as const,
+    },
+    {
+      tenant: 't-2',
+      displayName: null,
+      roles: ['MEMBER'],
+      current: false,
+      status: 'SUSPENDED' as const,
+    },
+  ],
+  total: 2,
+  size: 10,
+  current: 1,
+  pages: 1,
+}));
+
+vi.mock('../../api/api', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../api/api')>();
+  return { ...original, listOwnTenants: () => listOwnTenants() };
+});
+
+function reporter(): Reporter {
+  return () => vi.fn();
+}
+
+afterEach(() => {
+  cleanup();
+  listOwnTenants.mockClear();
+});
+
+describe('the own-tenants card', () => {
+  it('shows the tenant id, the current marker and the suspended marker', async () => {
+    render(<TenantsCard report={reporter()} />);
+
+    expect(await screen.findByText('运营租户')).toBeTruthy();
+    expect(screen.getByText('当前')).toBeTruthy();
+    expect(screen.getByText('已停用')).toBeTruthy();
+    expect(screen.getByText(/未命名/)).toBeTruthy();
+    expect(screen.getAllByText('t-1').length).toBeGreaterThan(0);
+    expect(listOwnTenants).toHaveBeenCalled();
+  });
+});

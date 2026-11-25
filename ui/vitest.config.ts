@@ -32,13 +32,13 @@ export default defineConfig({
         'src/main.tsx',
       ],
       thresholds: {
-        // Measured on 2026-11-12: lines 53.7, functions 52.31, statements 53.2, branches 49.43.
-        // The floor sits just under that (M5): its job is to notice a regression, not to demand a number
-        // the current suite does not earn. Raising it is a separate, deliberate change.
-        lines: 50,
-        functions: 50,
-        branches: 45,
-        statements: 50,
+        // Measured on 2026-11-25 after seven boundary tests: lines 65.06, functions 65.51,
+        // statements 65.18, branches 58.06. The floors sit just under that reading; branches
+        // are raised separately because their surface is still wider than the line surface.
+        lines: 65,
+        functions: 65,
+        branches: 58,
+        statements: 65,
       },
     },
   },

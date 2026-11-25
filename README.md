@@ -52,6 +52,7 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 | `next-credential` | Credential store |
 | `next-infra-jdbc` | JDBC adapters (SQLite and MySQL dialects) |
 | `next-infra-standalone` | Standalone adapters |
+| `next-cloud-alibaba` | Cluster profile only: Nacos config center |
 | `next-control-plane-adapters` | Control-plane adapters (SSH, Docker, alerting, crypto) |
 | `next-control-plane` | Control plane (controllers, security chain, wiring) |
 | `next-runner` | Build execution daemon |
@@ -59,7 +60,6 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 | `next-contract-tests` | Wire contract tests |
 | `next-archtests` | Architecture, documentation and inventory gates |
 | `next-dist` | Distribution packaging (control plane / agent / runner tar.gz) |
-| `next-cloud-alibaba` | Cluster profile only: Nacos config center |
 | `ui` | Console frontend (React + Ant Design) |
 
 ## Requirements
@@ -115,8 +115,10 @@ Open <http://127.0.0.1:5173> and sign in as `admin`.
 # Console gates
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# Real-browser console e2e (needs Chrome)
-./mvnw -B -ntp -pl next-control-plane -am -Pstandalone,ui-tests test
+# Real-engine gates (MySQL 8.4 / headless Chrome / operator-owned Nacos)
+bash tools/real-engines.sh mysql
+bash tools/real-engines.sh browser
+bash tools/real-engines.sh nacos
 ```
 
 The standalone gate covers unit and integration tests, architecture and inventory gates,

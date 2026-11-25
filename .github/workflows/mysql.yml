@@ -3,7 +3,8 @@
 # This file is the GitHub-mirror surface: the delivery lives on Gitee, whose pipeline
 # (.workflow/build.yml) has no service containers, so the MySQL-only suites are skipped there and
 # remain operator-run until that platform offers one. On a GitHub mirror the service below supplies
-# the engine, and the two commands are the same ones HANDOFF §9 records as the operator procedure.
+# the engine, and the two commands are the same ones docs/QUALITY-BASELINE.md records as the
+# operator procedure.
 #
 # What turns from "skipped" to "run" here: 75 next-infra-jdbc tests (dialect, CHECK enforcement,
 # unique-index collisions, TCK against InnoDB) and the control-plane's MySQL-conditional suites
@@ -44,7 +45,7 @@ jobs:
           cache: maven
       # The JDBC suite migrates its own schema (FlywayMigrator in each *Mysql test), so an empty
       # database is the right starting state; the control-plane suites then run against the same
-      # migrated schema. Both commands use the property names HANDOFF §9 documents.
+      # migrated schema. Both commands use the property names docs/QUALITY-BASELINE.md documents.
       - name: next-infra-jdbc against InnoDB
         run: >-
           mvn -B -ntp -pl :next-infra-jdbc -am test

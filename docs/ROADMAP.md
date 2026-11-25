@@ -30,8 +30,8 @@ These are product decisions, not missing implementations. Changes to them requir
 
 ## Next priorities
 
-1. **Real-engine CI coverage** — make MySQL, live Nacos, browser, Docker and SVN evidence reproducible in hosted pipelines where credentials and runners permit.
-2. **Release and supply-chain hardening** — signed release assets, checksums, dependency scanning, secret scanning and reproducible package verification.
+1. **Real-engine CI coverage** — MySQL 8.4 and headless Chrome now run on every push/PR through `tools/real-engines.sh`. Remaining: a hosted Nacos service container and real-engine Docker/SVN suites.
+2. **Release and supply-chain hardening** — signed release assets and checksums. Dependency scanning (CVSS >= 7 push gate), secret scanning and reproducible package verification are already gated; see [QUALITY-BASELINE.md](QUALITY-BASELINE.md).
 3. **Operational hardening** — backup/restore drills, upgrade drills, deployment templates and production configuration guidance.
 4. **Adoption and documentation** — quick-start examples, screenshots, deployment recipes and contributor walkthroughs.
 

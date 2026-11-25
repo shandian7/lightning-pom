@@ -23,6 +23,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 -- transport cannot complete a handshake at all.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.agent TO 'lightningpom_app'@'%';
+-- Cluster agent commands and disconnects are leased, completed and swept by whichever instance owns the
+-- socket or the waiting future. Payloads are encrypted; the runtime role still needs full row DML.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.agent_session_task TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.app_user TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE

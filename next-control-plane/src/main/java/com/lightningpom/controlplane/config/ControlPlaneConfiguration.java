@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Import;
     PersistenceConfiguration.class,
     IdentityConfiguration.class,
     AgentSessionConfiguration.class,
+    ClusterAgentSessionConfiguration.class,
     AgentUpgradeConfiguration.class,
     AgentUpgradeObserverConfiguration.class,
     TransferConfiguration.class,

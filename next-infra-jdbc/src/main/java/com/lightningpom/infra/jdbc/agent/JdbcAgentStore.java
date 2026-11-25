@@ -18,6 +18,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
@@ -33,7 +34,8 @@ public class JdbcAgentStore implements AgentStore {
 
     private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND id = ?";
 
-    private static final String SELECT_BY_NAME = "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND name = ?";
+    private static final String SELECT_BY_NAME =
+            "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND name = ? AND revoked_at_epoch_millis IS NULL";
 
     private static final String SELECT_ALL =
             "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND kind = 'AGENT' ORDER BY name";
@@ -41,22 +43,32 @@ public class JdbcAgentStore implements AgentStore {
     private static final String SELECT_ALL_RUNNERS =
             "SELECT " + COLUMNS + " FROM agent WHERE tenant_id = ? AND kind = 'RUNNER' ORDER BY name";
 
-    private static final String MARK_SEEN =
-            "UPDATE agent SET last_seen_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
-
-    private static final String MARK_SEEN_VERSION =
-            "UPDATE agent SET last_seen_at_epoch_millis = ?, agent_version = ?" + " WHERE tenant_id = ? AND id = ?";
+    private static final String MARK_SEEN = "UPDATE agent SET last_seen_at_epoch_millis = ?"
+            + " WHERE tenant_id = ? AND id = ? AND revoked_at_epoch_millis IS NULL";
 
     private static final String MARK_REVOKED =
-            "UPDATE agent SET revoked_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
+            "UPDATE agent SET revoked_at_epoch_millis = COALESCE(revoked_at_epoch_millis, ?),"
+                    + " revocation_epoch = revocation_epoch + 1 WHERE tenant_id = ? AND id = ?";
 
-    private static final String SELECT_BY_KEY = "SELECT " + COLUMNS + " FROM agent WHERE public_key = ?";
+    private static final String SELECT_BY_KEY =
+            "SELECT " + COLUMNS + " FROM agent WHERE public_key = ? AND revoked_at_epoch_millis IS NULL";
 
     private static final String MARK_ADVERTISED =
             "UPDATE agent SET running_commands_advertised = 1 WHERE tenant_id = ? AND id = ?";
 
     private static final String SELECT_ADVERTISED =
             "SELECT running_commands_advertised FROM agent WHERE tenant_id = ? AND id = ?";
+
+    private static final String SELECT_REVOCATION_EPOCH =
+            "SELECT revocation_epoch FROM agent WHERE tenant_id = ? AND id = ?";
+
+    private static final String ACTIVATE_VALID = "UPDATE agent SET last_seen_at_epoch_millis = ?, agent_version = ?,"
+            + " running_commands_advertised = CASE WHEN ? = 1 THEN 1 ELSE running_commands_advertised END"
+            + " WHERE tenant_id = ? AND id = ? AND revoked_at_epoch_millis IS NULL AND revocation_epoch = ?";
+
+    private static final String ACTIVATE_WITHOUT_VERSION = "UPDATE agent SET last_seen_at_epoch_millis = ?,"
+            + " running_commands_advertised = CASE WHEN ? = 1 THEN 1 ELSE running_commands_advertised END"
+            + " WHERE tenant_id = ? AND id = ? AND revoked_at_epoch_millis IS NULL AND revocation_epoch = ?";
 
     private final JdbcTemplate jdbc;
 
@@ -72,7 +84,7 @@ public class JdbcAgentStore implements AgentStore {
                     agent.tenant().toString(),
                     agent.id().toString(),
                     agent.name(),
-                    agent.publicKey(),
+                    canonical(agent.publicKey()),
                     agent.agentVersion(),
                     agent.enrolledAt().toEpochMilli(),
                     agent.lastSeenAt().toEpochMilli(),
@@ -134,17 +146,45 @@ public class JdbcAgentStore implements AgentStore {
     }
 
     @Override
-    public void markSeen(TenantId tenant, AgentId id, Instant seenAt, String agentVersion) {
-        if (agentVersion == null || agentVersion.isBlank() || agentVersion.length() > AgentRecord.MAX_VERSION_CHARS) {
-            markSeen(tenant, id, seenAt);
-            return;
-        }
-        jdbc.update(MARK_SEEN_VERSION, seenAt.toEpochMilli(), agentVersion, tenant.toString(), id.toString());
+    public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
+        jdbc.update(MARK_REVOKED, revokedAt.toEpochMilli(), tenant.toString(), id.toString());
     }
 
     @Override
-    public void markRevoked(TenantId tenant, AgentId id, Instant revokedAt) {
-        jdbc.update(MARK_REVOKED, revokedAt.toEpochMilli(), tenant.toString(), id.toString());
+    public long revocationEpoch(TenantId tenant, AgentId id) {
+        return jdbc.queryForList(SELECT_REVOCATION_EPOCH, Long.class, tenant.toString(), id.toString()).stream()
+                .findFirst()
+                .orElse(0L);
+    }
+
+    @Override
+    public boolean activateIfActive(
+            TenantId tenant,
+            AgentId id,
+            long expectedRevocationEpoch,
+            Instant seenAt,
+            String agentVersion,
+            boolean runningCommandsAdvertised) {
+        boolean validVersion = agentVersion != null
+                && !agentVersion.isBlank()
+                && agentVersion.length() <= AgentRecord.MAX_VERSION_CHARS;
+        int updated = validVersion
+                ? jdbc.update(
+                        ACTIVATE_VALID,
+                        seenAt.toEpochMilli(),
+                        agentVersion,
+                        runningCommandsAdvertised ? 1 : 0,
+                        tenant.toString(),
+                        id.toString(),
+                        expectedRevocationEpoch)
+                : jdbc.update(
+                        ACTIVATE_WITHOUT_VERSION,
+                        seenAt.toEpochMilli(),
+                        runningCommandsAdvertised ? 1 : 0,
+                        tenant.toString(),
+                        id.toString(),
+                        expectedRevocationEpoch);
+        return updated == 1;
     }
 
     @Override
@@ -162,7 +202,12 @@ public class JdbcAgentStore implements AgentStore {
 
     @Override
     public Optional<AgentRecord> findByPublicKey(String publicKeyHex) {
-        return jdbc.query(SELECT_BY_KEY, MAPPER, publicKeyHex).stream().findFirst();
+        return jdbc.query(SELECT_BY_KEY, MAPPER, canonical(publicKeyHex)).stream()
+                .findFirst();
+    }
+
+    private static String canonical(String publicKey) {
+        return publicKey == null ? null : publicKey.toLowerCase(Locale.ROOT);
     }
 
     private static Long epochOrNull(Instant instant) {

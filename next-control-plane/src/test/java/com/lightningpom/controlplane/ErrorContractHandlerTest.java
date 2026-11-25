@@ -173,7 +173,8 @@ class ErrorContractHandlerTest {
     void theMachinesEnrollmentPathKeepsItsOwnAnswer() throws Exception {
         MvcResult answer = mvc.perform(post("/api/v1/agent/enrollment")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"not-a-real-code\",\"publicKey\":\"00\",\"agentVersion\":\"test\"}"))
+                        .content("{\"code\":\"not-a-real-code\",\"publicKey\":\"302a300506032b6570032100"
+                                + "ab".repeat(32) + "\",\"agentVersion\":\"test\"}"))
                 .andReturn();
 
         assertFalse(

@@ -130,6 +130,8 @@ final class AgentSessionLifecycle {
             HelloAck ack;
             try {
                 ack = openOnce(attemptTimeout);
+            } catch (AgentSessionRejectedException rejected) {
+                throw rejected;
             } catch (RuntimeException e) {
                 lastFailure = e;
                 if (attempt == maxAttempts) {
@@ -201,7 +203,12 @@ final class AgentSessionLifecycle {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while opening the agent session", e);
-        } catch (ExecutionException | TimeoutException e) {
+        } catch (ExecutionException failed) {
+            if (failed.getCause() instanceof AgentSessionRejectedException rejected) {
+                throw rejected;
+            }
+            throw new IllegalStateException("agent session was not acknowledged", failed);
+        } catch (TimeoutException e) {
             throw new IllegalStateException("agent session was not acknowledged", e);
         }
 
@@ -272,7 +279,7 @@ final class AgentSessionLifecycle {
     }
 
     private void reject(String payload) {
-        ready.completeExceptionally(new IllegalStateException(payload));
+        ready.completeExceptionally(new AgentSessionRejectedException(payload));
     }
 
     /**
@@ -384,7 +391,9 @@ final class AgentSessionLifecycle {
                 dispatcher.sessionEnded();
             }
             attemptReady.completeExceptionally(
-                    new IllegalStateException("session closed before acknowledgement: " + reason));
+                    statusCode == 1008
+                            ? new AgentSessionRejectedException("session closed before acknowledgement: " + reason)
+                            : new IllegalStateException("session closed before acknowledgement: " + reason));
             attemptEnd.complete(null);
             return null;
         }

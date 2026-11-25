@@ -4,6 +4,7 @@ import com.lightningpom.controlplane.application.VirtualThreadCommandRunExecutor
 import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.controlplane.observation.MeteredCommandGateway;
 import com.lightningpom.controlplane.session.AgentSessionHandler;
+import com.lightningpom.controlplane.session.LocalAgentSessionRegistry;
 import com.lightningpom.controlplane.session.WebSocketCommandGateway;
 import com.lightningpom.controlplane.session.WebSocketDockerGateway;
 import com.lightningpom.controlplane.session.WebSocketSwarmGateway;
@@ -17,6 +18,7 @@ import com.lightningpom.core.enroll.RegisterAgentUseCase;
 import com.lightningpom.core.enroll.RegisterRunnerUseCase;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.ExpiredInstructionCounter;
+import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.DockerGateway;
@@ -61,6 +63,7 @@ import java.util.Arrays;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -82,6 +85,12 @@ public class AgentSessionConfiguration {
     }
 
     @Bean
+    @Profile("!cluster")
+    AgentSessionRegistry localAgentSessionRegistry(AgentStore agents) {
+        return new LocalAgentSessionRegistry(agents);
+    }
+
+    @Bean
     AgentSessionHandler agentSessionHandler(
             FrameCodec codec,
             AgentStore agents,
@@ -91,7 +100,8 @@ public class AgentSessionConfiguration {
             RunningCommandStore running,
             TransferReconciler transferReconciler,
             ControlPlaneMetrics metrics,
-            MetricHistoryStore metricHistory) {
+            MetricHistoryStore metricHistory,
+            AgentSessionRegistry registry) {
         return new AgentSessionHandler(
                 codec,
                 agents,
@@ -101,7 +111,8 @@ public class AgentSessionConfiguration {
                 running,
                 transferReconciler,
                 metrics,
-                metricHistory);
+                metricHistory,
+                registry);
     }
 
     @Bean
@@ -119,6 +130,7 @@ public class AgentSessionConfiguration {
      * delivery suites still construct the raw gateway, because its wire behaviour is what they are about.
      */
     @Bean
+    @Profile("!cluster")
     CommandGateway commandGateway(
             AgentSessionHandler handler,
             CommandAbortStore aborts,
@@ -339,7 +351,11 @@ public class AgentSessionConfiguration {
 
     @Bean
     RevokeAgentUseCase revokeAgentUseCase(
-            AgentStore agents, CommandGateway gateway, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new RevokeAgentUseCase(agents, gateway, audit, unitOfWork);
+            AgentStore agents,
+            CommandGateway gateway,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AgentSessionRegistry registry) {
+        return new RevokeAgentUseCase(agents, gateway, audit, unitOfWork, registry);
     }
 }

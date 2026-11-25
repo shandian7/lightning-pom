@@ -68,7 +68,8 @@ class AgentEnrollmentApiTest {
      * tests must not trip over each other. Hex of a real length: a short one would be refused as malformed.
      */
     private static String key() {
-        return "ab".repeat(16) + UUID.randomUUID().toString().replace("-", "");
+        return "302a300506032b6570032100" + UUID.randomUUID().toString().replace("-", "")
+                + UUID.randomUUID().toString().replace("-", "");
     }
 
     /**
@@ -187,16 +188,16 @@ class AgentEnrollmentApiTest {
         assertThat(codes.find(EnrollmentCode.digestOf(secret)).orElseThrow().isRedeemed())
                 .isFalse();
 
-        // The key has a bound of its own: agent.public_key is VARCHAR(256) and the door's pattern
-        // ([0-9a-fA-F]{2,256}) is the only thing between a machine's self-description and that column. The width
-        // itself is accepted, so the bound is inclusive and not one short; one character more is answered at
-        // the door instead of by the roster insert refusing the row.
+        // Hex width alone is not enough: only a 44-byte Ed25519 SPKI is accepted. Neither a wide nor an
+        // over-wide blob may reach the roster insert or consume its code.
         String widest = mint("web-enroll-wide-key", 600);
         mvc.perform(post(SessionPaths.AGENT_ENROLLMENT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"" + widest + "\",\"publicKey\":\"" + keyOfLength(256)
                                 + "\",\"agentVersion\":\"1.0.0\"}"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isBadRequest());
+        assertThat(codes.find(EnrollmentCode.digestOf(widest)).orElseThrow().isRedeemed())
+                .isFalse();
 
         String overspilled = mint("web-enroll-wider-key", 600);
         MvcResult tooWide = mvc.perform(post(SessionPaths.AGENT_ENROLLMENT)
@@ -279,13 +280,44 @@ class AgentEnrollmentApiTest {
 
         mvc.perform(post(SessionPaths.AGENT_ENROLLMENT)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"" + second + "\",\"publicKey\":\"" + shared
+                        .content("{\"code\":\"" + second + "\",\"publicKey\":\"" + shared.toUpperCase()
                                 + "\",\"agentVersion\":\"1.0.0\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value(Matchers.containsString("revoke")));
 
         assertThat(codes.find(EnrollmentCode.digestOf(second)).orElseThrow().isRedeemed())
                 .isFalse();
+    }
+
+    @Test
+    void aRevokedIdentityCanBeEnrolledAgainWithAFreshCode() throws Exception {
+        String shared = key();
+        String first = mint("web-reinstall-01", 600);
+        String second = mint("web-reinstall-01", 600);
+
+        MvcResult enrolled = mvc.perform(post(SessionPaths.AGENT_ENROLLMENT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + first + "\",\"publicKey\":\"" + shared
+                                + "\",\"agentVersion\":\"1.0.0\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String oldId = JsonPath.read(enrolled.getResponse().getContentAsString(), "$.agentId");
+        agents.markRevoked(TenantId.STANDALONE, com.lightningpom.core.AgentId.parse(oldId), Instant.now());
+
+        MvcResult replacement = mvc.perform(post(SessionPaths.AGENT_ENROLLMENT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + second + "\",\"publicKey\":\"" + shared.toUpperCase()
+                                + "\",\"agentVersion\":\"1.0.0\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String newId = JsonPath.read(replacement.getResponse().getContentAsString(), "$.agentId");
+
+        assertThat(newId).isNotEqualTo(oldId);
+        assertThat(agents.findById(TenantId.STANDALONE, com.lightningpom.core.AgentId.parse(oldId))
+                        .orElseThrow()
+                        .isRevoked())
+                .isTrue();
+        assertThat(agents.findByPublicKey(shared).orElseThrow().id().toString()).isEqualTo(newId);
     }
 
     /**

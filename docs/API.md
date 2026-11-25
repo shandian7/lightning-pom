@@ -124,7 +124,7 @@
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
 | `GET /api/v1/agents` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{id, name, publicKeyFingerprint, agentVersion, enrolledAtEpochMillis, lastSeenAtEpochMillis, revokedAtEpochMillis, versionMatches}], total, size, current, pages}` | 只有当前租户的；`agentVersion` 在每次认证时按 HELLO 回写；`versionMatches=false` 只在部署配置 `lightningpom.agent.expected-version` 非空且不一致时出现 |
-| `DELETE /api/v1/agents/{agentId}` | — | `AgentView`（带 `revokedAtEpochMillis`） | 撤销不是删除：行还在，`revokedAtEpochMillis` 有值 |
+| `DELETE /api/v1/agents/{agentId}` | — | `AgentView`（带 `revokedAtEpochMillis`） | 撤销不是删除：行还在，`revokedAtEpochMillis` 有值；当前活跃及待认证连接都会关闭，cluster 通过共享 outbox 保证跨实例断连 |
 | `GET /api/v1/agents/{agentId}/upgrade/target` | — | `{version, packageName}` | 通道最新 agent release 的目标版本，给面板显示「当前→目标」；权限同 `REVOKE_AGENT` |
 | `POST /api/v1/agents/{agentId}/upgrade/precheck` | — | `UpgradeView` | 目标版本取发布通道最新 agent release；校验签名/摘要/版本并写一条 PRECHECKED；授到 `REVOKE_AGENT` |
 | `POST /api/v1/agents/{agentId}/upgrade` | `{upgradeId}` | 202 `UpgradeView` | 驱动 offer→push→apply；失败把记录标 FAILED；授到 `REVOKE_AGENT` |
@@ -140,7 +140,7 @@
 | `GET /api/v1/agents/{agentId}/metrics/history` | `?from=&to=&step=raw`（`step` 也可为 `5m`） | `{agentId, step, fromEpochMillis, toEpochMillis, points:[{atEpochMillis, metrics:[{metric, avg, max, min, sampleCount}]}]}` | 单机资源历史（M13a）。`from`/`to` 是 epoch 毫秒、两端包含；`step` 缺省 `5m`，`raw` 是 30 秒原始点（最多最近 24h），`5m` 是 5 分钟桶（最多最近 7d）。窗口超过 7 天、raw 超过 24h、`from >= to`、或点数超过 **2016**（7d ÷ 5m 的桶数；不是静默截断）都是 400；未知 agent 或别的租户一律 404 `NOT_FOUND`（不泄存在性）。无数据返回空 `points`，不补 0；内存/磁盘按百分比，主机报 0 总量时该指标缺席。授到 `READ_AGENTS`（含 OBSERVER），读不入链。 |
 
 | `POST /api/v1/enrollment-codes` | `{agentName, ttlSeconds}` | 201 + `{code, expiresAtEpochMillis}` | **明文码只在这一次出现**，库里只存摘要 |
-| `POST /api/v1/agent/enrollment` | `{code, publicKey, agentVersion}` | 201 + `{agentId}` | 机器侧入口，**不需要 CSRF**（它没有会话，码本身就是凭据且一次一用） |
+| `POST /api/v1/agent/enrollment` | `{code, publicKey, agentVersion}` | 201 + `{agentId}` | 机器侧入口，**不需要 CSRF**（它没有会话，码本身就是凭据且一次一用）。`publicKey` 必须是规范 Ed25519 X.509 SPKI 的 hex；大小写等价，非法 key 返回 400 `INVALID_AGENT_PUBLIC_KEY` 且不兑换代码。撤销后可用新代码、同 key/name 重新纳管并生成新 AgentId；旧代码不会复活旧身份 |
 
 ### 资产（SSH）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -326,7 +326,7 @@
 ### 构建（runner 注册，M7-2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `POST /api/v1/runner/enrollment` | `{code, publicKey, runnerVersion}` | 201 + `{runnerId}` | 构建执行器用同一枚一次性代码入列：与 agent 的注册同形（无会话、无 CSRF、拒绝语不区分未铸/已花/过期，统一 401），区别只在落库的 kind——本路由建的是 RUNNER 行，不出现在机器名册里。publicKey 形状与 agent 注册同一校验；`runnerVersion` ≤32 字。 |
+| `POST /api/v1/runner/enrollment` | `{code, publicKey, runnerVersion}` | 201 + `{runnerId}` | 构建执行器用同一枚一次性代码入列：与 agent 的注册同形（无会话、无 CSRF、拒绝语不区分未铸/已花/过期，统一 401），区别只在落库的 kind——本路由建的是 RUNNER 行，不出现在机器名册里。publicKey 必须是规范 Ed25519 X.509 SPKI 的 hex，大小写等价，非法 key 返回 400 `INVALID_AGENT_PUBLIC_KEY` 且不兑换代码；`runnerVersion` ≤32 字。 |
 
 入列写审计链（`build.runner.register`，V48），detail 记 name 与代码摘要；此后 runner 的会话与 agent 同一握手，但握手之后只答心跳——M7-4 之前它没有别的帧可说。
 
@@ -469,5 +469,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-24 · 身份认证与个人账号加固（不占 T 格；**迁移 109 → 110、表 71 → 72**；路由/帧/动作/菜单/动词不变）· `sha256:91788f6e8b337bff48c62a64c467f13c152f9695a4d600da2523ce565ce50f2d` · `V110`（双方言）新增 `login_throttle_state`，支撑按 key 原子准入与预留退款；MFA 登记/确认/消费/关闭绑定同一密文 revision，全部验证码入口共享限流；租户列表增加 `status`，OIDC/切换/邀请只进入 ACTIVE 租户，SUSPENDED 当前租户保留最小恢复路由；UI 登录与 MFA 重提保留 tenant；Agent 私钥改为 0600 临时文件原子落盘并 fail-closed。
 - 2026-11-24 · 登录页租户选择（不占 T 格；**路由 228 → 229**；迁移/帧/动作/菜单/表/动词不变）· `sha256:ecec995a6b6c1b7b3d67681d79bae77d4b3f36b1f5c1f293c808b9409ac2154e` · 新增公开只读 `GET /api/v1/login/tenants`，只返回 `lightningpom.login.tenants` 配置中的 ACTIVE 租户 id 与显示名，不暴露成员关系；登录页由自由文本改为配置项与最近使用租户组成的只选下拉框，保留 `STANDALONE` 默认项。
 - 2026-11-24 · 租户、组织与权限加固（不占 T 格；**迁移 110 → 113、表 72 → 73**；路由/帧/动作/菜单/动词不变）· `sha256:49e43f50b20f191edd4e103e28c32c4d60d8a1f2dd02892afdf4aa3ccf150d72` · `V111` 清理孤儿动态授权并回填租户 RBAC 锁，`V112` 增加平台管理员全局 guard，`V113` 落实租户显示名唯一约束；角色授予统一防提权，legacy/动态权限与账号停用共享不变量，成员读写执行 row scope，租户停用关闭终端，角色编辑器保留存量 action。
+- 2026-11-25 · Agent 纳管与会话加固（不占 T 格；**迁移 113 → 116、表 73 → 74**；路由/帧/动作/菜单/审计动词不变）· `sha256:6e03ac50fa2742fedc1865439dd04c5e6f6b0c6e761b9aca93ff5d5f580e7eef` · `V114` 将 agent 名称/公钥唯一性改为仅活跃行，`V115` 增加 revocation epoch 与跨实例会话路由，`V116` 增加加密任务队列表 `agent_session_task`。公钥注册入口统一要求规范 Ed25519 SPKI；cluster 撤销通过同事务 outbox 关闭 pending/active 连接。V114 需要停旧节点的维护窗口，不能与旧二进制混跑。
 
 ---

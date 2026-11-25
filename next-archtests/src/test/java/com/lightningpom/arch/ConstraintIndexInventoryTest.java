@@ -44,7 +44,7 @@ class ConstraintIndexInventoryTest {
     private static final int OBJECTS_FLOOR = 10;
 
     private static final Pattern INDEX = Pattern.compile(
-            "CREATE\\s+(UNIQUE\\s+)?(?:INDEX|KEY)\\s+(\\w+)\\s+ON\\s+(\\w+)\\s*\\(([^)]*)\\)",
+            "CREATE\\s+(UNIQUE\\s+)?(?:INDEX|KEY)\\s+(\\w+)\\s+ON\\s+(\\w+)\\s*\\(((?:[^()]|\\([^()]*\\))*)\\)",
             Pattern.CASE_INSENSITIVE);
 
     /**
@@ -61,6 +61,14 @@ class ConstraintIndexInventoryTest {
                         + "JdbcAgentStoreTest.java#oneNamePerTenantOnly");
         out.put(
                 "uq_agent_public_key",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/agent/"
+                        + "JdbcAgentStoreTest.java#onePublicKeyCannotBelongToTwoAgents");
+        out.put(
+                "uq_agent_active_name",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/agent/"
+                        + "JdbcAgentStoreTest.java#oneNamePerTenantOnly");
+        out.put(
+                "uq_agent_active_public_key",
                 "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/agent/"
                         + "JdbcAgentStoreTest.java#onePublicKeyCannotBelongToTwoAgents");
         out.put(
@@ -185,7 +193,9 @@ class ConstraintIndexInventoryTest {
 
         List<String> shapeDiffers = new ArrayList<>();
         for (Map.Entry<String, Shape> entry : mysql.entrySet()) {
-            if (!entry.getValue().equals(sqlite.get(entry.getKey()))) {
+            Shape logical = logicalShape(entry.getValue());
+            Shape other = logicalShape(sqlite.get(entry.getKey()));
+            if (!logical.equals(other)) {
                 shapeDiffers.add(
                         entry.getKey() + " mysql{" + entry.getValue() + "} sqlite{" + sqlite.get(entry.getKey()) + "}");
             }
@@ -301,10 +311,20 @@ class ConstraintIndexInventoryTest {
                         + " the files, which is not the same finding as a missing index");
         assertEquals(mysql.size(), sqlite.size(), "the two dialects name a different number of index objects");
         assertEquals(
-                28,
+                30,
                 uniqueNames.size(),
                 "the number of unique objects moved, and UNIQUE_OBJECTS has to be"
                         + " re-read with it - each one needs a witness that drives a real collision through it");
+    }
+
+    private static Shape logicalShape(Shape shape) {
+        if (!"agent".equals(shape.table())) {
+            return shape;
+        }
+        return new Shape(
+                shape.unique(),
+                shape.table(),
+                shape.columns().replace("active_name", "name").replace("active_public_key", "LOWER(public_key)"));
     }
 
     /** One named index object: what it enforces, on which table, over which columns. */

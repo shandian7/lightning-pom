@@ -41,6 +41,7 @@ class TenantScopeInventoryTest {
     /** Tables whose rows belong to a tenant, so an insert into one has to carry the column. */
     private static final Set<String> TENANT_BEARING = Set.of(
             "agent",
+            "agent_session_task",
             "app_membership",
             "audit_event",
             "enrollment_code",
@@ -280,6 +281,27 @@ class TenantScopeInventoryTest {
                 "JdbcCommandBatchStore.UPDATE_RENEW_LEASE",
                 "the lease renewal half of the same claim: the dispatch_owner condition is the lock, so only the"
                         + " instance that claimed the batch can extend its lease");
+        for (String keyed : List.of(
+                "JdbcAgentSessionTaskStore.ACK",
+                "JdbcAgentSessionTaskStore.CANCEL",
+                "JdbcAgentSessionTaskStore.CLAIM",
+                "JdbcAgentSessionTaskStore.FAIL",
+                "JdbcAgentSessionTaskStore.SUCCEED")) {
+            out.put(
+                    keyed,
+                    "keyed by the task UUID and, for owner transitions, the target instance/state: the id is minted"
+                            + " from a tenant-scoped route and is never accepted from an operator, so this write cannot"
+                            + " retarget another tenant's task");
+        }
+        for (String maintenance : List.of(
+                "JdbcAgentSessionTaskStore.EXPIRE_PENDING",
+                "JdbcAgentSessionTaskStore.EXPIRE_LEASED",
+                "JdbcAgentSessionTaskStore.SWEEP")) {
+            out.put(
+                    maintenance,
+                    "fleet-wide queue maintenance: only expired PENDING/LEASED rows or terminal rows older than the"
+                            + " retention cutoff are reachable, so no live task can be removed");
+        }
         return out;
     }
 
@@ -479,6 +501,17 @@ class TenantScopeInventoryTest {
                         + " and JdbcBuildScheduleStore.SELECT_DUE: it picks which unleased batches are due across every"
                         + " tenant, then claims one batch at a time under a DB row lease; the tenant is read from the"
                         + " claimed row, not supplied by a caller");
+        out.put(
+                "JdbcAgentSessionTaskStore.SELECT_ONE",
+                "keyed by the task UUID minted from a tenant-scoped route; the id is not an operator-supplied scope");
+        out.put(
+                "JdbcAgentSessionTaskStore.SELECT_DUE",
+                "the owner dispatcher scans due tasks for one control-plane instance across tenants; the task row"
+                        + " carries its tenant and generation, and claim/execute revalidate both");
+        out.put(
+                "JdbcAgentSessionTaskStore.SELECT_TERMINAL",
+                "the origin dispatcher drains terminal tasks for one control-plane instance across tenants; only the"
+                        + " instance holding the matching local future may complete it");
         out.put(
                 "JdbcCommandBatchStore.SELECT_STALE_QUEUED",
                 "the stale-queued sweep is fleet-wide for the same reason as the claim scan: it finds linked runs"

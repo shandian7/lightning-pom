@@ -50,7 +50,8 @@ class RunnerEnrollmentApiTest {
     }
 
     private static String key() {
-        return "cd".repeat(16) + UUID.randomUUID().toString().replace("-", "");
+        return "302a300506032b6570032100" + UUID.randomUUID().toString().replace("-", "")
+                + UUID.randomUUID().toString().replace("-", "");
     }
 
     @Autowired

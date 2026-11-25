@@ -44,3 +44,5 @@ PlatformAdminStore	list	PLATFORM	platform admin accounts; platform domain
 SystemSettingsStore	readAll	PLATFORM	platform settings; no tenant rows
 RbacBootstrapStore	tenantIds	SYSTEM	bootstrap worker iterates tenants to seed RBAC rows
 UserStore	membersIn	SYSTEM	single caller ReadOpsSummaryUseCase sits behind requireRows; aggregation step
+AgentSessionTaskStore	dueForOwner	SYSTEM	owner dispatcher claims encrypted tasks for one control-plane instance across tenants
+AgentSessionTaskStore	terminalForOrigin	SYSTEM	origin dispatcher completes local futures for one control-plane instance across tenants

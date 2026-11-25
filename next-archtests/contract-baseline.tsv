@@ -179,6 +179,9 @@ migration	V110	login_throttle_state
 migration	V111	rbac_consistency
 migration	V112	platform_admin_guard
 migration	V113	tenant_display_name_unique
+migration	V114	agent_active_identity
+migration	V115	agent_session_routing
+migration	V116	agent_session_task
 migration	V12	command_abort
 migration	V13	command_running
 migration	V14	asset
@@ -512,6 +515,7 @@ table	agent_label
 table	agent_metric_cleanup	
 table	agent_metric_rollup	
 table	agent_metric_sample	
+table	agent_session_task	
 table	agent_upgrade	
 table	alert_channel	
 table	alert_delivery	

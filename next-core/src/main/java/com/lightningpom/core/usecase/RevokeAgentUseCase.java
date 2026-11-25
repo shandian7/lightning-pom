@@ -8,6 +8,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -37,12 +38,23 @@ public final class RevokeAgentUseCase {
     private final CommandGateway gateway;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
+    private final AgentSessionRegistry sessions;
 
     public RevokeAgentUseCase(AgentStore agents, CommandGateway gateway, AuditRecorder audit, UnitOfWork unitOfWork) {
+        this(agents, gateway, audit, unitOfWork, null);
+    }
+
+    public RevokeAgentUseCase(
+            AgentStore agents,
+            CommandGateway gateway,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AgentSessionRegistry sessions) {
         this.agents = agents;
         this.gateway = gateway;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
+        this.sessions = sessions;
     }
 
     public AgentRecord revoke(Principal caller, TenantId tenant, AgentId id, Instant now) {
@@ -60,6 +72,9 @@ public final class RevokeAgentUseCase {
                     AuditTargets.AGENT + id,
                     AuditDetails.of("name", agent.name(), "alreadyRevoked", agent.isRevoked()),
                     now));
+            if (sessions != null) {
+                sessions.revoked(tenant, id, "revoked by " + caller.id(), now);
+            }
             return null;
         });
 

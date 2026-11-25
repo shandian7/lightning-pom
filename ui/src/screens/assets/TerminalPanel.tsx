@@ -6,6 +6,7 @@ import { Button, Card, Spin, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { isFailure, terminalTicket, type AssetView, type Failure } from '../../api/api';
 import { resolve, t, type MessageKey } from '../../i18n/i18n';
+import { terminalExitKey } from './terminalExit';
 
 /**
  * One asset's interactive shell, as the asset page's 终端 tab. It fetches its own one-time ticket on mount
@@ -96,10 +97,9 @@ export function TerminalPanel(props: {
           terminal?.write(frame.data ?? '');
         } else if (frame.type === 'exit') {
           setStatus('closed');
+          const key = terminalExitKey(frame.reason);
           setExitNote(
-            frame.reason === 'timeout'
-              ? t('terminal.timeout')
-              : t('terminal.exit', { code: String(frame.code ?? '-') }),
+            key === 'terminal.exit' ? t(key, { code: String(frame.code ?? '-') }) : t(key),
           );
         } else if (frame.type === 'error') {
           setFailure(

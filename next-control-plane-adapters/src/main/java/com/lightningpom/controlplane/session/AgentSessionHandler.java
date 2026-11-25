@@ -8,6 +8,7 @@ import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.alert.AlertSnapshot.AgentResource;
+import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentUpgradeReports;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.MetricHistoryStore;
@@ -35,6 +36,7 @@ import com.lightningpom.session.FrameCodec;
 import com.lightningpom.session.InvalidFrameException;
 import jakarta.websocket.Session;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -134,8 +136,10 @@ public class AgentSessionHandler extends TextWebSocketHandler {
     private final TransferReconciler transferReconciler;
     private final ControlPlaneMetrics metrics;
     private final MetricHistoryStore metricHistory;
+    private final AgentSessionRegistry registry;
     volatile ServiceSessionListener serviceListener = ServiceSessionListener.disabled();
     private final Map<AgentId, AgentSession> byAgent = new ConcurrentHashMap<>();
+    private final Map<AgentId, Set<AgentSession>> pendingByAgent = new ConcurrentHashMap<>();
     final Map<WebSocketSession, AgentSession> byTransport = new ConcurrentHashMap<>();
 
     /**
@@ -198,6 +202,30 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             TransferReconciler transferReconciler,
             ControlPlaneMetrics metrics,
             MetricHistoryStore metricHistory) {
+        this(
+                codec,
+                agents,
+                nonces,
+                heartbeatIntervalMillis,
+                aborts,
+                running,
+                transferReconciler,
+                metrics,
+                metricHistory,
+                new LocalAgentSessionRegistry(agents));
+    }
+
+    public AgentSessionHandler(
+            FrameCodec codec,
+            AgentStore agents,
+            SingleUseNonceStore nonces,
+            long heartbeatIntervalMillis,
+            CommandAbortStore aborts,
+            RunningCommandStore running,
+            TransferReconciler transferReconciler,
+            ControlPlaneMetrics metrics,
+            MetricHistoryStore metricHistory,
+            AgentSessionRegistry registry) {
         this.codec = codec;
         this.agents = agents;
         this.nonces = nonces;
@@ -207,6 +235,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         this.transferReconciler = transferReconciler;
         this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.metricHistory = Objects.requireNonNull(metricHistory, "metricHistory");
+        this.registry = Objects.requireNonNull(registry, "registry");
     }
 
     /** Wires the service-domain reconcile/mirror hooks; unset, the handler neither reconciles nor mirrors. */
@@ -480,15 +509,12 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             return;
         }
 
-        // The version is a HELLO fact, not a heartbeat fact: updating it here keeps the fleet read face honest
-        // even before the first beat, and a fleet whose machine was upgraded reports the new build on reconnect.
-        agents.markSeen(known.get().tenant(), known.get().id(), Instant.now(), hello.agentVersion());
-        upgradeReports.versionSeen(known.get(), hello.agentVersion());
-
         AgentSession session = new AgentSession(codec, UUID.randomUUID().toString(), known.get(), transport);
         session.advertise(hello.capabilities());
+        session.declareVersion(hello.agentVersion());
 
-        OpaqueBytes nonce = nonces.issue(session.sessionId(), Instant.now());
+        Instant now = Instant.now();
+        OpaqueBytes nonce = nonces.issue(session.sessionId(), now);
         if (nonce == null) {
             // The store is full of challenges nobody redeemed. Answering with an error frame and closing
             // beats what an exception out of here did: an internal-error teardown with nothing to retry
@@ -497,11 +523,42 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             session.closeQuietly();
             return;
         }
+        long revocationEpoch =
+                agents.revocationEpoch(known.get().tenant(), known.get().id());
+        Optional<AgentSessionRegistry.Registration> registration;
+        try {
+            registration = registry.registerPending(
+                    known.get().tenant(),
+                    known.get().id(),
+                    session.sessionId(),
+                    registry.ownerInstanceId(),
+                    revocationEpoch,
+                    now,
+                    Duration.ofSeconds(PENDING_HANDSHAKE_TTL_SECONDS));
+        } catch (RuntimeException registrationFailed) {
+            session.closeQuietly();
+            reject(transport, ErrorCode.INTERNAL, "cannot register the agent session");
+            return;
+        }
+        if (registration.isEmpty()) {
+            reject(transport, ErrorCode.UNAUTHORIZED, "agent enrollment changed during handshake");
+            return;
+        }
+        session.route(registration.get().route());
+        addPending(session);
+        Optional<AgentRecord> stillActive =
+                agents.findById(known.get().tenant(), known.get().id());
+        if (stillActive.isEmpty() || stillActive.get().isRevoked()) {
+            cleanupSession(session);
+            session.closeQuietly();
+            reject(transport, ErrorCode.UNAUTHORIZED, "agent was revoked during handshake");
+            return;
+        }
         byTransport.put(transport, session);
         session.challengeWith(nonce);
         session.send(
                 MsgType.CHALLENGE,
-                new Challenge(session.sessionId(), nonce, Instant.now().getEpochSecond() + CHALLENGE_TTL_SECONDS));
+                new Challenge(session.sessionId(), nonce, now.getEpochSecond() + CHALLENGE_TTL_SECONDS));
     }
 
     /**
@@ -518,7 +575,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                 continue;
             }
             if (byTransport.remove(entry.getKey(), session)) {
-                byAgent.remove(session.agent().id(), session);
+                cleanupSession(session);
                 session.closeQuietly();
             }
         }
@@ -533,6 +590,10 @@ public class AgentSessionHandler extends TextWebSocketHandler {
 
         OpaqueBytes nonce = session.takeOutstandingNonce();
         if (nonce == null) {
+            if (session.isAuthenticated()) {
+                session.sendError(ErrorCode.INVALID_REQUEST, "no challenge outstanding");
+                return;
+            }
             rejectSession(session, ErrorCode.INVALID_REQUEST, "no challenge outstanding");
             return;
         }
@@ -555,20 +616,54 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             return;
         }
 
-        session.markAuthenticated();
+        if (!session.tryActivate()) {
+            rejectSession(session, ErrorCode.UNAUTHORIZED, "session closed before authentication completed");
+            return;
+        }
+        AgentSessionRegistry.Route route = session.route();
+        Instant now = Instant.now();
+        Instant leaseUntil = now.plusMillis(authenticatedIdleTimeoutMillis());
+        boolean activated;
+        try {
+            activated = registry.activate(
+                    route.tenant(),
+                    route.agent(),
+                    route.sessionId(),
+                    route.ownerInstanceId(),
+                    route.generation(),
+                    route.revocationEpoch(),
+                    now,
+                    session.helloVersion(),
+                    session.reportsRunningCommands(),
+                    leaseUntil);
+        } catch (RuntimeException activationFailed) {
+            cleanupSession(session);
+            session.closeQuietly();
+            reject(transport, ErrorCode.INTERNAL, "cannot activate the agent session");
+            return;
+        }
+        if (!activated) {
+            cleanupSession(session);
+            session.closeQuietly();
+            reject(transport, ErrorCode.UNAUTHORIZED, "agent was revoked or its session was replaced");
+            return;
+        }
         // The connection has proven who is behind it, so it earns the heartbeat-shaped window instead of the
         // handshake one: a verified agent is expected to keep beating, and a beat is what resets this clock.
         applyIdleTimeout(transport, authenticatedIdleTimeoutMillis());
-        if (session.reportsRunningCommands()) {
-            // Persisted here, once per authenticated handshake: the capability lives on this session, but the
-            // read that needs it may land on an instance that never held the socket. An unauthenticated HELLO
-            // must not write to the roster, which is why this is after the signature check and not at hello().
-            agents.markRunningCommandsAdvertised(
-                    session.agent().tenant(), session.agent().id());
-        }
+        removePending(session);
         AgentSession previous = byAgent.put(session.agent().id(), session);
         if (previous != null && previous != session) {
+            cleanupSession(previous);
             previous.closeQuietly();
+        }
+        try {
+            upgradeReports.versionSeen(session.agent(), session.helloVersion());
+        } catch (RuntimeException observationFailed) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "authenticated agent version could not be observed",
+                    observationFailed);
         }
 
         // The service domain catches up off the reader thread: re-delivering definitions waits for acks, and a
@@ -616,7 +711,27 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     session.agent().tenant(), session.agent().id(), beat.completedTransfers(), Instant.now());
         }
         AgentRecord agent = session.agent();
-        agents.markSeen(agent.tenant(), agent.id(), Instant.now());
+        AgentSessionRegistry.Route route = session.route();
+        Instant now = Instant.now();
+        boolean alive;
+        try {
+            alive = registry.heartbeat(
+                    route.tenant(),
+                    route.agent(),
+                    route.sessionId(),
+                    route.ownerInstanceId(),
+                    route.generation(),
+                    route.revocationEpoch(),
+                    now,
+                    now.plusMillis(authenticatedIdleTimeoutMillis()));
+        } catch (RuntimeException heartbeatFailed) {
+            session.closeForPolicyReason("session state unavailable");
+            return;
+        }
+        if (!alive) {
+            session.closeForPolicyReason("session revoked or replaced");
+            return;
+        }
         session.send(
                 MsgType.HEARTBEAT,
                 new Heartbeat(
@@ -705,10 +820,8 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         openTransports.remove(transport);
         AgentSession session = byTransport.remove(transport);
         if (session != null) {
-            byAgent.remove(session.agent().id(), session);
-            session.abandonTransfers();
-            session.abandonDocker();
-            session.abandonServices();
+            cleanupSession(session);
+            session.shutdown();
         }
         // A silent close is the one event an operator cannot reconstruct from the chain: the machine
         // simply stops answering, and the next thing anybody sees is a timeout on a command that will
@@ -742,7 +855,69 @@ public class AgentSessionHandler extends TextWebSocketHandler {
 
     private void rejectSession(AgentSession session, ErrorCode code, String reason) {
         session.sendError(code, reason);
+        cleanupSession(session);
         session.closeQuietly();
+    }
+
+    private void addPending(AgentSession session) {
+        pendingByAgent
+                .computeIfAbsent(session.agent().id(), ignored -> ConcurrentHashMap.newKeySet())
+                .add(session);
+    }
+
+    private void removePending(AgentSession session) {
+        Set<AgentSession> pending = pendingByAgent.get(session.agent().id());
+        if (pending != null) {
+            pending.remove(session);
+            if (pending.isEmpty()) {
+                pendingByAgent.remove(session.agent().id(), pending);
+            }
+        }
+    }
+
+    private void cleanupSession(AgentSession session) {
+        byAgent.remove(session.agent().id(), session);
+        removePending(session);
+        AgentSessionRegistry.Route route = session.route();
+        if (route != null) {
+            try {
+                registry.close(
+                        route.tenant(), route.agent(), route.sessionId(), route.ownerInstanceId(), route.generation());
+            } catch (RuntimeException closeFailed) {
+                LOG.log(System.Logger.Level.WARNING, "could not close the shared agent-session route", closeFailed);
+            }
+        }
+    }
+
+    /** All local pending and active sockets for one agent, used by revocation. */
+    public List<AgentSession> sessionsForAgent(AgentId id) {
+        List<AgentSession> sessions = new java.util.ArrayList<>();
+        AgentSession active = byAgent.get(id);
+        if (active != null) {
+            sessions.add(active);
+        }
+        Set<AgentSession> pending = pendingByAgent.get(id);
+        if (pending != null) {
+            sessions.addAll(pending);
+        }
+        return List.copyOf(sessions);
+    }
+
+    public void disconnectLocal(AgentId id, String reason) {
+        for (AgentSession session : sessionsForAgent(id)) {
+            cleanupSession(session);
+            session.closeForPolicyReason(reason);
+        }
+    }
+
+    public void disconnectLocal(AgentId id, String sessionId, long generation, String reason) {
+        for (AgentSession session : sessionsForAgent(id)) {
+            AgentSessionRegistry.Route route = session.route();
+            if (route != null && route.sessionId().equals(sessionId) && route.generation() == generation) {
+                cleanupSession(session);
+                session.closeForPolicyReason(reason);
+            }
+        }
     }
 
     private static void closeQuietly(WebSocketSession transport) {

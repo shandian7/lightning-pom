@@ -60,18 +60,37 @@ public interface AgentStore {
     void markSeen(TenantId tenant, AgentId id, Instant seenAt);
 
     /**
-     * Records a heartbeat and the version the agent announced in HELLO (M15-7). The default keeps every
-     * in-memory test adapter working; the JDBC adapter writes the version because the read face needs it.
-     */
-    default void markSeen(TenantId tenant, AgentId id, Instant seenAt, String agentVersion) {
-        markSeen(tenant, id, seenAt);
-    }
-
-    /**
      * Marks an agent revoked. Revocation is not a delete: the row is what the audit chain refers to, and
      * a machine that stops being managed still has to appear in the record of what was done to it.
      */
     void markRevoked(TenantId tenant, AgentId id, Instant revokedAt);
+
+    /** The current revocation fence; zero for an unknown id or an in-memory adapter. */
+    default long revocationEpoch(TenantId tenant, AgentId id) {
+        return 0;
+    }
+
+    /**
+     * Atomically records the first trusted heartbeat/version after a signed handshake. The JDBC adapter fences
+     * this with the revocation epoch; the default exists for in-memory test adapters.
+     */
+    default boolean activateIfActive(
+            TenantId tenant,
+            AgentId id,
+            long expectedRevocationEpoch,
+            Instant seenAt,
+            String agentVersion,
+            boolean runningCommandsAdvertised) {
+        Optional<AgentRecord> current = findById(tenant, id);
+        if (current.isEmpty() || current.get().isRevoked() || revocationEpoch(tenant, id) != expectedRevocationEpoch) {
+            return false;
+        }
+        markSeen(tenant, id, seenAt);
+        if (runningCommandsAdvertised) {
+            markRunningCommandsAdvertised(tenant, id);
+        }
+        return true;
+    }
 
     /**
      * Records that this machine has advertised the running-commands report. Monotonic: a machine that

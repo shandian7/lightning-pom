@@ -46,59 +46,73 @@ class PortMethodWiringInventoryTest {
     private static final String CORE_PACKAGE = "com.lightningpom.core";
 
     /** Declared by a port, called by no production class today. Each entry says why that is not an oversight. */
-    private static final Map<String, String> RESERVED = Map.of(
-            "PermissionContext$CheckedSupplier.get",
-                    "the JDK 25 ScopedValue migration's checked-exception adapter for the servlet filter: its get"
-                            + " is invoked by ScopedValue.call through the lambda, not by a source-level call in"
-                            + " production code, so a textual call search cannot see it. The filter's"
-                            + " PermissionContextFilterTest exercises both the success and the IOException path.",
-            "BuildConfigStore.findByName",
-                    "the one-name-per-tenant rule is the unique index uq_build_config_name, which the create"
-                            + " and update paths read back through the violation (the same shape the agent"
-                            + " roster uses) - asking here first would be the read-then-decide shape T8l and"
-                            + " T8m removed from the ports. The lookup exists for tests to observe a row"
-                            + " without writing, and its renderer is the M7-9 build screen.",
-            "GitRepositoryStore.findByUrl",
-                    "the same M7-4 boundary: a build configuration will name a repository by url, and the create"
-                            + " path refuses duplicates through the unique index rather than through a read-then-write"
-                            + " here. The method is the lookup half of that promise and is exercised by"
-                            + " JdbcGitRepositoryStoreTest until then.",
-            "EnrollmentCodeStore.find",
-                    "redemption goes through redeem, which claims the row and checks its"
-                            + " expiry in the same statement, and that is the only production path. This is the"
-                            + " non-consuming read next to it: a caller that asked here first would be reading a state"
-                            + " it then decides on, which is the shape T8l and T8m removed from the other ports and the"
-                            + " shape redeem's own javadoc warns about. Nothing may start calling it; tests use it to"
-                            + " observe a row without spending it.",
-            "AgentStore.findByName",
-                    "the rule it looks like - one name per tenant - is enforced by the statement"
-                            + " itself rather than by a read before it: uq_agent_name (V2, both engines) plus"
-                            + " JdbcAgentStore.save, which translates that violation into AgentNameAlreadyTakenException."
-                            + " A pre-check through this method is the read-then-decide shape T8l and T8m took off the"
-                            + " ports, so nothing should start calling it. It stays because tests read a row back by"
-                            + " name; deleting it is open work.",
-            "BuildReleaseRollbackStore.recentForBatch",
-                    "the bounded non-paged read is the fallback behind pageRecentForBatch for adapters without"
-                            + " a database, and the only production caller is the interface's own default; the"
-                            + " JDBC adapter counts and limits in the engine. Tests use it to read rows back"
-                            + " without asserting a page, and the console's history route never calls it.",
-            "BuildReleaseFileStore.forTarget",
-                    "the per-target read is the detail a future rollback screen needs ('what did this release"
-                            + " touch on this machine'); the driver reads the whole batch once instead of"
-                            + " querying per target. Tests use it to hold the target scoping claim; nothing"
-                            + " starts calling it from a loop.",
-            "ScriptStore.findByName",
-                    "the same shape as AgentStore.findByName: one name per tenant is"
-                            + " enforced by uq_script_name (V19, both engines) plus JdbcScriptStore, which translates"
-                            + " that violation into ScriptNameTakenException. A pre-check through this method would"
-                            + " be the read-then-decide shape T8l and T8m removed. It stays because tests read a row"
-                            + " back by name.",
-            "ReleaseChannel.byVersion",
-                    "the channel can name an exact release and nothing asks it to yet: the executor installs"
-                            + " the newest the channel offers, because accepting a caller-named version is the"
-                            + " arbitrary-version door the trust model refuses. It stays because a future"
-                            + " rollback-to-a-named-release flow is the one legitimate caller, and deleting it"
-                            + " would leave that flow re-deriving the version from the tag list.");
+    private static final Map<String, String> RESERVED = reserved();
+
+    private static Map<String, String> reserved() {
+        Map<String, String> out = new LinkedHashMap<>();
+        out.putAll(Map.of(
+                "PermissionContext$CheckedSupplier.get",
+                        "the JDK 25 ScopedValue migration's checked-exception adapter for the servlet filter: its get"
+                                + " is invoked by ScopedValue.call through the lambda, not by a source-level call in"
+                                + " production code, so a textual call search cannot see it. The filter's"
+                                + " PermissionContextFilterTest exercises both the success and the IOException path.",
+                "BuildConfigStore.findByName",
+                        "the one-name-per-tenant rule is the unique index uq_build_config_name, which the create"
+                                + " and update paths read back through the violation (the same shape the agent"
+                                + " roster uses) - asking here first would be the read-then-decide shape T8l and"
+                                + " T8m removed from the ports. The lookup exists for tests to observe a row"
+                                + " without writing, and its renderer is the M7-9 build screen.",
+                "GitRepositoryStore.findByUrl",
+                        "the same M7-4 boundary: a build configuration will name a repository by url, and the create"
+                                + " path refuses duplicates through the unique index rather than through a read-then-write"
+                                + " here. The method is the lookup half of that promise and is exercised by"
+                                + " JdbcGitRepositoryStoreTest until then."));
+        out.putAll(Map.of(
+                "AgentSessionTaskStore.find",
+                        "test-only task observation by UUID; production transitions use the conditional claim/complete"
+                                + " methods, so a read-before-write here would be the race the queue avoids",
+                "AgentStore.markRunningCommandsAdvertised",
+                        "compatibility surface for in-memory adapters; production JDBC activation writes the monotonic flag"
+                                + " in the same conditional UPDATE as lastSeen/version"));
+        out.putAll(Map.of(
+                "EnrollmentCodeStore.find",
+                        "redemption goes through redeem, which claims the row and checks its"
+                                + " expiry in the same statement, and that is the only production path. This is the"
+                                + " non-consuming read next to it: a caller that asked here first would be reading a state"
+                                + " it then decides on, which is the shape T8l and T8m removed from the other ports and the"
+                                + " shape redeem's own javadoc warns about. Nothing may start calling it; tests use it to"
+                                + " observe a row without spending it.",
+                "AgentStore.findByName",
+                        "the rule it looks like - one name per tenant - is enforced by the statement"
+                                + " itself rather than by a read before it: uq_agent_name (V2, both engines) plus"
+                                + " JdbcAgentStore.save, which translates that violation into AgentNameAlreadyTakenException."
+                                + " A pre-check through this method is the read-then-decide shape T8l and T8m took off the"
+                                + " ports, so nothing should start calling it. It stays because tests read a row back by"
+                                + " name; deleting it is open work.",
+                "BuildReleaseRollbackStore.recentForBatch",
+                        "the bounded non-paged read is the fallback behind pageRecentForBatch for adapters without"
+                                + " a database, and the only production caller is the interface's own default; the"
+                                + " JDBC adapter counts and limits in the engine. Tests use it to read rows back"
+                                + " without asserting a page, and the console's history route never calls it.",
+                "BuildReleaseFileStore.forTarget",
+                        "the per-target read is the detail a future rollback screen needs ('what did this release"
+                                + " touch on this machine'); the driver reads the whole batch once instead of"
+                                + " querying per target. Tests use it to hold the target scoping claim; nothing"
+                                + " starts calling it from a loop.",
+                "ScriptStore.findByName",
+                        "the same shape as AgentStore.findByName: one name per tenant is"
+                                + " enforced by uq_script_name (V19, both engines) plus JdbcScriptStore, which translates"
+                                + " that violation into ScriptNameTakenException. A pre-check through this method would"
+                                + " be the read-then-decide shape T8l and T8m removed. It stays because tests read a row"
+                                + " back by name.",
+                "ReleaseChannel.byVersion",
+                        "the channel can name an exact release and nothing asks it to yet: the executor installs"
+                                + " the newest the channel offers, because accepting a caller-named version is the"
+                                + " arbitrary-version door the trust model refuses. It stays because a future"
+                                + " rollback-to-a-named-release flow is the one legitimate caller, and deleting it"
+                                + " would leave that flow re-deriving the version from the tag list."));
+        return Map.copyOf(out);
+    }
 
     /**
      * Floors for the measuring instrument, not for the ports: a scan that quietly found nothing would make both

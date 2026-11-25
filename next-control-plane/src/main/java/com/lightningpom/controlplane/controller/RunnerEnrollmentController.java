@@ -1,13 +1,13 @@
 package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.AgentId;
+import com.lightningpom.core.agent.AgentPublicKeys;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.enroll.EnrollmentCode;
 import com.lightningpom.core.enroll.EnrollmentCodeRejectedException;
 import com.lightningpom.core.enroll.RegisterRunnerUseCase;
 import com.lightningpom.session.SessionPaths;
 import java.time.Clock;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,8 +26,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(SessionPaths.RUNNER_ENROLLMENT)
 public class RunnerEnrollmentController {
 
-    private static final Pattern PUBLIC_KEY_HEX = Pattern.compile("[0-9a-fA-F]{2,256}");
-
     private final RegisterRunnerUseCase register;
 
     private final Clock clock;
@@ -41,7 +39,10 @@ public class RunnerEnrollmentController {
     @ResponseStatus(HttpStatus.CREATED)
     public RunnerEnrolled enroll(@RequestBody RunnerEnrollRequest body) {
         AgentId id = register.register(
-                        EnrollmentCode.digestOf(body.code()), body.publicKey(), body.runnerVersion(), clock.instant())
+                        EnrollmentCode.digestOf(body.code()),
+                        AgentPublicKeys.parse(body.publicKey()),
+                        body.runnerVersion(),
+                        clock.instant())
                 .orElseThrow(() -> new EnrollmentCodeRejectedException(
                         "the presented enrollment code is unknown, expired, or already spent"));
         return new RunnerEnrolled(id.toString());
@@ -54,8 +55,8 @@ public class RunnerEnrollmentController {
             if (code == null || code.isBlank()) {
                 throw new IllegalArgumentException("code is required");
             }
-            if (publicKey == null || !PUBLIC_KEY_HEX.matcher(publicKey).matches() || publicKey.length() % 2 != 0) {
-                throw new IllegalArgumentException("publicKey must be an even number of hex characters, up to 256");
+            if (publicKey == null || publicKey.isBlank()) {
+                throw new IllegalArgumentException("publicKey is required");
             }
             if (runnerVersion == null || runnerVersion.isBlank()) {
                 throw new IllegalArgumentException("runnerVersion is required");

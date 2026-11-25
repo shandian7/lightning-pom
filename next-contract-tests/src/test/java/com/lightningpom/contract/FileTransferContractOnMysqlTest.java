@@ -89,7 +89,15 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(
         classes = ControlPlaneApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "lightningpom.transfer.chunk-bytes=4096")
+        properties = {
+            "lightningpom.transfer.chunk-bytes=4096",
+            // This test boots the assembled cluster session path (agentSessionRegistry -> task cipher ->
+            // credentialKeyring), and the cluster profile requires an explicit key so every instance can open
+            // the same stored asset credentials. The other cluster MySQL tests use stand-in gateways and never
+            // reach that bean, which is why only this one needs the key. A test-only all-zero 32-byte key,
+            // the same value ClusterAgentSessionContractTest passes to its agent process.
+            "lightningpom.asset.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        })
 class FileTransferContractOnMysqlTest {
 
     private static final TenantId TENANT = TenantId.parse(UUID.randomUUID().toString());

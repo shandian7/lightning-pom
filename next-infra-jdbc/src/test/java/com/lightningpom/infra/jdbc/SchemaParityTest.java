@@ -47,7 +47,9 @@ class SchemaParityTest {
      * A column added by an ALTER belongs to its table's cumulative shape. Without this the parity claim would
      * compare V6's twelve columns against a later rebuild's fourteen and report a difference that is the scan's.
      */
-    private static final Pattern ALTER_ADD_COLUMN = Pattern.compile("ALTER TABLE (\\w+) ADD COLUMN (\\w+)");
+    private static final Pattern ALTER_ADD_COLUMN = Pattern.compile("ALTER TABLE (\\w+)\\s+ADD COLUMN\\s+(\\w+)");
+
+    private static final Pattern ADD_COLUMN = Pattern.compile("ADD COLUMN\\s+(\\w+)");
 
     private static final Pattern DROP_TABLE = Pattern.compile("DROP TABLE (?:IF EXISTS )?(\\w+)");
     private static final Pattern RENAME_TABLE = Pattern.compile("ALTER TABLE (\\w+) RENAME TO (\\w+)");
@@ -104,8 +106,15 @@ class SchemaParityTest {
                         + " - a re-declaration that renames is folded onto its target here, so a name surviving in"
                         + " one list only means a table one engine never builds");
         for (String table : sqlite.keySet()) {
+            Set<String> mysqlColumns = new LinkedHashSet<>(mysql.get(table));
+            if ("agent".equals(table)) {
+                // V114 uses generated columns on MySQL and expression/partial indexes on SQLite. The generated
+                // values are derived from columns both engines own, so they are not independent schema state.
+                mysqlColumns.remove("active_public_key");
+                mysqlColumns.remove("active_name");
+            }
             assertEquals(
-                    mysql.get(table),
+                    mysqlColumns,
                     sqlite.get(table),
                     "both engines build " + table
                             + " but not with the same columns: sqlite has " + sqlite.get(table) + ", mysql has "
@@ -123,6 +132,7 @@ class SchemaParityTest {
                         "agent",
                         "agent_label",
                         "agent_upgrade",
+                        "agent_session_task",
                         "upgrade_job",
                         "alert_channel",
                         "alert_rule",
@@ -207,7 +217,7 @@ class SchemaParityTest {
     private Map<String, Set<String>> cumulative(String dialect) throws IOException {
         Map<String, Set<String>> out = new TreeMap<>();
         for (String file : migrations(dialect)) {
-            String sql = sqlOf(dialect + "/" + file);
+            String sql = sqlOf(dialect + "/" + file).replaceAll("(?m)^\\s*--.*$", "");
             // In statement order: a rebuild renames the old table, creates the new one, copies, then drops
             // the old one. Reading all CREATEs first would put the drop before the rename and leave the
             // temporary name behind.
@@ -232,8 +242,11 @@ class SchemaParityTest {
                 }
                 Matcher added = ALTER_ADD_COLUMN.matcher(statement);
                 if (added.find()) {
-                    out.computeIfAbsent(added.group(1), key -> new LinkedHashSet<>())
-                            .add(added.group(2));
+                    Set<String> tableColumns = out.computeIfAbsent(added.group(1), key -> new LinkedHashSet<>());
+                    Matcher columns = ADD_COLUMN.matcher(statement);
+                    while (columns.find()) {
+                        tableColumns.add(columns.group(1));
+                    }
                 }
             }
         }
@@ -294,7 +307,9 @@ class SchemaParityTest {
         Map<String, Set<String>> tables = new TreeMap<>();
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(path)) {
             assertNotNull(in, "missing classpath resource " + path);
-            String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("${quote}", "");
+            String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("${quote}", "")
+                    .replaceAll("(?m)^\\s*--.*$", "");
 
             Matcher table = TABLE.matcher(sql);
             while (table.find()) {

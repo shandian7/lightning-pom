@@ -15,6 +15,8 @@ import com.lightningpom.core.enroll.RegisterAgentUseCase;
 import com.lightningpom.core.identity.LocalAuthentication;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.port.AgentSessionRegistry;
+import com.lightningpom.core.port.AgentSessionTaskStore;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.LoginThrottle;
@@ -29,6 +31,8 @@ import com.lightningpom.core.usecase.PushFileUseCase;
 import com.lightningpom.core.usecase.SelectTenantUseCase;
 import com.lightningpom.infra.jdbc.abort.JdbcCommandAbortStore;
 import com.lightningpom.infra.jdbc.abort.JdbcRunningCommandStore;
+import com.lightningpom.infra.jdbc.session.JdbcAgentSessionRegistry;
+import com.lightningpom.infra.jdbc.session.JdbcAgentSessionTaskStore;
 import com.lightningpom.infra.jdbc.throttle.JdbcLoginThrottle;
 import com.lightningpom.infra.jdbc.transfer.JdbcTransferLedger;
 import java.time.Instant;
@@ -147,6 +151,12 @@ class ClusterAssemblyTest {
     private RunningCommandStore running;
 
     @Autowired
+    private AgentSessionRegistry sessionRegistry;
+
+    @Autowired
+    private AgentSessionTaskStore sessionTasks;
+
+    @Autowired
     private Environment environment;
 
     @Autowired
@@ -229,6 +239,12 @@ class ClusterAssemblyTest {
     @Test
     void theClusterDeliverySharesTheAbortInbox() {
         assertEquals(JdbcCommandAbortStore.class, aborts.getClass());
+    }
+
+    @Test
+    void theClusterDeliverySharesAgentSocketRoutesAndTasks() {
+        assertEquals(JdbcAgentSessionRegistry.class, sessionRegistry.getClass());
+        assertEquals(JdbcAgentSessionTaskStore.class, sessionTasks.getClass());
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.lightningpom.core.enroll;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentPublicKeys;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditDetails;
@@ -46,6 +47,7 @@ public final class RegisterAgentUseCase {
      * @return empty when the code is unknown, expired, or already redeemed
      */
     public Optional<AgentId> register(String enrollmentDigest, String publicKeyHex, String agentVersion, Instant now) {
+        String canonicalPublicKey = AgentPublicKeys.parse(publicKeyHex);
         return unitOfWork.run(() -> {
             Optional<EnrollmentRecord> redeemed = codes.redeem(enrollmentDigest, now);
             if (redeemed.isEmpty()) {
@@ -57,7 +59,8 @@ public final class RegisterAgentUseCase {
             // before anybody has been authenticated, and the code is its only credential.
             TenantId tenant = code.tenant();
             AgentId id = AgentId.random();
-            agents.save(new AgentRecord(id, tenant, code.agentName(), publicKeyHex, agentVersion, now, now, null));
+            agents.save(
+                    new AgentRecord(id, tenant, code.agentName(), canonicalPublicKey, agentVersion, now, now, null));
 
             audit.append(AuditEvent.of(
                     tenant,

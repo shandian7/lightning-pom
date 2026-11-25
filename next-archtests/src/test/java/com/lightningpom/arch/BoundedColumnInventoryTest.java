@@ -33,6 +33,8 @@ import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.observation.AgentMetricKind;
+import com.lightningpom.core.port.AgentSessionRegistry;
+import com.lightningpom.core.port.AgentSessionTaskStore;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.port.TransferLedger;
@@ -102,9 +104,9 @@ class BoundedColumnInventoryTest {
     private static final Pattern COLUMN_VARCHAR =
             Pattern.compile("^[ ]{4}(\\w+) +VARCHAR\\((\\d+)\\)", Pattern.MULTILINE);
     private static final Pattern COLUMN_TEXT = Pattern.compile("^[ ]{4}(\\w+) +TEXT\\b", Pattern.MULTILINE);
-    private static final Pattern ADDED_VARCHAR =
-            Pattern.compile("ALTER TABLE (\\w+) ADD COLUMN (\\w+) +VARCHAR\\((\\d+)\\)");
-    private static final Pattern ADDED_TEXT = Pattern.compile("ALTER TABLE (\\w+) ADD COLUMN (\\w+) +TEXT\\b");
+    private static final Pattern ALTER_ADD = Pattern.compile("ALTER TABLE (\\w+)\\s+ADD COLUMN\\s+(\\w+)");
+    private static final Pattern ADDED_VARCHAR = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+VARCHAR\\((\\d+)\\)");
+    private static final Pattern ADDED_TEXT = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+TEXT\\b");
     private static final Pattern CHECK_LIST = Pattern.compile("CHECK \\((\\w+) IN \\(([^)]*)\\)\\)");
 
     /** The one place the two engines are allowed to disagree about a width. */
@@ -126,6 +128,9 @@ class BoundedColumnInventoryTest {
                 "audit_event.event_id",
                 "agent.tenant_id",
                 "agent.id",
+                "agent_session_task.id",
+                "agent_session_task.tenant_id",
+                "agent_session_task.agent_id",
                 "app_user.id",
                 "app_membership.user_id",
                 "app_membership.tenant_id",
@@ -225,6 +230,18 @@ class BoundedColumnInventoryTest {
                 "agent.kind",
                 "enum|SubjectKind, checked against the column and its CHECK (V48): both kinds"
                         + " share the roster table and the handshake, and part ways at the frames");
+        out.put(
+                "agent.active_session_state",
+                "enum|AgentSessionRegistry.SessionState, checked against the column and its CHECK (V115)");
+        out.put(
+                "agent_session_task.task_type",
+                "enum|AgentSessionTaskStore.Type, checked against the column and its CHECK (V116)");
+        out.put(
+                "agent_session_task.state",
+                "enum|AgentSessionTaskStore.State, checked against the column and its CHECK (V116)");
+        out.put(
+                "agent_session_task.failure_kind",
+                "bound|one of AgentSessionTaskStore.FailureKind, validated by the writer and the V116 CHECK");
         out.put("app_user.identity_source", "enum|UserAccount.Origin, checked against the column and its CHECK");
         out.put("app_user.status", "enum|UserAccount.Status, checked against the column and its CHECK");
         out.put("app_membership.role", "enum|Role, checked against the column and its CHECK");
@@ -831,6 +848,17 @@ class BoundedColumnInventoryTest {
         out.put("command_batch.script_id", "composition|the script UUID being fanned out");
         out.put("command_batch.requested_by", "bound|Principal.id, the same 64-character actor column");
         out.put("command_batch.dispatch_owner", "bound|the control-plane instance id, at most 64 characters");
+        out.put("agent.active_session_id", "bound|the websocket session UUID, at most 64 characters");
+        out.put("agent.active_session_owner_instance_id", "bound|the control-plane instance id, at most 64 characters");
+        out.put("agent_session_task.origin_instance_id", "bound|the control-plane instance id, at most 64 characters");
+        out.put("agent_session_task.target_instance_id", "bound|the control-plane instance id, at most 64 characters");
+        out.put("agent_session_task.session_id", "bound|the websocket session UUID, at most 64 characters");
+        out.put(
+                "agent_session_task.payload_ciphertext",
+                "bound|AES-GCM envelope sealed only after FrameCodec.MAX_FRAME_CHARS bounds the plaintext");
+        out.put(
+                "agent_session_task.result_ciphertext",
+                "bound|AES-GCM envelope sealed only after FrameCodec.MAX_FRAME_CHARS bounds the plaintext");
         out.put("command_batch_target.batch_id", "composition|the parent batch UUID");
         out.put("command_batch_target.agent_id", "composition|an agent UUID");
         out.put("command_batch_target.run_id", "composition|the command run UUID, nullable until dispatched");
@@ -1213,6 +1241,9 @@ class BoundedColumnInventoryTest {
 
         Map<String, Set<String>> enums = new LinkedHashMap<>();
         enums.put("agent.kind", names(SubjectKind.values()));
+        enums.put("agent.active_session_state", names(AgentSessionRegistry.SessionState.values()));
+        enums.put("agent_session_task.task_type", names(AgentSessionTaskStore.Type.values()));
+        enums.put("agent_session_task.state", names(AgentSessionTaskStore.State.values()));
         enums.put("app_user.identity_source", names(UserAccount.Origin.values()));
         enums.put("app_user.status", names(UserAccount.Status.values()));
         enums.put("app_membership.role", names(Role.values()));
@@ -1302,6 +1333,9 @@ class BoundedColumnInventoryTest {
 
         Map<String, Set<String>> expected = new TreeMap<>();
         expected.put("agent.kind", names(SubjectKind.values()));
+        expected.put("agent.active_session_state", names(AgentSessionRegistry.SessionState.values()));
+        expected.put("agent_session_task.task_type", names(AgentSessionTaskStore.Type.values()));
+        expected.put("agent_session_task.state", names(AgentSessionTaskStore.State.values()));
         expected.put("git_repository.kind", names(RepositoryKind.values()));
         expected.put("git_repository.svn_depth", Set.of("empty", "files", "immediates", "infinity"));
         expected.put("service_definition.run_mode", names(ServiceRunMode.values()));
@@ -1526,16 +1560,24 @@ class BoundedColumnInventoryTest {
                     out.putAll(moved);
                     continue;
                 }
-                Matcher added = ADDED_VARCHAR.matcher(statement);
-                if (added.find()) {
-                    out.put(added.group(1) + "." + added.group(2), added.group(3));
-                    continue;
-                }
-                Matcher addedText = ADDED_TEXT.matcher(statement);
-                if (addedText.find()) {
-                    out.put(addedText.group(1) + "." + addedText.group(2), "TEXT");
+                Matcher altered = ALTER_ADD.matcher(statement);
+                if (altered.find()) {
+                    String table = altered.group(1);
+                    Matcher added = ADDED_VARCHAR.matcher(statement);
+                    while (added.find()) {
+                        out.put(table + "." + added.group(1), added.group(2));
+                    }
+                    Matcher addedText = ADDED_TEXT.matcher(statement);
+                    while (addedText.find()) {
+                        out.put(table + "." + addedText.group(1), "TEXT");
+                    }
                 }
             }
+        }
+        if ("mysql".equals(dialect)) {
+            // V114's generated active-key columns are derived from public_key/name, not independent inputs.
+            out.remove("agent.active_public_key");
+            out.remove("agent.active_name");
         }
         return out;
     }
@@ -1700,7 +1742,9 @@ class BoundedColumnInventoryTest {
                 .getClassLoader()
                 .getResourceAsStream("db/migration/" + dialect + "/" + migration)) {
             assertTrue(in != null, "cannot read " + dialect + "/" + migration + " from the classpath");
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("${quote}", "");
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("${quote}", "")
+                    .replaceAll("(?m)^\\s*--.*$", "");
         }
     }
 }

@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.session;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.build.BuildListener;
 import com.lightningpom.core.build.BuildRun;
+import com.lightningpom.core.port.AgentSessionRegistry.Route;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.DockerExecListener;
@@ -56,6 +57,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -141,8 +143,11 @@ public final class AgentSession {
     private final Map<String, BlockingQueue<TransferFrame>> transfers = new ConcurrentHashMap<>();
 
     private volatile OpaqueBytes outstandingNonce;
-    private volatile boolean authenticated;
+    private final AtomicReference<State> state = new AtomicReference<>(State.PENDING);
+    private final Object commandLock = new Object();
     private volatile List<String> capabilities = List.of();
+    private volatile String helloVersion;
+    private volatile Route route;
 
     /**
      * When this side of the handshake began. A session that never answers its challenge must not be able to
@@ -191,7 +196,7 @@ public final class AgentSession {
     }
 
     public boolean isAuthenticated() {
-        return authenticated;
+        return state.get() == State.ACTIVE;
     }
 
     /** When the handshake started, for the sweep that retires sessions which never answer. */
@@ -200,7 +205,36 @@ public final class AgentSession {
     }
 
     void markAuthenticated() {
-        authenticated = true;
+        if (!tryActivate()) {
+            throw new IllegalStateException("agent session is already closed");
+        }
+    }
+
+    boolean tryActivate() {
+        return state.compareAndSet(State.PENDING, State.ACTIVE);
+    }
+
+    void route(Route route) {
+        this.route = route;
+    }
+
+    Route route() {
+        return route;
+    }
+
+    void declareVersion(String version) {
+        this.helloVersion = version;
+    }
+
+    String helloVersion() {
+        return helloVersion;
+    }
+
+    enum State {
+        PENDING,
+        ACTIVE,
+        CLOSING,
+        CLOSED
     }
 
     /**
@@ -641,13 +675,33 @@ public final class AgentSession {
     }
 
     CompletableFuture<CommandResult> stage(String commandId) {
-        CompletableFuture<CommandResult> future = new CompletableFuture<>();
-        awaiting.put(commandId, new PendingCommand(future));
-        return future;
+        synchronized (commandLock) {
+            if (state.get() != State.ACTIVE) {
+                throw new AgentUnreachableException("agent " + agent.name() + " session is not active");
+            }
+            CompletableFuture<CommandResult> future = new CompletableFuture<>();
+            PendingCommand previous = awaiting.putIfAbsent(commandId, new PendingCommand(future));
+            if (previous != null) {
+                throw new IllegalStateException("command " + commandId + " is already awaiting a result");
+            }
+            return future;
+        }
     }
 
     void abandon(String commandId) {
         awaiting.remove(commandId);
+    }
+
+    /** Fails every command whose answer died with this transport. Safe to call more than once. */
+    void abandonCommands() {
+        synchronized (commandLock) {
+            AgentUnreachableException gone =
+                    new AgentUnreachableException("agent " + agent.name() + " closed its session");
+            for (PendingCommand pending : awaiting.values()) {
+                pending.answer.completeExceptionally(gone);
+            }
+            awaiting.clear();
+        }
     }
 
     /**
@@ -814,7 +868,19 @@ public final class AgentSession {
      */
     record SessionGone(String transferId) implements TransferFrame {}
 
+    void shutdown() {
+        if (!state.compareAndSet(State.PENDING, State.CLOSING) && !state.compareAndSet(State.ACTIVE, State.CLOSING)) {
+            return;
+        }
+        abandonCommands();
+        abandonTransfers();
+        abandonDocker();
+        abandonServices();
+        state.set(State.CLOSED);
+    }
+
     void closeQuietly() {
+        shutdown();
         try {
             transport.close();
         } catch (IOException e) {
@@ -827,6 +893,7 @@ public final class AgentSession {
      * dropped socket it will try to retry through.
      */
     void closeForPolicyReason(String reason) {
+        shutdown();
         try {
             transport.close(CloseStatus.POLICY_VIOLATION.withReason(reason));
         } catch (IOException | IllegalArgumentException e) {

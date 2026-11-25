@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.controlplane.error.ErrorView;
 import com.lightningpom.core.agent.AgentNotFoundException;
+import com.lightningpom.core.agent.InvalidAgentPublicKeyException;
 import com.lightningpom.core.enroll.EnrollmentCodeRejectedException;
 import com.lightningpom.core.port.AgentNotDispatchableException;
 import com.lightningpom.core.port.AgentUnreachableException;
@@ -24,6 +25,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class AgentExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(AgentExceptionHandler.class);
+
+    @ExceptionHandler(InvalidAgentPublicKeyException.class)
+    ResponseEntity<ErrorView> invalidPublicKey(InvalidAgentPublicKeyException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorView(e.getMessage(), "INVALID_AGENT_PUBLIC_KEY"));
+    }
 
     @ExceptionHandler(EnrollmentCodeRejectedException.class)
     ResponseEntity<ErrorView> rejectedEnrollment(EnrollmentCodeRejectedException e) {

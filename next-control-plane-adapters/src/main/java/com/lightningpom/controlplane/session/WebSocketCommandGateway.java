@@ -129,6 +129,6 @@ public class WebSocketCommandGateway implements CommandGateway {
 
     @Override
     public void disconnect(AgentId agent, String reason) {
-        sessions.sessionFor(agent).ifPresent(session -> session.closeForPolicyReason(reason));
+        sessions.disconnectLocal(agent, reason);
     }
 }

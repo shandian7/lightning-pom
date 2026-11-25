@@ -123,6 +123,7 @@ class AgentSessionReconcileTest {
                 AgentId.random(), TenantId.STANDALONE, "reconcile-test", "key", "1.0.0", now, now, null);
         AgentSession session = new AgentSession(CODEC, "session-reconcile", agent, mock(WebSocketSession.class));
         session.advertise(capabilities);
+        session.markAuthenticated();
         return session;
     }
 }

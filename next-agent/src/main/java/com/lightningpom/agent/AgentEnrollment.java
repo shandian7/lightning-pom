@@ -1,7 +1,9 @@
 package com.lightningpom.agent;
 
 import com.lightningpom.agent.session.AgentSessionClient;
+import com.lightningpom.agent.session.AgentSessionRejectedException;
 import com.lightningpom.credential.AgentKeyStore;
+import com.lightningpom.protocol.HelloAck;
 import com.lightningpom.session.SessionPaths;
 import java.io.IOException;
 import java.net.URI;
@@ -47,6 +49,7 @@ public class AgentEnrollment {
     public enum Outcome {
         READY,
         RETRY,
+        RECONCILE,
         FATAL
     }
 
@@ -56,7 +59,7 @@ public class AgentEnrollment {
             return Outcome.READY;
         }
         if (status == 401) {
-            return Outcome.FATAL;
+            return Outcome.RECONCILE;
         }
         if (status == 429 || status >= 500) {
             return Outcome.RETRY;
@@ -133,19 +136,28 @@ public class AgentEnrollment {
             int status = post(controlPlane, enrollmentPath, versionField, versionValue, code, identity);
             Outcome outcome = classify(status);
             if (outcome == Outcome.READY) {
-                keys.markEnrolled(identity);
+                try {
+                    keys.markEnrolled(identity);
+                } catch (IOException markerFailed) {
+                    LOG.log(
+                            System.Logger.Level.WARNING,
+                            () -> "the control plane enrolled " + machineName
+                                    + " but the local marker could not be written; the signed handshake will"
+                                    + " reconcile it on the next start",
+                            markerFailed);
+                }
                 LOG.log(System.Logger.Level.INFO, () -> "enrolled as " + machineName);
+            } else if (outcome == Outcome.RECONCILE) {
+                LOG.log(
+                        System.Logger.Level.WARNING,
+                        () -> "the enrollment code was refused; checking whether this key is already enrolled for "
+                                + machineName);
             } else if (outcome == Outcome.RETRY) {
                 LOG.log(
                         System.Logger.Level.WARNING,
                         () -> "the control plane answered enrollment with HTTP "
                                 + status + "; the code has not been accepted, retrying with backoff for "
                                 + machineName);
-            } else if (status == 401) {
-                LOG.log(
-                        System.Logger.Level.ERROR,
-                        () -> "the enrollment code was refused: it is unknown, expired,"
-                                + " or already spent; a new one has to be issued for " + machineName);
             } else {
                 LOG.log(
                         System.Logger.Level.ERROR,
@@ -172,6 +184,47 @@ public class AgentEnrollment {
             Thread.currentThread().interrupt();
             return Outcome.FATAL;
         }
+    }
+
+    /**
+     * A 401 may mean the response to a successful enrollment was lost. The existing key proves whether the
+     * control plane already knows it; a public key or the HTTP status alone never does.
+     */
+    public static Outcome reconcile(
+            AgentSessionClient client, Path dataDirectory, AgentKeyStore.AgentIdentity identity, String machineName) {
+        return reconcile(timeout -> client.connect(timeout), dataDirectory, identity, machineName);
+    }
+
+    static Outcome reconcile(
+            SessionProbe probe, Path dataDirectory, AgentKeyStore.AgentIdentity identity, String machineName) {
+        try {
+            probe.connect(Duration.ofSeconds(15));
+            try {
+                new AgentKeyStore(dataDirectory).markEnrolled(identity);
+            } catch (IOException markerFailed) {
+                LOG.log(
+                        System.Logger.Level.WARNING,
+                        () -> "signed reconciliation succeeded for " + machineName
+                                + " but the local marker could not be written",
+                        markerFailed);
+            }
+            return Outcome.READY;
+        } catch (AgentSessionRejectedException rejected) {
+            LOG.log(
+                    System.Logger.Level.ERROR,
+                    () -> "this key is not an active enrolled identity for " + machineName + ": "
+                            + rejected.getMessage());
+            return Outcome.FATAL;
+        } catch (IllegalStateException | java.util.concurrent.CompletionException unreachable) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    () -> "cannot reconcile enrollment for " + machineName + " yet: " + unreachable.getMessage());
+            return Outcome.RETRY;
+        }
+    }
+
+    interface SessionProbe {
+        HelloAck connect(Duration timeout);
     }
 
     private static int post(

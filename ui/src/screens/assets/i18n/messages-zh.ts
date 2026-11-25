@@ -130,6 +130,8 @@ export const assetsZh = {
   'terminal.closed': '会话已结束',
   'terminal.exit': '远端 shell 已退出（{code}）',
   'terminal.timeout': '空闲或时长到点，会话已关闭',
+  'terminal.tenantSuspended': '租户已停用，终端已关闭',
+  'terminal.revoked': '登录会话已撤销，终端已关闭',
   'terminal.close': '关闭',
   'terminal.hint': '终端内容不进审计链，只有开关与时长进链。',
   'terminal.reconnect': '重新连接',

@@ -1,13 +1,13 @@
 package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.AgentId;
+import com.lightningpom.core.agent.AgentPublicKeys;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.enroll.EnrollmentCode;
 import com.lightningpom.core.enroll.EnrollmentCodeRejectedException;
 import com.lightningpom.core.enroll.RegisterAgentUseCase;
 import com.lightningpom.session.SessionPaths;
 import java.time.Clock;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,16 +33,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(SessionPaths.AGENT_ENROLLMENT)
 public class AgentEnrollmentController {
 
-    /**
-     * The key arrives as hex, and this checks the shape rather than the meaning: "even number of hex digits,
-     * at least one raw Ed25519 key, no more than the column can hold". It is deliberately not "64 hex digits" —
-     * the identity a real agent presents is the {@code SubjectPublicKeyInfo} encoding, which is longer, and a
-     * first draft that guessed 64 rejected every machine on the planet while its own tests stayed green because
-     * they typed their own hex. Whether this key is *usable* is decided at the first handshake, where it is
-     * matched byte for byte against what the client signs with.
-     */
-    private static final Pattern PUBLIC_KEY_HEX = Pattern.compile("[0-9a-fA-F]{2,256}");
-
     private final RegisterAgentUseCase register;
     private final Clock clock;
 
@@ -55,7 +45,10 @@ public class AgentEnrollmentController {
     @ResponseStatus(HttpStatus.CREATED)
     public Enrolled enroll(@RequestBody EnrollRequest body) {
         AgentId id = register.register(
-                        EnrollmentCode.digestOf(body.code()), body.publicKey(), body.agentVersion(), clock.instant())
+                        EnrollmentCode.digestOf(body.code()),
+                        AgentPublicKeys.parse(body.publicKey()),
+                        body.agentVersion(),
+                        clock.instant())
                 .orElseThrow(() -> new EnrollmentCodeRejectedException(
                         "the presented enrollment code is unknown, expired, or already spent"));
         return new Enrolled(id.toString());
@@ -71,8 +64,8 @@ public class AgentEnrollmentController {
             if (code == null || code.isBlank()) {
                 throw new IllegalArgumentException("code is required");
             }
-            if (publicKey == null || !PUBLIC_KEY_HEX.matcher(publicKey).matches() || publicKey.length() % 2 != 0) {
-                throw new IllegalArgumentException("publicKey must be an even number of hex characters, up to 256");
+            if (publicKey == null || publicKey.isBlank()) {
+                throw new IllegalArgumentException("publicKey is required");
             }
             if (agentVersion == null || agentVersion.isBlank()) {
                 throw new IllegalArgumentException("agentVersion is required");

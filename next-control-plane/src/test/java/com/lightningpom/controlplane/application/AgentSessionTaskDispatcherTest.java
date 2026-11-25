@@ -1,0 +1,163 @@
+package com.lightningpom.controlplane.application;
+
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.lightningpom.controlplane.session.AgentSessionHandler;
+import com.lightningpom.controlplane.session.ClusteredCommandGateway;
+import com.lightningpom.controlplane.session.WebSocketCommandGateway;
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.port.AgentSessionRegistry;
+import com.lightningpom.core.port.AgentSessionRegistry.Route;
+import com.lightningpom.core.port.AgentSessionRegistry.SessionState;
+import com.lightningpom.core.port.AgentSessionTaskCipher;
+import com.lightningpom.core.port.AgentSessionTaskStore;
+import com.lightningpom.core.port.AgentSessionTaskStore.FailureKind;
+import com.lightningpom.core.port.AgentSessionTaskStore.State;
+import com.lightningpom.core.port.AgentSessionTaskStore.Task;
+import com.lightningpom.core.port.AgentSessionTaskStore.TaskMetadata;
+import com.lightningpom.core.port.AgentSessionTaskStore.Type;
+import com.lightningpom.protocol.CommandResult;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class AgentSessionTaskDispatcherTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-25T00:00:00Z");
+
+    @Test
+    void theOwnerRunsAClaimedDispatchAndStoresAnEncryptedResult() {
+        Fixture fixture = new Fixture();
+        try (fixture) {
+            fixture.dispatcher.tick(NOW);
+
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(
+                            () -> verify(fixture.tasks).succeed(eq(fixture.task.id()), eq("owner-b"), any(), eq(NOW)));
+            verify(fixture.tasks, never()).fail(any(), any(), any(), any());
+        }
+    }
+
+    @Test
+    void aStaleGenerationFailsClosedInsteadOfSending() {
+        Fixture fixture = new Fixture();
+        when(fixture.registry.findActive(fixture.agent.tenant(), fixture.agent.id(), NOW))
+                .thenReturn(Optional.empty());
+        try (fixture) {
+            fixture.dispatcher.tick(NOW);
+
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> verify(fixture.tasks)
+                            .fail(eq(fixture.task.id()), eq("owner-b"), eq(FailureKind.AGENT_UNREACHABLE), eq(NOW)));
+            verify(fixture.local, never()).dispatch(any(), any());
+        }
+    }
+
+    private static final class Fixture implements AutoCloseable {
+        private final AgentSessionTaskStore tasks = mock(AgentSessionTaskStore.class);
+        private final AgentSessionRegistry registry = mock(AgentSessionRegistry.class);
+        private final AgentStore agents = mock(AgentStore.class);
+        private final AgentSessionHandler sessions = mock(AgentSessionHandler.class);
+        private final WebSocketCommandGateway local = mock(WebSocketCommandGateway.class);
+        private final ClusteredCommandGateway origin = mock(ClusteredCommandGateway.class);
+        private final AgentSessionTaskCipher cipher = new AgentSessionTaskCipher() {
+            @Override
+            public SealedSecret seal(TaskMetadata metadata, String plaintext) {
+                return new SealedSecret("v1:" + plaintext, 1);
+            }
+
+            @Override
+            public String open(TaskMetadata metadata, SealedSecret sealed) {
+                return sealed.ciphertext().substring(3);
+            }
+        };
+        private final AgentRecord agent =
+                new AgentRecord(AgentId.random(), TenantId.STANDALONE, "remote", "key", "1.0.0", NOW, NOW, null);
+        private final Task task;
+        private final AgentSessionTaskDispatcher dispatcher;
+
+        private Fixture() {
+            UUID id = UUID.randomUUID();
+            TaskMetadata metadata = new TaskMetadata(id, agent.tenant(), agent.id(), Type.DISPATCH, "session-1", 1);
+            SealedSecret payload = cipher.seal(
+                    metadata,
+                    "{\"commandId\":\"c-1\",\"argv\":[\"true\"],"
+                            + "\"workingDirectory\":null,\"timeoutMillis\":5000,\"environment\":{}}");
+            task = new Task(
+                    id,
+                    agent.tenant(),
+                    agent.id(),
+                    Type.DISPATCH,
+                    "owner-a",
+                    "owner-b",
+                    "session-1",
+                    1,
+                    State.PENDING,
+                    100,
+                    payload,
+                    null,
+                    null,
+                    NOW,
+                    NOW,
+                    null,
+                    null);
+            when(tasks.dueForOwner("owner-b", NOW, 8)).thenReturn(List.of(task));
+            when(tasks.claim(eq(task.id()), eq("owner-b"), eq(NOW), any())).thenReturn(true);
+            when(registry.findActive(agent.tenant(), agent.id(), NOW))
+                    .thenReturn(Optional.of(new Route(
+                            agent.tenant(),
+                            agent.id(),
+                            "session-1",
+                            "owner-b",
+                            1,
+                            0,
+                            SessionState.ACTIVE,
+                            NOW.plusSeconds(60))));
+            when(agents.findById(agent.tenant(), agent.id())).thenReturn(Optional.of(agent));
+            when(local.dispatch(eq(agent), any()))
+                    .thenReturn(new CommandResult(
+                            "c-1",
+                            0,
+                            CommandResult.EMPTY_SHA256,
+                            0,
+                            CommandResult.EMPTY_SHA256,
+                            0,
+                            false,
+                            false,
+                            false));
+            dispatcher = new AgentSessionTaskDispatcher(
+                    tasks,
+                    registry,
+                    cipher,
+                    agents,
+                    sessions,
+                    local,
+                    origin,
+                    Clock.fixed(NOW, Clock.systemUTC().getZone()),
+                    "owner-b",
+                    8,
+                    2,
+                    30_000,
+                    86_400_000);
+        }
+
+        @Override
+        public void close() {
+            dispatcher.close();
+        }
+    }
+}

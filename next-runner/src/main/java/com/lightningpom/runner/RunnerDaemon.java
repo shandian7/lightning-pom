@@ -98,6 +98,13 @@ public final class RunnerDaemon {
                 if (enrollment == AgentEnrollment.Outcome.FATAL) {
                     return;
                 }
+                if (enrollment == AgentEnrollment.Outcome.RECONCILE) {
+                    enrollment = AgentEnrollment.reconcile(
+                            client, settings.dataDirectory(), identity, settings.runnerName());
+                }
+                if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                    return;
+                }
                 if (enrollment == AgentEnrollment.Outcome.RETRY) {
                     Duration delay = policy.nextDelay();
                     LOG.log(

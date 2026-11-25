@@ -173,8 +173,8 @@ class AgentEnrollmentContractTest {
      * is not this machine's. The row it creates is what the second daemon must NOT be allowed to duplicate.
      */
     private void registerOnce(TenantId tenant, String name, String secret) throws Exception {
-        String body =
-                "{\"code\":\"" + secret + "\",\"publicKey\":\"" + "ab".repeat(32) + "\",\"agentVersion\":\"1.0.0\"}";
+        String body = "{\"code\":\"" + secret + "\",\"publicKey\":\"" + "302a300506032b6570032100" + "ab".repeat(32)
+                + "\",\"agentVersion\":\"1.0.0\"}";
         try (HttpClient client = HttpClient.newHttpClient()) {
             int status = client.send(
                             HttpRequest.newBuilder(

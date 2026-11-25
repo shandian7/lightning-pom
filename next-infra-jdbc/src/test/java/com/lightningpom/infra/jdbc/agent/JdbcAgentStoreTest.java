@@ -81,6 +81,42 @@ class JdbcAgentStoreTest {
     }
 
     @Test
+    void publicKeyIsCanonicalizedOnWriteAndLookup(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("canonical-key.db"))) {
+            JdbcAgentStore store = new JdbcAgentStore(fixture.jdbc());
+            AgentId id = new AgentId(UUID.randomUUID());
+            store.save(record(id, TenantId.STANDALONE, "web-canonical", "302A0700", enrolled));
+
+            assertEquals(
+                    "302a0700",
+                    store.findById(TenantId.STANDALONE, id).orElseThrow().publicKey());
+            assertEquals(id, store.findByPublicKey("302A0700").orElseThrow().id());
+        }
+    }
+
+    @Test
+    void aRevokedNameAndKeyCanBeEnrolledAgainWithoutLosingHistory(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("reenroll.db"))) {
+            JdbcAgentStore store = new JdbcAgentStore(fixture.jdbc());
+            AgentId oldId = new AgentId(UUID.randomUUID());
+            store.save(record(oldId, TenantId.STANDALONE, "web-reinstalled", "302a0700", enrolled));
+            store.markRevoked(TenantId.STANDALONE, oldId, enrolled.plusSeconds(60));
+
+            AgentId newId = new AgentId(UUID.randomUUID());
+            store.save(record(newId, TenantId.STANDALONE, "web-reinstalled", "302a0700", enrolled.plusSeconds(61)));
+
+            assertTrue(store.findById(TenantId.STANDALONE, oldId).orElseThrow().isRevoked());
+            assertEquals(newId, store.findByPublicKey("302a0700").orElseThrow().id());
+            assertEquals(
+                    newId,
+                    store.findByName(TenantId.STANDALONE, "web-reinstalled")
+                            .orElseThrow()
+                            .id());
+            assertEquals(2, store.list(TenantId.STANDALONE).size());
+        }
+    }
+
+    @Test
     void publicKeyResolvesItsOwnerWithoutATenant(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("agents.db"))) {
             JdbcAgentStore store = new JdbcAgentStore(fixture.jdbc());
@@ -114,20 +150,25 @@ class JdbcAgentStoreTest {
     }
 
     @Test
-    void markSeenRecordsTheVersionTheAgentAnnounced(@TempDir Path dir) {
+    void activationRecordsTheVersionTheAgentAnnounced(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("agents.db"))) {
             JdbcAgentStore store = new JdbcAgentStore(fixture.jdbc());
             AgentId id = new AgentId(UUID.randomUUID());
             store.save(record(id, "web-03", enrolled));
 
             Instant later = enrolled.plusSeconds(60);
-            store.markSeen(TenantId.STANDALONE, id, later, "1.2.3");
+            assertTrue(store.activateIfActive(TenantId.STANDALONE, id, 0, later, "1.2.3", false));
             AgentRecord read = store.findById(TenantId.STANDALONE, id).orElseThrow();
             assertEquals("1.2.3", read.agentVersion());
             assertEquals(later, read.lastSeenAt());
 
-            store.markSeen(
-                    TenantId.STANDALONE, id, later.plusSeconds(60), "x".repeat(AgentRecord.MAX_VERSION_CHARS + 1));
+            assertTrue(store.activateIfActive(
+                    TenantId.STANDALONE,
+                    id,
+                    0,
+                    later.plusSeconds(60),
+                    "x".repeat(AgentRecord.MAX_VERSION_CHARS + 1),
+                    false));
             assertEquals(
                     "1.2.3",
                     store.findById(TenantId.STANDALONE, id).orElseThrow().agentVersion(),

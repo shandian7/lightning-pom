@@ -22,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -137,7 +138,7 @@ public final class OidcProviderClient {
         JsonNode answer;
         try {
             answer = json.readTree(body);
-        } catch (RuntimeException unreadable) {
+        } catch (JacksonException unreadable) {
             throw new OidcProtocolException("the token endpoint did not answer with JSON", unreadable);
         }
         JsonNode error = answer.get("error");
@@ -163,7 +164,7 @@ public final class OidcProviderClient {
         byte[] body = send(request);
         try {
             document = json.readTree(body);
-        } catch (RuntimeException unreadable) {
+        } catch (JacksonException unreadable) {
             throw new OidcProtocolException("the discovery document did not parse", unreadable);
         }
 
@@ -197,7 +198,7 @@ public final class OidcProviderClient {
         byte[] body = send(request);
         try {
             document = json.readTree(body);
-        } catch (RuntimeException unreadable) {
+        } catch (JacksonException unreadable) {
             throw new OidcProtocolException("the JWKS document did not parse", unreadable);
         }
         JsonNode keys = document.get("keys");
@@ -230,7 +231,7 @@ public final class OidcProviderClient {
                 }
                 String kid = key.get("kid") == null ? null : key.get("kid").asString();
                 out.add(new SigningKey(kid, publicKey));
-            } catch (RuntimeException | GeneralSecurityException unusable) {
+            } catch (IllegalArgumentException | GeneralSecurityException unusable) {
                 // swallow: a malformed key is skipped rather than failing the whole set: one bad entry must not make a
                 // provider's rotation a denial of service for every valid key beside it.
             }

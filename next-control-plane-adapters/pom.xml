@@ -55,6 +55,12 @@
             <groupId>tools.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
         </dependency>
+        <dependency>
+            <!-- Narrow parse/serialization catches name JacksonException directly instead of catching every
+                 runtime failure from the mapper. -->
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-core</artifactId>
+        </dependency>
         <!--
           The HTTP half of the terminal handshake (ServerHttpRequest, HttpStatus, UriComponentsBuilder)
           is spring-web's; naming it directly is what makes the module graph say what the bytecode uses

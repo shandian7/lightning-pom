@@ -79,6 +79,13 @@ public final class AgentDaemon {
                 if (enrollment == AgentEnrollment.Outcome.FATAL) {
                     return;
                 }
+                if (enrollment == AgentEnrollment.Outcome.RECONCILE) {
+                    enrollment =
+                            AgentEnrollment.reconcile(client, settings.dataDirectory(), identity, settings.agentName());
+                }
+                if (enrollment == AgentEnrollment.Outcome.FATAL) {
+                    return;
+                }
                 if (enrollment == AgentEnrollment.Outcome.RETRY) {
                     Duration delay = policy.nextDelay();
                     LOG.log(

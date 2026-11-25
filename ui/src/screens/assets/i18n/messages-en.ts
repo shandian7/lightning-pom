@@ -135,6 +135,8 @@ export const assetsEn = {
   'terminal.closed': 'Session ended',
   'terminal.exit': 'The remote shell exited ({code})',
   'terminal.timeout': 'Idle or lifetime limit reached; the session was closed',
+  'terminal.tenantSuspended': 'The tenant is suspended; the terminal was closed',
+  'terminal.revoked': 'The login session was revoked; the terminal was closed',
   'terminal.close': 'Close',
   'terminal.hint':
     'Terminal content is not written to the audit chain; only the open and close are.',

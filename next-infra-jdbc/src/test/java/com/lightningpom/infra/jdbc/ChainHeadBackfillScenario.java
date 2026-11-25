@@ -233,6 +233,8 @@ public final class ChainHeadBackfillScenario {
         jdbc.execute("DROP TABLE IF EXISTS build_trigger");
         // V110 creates the throttle guard table; the chain-adoption replay does not need it.
         jdbc.execute("DROP TABLE IF EXISTS login_throttle_state");
+        // V116 is the cluster agent-task queue; it has no parent this replay keeps.
+        jdbc.execute("DROP TABLE IF EXISTS agent_session_task");
         // V8 and V41 are indexes, not tables, so the drops above cannot undo them: leaving one in place makes
         // the re-run fail on "index already exists" -- an error about the scenario, not about the migration.
         // Their history rows are removed by the DELETE below, and the drop statement differs per engine, which
@@ -321,7 +323,26 @@ public final class ChainHeadBackfillScenario {
             jdbc.execute("CREATE UNIQUE INDEX uq_agent_name ON agent (tenant_id, name)");
             jdbc.execute("CREATE UNIQUE INDEX uq_agent_public_key ON agent (public_key)");
         } else {
+            jdbc.execute("ALTER TABLE agent DROP INDEX uq_agent_active_public_key");
+            jdbc.execute("ALTER TABLE agent DROP INDEX uq_agent_active_name");
+            jdbc.execute("ALTER TABLE agent DROP INDEX idx_agent_session_owner");
+            jdbc.execute("ALTER TABLE agent DROP CHECK ck_agent_session_state");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN active_public_key");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN active_name");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN active_session_id");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN active_session_owner_instance_id");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN active_session_generation");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN active_session_state");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN active_session_lease_until_epoch_millis");
+            jdbc.execute("ALTER TABLE agent DROP COLUMN revocation_epoch");
             jdbc.execute("ALTER TABLE agent DROP COLUMN kind");
+            // V2 created these two indexes and V114 drops them on its way to the active-only pair. V2 is not
+            // replayed (the DELETE below starts at V5), and the head database this scenario starts from has
+            // already had V114 applied, so both are gone by now. SQLite rebuilds the whole table above and
+            // re-creates them there; MySQL drops in place and has to restore them the same way, or replaying
+            // V114 fails with "Can't DROP 'uq_agent_public_key'; check that column/key exists" (error 1091).
+            jdbc.execute("CREATE UNIQUE INDEX uq_agent_name ON agent (tenant_id, name)");
+            jdbc.execute("CREATE UNIQUE INDEX uq_agent_public_key ON agent (public_key)");
         }
         // V17 adds a column to agent, which this scenario also leaves in place, so the column comes off for
         // the same reason app_user's does: a re-run would otherwise complain about a duplicate column, which
@@ -362,7 +383,7 @@ public final class ChainHeadBackfillScenario {
                         + " '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28',"
                         + " '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43',"
                         + " '44', '45', '46', '47', '48', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58',"
-                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113')");
+                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116')");
         new FlywayMigrator(dataSource);
         // The replay above ran with the pragma off on SQLite, so the connection that asked for foreign keys
         // before this method was called gets it back for the append and the reads below.

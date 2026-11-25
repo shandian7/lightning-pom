@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -187,7 +188,7 @@ public final class OidcTokenVerifier {
     private JsonNode parse(String part, String what) {
         try {
             return json.readTree(Base64.getUrlDecoder().decode(part));
-        } catch (RuntimeException unreadable) {
+        } catch (IllegalArgumentException | JacksonException unreadable) {
             throw new OidcProtocolException("the ID Token's " + what + " is not base64url JSON", unreadable);
         }
     }

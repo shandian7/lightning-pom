@@ -333,6 +333,9 @@ type DeliberatelyUnmappedCode =
   | 'BUILD_TRIGGER_THROTTLED'
   | 'BUILD_TRIGGER_NAME_TAKEN'
   | 'ENROLLMENT_CODE_REJECTED'
+  // Machine enrollment validates the presented SPKI before spending its code; this console never calls
+  // that route, so the code travels in the contract without a screen-specific sentence here.
+  | 'INVALID_AGENT_PUBLIC_KEY'
   // D1's role-write screens are not in this console yet; the API exists, so the codes travel in the
   // contract, but there is no button here to word them yet. Map them when the role screen lands.
   | 'ROLE_ESCALATION'

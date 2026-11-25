@@ -48,7 +48,7 @@ class AgentEnrollmentTest {
                     AgentEnrollment.classify(status),
                     "HTTP " + status + " is not a reason to stop the process");
         }
-        assertEquals(AgentEnrollment.Outcome.FATAL, AgentEnrollment.classify(401));
+        assertEquals(AgentEnrollment.Outcome.RECONCILE, AgentEnrollment.classify(401));
         assertEquals(AgentEnrollment.Outcome.FATAL, AgentEnrollment.classify(400));
         assertEquals(AgentEnrollment.Outcome.FATAL, AgentEnrollment.classify(403));
     }

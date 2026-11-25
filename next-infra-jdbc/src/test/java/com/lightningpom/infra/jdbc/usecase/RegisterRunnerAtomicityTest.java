@@ -36,6 +36,9 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  */
 class RegisterRunnerAtomicityTest {
 
+    private static final String KEY = "302a300506032b6570032100" + "11".repeat(32);
+    private static final String OTHER_KEY = "302a300506032b6570032100" + "22".repeat(32);
+
     private final Instant now = Instant.parse("2026-11-14T09:00:00Z");
 
     @Test
@@ -45,7 +48,7 @@ class RegisterRunnerAtomicityTest {
             ports.codes.save(
                     new EnrollmentRecord("cc33", TenantId.STANDALONE, "build-01", "admin", now.plusSeconds(300), null));
 
-            Optional<AgentId> id = ports.useCase.register("cc33", "302a0607", "1.0.0", now);
+            Optional<AgentId> id = ports.useCase.register("cc33", KEY, "1.0.0", now);
 
             assertTrue(id.isPresent());
             // The runner is invisible to the fleet read and visible to the build read.
@@ -62,7 +65,7 @@ class RegisterRunnerAtomicityTest {
             assertTrue(AuditChain.firstViolation(chain).isEmpty());
 
             // The code is spent once, whichever endpoint the second presenter chooses.
-            assertFalse(ports.useCase.register("cc33", "302a0607", "1.0.0", now).isPresent());
+            assertFalse(ports.useCase.register("cc33", KEY, "1.0.0", now).isPresent());
             assertEquals(1, ports.agents.listRunners(TenantId.STANDALONE).size());
         }
     }
@@ -76,7 +79,7 @@ class RegisterRunnerAtomicityTest {
                     new AgentId(AgentId.random().value()),
                     TenantId.STANDALONE,
                     "build-01",
-                    "302a0607",
+                    KEY,
                     "1.0.0",
                     now,
                     now,
@@ -86,7 +89,7 @@ class RegisterRunnerAtomicityTest {
 
             var thrown = Assertions.assertThrows(
                     AgentNameAlreadyTakenException.class,
-                    () -> ports.useCase.register("dd44", "302a9999", "1.0.0", now));
+                    () -> ports.useCase.register("dd44", OTHER_KEY, "1.0.0", now));
             assertNull(
                     ports.codes.find("dd44").orElseThrow().redeemedAt(),
                     "a rolled back runner enrollment must not burn the code");

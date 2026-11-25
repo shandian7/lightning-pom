@@ -35,6 +35,9 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  */
 class RegisterAgentAtomicityTest {
 
+    private static final String KEY = "302a300506032b6570032100" + "11".repeat(32);
+    private static final String OTHER_KEY = "302a300506032b6570032100" + "22".repeat(32);
+
     private final Instant now = Instant.parse("2026-11-01T09:00:00Z");
 
     @Test
@@ -44,7 +47,7 @@ class RegisterAgentAtomicityTest {
             ports.codes.save(
                     new EnrollmentRecord("aa11", TenantId.STANDALONE, "web-01", "admin", now.plusSeconds(300), null));
 
-            Optional<AgentId> id = ports.useCase.register("aa11", "302a0607", "1.0.0", now);
+            Optional<AgentId> id = ports.useCase.register("aa11", KEY, "1.0.0", now);
 
             assertTrue(id.isPresent());
             assertEquals(1, ports.agents.list(TenantId.STANDALONE).size());
@@ -60,7 +63,7 @@ class RegisterAgentAtomicityTest {
             assertEquals(RegisterAgentUseCase.ACTION, chain.get(0).event().action());
             assertTrue(AuditChain.firstViolation(chain).isEmpty());
 
-            assertFalse(ports.useCase.register("aa11", "302a0607", "1.0.0", now).isPresent());
+            assertFalse(ports.useCase.register("aa11", KEY, "1.0.0", now).isPresent());
             assertEquals(1, ports.agents.list(TenantId.STANDALONE).size());
         }
     }
@@ -72,18 +75,11 @@ class RegisterAgentAtomicityTest {
             ports.codes.save(
                     new EnrollmentRecord("bb22", TenantId.STANDALONE, "web-01", "admin", now.plusSeconds(300), null));
             ports.agents.save(new AgentRecord(
-                    new AgentId(UUID.randomUUID()),
-                    TenantId.STANDALONE,
-                    "web-01",
-                    "302a0607",
-                    "1.0.0",
-                    now,
-                    now,
-                    null));
+                    new AgentId(UUID.randomUUID()), TenantId.STANDALONE, "web-01", KEY, "1.0.0", now, now, null));
 
             assertThrows(
                     AgentNameAlreadyTakenException.class,
-                    () -> ports.useCase.register("bb22", "302a9999", "1.0.0", now));
+                    () -> ports.useCase.register("bb22", OTHER_KEY, "1.0.0", now));
 
             assertNull(
                     ports.codes.find("bb22").orElseThrow().redeemedAt(),
@@ -98,7 +94,7 @@ class RegisterAgentAtomicityTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("enroll.db"))) {
             Ports ports = new Ports(fixture);
 
-            assertFalse(ports.useCase.register("nope", "302a0607", "1.0.0", now).isPresent());
+            assertFalse(ports.useCase.register("nope", KEY, "1.0.0", now).isPresent());
             assertEquals(0, ports.agents.list(TenantId.STANDALONE).size());
             assertEquals(0, ports.audit.chainAfter(TenantId.STANDALONE, 0, 10).size());
         }

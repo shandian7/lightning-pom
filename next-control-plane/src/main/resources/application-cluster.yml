@@ -47,6 +47,18 @@ spring:
       # tables itself, on either engine.
       initialize-schema: never
 
+lightningpom:
+  agent:
+    cluster:
+      # Blank means a process-unique id; set a stable deployment-unique value for diagnostics.
+      instance-id: ${LIGHTNINGPOM_INSTANCE_ID:}
+      task-scan-millis: 100
+      task-claim-limit: 32
+      task-workers: 64
+      task-lease-millis: 30000
+      max-pending-commands: 256
+      task-retention-millis: 86400000
+
 server:
   servlet:
     session:

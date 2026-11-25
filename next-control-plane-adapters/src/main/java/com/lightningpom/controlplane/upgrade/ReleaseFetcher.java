@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -123,7 +124,7 @@ public final class ReleaseFetcher implements ReleasePackageStore {
         final Path source;
         try {
             source = Path.of(origin);
-        } catch (RuntimeException refused) {
+        } catch (FileSystemNotFoundException | IllegalArgumentException refused) {
             throw new ReleaseChannelException("the package address is not a file: " + refused.getMessage(), refused);
         }
         if (!Files.isRegularFile(source)) {

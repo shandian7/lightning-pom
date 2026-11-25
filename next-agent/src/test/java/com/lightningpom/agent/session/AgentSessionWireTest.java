@@ -22,6 +22,10 @@ import com.lightningpom.protocol.HelloAck;
 import com.lightningpom.protocol.MsgType;
 import com.lightningpom.protocol.OpaqueBytes;
 import com.lightningpom.protocol.ProtocolVersion;
+import com.lightningpom.protocol.StageActivity;
+import com.lightningpom.protocol.StageActivityAck;
+import com.lightningpom.protocol.StageActivityEntry;
+import com.lightningpom.protocol.StageActivityKind;
 import com.lightningpom.session.DecodedFrame;
 import com.lightningpom.session.FrameCodec;
 import java.net.SocketTimeoutException;
@@ -52,6 +56,24 @@ class AgentSessionWireTest {
 
     private static final FrameCodec CODEC = new FrameCodec();
     private static final Duration OPEN_TIMEOUT = Duration.ofSeconds(5);
+
+    @Test
+    void stageActivityAndItsAcknowledgementSurviveTheWireRoundTrip() {
+        String runId = "3f2b8c1e-9d4a-4e7f-8a1b-2c3d4e5f6a7b";
+        String stageRunId = "7a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d";
+        StageActivity report = new StageActivity(
+                "wire-activity",
+                List.of(new StageActivityEntry(StageActivityKind.BUILD, runId, runId, stageRunId, 2, "wire-token")));
+
+        DecodedFrame decodedReport = CODEC.decode(frame(MsgType.STAGE_ACTIVITY, 1, report));
+        assertEquals(89, decodedReport.type().code());
+        assertEquals(report, CODEC.body(decodedReport, StageActivity.class));
+
+        StageActivityAck ack = new StageActivityAck("wire-activity", 1, 1, false, List.of(stageRunId));
+        DecodedFrame decodedAck = CODEC.decode(frame(MsgType.STAGE_ACTIVITY_ACK, 2, ack));
+        assertEquals(90, decodedAck.type().code());
+        assertEquals(ack, CODEC.body(decodedAck, StageActivityAck.class));
+    }
 
     @Test
     void aChallengeSplitAcrossTwoSocketWritesIsAssembledAndAnswered() throws Exception {

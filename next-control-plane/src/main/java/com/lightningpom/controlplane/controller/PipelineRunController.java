@@ -1,0 +1,346 @@
+package com.lightningpom.controlplane.controller;
+
+import com.lightningpom.controlplane.pipeline.PipelineArtifactService;
+import com.lightningpom.controlplane.pipeline.PipelineFiles;
+import com.lightningpom.core.Uuids;
+import com.lightningpom.core.pipeline.PipelineArtifactIndex;
+import com.lightningpom.core.pipeline.PipelineArtifactStatus;
+import com.lightningpom.core.pipeline.PipelineCancelOutcome;
+import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
+import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.usecase.RunPipelineUseCase;
+import com.lightningpom.core.usecase.ViewPipelineUseCase;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.file.Files;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import tools.jackson.databind.ObjectMapper;
+
+/** Run timeline, cursor logs, artifact manifests/downloads, cancellation and rerun. */
+@RestController
+@RequestMapping("/api/v1/pipeline-runs")
+@ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
+public class PipelineRunController {
+
+    private final ViewPipelineUseCase view;
+    private final RunPipelineUseCase runs;
+    private final PipelineStore store;
+    private final PipelineArtifactService artifacts;
+    private final PipelineFiles files;
+    private final Clock clock;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    public PipelineRunController(
+            ViewPipelineUseCase view,
+            RunPipelineUseCase runs,
+            PipelineStore store,
+            PipelineArtifactService artifacts,
+            PipelineFiles files,
+            Clock clock) {
+        this.view = view;
+        this.runs = runs;
+        this.store = store;
+        this.artifacts = artifacts;
+        this.files = files;
+        this.clock = clock;
+    }
+
+    @GetMapping("/{runId}")
+    public PipelineRunView run(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
+        PipelineRun run = view.run(caller, caller.tenant(), Uuids.repository(runId));
+        return new PipelineRunView(
+                run.id(),
+                run.definitionId(),
+                run.definitionVersion(),
+                run.runNo(),
+                run.status(),
+                run.triggerSource(),
+                run.triggeredBy(),
+                run.rerunOf(),
+                millis(run.cancelRequestedAt()),
+                millis(run.startedAt()),
+                millis(run.endedAt()),
+                run.errorCode(),
+                run.errorMessage(),
+                snapshot(run));
+    }
+
+    @GetMapping("/{runId}/stages")
+    public List<PipelineStageView> stages(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
+        return view.stages(caller, caller.tenant(), Uuids.repository(runId)).stream()
+                .map(stage -> stageView(stage))
+                .toList();
+    }
+
+    @GetMapping("/{runId}/stages/{stageRunId}/logs")
+    public PipelineLogView logs(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @PathVariable String stageRunId,
+            @RequestParam(name = "afterSeq", defaultValue = "1") long afterSeq,
+            @RequestParam(name = "limit", defaultValue = "200") int limit) {
+        ViewPipelineUseCase.LogRead read = view.logs(
+                caller, caller.tenant(), Uuids.repository(runId), Uuids.repository(stageRunId), afterSeq, limit);
+        List<PipelineLogEntryView> entries = new ArrayList<>();
+        for (var chunk : read.chunks()) {
+            for (String line : chunk.content().lines().toList()) {
+                PipelineLogEntryView entry = mapper.readValue(line, PipelineLogEntryView.class);
+                if (entry.seq() >= afterSeq) {
+                    entries.add(entry);
+                }
+                if (entries.size() == limit) {
+                    return new PipelineLogView(entries, entry.seq() + 1, false, read.truncated());
+                }
+            }
+        }
+        long next =
+                entries.isEmpty() ? afterSeq : entries.get(entries.size() - 1).seq() + 1;
+        return new PipelineLogView(entries, next, read.done(), read.truncated());
+    }
+
+    @GetMapping("/{runId}/artifacts")
+    public List<PipelineArtifactView> artifacts(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
+        return view.artifacts(caller, caller.tenant(), Uuids.repository(runId), clock.instant()).stream()
+                .map(index -> new PipelineArtifactView(
+                        index.id(),
+                        index.buildRunId(),
+                        index.configId(),
+                        index.buildNo(),
+                        index.runnerId(),
+                        index.artifactRoot(),
+                        index.manifestPath(),
+                        index.manifestSha256(),
+                        index.fileCount(),
+                        index.totalBytes(),
+                        millis(index.expiresAt()),
+                        index.statusAt(clock.instant())))
+                .toList();
+    }
+
+    @GetMapping("/{runId}/artifacts/{artifactId}/manifest")
+    public PipelineManifestView manifest(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @PathVariable String artifactId,
+            @RequestParam(name = "afterPath", required = false) String afterPath,
+            @RequestParam(name = "limit", defaultValue = "100") int limit)
+            throws IOException {
+        PipelineArtifactIndex index = view.artifact(
+                caller, caller.tenant(), Uuids.repository(runId), Uuids.repository(artifactId), clock.instant());
+        PipelineArtifactService.ManifestPage page = artifacts.manifest(index, afterPath, limit);
+        return new PipelineManifestView(page.entries(), page.nextAfterPath(), page.hasMore());
+    }
+
+    @GetMapping("/{runId}/artifacts/{artifactId}/download")
+    public ResponseEntity<StreamingResponseBody> download(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @PathVariable String artifactId,
+            @RequestParam(name = "path") String path)
+            throws IOException {
+        PipelineArtifactIndex index = view.artifact(
+                caller, caller.tenant(), Uuids.repository(runId), Uuids.repository(artifactId), clock.instant());
+        PipelineArtifactService.Download download = artifacts.download(index, path);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+        headers.setContentLength(download.sizeBytes());
+        headers.setContentDisposition(
+                ContentDisposition.attachment().filename(download.name()).build());
+        StreamingResponseBody body = output -> {
+            try (InputStream input = Files.newInputStream(download.file())) {
+                input.transferTo(output);
+            } finally {
+                files.cleanup(download.file());
+            }
+        };
+        return ResponseEntity.ok().headers(headers).body(body);
+    }
+
+    @PostMapping("/{runId}/cancel")
+    public ResponseEntity<PipelineCancelView> cancel(
+            @AuthenticationPrincipal Principal caller, @PathVariable String runId) {
+        var result = runs.cancel(caller, caller.tenant(), Uuids.repository(runId), clock.instant());
+        return ResponseEntity.status(
+                        result.outcome() == PipelineCancelOutcome.ACCEPTED ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                .body(new PipelineCancelView(
+                        result.outcome(), result.runId(), result.status(), result.cancelRequestedAt()));
+    }
+
+    @PostMapping("/{runId}/rerun")
+    public ResponseEntity<PipelineRerunAccepted> rerun(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @RequestBody(required = false) RerunPipeline body) {
+        PipelineRun original = store.findRun(caller.tenant().value(), Uuids.repository(runId))
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
+        boolean current = body != null && Boolean.TRUE.equals(body.useCurrentDefinition());
+        PipelineDefinitionSnapshot snapshot = current ? null : snapshot(original);
+        var result = runs.rerun(
+                caller,
+                caller.tenant(),
+                original.id(),
+                current,
+                snapshot,
+                current ? null : original.definitionSnapshotJson(),
+                body == null ? null : body.idempotencyKey(),
+                clock.instant());
+        return ResponseEntity.accepted()
+                .location(URI.create("/api/v1/pipeline-runs/" + result.run().id()))
+                .body(new PipelineRerunAccepted(result.run().id()));
+    }
+
+    private static Long millis(Instant at) {
+        return at == null ? null : at.toEpochMilli();
+    }
+
+    private PipelineDefinitionSnapshot snapshot(PipelineRun run) {
+        try {
+            return mapper.readValue(run.definitionSnapshotJson(), PipelineDefinitionSnapshot.class);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("stored definition snapshot is invalid", e);
+        }
+    }
+
+    private PipelineStageView stageView(PipelineStageRun stage) {
+        PipelineNotificationDelivery delivery = stage.notificationDeliveryId() == null
+                ? null
+                : store.notification(stage.tenantId(), stage.notificationDeliveryId())
+                        .orElse(null);
+        return new PipelineStageView(
+                stage.id(),
+                stage.stageKey(),
+                stage.attempt(),
+                stage.status(),
+                stage.configVersion(),
+                stage.configJson(),
+                stage.resolvedConfigJson(),
+                stage.targetKind(),
+                stage.targetId(),
+                stage.upstreamStageRunId(),
+                stage.buildRunId(),
+                stage.releaseBatchId(),
+                stage.scriptRunId(),
+                stage.commandRunId(),
+                stage.notificationDeliveryId(),
+                stage.runnerId(),
+                stage.reason(),
+                stage.errorCode(),
+                stage.errorMessage(),
+                millis(stage.cancelRequestedAt()),
+                stage.cancelAckResult(),
+                millis(stage.cancelAckAt()),
+                millis(stage.startedAt()),
+                millis(stage.endedAt()),
+                delivery == null ? null : delivery.status(),
+                delivery == null ? null : delivery.attempts(),
+                delivery == null ? null : delivery.lastError());
+    }
+
+    public record PipelineRunView(
+            UUID id,
+            UUID definitionId,
+            int definitionVersion,
+            long runNo,
+            PipelineRunStatus status,
+            PipelineTriggerSource triggerSource,
+            String triggeredBy,
+            UUID rerunOf,
+            Long cancelRequestedAtEpochMillis,
+            Long startedAtEpochMillis,
+            Long endedAtEpochMillis,
+            String errorCode,
+            String errorMessage,
+            PipelineDefinitionSnapshot definitionSnapshot) {}
+
+    public record PipelineStageView(
+            UUID stageRunId,
+            String stageKey,
+            int attempt,
+            PipelineStageStatus status,
+            int configVersion,
+            String configJson,
+            String resolvedConfigJson,
+            PipelineTargetKind targetKind,
+            UUID targetId,
+            UUID upstreamStageRunId,
+            UUID buildRunId,
+            UUID releaseBatchId,
+            UUID scriptRunId,
+            UUID commandRunId,
+            UUID notificationDeliveryId,
+            UUID runnerId,
+            String reason,
+            String errorCode,
+            String errorMessage,
+            Long cancelRequestedAtEpochMillis,
+            PipelineCancelResult cancelAckResult,
+            Long cancelAckAtEpochMillis,
+            Long startedAtEpochMillis,
+            Long endedAtEpochMillis,
+            PipelineNotificationStatus notificationStatus,
+            Integer notificationAttempts,
+            String notificationLastError) {}
+
+    public record PipelineLogEntryView(long seq, String stream, String text) {}
+
+    public record PipelineLogView(List<PipelineLogEntryView> entries, long nextSeq, boolean done, boolean truncated) {
+        public PipelineLogView {
+            entries = List.copyOf(entries);
+        }
+    }
+
+    public record PipelineArtifactView(
+            UUID id,
+            UUID buildRunId,
+            UUID configId,
+            long buildNo,
+            UUID runnerId,
+            String artifactRoot,
+            String manifestPath,
+            String manifestSha256,
+            int fileCount,
+            long totalBytes,
+            Long expiresAtEpochMillis,
+            PipelineArtifactStatus status) {}
+
+    public record PipelineManifestView(
+            List<PipelineArtifactService.Entry> entries, String nextAfterPath, boolean hasMore) {}
+
+    public record PipelineCancelView(
+            PipelineCancelOutcome outcome, UUID runId, PipelineRunStatus status, Instant cancelRequestedAt) {}
+
+    public record RerunPipeline(Boolean useCurrentDefinition, String idempotencyKey) {}
+
+    public record PipelineRerunAccepted(UUID id) {}
+}

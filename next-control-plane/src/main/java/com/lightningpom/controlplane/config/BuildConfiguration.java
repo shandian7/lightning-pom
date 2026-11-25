@@ -56,6 +56,7 @@ import com.lightningpom.core.usecase.ViewBuildReleaseUseCase;
 import com.lightningpom.core.usecase.ViewBuildRunUseCase;
 import com.lightningpom.core.variable.TenantVariableResolver;
 import java.time.Clock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -158,8 +159,8 @@ public class BuildConfiguration {
     }
 
     @Bean
-    BuildGateway buildGateway(AgentStore agents, AgentSessionHandler sessions) {
-        return new WebSocketBuildGateway(agents, sessions);
+    BuildGateway buildGateway(AgentStore agents, AgentSessionHandler sessions, ApplicationEventPublisher events) {
+        return new WebSocketBuildGateway(agents, sessions, events);
     }
 
     @Bean

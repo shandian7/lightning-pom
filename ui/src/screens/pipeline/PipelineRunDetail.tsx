@@ -1,0 +1,393 @@
+import { ReloadOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Card,
+  Collapse,
+  Descriptions,
+  Empty,
+  Modal,
+  Space,
+  Table,
+  Tag,
+  Timeline,
+  Typography,
+} from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  cancelPipelineRun,
+  downloadPipelineArtifact,
+  getPipelineLogs,
+  getPipelineManifest,
+  getPipelineRun,
+  isFailure,
+  listPipelineArtifacts,
+  listPipelineStages,
+  rerunPipeline,
+  type PipelineArtifactView,
+  type PipelineLogEntry,
+  type PipelineManifestEntry,
+  type PipelineRunStatus,
+  type PipelineRunView,
+  type PipelineStageView,
+} from '../../api/api';
+import type { Reporter } from '../../components/FailureAlert';
+import { t } from '../../i18n/i18n';
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
+import { Can } from '../../permissions/PermissionProvider';
+import { PipelineStatusTag } from './PipelineStatusTag';
+
+const ACTIVE: PipelineRunStatus[] = ['QUEUED', 'RUNNING', 'PAUSED'];
+
+export function PipelineRunDetail(props: {
+  runId: string;
+  definitionId: string;
+  report: Reporter;
+  onBack: () => void;
+}) {
+  const onReadFailure = props.report('pipeline-run');
+  const onWriteFailure = props.report('pipeline-write');
+  const [run, setRun] = useState<PipelineRunView | null>(null);
+  const [stages, setStages] = useState<PipelineStageView[]>([]);
+  const [artifacts, setArtifacts] = useState<PipelineArtifactView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [logStage, setLogStage] = useState<PipelineStageView | null>(null);
+  const [manifest, setManifest] = useState<PipelineArtifactView | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const [runAnswer, stageAnswer, artifactAnswer] = await Promise.all([
+      getPipelineRun(props.runId),
+      listPipelineStages(props.runId),
+      listPipelineArtifacts(props.runId),
+    ]);
+    let good = true;
+    if (isFailure(runAnswer)) {
+      onReadFailure(runAnswer);
+      good = false;
+    } else setRun(runAnswer);
+    if (isFailure(stageAnswer)) {
+      onReadFailure(stageAnswer);
+      good = false;
+    } else setStages(stageAnswer);
+    if (isFailure(artifactAnswer)) {
+      onReadFailure(artifactAnswer);
+      good = false;
+    } else setArtifacts(artifactAnswer);
+    if (good) onReadFailure(null);
+    setLoading(false);
+    return good;
+  }, [props.runId, onReadFailure]);
+
+  const { refresh } = useLiveRefresh(reload);
+
+  const cancel = async () => {
+    setBusy(true);
+    const answer = await cancelPipelineRun(props.runId);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    void refresh();
+  };
+
+  const rerun = async () => {
+    setBusy(true);
+    const answer = await rerunPipeline(props.runId);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    window.location.hash = `#/pipelines/runs/${props.definitionId}/${answer.id}`;
+  };
+
+  const download = async (artifact: PipelineArtifactView, entry: PipelineManifestEntry) => {
+    const answer = await downloadPipelineArtifact(props.runId, artifact.id, entry.name);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    const url = URL.createObjectURL(answer.blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = answer.filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const timeline = useMemo(
+    () =>
+      stages.map((stage) => ({
+        key: stage.stageRunId,
+        color:
+          stage.status === 'FAILED' || stage.status === 'ABNORMAL'
+            ? 'red'
+            : stage.status === 'RUNNING'
+              ? 'blue'
+              : stage.status === 'SUCCEEDED'
+                ? 'green'
+                : 'gray',
+        content: (
+          <Space direction="vertical">
+            <Space wrap>
+              <Typography.Text strong>{stage.stageKey}</Typography.Text>
+              <Tag>{stage.status}</Tag>
+              {stage.reason ? <Tag color="warning">{stage.reason}</Tag> : null}
+              <Button size="small" onClick={() => setLogStage(stage)}>
+                {t('pipelines.logs')}
+              </Button>
+            </Space>
+            {stage.errorCode ? (
+              <Typography.Text type="danger">
+                {stage.errorCode}: {stage.errorMessage}
+              </Typography.Text>
+            ) : null}
+            {stage.cancelRequestedAtEpochMillis != null ||
+            stage.cancelAckResult != null ||
+            stage.cancelAckAtEpochMillis != null ? (
+              <Typography.Text>
+                {t('pipelines.cancelAck')}:{' '}
+                {stage.cancelAckResult ?? t('pipelines.cancelUnconfirmed')}
+                {stage.cancelAckAtEpochMillis != null
+                  ? ` · cancelAckAtEpochMillis=${stage.cancelAckAtEpochMillis}`
+                  : null}
+              </Typography.Text>
+            ) : null}
+            {stage.buildRunId ? (
+              <Typography.Text>buildRunId={stage.buildRunId}</Typography.Text>
+            ) : null}
+            {stage.releaseBatchId ? (
+              <Typography.Text>releaseBatchId={stage.releaseBatchId}</Typography.Text>
+            ) : null}
+            {stage.scriptRunId ? (
+              <Typography.Text>scriptRunId={stage.scriptRunId}</Typography.Text>
+            ) : null}
+            {stage.notificationDeliveryId ? (
+              <Typography.Text>
+                notificationDeliveryId={stage.notificationDeliveryId}
+              </Typography.Text>
+            ) : null}
+            {stage.notificationStatus ? (
+              <Tag color={stage.notificationStatus === 'DEAD' ? 'error' : 'default'}>
+                {stage.notificationStatus}
+              </Tag>
+            ) : null}
+            {stage.notificationLastError ? (
+              <Typography.Text type="danger">{stage.notificationLastError}</Typography.Text>
+            ) : null}
+          </Space>
+        ),
+      })),
+    [stages],
+  );
+
+  if (!run && !loading) {
+    return (
+      <Alert
+        type="error"
+        message={t('permission.denied')}
+        action={<Button onClick={props.onBack}>{t('common.close')}</Button>}
+      />
+    );
+  }
+
+  return (
+    <Card>
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        <Space wrap>
+          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+          <Typography.Title level={3}>
+            {run?.definitionSnapshot.name ?? props.runId} · #{run?.runNo ?? ''}
+          </Typography.Title>
+          {run ? <PipelineStatusTag status={run.status} /> : null}
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
+          <Can action="MANAGE_PIPELINES">
+            {run && ACTIVE.includes(run.status) ? (
+              <Button danger loading={busy} onClick={() => void cancel()}>
+                {t('pipelines.cancel')}
+              </Button>
+            ) : null}
+            {run && !ACTIVE.includes(run.status) && run.status !== 'SUCCEEDED' ? (
+              <Button loading={busy} onClick={() => void rerun()}>
+                {t('pipelines.rerun')}
+              </Button>
+            ) : null}
+          </Can>
+        </Space>
+        {run?.status === 'ABNORMAL' ? (
+          <Alert type="error" message={t('pipelines.abnormal')} />
+        ) : null}
+        {run ? (
+          <Descriptions
+            column={2}
+            items={[
+              {
+                key: 'status',
+                label: t('common.status'),
+                children: <PipelineStatusTag status={run.status} />,
+              },
+              { key: 'trigger', label: 'triggerSource', children: run.triggerSource },
+              { key: 'actor', label: 'triggeredBy', children: run.triggeredBy },
+              {
+                key: 'started',
+                label: 'startedAtEpochMillis',
+                children: run.startedAtEpochMillis ?? '—',
+              },
+              {
+                key: 'ended',
+                label: 'endedAtEpochMillis',
+                children: run.endedAtEpochMillis ?? '—',
+              },
+              { key: 'error', label: 'errorCode', children: run.errorCode ?? '—' },
+            ]}
+          />
+        ) : null}
+        <Typography.Title level={4}>{t('pipelines.timeline')}</Typography.Title>
+        {timeline.length ? <Timeline items={timeline} /> : <Empty />}
+        <Typography.Title level={4}>{t('pipelines.artifacts')}</Typography.Title>
+        <Table
+          rowKey="id"
+          dataSource={artifacts}
+          columns={[
+            { title: 'buildNo', dataIndex: 'buildNo' },
+            {
+              title: t('common.status'),
+              dataIndex: 'status',
+              render: (status: string) => <Tag>{status}</Tag>,
+            },
+            { title: t('common.bytes'), dataIndex: 'totalBytes' },
+            {
+              title: t('common.actions'),
+              render: (_: unknown, row: PipelineArtifactView) => (
+                <Button disabled={row.status !== 'AVAILABLE'} onClick={() => setManifest(row)}>
+                  {t('pipelines.manifest')}
+                </Button>
+              ),
+            },
+          ]}
+          pagination={false}
+        />
+        {run ? (
+          <Collapse
+            items={[
+              {
+                key: 'snapshot',
+                label: t('pipelines.snapshot'),
+                children: <pre>{JSON.stringify(run.definitionSnapshot, null, 2)}</pre>,
+              },
+            ]}
+          />
+        ) : null}
+      </Space>
+      {logStage ? (
+        <StageLogModal
+          stage={logStage}
+          runId={props.runId}
+          onClose={() => setLogStage(null)}
+          report={props.report}
+        />
+      ) : null}
+      {manifest ? (
+        <ManifestModal
+          artifact={manifest}
+          runId={props.runId}
+          onClose={() => setManifest(null)}
+          onDownload={(entry) => void download(manifest, entry)}
+          report={props.report}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+function StageLogModal(props: {
+  stage: PipelineStageView;
+  runId: string;
+  onClose: () => void;
+  report: Reporter;
+}) {
+  const [entries, setEntries] = useState<PipelineLogEntry[]>([]);
+  const [nextSeq, setNextSeq] = useState(1);
+  const [done, setDone] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+
+  const read = useCallback(async () => {
+    const answer = await getPipelineLogs(props.runId, props.stage.stageRunId, nextSeq, 200);
+    if (isFailure(answer)) {
+      props.report('pipeline-logs')(answer);
+      return;
+    }
+    setEntries((rows) => [...rows, ...answer.entries]);
+    setNextSeq(answer.nextSeq);
+    setDone(answer.done);
+    setTruncated(answer.truncated);
+  }, [props.runId, props.stage.stageRunId, nextSeq, props.report]);
+
+  useEffect(() => {
+    void read();
+    if (done) return;
+    const timer = window.setInterval(() => void read(), 1500);
+    return () => window.clearInterval(timer);
+  }, [done, read]);
+
+  return (
+    <Modal
+      title={`${t('pipelines.logs')} · ${props.stage.stageKey}`}
+      open
+      onCancel={props.onClose}
+      footer={<Button onClick={props.onClose}>{t('common.close')}</Button>}
+      width={900}
+    >
+      {props.stage.configJson.includes('scriptId') ? (
+        <Alert type="info" message={t('pipelines.noScriptOutput')} />
+      ) : null}
+      {truncated ? <Alert type="warning" message={t('common.truncated')} /> : null}
+      <pre>{entries.map((entry) => `[${entry.seq}] ${entry.stream} ${entry.text}`).join('\n')}</pre>
+      {!done ? <Typography.Text type="secondary">{t('app.loadingScreen')}</Typography.Text> : null}
+    </Modal>
+  );
+}
+
+function ManifestModal(props: {
+  artifact: PipelineArtifactView;
+  runId: string;
+  onClose: () => void;
+  onDownload: (entry: PipelineManifestEntry) => void;
+  report: Reporter;
+}) {
+  const [entries, setEntries] = useState<PipelineManifestEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const answer = await getPipelineManifest(props.runId, props.artifact.id, undefined, 200);
+    setLoading(false);
+    if (isFailure(answer)) return props.report('pipeline-manifest')(answer);
+    setEntries(answer.entries);
+  }, [props.runId, props.artifact.id, props.report]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return (
+    <Modal
+      title={t('pipelines.manifest')}
+      open
+      onCancel={props.onClose}
+      footer={<Button onClick={props.onClose}>{t('common.close')}</Button>}
+      width={800}
+    >
+      <Table
+        rowKey="name"
+        loading={loading}
+        dataSource={entries}
+        columns={[
+          { title: 'name', dataIndex: 'name' },
+          { title: 'kind', dataIndex: 'kind' },
+          { title: t('common.bytes'), dataIndex: 'sizeBytes' },
+          {
+            title: t('common.actions'),
+            render: (_: unknown, row: PipelineManifestEntry) => (
+              <Button onClick={() => props.onDownload(row)}>{t('pipelines.download')}</Button>
+            ),
+          },
+        ]}
+        pagination={false}
+      />
+    </Modal>
+  );
+}

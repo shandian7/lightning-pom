@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  cancelPipelineRun,
+  copyPipeline,
+  createPipeline,
+  deletePipeline,
+  downloadPipelineArtifact,
+  getPipeline,
+  getPipelineLogs,
+  getPipelineManifest,
+  getPipelineRun,
+  listPipelineArtifacts,
+  listPipelineRuns,
+  listPipelineStages,
+  listPipelines,
+  rerunPipeline,
+  setPipelineEnabled,
+  startPipeline,
+  updatePipeline,
+} from './pipeline';
+import { isFailure } from './core';
+
+const DEFINITION = {
+  id: 'pipe-1',
+  name: 'release',
+  description: '',
+  enabled: true,
+  definitionVersion: 1,
+  nextRunNo: 1,
+  createdAtEpochMillis: 1,
+  updatedAtEpochMillis: 2,
+  stages: [],
+};
+const WRITE = { name: 'release', stages: [] };
+const calls: { url: string; method: string; body: string | null }[] = [];
+let answer: (url: string, init?: RequestInit) => Promise<Response>;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+beforeEach(() => {
+  calls.length = 0;
+  answer = async (url) =>
+    url === '/api/v1/csrf' ? json({ token: 'csrf', headerName: 'X-CSRF' }) : json(DEFINITION);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string | URL, init?: RequestInit) => {
+      const text = String(url);
+      calls.push({
+        url: text,
+        method: init?.method ?? 'GET',
+        body: init?.body ? String(init.body) : null,
+      });
+      return answer(text, init);
+    }),
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('pipeline reads', () => {
+  it('builds list, detail, history, run, stage, log and artifact paths from the contract', async () => {
+    answer = async (url) => {
+      if (url.startsWith('/api/v1/pipelines?'))
+        return json({ records: [], total: 0, size: 20, current: 1, pages: 0 });
+      if (url.includes('/runs?')) return json({ records: [], nextBeforeRunNo: 0 });
+      if (url.endsWith('/stages')) return json([]);
+      if (url.includes('/logs?'))
+        return json({ entries: [], nextSeq: 1, done: true, truncated: false });
+      if (url.endsWith('/artifacts')) return json([]);
+      if (url.includes('/manifest?'))
+        return json({ entries: [], nextAfterPath: null, hasMore: false });
+      return json(DEFINITION);
+    };
+
+    expect(await listPipelines(2, 30, 'rel', false)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipelines?current=2&size=30&name=rel&enabled=false');
+    expect(await getPipeline('pipe-1')).not.toHaveProperty('kind');
+    expect(await listPipelineRuns('pipe-1', 7, 5)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipelines/pipe-1/runs?limit=5&beforeRunNo=7');
+    expect(await getPipelineRun('run-1')).not.toHaveProperty('kind');
+    expect(await listPipelineStages('run-1')).not.toHaveProperty('kind');
+    expect(await getPipelineLogs('run-1', 'stage-1', 9, 10)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe(
+      '/api/v1/pipeline-runs/run-1/stages/stage-1/logs?afterSeq=9&limit=10',
+    );
+    expect(await listPipelineArtifacts('run-1')).not.toHaveProperty('kind');
+    expect(await getPipelineManifest('run-1', 'artifact-1', 'a/b', 20)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe(
+      '/api/v1/pipeline-runs/run-1/artifacts/artifact-1/manifest?limit=20&afterPath=a%2Fb',
+    );
+  });
+
+  it('returns a classified pipeline conflict instead of parsing prose', async () => {
+    answer = async (url) =>
+      url === '/api/v1/csrf'
+        ? json({ token: 'csrf', headerName: 'X-CSRF' })
+        : json({ error: 'active run', code: 'PIPELINE_CONFLICT' }, 409);
+
+    const failure = await startPipeline('pipe-1');
+    expect(isFailure(failure)).toBe(true);
+    if (isFailure(failure)) {
+      expect(failure.code).toBe('PIPELINE_CONFLICT');
+      expect(failure.detail).toEqual({ key: 'failure.code.pipelineConflict' });
+    }
+  });
+
+  it('turns a rejected fetch into an unreachable Failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('offline'))),
+    );
+    const failure = await getPipeline('pipe-1');
+    expect(isFailure(failure)).toBe(true);
+    if (isFailure(failure)) expect(failure.kind).toBe('unreachable');
+  });
+});
+
+describe('pipeline writes', () => {
+  it('uses a fresh CSRF key and the generated request-body fields', async () => {
+    expect(await createPipeline(WRITE)).not.toHaveProperty('kind');
+    expect(await updatePipeline('pipe-1', WRITE)).not.toHaveProperty('kind');
+    expect(await setPipelineEnabled('pipe-1', false)).not.toHaveProperty('kind');
+    expect(await copyPipeline('pipe-1', 'copy')).not.toHaveProperty('kind');
+    expect(await deletePipeline('pipe-1')).toBe(true);
+    expect(await startPipeline('pipe-1', 'idem-1')).not.toHaveProperty('kind');
+    expect(await cancelPipelineRun('run-1')).not.toHaveProperty('kind');
+    expect(await rerunPipeline('run-1', true, 'idem-2')).not.toHaveProperty('kind');
+
+    const writes = calls.filter((call) => call.method !== 'GET');
+    expect(writes.map((call) => call.method)).toEqual([
+      'POST',
+      'PUT',
+      'PATCH',
+      'POST',
+      'DELETE',
+      'POST',
+      'POST',
+      'POST',
+    ]);
+    expect(calls.filter((call) => call.url === '/api/v1/csrf')).toHaveLength(8);
+    expect(writes.find((call) => call.url === '/api/v1/pipelines')?.body).toContain(
+      '"name":"release"',
+    );
+    expect(writes.find((call) => call.url.endsWith('/copy'))?.body).toBe('{"name":"copy"}');
+    expect(writes.find((call) => call.url.endsWith('/runs'))?.body).toBe(
+      '{"triggerSource":"MANUAL","idempotencyKey":"idem-1"}',
+    );
+    expect(writes.find((call) => call.url.endsWith('/rerun'))?.body).toBe(
+      '{"useCurrentDefinition":true,"idempotencyKey":"idem-2"}',
+    );
+  });
+
+  it('streams a named artifact download without a timeout', async () => {
+    answer = async (url) =>
+      url === '/api/v1/csrf'
+        ? json({ token: 'csrf', headerName: 'X-CSRF' })
+        : new Response('artifact', {
+            status: 200,
+            headers: { 'Content-Disposition': 'attachment; filename="app.jar"' },
+          });
+
+    const result = await downloadPipelineArtifact('run-1', 'artifact-1', 'dir/app.jar');
+    expect(isFailure(result)).toBe(false);
+    if (!isFailure(result)) {
+      expect(result.filename).toBe('app.jar');
+      expect(await result.blob.text()).toBe('artifact');
+    }
+    expect(calls.at(-1)?.url).toBe(
+      '/api/v1/pipeline-runs/run-1/artifacts/artifact-1/download?path=dir%2Fapp.jar',
+    );
+  });
+});

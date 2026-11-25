@@ -751,7 +751,20 @@ public final class AgentSession {
      * would invent an outcome the machine has not reported yet.
      */
     void sendAbort(String commandId, String reason) {
-        send(MsgType.COMMAND_ABORT, new CommandAbort(commandId, reason));
+        sendAbort(commandId, reason, commandId, commandId, 1, commandId, false);
+    }
+
+    void sendAbort(
+            String commandId,
+            String reason,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
+        send(
+                MsgType.COMMAND_ABORT,
+                new CommandAbort(commandId, reason, runId, stageRunId, attempt, ackToken, ackRequired));
         abortsSent.add(commandId);
     }
 

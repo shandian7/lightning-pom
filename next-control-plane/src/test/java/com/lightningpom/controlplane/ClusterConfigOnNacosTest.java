@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -87,8 +88,6 @@ class ClusterConfigOnNacosTest {
         // A namespace nobody has published into answers 404 with "Config not exist"; that is the empty case here,
         // not a failure to reach the server.
         original = existing.statusCode() == 200 ? contentOf(existing.body()) : null;
-
-        publish(mergedInto(original));
     }
 
     /**
@@ -128,7 +127,14 @@ class ClusterConfigOnNacosTest {
     }
 
     @Test
-    void theLiveNacosSuppliesWhatTheShippedImportAsksFor() {
+    void theLiveNacosSuppliesWhatTheShippedImportAsksFor() throws IOException, InterruptedException {
+        // Publish only after this context has registered its listener. Earlier cluster contexts in the same JVM
+        // may already have cached an empty document; publishing before startup can lose that change in the race.
+        publish(mergedInto(original));
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(10))
+                .alias("the live Nacos config reaches the Spring environment")
+                .until(() -> environment.getProperty(KEY) != null);
         assertNotNull(
                 environment.getProperty(KEY),
                 () -> "lightningpom.yaml was not read from the live Nacos at " + ADDRESS + " namespace " + NAMESPACE);

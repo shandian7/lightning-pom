@@ -270,7 +270,13 @@ class ServiceProtocolTest {
         assertEquals(MsgType.AGENT_UPGRADE_APPLY_ACK, MsgType.fromCode(86));
         assertEquals(87, MsgType.AGENT_UPGRADE_PROGRESS.code());
         assertEquals(MsgType.AGENT_UPGRADE_PROGRESS, MsgType.fromCode(87));
-        assertEquals(83, MsgType.values().length);
+        assertEquals(88, MsgType.STAGE_EXIT_ACK.code());
+        assertEquals(MsgType.STAGE_EXIT_ACK, MsgType.fromCode(88));
+        assertEquals(89, MsgType.STAGE_ACTIVITY.code());
+        assertEquals(MsgType.STAGE_ACTIVITY, MsgType.fromCode(89));
+        assertEquals(90, MsgType.STAGE_ACTIVITY_ACK.code());
+        assertEquals(MsgType.STAGE_ACTIVITY_ACK, MsgType.fromCode(90));
+        assertEquals(86, MsgType.values().length);
     }
 
     @Test

@@ -123,6 +123,10 @@ import tools.jackson.databind.node.ObjectNode;
             "lightningpom.login.tenants[0].display-name=Replay tenant",
             "lightningpom.command-batch.scan-millis=3600000",
             "lightningpom.alerts.eval-scan-millis=3600000",
+            // The pipeline executor would otherwise create the first stage run while the flow is reading the
+            // stage list, and the recorded shape would be a coin toss between an empty list and one stage.
+            "lightningpom.pipeline.poll-interval=3600000",
+            "lightningpom.pipeline.reconcile-interval=3600000",
             "lightningpom.system.certificate-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             "lightningpom.system.backup-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         })

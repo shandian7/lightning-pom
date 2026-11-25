@@ -31,6 +31,9 @@ import com.lightningpom.protocol.OpaqueBytes;
 import com.lightningpom.protocol.ProtocolVersion;
 import com.lightningpom.protocol.ServiceDefinitionFrame;
 import com.lightningpom.protocol.ServiceDesiredStateFrame;
+import com.lightningpom.protocol.StageActivity;
+import com.lightningpom.protocol.StageActivityAck;
+import com.lightningpom.protocol.StageExitAck;
 import com.lightningpom.session.DecodedFrame;
 import com.lightningpom.session.FrameCodec;
 import com.lightningpom.session.InvalidFrameException;
@@ -47,6 +50,10 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.ToDoubleFunction;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -138,6 +145,15 @@ public class AgentSessionHandler extends TextWebSocketHandler {
     private final MetricHistoryStore metricHistory;
     private final AgentSessionRegistry registry;
     volatile ServiceSessionListener serviceListener = ServiceSessionListener.disabled();
+    private final List<BiConsumer<AgentRecord, StageExitAck>> stageExitAcks = new CopyOnWriteArrayList<>();
+    private final List<Consumer<AgentRecord>> agentReconnects = new CopyOnWriteArrayList<>();
+    /**
+     * The activity-report listeners. A function rather than a consumer because the runner is owed an
+     * acknowledgement: the report is only useful if the platform says it read it, including the empty one.
+     */
+    private final List<BiFunction<AgentRecord, StageActivity, StageActivityAck>> stageActivities =
+            new CopyOnWriteArrayList<>();
+
     private final Map<AgentId, AgentSession> byAgent = new ConcurrentHashMap<>();
     private final Map<AgentId, Set<AgentSession>> pendingByAgent = new ConcurrentHashMap<>();
     final Map<WebSocketSession, AgentSession> byTransport = new ConcurrentHashMap<>();
@@ -238,6 +254,21 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         this.registry = Objects.requireNonNull(registry, "registry");
     }
 
+    /** Persists cancellation confirmations on any control-plane instance that receives the frame. */
+    public void stageExitAcks(BiConsumer<AgentRecord, StageExitAck> consumer) {
+        stageExitAcks.add(Objects.requireNonNull(consumer, "consumer"));
+    }
+
+    /** 认证成功后立即触发领域对账，让恢复留下的未确认取消在重连时继续收敛。 */
+    public void agentReconnects(Consumer<AgentRecord> consumer) {
+        agentReconnects.add(Objects.requireNonNull(consumer, "consumer"));
+    }
+
+    /** Wires the runner's own activity reports; unset, every report is acknowledged with a neutral answer. */
+    public void stageActivities(BiFunction<AgentRecord, StageActivity, StageActivityAck> listener) {
+        stageActivities.add(Objects.requireNonNull(listener, "listener"));
+    }
+
     /** Wires the service-domain reconcile/mirror hooks; unset, the handler neither reconciles nor mirrors. */
     public void serviceListener(ServiceSessionListener listener) {
         this.serviceListener = Objects.requireNonNull(listener, "listener");
@@ -311,6 +342,8 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     && frame.type() != MsgType.HEARTBEAT
                     && frame.type() != MsgType.BUILD_LOG_CHUNK
                     && frame.type() != MsgType.BUILD_END
+                    && frame.type() != MsgType.STAGE_EXIT_ACK
+                    && frame.type() != MsgType.STAGE_ACTIVITY
                     && frame.type() != MsgType.SVN_INFO_RESULT) {
                 rejectSession(
                         known,
@@ -341,6 +374,18 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                 case DOCKER_EXEC_EXIT -> replies.dockerExecExit(transport, frame);
                 case BUILD_LOG_CHUNK -> replies.buildLogChunk(transport, frame);
                 case BUILD_END -> replies.buildEnd(transport, frame);
+                case STAGE_EXIT_ACK -> {
+                    AgentSession session = byTransport.get(transport);
+                    if (session == null || !session.isAuthenticated()) {
+                        reject(transport, ErrorCode.UNAUTHORIZED, "stage exit ack before authentication");
+                        return;
+                    }
+                    StageExitAck ack = codec.body(frame, StageExitAck.class);
+                    for (BiConsumer<AgentRecord, StageExitAck> consumer : stageExitAcks) {
+                        consumer.accept(session.agent(), ack);
+                    }
+                }
+                case STAGE_ACTIVITY -> stageActivity(transport, frame);
                 case SVN_INFO_RESULT -> replies.svnInfoResult(transport, frame);
                 case SERVICE_DEFINITION_ACK, SERVICE_ACTION_RESULT, SERVICE_LOG_RESULT, SERVICE_RUNTIME ->
                     replies.serviceReply(transport, frame);
@@ -370,6 +415,46 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             // Includes a body that cannot become its record: answer ERROR and close, the same refusal every
             // protocol violation gets on this endpoint; the agent reconnects and hellos again.
             reject(transport, ErrorCode.INVALID_REQUEST, e.getMessage());
+        }
+    }
+
+    /**
+     * One machine's report of what it is still executing.
+     *
+     * <p>The answer is mandatory even when no domain listens: the runner needs to know the platform read the
+     * report, and an empty report acknowledged as {@code idle} is the only statement that a later silence can
+     * be measured against. A listener that fails answers with the neutral acknowledgement rather than closing
+     * a healthy session - a reconciliation bug must not look like a protocol violation.
+     */
+    private void stageActivity(WebSocketSession transport, DecodedFrame frame) {
+        AgentSession session = byTransport.get(transport);
+        if (session == null || !session.isAuthenticated()) {
+            reject(transport, ErrorCode.UNAUTHORIZED, "stage activity arrives only after the handshake");
+            return;
+        }
+        StageActivity activity = codec.body(frame, StageActivity.class);
+        StageActivityAck ack = new StageActivityAck(
+                activity.activityId(),
+                activity.stages().size(),
+                0,
+                activity.stages().isEmpty(),
+                List.of());
+        for (BiFunction<AgentRecord, StageActivity, StageActivityAck> listener : stageActivities) {
+            try {
+                ack = listener.apply(session.agent(), activity);
+            } catch (RuntimeException e) {
+                LOG.log(
+                        System.Logger.Level.WARNING,
+                        "stage activity reconciliation failed for agent "
+                                + session.agent().id(),
+                        e);
+            }
+        }
+        try {
+            session.send(MsgType.STAGE_ACTIVITY_ACK, ack);
+        } catch (RuntimeException e) {
+            // The socket is on its way out; the next beat repeats the same facts.
+            LOG.log(System.Logger.Level.DEBUG, "could not acknowledge a stage activity report", e);
         }
     }
 
@@ -669,6 +754,16 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         // The service domain catches up off the reader thread: re-delivering definitions waits for acks, and a
         // handshake that blocked on them would stall every frame behind it. No-op unless a listener is wired.
         serviceListener.authenticated(session.agent().tenant(), session.agent().id());
+        for (Consumer<AgentRecord> consumer : agentReconnects) {
+            try {
+                consumer.accept(session.agent());
+            } catch (RuntimeException reconciliationFailed) {
+                LOG.log(
+                        System.Logger.Level.WARNING,
+                        "authenticated agent domain reconciliation failed",
+                        reconciliationFailed);
+            }
+        }
 
         session.send(
                 MsgType.HELLO_ACK,
@@ -775,7 +870,18 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                         // and send twice, which an agent answers with its own "no running command" refusal.
                         // Marking first would let a failed send take the instruction with it, and the
                         // operator's request would vanish without anything ever reaching the machine.
-                        session.sendAbort(commandId, filed.reason());
+                        if (filed.ackRequired()) {
+                            session.sendAbort(
+                                    commandId,
+                                    filed.reason(),
+                                    filed.runId(),
+                                    filed.stageRunId(),
+                                    filed.attempt(),
+                                    filed.ackToken(),
+                                    true);
+                        } else {
+                            session.sendAbort(commandId, filed.reason());
+                        }
                         aborts.markDelivered(tenant, commandId, Instant.now());
                     });
         }

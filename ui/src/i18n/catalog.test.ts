@@ -28,6 +28,8 @@ import { upgradesZh } from '../screens/upgrades/i18n/messages-zh';
 import { upgradesEn } from '../screens/upgrades/i18n/messages-en';
 import { registriesZh } from '../screens/registries/i18n/messages-zh';
 import { registriesEn } from '../screens/registries/i18n/messages-en';
+import { pipelineEn } from '../screens/pipeline/i18n/messages-en';
+import { pipelineZh } from '../screens/pipeline/i18n/messages-zh';
 
 /**
  * The split into per-feature shards is only safe while the shards still behave like the one file they
@@ -63,6 +65,7 @@ const SHARD_NAMESPACES: Record<string, readonly string[]> = {
   transfersZh: ['transfers', 'ledger', 'push', 'pull'],
   upgradesZh: ['upgrades', 'upgrade'],
   registriesZh: ['registries'],
+  pipelineZh: ['menu', 'pipelines'],
 };
 
 const ZH_BY_NAME: Record<string, Record<string, unknown>> = {
@@ -80,6 +83,7 @@ const ZH_BY_NAME: Record<string, Record<string, unknown>> = {
   transfersZh,
   upgradesZh,
   registriesZh,
+  pipelineZh,
 };
 
 const ZH_SHARDS = [
@@ -97,6 +101,7 @@ const ZH_SHARDS = [
   transfersZh,
   upgradesZh,
   registriesZh,
+  pipelineZh,
 ] as const;
 
 const EN_SHARDS = [
@@ -114,6 +119,7 @@ const EN_SHARDS = [
   transfersEn,
   upgradesEn,
   registriesEn,
+  pipelineEn,
 ] as const;
 
 describe('the assembled catalog', () => {

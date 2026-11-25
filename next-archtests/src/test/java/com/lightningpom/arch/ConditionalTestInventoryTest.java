@@ -95,6 +95,15 @@ class ConditionalTestInventoryTest {
                         + " from the migration: a server that ran the DDL without registering the key would leave the"
                         + " chain accepting verbs nobody can look up; §10 is where the server is configured"));
         out.add(new Row(
+                "next-infra-jdbc.MysqlPipelineStoreTest",
+                MYSQL_URL,
+                1,
+                "the pipeline store's own promises on InnoDB rather than on SQLite: the row lock that"
+                        + " serialises two transactions on one definition, the unique index that leaves one"
+                        + " active run when two are inserted at once, the fencing token that refuses the old"
+                        + " owner, and the acknowledgement that closes a stage; §10 is where the server is"
+                        + " configured"));
+        out.add(new Row(
                 "next-infra-jdbc.MysqlDialectTest",
                 MYSQL_URL,
                 1,
@@ -391,12 +400,12 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                33,
+                34,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
         assertEquals(
-                20,
+                21,
                 mysql,
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");

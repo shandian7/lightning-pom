@@ -77,6 +77,15 @@ GET	/api/v1/ops/watch	ops	fixture	ops_watch.json
 GET	/api/v1/platform/admins	identity	fixture	identity_platform.json
 GET	/api/v1/platform/credentials/keyring	identity	fixture	identity_platform.json
 GET	/api/v1/platform/tenants	identity	fixture	identity_platform.json
+GET	/api/v1/pipeline-runs/{runId}	pipelines	fixture	pipelines.json
+GET	/api/v1/pipeline-runs/{runId}/artifacts	pipelines	fixture	pipelines.json
+GET	/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	pipelines	fixture	pipelines.json
+GET	/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest	pipelines	fixture	pipelines.json
+GET	/api/v1/pipeline-runs/{runId}/stages	pipelines	fixture	pipelines.json
+GET	/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs	pipelines	fixture	pipelines.json
+GET	/api/v1/pipelines	pipelines	fixture	pipelines.json
+GET	/api/v1/pipelines/{id}	pipelines	fixture	pipelines.json
+GET	/api/v1/pipelines/{id}/runs	pipelines	fixture	pipelines.json
 GET	/api/v1/roles	identity	fixture	identity_role.json
 GET	/api/v1/scripts	command	fixture	command_scripts.json
 GET	/api/v1/scripts/{id}	command	fixture	command_scripts.json

@@ -77,6 +77,54 @@ export type {
   CommandBatchView,
 } from './commandBatches';
 
+export {
+  cancelPipelineRun,
+  copyPipeline,
+  createPipeline,
+  deletePipeline,
+  downloadPipelineArtifact,
+  getPipeline,
+  getPipelineLogs,
+  getPipelineManifest,
+  getPipelineRun,
+  listPipelineArtifacts,
+  listPipelineRuns,
+  listPipelineStages,
+  listPipelines,
+  rerunPipeline,
+  setPipelineEnabled,
+  startPipeline,
+  updatePipeline,
+} from './pipeline';
+export type {
+  PipelineArtifactView,
+  PipelineCancelOutcome,
+  PipelineCancelView,
+  PipelineDefinitionSnapshot,
+  PipelineDefinitionSummaryView,
+  PipelineDefinitionView,
+  PipelineFailurePolicy,
+  PipelineLogEntry,
+  PipelineLogView,
+  PipelineManifestEntry,
+  PipelineManifestView,
+  PipelineReleaseTargetConfig,
+  PipelineRunAccepted,
+  PipelineRunHistoryView,
+  PipelineRunIf,
+  PipelineRunStatus,
+  PipelineRunSummaryView,
+  PipelineRunView,
+  PipelineStageConfig,
+  PipelineStageDefinitionView,
+  PipelineStageKind,
+  PipelineStageStatus,
+  PipelineStageView,
+  PipelineStageWrite,
+  PipelineTriggerSource,
+  PipelineWrite,
+} from './pipeline';
+
 export { readAuditHealth, readAuditPage, readAuditTail } from './audit';
 export type { AuditEntry, AuditHealth, AuditPage, AuditTailPage } from './audit';
 

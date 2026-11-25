@@ -34,6 +34,20 @@ public interface CommandGateway {
      */
     AbortOutcome abort(AgentRecord agent, String commandId, String reason, Instant at);
 
+    /** The stage-correlated form used by pipeline cancellation. */
+    default AbortOutcome abort(
+            AgentRecord agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
+        return abort(agent, commandId, reason, at);
+    }
+
     /** Whether the instruction left this call was delivered or filed for another instance to deliver. */
     enum AbortOutcome {
         SENT,

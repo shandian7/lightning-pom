@@ -357,7 +357,14 @@ class BuildTriggerApiTest {
         }
 
         @Override
-        public void cancel(AgentId runnerId, String requestId) {}
+        public void cancel(
+                AgentId runnerId,
+                String requestId,
+                String runId,
+                String stageRunId,
+                int attempt,
+                String ackToken,
+                boolean ackRequired) {}
 
         @Override
         public List<BuildLogChunk> chunks(String requestId, long after, int limit) {

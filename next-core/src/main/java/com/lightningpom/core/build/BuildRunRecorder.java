@@ -51,11 +51,22 @@ public final class BuildRunRecorder implements BuildListener {
         } else {
             status = BuildRunStatus.FAILED;
         }
-        runs.finish(tenant, runId, status, exitCode, failed, commitSha, sourceRevision, logTruncated, Instant.now());
+        Instant now = Instant.now();
+        if (status == BuildRunStatus.CANCELLED
+                && runs.find(tenant, runId).map(BuildRun::cancelRequestedAt).isPresent()) {
+            // The ACK path owns this terminal. BUILD_END proves the daemon returned; only STAGE_EXIT_ACK proves
+            // the process tree is gone.
+            return;
+        }
+        runs.finish(tenant, runId, status, exitCode, failed, commitSha, sourceRevision, logTruncated, now);
     }
 
     @Override
     public void lost(String reason) {
+        BuildRun run = runs.find(tenant, runId).orElse(null);
+        if (run != null && run.cancelRequestedAt() != null && !run.isTerminal()) {
+            return;
+        }
         runs.finish(tenant, runId, BuildRunStatus.FAILED, null, reason, null, false, Instant.now());
     }
 }

@@ -274,6 +274,34 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.upgrade_job TO 'lightningpom_app'@'%';
 
+-- Pipelines (V119): the orchestration layer - a definition, its stages, the runs it produced and the stage
+-- runs that carry each attempt. Ordinary tenant rows: the runtime writes the definition, starts the run and
+-- advances the stages, and the console reads the same rows back.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_definition TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_stage_definition TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_run TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_stage_run TO 'lightningpom_app'@'%';
+
+-- Pipeline artifacts (V119): one row per artifact root a build produced, with the manifest digest and the
+-- moment the runner will clean it at. The index outlives the artifact on purpose - it says EXPIRED instead
+-- of disappearing - so it is written and read, but never deleted with the artifact it names.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_artifact_index TO 'lightningpom_app'@'%';
+
+-- Notification deliveries (V119): the actual delivery result of a NOTIFY stage, including the DEAD row a
+-- delivery that never arrived leaves behind. It is the record of what happened, so the runtime writes it.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_notification_delivery TO 'lightningpom_app'@'%';
+
+-- Pipeline log chunks (V120): the persisted stage logs. They are written in immutable blocks and deleted by
+-- age when the retention window closes, and the retention task is the runtime's own, so DELETE is needed.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_stage_log_chunk TO 'lightningpom_app'@'%';
+
 FLUSH PRIVILEGES;
 
 -- Schema ownership should belong to a separate, human-operated account:

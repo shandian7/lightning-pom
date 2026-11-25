@@ -76,6 +76,9 @@ public final class RoleBasedAuthorizer {
         // repository row's owner-only door - so writing one sits with MANAGE_SCRIPTS: whoever may record
         // what a machine runs may record what the runner runs.
         GRANTS.put(Action.MANAGE_BUILDS, Set.of(Role.OWNER, Role.OPERATOR));
+        GRANTS.put(Action.READ_PIPELINES, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER));
+        GRANTS.put(Action.READ_PIPELINE_DETAILS, Set.of(Role.OWNER, Role.OPERATOR));
+        GRANTS.put(Action.MANAGE_PIPELINES, Set.of(Role.OWNER, Role.OPERATOR));
         // Taking a release back is a write to a customer's machine that undoes an earlier write to the
         // same machine, so it sits with the daily operations role rather than with the observer's reads -
         // but it is its own action, because undoing a release is not the same power as starting one.

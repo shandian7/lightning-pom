@@ -19,6 +19,9 @@ package com.lightningpom.controlplane.config;
  *       boot is half-seeded.</li>
  *   <li><strong>Operational runners</strong> — upgrade outcome reporting and deployment warnings run last,
  *       reading a platform the seeds have finished making.</li>
+ *   <li><strong>Pipeline runners</strong> — the pipeline reconciler and executor come after those, because they
+ *       act with the roles the seeds have just written: the reconciler converges the runs a previous instance
+ *       left behind, and the executor advances the ones that are still live.</li>
  * </ol>
  *
  * <p>The schedulers are the honest caveat: {@code @Scheduled} tasks begin at refresh completion, which is
@@ -44,6 +47,12 @@ public final class StartupPhases {
 
     /** Deployment warnings that only read the environment. */
     public static final int WARNINGS = 400;
+
+    /**
+     * The pipeline reconciler and executor: they reconcile the runs a previous instance left behind and pick
+     * up the work a manual trigger started, so they run after the seeds have written the roles they act with.
+     */
+    public static final int PIPELINE = 500;
 
     private StartupPhases() {}
 }

@@ -1,0 +1,398 @@
+package com.lightningpom.core.pipeline;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.alert.AlertChannelStore;
+import com.lightningpom.core.asset.AssetStore;
+import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigStore;
+import com.lightningpom.core.build.GitRepository;
+import com.lightningpom.core.build.GitRepositoryStore;
+import com.lightningpom.core.script.ScriptStore;
+import java.lang.reflect.Proxy;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+
+/** 保存与触发共用的结构、引用和环境变量安全校验。 */
+class PipelineValidatorTest {
+
+    private static final TenantId TENANT = new TenantId(UUID.randomUUID());
+    private static final Instant NOW = Instant.parse("2026-11-25T10:00:00Z");
+    private static final UUID BUILD = UUID.randomUUID();
+    private static final UUID SCRIPT = UUID.randomUUID();
+    private static final UUID AGENT = UUID.randomUUID();
+    private static final UUID ASSET = UUID.randomUUID();
+    private static final UUID CHANNEL = UUID.randomUUID();
+
+    @Test
+    void validBuildAndSingleAgentScriptAreAccepted() {
+        PipelineValidator validator = validator();
+
+        assertDoesNotThrow(() -> validator.validateSnapshot(TENANT, snapshot(build())));
+        assertDoesNotThrow(() ->
+                validator.validateSnapshot(TENANT, snapshot(script(Map.of("PATH", "/usr/bin"), Map.of()))));
+    }
+
+    @Test
+    void emptyDisabledOversizedAndUnsupportedDefinitionsAreRefused() {
+        PipelineValidator validator = new PipelineValidator(null, null, null, null, null, null);
+
+        assertThrows(StageRefInvalidException.class, () -> validator.validateSnapshot(TENANT, snapshot()));
+        assertThrows(StageRefInvalidException.class, () -> validator.validateSnapshot(TENANT, snapshot(disabled())));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(IntStream.range(0, PipelineValidator.MAX_STAGES + 1)
+                                .mapToObj(index -> build(index))
+                                .toList())));
+        assertThrows(StageRefInvalidException.class, () -> validator.validateSnapshot(TENANT, snapshot(versionTwo())));
+        assertThrows(StageRefInvalidException.class, () -> validator.validateSnapshot(TENANT, snapshot(approval())));
+    }
+
+    @Test
+    void firstStageAndFinalizerRulesAreEnforcedBeforeDispatch() {
+        PipelineValidator validator = validator();
+
+        assertThrows(
+                StageRefInvalidException.class, () -> validator.validateSnapshot(TENANT, snapshot(firstFailure())));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(TENANT, snapshot(build(0), buildFinalizer(1))));
+    }
+
+    @Test
+    void releaseMustNameAnEarlierSuccessfulBuildCandidate() {
+        PipelineValidator validator = validator();
+        PipelineStageSnapshot release = stage(
+                "release",
+                PipelineStageKind.RELEASE,
+                1,
+                PipelineStageConfig.release("missing", List.of(), null, null),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+
+        assertThrows(
+                StageRefInvalidException.class, () -> validator.validateSnapshot(TENANT, snapshot(build(0), release)));
+    }
+
+    @Test
+    void releaseTargetsMustStayInsideARootAndBeNamedOnce() {
+        PipelineValidator validator = validator();
+        PipelineStageSnapshot build = build(0);
+
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT, snapshot(build, release("build-0", List.of(target("../escape"))))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT, snapshot(build, release("build-0", List.of(target("/absolute"))))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(build, release("build-0", List.of(target("apps/widget"), target("apps/widget"))))));
+        assertDoesNotThrow(() -> validator.validateSnapshot(
+                TENANT, snapshot(build, release("build-0", List.of(target("apps/widget"))))));
+    }
+
+    @Test
+    void notifyNeedsThePlatformTemplateAndItsOwnVariables() {
+        PipelineValidator validator = validator();
+
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(TENANT, snapshot(notify("CUSTOM_TEMPLATE", Map.of()))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT, snapshot(notify("PIPELINE_RUN_RESULT", Map.of("secret", "x")))));
+        assertDoesNotThrow(() -> validator.validateSnapshot(
+                TENANT, snapshot(notify("PIPELINE_RUN_RESULT", Map.of("pipelineName", "release")))));
+    }
+
+    private static PipelineStageSnapshot release(String upstream, List<PipelineReleaseTargetConfig> targets) {
+        return stage(
+                "release",
+                PipelineStageKind.RELEASE,
+                1,
+                PipelineStageConfig.release(upstream, targets, null, null),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+    }
+
+    private static PipelineReleaseTargetConfig target(String path) {
+        return new PipelineReleaseTargetConfig(AGENT, "files", path, false, null);
+    }
+
+    private static PipelineStageSnapshot notify(String templateId, Map<String, String> variables) {
+        return stage(
+                "notify",
+                PipelineStageKind.NOTIFY,
+                0,
+                PipelineStageConfig.notify(CHANNEL, templateId, variables),
+                // The first stage must run on success; NOTIFY is only allowed to be a finalizer after one.
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+    }
+
+    @Test
+    void scriptEnvironmentRejectsPlaintextSecretLikeKeysAndMalformedSecretRefs() {
+        PipelineValidator validator = validator();
+
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(TENANT, snapshot(script(Map.of("db_password", "plain"), Map.of()))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT, snapshot(script(Map.of("PATH", "/usr/bin"), Map.of("credential", "not-a-uuid")))));
+    }
+
+    @Test
+    void parallelGroupIsRejectedEvenWhenTheStructuralSnapshotIsOtherwiseValid() {
+        PipelineValidator validator = validator();
+        PipelineStageDefinition stage = new PipelineStageDefinition(
+                UUID.randomUUID(),
+                TENANT.value(),
+                UUID.randomUUID(),
+                "build",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                PipelineStageConfig.build(BUILD),
+                PipelineJson.writeConfig(PipelineStageConfig.build(BUILD)),
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                "group",
+                NOW,
+                NOW);
+
+        assertThrows(StageRefInvalidException.class, () -> validator.validateDefinitions(TENANT, List.of(stage)));
+    }
+
+    private static PipelineValidator validator() {
+        BuildConfig config = new BuildConfig(
+                BUILD,
+                TENANT,
+                "app",
+                UUID.randomUUID(),
+                "main",
+                "mvn package",
+                List.of("target/app.jar"),
+                14,
+                NOW,
+                "owner",
+                NOW,
+                "owner");
+        GitRepository repository = new GitRepository(
+                UUID.randomUUID(),
+                TENANT,
+                "https://example.test/repo.git",
+                "owner",
+                new SealedSecret("ciphertext", 1),
+                "owner",
+                NOW);
+        AgentRecord agent = new AgentRecord(new AgentId(AGENT), TENANT, "agent", "public-key", "0.1.0", NOW, NOW, null);
+        return new PipelineValidator(
+                returning(BuildConfigStore.class, Optional.of(config)),
+                returning(GitRepositoryStore.class, Optional.of(repository)),
+                returning(ScriptStore.class, Optional.of(new Object())),
+                returning(AlertChannelStore.class, Optional.of(new Object())),
+                returning(AgentStore.class, Optional.of(agent)),
+                returning(AssetStore.class, Optional.of(new Object())));
+    }
+
+    private static <T> T returning(Class<T> type, Object value) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            if (method.getName().equals("find") || method.getName().equals("findById")) {
+                return value;
+            }
+            throw new UnsupportedOperationException(method.getName());
+        }));
+    }
+
+    private static PipelineDefinitionSnapshot snapshot(PipelineStageSnapshot... stages) {
+        return snapshot(List.of(stages));
+    }
+
+    private static PipelineDefinitionSnapshot snapshot(List<PipelineStageSnapshot> stages) {
+        return new PipelineDefinitionSnapshot("pipeline", "", true, 1, stages);
+    }
+
+    @Test
+    void timeoutsAreBoundedPerKind() {
+        PipelineValidator validator = validator();
+
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(stage(
+                                "build",
+                                PipelineStageKind.BUILD,
+                                0,
+                                PipelineStageConfig.build(BUILD),
+                                PipelineRunIf.ON_SUCCESS,
+                                59,
+                                true,
+                                1))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(stage(
+                                "script",
+                                PipelineStageKind.SCRIPT,
+                                0,
+                                PipelineStageConfig.script(SCRIPT, AGENT, Map.of(), Map.of(), Map.of()),
+                                PipelineRunIf.ON_SUCCESS,
+                                601,
+                                true,
+                                1))));
+    }
+
+    @Test
+    void aScriptNeedsALiveAgentAndABoundedEnvironment() {
+        PipelineValidator noAgent = new PipelineValidator(
+                returning(BuildConfigStore.class, Optional.of(new Object())),
+                returning(GitRepositoryStore.class, Optional.of(new Object())),
+                returning(ScriptStore.class, Optional.of(new Object())),
+                returning(AlertChannelStore.class, Optional.of(new Object())),
+                returning(AgentStore.class, Optional.empty()),
+                returning(AssetStore.class, Optional.of(new Object())));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> noAgent.validateSnapshot(TENANT, snapshot(script(Map.of("PATH", "/usr/bin"), Map.of()))));
+
+        Map<String, String> tooMany = new java.util.HashMap<>();
+        for (int index = 0; index <= PipelineValidator.MAX_ENVIRONMENT_ENTRIES; index++) {
+            tooMany.put("VAR_" + index, "value");
+        }
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator().validateSnapshot(TENANT, snapshot(script(tooMany, Map.of()))));
+    }
+
+    private static PipelineStageSnapshot build() {
+        return build(0);
+    }
+
+    private static PipelineStageSnapshot build(int position) {
+        return stage(
+                "build-" + position,
+                PipelineStageKind.BUILD,
+                position,
+                PipelineStageConfig.build(BUILD),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+    }
+
+    private static PipelineStageSnapshot buildFinalizer(int position) {
+        return stage(
+                "build-finalizer",
+                PipelineStageKind.BUILD,
+                position,
+                PipelineStageConfig.build(BUILD),
+                PipelineRunIf.ALWAYS,
+                60,
+                true,
+                1);
+    }
+
+    private static PipelineStageSnapshot disabled() {
+        return stage(
+                "disabled",
+                PipelineStageKind.BUILD,
+                0,
+                PipelineStageConfig.build(BUILD),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                false,
+                1);
+    }
+
+    private static PipelineStageSnapshot versionTwo() {
+        return stage(
+                "build",
+                PipelineStageKind.BUILD,
+                0,
+                PipelineStageConfig.build(BUILD),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                2);
+    }
+
+    private static PipelineStageSnapshot approval() {
+        return stage(
+                "approval",
+                PipelineStageKind.APPROVAL,
+                0,
+                PipelineStageConfig.build(BUILD),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+    }
+
+    private static PipelineStageSnapshot firstFailure() {
+        return stage(
+                "notify",
+                PipelineStageKind.NOTIFY,
+                0,
+                PipelineStageConfig.notify(CHANNEL, "PIPELINE_RUN_RESULT", Map.of()),
+                PipelineRunIf.ON_FAILURE,
+                60,
+                true,
+                1);
+    }
+
+    private static PipelineStageSnapshot script(Map<String, String> environment, Map<String, String> secretRefs) {
+        return stage(
+                "script",
+                PipelineStageKind.SCRIPT,
+                0,
+                PipelineStageConfig.script(SCRIPT, AGENT, Map.of(), secretRefs, environment),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+    }
+
+    private static PipelineStageSnapshot stage(
+            String key,
+            PipelineStageKind kind,
+            int position,
+            PipelineStageConfig config,
+            PipelineRunIf runIf,
+            int timeout,
+            boolean enabled,
+            int configVersion) {
+        return new PipelineStageSnapshot(
+                key, kind, position, configVersion, config, PipelineFailurePolicy.STOP, runIf, timeout, enabled);
+    }
+}

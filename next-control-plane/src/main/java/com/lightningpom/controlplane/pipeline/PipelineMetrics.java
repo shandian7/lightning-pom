@@ -1,0 +1,61 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/** The pipeline's required operational meters. Tags are enum names, never user-provided text. */
+@Component
+@ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
+public class PipelineMetrics {
+
+    private final MeterRegistry registry;
+
+    public PipelineMetrics(MeterRegistry registry) {
+        this.registry = registry;
+    }
+
+    public void runFinished(PipelineRunStatus status) {
+        Counter.builder("pipeline_run_total")
+                .description("terminal pipeline runs")
+                .tag("status", status.name())
+                .register(registry)
+                .increment();
+    }
+
+    public void stageFinished(PipelineStageKind kind, PipelineStageStatus status, Duration elapsed) {
+        Timer.builder("pipeline_stage_duration_seconds")
+                .description("pipeline stage execution duration")
+                .tag("kind", kind.name())
+                .tag("status", status.name())
+                .register(registry)
+                .record(elapsed);
+    }
+
+    public void queueWaited(Duration elapsed) {
+        Timer.builder("pipeline_queue_wait_seconds")
+                .description("time between trigger and execution claim")
+                .register(registry)
+                .record(elapsed);
+    }
+
+    public void leaseRecovered() {
+        Counter.builder("pipeline_lease_recovered_total")
+                .description("stale pipeline leases converged to abnormal")
+                .register(registry)
+                .increment();
+    }
+
+    public void cancelAckTimedOut() {
+        Counter.builder("pipeline_cancel_ack_timeout_total")
+                .description("pipeline cancellations without a clean exit acknowledgement")
+                .register(registry)
+                .increment();
+    }
+}

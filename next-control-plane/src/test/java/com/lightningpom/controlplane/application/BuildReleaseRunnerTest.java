@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import com.lightningpom.controlplane.transfer.SpoolReleaseBackupStore;
 import com.lightningpom.controlplane.transfer.TransferSpool;
@@ -102,6 +103,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * The fan-out end to end, with the two wires faked and everything between them real: the use cases, the ledger,
@@ -720,7 +722,8 @@ class BuildReleaseRunnerTest {
                     runScript,
                     finish,
                     spool,
-                    Clock.systemUTC());
+                    Clock.systemUTC(),
+                    mock(ApplicationEventPublisher.class));
         }
 
         /** True when nothing was left in the spool's published-download directory. */

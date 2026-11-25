@@ -41,6 +41,7 @@ import org.springframework.context.annotation.Import;
     MfaConfiguration.class,
     MetricsConfiguration.class,
     OidcConfiguration.class,
+    PipelineConfiguration.class,
     ScriptConfiguration.class,
     ServiceConfiguration.class,
     SecurityConfiguration.class,

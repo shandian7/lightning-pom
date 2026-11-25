@@ -14,6 +14,9 @@ public class BuildFailedException extends RuntimeException {
     /** The head the clone landed on, or null when the failure happened before there was one. */
     private final String commitSha;
 
+    /** False when termination could not prove that every observed descendant exited. */
+    private final boolean descendantsExited;
+
     public BuildFailedException(String reason, String message) {
         this(reason, message, null, null);
     }
@@ -23,9 +26,15 @@ public class BuildFailedException extends RuntimeException {
     }
 
     public BuildFailedException(String reason, String message, Throwable cause, String commitSha) {
+        this(reason, message, cause, commitSha, true);
+    }
+
+    public BuildFailedException(
+            String reason, String message, Throwable cause, String commitSha, boolean descendantsExited) {
         super(message, cause);
         this.reason = reason;
         this.commitSha = commitSha;
+        this.descendantsExited = descendantsExited;
     }
 
     /** The platform code the end frame carries; the message itself stays in the runner's log. */
@@ -41,6 +50,10 @@ public class BuildFailedException extends RuntimeException {
         return commitSha;
     }
 
+    public boolean descendantsExited() {
+        return descendantsExited;
+    }
+
     /**
      * The same failure, now carrying the commit the build had reached. The daemon knows the head only after the
      * clone and the throw sites are deep inside it, so this attaches the fact on the way out instead of
@@ -49,6 +62,6 @@ public class BuildFailedException extends RuntimeException {
     public BuildFailedException atCommit(String commitSha) {
         return this.commitSha != null || commitSha == null
                 ? this
-                : new BuildFailedException(reason, getMessage(), this, commitSha);
+                : new BuildFailedException(reason, getMessage(), this, commitSha, descendantsExited);
     }
 }

@@ -74,6 +74,12 @@ public final class AuditTargets {
     /** One release attempt (roadmap M7-8), followed by its id; it names the run in its detail. */
     public static final String RELEASE = "release/";
 
+    /** One reusable pipeline definition, followed by its id. */
+    public static final String PIPELINE = "pipeline/";
+
+    /** One pipeline run, followed by its id. */
+    public static final String PIPELINE_RUN = "pipeline-run/";
+
     /** One tenant role (D1), followed by its role id. */
     public static final String ROLE = "role/";
 

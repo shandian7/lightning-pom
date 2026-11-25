@@ -72,10 +72,18 @@ public interface BuildGateway {
     SvnInfoResult readSvnRevision(AgentRecord runner, SvnInfoRequest request);
 
     /**
-     * Asks the machine to stop a run it is executing. A cancel for a run that already ended is not an error:
-     * the end frame is already on its way.
+     * Asks the machine to stop a run it is executing, correlated so the runner can answer with a
+     * {@code STAGE_EXIT_ACK} that names the attempt it stopped. A cancel for a run that already ended is not an
+     * error: the end frame is already on its way.
      */
-    void cancel(AgentId runnerId, String requestId);
+    void cancel(
+            AgentId runnerId,
+            String requestId,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired);
 
     /**
      * The chunks this run has printed after {@code after}, in sequence order. Empty when the run is unknown to

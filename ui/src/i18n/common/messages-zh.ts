@@ -126,6 +126,12 @@ export const commonZh = {
   'failure.code.conflict': '这个对象在你读取之后被人改过，刷新后再试',
   'failure.code.partialOperation':
     '解压或压缩只完成了一部分；远端已经写入的文件无法自动回滚，请先检查目标目录。',
+  'failure.code.artifactExpired': '这份构建产物已过期，索引和下载都已关闭',
+  'failure.code.logCursorInvalid': '日志游标无效，请重新打开日志窗口',
+  'failure.code.pipelineConflict': '这条流水线已有活跃运行，等它结束或先取消',
+  'failure.code.pipelineDisabled': '这条流水线已停用，启用后才能触发',
+  'failure.code.runNotCancellable': '这次运行当前状态不能取消',
+  'failure.code.stageRefInvalid': '阶段引用无效：检查上游阶段和发布目标',
 
   'result.title': '这一次的结果',
   'result.status': '状态',
@@ -140,6 +146,7 @@ export const commonZh = {
 
   'nav.org': '租户与成员',
   'nav.builds': '构建',
+  'nav.pipelines': '流水线',
   'nav.home': '首页',
   'nav.registries': '镜像仓库',
   'chart.dataTable': '图表数据',

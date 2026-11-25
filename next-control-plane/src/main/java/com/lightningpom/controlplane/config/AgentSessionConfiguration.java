@@ -11,6 +11,7 @@ import com.lightningpom.controlplane.session.WebSocketSwarmGateway;
 import com.lightningpom.core.agent.AgentLabelStore;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.enroll.EnrollmentCodeStore;
@@ -59,7 +60,10 @@ import com.lightningpom.credential.SingleUseNonceStore;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.agent.JdbcAgentLabelStore;
 import com.lightningpom.session.FrameCodec;
+import java.time.Clock;
 import java.util.Arrays;
+import java.util.UUID;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -113,6 +117,23 @@ public class AgentSessionConfiguration {
                 metrics,
                 metricHistory,
                 registry);
+    }
+
+    @Bean
+    InitializingBean buildCancellationAckWiring(AgentSessionHandler handler, BuildRunStore runs, Clock clock) {
+        return () -> handler.stageExitAcks((agent, ack) -> {
+            try {
+                runs.acknowledgeCancel(
+                        agent.tenant(),
+                        UUID.fromString(ack.runId()),
+                        ack.ackToken(),
+                        ack.result(),
+                        ack.descendantsExited(),
+                        clock.instant());
+            } catch (IllegalArgumentException unknownBuildRun) {
+                // Pipeline runs have their own stage-run acknowledgement consumer.
+            }
+        });
     }
 
     @Bean

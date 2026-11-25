@@ -19,6 +19,7 @@ import com.lightningpom.protocol.BuildOpen;
 import com.lightningpom.protocol.DockerBuildOpen;
 import com.lightningpom.protocol.DockerPullAuth;
 import com.lightningpom.protocol.MsgType;
+import com.lightningpom.protocol.StageActivityEntry;
 import com.lightningpom.protocol.SvnBuildOpen;
 import com.lightningpom.protocol.SvnInfoRequest;
 import com.lightningpom.protocol.SvnInfoResult;
@@ -321,6 +322,40 @@ class AgentBuildWorkerTest {
             }
         }
         assertEquals(text, joined.toString(), "splitting must lose nothing and break no pair");
+        commands.shutdownNow();
+    }
+
+    @Test
+    void anActivityReportNamesTheRunningBuildAndTheStopItWasGiven() throws Exception {
+        RecordingWebSocket transport = new RecordingWebSocket();
+        ExecutorService commands = Executors.newVirtualThreadPerTaskExecutor();
+        CountDownLatch started = new CountDownLatch(1);
+        AgentBuildWorker worker = new AgentBuildWorker(
+                (job, output, cancelled) -> {
+                    started.countDown();
+                    while (!cancelled.getAsBoolean()) {
+                        Thread.onSpinWait();
+                    }
+                    throw new BuildFailedException("CANCELLED", "stopped");
+                },
+                commands,
+                new AgentFrameSender(() -> transport, () -> true));
+
+        worker.open(open("r1"));
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        // Before any stop frame the runner knows the id it was handed and nothing else: the pipeline identity
+        // only ever travels in the cancel, which is exactly what makes the identityless report honest.
+        StageActivityEntry identityless = worker.activity();
+        assertEquals("r1", identityless.targetId());
+        assertNull(identityless.runId());
+
+        worker.cancel(new BuildCancel("r1", "run-1", "stage-1", 2, "token-1", true));
+        StageActivityEntry known = worker.activity();
+        assertEquals("r1", known.targetId());
+        assertEquals("run-1", known.runId());
+        assertEquals("stage-1", known.stageRunId());
+        assertEquals(2, known.attempt());
+        assertEquals("token-1", known.ackToken());
         commands.shutdownNow();
     }
 

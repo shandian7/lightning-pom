@@ -62,6 +62,7 @@ class AuditActionVocabularyInventoryTest {
     private static final List<String> FAMILIES = List.of(
             "rbac",
             "platform",
+            "pipeline",
             "system",
             "agent",
             "asset",
@@ -106,6 +107,16 @@ class AuditActionVocabularyInventoryTest {
                 "build.hook.clear",
                 "ConfigureBuildHookUseCase - a webhook door was removed; the detail names the configuration");
         VOCABULARY.put("build.cancel", "CancelBuildRunUseCase - an operator stopped one run");
+        VOCABULARY.put("pipeline.create", "ManagePipelinesUseCase - a pipeline definition was created");
+        VOCABULARY.put("pipeline.update", "ManagePipelinesUseCase - a pipeline definition was edited or enabled");
+        VOCABULARY.put("pipeline.delete", "ManagePipelinesUseCase - a pipeline definition was soft-deleted");
+        VOCABULARY.put("pipeline.copy", "ManagePipelinesUseCase - a pipeline definition was copied");
+        VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");
+        VOCABULARY.put("pipeline.cancel", "RunPipelineUseCase - a pipeline cancellation was requested");
+        VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");
+        VOCABULARY.put(
+                "pipeline.agent.unreported",
+                "PipelineReconciler - an authenticated agent missed two consecutive stage-activity heartbeat reports");
         VOCABULARY.put("build.config.update", "UpdateBuildConfigUseCase - one build configuration was edited");
         VOCABULARY.put("build.config.delete", "DeleteBuildConfigUseCase - one build configuration was forgotten");
         VOCABULARY.put(

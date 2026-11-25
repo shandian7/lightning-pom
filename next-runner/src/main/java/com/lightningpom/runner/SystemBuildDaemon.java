@@ -299,12 +299,10 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
                 if (cancelled.getAsBoolean()) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("CANCELLED", "the control plane cancelled the checkout");
+                    throw BuildProcesses.cancelled(process, "the control plane cancelled the checkout");
                 }
                 if (Instant.now().isAfter(deadline)) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("TIMED_OUT", "the deadline killed the checkout");
+                    throw BuildProcesses.timedOut(process, "the deadline killed the checkout");
                 }
             }
         } finally {
@@ -434,9 +432,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
             try {
                 while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
                     if (Instant.now().isAfter(deadline)) {
-                        BuildProcesses.killTree(process);
-                        throw new BuildFailedException(
-                                "SVN_UNAVAILABLE", "svn info did not answer before the deadline");
+                        throw BuildProcesses.timedOut(process, "svn info did not answer before the deadline");
                     }
                 }
             } finally {
@@ -575,12 +571,10 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             while (!clone.waitFor(200, TimeUnit.MILLISECONDS)) {
                 if (cancelled.getAsBoolean()) {
-                    BuildProcesses.killTree(clone);
-                    throw new BuildFailedException("CANCELLED", "the control plane cancelled the clone");
+                    throw BuildProcesses.cancelled(clone, "the control plane cancelled the clone");
                 }
                 if (Instant.now().isAfter(deadline)) {
-                    BuildProcesses.killTree(clone);
-                    throw new BuildFailedException("TIMED_OUT", "the deadline killed the clone");
+                    throw BuildProcesses.timedOut(clone, "the deadline killed the clone");
                 }
             }
         } finally {
@@ -623,12 +617,10 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
                 if (cancelled.getAsBoolean()) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("CANCELLED", "the control plane cancelled the build");
+                    throw BuildProcesses.cancelled(process, "the control plane cancelled the build");
                 }
                 if (Instant.now().isAfter(deadline)) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("TIMED_OUT", "the deadline killed the build");
+                    throw BuildProcesses.timedOut(process, "the deadline killed the build");
                 }
             }
             return new CommandOutput(
@@ -784,12 +776,10 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
                 if (cancelled.getAsBoolean()) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("CANCELLED", "the control plane cancelled the build");
+                    throw BuildProcesses.cancelled(process, "the control plane cancelled the build");
                 }
                 if (Instant.now().isAfter(deadline)) {
-                    BuildProcesses.killTree(process);
-                    throw new BuildFailedException("TIMED_OUT", "the deadline killed the build");
+                    throw BuildProcesses.timedOut(process, "the deadline killed the build");
                 }
             }
             return process.exitValue();

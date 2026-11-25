@@ -1,0 +1,305 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
+import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.core.port.BuildGateway;
+import com.lightningpom.core.port.CommandAbortRefusedException;
+import com.lightningpom.core.port.CommandGateway;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.usecase.CancelBuildReleaseUseCase;
+import com.lightningpom.core.usecase.CancelBuildRunUseCase;
+import java.time.Clock;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+/** Sends correlated stop frames and turns explicit release/notification completion into a clean ACK. */
+@Component
+@ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
+public class PipelineCancellationDispatcher {
+
+    private final PipelineStore store;
+    private final BuildGateway builds;
+    private final CommandGateway commands;
+    private final BuildReleaseStore releases;
+    private final CommandRunStore commandRuns;
+    private final AgentStore agents;
+    private final CancelBuildRunUseCase cancelBuild;
+    private final CancelBuildReleaseUseCase cancelRelease;
+    private final PipelineExecutionIdentity identity;
+    private final UnitOfWork unitOfWork;
+    private final Clock clock;
+    private static final Logger LOG = LoggerFactory.getLogger(PipelineCancellationDispatcher.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final Set<String> sentBuilds = ConcurrentHashMap.newKeySet();
+    private final Set<String> sentReleases = ConcurrentHashMap.newKeySet();
+
+    public PipelineCancellationDispatcher(
+            PipelineStore store,
+            BuildGateway builds,
+            CommandGateway commands,
+            BuildReleaseStore releases,
+            CommandRunStore commandRuns,
+            AgentStore agents,
+            CancelBuildRunUseCase cancelBuild,
+            CancelBuildReleaseUseCase cancelRelease,
+            PipelineExecutionIdentity identity,
+            UnitOfWork unitOfWork,
+            Clock clock) {
+        this.store = store;
+        this.builds = builds;
+        this.commands = commands;
+        this.releases = releases;
+        this.commandRuns = commandRuns;
+        this.agents = agents;
+        this.cancelBuild = cancelBuild;
+        this.cancelRelease = cancelRelease;
+        this.identity = identity;
+        this.unitOfWork = unitOfWork;
+        this.clock = clock;
+    }
+
+    public void dispatch(PipelineRun run) {
+        if (run.cancelRequestedAt() == null) {
+            return;
+        }
+        TenantId tenant = TenantId.parse(run.tenantId().toString());
+        for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
+            if ((stage.status() != PipelineStageStatus.RUNNING && stage.status() != PipelineStageStatus.ABNORMAL)
+                    || stage.cancelRequestedAt() == null) {
+                continue;
+            }
+            PipelineStageKind kind = kind(stage);
+            try {
+                switch (kind) {
+                    case BUILD -> cancelBuild(run, stage);
+                    case SCRIPT -> cancelScript(run, stage, tenant);
+                    case RELEASE -> cancelRelease(run, stage, tenant);
+                    case NOTIFY -> cancelNotify(run, stage);
+                    case APPROVAL -> finish(run, stage, PipelineStageStatus.CANCELLED, null, "CANCELLED_BEFORE_START");
+                }
+            } catch (RuntimeException e) {
+                LOG.warn("pipeline cancellation dispatch failed for stage {}", stage.id(), e);
+            }
+        }
+    }
+
+    /**
+     * Sends a stop frame for one stage a runner reported as still running after the platform wrote its run off.
+     *
+     * <p>{@link #dispatch(PipelineRun)} only speaks for a run that is still active and waiting for an ack; a
+     * recovered or timed-out run is terminal in the database, so nothing would ever ask again. The stop token is
+     * the one already on the stage when there is one; otherwise a stable per-stage token is used, so two beats
+     * before the machine answers carry the same correlation instead of minting a new one each time.
+     *
+     * @return the token the frame carried, or null when this kind of stage has no process to stop
+     */
+    public String stopReported(PipelineRun run, PipelineStageRun stage) {
+        TenantId tenant = TenantId.parse(run.tenantId().toString());
+        String token = stage.cancelAckToken() != null ? stage.cancelAckToken() : "late-" + stage.id();
+        try {
+            switch (kind(stage)) {
+                case BUILD -> {
+                    if (stage.runnerId() == null || stage.buildRunId() == null) {
+                        return null;
+                    }
+                    builds.cancel(
+                            AgentId.parse(stage.runnerId().toString()),
+                            stage.buildRunId().toString(),
+                            run.id().toString(),
+                            stage.id().toString(),
+                            stage.attempt(),
+                            token,
+                            true);
+                }
+                case SCRIPT -> {
+                    if (stage.targetId() == null || stage.commandRunId() == null) {
+                        return null;
+                    }
+                    commands.abort(
+                            agents.findById(tenant, new AgentId(stage.targetId()))
+                                    .orElseThrow(),
+                            commandRuns
+                                    .find(tenant, stage.commandRunId())
+                                    .orElseThrow()
+                                    .commandId(),
+                            "pipeline recovery reconciliation",
+                            clock.instant(),
+                            run.id().toString(),
+                            stage.id().toString(),
+                            stage.attempt(),
+                            token,
+                            true);
+                }
+                default -> {
+                    return null;
+                }
+            }
+            return token;
+        } catch (CommandAbortRefusedException | AgentUnreachableException alreadyGone) {
+            // The command is not running on that machine any more (or the machine is already gone): the report
+            // was stale, and a stop that was already carried out needs no second frame.
+            return null;
+        }
+    }
+
+    private void cancelBuild(PipelineRun run, PipelineStageRun stage) {
+        PipelineStageConfig config = config(stage);
+        TenantId tenant = TenantId.parse(run.tenantId().toString());
+        if (sentBuilds.add(stage.cancelAckToken())) {
+            cancelBuild.cancel(
+                    identity.principal(run),
+                    tenant,
+                    config.buildConfigId(),
+                    stage.buildRunId(),
+                    clock.instant(),
+                    run.id().toString(),
+                    stage.id().toString(),
+                    stage.attempt(),
+                    stage.cancelAckToken());
+        } else {
+            builds.cancel(
+                    AgentId.parse(stage.runnerId().toString()),
+                    stage.buildRunId().toString(),
+                    run.id().toString(),
+                    stage.id().toString(),
+                    stage.attempt(),
+                    stage.cancelAckToken(),
+                    true);
+        }
+    }
+
+    private void cancelScript(PipelineRun run, PipelineStageRun stage, TenantId tenant) {
+        try {
+            commands.abort(
+                    agents.findById(tenant, new AgentId(stage.targetId())).orElseThrow(),
+                    commandRuns.find(tenant, stage.commandRunId()).orElseThrow().commandId(),
+                    "pipeline cancellation",
+                    clock.instant(),
+                    run.id().toString(),
+                    stage.id().toString(),
+                    stage.attempt(),
+                    stage.cancelAckToken(),
+                    true);
+        } catch (CommandAbortRefusedException e) {
+            acknowledge(run, stage, PipelineCancelResult.ALREADY_EXITED, true, false);
+        }
+    }
+
+    private void cancelRelease(PipelineRun run, PipelineStageRun stage, TenantId tenant) {
+        if (sentReleases.add(stage.cancelAckToken())) {
+            cancelRelease.cancel(identity.principal(run), tenant, stage.releaseBatchId(), clock.instant());
+        } else {
+            releases.requestCancel(tenant, stage.releaseBatchId(), clock.instant());
+        }
+        if (releases.findBatch(tenant, stage.releaseBatchId())
+                .filter(batch -> batch.status().isTerminal())
+                .isPresent()) {
+            boolean partial = releases.findBatch(tenant, stage.releaseBatchId())
+                    .map(batch -> batch.succeededCount() > 0)
+                    .orElse(false);
+            acknowledge(run, stage, PipelineCancelResult.EXITED, true, partial);
+        }
+    }
+
+    private void cancelNotify(PipelineRun run, PipelineStageRun stage) {
+        PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
+                .orElse(null);
+        if (delivery != null && delivery.status() == PipelineNotificationStatus.PENDING) {
+            PipelineNotificationDelivery cancelled = new PipelineNotificationDelivery(
+                    delivery.id(),
+                    delivery.tenantId(),
+                    delivery.stageRunId(),
+                    delivery.channelId(),
+                    PipelineNotificationStatus.CANCELLED,
+                    delivery.attempts(),
+                    null,
+                    delivery.lastAttemptAt(),
+                    delivery.lastError(),
+                    delivery.createdAt(),
+                    clock.instant());
+            unitOfWork.run(() -> store.updateNotification(cancelled, run.fencingToken()));
+        }
+        finish(
+                run,
+                stage,
+                PipelineStageStatus.CANCELLED,
+                null,
+                delivery != null
+                                && (delivery.status() == PipelineNotificationStatus.SENT
+                                        || delivery.status() == PipelineNotificationStatus.DEAD)
+                        ? "CANCELLED_AFTER_SUBMIT"
+                        : "CANCELLED_BEFORE_START");
+    }
+
+    private void acknowledge(
+            PipelineRun run, PipelineStageRun stage, PipelineCancelResult result, boolean exited, boolean partial) {
+        unitOfWork.run(() -> {
+            boolean written = store.acknowledgeStageCancel(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    stage.attempt(),
+                    stage.cancelAckToken(),
+                    result,
+                    exited,
+                    partial,
+                    clock.instant());
+            if (!written) {
+                store.recordLateCancelAck(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        stage.attempt(),
+                        stage.cancelAckToken(),
+                        result,
+                        clock.instant());
+            }
+            return null;
+        });
+    }
+
+    private void finish(
+            PipelineRun run, PipelineStageRun stage, PipelineStageStatus status, String code, String reason) {
+        unitOfWork.run(() -> store.finishStage(
+                run.tenantId(), run.id(), stage.id(), run.fencingToken(), status, code, null, reason, clock.instant()));
+    }
+
+    private PipelineStageKind kind(PipelineStageRun stage) {
+        try {
+            PipelineStageConfig config = mapper.readValue(stage.configJson(), PipelineStageConfig.class);
+            return config.buildConfigId() != null
+                    ? PipelineStageKind.BUILD
+                    : config.scriptId() != null
+                            ? PipelineStageKind.SCRIPT
+                            : config.upstreamStageKey() != null ? PipelineStageKind.RELEASE : PipelineStageKind.NOTIFY;
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("invalid stage config", e);
+        }
+    }
+
+    private PipelineStageConfig config(PipelineStageRun stage) {
+        try {
+            return mapper.readValue(stage.configJson(), PipelineStageConfig.class);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("invalid stage config", e);
+        }
+    }
+}

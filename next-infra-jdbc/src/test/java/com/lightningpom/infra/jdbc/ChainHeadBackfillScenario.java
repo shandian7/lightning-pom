@@ -217,6 +217,18 @@ public final class ChainHeadBackfillScenario {
         jdbc.execute("DROP TABLE IF EXISTS script_trigger");
         // V100 creates the tenant variable table; same shape, no parent to keep.
         jdbc.execute("DROP TABLE IF EXISTS tenant_variable");
+        // V119 and V120 create seven pipeline tables. They are not children of anything this scenario keeps,
+        // so they come off whole - but in dependency order: the log chunks, artifact rows and delivery rows
+        // name a stage run, which names both a run and a stage definition. V118 only seeds rows into RBAC
+        // tables that the block above already drops, so it needs no drops of its own; its menu and grant rows
+        // are re-created when the replay reaches V60.
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_stage_log_chunk");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_artifact_index");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_notification_delivery");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_stage_run");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_run");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_stage_definition");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_definition");
         jdbc.execute("DROP TABLE chain_head");
         // V45 adds the shared session store. Its two tables are dropped whole, and on SQLite the AFTER DELETE
         // trigger that replaces the unenforced foreign key goes first so the replay's CREATE TRIGGER has a clean
@@ -383,7 +395,7 @@ public final class ChainHeadBackfillScenario {
                         + " '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28',"
                         + " '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43',"
                         + " '44', '45', '46', '47', '48', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58',"
-                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116')");
+                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120')");
         new FlywayMigrator(dataSource);
         // The replay above ran with the pragma off on SQLite, so the connection that asked for foreign keys
         // before this method was called gets it back for the append and the reads below.

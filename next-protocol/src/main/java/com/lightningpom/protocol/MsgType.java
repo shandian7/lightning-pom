@@ -212,7 +212,19 @@ public enum MsgType {
      * Byte-level progress while the package moves and is staged. REPORT stays the phase verdict; this frame
      * is the percentage in between, so the console's job row can move while a quarter-gibibyte push runs.
      */
-    AGENT_UPGRADE_PROGRESS(87);
+    AGENT_UPGRADE_PROGRESS(87),
+
+    /** Correlated confirmation that a cancelled build or command process tree has exited. */
+    STAGE_EXIT_ACK(88),
+
+    /*
+     * The runner's half of the reconnect reconciliation (§14.4). The control plane already re-sends every
+     * cancellation it still holds; this pair lets the machine say what it is still running, including an
+     * empty list, and read back that the platform recorded it. Without it, a process the platform has already
+     * written off is invisible until somebody looks at the machine.
+     */
+    STAGE_ACTIVITY(89),
+    STAGE_ACTIVITY_ACK(90);
 
     private final int code;
 

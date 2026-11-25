@@ -10,6 +10,7 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
+import com.lightningpom.protocol.StageExitResult;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -30,10 +31,11 @@ public class JdbcBuildRunStore implements BuildRunStore {
     private static final String COLUMNS =
             "tenant_id, id, config_id, build_no, status, runner_id, requested_by, requested_at_epoch_millis,"
                     + " started_at_epoch_millis, finished_at_epoch_millis, exit_code, failure_reason, log_truncated,"
-                    + " commit_sha, source_revision";
+                    + " commit_sha, source_revision, cancel_requested_at_epoch_millis,"
+                    + " cancel_deadline_at_epoch_millis, cancel_ack_token, cancel_ack_at_epoch_millis, cancel_ack_result";
 
-    private static final String INSERT =
-            "INSERT INTO build_run (" + COLUMNS + ")" + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT = "INSERT INTO build_run (" + COLUMNS + ")"
+            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM build_run WHERE tenant_id = ? AND id = ?";
 
@@ -58,6 +60,23 @@ public class JdbcBuildRunStore implements BuildRunStore {
 
     private static final String MARK_RUNNING = "UPDATE build_run SET status = 'RUNNING', started_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND id = ? AND status = 'QUEUED'";
+
+    private static final String REQUEST_CANCEL =
+            "UPDATE build_run SET cancel_requested_at_epoch_millis = ?, cancel_deadline_at_epoch_millis = ?,"
+                    + " cancel_ack_token = ? WHERE tenant_id = ? AND id = ? AND status IN ('QUEUED', 'RUNNING')"
+                    + " AND cancel_requested_at_epoch_millis IS NULL";
+
+    private static final String ACKNOWLEDGE_CANCEL =
+            "UPDATE build_run SET cancel_ack_at_epoch_millis = ?, cancel_ack_result = ?,"
+                    + " status = CASE WHEN ? = 1 THEN 'CANCELLED' ELSE 'FAILED' END,"
+                    + " failure_reason = CASE WHEN ? = 1 THEN NULL ELSE 'CANCEL_TIMEOUT' END,"
+                    + " finished_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND cancel_ack_token = ?"
+                    + " AND status IN ('QUEUED', 'RUNNING') AND cancel_ack_at_epoch_millis IS NULL";
+
+    private static final String CANCELLATIONS_DUE =
+            "SELECT " + COLUMNS + " FROM build_run WHERE status IN ('QUEUED', 'RUNNING')"
+                    + " AND cancel_requested_at_epoch_millis IS NOT NULL AND cancel_ack_at_epoch_millis IS NULL"
+                    + " AND cancel_deadline_at_epoch_millis <= ? ORDER BY cancel_deadline_at_epoch_millis LIMIT 100";
 
     private static final String FINISH =
             "UPDATE build_run SET status = ?, exit_code = ?, failure_reason = ?, commit_sha = ?,"
@@ -97,6 +116,11 @@ public class JdbcBuildRunStore implements BuildRunStore {
                         null,
                         null,
                         false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         null,
                         null);
                 return new BuildRun(
@@ -154,6 +178,42 @@ public class JdbcBuildRunStore implements BuildRunStore {
                 MAPPER,
                 request,
                 args);
+    }
+
+    @Override
+    public boolean requestCancel(TenantId tenant, UUID id, String ackToken, Instant deadline, Instant requestedAt) {
+        return jdbc.update(
+                        REQUEST_CANCEL,
+                        requestedAt.toEpochMilli(),
+                        deadline.toEpochMilli(),
+                        ackToken,
+                        tenant.toString(),
+                        id.toString())
+                == 1;
+    }
+
+    @Override
+    public boolean acknowledgeCancel(
+            TenantId tenant, UUID id, String ackToken, StageExitResult result, boolean descendantsExited, Instant at) {
+        boolean clean =
+                descendantsExited && (result == StageExitResult.EXITED || result == StageExitResult.ALREADY_EXITED);
+        String recorded = clean ? result.name() : StageExitResult.TIMEOUT.name();
+        return jdbc.update(
+                        ACKNOWLEDGE_CANCEL,
+                        at.toEpochMilli(),
+                        recorded,
+                        clean,
+                        clean,
+                        at.toEpochMilli(),
+                        tenant.toString(),
+                        id.toString(),
+                        ackToken)
+                == 1;
+    }
+
+    @Override
+    public List<BuildRun> cancellationsDue(Instant now) {
+        return jdbc.query(CANCELLATIONS_DUE, MAPPER, now.toEpochMilli());
     }
 
     @Override
@@ -224,7 +284,12 @@ public class JdbcBuildRunStore implements BuildRunStore {
                 row.getString("failure_reason"),
                 row.getBoolean("log_truncated"),
                 row.getString("commit_sha"),
-                row.getString("source_revision"));
+                row.getString("source_revision"),
+                instant(row, "cancel_requested_at_epoch_millis"),
+                instant(row, "cancel_deadline_at_epoch_millis"),
+                row.getString("cancel_ack_token"),
+                instant(row, "cancel_ack_at_epoch_millis"),
+                row.getString("cancel_ack_result"));
     }
 
     private static Instant instant(ResultSet row, String column) throws SQLException {

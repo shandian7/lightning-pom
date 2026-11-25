@@ -84,12 +84,46 @@ public class WebSocketCommandGateway implements CommandGateway {
 
     @Override
     public AbortOutcome abort(AgentRecord agent, String commandId, String reason, Instant at) {
+        return abort(agent, commandId, reason, at, commandId, commandId, 1, commandId, false, false);
+    }
+
+    @Override
+    public AbortOutcome abort(
+            AgentRecord agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
+        return abort(agent, commandId, reason, at, runId, stageRunId, attempt, ackToken, ackRequired, true);
+    }
+
+    /**
+     * The two paths share every refusal and every frame, and differ in one thing: an abort nobody asked for
+     * a stage is a plain instruction, while a stage abort carries the correlation its acknowledgement is
+     * matched on. The wire frame always names something, because the protocol refuses a blank correlation -
+     * a plain abort answers with the command id itself.
+     */
+    private AbortOutcome abort(
+            AgentRecord agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired,
+            boolean correlated) {
         Optional<AgentSession> live = sessions.sessionFor(agent.id()).filter(AgentSession::isAuthenticated);
         if (live.filter(session -> session.supportsCommandAbort() && session.isDriving(commandId))
                 .isPresent()) {
             // The instance-local path: this instance holds the socket, the machine advertised the capability,
             // and it is waiting for this command's own answer. The frame goes out now.
-            live.get().sendAbort(commandId, reason);
+            live.get().sendAbort(commandId, reason, runId, stageRunId, attempt, ackToken, ackRequired);
             return AbortOutcome.SENT;
         }
         if (live.isPresent() && !live.get().supportsCommandAbort()) {
@@ -115,7 +149,20 @@ public class WebSocketCommandGateway implements CommandGateway {
                     "command id is longer than " + CommandAbortStore.MAX_COMMAND_ID_CHARS
                             + " characters, so it cannot be filed as an instruction");
         }
-        if (!aborts.request(agent.tenant(), agent.id(), commandId, reason, at)) {
+        boolean filed = correlated
+                ? aborts.request(
+                        agent.tenant(),
+                        agent.id(),
+                        commandId,
+                        reason,
+                        at,
+                        runId,
+                        stageRunId,
+                        attempt,
+                        ackToken,
+                        ackRequired)
+                : aborts.request(agent.tenant(), agent.id(), commandId, reason, at);
+        if (!filed) {
             throw new CommandAbortRefusedException(
                     ErrorCode.CONFLICT,
                     "an instruction for command " + commandId + " is already filed by another tenant");

@@ -27,8 +27,34 @@ public final class InMemoryCommandAbortStore implements CommandAbortStore {
 
     @Override
     public boolean request(TenantId tenant, AgentId agent, String commandId, String reason, Instant at) {
+        return request(tenant, agent, commandId, reason, at, null, null, 1, null, false);
+    }
+
+    @Override
+    public boolean request(
+            TenantId tenant,
+            AgentId agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
         Instruction filed = new Instruction(
-                tenant, agent, commandId, CommandAbortStore.clipToRow(reason), at, InstructionState.PENDING, at);
+                tenant,
+                agent,
+                commandId,
+                CommandAbortStore.clipToRow(reason),
+                at,
+                InstructionState.PENDING,
+                at,
+                runId,
+                stageRunId,
+                attempt,
+                ackToken,
+                ackRequired);
         // One id names one row for the whole deployment. putIfAbsent decides ownership without a read before
         // it, and the replacement is conditional on the row still being the one this caller saw — the same
         // question the database's UPDATE ... WHERE command_id AND tenant_id asks. An unconditional put would
@@ -59,14 +85,7 @@ public final class InMemoryCommandAbortStore implements CommandAbortStore {
                 return row;
             }
             consumed.set(true);
-            return new Instruction(
-                    row.tenant(),
-                    row.agent(),
-                    row.commandId(),
-                    row.reason(),
-                    row.requestedAt(),
-                    InstructionState.DELIVERED,
-                    at);
+            return withState(row, InstructionState.DELIVERED, at);
         });
         return consumed.get();
     }
@@ -82,19 +101,28 @@ public final class InMemoryCommandAbortStore implements CommandAbortStore {
                         return row;
                     }
                     expired.incrementAndGet();
-                    return new Instruction(
-                            row.tenant(),
-                            row.agent(),
-                            row.commandId(),
-                            row.reason(),
-                            row.requestedAt(),
-                            InstructionState.EXPIRED,
-                            now);
+                    return withState(row, InstructionState.EXPIRED, now);
                 }
                 // A terminal row is evidence for one window, then it is garbage like any other row.
                 return row.stateAt().isBefore(cutoff) ? null : row;
             });
         }
         return expired.get();
+    }
+
+    private static Instruction withState(Instruction row, InstructionState state, Instant at) {
+        return new Instruction(
+                row.tenant(),
+                row.agent(),
+                row.commandId(),
+                row.reason(),
+                row.requestedAt(),
+                state,
+                at,
+                row.runId(),
+                row.stageRunId(),
+                row.attempt(),
+                row.ackToken(),
+                row.ackRequired());
     }
 }

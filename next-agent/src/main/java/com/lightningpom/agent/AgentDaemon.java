@@ -161,6 +161,15 @@ public final class AgentDaemon {
             // exception escape would silently cancel every later beat, which would freeze this agent's
             // last-seen timestamp while it is still connected and working.
             LOG.log(Level.DEBUG, "heartbeat failed; waiting for the session to end", e);
+            return;
+        }
+        try {
+            // The report rides the beat rather than a timer of its own: it says what the machine is running
+            // at the same cadence the control plane already watches this machine at, and an empty list is a
+            // report the platform can rely on rather than silence it has to interpret.
+            client.stageActivity();
+        } catch (RuntimeException e) {
+            LOG.log(Level.DEBUG, "stage activity report failed; the next beat repeats it", e);
         }
     }
 

@@ -72,6 +72,9 @@ class TenantScopeInventoryTest {
      * registering one here only excuses the "must contribute a statement" half - it never hides a literal query.
      */
     private static final Map<String, String> NO_STATEMENT_ADAPTERS = Map.of(
+            "JdbcPipelineRows",
+            "the pipeline row mappers: they read a ResultSet row into a record and hold no statement of their"
+                    + " own, so there is nothing for the scan to find here",
             "JdbcPlatformDatabase",
             "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
                     + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"
@@ -79,6 +82,11 @@ class TenantScopeInventoryTest {
 
     private static Map<String, String> unscopedWrites() {
         Map<String, String> out = new LinkedHashMap<>();
+        out.put(
+                "JdbcPipelineStore.DELETE_EXPIRED_LOG_CHUNKS",
+                "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
+                        + " retention window is nobody's history any more, and the rows it removes carry the"
+                        + " tenant they belonged to");
         out.put(
                 "JdbcRunningCommandStore.COLLECT",
                 "the same fleet-wide aging as the other two collectors: a row whose machine stopped beating has"
@@ -346,6 +354,29 @@ class TenantScopeInventoryTest {
                 "a scheduled scan is fleet-wide by design: every instance must see every tenant's due row,"
                         + " and the row carries the tenant that the claim, the start and the advance then use;"
                         + " no caller supplies or sees another tenant's schedule");
+        out.put(
+                "JdbcBuildRunStore.CANCELLATIONS_DUE",
+                "the cancellation sweep is fleet-wide by design: every instance has to notice the runs whose"
+                        + " confirmation deadline passed, and the row it writes is the tenant's own run, read"
+                        + " back through the tenant-scoped claim that follows");
+        out.put(
+                "JdbcPipelineStore.SELECT_ACTIVE_RUNS",
+                "the pipeline reconciliation sweep is fleet-wide by design: every instance has to see the runs"
+                        + " that are still live so it can take the ones nobody holds a lease on, and every write"
+                        + " that follows is fenced by the run's own tenant");
+        out.put(
+                "JdbcPipelineStore.SELECT_DUE_STAGES",
+                "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
+                        + " machine still has to be noticed, and the row it closes is the tenant's own stage");
+        out.put(
+                "JdbcPipelineStore.SELECT_DUE_NOTIFICATIONS",
+                "the notification retry sweep is fleet-wide by design: a delivery nobody sent has to be picked"
+                        + " up by whichever instance is awake, and the row it advances is the tenant's own"
+                        + " delivery");
+        out.put(
+                "JdbcPipelineStore.SELECT_RUNS_WITH_STAGES",
+                "the run summary sweep is fleet-wide by design: it reports what the fleet is doing, and the"
+                        + " stage rows it reads carry the tenant they belong to");
         out.put(
                 "JdbcUserStore.SELECT_USER",
                 "authentication resolves a person before a tenant is"

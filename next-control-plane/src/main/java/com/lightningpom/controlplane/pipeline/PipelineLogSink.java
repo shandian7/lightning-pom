@@ -1,0 +1,111 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.protocol.BuildLogStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+/** Append-only NDJSON chunks with server-assigned sequence numbers and a hard per-stage byte budget. */
+@Component
+@ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
+public class PipelineLogSink {
+
+    private static final int MAX_CHUNK_BYTES = 256 * 1024;
+    private static final int MAX_CHUNK_ENTRIES = 1000;
+
+    private final PipelineStore store;
+    private final UnitOfWork unitOfWork;
+    private final Clock clock;
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final long maxBytes;
+
+    public PipelineLogSink(
+            PipelineStore store,
+            UnitOfWork unitOfWork,
+            Clock clock,
+            @Value("${lightningpom.pipeline.log.max-bytes-per-stage:52428800}") long maxBytes) {
+        this.store = store;
+        this.unitOfWork = unitOfWork;
+        this.clock = clock;
+        this.maxBytes = maxBytes <= 0 ? 50L * 1024 * 1024 : maxBytes;
+    }
+
+    public void write(PipelineRun run, PipelineStageRun stage, BuildLogStream stream, String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        PipelineStageRun current = store.findStage(run.tenantId(), stage.id()).orElse(stage);
+        long cursor = current.logCursor();
+        long used = current.logBytes();
+        List<Map<String, Object>> entries = new ArrayList<>();
+        StringBuilder chunk = new StringBuilder();
+        int chunkBytes = 0;
+        for (int offset = 0; offset < text.length(); ) {
+            int end = Math.min(text.length(), offset + 16_384);
+            if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) {
+                end--;
+            }
+            String part = text.substring(offset, end);
+            offset = end;
+            byte[] encoded = line(cursor, stream, part).getBytes(StandardCharsets.UTF_8);
+            if (used + encoded.length > maxBytes) {
+                flush(run, current, cursor, chunk, chunkBytes);
+                unitOfWork.run(() ->
+                        store.markLogTruncated(run.tenantId(), current.id(), run.fencingToken(), clock.instant()));
+                return;
+            }
+            if (!chunk.isEmpty()
+                    && (chunkBytes + encoded.length > MAX_CHUNK_BYTES || entries.size() == MAX_CHUNK_ENTRIES)) {
+                flush(run, current, cursor, chunk, chunkBytes);
+                cursor += entries.size();
+                entries = new ArrayList<>();
+                chunk = new StringBuilder();
+                chunkBytes = 0;
+            }
+            chunk.append(line(cursor + entries.size(), stream, part));
+            chunkBytes += encoded.length;
+            used += encoded.length;
+            entries.add(Map.of("seq", cursor + entries.size() - 1));
+        }
+        if (!chunk.isEmpty()) {
+            flush(run, current, cursor, chunk, chunkBytes);
+        }
+    }
+
+    private String line(long seq, BuildLogStream stream, String text) {
+        try {
+            return mapper.writeValueAsString(Map.of("seq", seq, "stream", stream.name(), "text", text)) + "\n";
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("cannot encode pipeline log entry", e);
+        }
+    }
+
+    private void flush(PipelineRun run, PipelineStageRun stage, long cursor, StringBuilder chunk, int bytes) {
+        if (chunk.isEmpty()) {
+            return;
+        }
+        long lines = chunk.toString().lines().count();
+        Instant at = clock.instant();
+        unitOfWork.run(() -> store.appendLog(
+                run.tenantId(),
+                run.id(),
+                stage.id(),
+                run.fencingToken(),
+                cursor,
+                cursor + lines - 1,
+                chunk.toString(),
+                bytes,
+                at));
+    }
+}

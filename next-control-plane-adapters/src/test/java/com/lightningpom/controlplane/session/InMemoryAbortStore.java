@@ -25,6 +25,21 @@ final class InMemoryAbortStore implements CommandAbortStore {
 
     @Override
     public boolean request(TenantId tenant, AgentId agent, String commandId, String reason, Instant at) {
+        return request(tenant, agent, commandId, reason, at, null, null, 1, null, false);
+    }
+
+    @Override
+    public boolean request(
+            TenantId tenant,
+            AgentId agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
         Instruction existing = rows.get(commandId);
         if (existing != null && !existing.tenant().equals(tenant)) {
             return false;
@@ -38,7 +53,12 @@ final class InMemoryAbortStore implements CommandAbortStore {
                         CommandAbortStore.clipToRow(reason),
                         at,
                         InstructionState.PENDING,
-                        at));
+                        at,
+                        runId,
+                        stageRunId,
+                        attempt,
+                        ackToken,
+                        ackRequired));
         return true;
     }
 
@@ -56,14 +76,7 @@ final class InMemoryAbortStore implements CommandAbortStore {
                 return row;
             }
             consumed.set(true);
-            return new Instruction(
-                    row.tenant(),
-                    row.agent(),
-                    row.commandId(),
-                    row.reason(),
-                    row.requestedAt(),
-                    InstructionState.DELIVERED,
-                    at);
+            return withState(row, InstructionState.DELIVERED, at);
         });
         return consumed.get();
     }
@@ -79,14 +92,7 @@ final class InMemoryAbortStore implements CommandAbortStore {
                         return row;
                     }
                     expired.incrementAndGet();
-                    return new Instruction(
-                            row.tenant(),
-                            row.agent(),
-                            row.commandId(),
-                            row.reason(),
-                            row.requestedAt(),
-                            InstructionState.EXPIRED,
-                            now);
+                    return withState(row, InstructionState.EXPIRED, now);
                 }
                 return row.stateAt().isBefore(cutoff) ? null : row;
             });
@@ -96,5 +102,21 @@ final class InMemoryAbortStore implements CommandAbortStore {
 
     int rows() {
         return rows.size();
+    }
+
+    private static Instruction withState(Instruction row, InstructionState state, Instant at) {
+        return new Instruction(
+                row.tenant(),
+                row.agent(),
+                row.commandId(),
+                row.reason(),
+                row.requestedAt(),
+                state,
+                at,
+                row.runId(),
+                row.stageRunId(),
+                row.attempt(),
+                row.ackToken(),
+                row.ackRequired());
     }
 }

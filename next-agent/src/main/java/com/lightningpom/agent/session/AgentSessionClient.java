@@ -347,6 +347,11 @@ public final class AgentSessionClient implements AutoCloseable {
         lifecycle.nodeMetrics(metrics);
     }
 
+    /** Reports the stages this machine is still running, including an empty list. */
+    public void stageActivity() {
+        lifecycle.stageActivity();
+    }
+
     /**
      * Returns once this session is over, however it ended: the control plane closed it, the network
      * dropped, or the transport failed. A supervisor waits on this instead of guessing liveness.

@@ -4,6 +4,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import com.lightningpom.protocol.StageExitResult;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -60,6 +61,22 @@ public interface BuildRunStore {
      * on purpose, so a commit that never produced an artifact is retried instead of being treated as done.
      */
     Optional<String> findLastSucceededCommit(TenantId tenant, UUID configId);
+
+    /** Files one idempotent cancellation request; false when the run already left an active state. */
+    default boolean requestCancel(TenantId tenant, UUID id, String ackToken, Instant deadline, Instant requestedAt) {
+        return false;
+    }
+
+    /** Persists the runner's ACK and closes the run only when the whole process tree is confirmed gone. */
+    default boolean acknowledgeCancel(
+            TenantId tenant, UUID id, String ackToken, StageExitResult result, boolean descendantsExited, Instant at) {
+        return false;
+    }
+
+    /** Active cancellation requests whose confirmation deadline has passed. */
+    default List<BuildRun> cancellationsDue(Instant now) {
+        return List.of();
+    }
 
     /** The SVN revision the last successful run of this configuration checked out, if any (M13b-3). */
     default Optional<String> findLastSucceededRevision(TenantId tenant, UUID configId) {

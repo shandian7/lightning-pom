@@ -16,27 +16,21 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Stops one run the operator no longer waits for.
- *
- * <p>Cancelling a terminal run is not an error: the answer the operator wanted is already true, and a second
- * "stop" that failed would make a caller retry a fact. A cancel whose frame cannot reach the machine ends the
- * run as {@code RUNNER_LOST} instead of pretending it was stopped - the session that would have carried the
- * stop is gone, which is the same reason the runner's own end never arrives.
- *
- * <p>The audit event names the run; the operator's own reason is deliberately not a field, because the chain
- * has no vocabulary for free text and "cancelled" is the fact.
+ * Files a correlated stop and leaves the run active until the runner confirms that its process tree exited.
+ * A lost session or a missed acknowledgement is a failure, never a fabricated cancellation.
  */
 public final class CancelBuildRunUseCase {
 
     private static final System.Logger LOG = System.getLogger(CancelBuildRunUseCase.class.getName());
 
     public static final Action ACTION = Action.MANAGE_BUILDS;
-
     public static final String VERB = "build.cancel";
+    public static final Duration DEFAULT_ACK_TIMEOUT = Duration.ofSeconds(60);
 
     private final BuildRunStore runs;
     private final BuildConfigStore configs;
@@ -44,6 +38,7 @@ public final class CancelBuildRunUseCase {
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final AuditGapCounter auditGaps;
+    private final Duration ackTimeout;
 
     public CancelBuildRunUseCase(
             BuildRunStore runs,
@@ -51,7 +46,7 @@ public final class CancelBuildRunUseCase {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             AuditGapCounter auditGaps) {
-        this(runs, null, gateway, audit, unitOfWork, auditGaps);
+        this(runs, null, gateway, audit, unitOfWork, auditGaps, DEFAULT_ACK_TIMEOUT);
     }
 
     public CancelBuildRunUseCase(
@@ -61,33 +56,70 @@ public final class CancelBuildRunUseCase {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             AuditGapCounter auditGaps) {
+        this(runs, configs, gateway, audit, unitOfWork, auditGaps, DEFAULT_ACK_TIMEOUT);
+    }
+
+    public CancelBuildRunUseCase(
+            BuildRunStore runs,
+            BuildConfigStore configs,
+            BuildGateway gateway,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AuditGapCounter auditGaps,
+            Duration ackTimeout) {
         this.runs = runs;
         this.configs = configs;
         this.gateway = gateway;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.auditGaps = auditGaps;
+        this.ackTimeout =
+                ackTimeout == null || ackTimeout.isNegative() || ackTimeout.isZero() ? DEFAULT_ACK_TIMEOUT : ackTimeout;
     }
 
     public BuildRun cancel(Principal caller, TenantId tenant, UUID configId, UUID runId, Instant now) {
+        return cancel(caller, tenant, configId, runId, now, runId.toString(), runId.toString(), 1, null);
+    }
+
+    /** A pipeline supplies its own correlation identity so one ACK can close both the build and its stage. */
+    public BuildRun cancel(
+            Principal caller,
+            TenantId tenant,
+            UUID configId,
+            UUID runId,
+            Instant now,
+            String pipelineRunId,
+            String stageRunId,
+            int attempt,
+            String ackToken) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         BuildRun run = BuildRunScope.require(caller, tenant, configId, runId, runs, configs, ACTION);
-        if (run.isTerminal()) {
+        if (run.isTerminal() || run.cancelRequestedAt() != null) {
             return run;
         }
+        String token =
+                ackToken == null || ackToken.isBlank() ? UUID.randomUUID().toString() : ackToken;
+        Instant deadline = now.plus(ackTimeout);
+        if (!runs.requestCancel(tenant, runId, token, deadline, now)) {
+            return runs.find(tenant, runId).orElse(run);
+        }
         try {
-            gateway.cancel(run.runnerId(), runId.toString());
+            gateway.cancel(run.runnerId(), runId.toString(), pipelineRunId, stageRunId, attempt, token, true);
         } catch (AgentUnreachableException e) {
             runs.finish(tenant, runId, BuildRunStatus.FAILED, null, BuildRun.RUNNER_LOST, null, false, now);
             return runs.find(tenant, runId).orElse(run);
         }
-        runs.finish(tenant, runId, BuildRunStatus.CANCELLED, null, null, null, false, now);
-        String detail = AuditDetails.of("runId", runId.toString(), "status", BuildRunStatus.CANCELLED.name());
+
+        String detail = AuditDetails.of(
+                "runId", runId.toString(),
+                "pipelineRunId", pipelineRunId,
+                "stageRunId", stageRunId,
+                "attempt", attempt,
+                "status", "CANCELLING");
         try {
             unitOfWork.run(() ->
                     audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.RUN + runId, detail, now)));
         } catch (RuntimeException rolledBack) {
-            // The stop was already sent; the lost row is the same gap DispatchCommandUseCase counts.
             auditGaps.record();
             LOG.log(
                     System.Logger.Level.ERROR,

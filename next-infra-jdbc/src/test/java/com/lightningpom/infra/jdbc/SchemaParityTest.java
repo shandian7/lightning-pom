@@ -199,7 +199,14 @@ class SchemaParityTest {
                         "platform_admin_guard",
                         "tenant_member_rbac",
                         "tenant_status",
-                        "tenant_rbac_lock"),
+                        "tenant_rbac_lock",
+                        "pipeline_definition",
+                        "pipeline_stage_definition",
+                        "pipeline_run",
+                        "pipeline_stage_run",
+                        "pipeline_artifact_index",
+                        "pipeline_notification_delivery",
+                        "pipeline_stage_log_chunk"),
                 cumulative(SQLITE).keySet());
         assertTrue(
                 cumulative(SQLITE).get("file_transfer").contains("progress_at_epoch_millis"),

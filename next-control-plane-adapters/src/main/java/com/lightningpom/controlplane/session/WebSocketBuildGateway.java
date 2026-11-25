@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * Asks a runner that already holds a session; the control plane never dials a builder.
@@ -57,6 +58,7 @@ public class WebSocketBuildGateway implements BuildGateway {
 
     private final AgentStore agents;
     private final AgentSessionHandler handler;
+    private final ApplicationEventPublisher events;
 
     /** Access-ordered so a polled run stays; eviction takes the least recently touched transcript. */
     private final Map<String, Transcript> transcripts = new LinkedHashMap<>(16, 0.75f, true) {
@@ -67,8 +69,13 @@ public class WebSocketBuildGateway implements BuildGateway {
     };
 
     public WebSocketBuildGateway(AgentStore agents, AgentSessionHandler handler) {
+        this(agents, handler, null);
+    }
+
+    public WebSocketBuildGateway(AgentStore agents, AgentSessionHandler handler, ApplicationEventPublisher events) {
         this.agents = agents;
         this.handler = handler;
+        this.events = events;
     }
 
     @Override
@@ -121,7 +128,7 @@ public class WebSocketBuildGateway implements BuildGateway {
         Objects.requireNonNull(listener, "listener");
         AgentSession session = live(runner);
         Transcript transcript = transcript(request.requestId());
-        session.stageBuild(request.requestId(), new Routing(listener, transcript));
+        session.stageBuild(request.requestId(), new Routing(listener, transcript, request.requestId(), events));
         try {
             session.send(MsgType.BUILD_OPEN, request);
         } catch (UncheckedIOException | IllegalStateException e) {
@@ -135,7 +142,7 @@ public class WebSocketBuildGateway implements BuildGateway {
         Objects.requireNonNull(listener, "listener");
         AgentSession session = live(runner);
         Transcript transcript = transcript(request.requestId());
-        session.stageBuild(request.requestId(), new Routing(listener, transcript));
+        session.stageBuild(request.requestId(), new Routing(listener, transcript, request.requestId(), events));
         try {
             session.send(MsgType.DOCKER_BUILD_OPEN, request);
         } catch (UncheckedIOException | IllegalStateException e) {
@@ -149,7 +156,7 @@ public class WebSocketBuildGateway implements BuildGateway {
         Objects.requireNonNull(listener, "listener");
         AgentSession session = live(runner, RepositoryKind.SVN);
         Transcript transcript = transcript(request.requestId());
-        session.stageBuild(request.requestId(), new Routing(listener, transcript));
+        session.stageBuild(request.requestId(), new Routing(listener, transcript, request.requestId(), events));
         try {
             session.send(MsgType.SVN_BUILD_OPEN, request);
         } catch (UncheckedIOException | IllegalStateException e) {
@@ -192,14 +199,23 @@ public class WebSocketBuildGateway implements BuildGateway {
     }
 
     @Override
-    public void cancel(AgentId runnerId, String requestId) {
+    public void cancel(
+            AgentId runnerId,
+            String requestId,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
         AgentSession session = handler.sessionFor(runnerId)
                 .filter(AgentSession::isAuthenticated)
                 .filter(AgentSession::supportsBuild)
                 .orElseThrow(
                         () -> new AgentUnreachableException("runner " + runnerId + " holds no live build session"));
         try {
-            session.send(MsgType.BUILD_CANCEL, new BuildCancel(requestId));
+            session.send(
+                    MsgType.BUILD_CANCEL,
+                    new BuildCancel(requestId, runId, stageRunId, attempt, ackToken, ackRequired));
         } catch (UncheckedIOException | IllegalStateException e) {
             throw new AgentUnreachableException("runner " + runnerId + " closed mid-request", e);
         }
@@ -242,7 +258,9 @@ public class WebSocketBuildGateway implements BuildGateway {
     }
 
     /** Buffers the chunk and hands it to the caller's listener; the listener's terminal still arrives once. */
-    private record Routing(BuildListener listener, Transcript transcript) implements BuildListener {
+    private record Routing(
+            BuildListener listener, Transcript transcript, String buildRunId, ApplicationEventPublisher events)
+            implements BuildListener {
 
         @Override
         public void chunk(BuildLogChunk chunk) {
@@ -258,12 +276,26 @@ public class WebSocketBuildGateway implements BuildGateway {
                 String commitSha,
                 String sourceRevision,
                 boolean skipped) {
-            listener.ended(exitCode, failed, logTruncated, commitSha, sourceRevision, skipped);
+            try {
+                listener.ended(exitCode, failed, logTruncated, commitSha, sourceRevision, skipped);
+            } finally {
+                progress();
+            }
         }
 
         @Override
         public void lost(String reason) {
-            listener.lost(reason);
+            try {
+                listener.lost(reason);
+            } finally {
+                progress();
+            }
+        }
+
+        private void progress() {
+            if (events != null) {
+                CompletableFuture.runAsync(() -> events.publishEvent(new PipelineProgressEvent("BUILD:" + buildRunId)));
+            }
         }
     }
 

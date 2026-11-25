@@ -2,6 +2,7 @@ package com.lightningpom.runner;
 
 import com.lightningpom.core.build.BuildFailedException;
 import com.lightningpom.core.port.BuildDaemon.Output;
+import com.lightningpom.core.process.ProcessTermination;
 import com.lightningpom.protocol.BuildLogStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,7 +10,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -63,17 +64,17 @@ final class BuildProcesses {
         return "'" + path.toString().replace("'", "'\\''") + "'";
     }
 
-    /** The command runner's sweep: descendants first, then the child, then the pipes that would park a reader. */
-    static void killTree(Process process) {
-        for (ProcessHandle descendant : process.toHandle().descendants().toList()) {
-            descendant.destroyForcibly();
-        }
-        process.destroyForcibly();
-        try {
-            process.waitFor(2, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+    /** TERM, grace, then KILL; the result is safe to use as a cancellation acknowledgement. */
+    static boolean killTree(Process process) {
+        return ProcessTermination.terminate(process, Duration.ofSeconds(2));
+    }
+
+    static BuildFailedException cancelled(Process process, String message) {
+        return new BuildFailedException("CANCELLED", message, null, null, killTree(process));
+    }
+
+    static BuildFailedException timedOut(Process process, String message) {
+        return new BuildFailedException("TIMED_OUT", message, null, null, killTree(process));
     }
 
     static void closePipes(Process process) {

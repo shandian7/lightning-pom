@@ -31,8 +31,14 @@ class BundleSizeInventoryTest {
      * mark-line - and is still about seven hundred kilobytes. Raising the ceiling is the honest move rather
      * than dropping the charts the upgrade centre's progress face and the fleet dashboards are built on; the
      * number to watch is the shell chunk, which lazy-loads the chart chunk.
+     *
+     * <p>2,800,000 -> 2,850,000 on 2026-11-26: measured 2,807,504 after the pipeline console landed (list,
+     * definition editor, run detail with the stage timeline, log and artifact drawers, and the zh/en
+     * catalogs). The screen is a lazy chunk of its own; the growth is the page's own code, not a vendor
+     * change, and the largest single transfer is still the ECharts vendor chunk at 561 KB, under the chunk
+     * ceiling.
      */
-    private static final long JS_CEILING = 2_800_000L;
+    private static final long JS_CEILING = 2_850_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before

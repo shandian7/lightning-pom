@@ -4,7 +4,7 @@ LightningPom is a self-hosted operations platform: a Java control plane, a node 
 
 ## Current capabilities
 
-The HTTP surface has 229 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
+The HTTP surface has 246 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
 
 | Area | Current state |
 |---|---|

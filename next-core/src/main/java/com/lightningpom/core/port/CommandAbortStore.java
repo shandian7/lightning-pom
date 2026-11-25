@@ -85,6 +85,25 @@ public interface CommandAbortStore {
      */
     boolean request(TenantId tenant, AgentId agent, String commandId, String reason, Instant at);
 
+    /**
+     * Files a stage-correlated abort with enough metadata for a durable ACK round trip.
+     *
+     * <p>This is a second method rather than a default: the correlation is what the acknowledgement is matched
+     * on, so an implementation that quietly dropped it would leave the platform waiting for an answer it can
+     * never match.
+     */
+    boolean request(
+            TenantId tenant,
+            AgentId agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired);
+
     /** The instruction left for that command, or empty when nobody has asked this tenant's question. */
     Optional<Instruction> find(TenantId tenant, String commandId);
 
@@ -118,7 +137,24 @@ public interface CommandAbortStore {
             String reason,
             Instant requestedAt,
             InstructionState state,
-            Instant stateAt) {
+            Instant stateAt,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
+
+        /** The legacy instruction shape: no stage correlation and no acknowledgement required. */
+        public Instruction(
+                TenantId tenant,
+                AgentId agent,
+                String commandId,
+                String reason,
+                Instant requestedAt,
+                InstructionState state,
+                Instant stateAt) {
+            this(tenant, agent, commandId, reason, requestedAt, state, stateAt, null, null, 1, null, false);
+        }
 
         public Instruction {
             Objects.requireNonNull(tenant, "tenant");
@@ -128,6 +164,12 @@ public interface CommandAbortStore {
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(stateAt, "stateAt");
             reason = reason == null ? "" : reason;
+            if (attempt < 1) {
+                throw new IllegalArgumentException("attempt must be at least 1");
+            }
+            if (ackRequired && (runId == null || stageRunId == null || ackToken == null)) {
+                throw new IllegalArgumentException("an acknowledged abort carries runId, stageRunId and ackToken");
+            }
         }
     }
 }

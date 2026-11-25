@@ -1,0 +1,320 @@
+package com.lightningpom.controlplane.pipeline;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.lightningpom.core.AgentId;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.build.BuildReleaseBatch;
+import com.lightningpom.core.build.BuildReleaseBatchStatus;
+import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
+import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.port.BuildGateway;
+import com.lightningpom.core.port.CommandGateway;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.usecase.CancelBuildReleaseUseCase;
+import com.lightningpom.core.usecase.CancelBuildRunUseCase;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
+import com.lightningpom.infra.jdbc.FlywayMigrator;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
+import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+/**
+ * What a cancellation actually does to each stage kind, against a real store.
+ *
+ * <p>The dispatcher is the one place that turns a recorded intent into frames, and the branches differ:
+ * a build is stopped by a correlated frame (the first one through the use case, later ones directly), a
+ * notification is cancelled at the delivery row rather than by a process, and a release goes through its own
+ * use case first. None of that was reachable from the HTTP tests, which stop at the run's status.
+ */
+@Tag("standalone-delivery")
+class PipelineCancellationDispatcherTest {
+
+    private static final TenantId TENANT = TenantId.STANDALONE;
+    private static final Instant AT = Instant.parse("2026-11-26T00:00:00Z");
+
+    @TempDir
+    Path directory;
+
+    private HikariDataSource dataSource;
+    private JdbcPipelineStore store;
+    private UnitOfWork unitOfWork;
+    private PipelineExecutionIdentity identity;
+    private PipelineCancellationDispatcher dispatcher;
+
+    private final BuildGateway builds = mock(BuildGateway.class);
+    private final CommandGateway commands = mock(CommandGateway.class);
+    private final BuildReleaseStore releases = mock(BuildReleaseStore.class);
+    private final CommandRunStore commandRuns = mock(CommandRunStore.class);
+    private final AgentStore agents = mock(AgentStore.class);
+    private final CancelBuildRunUseCase cancelBuild = mock(CancelBuildRunUseCase.class);
+    private final CancelBuildReleaseUseCase cancelRelease = mock(CancelBuildReleaseUseCase.class);
+
+    @BeforeEach
+    void bootTheSchema() throws Exception {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl("jdbc:sqlite:" + directory.resolve("dispatcher.db"));
+        config.setMaximumPoolSize(4);
+        dataSource = new HikariDataSource(config);
+        new FlywayMigrator(dataSource);
+        DataSourceTransactionManager transactions = new DataSourceTransactionManager(dataSource);
+        store = new JdbcPipelineStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE, transactions);
+        unitOfWork = new SpringUnitOfWork(transactions);
+        identity = new PipelineExecutionIdentity();
+        dispatcher = new PipelineCancellationDispatcher(
+                store,
+                builds,
+                commands,
+                releases,
+                commandRuns,
+                agents,
+                cancelBuild,
+                cancelRelease,
+                identity,
+                unitOfWork,
+                Clock.fixed(AT, ZoneOffset.UTC));
+    }
+
+    @AfterEach
+    void closeSchema() {
+        dataSource.close();
+    }
+
+    @Test
+    void aBuildIsStoppedThroughTheUseCaseOnceAndThenDirectly() {
+        UUID runner = UUID.randomUUID();
+        PipelineRun run = cancelledRun();
+        PipelineStageRun stage = cancelledStage(run, "build", PipelineStageConfig.build(UUID.randomUUID()), runner);
+
+        dispatcher.dispatch(run);
+        verify(cancelBuild, times(1))
+                .cancel(
+                        eq(identity.principal(run)),
+                        eq(TENANT),
+                        any(),
+                        eq(stage.buildRunId()),
+                        any(),
+                        anyString(),
+                        anyString(),
+                        eq(1),
+                        eq("token-1"));
+        verify(builds, never())
+                .cancel(any(), anyString(), anyString(), anyString(), anyInt(), anyString(), anyBoolean());
+
+        // The same stage on the next tick: the use case already owns the first intent, so the frame is sent
+        // directly instead of minting a second cancellation through the domain.
+        dispatcher.dispatch(run);
+        verify(builds, times(1))
+                .cancel(
+                        eq(AgentId.parse(runner.toString())),
+                        eq(stage.buildRunId().toString()),
+                        eq(run.id().toString()),
+                        eq(stage.id().toString()),
+                        eq(1),
+                        eq("token-1"),
+                        eq(true));
+        verify(cancelBuild, times(1))
+                .cancel(any(), any(), any(), any(), any(), anyString(), anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    void aPendingNotificationIsCancelledAtTheDeliveryRowAndTheStageIsFinished() {
+        PipelineRun run = cancelledRun();
+        PipelineStageRun stage = cancelledStage(
+                run, "notify", PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()), null);
+        PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
+                UUID.randomUUID(),
+                TENANT.value(),
+                stage.id(),
+                UUID.randomUUID(),
+                PipelineNotificationStatus.PENDING,
+                0,
+                AT,
+                null,
+                null,
+                AT,
+                AT);
+        store.createNotification(delivery, 1);
+        store.linkStage(TENANT.value(), stage.id(), 1, null, null, null, null, delivery.id(), null, null, AT);
+
+        dispatcher.dispatch(run);
+
+        assertEquals(
+                PipelineNotificationStatus.CANCELLED,
+                store.notification(TENANT.value(), delivery.id()).orElseThrow().status());
+        PipelineStageRun finished = store.findStage(TENANT.value(), stage.id()).orElseThrow();
+        assertEquals(PipelineStageStatus.CANCELLED, finished.status());
+        assertEquals("CANCELLED_BEFORE_START", finished.reason());
+    }
+
+    @Test
+    void aTerminalReleaseIsConfirmedWithoutAnotherRoundTrip() {
+        PipelineRun run = cancelledRun();
+        UUID batch = UUID.randomUUID();
+        PipelineStageRun stage = cancelledStage(
+                run, "release", PipelineStageConfig.release("build", List.of(), null, null), null, batch);
+        when(releases.findBatch(TENANT, batch))
+                .thenReturn(Optional.of(new BuildReleaseBatch(
+                        batch,
+                        TENANT,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        BuildReleaseBatchStatus.SUCCEEDED,
+                        1,
+                        1,
+                        0,
+                        null,
+                        null,
+                        "owner",
+                        AT,
+                        AT,
+                        0,
+                        0,
+                        null,
+                        null)));
+
+        dispatcher.dispatch(run);
+
+        verify(cancelRelease, times(1)).cancel(any(), eq(TENANT), eq(batch), any());
+        // The batch is already terminal, so the stage gets its confirmation in the same tick. One target had
+        // landed, so the confirmation is PARTIAL rather than CANCELLED - the row still says something shipped.
+        PipelineStageRun finished = store.findStage(TENANT.value(), stage.id()).orElseThrow();
+        assertEquals(PipelineStageStatus.PARTIAL, finished.status());
+        assertNull(finished.errorCode());
+    }
+
+    private PipelineRun cancelledRun() {
+        PipelineDefinition definition = new PipelineDefinition(
+                UUID.randomUUID(), TENANT.value(), "cancel", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of());
+        store.createDefinition(definition);
+        PipelineRun queued = store.createRun(
+                definition,
+                new PipelineRun(
+                        UUID.randomUUID(),
+                        TENANT.value(),
+                        definition.id(),
+                        1,
+                        PipelineJson.writeSnapshot(new com.lightningpom.core.pipeline.PipelineDefinitionSnapshot(
+                                "cancel", "", true, 1, List.of(), false)),
+                        1,
+                        PipelineRunStatus.QUEUED,
+                        PipelineTriggerSource.MANUAL,
+                        "owner",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        0,
+                        AT,
+                        AT));
+        store.claimRun(TENANT.value(), queued.id(), 0, "instance-a", AT.plusSeconds(90), AT);
+        store.requestRunCancel(TENANT.value(), queued.id(), AT.plusSeconds(60), AT);
+        return store.findRun(TENANT.value(), queued.id()).orElseThrow();
+    }
+
+    private PipelineStageRun cancelledStage(PipelineRun run, String key, PipelineStageConfig config, UUID runnerId) {
+        return cancelledStage(run, key, config, runnerId, null);
+    }
+
+    private PipelineStageRun cancelledStage(
+            PipelineRun run, String key, PipelineStageConfig config, UUID runnerId, UUID releaseBatchId) {
+        PipelineStageKind kind = config.buildConfigId() != null
+                ? PipelineStageKind.BUILD
+                : config.scriptId() != null
+                        ? PipelineStageKind.SCRIPT
+                        : config.channelId() != null ? PipelineStageKind.NOTIFY : PipelineStageKind.RELEASE;
+        PipelineStageRun stage = new PipelineStageRun(
+                UUID.randomUUID(),
+                TENANT.value(),
+                run.id(),
+                null,
+                key,
+                1,
+                "",
+                kind == PipelineStageKind.RELEASE ? PipelineTargetKind.AGENT : PipelineTargetKind.RUNNER,
+                runnerId == null ? UUID.randomUUID() : runnerId,
+                PipelineStageStatus.QUEUED,
+                1,
+                PipelineJson.writeConfig(config),
+                "{}",
+                null,
+                null,
+                releaseBatchId,
+                null,
+                null,
+                null,
+                runnerId,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT);
+        store.createStage(stage, 1);
+        store.startStage(TENANT.value(), stage.id(), 1, AT, AT.plusSeconds(600));
+        if (kind == PipelineStageKind.BUILD) {
+            store.linkStage(
+                    TENANT.value(), stage.id(), 1, UUID.randomUUID(), null, null, null, null, runnerId, null, AT);
+        }
+        store.requestStageCancel(TENANT.value(), stage.id(), "token-1", AT);
+        return store.findStage(TENANT.value(), stage.id()).orElseThrow();
+    }
+}

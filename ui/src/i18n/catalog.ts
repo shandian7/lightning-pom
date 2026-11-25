@@ -25,6 +25,8 @@ import { transfersZh } from '../screens/transfers/i18n/messages-zh';
 import { upgradesEn } from '../screens/upgrades/i18n/messages-en';
 import { upgradesZh } from '../screens/upgrades/i18n/messages-zh';
 import { registriesEn } from '../screens/registries/i18n/messages-en';
+import { pipelineEn } from '../screens/pipeline/i18n/messages-en';
+import { pipelineZh } from '../screens/pipeline/i18n/messages-zh';
 import { registriesZh } from '../screens/registries/i18n/messages-zh';
 
 /**
@@ -50,6 +52,7 @@ export const zh = {
   ...transfersZh,
   ...upgradesZh,
   ...registriesZh,
+  ...pipelineZh,
 };
 
 export const en: Record<keyof typeof zh, string> = {
@@ -67,6 +70,7 @@ export const en: Record<keyof typeof zh, string> = {
   ...transfersEn,
   ...upgradesEn,
   ...registriesEn,
+  ...pipelineEn,
 };
 
 export type MessageKey = keyof typeof zh;

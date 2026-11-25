@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.session.PipelineProgressEvent;
 import com.lightningpom.controlplane.transfer.TransferSpool;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditDetails;
@@ -63,6 +64,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -131,6 +133,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
     private final RunScriptUseCase runScript;
     private final FinishBuildReleaseUseCase finish;
     private final TransferSpool spool;
+    private final ApplicationEventPublisher events;
     private final ExecutorService executor = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("build-release-", 0).factory());
     private final Clock clock;
@@ -149,7 +152,8 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
             RunScriptUseCase runScript,
             FinishBuildReleaseUseCase finish,
             TransferSpool spool,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher events) {
         this.configs = configs;
         this.runs = runs;
         this.releases = releases;
@@ -164,6 +168,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
         this.finish = finish;
         this.spool = spool;
         this.clock = clock;
+        this.events = events;
     }
 
     @Override
@@ -646,6 +651,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                 reason,
                 detail,
                 clock.instant());
+        events.publishEvent(new PipelineProgressEvent("RELEASE:" + batch.id()));
     }
 
     private static BuildReleaseBatchStatus statusOf(int succeeded, int failed, int cancelled) {
@@ -705,6 +711,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                 status == BuildReleaseBatchStatus.FAILED ? code : null,
                 status == BuildReleaseBatchStatus.FAILED ? detail : null,
                 clock.instant());
+        events.publishEvent(new PipelineProgressEvent("RELEASE:" + batch.id()));
     }
 
     /**

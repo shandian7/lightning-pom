@@ -61,12 +61,6 @@ public final class PipelineValidator {
     }
 
     public void validateDefinitions(TenantId tenant, List<PipelineStageDefinition> stages) {
-        if (stages != null
-                && stages.stream()
-                        .anyMatch(stage -> stage.parallelGroup() != null
-                                && !stage.parallelGroup().isBlank())) {
-            throw new StageRefInvalidException("parallelGroup is not enabled in phase one");
-        }
         validate(
                 tenant,
                 stages == null ? List.of() : stages.stream().map(this::snapshot).toList());
@@ -89,7 +83,8 @@ public final class PipelineValidator {
                 stage.failurePolicy(),
                 stage.runIf(),
                 stage.timeoutSeconds(),
-                stage.enabled());
+                stage.enabled(),
+                stage.parallelGroup());
     }
 
     private void validate(TenantId tenant, List<PipelineStageSnapshot> stages) {
@@ -115,11 +110,9 @@ public final class PipelineValidator {
             if (stage.kind() == null) {
                 throw new StageRefInvalidException("stage kind is required");
             }
-            if (stage.configVersion() != 1) {
-                throw new StageRefInvalidException("phase one supports configVersion 1 only");
-            }
-            if (stage.kind() == PipelineStageKind.APPROVAL) {
-                throw new StageRefInvalidException("APPROVAL is not enabled in phase one");
+            if (stage.configVersion() != 1
+                    && !(stage.configVersion() == 2 && stage.kind() == PipelineStageKind.RELEASE)) {
+                throw new StageRefInvalidException("configVersion 2 is supported only for RELEASE");
             }
             if (stage.failurePolicy() == null || stage.runIf() == null) {
                 throw new StageRefInvalidException("failurePolicy and runIf are required");
@@ -136,6 +129,36 @@ public final class PipelineValidator {
             validateConfig(tenant, stage, prior);
             prior.put(stage.stageKey(), stage);
         }
+        validateParallelGroups(ordered);
+    }
+
+    private void validateParallelGroups(List<PipelineStageSnapshot> ordered) {
+        for (int start = 0; start < ordered.size(); ) {
+            PipelineStageSnapshot first = ordered.get(start);
+            String group = first.parallelGroup();
+            if (group == null || group.isBlank()) {
+                start++;
+                continue;
+            }
+            if (!group.matches("[a-z][a-z0-9_-]{0,63}")) {
+                throw new StageRefInvalidException("parallelGroup must match [a-z][a-z0-9_-]{0,63}");
+            }
+            int end = start + 1;
+            while (end < ordered.size() && group.equals(ordered.get(end).parallelGroup())) {
+                end++;
+            }
+            int size = end - start;
+            if (size < 2 || size > 4) {
+                throw new StageRefInvalidException("a parallel group needs 2 to 4 adjacent stages");
+            }
+            for (int index = start; index < end; index++) {
+                PipelineStageSnapshot stage = ordered.get(index);
+                if (stage.kind() == PipelineStageKind.APPROVAL || stage.runIf() != PipelineRunIf.ON_SUCCESS) {
+                    throw new StageRefInvalidException("APPROVAL and finalizers cannot run in a parallel group");
+                }
+            }
+            start = end;
+        }
     }
 
     private void validateKindFields(PipelineStageKind kind, PipelineStageConfig config) {
@@ -143,26 +166,35 @@ public final class PipelineValidator {
             case BUILD -> {
                 if (config.scriptId() != null
                         || config.agentId() != null
+                        || !config.agentIds().isEmpty()
                         || !config.variables().isEmpty()
                         || !config.secretRefs().isEmpty()
                         || !config.environment().isEmpty()
                         || config.upstreamStageKey() != null
+                        || !config.upstreamStageKeys().isEmpty()
                         || !config.targets().isEmpty()
                         || config.preScriptId() != null
                         || config.postScriptId() != null
                         || config.channelId() != null
-                        || config.templateId() != null) {
+                        || config.templateId() != null
+                        || !config.approverIds().isEmpty()
+                        || config.approvalTimeoutSeconds() != null
+                        || config.approvalTimeoutAction() != null) {
                     throw new StageRefInvalidException("BUILD only accepts buildConfigId");
                 }
             }
             case SCRIPT -> {
                 if (config.buildConfigId() != null
                         || config.upstreamStageKey() != null
+                        || !config.upstreamStageKeys().isEmpty()
                         || !config.targets().isEmpty()
                         || config.preScriptId() != null
                         || config.postScriptId() != null
                         || config.channelId() != null
-                        || config.templateId() != null) {
+                        || config.templateId() != null
+                        || !config.approverIds().isEmpty()
+                        || config.approvalTimeoutSeconds() != null
+                        || config.approvalTimeoutAction() != null) {
                     throw new StageRefInvalidException(
                             "SCRIPT only accepts script, agent, variable, secret and environment fields");
                 }
@@ -172,11 +204,15 @@ public final class PipelineValidator {
                 if (config.buildConfigId() != null
                         || config.scriptId() != null
                         || config.agentId() != null
+                        || !config.agentIds().isEmpty()
                         || !config.variables().isEmpty()
                         || !config.secretRefs().isEmpty()
                         || !config.environment().isEmpty()
                         || config.channelId() != null
-                        || config.templateId() != null) {
+                        || config.templateId() != null
+                        || !config.approverIds().isEmpty()
+                        || config.approvalTimeoutSeconds() != null
+                        || config.approvalTimeoutAction() != null) {
                     throw new StageRefInvalidException("RELEASE only accepts upstream, target and script fields");
                 }
             }
@@ -184,17 +220,39 @@ public final class PipelineValidator {
                 if (config.buildConfigId() != null
                         || config.scriptId() != null
                         || config.agentId() != null
+                        || !config.agentIds().isEmpty()
                         || !config.secretRefs().isEmpty()
                         || !config.environment().isEmpty()
                         || config.upstreamStageKey() != null
+                        || !config.upstreamStageKeys().isEmpty()
                         || !config.targets().isEmpty()
                         || config.preScriptId() != null
-                        || config.postScriptId() != null) {
+                        || config.postScriptId() != null
+                        || !config.approverIds().isEmpty()
+                        || config.approvalTimeoutSeconds() != null
+                        || config.approvalTimeoutAction() != null) {
                     throw new StageRefInvalidException("NOTIFY only accepts channel, template and variable fields");
                 }
                 validateVariables(config.variables());
             }
-            case APPROVAL -> throw new StageRefInvalidException("APPROVAL is not enabled in phase one");
+            case APPROVAL -> {
+                if (config.buildConfigId() != null
+                        || config.scriptId() != null
+                        || config.agentId() != null
+                        || !config.agentIds().isEmpty()
+                        || !config.variables().isEmpty()
+                        || !config.secretRefs().isEmpty()
+                        || !config.environment().isEmpty()
+                        || config.upstreamStageKey() != null
+                        || !config.upstreamStageKeys().isEmpty()
+                        || !config.targets().isEmpty()
+                        || config.preScriptId() != null
+                        || config.postScriptId() != null
+                        || config.channelId() != null
+                        || config.templateId() != null) {
+                    throw new StageRefInvalidException("APPROVAL only accepts approver and timeout fields");
+                }
+            }
         }
     }
 
@@ -215,7 +273,7 @@ public final class PipelineValidator {
             case BUILD -> 7200;
             case SCRIPT, NOTIFY -> 600;
             case RELEASE -> 86400;
-            case APPROVAL -> 600;
+            case APPROVAL -> 86400;
         };
         if (stage.timeoutSeconds() < min || stage.timeoutSeconds() > max) {
             throw new StageRefInvalidException(stage.kind() + " timeoutSeconds must be between " + min + " and " + max);
@@ -257,14 +315,39 @@ public final class PipelineValidator {
                         || scripts.find(tenant, config.scriptId()).isEmpty()) {
                     throw new StageRefInvalidException("SCRIPT references a missing script");
                 }
-                requireAgent(tenant, config.agentId());
+                if ((config.agentId() == null) == config.agentIds().isEmpty()) {
+                    throw new StageRefInvalidException("SCRIPT needs exactly one of agentId or agentIds");
+                }
+                List<UUID> agents = config.agents();
+                if (agents.isEmpty() || agents.size() > 100 || new HashSet<>(agents).size() != agents.size()) {
+                    throw new StageRefInvalidException("SCRIPT agentIds needs 1 to 100 distinct agents");
+                }
+                for (UUID agent : agents) {
+                    requireAgent(tenant, agent);
+                }
                 validateEnvironment(config);
                 validateSecrets(tenant, config.secretRefs());
             }
             case RELEASE -> {
-                PipelineStageSnapshot upstream = prior.get(config.upstreamStageKey());
-                if (upstream == null || upstream.kind() != PipelineStageKind.BUILD) {
-                    throw new StageRefInvalidException("RELEASE must name one earlier BUILD stage");
+                List<String> upstreams = config.upstreams();
+                if (stage.configVersion() == 1) {
+                    if (config.upstreamStageKey() == null
+                            || !config.upstreamStageKeys().isEmpty()
+                            || upstreams.size() != 1) {
+                        throw new StageRefInvalidException("RELEASE v1 needs exactly one upstreamStageKey");
+                    }
+                } else if (upstreams.isEmpty()
+                        || upstreams.size() > 4
+                        || new HashSet<>(upstreams).size() != upstreams.size()
+                        || (config.upstreamStageKey() != null
+                                && !config.upstreamStageKey().equals(upstreams.get(0)))) {
+                    throw new StageRefInvalidException("RELEASE v2 needs 1 to 4 distinct upstreamStageKeys");
+                }
+                for (String upstreamKey : upstreams) {
+                    PipelineStageSnapshot upstream = prior.get(upstreamKey);
+                    if (upstream == null || upstream.kind() != PipelineStageKind.BUILD) {
+                        throw new StageRefInvalidException("RELEASE must name earlier BUILD stages");
+                    }
                 }
                 if (config.targets() == null
                         || config.targets().isEmpty()
@@ -273,9 +356,14 @@ public final class PipelineValidator {
                 }
                 Set<String> targets = new HashSet<>();
                 for (PipelineReleaseTargetConfig target : config.targets()) {
-                    if (target.upstreamStageKey() != null) {
-                        throw new StageRefInvalidException(
-                                "phase-one release targets cannot override upstreamStageKey");
+                    if (stage.configVersion() == 1 && target.upstreamStageKey() != null) {
+                        throw new StageRefInvalidException("RELEASE v1 targets cannot override upstreamStageKey");
+                    }
+                    String upstreamKey = target.upstreamStageKey() == null
+                            ? upstreams.size() == 1 ? upstreams.get(0) : null
+                            : target.upstreamStageKey();
+                    if (upstreamKey == null || !upstreams.contains(upstreamKey)) {
+                        throw new StageRefInvalidException("release target must name one of the upstream BUILD stages");
                     }
                     requireAgent(tenant, target.agentId());
                     if (target.rootId() == null
@@ -286,8 +374,19 @@ public final class PipelineValidator {
                             || target.path().contains("..")) {
                         throw new StageRefInvalidException("release target path must stay inside its root");
                     }
-                    if (!targets.add(target.agentId() + "\u0000" + target.rootId() + "\u0000" + target.path())) {
+                    if (!targets.add(upstreamKey + "\u0000" + target.agentId() + "\u0000" + target.rootId() + "\u0000"
+                            + target.path())) {
                         throw new StageRefInvalidException("release target is named twice");
+                    }
+                }
+                for (String upstreamKey : upstreams) {
+                    boolean hasTarget = config.targets().stream()
+                            .anyMatch(target -> upstreamKey.equals(
+                                    target.upstreamStageKey() == null
+                                            ? upstreams.size() == 1 ? upstreams.get(0) : null
+                                            : target.upstreamStageKey()));
+                    if (!hasTarget) {
+                        throw new StageRefInvalidException("each release upstream needs at least one target");
                     }
                 }
                 if (config.preScriptId() != null
@@ -314,7 +413,19 @@ public final class PipelineValidator {
                     }
                 }
             }
-            case APPROVAL -> throw new StageRefInvalidException("APPROVAL is not enabled in phase one");
+            case APPROVAL -> {
+                if (config.approverIds().isEmpty()
+                        || config.approverIds().size() > 20
+                        || new HashSet<>(config.approverIds()).size()
+                                != config.approverIds().size()
+                        || config.approvalTimeoutSeconds() == null
+                        || config.approvalTimeoutSeconds() < 1
+                        || config.approvalTimeoutSeconds() > 86400
+                        || !"FAIL".equals(config.approvalTimeoutAction())
+                        || stage.timeoutSeconds() != config.approvalTimeoutSeconds()) {
+                    throw new StageRefInvalidException("APPROVAL needs distinct approvers and a matching timeout");
+                }
+            }
         }
     }
 

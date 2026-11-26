@@ -20,6 +20,7 @@ import com.lightningpom.protocol.Challenge;
 import com.lightningpom.protocol.ChallengeAnswer;
 import com.lightningpom.protocol.CommandAbort;
 import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionRequest;
 import com.lightningpom.protocol.DockerBuildOpen;
 import com.lightningpom.protocol.DockerExecCancel;
@@ -80,6 +81,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -130,6 +132,8 @@ final class AgentFrameDispatcher {
      * platform is expected to resolve it. Removed with the command, so a stale token cannot outlive its process.
      */
     private final Map<String, CommandAbort> commandStops = new ConcurrentHashMap<>();
+
+    private final Map<String, Boolean> commandAbortConfirmed = new ConcurrentHashMap<>();
 
     private volatile CompletableFuture<Heartbeat> awaitingHeartbeat;
 
@@ -200,27 +204,15 @@ final class AgentFrameDispatcher {
             case COMMAND_ABORT -> {
                 CommandAbort abort = codec.body(frame, CommandAbort.class);
                 commandStops.put(abort.commandId(), abort);
+                boolean wasRunning = running.contains(abort.commandId());
                 boolean confirmed = abort.ackRequired()
                         ? runner.abortConfirmed(abort.commandId())
                         : runner.abort(abort.commandId());
-                if (abort.ackRequired()) {
-                    sender.send(
-                            MsgType.STAGE_EXIT_ACK,
-                            new StageExitAck(
-                                    abort.runId(),
-                                    abort.stageRunId(),
-                                    abort.attempt(),
-                                    abort.ackToken(),
-                                    null,
-                                    null,
-                                    null,
-                                    confirmed,
-                                    confirmed ? StageExitResult.EXITED : StageExitResult.TIMEOUT));
+                commandAbortConfirmed.put(abort.commandId(), confirmed);
+                if (abort.ackRequired() && !wasRunning) {
+                    sendCommandExitAck(abort, confirmed ? StageExitResult.ALREADY_EXITED : StageExitResult.NOT_FOUND);
                 }
                 if (!confirmed) {
-                    // Nothing of that name is running here any more. Answering beats silence: the real result
-                    // is already on its way to the dispatch that started it, and an ignored frame would leave
-                    // whoever asked for the abort without an answer at all.
                     sender.send(
                             MsgType.ERROR,
                             new ErrorFrame(ErrorCode.NOT_FOUND, "no running command " + abort.commandId(), null));
@@ -414,7 +406,17 @@ final class AgentFrameDispatcher {
     private void run(CommandDispatch command) {
         running.add(command.commandId());
         try {
-            sender.send(MsgType.COMMAND_RESULT, runner.run(command));
+            AtomicLong outputSeq = new AtomicLong();
+            CommandResult result = runner.run(command, output -> sender.send(MsgType.COMMAND_OUTPUT, output));
+            sender.send(MsgType.COMMAND_RESULT, result);
+            CommandAbort stop = commandStops.get(command.commandId());
+            if (stop != null && stop.ackRequired()) {
+                sendCommandExitAck(
+                        stop,
+                        Boolean.TRUE.equals(commandAbortConfirmed.get(command.commandId()))
+                                ? StageExitResult.EXITED
+                                : StageExitResult.TIMEOUT);
+            }
         } catch (RuntimeException e) {
             // The control plane's own deadline covers a result that never arrives, but this machine
             // still owes the operator the one fact that survives the missing result: which command
@@ -430,7 +432,23 @@ final class AgentFrameDispatcher {
             // that kept it would tell the control plane a process is alive on this machine after it is gone.
             running.remove(command.commandId());
             commandStops.remove(command.commandId());
+            commandAbortConfirmed.remove(command.commandId());
         }
+    }
+
+    private void sendCommandExitAck(CommandAbort abort, StageExitResult result) {
+        sender.send(
+                MsgType.STAGE_EXIT_ACK,
+                new StageExitAck(
+                        abort.runId(),
+                        abort.stageRunId(),
+                        abort.attempt(),
+                        abort.ackToken(),
+                        null,
+                        null,
+                        null,
+                        result == StageExitResult.EXITED || result == StageExitResult.ALREADY_EXITED,
+                        result));
     }
 
     /**

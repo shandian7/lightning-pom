@@ -15,6 +15,7 @@ import com.lightningpom.protocol.AgentUpgradeReport;
 import com.lightningpom.protocol.BuildEnd;
 import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.CommandAbort;
+import com.lightningpom.protocol.CommandOutput;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionResult;
 import com.lightningpom.protocol.DockerExecExit;
@@ -779,10 +780,17 @@ public final class AgentSession {
         return abortsSent.contains(commandId);
     }
 
+    void deliver(CommandOutput output) {
+        PendingCommand pending = awaiting.get(output.commandId());
+        if (pending != null) {
+            pending.output(output);
+        }
+    }
+
     void deliver(CommandResult result) {
         PendingCommand pending = awaiting.remove(result.commandId());
         if (pending != null) {
-            pending.answer.complete(result);
+            pending.answer.complete(pending.result(result));
         }
     }
 

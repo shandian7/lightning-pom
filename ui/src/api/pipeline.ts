@@ -40,6 +40,7 @@ export type PipelineNotificationStatus = 'PENDING' | 'SENT' | 'DEAD' | 'CANCELLE
 export type PipelineFailurePolicy = 'STOP' | 'CONTINUE';
 export type PipelineRunIf = 'ON_SUCCESS' | 'ON_FAILURE' | 'ALWAYS';
 export type PipelineTriggerSource = 'MANUAL' | 'CRON' | 'HOOK' | 'RERUN';
+export type PipelineTriggerKind = 'CRON' | 'HOOK';
 export type PipelineCancelOutcome =
   | 'ACCEPTED'
   | 'CANCELLING'
@@ -58,15 +59,20 @@ export interface PipelineStageConfig {
   buildConfigId?: string | null;
   scriptId?: string | null;
   agentId?: string | null;
+  agentIds?: string[];
   variables?: Record<string, string>;
   secretRefs?: Record<string, string>;
   environment?: Record<string, string>;
   upstreamStageKey?: string | null;
+  upstreamStageKeys?: string[];
   targets?: PipelineReleaseTargetConfig[];
   preScriptId?: string | null;
   postScriptId?: string | null;
   channelId?: string | null;
   templateId?: string | null;
+  approverIds?: string[];
+  approvalTimeoutSeconds?: number | null;
+  approvalTimeoutAction?: 'FAIL' | null;
 }
 
 export interface PipelineStageDefinitionView {
@@ -156,6 +162,7 @@ export interface PipelineDefinitionSnapshot {
     runIf: PipelineRunIf;
     timeoutSeconds: number;
     enabled: boolean;
+    parallelGroup: string | null;
   }>;
 }
 
@@ -176,10 +183,23 @@ export interface PipelineRunView {
   definitionSnapshot: PipelineDefinitionSnapshot;
 }
 
+export interface PipelineApprovalView {
+  id: string;
+  stageRunId: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'TIMED_OUT';
+  requestedAtEpochMillis: number;
+  deadlineAtEpochMillis: number;
+  approverIds: string[];
+  decidedAtEpochMillis: number | null;
+  decidedBy: string | null;
+  comment: string | null;
+}
+
 export interface PipelineStageView {
   stageRunId: string;
   stageKey: string;
   attempt: number;
+  targetKey: string;
   status: PipelineStageStatus;
   configVersion: number;
   configJson: string;
@@ -189,6 +209,7 @@ export interface PipelineStageView {
   upstreamStageRunId: string | null;
   buildRunId: string | null;
   releaseBatchId: string | null;
+  releaseBatchIds: string[];
   scriptRunId: string | null;
   commandRunId: string | null;
   notificationDeliveryId: string | null;
@@ -204,6 +225,7 @@ export interface PipelineStageView {
   notificationStatus: PipelineNotificationStatus | null;
   notificationAttempts: number | null;
   notificationLastError: string | null;
+  approval: PipelineApprovalView | null;
 }
 
 export interface PipelineLogEntry {
@@ -425,6 +447,32 @@ export async function downloadPipelineArtifact(
   return { blob: await response.blob(), filename: named?.[1] ?? path };
 }
 
+export async function approvePipelineStage(
+  runId: string,
+  stageRunId: string,
+  comment?: string,
+): Promise<PipelineApprovalView | Failure> {
+  const response = await post(`${runPath(runId)}/stages/${stageRunId}/approve` as ApiCallPath, {
+    comment,
+  });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+}
+
+export async function rejectPipelineStage(
+  runId: string,
+  stageRunId: string,
+  comment?: string,
+): Promise<PipelineApprovalView | Failure> {
+  const response = await post(`${runPath(runId)}/stages/${stageRunId}/reject` as ApiCallPath, {
+    comment,
+  });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+}
+
 export async function cancelPipelineRun(id: string): Promise<PipelineCancelView | Failure> {
   const response = await post(`${runPath(id)}/cancel`, {});
   if (isFailure(response)) return response;
@@ -444,4 +492,194 @@ export async function rerunPipeline(
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+}
+
+export interface PipelineTemplateStageView {
+  stageKey: string;
+  kind: PipelineStageKind;
+  positionIndex: number;
+  configVersion: number;
+  config: PipelineStageConfig;
+  configJson: string;
+  failurePolicy: PipelineFailurePolicy;
+  runIf: PipelineRunIf;
+  timeoutSeconds: number;
+  enabled: boolean;
+  parallelGroup: string | null;
+}
+
+export interface PipelineTemplateSummaryView {
+  id: string;
+  name: string;
+  description: string;
+  templateVersion: number;
+  updatedAtEpochMillis: number;
+}
+
+export interface PipelineTemplateView extends PipelineTemplateSummaryView {
+  stages: PipelineTemplateStageView[];
+  createdAtEpochMillis: number;
+}
+
+export interface PipelineTemplateWrite {
+  name: string;
+  description?: string;
+  stages: PipelineStageWrite[];
+}
+
+export interface PipelineTemplateUpdate extends PipelineTemplateWrite {
+  expectedVersion: number;
+}
+
+function templatePath(id: string): ApiCallPath {
+  return `/api/v1/pipeline-templates/${id}` as ApiCallPath;
+}
+
+export async function listPipelineTemplates(
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+  name?: string,
+): Promise<Page<PipelineTemplateSummaryView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  if (name) query.set('name', name);
+  const response = await call(`/api/v1/pipeline-templates?${query}` as ApiCallPath);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineTemplateSummaryView> | Failure;
+}
+
+export async function getPipelineTemplate(id: string): Promise<PipelineTemplateView | Failure> {
+  const response = await call(templatePath(id));
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTemplateView | Failure;
+}
+
+export async function createPipelineTemplate(
+  body: PipelineTemplateWrite,
+): Promise<PipelineTemplateView | Failure> {
+  const response = await write('POST', '/api/v1/pipeline-templates' as ApiCallPath, body);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTemplateView | Failure;
+}
+
+export async function updatePipelineTemplate(
+  id: string,
+  body: PipelineTemplateUpdate,
+): Promise<PipelineTemplateView | Failure> {
+  const response = await write('PUT', templatePath(id), body);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTemplateView | Failure;
+}
+
+export async function deletePipelineTemplate(id: string): Promise<true | Failure> {
+  return noContent(await write('DELETE', templatePath(id)));
+}
+
+export async function instantiatePipelineTemplate(
+  id: string,
+  name: string,
+  enabled = true,
+): Promise<PipelineRunAccepted | Failure> {
+  const response = await post(`${templatePath(id)}/instantiate` as ApiCallPath, { name, enabled });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+}
+
+export async function savePipelineAsTemplate(
+  definitionId: string,
+  name: string,
+  description?: string,
+): Promise<PipelineRunAccepted | Failure> {
+  const response = await post(`${definitionPath(definitionId)}/templates`, { name, description });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+}
+
+export interface PipelineTriggerView {
+  id: string;
+  kind: PipelineTriggerKind;
+  cronExpression: string | null;
+  timezone: string | null;
+  enabled: boolean;
+  nextFireAtEpochMillis: number | null;
+  lastFiredAtEpochMillis: number | null;
+  lastMissedAtEpochMillis: number | null;
+  minIntervalSeconds: number;
+  secretConfigured: boolean;
+}
+
+export interface PipelineTriggerConfiguration {
+  trigger: PipelineTriggerView;
+  secret: string | null;
+}
+
+export async function listPipelineTriggers(
+  definitionId: string,
+): Promise<PipelineTriggerView[] | Failure> {
+  const response = await call(`${definitionPath(definitionId)}/triggers` as ApiCallPath);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTriggerView[] | Failure;
+}
+
+export async function savePipelineCron(
+  definitionId: string,
+  body: {
+    cronExpression: string;
+    timezone: string;
+    enabled: boolean;
+    minIntervalSeconds: number;
+  },
+): Promise<PipelineTriggerConfiguration | Failure> {
+  const response = await write(
+    'PUT',
+    `${definitionPath(definitionId)}/triggers/cron` as ApiCallPath,
+    body,
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTriggerConfiguration | Failure;
+}
+
+export async function deletePipelineCron(definitionId: string): Promise<true | Failure> {
+  return noContent(
+    await write('DELETE', `${definitionPath(definitionId)}/triggers/cron` as ApiCallPath),
+  );
+}
+
+export async function savePipelineHook(
+  definitionId: string,
+  body: { enabled: boolean; minIntervalSeconds: number },
+): Promise<PipelineTriggerConfiguration | Failure> {
+  const response = await write(
+    'PUT',
+    `${definitionPath(definitionId)}/triggers/hook` as ApiCallPath,
+    body,
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTriggerConfiguration | Failure;
+}
+
+export async function rotatePipelineHookSecret(
+  definitionId: string,
+): Promise<PipelineTriggerConfiguration | Failure> {
+  const response = await post(
+    `${definitionPath(definitionId)}/triggers/hook/rotate-secret` as ApiCallPath,
+    {},
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTriggerConfiguration | Failure;
+}
+
+export async function deletePipelineHook(definitionId: string): Promise<true | Failure> {
+  return noContent(
+    await write('DELETE', `${definitionPath(definitionId)}/triggers/hook` as ApiCallPath),
+  );
 }

@@ -37,12 +37,10 @@ class JdbcRoleStoreTest {
                     roles.stream().map(RoleDefinition::slug).toList());
 
             RoleDefinition owner = roles.get(2);
-            // 47 actions and 40 menus: the rollback opened its own action (T275), the tenant variables
-            // carries it is visible to every role holding it, the console's object split moved the pages, and
-            // V118 added the pipeline page and nine buttons behind the three pipeline actions.
-            assertEquals(47, owner.actions().size());
+            // 48 actions and 41 menus, including V127's pipeline approval action and button.
+            assertEquals(48, owner.actions().size());
             assertTrue(owner.actions().contains(Action.MANAGE_MEMBERSHIP));
-            assertEquals(40, owner.menus().size());
+            assertEquals(41, owner.menus().size());
             assertEquals(14, owner.scopes().size());
             assertEquals(
                     ScopeKind.TENANT, owner.scopes().get(ResourceType.AGENT).kind());

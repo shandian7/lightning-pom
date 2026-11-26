@@ -18,12 +18,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The spool the artifact channel depends on: digest while spooling, a hard ceiling, and cleanup. */
-@Tag("standalone-delivery")
 class PipelineFilesTest {
 
     private static final TenantId TENANT = TenantId.STANDALONE;

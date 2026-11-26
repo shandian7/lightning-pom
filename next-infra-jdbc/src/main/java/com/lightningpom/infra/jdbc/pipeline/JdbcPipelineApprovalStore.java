@@ -1,0 +1,141 @@
+package com.lightningpom.infra.jdbc.pipeline;
+
+import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalStatus;
+import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+/** JDBC persistence and compare-and-set decisions for pipeline approvals. */
+public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String COLUMNS =
+            "tenant_id, id, stage_run_id, status, requested_at_epoch_millis, deadline_at_epoch_millis,"
+                    + " approver_ids_json, decided_at_epoch_millis, decided_by, comment";
+    private static final String SELECT_BY_STAGE =
+            "SELECT " + COLUMNS + " FROM pipeline_approval WHERE tenant_id = ? AND stage_run_id = ?";
+    private static final String SELECT_DUE = "SELECT a." + COLUMNS.replace(", ", ", a.") + " FROM pipeline_approval a"
+            + " JOIN pipeline_stage_run s ON s.tenant_id = a.tenant_id AND s.id = a.stage_run_id"
+            + " JOIN pipeline_run r ON r.tenant_id = a.tenant_id AND r.id = s.run_id"
+            + " WHERE a.status = 'PENDING' AND a.deadline_at_epoch_millis <= ?"
+            + " AND s.status = 'WAITING_APPROVAL' AND r.status = 'PAUSED'"
+            + " ORDER BY a.deadline_at_epoch_millis LIMIT ?";
+    private static final String INSERT_APPROVAL =
+            "INSERT INTO pipeline_approval (tenant_id, id, stage_run_id, status, requested_at_epoch_millis,"
+                    + " deadline_at_epoch_millis, approver_ids_json, decided_at_epoch_millis, decided_by, comment)"
+                    + " SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM pipeline_run r"
+                    + " JOIN pipeline_stage_run s ON s.tenant_id = r.tenant_id AND s.run_id = r.id"
+                    + " WHERE r.tenant_id = ? AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED') AND s.id = ?";
+    private static final String DECIDE_APPROVAL =
+            "UPDATE pipeline_approval SET status = ?, decided_at_epoch_millis = ?, decided_by = ?,"
+                    + " comment = ? WHERE tenant_id = ? AND stage_run_id = ? AND status = ?"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s"
+                    + " WHERE s.tenant_id = pipeline_approval.tenant_id AND s.id = pipeline_approval.stage_run_id"
+                    + " AND s.status = 'WAITING_APPROVAL' AND EXISTS (SELECT 1 FROM pipeline_run r"
+                    + " WHERE r.tenant_id = s.tenant_id AND r.id = s.run_id AND r.status = 'PAUSED'"
+                    + " AND r.fencing_token = ?))";
+    private static final RowMapper<PipelineApproval> MAPPER_ROW = (row, index) -> map(row);
+
+    private final JdbcTemplate jdbc;
+
+    public JdbcPipelineApprovalStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Optional<PipelineApproval> find(UUID tenantId, UUID stageRunId) {
+        return jdbc.query(SELECT_BY_STAGE, MAPPER_ROW, tenantId.toString(), stageRunId.toString()).stream()
+                .findFirst();
+    }
+
+    @Override
+    public List<PipelineApproval> due(Instant now, int limit) {
+        return jdbc.query(SELECT_DUE, MAPPER_ROW, now.toEpochMilli(), limit);
+    }
+
+    @Override
+    public void create(PipelineApproval approval, long runToken) {
+        String approvers;
+        try {
+            approvers = MAPPER.writeValueAsString(approval.approverIds());
+        } catch (JacksonException invalid) {
+            throw new IllegalStateException("pipeline approvers cannot be serialized", invalid);
+        }
+        jdbc.update(
+                INSERT_APPROVAL,
+                approval.tenantId().toString(),
+                approval.id().toString(),
+                approval.stageRunId().toString(),
+                approval.status().name(),
+                approval.requestedAt().toEpochMilli(),
+                approval.deadlineAt().toEpochMilli(),
+                approvers,
+                instant(approval.decidedAt()),
+                approval.decidedBy(),
+                approval.comment(),
+                approval.tenantId().toString(),
+                runToken,
+                approval.stageRunId().toString());
+    }
+
+    @Override
+    public boolean decide(
+            UUID tenantId,
+            UUID stageRunId,
+            PipelineApprovalStatus expected,
+            PipelineApprovalStatus decision,
+            String decidedBy,
+            String comment,
+            Instant now,
+            long runToken) {
+        return jdbc.update(
+                        DECIDE_APPROVAL,
+                        decision.name(),
+                        now.toEpochMilli(),
+                        decidedBy,
+                        comment,
+                        tenantId.toString(),
+                        stageRunId.toString(),
+                        expected.name(),
+                        runToken)
+                == 1;
+    }
+
+    private static PipelineApproval map(ResultSet row) throws SQLException {
+        try {
+            UUID[] approvers = MAPPER.readValue(row.getString("approver_ids_json"), UUID[].class);
+            return new PipelineApproval(
+                    UUID.fromString(row.getString("id")),
+                    UUID.fromString(row.getString("tenant_id")),
+                    UUID.fromString(row.getString("stage_run_id")),
+                    PipelineApprovalStatus.valueOf(row.getString("status")),
+                    Instant.ofEpochMilli(row.getLong("requested_at_epoch_millis")),
+                    Instant.ofEpochMilli(row.getLong("deadline_at_epoch_millis")),
+                    List.of(approvers),
+                    instant(row, "decided_at_epoch_millis"),
+                    row.getString("decided_by"),
+                    row.getString("comment"));
+        } catch (JacksonException | IllegalArgumentException invalid) {
+            throw new IllegalStateException("stored pipeline approval is invalid", invalid);
+        }
+    }
+
+    private static Long instant(Instant at) {
+        return at == null ? null : at.toEpochMilli();
+    }
+
+    private static Instant instant(ResultSet row, String column) throws SQLException {
+        long value = row.getLong(column);
+        return row.wasNull() ? null : Instant.ofEpochMilli(value);
+    }
+}

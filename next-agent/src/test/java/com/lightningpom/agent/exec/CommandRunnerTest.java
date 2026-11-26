@@ -17,7 +17,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -350,6 +352,35 @@ class CommandRunnerTest {
                 new CommandDispatch("bad", List.of("lightningpom-does-not-exist"), null, 5_000, Map.of());
 
         assertThrows(CommandExecutionException.class, () -> new CommandRunner(1024).run(dispatch));
+    }
+
+    @Test
+    void collectedOutputIsOrderedAcrossBothPipesAndKeepsUtf8Intact() {
+        List<com.lightningpom.protocol.CommandOutput> outputs = Collections.synchronizedList(new ArrayList<>());
+        CommandDispatch dispatch = new CommandDispatch(
+                "output",
+                List.of(
+                        javaBinary,
+                        "-cp",
+                        System.getProperty("java.class.path"),
+                        ProbeProcesses.class.getName(),
+                        "output"),
+                null,
+                30_000,
+                Map.of());
+
+        CommandResult result = new CommandRunner(4096).run(dispatch, outputs::add);
+
+        assertEquals(0, result.exitCode());
+        assertEquals(2, outputs.size());
+        assertEquals(
+                List.of(1L, 2L),
+                outputs.stream()
+                        .map(com.lightningpom.protocol.CommandOutput::seq)
+                        .sorted()
+                        .toList());
+        assertTrue(outputs.stream().anyMatch(output -> output.text().equals("out-你好")));
+        assertTrue(outputs.stream().anyMatch(output -> output.text().equals("err-✓")));
     }
 
     @Test

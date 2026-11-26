@@ -73,18 +73,21 @@ class JdbcCredentialRotationStoreTest {
                             NOW.toEpochMilli());
 
             assertEquals(
-                    new VersionCounts(1, 1, 0, 0, 0, 0),
+                    new VersionCounts(1, 1, 0, 0, 0, 0, 0),
                     store.countsByVersion().get(1),
                     "the first version has one asset and one registry row");
             assertEquals(
-                    new VersionCounts(0, 0, 1, 0, 0, 0), store.countsByVersion().get(2));
+                    new VersionCounts(0, 0, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(2));
 
             store.replace(CredentialRotationStore.ASSET, TENANT, asset.toString(), "v2:DDDD", 2);
 
             assertEquals(
-                    new VersionCounts(0, 1, 0, 0, 0, 0), store.countsByVersion().get(1));
+                    new VersionCounts(0, 1, 0, 0, 0, 0, 0),
+                    store.countsByVersion().get(1));
             assertEquals(
-                    new VersionCounts(1, 0, 1, 0, 0, 0), store.countsByVersion().get(2));
+                    new VersionCounts(1, 0, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(2));
             List<CredentialRotationStore.SecretRow> rows = store.secretRows();
             assertTrue(rows.stream()
                     .anyMatch(row -> row.table().equals(CredentialRotationStore.ASSET)
@@ -128,7 +131,8 @@ class JdbcCredentialRotationStoreTest {
             store.replace(CredentialRotationStore.GIT_REPOSITORY, TENANT, repository.toString(), "v2:FFFF", 2);
 
             assertEquals(
-                    new VersionCounts(0, 1, 1, 0, 0, 0), store.countsByVersion().get(2));
+                    new VersionCounts(0, 1, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(2));
             assertFalse(store.countsByVersion().containsKey(1), "both rows moved, so version 1 has no count");
             assertThrows(
                     IllegalArgumentException.class,
@@ -171,7 +175,7 @@ class JdbcCredentialRotationStoreTest {
                             "owner");
 
             assertEquals(
-                    new VersionCounts(0, 0, 0, 0, 0, 1),
+                    new VersionCounts(0, 0, 0, 0, 0, 1, 0),
                     store.countsByVersion().get(1),
                     "only the sealed variable names a version; the plaintext one has nothing to rotate");
             List<CredentialRotationStore.SecretRow> before = store.secretRows();
@@ -188,7 +192,8 @@ class JdbcCredentialRotationStoreTest {
             store.replace(CredentialRotationStore.TENANT_VARIABLE, TENANT, "DB_PASSWORD", "v2:HHHH", 2);
 
             assertEquals(
-                    new VersionCounts(0, 0, 0, 0, 0, 1), store.countsByVersion().get(2));
+                    new VersionCounts(0, 0, 0, 0, 0, 1, 0),
+                    store.countsByVersion().get(2));
             assertFalse(store.countsByVersion().containsKey(1), "the sealed row moved, and it was the only one at 1");
             assertTrue(
                     store.secretRows().stream()

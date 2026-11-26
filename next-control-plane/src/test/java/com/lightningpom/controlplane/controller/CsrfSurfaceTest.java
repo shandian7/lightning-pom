@@ -60,6 +60,9 @@ class CsrfSurfaceTest {
             "POST /api/v1/agent/enrollment",
             "POST /api/v1/runner/enrollment",
             "POST /api/v1/build-hooks/{configId}",
+            // Phase-two pipeline webhook: the caller proves the delivery with the hook's HMAC secret and
+            // never holds an operator session, so there is no session CSRF token to present.
+            "POST /api/v1/pipeline-hooks/{hookId}",
             // M15-4: a CI job holding a bearer token minted for one script and one machine. A CSRF token is a
             // session's answer to a cross-site write; this caller never had a session to carry one.
             "POST /api/v1/script-triggers/run",

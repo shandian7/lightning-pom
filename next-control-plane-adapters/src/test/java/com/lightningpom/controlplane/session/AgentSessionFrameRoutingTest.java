@@ -28,6 +28,8 @@ import com.lightningpom.credential.SingleUseNonceStore;
 import com.lightningpom.protocol.Base64Bytes;
 import com.lightningpom.protocol.Challenge;
 import com.lightningpom.protocol.ChallengeAnswer;
+import com.lightningpom.protocol.CommandOutput;
+import com.lightningpom.protocol.CommandOutputStream;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionResult;
 import com.lightningpom.protocol.DockerContainerAction;
@@ -200,6 +202,24 @@ class AgentSessionFrameRoutingTest {
         rig.session.stageDockerExec(failedId, failed);
         pump(rig, MsgType.DOCKER_FAILED, new DockerFailure(failedId, "BUSY"));
         assertEquals("BUSY", failed.failed.get(5, TimeUnit.SECONDS), "the shared failure frame must reach an exec");
+    }
+
+    @Test
+    void commandOutputChunksAreAttachedToTheResultInOrder() throws Exception {
+        Rig rig = new Rig();
+        CompletableFuture<CommandResult> command = rig.session.stage("c-output");
+        pump(rig, MsgType.COMMAND_OUTPUT, new CommandOutput("c-output", 1, CommandOutputStream.STDOUT, "one", false));
+        pump(rig, MsgType.COMMAND_OUTPUT, new CommandOutput("c-output", 2, CommandOutputStream.STDERR, "two", false));
+        pump(
+                rig,
+                MsgType.COMMAND_OUTPUT,
+                new CommandOutput("c-output", 2, CommandOutputStream.STDERR, "duplicate", false));
+        pump(rig, MsgType.COMMAND_RESULT, new CommandResult("c-output", 0, DIGEST, 3, DIGEST, 3, false, false, false));
+
+        CommandResult result = command.get(5, TimeUnit.SECONDS);
+        assertEquals(
+                List.of("one", "two"),
+                result.outputs().stream().map(CommandOutput::text).toList());
     }
 
     @Test

@@ -15,7 +15,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.io.TempDir;
  * Manifest pagination over a streamed file: the page is the smallest names after the cursor, and {@code hasMore}
  * tells the console whether another page exists without the service ever holding the whole list.
  */
-@Tag("standalone-delivery")
 class PipelineArtifactServiceTest {
 
     private static final Instant AT = Instant.parse("2026-11-26T00:00:00Z");

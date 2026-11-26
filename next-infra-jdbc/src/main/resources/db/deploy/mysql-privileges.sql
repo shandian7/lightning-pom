@@ -305,6 +305,25 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_stage_log_chunk TO 'lightningpom_app'@'%';
 
+-- Pipeline triggers and replay records (V123): configuration is updated or removed, while a consumed
+-- webhook request is released after a failed claim and cleaned by age, so both need row DML.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_trigger TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_trigger_request TO 'lightningpom_app'@'%';
+
+-- Approval gates (V124): the runtime creates the pending row and later records its decision.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_approval TO 'lightningpom_app'@'%';
+
+-- Multi-upstream release links (V125): immutable evidence of which artifact fed a release stage.
+GRANT SELECT, INSERT
+    ON lightningpom.pipeline_stage_upstream_artifact TO 'lightningpom_app'@'%';
+
+-- Tenant-local templates (V126): versioned updates and soft deletion are ordinary row DML.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_template TO 'lightningpom_app'@'%';
+
 FLUSH PRIVILEGES;
 
 -- Schema ownership should belong to a separate, human-operated account:

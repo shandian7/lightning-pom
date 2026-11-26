@@ -22,6 +22,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** Row mapping for the pipeline aggregate, kept separate from its SQL mutations. */
@@ -53,7 +54,7 @@ final class JdbcPipelineRows {
         PipelineStageConfig config;
         try {
             config = MAPPER.readValue(json, PipelineStageConfig.class);
-        } catch (RuntimeException e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             throw new IllegalStateException("stored pipeline stage config is invalid", e);
         }
         return new PipelineStageDefinition(

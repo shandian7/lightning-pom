@@ -8,6 +8,7 @@ import { PermissionProvider } from '../permissions/PermissionProvider';
 // each role; a test about a refusal supplies its own narrower loader instead.
 const ALL_ACTIONS = [
   'ABORT_COMMAND',
+  'APPROVE_PIPELINES',
   'CANCEL_TRANSFER',
   'CREATE_ENROLLMENT_CODE',
   'CREATE_TENANT',

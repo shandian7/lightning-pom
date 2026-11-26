@@ -10,6 +10,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.CommandGateway;
+import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.CommandGuardPolicy;
@@ -95,6 +96,17 @@ public final class DispatchCommandUseCase {
      */
     public CommandResult dispatch(
             Principal caller, TenantId tenant, AgentId id, CommandDispatch command, Instant now, String auditSubject) {
+        return dispatch(caller, tenant, id, command, now, auditSubject, null);
+    }
+
+    public CommandResult dispatch(
+            Principal caller,
+            TenantId tenant,
+            AgentId id,
+            CommandDispatch command,
+            Instant now,
+            String auditSubject,
+            CommandOutputSink outputSink) {
         RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, tenant);
         RoleBasedAuthorizer.requireRow(caller, Action.DISPATCH_COMMAND, ResourceType.AGENT, tenant, id.value(), null);
 
@@ -114,6 +126,20 @@ public final class DispatchCommandUseCase {
         }
 
         CommandResult result = gateway.dispatch(agent, command);
+        if (outputSink != null) {
+            try {
+                for (var output : result.outputs()) {
+                    outputSink.accept(output);
+                }
+                outputSink.completed(result);
+            } catch (RuntimeException outputFailed) {
+                LOG.log(
+                        System.Logger.Level.ERROR,
+                        "AUDIT_GAP action=command.output commandId=" + command.commandId() + " agentId=" + id
+                                + " cause=" + outputFailed.getClass().getSimpleName(),
+                        outputFailed);
+            }
+        }
 
         try {
             unitOfWork.run(() -> {

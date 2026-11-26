@@ -43,9 +43,9 @@ class UiContractFreshnessTest {
 
     /**
      * Regenerate the committed module with
-     * {@code mvn -pl next-archtests -am test -Dtest=UiContractFreshnessTest -DargLine='-Dlightningpom.contract.write=true'}.
-     * The flag travels through {@code argLine} because surefire does not forward an arbitrary {@code -D} from the
-     * Maven process to the forked one; the shorter form looks right and silently does nothing.
+     * {@code JAVA_TOOL_OPTIONS='-Dlightningpom.contract.write=true' ./mvnw -pl next-archtests -am test
+     * -Dtest=UiContractFreshnessTest}. The flag travels through {@code JAVA_TOOL_OPTIONS} because JaCoCo
+     * replaces the forked JVM's {@code argLine}; a plain Maven {@code -D} is silently dropped by surefire.
      */
     private static final String WRITE_PROPERTY = "lightningpom.contract.write";
 
@@ -94,16 +94,16 @@ class UiContractFreshnessTest {
         assertTrue(
                 Files.isRegularFile(committed),
                 SNAPSHOT + " does not exist; regenerate it with"
-                        + " `mvn -pl next-archtests -am test -Dtest=UiContractFreshnessTest -DargLine='-D"
-                        + WRITE_PROPERTY + "=true'` and rebuild the frontend slot");
+                        + " `JAVA_TOOL_OPTIONS='-Dlightningpom.contract.write=true' ./mvnw -pl next-archtests -am"
+                        + " test -Dtest=UiContractFreshnessTest` and rebuild the frontend slot");
         String actual = Files.readString(committed, StandardCharsets.UTF_8);
         assertEquals(
                 expected,
                 actual,
                 SNAPSHOT + " does not match what the control plane declares. Run"
-                        + " `mvn -pl next-archtests -am test -Dtest=UiContractFreshnessTest -DargLine='-D"
-                        + WRITE_PROPERTY + "=true'`, then `pnpm build` in ui/, and commit the module and the rebuilt"
-                        + " slot together.");
+                        + " `JAVA_TOOL_OPTIONS='-Dlightningpom.contract.write=true' ./mvnw -pl next-archtests -am"
+                        + " test -Dtest=UiContractFreshnessTest`, then `pnpm build` in ui/, and commit the module"
+                        + " and the rebuilt slot together.");
     }
 
     private static String render() throws IOException {
@@ -188,9 +188,10 @@ class UiContractFreshnessTest {
         out.append(" * Generated from the control plane's sources by next-archtests' UiContractFreshnessTest:\n");
         out.append(" * the routes the controllers declare, the protocol's refusal codes, and the answer codes\n");
         out.append(" * the advice emits. Do not edit by hand; regenerate with\n");
-        out.append(" * `./mvnw -pl next-archtests -am test -Dtest=UiContractFreshnessTest\n");
-        out.append(" *   -DargLine='-Dlightningpom.contract.write=true'` (the flag must ride argLine: a plain -D is\n");
-        out.append(" * silently dropped by surefire), then rebuild the frontend slot. A route whose path is not a\n");
+        out.append(
+                " * `JAVA_TOOL_OPTIONS='-Dlightningpom.contract.write=true' ./mvnw -pl next-archtests -am" + " test\n");
+        out.append(
+                " *   -Dtest=UiContractFreshnessTest`, then rebuild the frontend slot. A route whose path is not a\n");
         out.append(" * string literal is invisible to the scan that writes this module, which is what the floors\n");
         out.append(" * in that test watch for.\n");
         out.append(" */\n\n");

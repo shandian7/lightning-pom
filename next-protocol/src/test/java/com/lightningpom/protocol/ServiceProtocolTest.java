@@ -276,7 +276,9 @@ class ServiceProtocolTest {
         assertEquals(MsgType.STAGE_ACTIVITY, MsgType.fromCode(89));
         assertEquals(90, MsgType.STAGE_ACTIVITY_ACK.code());
         assertEquals(MsgType.STAGE_ACTIVITY_ACK, MsgType.fromCode(90));
-        assertEquals(86, MsgType.values().length);
+        assertEquals(91, MsgType.COMMAND_OUTPUT.code());
+        assertEquals(MsgType.COMMAND_OUTPUT, MsgType.fromCode(91));
+        assertEquals(87, MsgType.values().length);
     }
 
     @Test

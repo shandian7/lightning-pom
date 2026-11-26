@@ -183,6 +183,8 @@ public class SecurityConfiguration {
                         // the route is one segment wide so the configuration id is the only thing it can name.
                         .requestMatchers(HttpMethod.POST, "/api/v1/build-hooks/*")
                         .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/pipeline-hooks/*")
+                        .permitAll()
                         // A script trigger has no session either (M15-4): the bearer token is the credential,
                         // and the row it resolves to decides the script, the machine and the parameters. The
                         // path is fixed rather than a variable because there is nothing else to name.
@@ -198,6 +200,7 @@ public class SecurityConfiguration {
                     var uri = request.getRequestURI();
                     return "POST".equals(request.getMethod())
                             && (uri.startsWith("/api/v1/build-hooks/")
+                                    || uri.startsWith("/api/v1/pipeline-hooks/")
                                     || "/api/v1/script-triggers/run".equals(uri)
                                     || "/api/v1/build-triggers/run".equals(uri));
                 }))

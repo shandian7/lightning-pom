@@ -241,7 +241,7 @@ class FileTransferContractTest {
     @Test
     void theFileFramesAppendToTheCodeTableWithoutDisturbingTheOldOnes() {
         assertEquals(
-                86,
+                87,
                 MsgType.values().length,
                 "nine frames before file transfer, nine added for it, six for docker reads, two for container"
                         + " actions, five for images, one for pull cancellation, four for container logs, six for"
@@ -251,7 +251,7 @@ class FileTransferContractTest {
                         + " revision poll, five for constant services, two for service logs, one for the service"
                         + " snapshot, two for read-only file management, two for the write face, five for agent"
                         + " self-upgrade, one for the cancelled process tree's exit, two for the runner's activity"
-                        + " report and its acknowledgement, nothing reused");
+                        + " report and its acknowledgement, one for ordered command output, nothing reused");
         assertEquals(1, MsgType.HELLO.code());
         assertEquals(9, MsgType.ERROR.code());
         assertEquals(10, MsgType.FILE_OPEN.code());
@@ -282,6 +282,8 @@ class FileTransferContractTest {
         assertEquals(45, MsgType.BUILD_END.code());
         assertEquals(46, MsgType.BUILD_CANCEL.code(), "the newest frame is appended, never slotted in");
         assertEquals(47, MsgType.DOCKER_BUILD_OPEN.code());
+        assertEquals(91, MsgType.COMMAND_OUTPUT.code(), "command output is appended after pipeline reconciliation");
+        assertEquals(MsgType.COMMAND_OUTPUT, MsgType.fromCode(91));
         assertEquals(48, MsgType.SWARM_LIST_REQUEST.code());
         assertEquals(49, MsgType.SWARM_NODES_RESULT.code());
         assertEquals(50, MsgType.SWARM_SERVICES_RESULT.code());

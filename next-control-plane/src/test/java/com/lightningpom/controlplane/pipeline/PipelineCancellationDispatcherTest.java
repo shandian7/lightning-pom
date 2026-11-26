@@ -57,7 +57,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,7 +70,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  * notification is cancelled at the delivery row rather than by a process, and a release goes through its own
  * use case first. None of that was reachable from the HTTP tests, which stop at the run's status.
  */
-@Tag("standalone-delivery")
 class PipelineCancellationDispatcherTest {
 
     private static final TenantId TENANT = TenantId.STANDALONE;

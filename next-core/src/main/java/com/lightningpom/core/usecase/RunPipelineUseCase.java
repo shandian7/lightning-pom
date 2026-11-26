@@ -86,12 +86,36 @@ public final class RunPipelineUseCase {
         PipelineDefinition definition = requireDefinition(tenant, definitionId);
         PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun);
         return start(
-                caller,
+                caller.id(),
                 tenant,
                 definition,
                 snapshot,
                 PipelineJson.writeSnapshot(snapshot),
                 PipelineTriggerSource.MANUAL,
+                null,
+                idempotencyKey,
+                now);
+    }
+
+    public PipelineStartResult startAutomatic(
+            TenantId tenant,
+            UUID definitionId,
+            PipelineTriggerSource source,
+            String actor,
+            String idempotencyKey,
+            Instant now) {
+        if (source != PipelineTriggerSource.CRON && source != PipelineTriggerSource.HOOK) {
+            throw new IllegalArgumentException("automatic starts require CRON or HOOK");
+        }
+        PipelineDefinition definition = requireDefinition(tenant, definitionId);
+        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun);
+        return start(
+                actor,
+                tenant,
+                definition,
+                snapshot,
+                PipelineJson.writeSnapshot(snapshot),
+                source,
                 null,
                 idempotencyKey,
                 now);
@@ -125,7 +149,7 @@ public final class RunPipelineUseCase {
                 ? PipelineJson.writeSnapshot(selected)
                 : snapshotJson == null ? PipelineJson.writeSnapshot(selected) : snapshotJson;
         return start(
-                caller,
+                caller.id(),
                 tenant,
                 definition,
                 selected,
@@ -137,7 +161,7 @@ public final class RunPipelineUseCase {
     }
 
     private PipelineStartResult start(
-            Principal caller,
+            String actor,
             TenantId tenant,
             PipelineDefinition definition,
             PipelineDefinitionSnapshot snapshot,
@@ -173,7 +197,7 @@ public final class RunPipelineUseCase {
                 1,
                 PipelineRunStatus.QUEUED,
                 source,
-                caller.id(),
+                actor,
                 idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey,
                 rerunOf,
                 null,
@@ -198,7 +222,7 @@ public final class RunPipelineUseCase {
                 PipelineRun created = creation.run();
                 audit.append(AuditEvent.of(
                         tenant,
-                        caller.id(),
+                        actor,
                         source == PipelineTriggerSource.RERUN ? RERUN : RUN,
                         AuditTargets.PIPELINE_RUN + created.id(),
                         AuditDetails.of(
@@ -250,10 +274,16 @@ public final class RunPipelineUseCase {
             }
             List<PipelineStageRun> stages = store.stages(tenant.value(), runId);
             for (PipelineStageRun stage : stages) {
-                if (stage.status() == PipelineStageStatus.RUNNING) {
+                if (stage.status() == PipelineStageStatus.RUNNING
+                        && (stage.buildRunId() != null
+                                || stage.commandRunId() != null
+                                || stage.releaseBatchId() != null
+                                || stage.targetKind() == com.lightningpom.core.pipeline.PipelineTargetKind.RUNNER
+                                || stage.targetKind() == com.lightningpom.core.pipeline.PipelineTargetKind.CHANNEL)) {
                     store.requestStageCancel(
                             tenant.value(), stage.id(), UUID.randomUUID().toString(), now);
-                } else if (stage.status() == PipelineStageStatus.QUEUED) {
+                } else if (stage.status() == PipelineStageStatus.QUEUED
+                        || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
                     // A stage created but not started has no process to stop, so it is finished here rather
                     // than left for a dispatcher that only speaks to RUNNING work. Without this branch the
                     // cancellation can never converge: the executor only writes CANCELLED for stages it has

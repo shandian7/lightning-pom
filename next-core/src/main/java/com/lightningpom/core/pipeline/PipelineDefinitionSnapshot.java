@@ -48,7 +48,8 @@ public record PipelineDefinitionSnapshot(
                                 stage.failurePolicy(),
                                 stage.runIf(),
                                 stage.timeoutSeconds(),
-                                stage.enabled()))
+                                stage.enabled(),
+                                stage.parallelGroup()))
                         .toList(),
                 deliveryFailureAffectsRun);
     }

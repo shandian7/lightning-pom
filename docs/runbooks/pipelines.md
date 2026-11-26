@@ -1,21 +1,22 @@
-# Runbook：流水线取消、异常恢复与租约（一期）
+# Runbook：流水线取消、异常恢复与租约（二期；三期规划）
 
 **适用**：OWNER / OPERATOR；平台管理员不参与租户业务操作。
-HTTP 形状见 `docs/API.md` 的“流水线（一期）”。
+HTTP 形状见 `docs/API.md` 的“流水线（二期）”；三期 v2 规划契约见流水线需求文档 §17.10。三期路由在实现前不属于当前机器可读契约基线。
 
 ## 1. 运行与排障入口
 
 1. 打开“流水线”页，先确认定义已启用且至少一个阶段启用。
 2. 手动触发后，运行详情按阶段顺序展示 `QUEUED/RUNNING/SUCCEEDED/FAILED/SKIPPED/CANCELLED/PARTIAL/ABNORMAL`。
-3. BUILD 阶段记录 `buildRunId`，RELEASE 记录 `releaseBatchId`，SCRIPT 记录 `scriptRunId/commandRunId`，NOTIFY 记录 `notificationDeliveryId` 与真实 delivery 状态。
-4. 日志弹窗使用服务端返回的 `nextSeq` 作为下一次 `afterSeq`；不要根据已读行数自行推算。
-5. `ABNORMAL` 只表示控制面已收敛但未能确认后台干净退出，不能当成成功或已取消。
+3. BUILD 阶段记录 `buildRunId`，RELEASE 记录 `releaseBatchId`（v2 同时记录有序 `releaseBatchIds`），SCRIPT 记录 `scriptRunId/commandRunId`，NOTIFY 记录 `notificationDeliveryId` 与真实 delivery 状态。
+4. 并行组按 barrier 展示；SCRIPT fan-out 的父阶段只汇总，逐 agent 子阶段各有独立日志和取消 ACK。
+5. 日志弹窗使用服务端返回的 `nextSeq` 作为下一次 `afterSeq`；不要根据已读行数自行推算。
+6. `ABNORMAL` 只表示控制面已收敛但未能确认后台干净退出，不能当成成功或已取消。
 
 ## 2. 主动取消
 
 `POST /api/v1/pipeline-runs/{runId}/cancel` 只登记一次停止意图：
 
-- `QUEUED/RUNNING` 首次取消返回 202 `ACCEPTED`；重复取消返回 200 `CANCELLING`。
+- `QUEUED/RUNNING/PAUSED` 首次取消返回 202 `ACCEPTED`；重复取消返回 200 `CANCELLING`。`PAUSED` 的审批阶段没有进程，直接落 `CANCELLED`，不参与 ACK 等待。
 - run 已 `CANCELLED/ABNORMAL` 返回 200 `ALREADY_TERMINAL`；`SUCCEEDED/FAILED/PARTIAL` 返回 409 `RUN_NOT_CANCELLABLE`。
 - run 不存在、已软删除或跨租户返回 404 `PIPELINE_NOT_FOUND`。
 - 以上拒绝都走流水线异常 advice（`@Order(0)`）。若看到 500，说明新错误类型没有登记 handler，属于缺陷而不是预期行为。
@@ -24,6 +25,7 @@ HTTP 形状见 `docs/API.md` 的“流水线（一期）”。
 - 超时、`UNREACHABLE`、后代仍存活或 token 不匹配落 `ABNORMAL`，并写 `pipeline.cancel` 审计。
 - 取消前已有 `FAILED` 阶段时终态仍为 `FAILED`；发布已有成功目标时为 `PARTIAL`。
 - NOTIFY 不参与进程 ACK；提交前取消则 delivery/stage 为 `CANCELLED`，已提交发送则保留真实 `SENT/DEAD`，stage 记 `CANCELLED_AFTER_SUBMIT`。
+- RELEASE v2 逐批次取消；只有全部批次确认停止后才 ACK，任一已有目标成功则 stage/run 落 `PARTIAL`。
 - 取消请求后不再调度 finalizer，不自动回滚已发布的文件。
 
 ### 2.1 取消后仍是 RUNNING
@@ -84,18 +86,64 @@ WHERE tenant_id = ? AND run_id = ?;
 - BUILD/RELEASE 超时且无法确认停止：stage `ABNORMAL/TIMEOUT`。
 - SCRIPT 已知超时：stage `FAILED/TIMEOUT`。
 - NOTIFY 投递超时：delivery `DEAD`，stage 仍 `SUCCEEDED + reason=NOTIFY_DELIVERY_TIMEOUT`；是否影响 run 由 run 快照中的 `deliveryFailureAffectsRun` 决定。
+- APPROVAL 以 `pipeline_approval.deadline_at` 为准，超时落 `FAILED/APPROVAL_TIMEOUT`，不按普通 RUNNING stage watchdog 处理。
 - 阶段引用在运行时消失：`FAILED/REFERENCE_GONE`；RELEASE 上游不是成功 BUILD：`FAILED/UPSTREAM_NOT_BUILT`；解析后的配置超过 64 KiB：`FAILED/STAGE_CONFIG_INVALID`。
 - BUILD `UP_TO_DATE`：stage `SKIPPED + reason=UP_TO_DATE`，不会自动复用旧产物。
 
 ## 5. 日志与产物
 
 - 日志按 256 KiB 分块，`afterSeq` 游标读取；单阶段默认上限 50 MiB，超出后 `truncated=true`，并追加一条明确的 `log truncated: max bytes per stage reached` 标记。终态阶段恰好读满一页时仍返回 `done=true`，下一页以服务端 `nextSeq` 继续。
+- SCRIPT 二期通过 `COMMAND_OUTPUT(91)` 采集 stdout/stderr；输出先于 `COMMAND_RESULT` 和取消 ACK 写完，避免取消后丢尾部日志。输出可能包含脚本主动打印的敏感内容，只授 `READ_PIPELINE_DETAILS`，并按日志保留策略清理。
 - `lightningpom.pipeline.log.retention-days` 默认 30 天，每天 03:00 清理；run 摘要与审计不随日志清理删除。
 - 产物索引指向 `artifacts/<configId>/<buildNo>` 与 `manifest.txt`，下载前校验 manifest 和根目录，拒绝路径穿越。
 - 产物过期后列表仍显示 `EXPIRED`，manifest/download 返回 410 `ARTIFACT_EXPIRED`；runner 缺失或已撤销也返回同一 410。不要删除索引来“修复”历史。
 - runner 侧产物和工作区按 `build_config.retention_days` 清理，与流水线日志保留是两套策略。
 
-## 6. 指标与告警
+## 6. 定时、Webhook 与审批
+
+- CRON 使用 IANA 时区；`next_fire_at` 到期后由数据库 `claim_token` 认领。错过 `lightningpom.pipeline.trigger.misfire-grace-seconds`（默认 60 秒）只记一次 `MISSED`，不补跑。
+- Webhook 密钥只在创建/轮换时返回一次；签名覆盖 `timestamp + "." + body`，时间窗 5 分钟。`X-LightningPom-Event-Id` 是 replay/幂等键，重复请求返回 401 `PIPELINE_HOOK_REPLAY`，超过最小间隔返回 429。
+- 审批进入 `WAITING_APPROVAL` 时 run 为 `PAUSED`，租约延到审批截止时间加宽限；批准恢复 `RUNNING`，拒绝或超时强制 `FAILED`。
+- 只有 `pipeline_approval.approver_ids_json` 中的用户且具有 `APPROVE_PIPELINES` 才能决定；403 `APPROVAL_DENIED` 与 409 `APPROVAL_NOT_PENDING` 不应通过重试绕过。
+
+## 7. 多上游发布与模板库
+
+- RELEASE v2 的每个上游 BUILD 必须成功且存在产物索引；每个上游展开为一个独立发布批次，`releaseBatchIds` 顺序与 `upstreamStageKeys` 一致。
+- 多批次任一 `FAILED` 则阶段失败，任一 `PARTIAL` 则阶段部分成功；取消逐批次确认，不把“已请求停止”当作“已停止”。
+- 模板严格租户内隔离；实例化会重新校验 build/script/agent/channel 引用。引用消失时拒绝实例化，不静默复用旧快照。
+
+## 8. 三期 DAG、条件与重试（规划）
+
+- v2 使用 `formatVersion=2` 与 `dependsOn`；运行拓扑在触发时冻结，运行期不得改图。
+- `ALL` 等所有依赖终态；`ANY/QUORUM` 达到阈值即可启动。剩余依赖取消时必须走 ACK，未启动依赖记 `JOIN_SHORT_CIRCUIT`。
+- 条件表达式错误 fail closed，阶段记 `FAILED/EXPRESSION_ERROR`；不要通过修改数据库绕过表达式校验。
+- 自动重试的 `next_retry_at_epoch_millis` 由服务端持久化；每个 attempt 的日志、产物和审计独立。人工单阶段重试与自动重试不是同一操作。
+- `ABNORMAL` run 不自动续跑；只有 run 仍活跃时，当前 attempt 的租约过期才可重新领取。
+
+## 9. 三期队列、资源锁与配额（规划）
+
+- v2 等待准入的 `QUEUED` run 不占定义活跃槽位；`RUNNING/PAUSED/CANCELLING` 才占槽。v1 保持原占槽规则。
+- 排队事实写入 `pipeline_queue_item`；claim 过期可重领。人工放行/过期使用 CAS，重复操作必须幂等。
+- 资源锁按 `(tenant_id, concurrency_key)` 持锁到阶段终态；租户/定义/全局配额读取 `pipeline_concurrency_policy`，不能靠内存计数。
+- 队列满时按定义返回 `QUEUE/SKIP/FAIL`；TTL 过期记 `QUEUE_EXPIRED` 并审计。
+- 排查“一直 QUEUED”时依次检查依赖/join、失败门禁、审批 barrier、资源锁 holder、租户/全局配额和队列 TTL。
+
+## 10. 三期链、跨租户与模板（规划）
+
+- 同租户链使用事务 outbox；上游终态只入队一次，下游 run 幂等键为 `chain:<eventId>`。
+- 下游忙时按链配置 `SKIP` 或 `QUEUE`；`SKIP` 不排队、不影响上游。链事件过期记 `CHAIN_STALE`，避免停机后补跑风暴。
+- 跨租户链与模板默认关闭。派发前必须同时校验双方 grant、scope、有效期与启用状态；撤销只阻止未来触发。
+- `READ_ARTIFACT/READ_LOG` 是显式 scope；默认只共享状态/原因，不共享日志、产物或密钥。
+- 跨租户模板只共享可移植视图。实例化必须绑定接收方本租户资源；撤销共享不影响已实例化定义。
+
+## 11. 三期矩阵、循环、子流水线与干跑（规划）
+
+- 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。
+- 父聚合行不执行用户动作；每个实例/attempt 独立日志与产物。矩阵/循环取消时停止创建新实例，在途实例全部 ACK。
+- SYNC 子流水线等待子 run 终态；ASYNC 子流水线通过 `pipeline_subrun_event` 回续输出，不重新启动父阶段。
+- `dryRun=true` 只做参数、权限、图和链配置校验；不执行阶段、不创建子 run、不写链事件、不申请资源锁、不发通知。结果必须标记“未执行”。
+
+## 12. 指标与告警
 
 至少关注：
 
@@ -104,18 +152,19 @@ WHERE tenant_id = ? AND run_id = ?;
 - `pipeline_queue_wait_seconds`
 - `pipeline_lease_recovered_total`
 - `pipeline_cancel_ack_timeout_total`
+- 三期规划：`pipeline_graph_ready_stages`、`pipeline_graph_blocked_total{reason}`、`pipeline_queue_depth{tenant}`、`pipeline_retry_total{kind,result}`、`pipeline_chain_event_total{state,reason}`、`pipeline_expression_error_total`
 
 `pipeline_lease_recovered_total` 持续增长时检查实例时钟、数据库锁等待和 agent 心跳；`pipeline_cancel_ack_timeout_total` 增长时检查 agent 版本、网络与进程树 ACK。
 
-## 7. 特性开关
+## 13. 特性开关
 
 - `lightningpom.pipeline.enabled=false`：关闭 pipeline 控制器与执行组件，权限快照过滤 `pipelines` 页面和按钮，API 返回 404。
-- V118–V120 迁移仍执行；重新打开开关不需要回滚数据库。
+- V118–V127 迁移仍执行；重新打开开关不需要回滚数据库。三期 V128–V131 在实现后同样执行，未打开子开关时拒绝新 v2 写操作，但已存在 v2 run 继续收敛。
 - 关闭开关不会取消已经存在的 run 数据库事实，但控制面不再推进它们；重新打开后由 reconciler 按租约规则收敛。
 
-## 8. 明确不做
+## 14. 明确不做
 
-- 不自动续跑、不自动重跑、不把 `ABNORMAL` 显示为已取消。
-- 不采集 SCRIPT stdout/stderr 原文，只记录生命周期与摘要。
-- 不支持 cron/webhook、审批、并行阶段、多上游 RELEASE 或模板市场。
+- 不自动续跑、不把 `ABNORMAL` 显示为已取消；自动重试只按 v2 显式策略执行。
+- 不做有环图、跨集群调度、无界扇出/循环或运行期任意改图。
+- 跨租户链与模板必须双向授权、显式 scope、有效期和可撤销；不提供公开模板市场或跨租户实时引用。
 - 不因日志/产物清理删除 run 历史，不手工篡改 fencing token 或取消 ACK 字段。

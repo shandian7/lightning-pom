@@ -31,10 +31,9 @@ class JdbcRbacBootstrapStoreTest {
             bootstrap.run(AT);
 
             assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
-            // 47 actions for the owner: the rollback opened its own action (T275), the services writes their
-            // own (T288), the tenant variables theirs (T300), and V118 added the three pipeline actions.
+            // 48 actions for the owner, including V127's pipeline approval action.
             assertEquals(
-                    47,
+                    48,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
@@ -61,11 +60,9 @@ class JdbcRbacBootstrapStoreTest {
                                     + " (SELECT id FROM tenant_role WHERE tenant_id = ? AND slug = 'observer')",
                             tenant.toString(),
                             tenant.toString()));
-            // 40 menus for the owner: the rollback button rides the new action, the registry page and
-            // its two buttons joined with the console's object split, and V118 added the pipeline page with
-            // its nine buttons.
+            // 41 menus for the owner, including V127's approval button.
             assertEquals(
-                    40,
+                    41,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"

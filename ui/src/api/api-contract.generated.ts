@@ -2,9 +2,8 @@
  * Generated from the control plane's sources by next-archtests' UiContractFreshnessTest:
  * the routes the controllers declare, the protocol's refusal codes, and the answer codes
  * the advice emits. Do not edit by hand; regenerate with
- * `./mvnw -pl next-archtests -am test -Dtest=UiContractFreshnessTest
- *   -DargLine='-Dlightningpom.contract.write=true'` (the flag must ride argLine: a plain -D is
- * silently dropped by surefire), then rebuild the frontend slot. A route whose path is not a
+ * `JAVA_TOOL_OPTIONS='-Dlightningpom.contract.write=true' ./mvnw -pl next-archtests -am test
+ *   -Dtest=UiContractFreshnessTest`, then rebuild the frontend slot. A route whose path is not a
  * string literal is invisible to the scan that writes this module, which is what the floors
  * in that test watch for.
  */
@@ -26,7 +25,10 @@ export const API_ROUTES = [
   'DELETE /api/v1/docker-registries/{id}',
   'DELETE /api/v1/git-repositories/{id}',
   'DELETE /api/v1/invitations/{invitationId}',
+  'DELETE /api/v1/pipeline-templates/{templateId}',
   'DELETE /api/v1/pipelines/{id}',
+  'DELETE /api/v1/pipelines/{id}/triggers/cron',
+  'DELETE /api/v1/pipelines/{id}/triggers/hook',
   'DELETE /api/v1/platform/admins/{userId}',
   'DELETE /api/v1/roles/{roleId}',
   'DELETE /api/v1/scripts/{id}',
@@ -111,9 +113,12 @@ export const API_ROUTES = [
   'GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest',
   'GET /api/v1/pipeline-runs/{runId}/stages',
   'GET /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs',
+  'GET /api/v1/pipeline-templates',
+  'GET /api/v1/pipeline-templates/{templateId}',
   'GET /api/v1/pipelines',
   'GET /api/v1/pipelines/{id}',
   'GET /api/v1/pipelines/{id}/runs',
+  'GET /api/v1/pipelines/{id}/triggers',
   'GET /api/v1/platform/admins',
   'GET /api/v1/platform/credentials/keyring',
   'GET /api/v1/platform/tenants',
@@ -201,11 +206,18 @@ export const API_ROUTES = [
   'POST /api/v1/invitations/accept',
   'POST /api/v1/login',
   'POST /api/v1/me/oidc-bind',
+  'POST /api/v1/pipeline-hooks/{hookId}',
   'POST /api/v1/pipeline-runs/{runId}/cancel',
   'POST /api/v1/pipeline-runs/{runId}/rerun',
+  'POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve',
+  'POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/reject',
+  'POST /api/v1/pipeline-templates',
+  'POST /api/v1/pipeline-templates/{templateId}/instantiate',
   'POST /api/v1/pipelines',
   'POST /api/v1/pipelines/{id}/copy',
   'POST /api/v1/pipelines/{id}/runs',
+  'POST /api/v1/pipelines/{id}/templates',
+  'POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret',
   'POST /api/v1/platform/admins',
   'POST /api/v1/platform/credentials/keyring/rotate',
   'POST /api/v1/platform/tenants',
@@ -249,7 +261,10 @@ export const API_ROUTES = [
   'PUT /api/v1/build-configs/{configId}/hook',
   'PUT /api/v1/build-configs/{id}',
   'PUT /api/v1/members/{userId}/roles',
+  'PUT /api/v1/pipeline-templates/{templateId}',
   'PUT /api/v1/pipelines/{id}',
+  'PUT /api/v1/pipelines/{id}/triggers/cron',
+  'PUT /api/v1/pipelines/{id}/triggers/hook',
   'PUT /api/v1/platform/tenants/{tenantId}/status',
   'PUT /api/v1/roles/{roleId}',
   'PUT /api/v1/scripts/{id}',
@@ -276,6 +291,8 @@ export const API_ERROR_CODES = [
 
 export const API_ANSWER_CODES = [
   'AGENT_UNREACHABLE',
+  'APPROVAL_DENIED',
+  'APPROVAL_NOT_PENDING',
   'ARTIFACT_EXPIRED',
   'ASSET_UNREACHABLE',
   'BUILD_CONFIG_IN_USE',
@@ -333,6 +350,8 @@ export const API_ANSWER_CODES = [
   'PARTIAL_OPERATION',
   'PIPELINE_CONFLICT',
   'PIPELINE_DISABLED',
+  'PIPELINE_HOOK_RATE_LIMITED',
+  'PIPELINE_HOOK_REPLAY',
   'PIPELINE_NOT_FOUND',
   'PLATFORM_ADMIN_ALREADY_EXISTS',
   'ROLE_BUILTIN_IMMUTABLE',
@@ -485,6 +504,9 @@ export const API_REQUEST_FIELDS = {
   'CreateTenantRequest': [
     'displayName',
   ],
+  'DecideApproval': [
+    'comment',
+  ],
   'EnabledPipeline': [
     'enabled',
   ],
@@ -517,6 +539,11 @@ export const API_REQUEST_FIELDS = {
     'listenAddr',
     'advertiseAddr',
     'force',
+  ],
+  'InstantiatePipelineTemplate': [
+    'name',
+    'description',
+    'enabled',
   ],
   'JoinRequest': [
     'confirmJoin',
@@ -637,10 +664,25 @@ export const API_REQUEST_FIELDS = {
     'newCommitOnly',
     'updatedAtEpochMillis',
   ],
+  'SaveCronTrigger': [
+    'cronExpression',
+    'timezone',
+    'enabled',
+    'minIntervalSeconds',
+  ],
+  'SaveHookTrigger': [
+    'enabled',
+    'minIntervalSeconds',
+  ],
   'SavePipeline': [
     'name',
     'description',
     'enabled',
+    'stages',
+  ],
+  'SavePipelineTemplate': [
+    'name',
+    'description',
     'stages',
   ],
   'ScriptRequest': [
@@ -738,6 +780,12 @@ export const API_REQUEST_FIELDS = {
   ],
   'UpdateConfigBody': [
     'values',
+  ],
+  'UpdatePipelineTemplate': [
+    'expectedVersion',
+    'name',
+    'description',
+    'stages',
   ],
   'UpdateRoleBody': [
     'nameKey',
@@ -1128,6 +1176,9 @@ export const API_RECORD_FIELDS = {
     'headerName',
     'parameterName',
   ],
+  'DecideApproval': [
+    'comment',
+  ],
   'DeleteView': [
     'id',
     'deleted',
@@ -1228,6 +1279,11 @@ export const API_RECORD_FIELDS = {
     'listenAddr',
     'advertiseAddr',
     'force',
+  ],
+  'InstantiatePipelineTemplate': [
+    'name',
+    'description',
+    'enabled',
   ],
   'InvitationCreated': [
     'id',
@@ -1434,6 +1490,17 @@ export const API_RECORD_FIELDS = {
     'buttons',
     'scopes',
   ],
+  'PipelineApprovalView': [
+    'id',
+    'stageRunId',
+    'status',
+    'requestedAtEpochMillis',
+    'deadlineAtEpochMillis',
+    'approverIds',
+    'decidedAtEpochMillis',
+    'decidedBy',
+    'comment',
+  ],
   'PipelineArtifactView': [
     'id',
     'buildRunId',
@@ -1453,6 +1520,9 @@ export const API_RECORD_FIELDS = {
     'runId',
     'status',
     'cancelRequestedAtEpochMillis',
+  ],
+  'PipelineDefinitionReference': [
+    'id',
   ],
   'PipelineDefinitionSummaryView': [
     'id',
@@ -1474,6 +1544,12 @@ export const API_RECORD_FIELDS = {
     'createdAtEpochMillis',
     'updatedAtEpochMillis',
     'stages',
+  ],
+  'PipelineHookError': [
+    'error',
+  ],
+  'PipelineHookRunAccepted': [
+    'id',
   ],
   'PipelineLogEntryView': [
     'seq',
@@ -1542,6 +1618,7 @@ export const API_RECORD_FIELDS = {
     'stageRunId',
     'stageKey',
     'attempt',
+    'targetKey',
     'status',
     'configVersion',
     'configJson',
@@ -1551,6 +1628,7 @@ export const API_RECORD_FIELDS = {
     'upstreamStageRunId',
     'buildRunId',
     'releaseBatchId',
+    'releaseBatchIds',
     'scriptRunId',
     'commandRunId',
     'notificationDeliveryId',
@@ -1566,6 +1644,55 @@ export const API_RECORD_FIELDS = {
     'notificationStatus',
     'notificationAttempts',
     'notificationLastError',
+    'approval',
+  ],
+  'PipelineTemplateReference': [
+    'id',
+  ],
+  'PipelineTemplateStageView': [
+    'stageKey',
+    'kind',
+    'positionIndex',
+    'configVersion',
+    'config',
+    'configJson',
+    'failurePolicy',
+    'runIf',
+    'timeoutSeconds',
+    'enabled',
+    'parallelGroup',
+  ],
+  'PipelineTemplateSummaryView': [
+    'id',
+    'name',
+    'description',
+    'templateVersion',
+    'updatedAtEpochMillis',
+  ],
+  'PipelineTemplateView': [
+    'id',
+    'name',
+    'description',
+    'templateVersion',
+    'stages',
+    'createdAtEpochMillis',
+    'updatedAtEpochMillis',
+  ],
+  'PipelineTriggerConfigurationView': [
+    'trigger',
+    'secret',
+  ],
+  'PipelineTriggerView': [
+    'id',
+    'kind',
+    'cronExpression',
+    'timezone',
+    'enabled',
+    'nextFireAtEpochMillis',
+    'lastFiredAtEpochMillis',
+    'lastMissedAtEpochMillis',
+    'minIntervalSeconds',
+    'secretConfigured',
   ],
   'PlatformTenantView': [
     'tenantId',
@@ -1838,11 +1965,42 @@ export const API_RECORD_FIELDS = {
     'newCommitOnly',
     'updatedAtEpochMillis',
   ],
+  'SaveCronTrigger': [
+    'cronExpression',
+    'timezone',
+    'enabled',
+    'minIntervalSeconds',
+  ],
+  'SaveDefinitionTemplate': [
+    'name',
+    'description',
+  ],
+  'SaveHookTrigger': [
+    'enabled',
+    'minIntervalSeconds',
+  ],
   'SavePipeline': [
     'name',
     'description',
     'enabled',
     'stages',
+  ],
+  'SavePipelineTemplate': [
+    'name',
+    'description',
+    'stages',
+  ],
+  'SavePipelineTemplateStage': [
+    'stageKey',
+    'kind',
+    'positionIndex',
+    'configVersion',
+    'config',
+    'failurePolicy',
+    'runIf',
+    'timeoutSeconds',
+    'enabled',
+    'parallelGroup',
   ],
   'SaveStage': [
     'stageKey',
@@ -2125,6 +2283,12 @@ export const API_RECORD_FIELDS = {
   ],
   'UpdateConfigBody': [
     'values',
+  ],
+  'UpdatePipelineTemplate': [
+    'expectedVersion',
+    'name',
+    'description',
+    'stages',
   ],
   'UpdateRoleBody': [
     'nameKey',
@@ -2559,6 +2723,9 @@ export const API_RECORD_TYPES = {
     'headerName': 'string',
     'parameterName': 'string',
   },
+  'DecideApproval': {
+    'comment': 'string',
+  },
   'DeleteView': {
     'id': 'string',
     'deleted': 'boolean',
@@ -2659,6 +2826,11 @@ export const API_RECORD_TYPES = {
     'listenAddr': 'string',
     'advertiseAddr': 'string',
     'force': 'boolean',
+  },
+  'InstantiatePipelineTemplate': {
+    'name': 'string',
+    'description': 'string',
+    'enabled': 'boolean',
   },
   'InvitationCreated': {
     'id': 'string',
@@ -2865,6 +3037,17 @@ export const API_RECORD_TYPES = {
     'buttons': 'array',
     'scopes': 'unknown',
   },
+  'PipelineApprovalView': {
+    'id': 'string',
+    'stageRunId': 'string',
+    'status': 'string',
+    'requestedAtEpochMillis': 'number',
+    'deadlineAtEpochMillis': 'number',
+    'approverIds': 'array',
+    'decidedAtEpochMillis': 'number',
+    'decidedBy': 'string',
+    'comment': 'string',
+  },
   'PipelineArtifactView': {
     'id': 'string',
     'buildRunId': 'string',
@@ -2884,6 +3067,9 @@ export const API_RECORD_TYPES = {
     'runId': 'string',
     'status': 'string',
     'cancelRequestedAtEpochMillis': 'number',
+  },
+  'PipelineDefinitionReference': {
+    'id': 'string',
   },
   'PipelineDefinitionSummaryView': {
     'id': 'string',
@@ -2905,6 +3091,12 @@ export const API_RECORD_TYPES = {
     'createdAtEpochMillis': 'number',
     'updatedAtEpochMillis': 'number',
     'stages': 'array',
+  },
+  'PipelineHookError': {
+    'error': 'string',
+  },
+  'PipelineHookRunAccepted': {
+    'id': 'unknown',
   },
   'PipelineLogEntryView': {
     'seq': 'number',
@@ -2973,6 +3165,7 @@ export const API_RECORD_TYPES = {
     'stageRunId': 'string',
     'stageKey': 'string',
     'attempt': 'number',
+    'targetKey': 'string',
     'status': 'string',
     'configVersion': 'number',
     'configJson': 'string',
@@ -2982,6 +3175,7 @@ export const API_RECORD_TYPES = {
     'upstreamStageRunId': 'string',
     'buildRunId': 'string',
     'releaseBatchId': 'string',
+    'releaseBatchIds': 'array',
     'scriptRunId': 'string',
     'commandRunId': 'string',
     'notificationDeliveryId': 'string',
@@ -2997,6 +3191,55 @@ export const API_RECORD_TYPES = {
     'notificationStatus': 'string',
     'notificationAttempts': 'number',
     'notificationLastError': 'string',
+    'approval': 'object',
+  },
+  'PipelineTemplateReference': {
+    'id': 'string',
+  },
+  'PipelineTemplateStageView': {
+    'stageKey': 'string',
+    'kind': 'string',
+    'positionIndex': 'number',
+    'configVersion': 'number',
+    'config': 'object',
+    'configJson': 'string',
+    'failurePolicy': 'string',
+    'runIf': 'string',
+    'timeoutSeconds': 'number',
+    'enabled': 'boolean',
+    'parallelGroup': 'string',
+  },
+  'PipelineTemplateSummaryView': {
+    'id': 'string',
+    'name': 'string',
+    'description': 'string',
+    'templateVersion': 'number',
+    'updatedAtEpochMillis': 'number',
+  },
+  'PipelineTemplateView': {
+    'id': 'string',
+    'name': 'string',
+    'description': 'string',
+    'templateVersion': 'number',
+    'stages': 'array',
+    'createdAtEpochMillis': 'number',
+    'updatedAtEpochMillis': 'number',
+  },
+  'PipelineTriggerConfigurationView': {
+    'trigger': 'object',
+    'secret': 'string',
+  },
+  'PipelineTriggerView': {
+    'id': 'string',
+    'kind': 'string',
+    'cronExpression': 'string',
+    'timezone': 'string',
+    'enabled': 'boolean',
+    'nextFireAtEpochMillis': 'number',
+    'lastFiredAtEpochMillis': 'number',
+    'lastMissedAtEpochMillis': 'number',
+    'minIntervalSeconds': 'number',
+    'secretConfigured': 'boolean',
   },
   'PlatformTenantView': {
     'tenantId': 'string',
@@ -3269,11 +3512,42 @@ export const API_RECORD_TYPES = {
     'newCommitOnly': 'boolean',
     'updatedAtEpochMillis': 'number',
   },
+  'SaveCronTrigger': {
+    'cronExpression': 'string',
+    'timezone': 'string',
+    'enabled': 'boolean',
+    'minIntervalSeconds': 'number',
+  },
+  'SaveDefinitionTemplate': {
+    'name': 'string',
+    'description': 'string',
+  },
+  'SaveHookTrigger': {
+    'enabled': 'boolean',
+    'minIntervalSeconds': 'number',
+  },
   'SavePipeline': {
     'name': 'string',
     'description': 'string',
     'enabled': 'boolean',
     'stages': 'array',
+  },
+  'SavePipelineTemplate': {
+    'name': 'string',
+    'description': 'string',
+    'stages': 'array',
+  },
+  'SavePipelineTemplateStage': {
+    'stageKey': 'string',
+    'kind': 'string',
+    'positionIndex': 'number',
+    'configVersion': 'number',
+    'config': 'object',
+    'failurePolicy': 'string',
+    'runIf': 'string',
+    'timeoutSeconds': 'number',
+    'enabled': 'boolean',
+    'parallelGroup': 'string',
   },
   'SaveStage': {
     'stageKey': 'string',
@@ -3556,6 +3830,12 @@ export const API_RECORD_TYPES = {
   },
   'UpdateConfigBody': {
     'values': 'unknown',
+  },
+  'UpdatePipelineTemplate': {
+    'expectedVersion': 'number',
+    'name': 'string',
+    'description': 'string',
+    'stages': 'array',
   },
   'UpdateRoleBody': {
     'nameKey': 'string',

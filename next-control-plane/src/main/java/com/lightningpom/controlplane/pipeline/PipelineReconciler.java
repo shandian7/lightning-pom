@@ -7,6 +7,9 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.pipeline.ApprovalNotPendingException;
+import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
@@ -19,6 +22,7 @@ import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.protocol.StageActivity;
 import com.lightningpom.protocol.StageActivityAck;
@@ -52,6 +56,8 @@ public class PipelineReconciler implements ApplicationRunner {
     public static final String AGENT_UNREPORTED = "pipeline.agent.unreported";
 
     private final PipelineStore store;
+    private final PipelineApprovalStore approvals;
+    private final DecidePipelineApprovalUseCase approvalDecisions;
     private final UnitOfWork unitOfWork;
     private final AuditRecorder audit;
     private final PipelineCancellationDispatcher cancellations;
@@ -66,6 +72,8 @@ public class PipelineReconciler implements ApplicationRunner {
 
     public PipelineReconciler(
             PipelineStore store,
+            PipelineApprovalStore approvals,
+            DecidePipelineApprovalUseCase approvalDecisions,
             UnitOfWork unitOfWork,
             AuditRecorder audit,
             PipelineCancellationDispatcher cancellations,
@@ -77,6 +85,8 @@ public class PipelineReconciler implements ApplicationRunner {
             @Value("${lightningpom.pipeline.log.retention-days:30}") int retentionDays,
             @Value("${lightningpom.agent.heartbeat-interval-millis:15000}") long heartbeatIntervalMillis) {
         this.store = store;
+        this.approvals = approvals;
+        this.approvalDecisions = approvalDecisions;
         this.unitOfWork = unitOfWork;
         this.audit = audit;
         this.cancellations = cancellations;
@@ -121,6 +131,13 @@ public class PipelineReconciler implements ApplicationRunner {
             PipelineRun last = page.getLast();
             cursor = last.createdAt().toEpochMilli();
             cursorId = last.id();
+        }
+        for (PipelineApproval approval : approvals.due(now, 200)) {
+            try {
+                approvalDecisions.expire(TenantId.parse(approval.tenantId().toString()), approval.stageRunId(), now);
+            } catch (ApprovalNotPendingException alreadyDecided) {
+                LOG.debug("pipeline approval expired concurrently {}", approval.stageRunId(), alreadyDecided);
+            }
         }
         for (PipelineStageRun stage : store.dueStages(now)) {
             PipelineRun run = store.findRun(stage.tenantId(), stage.runId()).orElse(null);

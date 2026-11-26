@@ -41,6 +41,7 @@ public final class ManagePipelinesUseCase {
     public static final String UPDATE = "pipeline.update";
     public static final String DELETE = "pipeline.delete";
     public static final String COPY = "pipeline.copy";
+    public static final String INSTANTIATE_TEMPLATE = "pipeline.template.instantiate";
 
     private final PipelineStore store;
     private final PipelineValidator validator;
@@ -224,6 +225,14 @@ public final class ManagePipelinesUseCase {
                 })
                 .toList();
         return PageResult.of(summaries, store.countDefinitions(tenant.value(), name, enabled), page);
+    }
+
+    PipelineDefinition viewForTemplate(TenantId tenant, UUID id) {
+        return requireDefinition(tenant, id);
+    }
+
+    PipelineDefinition createFromTemplate(Principal caller, TenantId tenant, PipelineDraft draft, Instant now) {
+        return create(caller, tenant, draft, INSTANTIATE_TEMPLATE, now);
     }
 
     public PipelineDefinition view(Principal caller, TenantId tenant, UUID id) {

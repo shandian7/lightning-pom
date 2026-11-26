@@ -12,7 +12,8 @@ public record PipelineStageSnapshot(
         PipelineFailurePolicy failurePolicy,
         PipelineRunIf runIf,
         int timeoutSeconds,
-        boolean enabled) {
+        boolean enabled,
+        String parallelGroup) {
 
     public PipelineStageSnapshot {
         Objects.requireNonNull(stageKey, "stageKey");

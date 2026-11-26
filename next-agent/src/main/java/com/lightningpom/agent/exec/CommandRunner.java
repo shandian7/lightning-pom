@@ -3,11 +3,17 @@ package com.lightningpom.agent.exec;
 import com.lightningpom.core.process.ProcessTermination;
 import com.lightningpom.core.security.Digests;
 import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandOutput;
+import com.lightningpom.protocol.CommandOutputStream;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.OpaqueBytes;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.List;
@@ -21,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -90,6 +97,10 @@ public final class CommandRunner {
     }
 
     public CommandResult run(CommandDispatch dispatch) {
+        return run(dispatch, output -> {});
+    }
+
+    public CommandResult run(CommandDispatch dispatch, Consumer<CommandOutput> output) {
         ProcessBuilder builder = new ProcessBuilder(dispatch.argv());
         if (dispatch.workingDirectory() != null && !dispatch.workingDirectory().isBlank()) {
             builder.directory(new File(dispatch.workingDirectory()));
@@ -106,7 +117,7 @@ public final class CommandRunner {
 
         live.put(dispatch.commandId(), process);
         try {
-            return await(dispatch, process);
+            return await(dispatch, process, output);
         } finally {
             // Both maps are cleaned on every exit, including the interrupt path: an entry that outlived its
             // process would let a later abort claim it killed something that is already gone.
@@ -115,7 +126,7 @@ public final class CommandRunner {
         }
     }
 
-    private CommandResult await(CommandDispatch dispatch, Process process) {
+    private CommandResult await(CommandDispatch dispatch, Process process, Consumer<CommandOutput> output) {
         Captured stdout;
         Captured stderr;
         Integer exitCode = null;
@@ -138,8 +149,23 @@ public final class CommandRunner {
             // others let it hang until the join deadline - on both, the flag is what tells the reader
             // that whatever ended its loop was us.
             AtomicBoolean tearingDown = new AtomicBoolean();
-            Future<Captured> out = readers.submit(() -> read(process.getInputStream(), outLatest::set, tearingDown));
-            Future<Captured> err = readers.submit(() -> read(process.getErrorStream(), errLatest::set, tearingDown));
+            AtomicLong outputSeq = new AtomicLong();
+            Future<Captured> out = readers.submit(() -> read(
+                    process.getInputStream(),
+                    outLatest::set,
+                    tearingDown,
+                    output,
+                    dispatch.commandId(),
+                    outputSeq,
+                    CommandOutputStream.STDOUT));
+            Future<Captured> err = readers.submit(() -> read(
+                    process.getErrorStream(),
+                    errLatest::set,
+                    tearingDown,
+                    output,
+                    dispatch.commandId(),
+                    outputSeq,
+                    CommandOutputStream.STDERR));
 
             boolean finished;
             try {
@@ -288,9 +314,21 @@ public final class CommandRunner {
         return new Captured(seen.digest(), seen.totalBytes(), seen.truncated(), true);
     }
 
-    private Captured read(InputStream stream, Consumer<Captured> progress, AtomicBoolean tearingDown) {
+    private Captured read(
+            InputStream stream,
+            Consumer<Captured> progress,
+            AtomicBoolean tearingDown,
+            Consumer<CommandOutput> output,
+            String commandId,
+            AtomicLong outputSeq,
+            CommandOutputStream outputStream) {
         MessageDigest digest = Digests.newSha256();
+        var decoder = StandardCharsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE);
         byte[] buffer = new byte[8_192];
+        CharBuffer chars = CharBuffer.allocate(CommandOutput.MAX_TEXT_CHARS * 4);
         long total = 0L;
         long retained = 0L;
         try {
@@ -302,12 +340,19 @@ public final class CommandRunner {
                     digest.update(buffer, 0, keep);
                     retained += keep;
                 }
+                decoder.decode(ByteBuffer.wrap(buffer, 0, read), chars, false);
+                chars.flip();
+                emit(output, commandId, outputSeq, outputStream, chars);
+                chars.clear();
                 // Published as it grows, so a join that gives up waiting still reports what was seen.
                 // The snapshot is cloned rather than digesting the retained bytes again: memory stays
                 // O(1) no matter how much a command prints, and the progress digest still covers
                 // exactly the prefix the final result will name.
                 progress.accept(capture(digest, total, false));
             }
+            decoder.decode(ByteBuffer.allocate(0), chars, true);
+            chars.flip();
+            emit(output, commandId, outputSeq, outputStream, chars);
         } catch (IOException e) {
             // The stream was ended from outside us - the process died, or this runner closed the pipe
             // after the command had already exited. Whatever was captured stays valid, but the EOF was
@@ -318,6 +363,18 @@ public final class CommandRunner {
         // own; a wake that our teardown's close caused answers with a -1 that looks identical on the
         // platforms where close wakes a reader. Only the command's own end vouches for completeness.
         return capture(digest, total, tearingDown.get());
+    }
+
+    private static void emit(
+            Consumer<CommandOutput> output,
+            String commandId,
+            AtomicLong outputSeq,
+            CommandOutputStream stream,
+            CharBuffer chars) {
+        if (!chars.hasRemaining()) {
+            return;
+        }
+        output.accept(new CommandOutput(commandId, outputSeq.incrementAndGet(), stream, chars.toString(), false));
     }
 
     /**

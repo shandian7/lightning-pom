@@ -29,10 +29,10 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 
 ## Current baselines
 
-- Contract counts: tenant actions 47 / platform actions 3, menu buttons 29, tables **82**, audit verbs **139**.
-- Console tests: 380 tests across 74 files.
+- Contract counts: tenant actions 48 / platform actions 3, menu buttons 30, tables **87**, audit verbs **148**.
+- Console tests: 385 tests across 76 files.
 - Console coverage floors: 65% lines, 65% functions, 58% branches and 65% statements.
-- Console bundle: 2,813,634 bytes across 45 chunks; largest chunk 388,816 bytes.
+- Console bundle: 2,835,258 bytes across 45 chunks; largest chunk 388,816 bytes.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Real-engine gates

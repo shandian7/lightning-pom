@@ -204,6 +204,7 @@ migration	V119	pipeline_core
 migration	V12	command_abort
 migration	V120	pipeline_logs
 migration	V121	build_release_rollback_target
+migration	V122	pipeline_notification_and_stage_fk
 migration	V13	command_running
 migration	V14	asset
 migration	V15	terminal_ticket

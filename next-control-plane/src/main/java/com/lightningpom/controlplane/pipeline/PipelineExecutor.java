@@ -6,6 +6,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.alert.AlertChannel;
 import com.lightningpom.core.alert.AlertChannelCipher;
+import com.lightningpom.core.alert.AlertChannelConfig;
 import com.lightningpom.core.alert.AlertChannelSender;
 import com.lightningpom.core.alert.AlertChannelStore;
 import com.lightningpom.core.audit.AuditRecorder;
@@ -98,6 +99,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private final PipelineFiles files;
     private final PipelineMetrics metrics;
     private final PipelineCancellationDispatcher cancellations;
+    private final PipelineValidator validator;
     private final BuildConfigStore buildConfigs;
     private final GitRepositoryStore repositories;
     private final ScriptStore scripts;
@@ -125,6 +127,7 @@ public class PipelineExecutor implements ApplicationRunner {
             PipelineFiles files,
             PipelineMetrics metrics,
             PipelineCancellationDispatcher cancellations,
+            PipelineValidator validator,
             BuildConfigStore buildConfigs,
             GitRepositoryStore repositories,
             ScriptStore scripts,
@@ -151,6 +154,7 @@ public class PipelineExecutor implements ApplicationRunner {
         this.files = files;
         this.metrics = metrics;
         this.cancellations = cancellations;
+        this.validator = validator;
         this.buildConfigs = buildConfigs;
         this.repositories = repositories;
         this.scripts = scripts;
@@ -187,12 +191,26 @@ public class PipelineExecutor implements ApplicationRunner {
     private void sweep() {
         Instant now = clock.instant();
         retryNotifications(now);
-        for (PipelineRun candidate : store.activeRuns(now)) {
-            try {
-                driveRun(candidate);
-            } catch (RuntimeException e) {
-                LOG.error("pipeline advancement failed for run {}", candidate.id(), e);
+        long cursor = 0;
+        UUID cursorId = null;
+        while (true) {
+            List<PipelineRun> page = store.activeRuns(cursor, cursorId, 200);
+            if (page.isEmpty()) {
+                break;
             }
+            for (PipelineRun candidate : page) {
+                try {
+                    driveRun(candidate);
+                } catch (RuntimeException e) {
+                    LOG.error("pipeline advancement failed for run {}", candidate.id(), e);
+                }
+            }
+            if (page.size() < 200) {
+                break;
+            }
+            PipelineRun last = page.getLast();
+            cursor = last.createdAt().toEpochMilli();
+            cursorId = last.id();
         }
     }
 
@@ -295,28 +313,27 @@ public class PipelineExecutor implements ApplicationRunner {
             driveRun(run);
             return;
         }
+        Map<String, PipelineStageSnapshot> prior = new LinkedHashMap<>();
+        for (PipelineStageSnapshot candidate : snapshot.stages()) {
+            if (candidate.positionIndex() < definition.positionIndex()) {
+                prior.put(candidate.stageKey(), candidate);
+            }
+        }
+        TenantId tenant = TenantId.parse(run.tenantId().toString());
+        try {
+            validator.validateRuntimeReferences(tenant, definition, prior);
+        } catch (StageRefInvalidException e) {
+            failStageCreation(run, definition, "REFERENCE_GONE", e);
+            return;
+        }
         Resolved resolved;
         try {
             resolved = resolve(run, definition, existing);
-        } catch (RuntimeException e) {
+        } catch (UpstreamNotBuiltException | IllegalStateException | StageRefInvalidException e) {
             String code = e instanceof UpstreamNotBuiltException
                     ? "UPSTREAM_NOT_BUILT"
                     : e instanceof StageRefInvalidException ? "STAGE_CONFIG_INVALID" : "REFERENCE_GONE";
-            PipelineStageRun failed = stage(run, definition, "{}", null, null);
-            unitOfWork.run(() -> {
-                store.createStage(failed, run.fencingToken());
-                store.finishStage(
-                        run.tenantId(),
-                        run.id(),
-                        failed.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.FAILED,
-                        code,
-                        bounded(e.getMessage()),
-                        null,
-                        now);
-            });
-            driveRun(run);
+            failStageCreation(run, definition, code, e);
             return;
         }
         PipelineStageRun created = stage(run, definition, resolved.json(), resolved.targetKind(), resolved.targetId());
@@ -332,6 +349,26 @@ public class PipelineExecutor implements ApplicationRunner {
             }
         });
         execute(run, definition, created, resolved);
+    }
+
+    private void failStageCreation(
+            PipelineRun run, PipelineStageSnapshot definition, String code, RuntimeException failure) {
+        Instant now = clock.instant();
+        PipelineStageRun failed = stage(run, definition, "{}", null, null);
+        unitOfWork.run(() -> {
+            store.createStage(failed, run.fencingToken());
+            store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    failed.id(),
+                    run.fencingToken(),
+                    PipelineStageStatus.FAILED,
+                    code,
+                    bounded(failure.getMessage()),
+                    null,
+                    now);
+        });
+        driveRun(run);
     }
 
     private void execute(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Resolved resolved) {
@@ -407,6 +444,7 @@ public class PipelineExecutor implements ApplicationRunner {
                             run.tenantId(),
                             stage.id(),
                             definition.config().channelId(),
+                            null,
                             PipelineNotificationStatus.PENDING,
                             0,
                             clock.instant(),
@@ -625,6 +663,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 .orElse(null);
         if (delivery == null
                 || delivery.status() != PipelineNotificationStatus.PENDING
+                || delivery.sendStartedAt() != null
                 || delivery.nextAttemptAt() == null
                 || !delivery.nextAttemptAt().equals(claimUntil)
                 || delivery.attempts() != expectedAttempts) {
@@ -639,14 +678,25 @@ public class PipelineExecutor implements ApplicationRunner {
             finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
             return;
         }
+        AlertChannelConfig channelConfig;
+        String body;
+        try {
+            channelConfig = channelCipher.open(channel.config());
+            body = notificationBody(run, definition);
+        } catch (RuntimeException e) {
+            dead(run, stage, delivery, bounded(e.getMessage()), claimUntil, expectedAttempts);
+            finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
+            return;
+        }
         int attempts = delivery.attempts() + 1;
+        Instant startedAt = clock.instant();
+        if (!store.markNotificationSendStarted(
+                run.tenantId(), delivery.id(), claimUntil, expectedAttempts, startedAt, run.fencingToken())) {
+            return;
+        }
         try {
             AlertChannelSender.Delivery result = channelSender.send(
-                    channel,
-                    channelCipher.open(channel.config()),
-                    "[LightningPom] Pipeline " + run.runNo(),
-                    notificationBody(run, definition),
-                    clock.instant());
+                    channel, channelConfig, "[LightningPom] Pipeline " + run.runNo(), body, startedAt);
             PipelineNotificationStatus status =
                     result.sent() ? PipelineNotificationStatus.SENT : PipelineNotificationStatus.DEAD;
             PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
@@ -654,6 +704,7 @@ public class PipelineExecutor implements ApplicationRunner {
                     delivery.tenantId(),
                     delivery.stageRunId(),
                     delivery.channelId(),
+                    startedAt,
                     status,
                     attempts,
                     null,
@@ -661,24 +712,31 @@ public class PipelineExecutor implements ApplicationRunner {
                     result.detail(),
                     delivery.createdAt(),
                     clock.instant());
-            boolean written = unitOfWork.run(
-                    () -> store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
+            boolean written = unitOfWork.run(() -> store.updateNotification(
+                            updated, run.fencingToken(), claimUntil, expectedAttempts)
+                    || store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts));
             if (!written) {
                 return;
             }
-            logs.write(
-                    run,
-                    stage,
-                    BuildLogStream.STDOUT,
-                    "notification=" + status + " attempt=" + attempts + " detail=" + result.detail() + "\n");
+            PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
+            if (current != null && !current.isTerminal()) {
+                logs.write(
+                        run,
+                        stage,
+                        BuildLogStream.STDOUT,
+                        "notification=" + status + " attempt=" + attempts + " detail=" + result.detail() + "\n");
+            }
             driveRun(run);
         } catch (RuntimeException e) {
-            boolean retry = attempts < NOTIFY_ATTEMPTS;
+            PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
+            boolean cancelRequested = current != null && current.cancelRequestedAt() != null;
+            boolean retry = !cancelRequested && attempts < NOTIFY_ATTEMPTS;
             PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
                     delivery.id(),
                     delivery.tenantId(),
                     delivery.stageRunId(),
                     delivery.channelId(),
+                    retry ? null : startedAt,
                     retry ? PipelineNotificationStatus.PENDING : PipelineNotificationStatus.DEAD,
                     attempts,
                     retry ? clock.instant().plus(RETRY_DELAY) : null,
@@ -686,8 +744,9 @@ public class PipelineExecutor implements ApplicationRunner {
                     bounded(e.getMessage()),
                     delivery.createdAt(),
                     clock.instant());
-            boolean written = unitOfWork.run(
-                    () -> store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
+            boolean written = unitOfWork.run(() -> cancelRequested
+                    ? store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts)
+                    : store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
             if (written && !retry) {
                 driveRun(run);
             }
@@ -706,6 +765,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 delivery.tenantId(),
                 delivery.stageRunId(),
                 delivery.channelId(),
+                delivery.sendStartedAt(),
                 PipelineNotificationStatus.DEAD,
                 delivery.attempts() + 1,
                 null,
@@ -1006,7 +1066,8 @@ public class PipelineExecutor implements ApplicationRunner {
         PipelineRunStatus status = PipelineState.summarize(stages, false);
         String errorCode = null;
         String errorMessage = null;
-        if (snapshot.deliveryFailureAffectsRun() && status == PipelineRunStatus.SUCCEEDED) {
+        if (snapshot.deliveryFailureAffectsRun()
+                && (status == PipelineRunStatus.SUCCEEDED || status == PipelineRunStatus.PARTIAL)) {
             for (PipelineStageRun stage : stages) {
                 PipelineStageSnapshot definition = snapshot.stages().stream()
                         .filter(item -> item.stageKey().equals(stage.stageKey()))

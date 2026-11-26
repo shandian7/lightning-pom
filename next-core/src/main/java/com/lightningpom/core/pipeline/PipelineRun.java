@@ -51,6 +51,33 @@ public record PipelineRun(
         }
     }
 
+    public PipelineRun withRunNo(long runNo) {
+        return new PipelineRun(
+                id,
+                tenantId,
+                definitionId,
+                definitionVersion,
+                definitionSnapshotJson,
+                runNo,
+                status,
+                triggerSource,
+                triggeredBy,
+                idempotencyKey,
+                rerunOf,
+                cancelRequestedAt,
+                cancelDeadlineAt,
+                startedAt,
+                endedAt,
+                errorCode,
+                errorMessage,
+                leaseOwnerInstanceId,
+                leaseExpiresAt,
+                heartbeatAt,
+                fencingToken,
+                createdAt,
+                updatedAt);
+    }
+
     public boolean isTerminal() {
         return status.isTerminal();
     }

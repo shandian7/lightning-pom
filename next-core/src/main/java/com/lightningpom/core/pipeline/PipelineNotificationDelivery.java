@@ -10,6 +10,7 @@ public record PipelineNotificationDelivery(
         UUID tenantId,
         UUID stageRunId,
         UUID channelId,
+        Instant sendStartedAt,
         PipelineNotificationStatus status,
         int attempts,
         Instant nextAttemptAt,

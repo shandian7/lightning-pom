@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the fixtures quote the script placeholder syntax
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../api/api';
@@ -171,6 +171,69 @@ describe('the script library', () => {
       kind: 'ARGV',
       body: 'systemctl\nrestart\n${service}',
     });
+  });
+
+  it('opens a script run directly from its history deep link', async () => {
+    window.location.hash = '#/scripts/s-1/history/run-1';
+    handler = async (url) => {
+      if (url === '/api/v1/scripts' || url.startsWith('/api/v1/scripts?'))
+        return answered(200, { records: [SCRIPT], total: 1, size: 20, current: 1, pages: 1 });
+      if (url === '/api/v1/scripts/s-1') return answered(200, SCRIPT);
+      if (url.startsWith('/api/v1/scripts/s-1/runs?'))
+        return answered(200, {
+          records: [
+            {
+              id: 'run-1',
+              agentId: 'ag-1',
+              commandId: 'cmd-deep',
+              actor: 'u-1',
+              startedAtEpochMillis: 1_700_000_000_000,
+              exitCode: 0,
+              status: 'COMPLETED',
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
+      if (url.startsWith('/api/v1/scripts/s-1/runs/run-1?'))
+        return answered(200, {
+          runId: 'run-1',
+          agentId: 'ag-1',
+          commandId: 'cmd-deep',
+          scriptId: 's-1',
+          status: 'SUCCEEDED',
+          failureReason: null,
+          exitCode: 0,
+          stdoutSha256: 'abc123',
+          stdoutBytes: 12,
+          stderrSha256: 'def456',
+          stderrBytes: 0,
+          truncated: false,
+          outputIncomplete: false,
+          createdAtEpochMillis: 1_700_000_000_000,
+          startedAtEpochMillis: 1_700_000_000_000,
+          finishedAtEpochMillis: 1_700_000_001_000,
+          events: [],
+        });
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(
+      <GrantAll>
+        <ScriptsScreen report={report} />
+      </GrantAll>,
+    );
+
+    await screen.findByText('deploy');
+    await screen.findByRole('tab', { name: /历\s*史/ });
+    expect(await screen.findByText('cmd-deep')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('cmd-deep')).toBeTruthy();
+    expect(within(dialog).getByText('SUCCEEDED')).toBeTruthy();
+    expect(window.location.hash).toBe('#/scripts/s-1/history/run-1');
   });
 
   it('sends the machine, both maps and the timeout from the run tab', async () => {

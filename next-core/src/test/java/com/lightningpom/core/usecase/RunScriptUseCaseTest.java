@@ -17,6 +17,9 @@ import com.lightningpom.core.asset.AssetSecretCipher;
 import com.lightningpom.core.asset.AssetStore;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.command.CommandRun;
+import com.lightningpom.core.command.CommandRunStatus;
+import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
@@ -43,12 +46,19 @@ import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -104,6 +114,66 @@ class RunScriptUseCaseTest {
                 "printf '%s\\n' ${greeting} ${dbPass}",
                 fixture.scripts.find(TENANT, script.id()).orElseThrow().body(),
                 "running does not rewrite the stored template");
+    }
+
+    @Test
+    void theOptionalEnvironmentIsForwardedToTheCommandDispatch() {
+        Fixture fixture = new Fixture();
+        Script script = fixture.scripts.put("env", "echo $FOO");
+
+        fixture.runner.run(
+                fixture.operator(), script.id(), AGENT, Map.of(), Map.of(), 30_000L, Map.of("FOO", "bar"), T0);
+
+        assertEquals(Map.of("FOO", "bar"), fixture.gateway.last.environment());
+    }
+
+    @Test
+    void trackedStartKeepsBothIdsForwardsEnvironmentAndRunsTheTerminalHook() throws Exception {
+        Fixture fixture = new Fixture();
+        Script script = fixture.scripts.put("tracked", "echo $FOO");
+        TrackingCommandRunStore commands = new TrackingCommandRunStore();
+        CountDownLatch terminal = new CountDownLatch(1);
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            RunScriptUseCase tracked = new RunScriptUseCase(
+                    fixture.scripts,
+                    fixture.runs,
+                    fixture.assets,
+                    new FixedCipher(),
+                    new DispatchCommandUseCase(fixture.agents, fixture.gateway, fixture.audit, DIRECT),
+                    fixture.audit,
+                    DIRECT,
+                    new AuditGapCounter(),
+                    commands,
+                    worker::submit,
+                    tenant -> Map.of());
+
+            RunScriptUseCase.AsyncScriptRun started = tracked.startTracked(
+                    fixture.operator(),
+                    script.id(),
+                    AGENT,
+                    Map.of(),
+                    Map.of(),
+                    30_000L,
+                    Map.of("FOO", "bar"),
+                    T0,
+                    terminal::countDown);
+
+            assertTrue(terminal.await(5, TimeUnit.SECONDS), "the terminal hook runs after the background dispatch");
+            assertEquals(script.id(), started.commandRun().scriptId());
+            assertEquals(Map.of("FOO", "bar"), fixture.gateway.last.environment());
+            assertEquals(
+                    CommandRunStatus.SUCCEEDED,
+                    commands.find(TENANT, started.commandRun().id())
+                            .orElseThrow()
+                            .status());
+            assertEquals(started.scriptRunId(), fixture.runs.rows.getFirst().id());
+            assertEquals(
+                    started.commandRun().commandId(),
+                    fixture.runs.rows.getFirst().commandId());
+        } finally {
+            worker.shutdownNow();
+        }
     }
 
     @Test
@@ -700,6 +770,116 @@ class RunScriptUseCaseTest {
         @Override
         public boolean delete(TenantId tenant, UUID id) {
             throw new UnsupportedOperationException();
+        }
+    }
+
+    private static final class TrackingCommandRunStore implements CommandRunStore {
+
+        private final Map<UUID, CommandRun> rows = new ConcurrentHashMap<>();
+
+        @Override
+        public CommandRun create(CommandRun run) {
+            rows.put(run.id(), run);
+            return run;
+        }
+
+        @Override
+        public Optional<CommandRun> find(TenantId tenant, UUID id) {
+            return Optional.ofNullable(rows.get(id)).filter(run -> run.tenant().equals(tenant));
+        }
+
+        @Override
+        public List<CommandRun> findMany(TenantId tenant, Collection<UUID> ids) {
+            return ids.stream()
+                    .map(id -> find(tenant, id))
+                    .flatMap(Optional::stream)
+                    .toList();
+        }
+
+        @Override
+        public boolean markRunning(TenantId tenant, UUID id, Instant startedAt) {
+            AtomicBoolean changed = new AtomicBoolean();
+            rows.computeIfPresent(id, (ignored, current) -> {
+                if (!current.tenant().equals(tenant) || current.status() != CommandRunStatus.QUEUED) {
+                    return current;
+                }
+                changed.set(true);
+                return new CommandRun(
+                        current.id(),
+                        current.tenant(),
+                        current.agent(),
+                        current.actor(),
+                        current.commandId(),
+                        current.scriptId(),
+                        CommandRunStatus.RUNNING,
+                        null,
+                        null,
+                        null,
+                        0,
+                        null,
+                        0,
+                        false,
+                        false,
+                        current.createdAt(),
+                        startedAt,
+                        null);
+            });
+            return changed.get();
+        }
+
+        @Override
+        public boolean finish(
+                TenantId tenant,
+                UUID id,
+                CommandRunStatus status,
+                String failureReason,
+                Integer exitCode,
+                String stdoutSha256,
+                int stdoutBytes,
+                String stderrSha256,
+                int stderrBytes,
+                boolean truncated,
+                boolean outputIncomplete,
+                Instant finishedAt) {
+            AtomicBoolean changed = new AtomicBoolean();
+            rows.computeIfPresent(id, (ignored, current) -> {
+                if (!current.tenant().equals(tenant) || current.status().isTerminal()) {
+                    return current;
+                }
+                changed.set(true);
+                return new CommandRun(
+                        current.id(),
+                        current.tenant(),
+                        current.agent(),
+                        current.actor(),
+                        current.commandId(),
+                        current.scriptId(),
+                        status,
+                        failureReason,
+                        exitCode,
+                        stdoutSha256,
+                        stdoutBytes,
+                        stderrSha256,
+                        stderrBytes,
+                        truncated,
+                        outputIncomplete,
+                        current.createdAt(),
+                        current.startedAt(),
+                        finishedAt);
+            });
+            return changed.get();
+        }
+
+        @Override
+        public int collect(TenantId tenant, Instant before) {
+            return (int) rows.values().stream()
+                    .filter(run -> run.tenant().equals(tenant)
+                            && run.status().isTerminal()
+                            && run.finishedAt() != null
+                            && run.finishedAt().isBefore(before))
+                    .map(CommandRun::id)
+                    .filter(id -> rows.remove(id) != null)
+                    .count();
         }
     }
 

@@ -3,7 +3,15 @@ package com.lightningpom.controlplane.pipeline;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.build.BuildReleaseBatch;
+import com.lightningpom.core.build.BuildReleaseRefusedException;
 import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.build.BuildRun;
+import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
@@ -21,9 +29,8 @@ import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.usecase.CancelBuildReleaseUseCase;
 import com.lightningpom.core.usecase.CancelBuildRunUseCase;
+import com.lightningpom.core.usecase.RunPipelineUseCase;
 import java.time.Clock;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,16 +47,16 @@ public class PipelineCancellationDispatcher {
     private final CommandGateway commands;
     private final BuildReleaseStore releases;
     private final CommandRunStore commandRuns;
+    private final BuildRunStore buildRuns;
     private final AgentStore agents;
     private final CancelBuildRunUseCase cancelBuild;
     private final CancelBuildReleaseUseCase cancelRelease;
     private final PipelineExecutionIdentity identity;
+    private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
     private static final Logger LOG = LoggerFactory.getLogger(PipelineCancellationDispatcher.class);
     private final ObjectMapper mapper = new ObjectMapper();
-    private final Set<String> sentBuilds = ConcurrentHashMap.newKeySet();
-    private final Set<String> sentReleases = ConcurrentHashMap.newKeySet();
 
     public PipelineCancellationDispatcher(
             PipelineStore store,
@@ -57,10 +64,12 @@ public class PipelineCancellationDispatcher {
             CommandGateway commands,
             BuildReleaseStore releases,
             CommandRunStore commandRuns,
+            BuildRunStore buildRuns,
             AgentStore agents,
             CancelBuildRunUseCase cancelBuild,
             CancelBuildReleaseUseCase cancelRelease,
             PipelineExecutionIdentity identity,
+            AuditRecorder audit,
             UnitOfWork unitOfWork,
             Clock clock) {
         this.store = store;
@@ -68,10 +77,12 @@ public class PipelineCancellationDispatcher {
         this.commands = commands;
         this.releases = releases;
         this.commandRuns = commandRuns;
+        this.buildRuns = buildRuns;
         this.agents = agents;
         this.cancelBuild = cancelBuild;
         this.cancelRelease = cancelRelease;
         this.identity = identity;
+        this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
     }
@@ -82,8 +93,11 @@ public class PipelineCancellationDispatcher {
         }
         TenantId tenant = TenantId.parse(run.tenantId().toString());
         for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
-            if ((stage.status() != PipelineStageStatus.RUNNING && stage.status() != PipelineStageStatus.ABNORMAL)
-                    || stage.cancelRequestedAt() == null) {
+            if ((stage.status() != PipelineStageStatus.RUNNING
+                            && stage.status() != PipelineStageStatus.ABNORMAL
+                            && stage.status() != PipelineStageStatus.FAILED)
+                    || stage.cancelRequestedAt() == null
+                    || stage.cancelAckAt() != null) {
                 continue;
             }
             PipelineStageKind kind = kind(stage);
@@ -163,7 +177,8 @@ public class PipelineCancellationDispatcher {
     private void cancelBuild(PipelineRun run, PipelineStageRun stage) {
         PipelineStageConfig config = config(stage);
         TenantId tenant = TenantId.parse(run.tenantId().toString());
-        if (sentBuilds.add(stage.cancelAckToken())) {
+        BuildRun build = buildRuns.find(tenant, stage.buildRunId()).orElse(null);
+        if (build == null || (!build.isTerminal() && build.cancelRequestedAt() == null)) {
             cancelBuild.cancel(
                     identity.principal(run),
                     tenant,
@@ -204,17 +219,18 @@ public class PipelineCancellationDispatcher {
     }
 
     private void cancelRelease(PipelineRun run, PipelineStageRun stage, TenantId tenant) {
-        if (sentReleases.add(stage.cancelAckToken())) {
-            cancelRelease.cancel(identity.principal(run), tenant, stage.releaseBatchId(), clock.instant());
-        } else {
-            releases.requestCancel(tenant, stage.releaseBatchId(), clock.instant());
+        BuildReleaseBatch batch =
+                releases.findBatch(tenant, stage.releaseBatchId()).orElse(null);
+        if (batch == null || !batch.status().isTerminal()) {
+            try {
+                cancelRelease.cancel(identity.principal(run), tenant, stage.releaseBatchId(), clock.instant());
+            } catch (BuildReleaseRefusedException alreadyFinished) {
+                LOG.debug("release {} finished before pipeline cancellation dispatch", stage.releaseBatchId());
+            }
+            batch = releases.findBatch(tenant, stage.releaseBatchId()).orElse(batch);
         }
-        if (releases.findBatch(tenant, stage.releaseBatchId())
-                .filter(batch -> batch.status().isTerminal())
-                .isPresent()) {
-            boolean partial = releases.findBatch(tenant, stage.releaseBatchId())
-                    .map(batch -> batch.succeededCount() > 0)
-                    .orElse(false);
+        if (batch != null && batch.status().isTerminal()) {
+            boolean partial = batch.succeededCount() > 0;
             acknowledge(run, stage, PipelineCancelResult.EXITED, true, partial);
         }
     }
@@ -222,12 +238,15 @@ public class PipelineCancellationDispatcher {
     private void cancelNotify(PipelineRun run, PipelineStageRun stage) {
         PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
                 .orElse(null);
-        if (delivery != null && delivery.status() == PipelineNotificationStatus.PENDING) {
+        if (delivery != null
+                && delivery.status() == PipelineNotificationStatus.PENDING
+                && delivery.sendStartedAt() == null) {
             PipelineNotificationDelivery cancelled = new PipelineNotificationDelivery(
                     delivery.id(),
                     delivery.tenantId(),
                     delivery.stageRunId(),
                     delivery.channelId(),
+                    delivery.sendStartedAt(),
                     PipelineNotificationStatus.CANCELLED,
                     delivery.attempts(),
                     null,
@@ -244,7 +263,8 @@ public class PipelineCancellationDispatcher {
                 null,
                 delivery != null
                                 && (delivery.status() == PipelineNotificationStatus.SENT
-                                        || delivery.status() == PipelineNotificationStatus.DEAD)
+                                        || delivery.status() == PipelineNotificationStatus.DEAD
+                                        || delivery.sendStartedAt() != null)
                         ? "CANCELLED_AFTER_SUBMIT"
                         : "CANCELLED_BEFORE_START");
     }
@@ -262,8 +282,9 @@ public class PipelineCancellationDispatcher {
                     exited,
                     partial,
                     clock.instant());
+            boolean late = false;
             if (!written) {
-                store.recordLateCancelAck(
+                late = store.recordLateCancelAck(
                         run.tenantId(),
                         run.id(),
                         stage.id(),
@@ -271,6 +292,23 @@ public class PipelineCancellationDispatcher {
                         stage.cancelAckToken(),
                         result,
                         clock.instant());
+                written = late;
+            }
+            if (written) {
+                audit.append(AuditEvent.of(
+                        TenantId.parse(run.tenantId().toString()),
+                        run.triggeredBy(),
+                        RunPipelineUseCase.CANCEL,
+                        AuditTargets.PIPELINE_RUN + run.id(),
+                        AuditDetails.of(
+                                "runId", run.id().toString(),
+                                "runNo", run.runNo(),
+                                "stageRunId", stage.id().toString(),
+                                "attempt", stage.attempt(),
+                                "outcome", result.name(),
+                                "result", partial ? "PARTIAL" : "CANCELLED",
+                                "late", late),
+                        clock.instant()));
             }
             return null;
         });

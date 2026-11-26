@@ -9,6 +9,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
@@ -68,10 +69,8 @@ public class PipelineCancellationAudit {
         PipelineStageRun stage = store.findStage(tenantId, stageRunId)
                 .filter(found -> found.runId().equals(runId))
                 .orElse(null);
-        PipelineCancelResult confirmed = ack.descendantsExited()
-                        && (result == PipelineCancelResult.EXITED || result == PipelineCancelResult.ALREADY_EXITED)
-                ? result
-                : PipelineCancelResult.TIMEOUT;
+        PipelineCancelResult confirmed = ack.descendantsExited() ? result : PipelineCancelResult.TIMEOUT;
+        PipelineRun run = store.findRun(tenantId, runId).orElse(null);
         unitOfWork.run(() -> {
             boolean written = store.acknowledgeStageCancel(
                     tenantId,
@@ -112,6 +111,7 @@ public class PipelineCancellationAudit {
                         AuditTargets.PIPELINE_RUN + runId,
                         AuditDetails.of(
                                 "runId", runId.toString(),
+                                "runNo", run == null ? null : run.runNo(),
                                 "stageRunId", stageRunId.toString(),
                                 "attempt", ack.attempt(),
                                 "outcome", confirmed.name(),

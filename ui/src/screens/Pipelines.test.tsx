@@ -197,7 +197,11 @@ describe('pipeline screens', () => {
     renderWith();
 
     expect(await screen.findByText(/build-app/)).toBeTruthy();
-    expect(screen.getByText('buildRunId=build-1')).toBeTruthy();
+    expect(screen.getByText('buildRunId=build-1').closest('a')?.getAttribute('href')).toBe(
+      '#/builds/configs/config-1/runs/build-1',
+    );
+    expect(screen.getByText('阶段配置快照')).toBeTruthy();
+    expect(screen.getByText('解析后的执行参数')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /日\s*志/ }));
     expect(await screen.findByText(/building/)).toBeTruthy();
     expect(calls.some((call) => call.url.includes('/stages/stage-1/logs?afterSeq=1'))).toBe(true);
@@ -511,7 +515,6 @@ describe('pipeline screens', () => {
             errorCode: 'ACK_TIMEOUT',
             errorMessage: 'no exit',
             releaseBatchId: 'batch-1',
-            scriptRunId: 'script-1',
             notificationDeliveryId: 'delivery-1',
             notificationStatus: 'DEAD',
             notificationLastError: 'channel down',
@@ -523,6 +526,17 @@ describe('pipeline screens', () => {
             status: 'SUCCEEDED',
             buildRunId: null,
             configJson: '{"scriptId":"script-1"}',
+          },
+          {
+            ...STAGE,
+            stageRunId: 'stage-script',
+            stageKey: 'script',
+            status: 'SUCCEEDED',
+            buildRunId: null,
+            releaseBatchId: null,
+            scriptRunId: 'script-run-1',
+            notificationDeliveryId: null,
+            notificationStatus: null,
           },
         ]);
       if (url.endsWith('/artifacts'))
@@ -540,13 +554,35 @@ describe('pipeline screens', () => {
           status: 'ABNORMAL',
           errorCode: 'CANCEL_ACK_TIMEOUT',
           endedAtEpochMillis: 3,
+          definitionSnapshot: {
+            ...RUN.definitionSnapshot,
+            stages: [
+              ...RUN.definitionSnapshot.stages,
+              {
+                stageKey: 'script',
+                kind: 'SCRIPT',
+                positionIndex: 1,
+                configVersion: 1,
+                config: { scriptId: 'script-1' },
+                failurePolicy: 'STOP',
+                runIf: 'ON_SUCCESS',
+                timeoutSeconds: 60,
+                enabled: true,
+              },
+            ],
+          },
         });
       return json([]);
     };
     renderWith(['READ_PIPELINE_DETAILS']);
 
     expect(await screen.findByText('异常关闭，未能确认后台已停止')).toBeTruthy();
-    expect(screen.getByText('releaseBatchId=batch-1')).toBeTruthy();
+    expect(screen.getByText('releaseBatchId=batch-1').closest('a')?.getAttribute('href')).toBe(
+      '#/builds/configs/config-1/release/batch-1',
+    );
+    expect(screen.getByText('scriptRunId=script-run-1').closest('a')?.getAttribute('href')).toBe(
+      '#/scripts/script-1/history/script-run-1',
+    );
     expect(screen.getByText('notificationDeliveryId=delivery-1')).toBeTruthy();
     expect(screen.getByText('channel down')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /文\s*件\s*清\s*单/ }));

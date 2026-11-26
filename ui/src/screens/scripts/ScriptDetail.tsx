@@ -43,6 +43,9 @@ export function ScriptDetail(props: {
   scriptId: string;
   initialScript: ScriptView | null;
   section: ScriptSection;
+  autoOpenRunId?: string | null;
+  onOpenRun?: (runId: string) => void;
+  onCloseRun?: () => void;
   onSection: (next: ScriptSection) => void;
   onBack: () => void;
   onListChanged: () => void;
@@ -166,7 +169,15 @@ export function ScriptDetail(props: {
             {
               key: 'history',
               label: t('scripts.section.history'),
-              children: <ScriptHistory script={script} report={props.report} />,
+              children: (
+                <ScriptHistory
+                  script={script}
+                  report={props.report}
+                  autoOpenRunId={props.autoOpenRunId}
+                  onOpenRun={props.onOpenRun}
+                  onCloseRun={props.onCloseRun}
+                />
+              ),
             },
             {
               key: 'triggers',

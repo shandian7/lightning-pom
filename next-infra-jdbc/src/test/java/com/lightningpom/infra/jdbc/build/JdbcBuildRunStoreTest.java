@@ -17,6 +17,7 @@ import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.infra.jdbc.SqliteFixture;
+import com.lightningpom.protocol.StageExitResult;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -86,6 +87,24 @@ class JdbcBuildRunStoreTest {
             BuildRun read = runs.find(TENANT, run.id()).orElseThrow();
             assertEquals(BuildRunStatus.RUNNING, read.status());
             assertEquals(AT.plusSeconds(1), read.startedAt());
+        }
+    }
+
+    @Test
+    void cancellationKeepsTheActualAckResultAndMapsUnreachableToRunnerLost(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("cancel-ack.db"))) {
+            JdbcBuildRunStore runs = new JdbcBuildRunStore(fixture.jdbc());
+            UUID config = seedConfig(fixture);
+            BuildRun run = runs.createQueued(TENANT, UUID.randomUUID(), config, RUNNER, "owner-1", AT);
+            runs.markRunning(TENANT, run.id(), AT.plusSeconds(1));
+            assertTrue(runs.requestCancel(TENANT, run.id(), "ack-token", AT.plusSeconds(60), AT.plusSeconds(2)));
+            assertTrue(runs.acknowledgeCancel(
+                    TENANT, run.id(), "ack-token", StageExitResult.UNREACHABLE, true, AT.plusSeconds(3)));
+
+            BuildRun read = runs.find(TENANT, run.id()).orElseThrow();
+            assertEquals(BuildRunStatus.FAILED, read.status());
+            assertEquals(BuildRun.RUNNER_LOST, read.failureReason());
+            assertEquals(StageExitResult.UNREACHABLE.name(), read.cancelAckResult());
         }
     }
 

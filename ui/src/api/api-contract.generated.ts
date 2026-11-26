@@ -1452,7 +1452,7 @@ export const API_RECORD_FIELDS = {
     'outcome',
     'runId',
     'status',
-    'cancelRequestedAt',
+    'cancelRequestedAtEpochMillis',
   ],
   'PipelineDefinitionSummaryView': [
     'id',
@@ -2883,7 +2883,7 @@ export const API_RECORD_TYPES = {
     'outcome': 'string',
     'runId': 'string',
     'status': 'string',
-    'cancelRequestedAt': 'string',
+    'cancelRequestedAtEpochMillis': 'number',
   },
   'PipelineDefinitionSummaryView': {
     'id': 'string',

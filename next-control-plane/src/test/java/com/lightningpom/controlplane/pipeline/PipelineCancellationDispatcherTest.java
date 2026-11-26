@@ -16,9 +16,13 @@ import static org.mockito.Mockito.when;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.build.BuildRun;
+import com.lightningpom.core.build.BuildRunStatus;
+import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineJson;
@@ -86,7 +90,9 @@ class PipelineCancellationDispatcherTest {
     private final CommandGateway commands = mock(CommandGateway.class);
     private final BuildReleaseStore releases = mock(BuildReleaseStore.class);
     private final CommandRunStore commandRuns = mock(CommandRunStore.class);
+    private final BuildRunStore buildRuns = mock(BuildRunStore.class);
     private final AgentStore agents = mock(AgentStore.class);
+    private final AuditRecorder audit = mock(AuditRecorder.class);
     private final CancelBuildRunUseCase cancelBuild = mock(CancelBuildRunUseCase.class);
     private final CancelBuildReleaseUseCase cancelRelease = mock(CancelBuildReleaseUseCase.class);
 
@@ -107,10 +113,12 @@ class PipelineCancellationDispatcherTest {
                 commands,
                 releases,
                 commandRuns,
+                buildRuns,
                 agents,
                 cancelBuild,
                 cancelRelease,
                 identity,
+                audit,
                 unitOfWork,
                 Clock.fixed(AT, ZoneOffset.UTC));
     }
@@ -125,6 +133,10 @@ class PipelineCancellationDispatcherTest {
         UUID runner = UUID.randomUUID();
         PipelineRun run = cancelledRun();
         PipelineStageRun stage = cancelledStage(run, "build", PipelineStageConfig.build(UUID.randomUUID()), runner);
+        when(buildRuns.find(TENANT, stage.buildRunId()))
+                .thenReturn(
+                        Optional.of(runningBuild(stage.buildRunId(), UUID.randomUUID(), null)),
+                        Optional.of(runningBuild(stage.buildRunId(), UUID.randomUUID(), AT)));
 
         dispatcher.dispatch(run);
         verify(cancelBuild, times(1))
@@ -167,6 +179,7 @@ class PipelineCancellationDispatcherTest {
                 TENANT.value(),
                 stage.id(),
                 UUID.randomUUID(),
+                null,
                 PipelineNotificationStatus.PENDING,
                 0,
                 AT,
@@ -185,6 +198,37 @@ class PipelineCancellationDispatcherTest {
         PipelineStageRun finished = store.findStage(TENANT.value(), stage.id()).orElseThrow();
         assertEquals(PipelineStageStatus.CANCELLED, finished.status());
         assertEquals("CANCELLED_BEFORE_START", finished.reason());
+    }
+
+    @Test
+    void aSubmittedNotificationIsNotRewrittenByCancellation() {
+        PipelineRun run = cancelledRun();
+        PipelineStageRun stage = cancelledStage(
+                run, "notify", PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()), null);
+        PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
+                UUID.randomUUID(),
+                TENANT.value(),
+                stage.id(),
+                UUID.randomUUID(),
+                AT,
+                PipelineNotificationStatus.PENDING,
+                1,
+                AT.plusSeconds(30),
+                AT,
+                null,
+                AT,
+                AT);
+        store.createNotification(delivery, 1);
+        store.linkStage(TENANT.value(), stage.id(), 1, null, null, null, null, delivery.id(), null, null, AT);
+
+        dispatcher.dispatch(run);
+
+        assertEquals(
+                PipelineNotificationStatus.PENDING,
+                store.notification(TENANT.value(), delivery.id()).orElseThrow().status());
+        PipelineStageRun finished = store.findStage(TENANT.value(), stage.id()).orElseThrow();
+        assertEquals(PipelineStageStatus.CANCELLED, finished.status());
+        assertEquals("CANCELLED_AFTER_SUBMIT", finished.reason());
     }
 
     @Test
@@ -215,7 +259,8 @@ class PipelineCancellationDispatcherTest {
 
         dispatcher.dispatch(run);
 
-        verify(cancelRelease, times(1)).cancel(any(), eq(TENANT), eq(batch), any());
+        verify(cancelRelease, never()).cancel(any(), eq(TENANT), eq(batch), any());
+        verify(audit).append(any());
         // The batch is already terminal, so the stage gets its confirmation in the same tick. One target had
         // landed, so the confirmation is PARTIAL rather than CANCELLED - the row still says something shipped.
         PipelineStageRun finished = store.findStage(TENANT.value(), stage.id()).orElseThrow();
@@ -223,37 +268,65 @@ class PipelineCancellationDispatcherTest {
         assertNull(finished.errorCode());
     }
 
+    private static BuildRun runningBuild(UUID id, UUID configId, Instant cancelRequestedAt) {
+        Instant cancelDeadlineAt = cancelRequestedAt == null ? null : AT.plusSeconds(60);
+        String cancelAckToken = cancelRequestedAt == null ? null : "token";
+        return new BuildRun(
+                id,
+                TENANT,
+                configId,
+                1,
+                BuildRunStatus.RUNNING,
+                AgentId.random(),
+                "owner",
+                AT,
+                AT,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                cancelRequestedAt,
+                cancelDeadlineAt,
+                cancelAckToken,
+                null,
+                null);
+    }
+
     private PipelineRun cancelledRun() {
         PipelineDefinition definition = new PipelineDefinition(
                 UUID.randomUUID(), TENANT.value(), "cancel", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of());
         store.createDefinition(definition);
         PipelineRun queued = store.createRun(
-                definition,
-                new PipelineRun(
-                        UUID.randomUUID(),
-                        TENANT.value(),
-                        definition.id(),
-                        1,
-                        PipelineJson.writeSnapshot(new com.lightningpom.core.pipeline.PipelineDefinitionSnapshot(
-                                "cancel", "", true, 1, List.of(), false)),
-                        1,
-                        PipelineRunStatus.QUEUED,
-                        PipelineTriggerSource.MANUAL,
-                        "owner",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        0,
-                        AT,
-                        AT));
+                        definition,
+                        new PipelineRun(
+                                UUID.randomUUID(),
+                                TENANT.value(),
+                                definition.id(),
+                                1,
+                                PipelineJson.writeSnapshot(
+                                        new com.lightningpom.core.pipeline.PipelineDefinitionSnapshot(
+                                                "cancel", "", true, 1, List.of(), false)),
+                                1,
+                                PipelineRunStatus.QUEUED,
+                                PipelineTriggerSource.MANUAL,
+                                "owner",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                0,
+                                AT,
+                                AT))
+                .run();
         store.claimRun(TENANT.value(), queued.id(), 0, "instance-a", AT.plusSeconds(90), AT);
         store.requestRunCancel(TENANT.value(), queued.id(), AT.plusSeconds(60), AT);
         return store.findRun(TENANT.value(), queued.id()).orElseThrow();

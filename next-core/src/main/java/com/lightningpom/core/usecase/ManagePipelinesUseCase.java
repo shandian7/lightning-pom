@@ -157,12 +157,13 @@ public final class ManagePipelinesUseCase {
     public void delete(Principal caller, TenantId tenant, UUID id, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         requireDefinition(tenant, id);
-        if (store.activeRun(tenant.value(), id).isPresent()) {
-            throw new PipelineConflictException("pipeline has an active run", null);
-        }
         unitOfWork.run(() -> {
             if (!store.softDeleteDefinition(tenant.value(), id, now)) {
-                throw new PipelineNotFoundException("pipeline " + id + " not found");
+                if (store.findDefinition(tenant.value(), id).isEmpty()) {
+                    throw new PipelineNotFoundException("pipeline " + id + " not found");
+                }
+                PipelineRun active = store.activeRun(tenant.value(), id).orElse(null);
+                throw new PipelineConflictException("pipeline has an active run", active == null ? null : active.id());
             }
             audit.append(AuditEvent.of(
                     tenant,

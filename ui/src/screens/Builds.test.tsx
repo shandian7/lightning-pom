@@ -516,6 +516,50 @@ describe('the build screen', () => {
     });
   });
 
+  it('opens a build run directly from its deep link', async () => {
+    window.location.hash = '#/builds/configs/cfg-1/runs/run-2';
+    handler = async (url) => {
+      if (url.startsWith('/api/v1/git-repositories')) return answered(200, page([REPOSITORY]));
+      if (url === '/api/v1/build-configs') return answered(200, page([SHELL_CONFIG]));
+      if (url === '/api/v1/build-configs/cfg-1') return answered(200, SHELL_CONFIG);
+      if (url.startsWith('/api/v1/build-configs/cfg-1/runs?'))
+        return answered(200, page([SUCCEEDED_ROW]));
+      if (url.startsWith('/api/v1/build-configs/cfg-1/runs/run-2?'))
+        return answered(200, SUCCEEDED_VIEW);
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(<BuildsScreen report={report} />);
+
+    await screen.findByText('widget');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('构建 #8 · SUCCEEDED')).toBeTruthy();
+    expect(window.location.hash).toBe('#/builds/configs/cfg-1/runs/run-2');
+  });
+
+  it('opens a release batch directly from its deep link', async () => {
+    window.location.hash = '#/builds/configs/cfg-1/release/rel-1';
+    handler = async (url) => {
+      if (url.startsWith('/api/v1/git-repositories')) return answered(200, page([REPOSITORY]));
+      if (url === '/api/v1/build-configs') return answered(200, page([SHELL_CONFIG]));
+      if (url === '/api/v1/build-configs/cfg-1') return answered(200, SHELL_CONFIG);
+      if (url.startsWith('/api/v1/build-configs/cfg-1/releases?'))
+        return answered(200, page([RELEASE_VIEW]));
+      if (url.startsWith('/api/v1/build-configs/cfg-1/runs?'))
+        return answered(200, page([SUCCEEDED_ROW]));
+      if (url.startsWith('/api/v1/agents?')) return answered(200, page([AGENT]));
+      if (url.includes('/releases/rel-1/steps?')) return answered(200, []);
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(<BuildsScreen report={report} />);
+
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(window.location.hash).toBe('#/builds/configs/cfg-1/release/rel-1');
+  });
+
   it('shows the SVN revision in the run history', async () => {
     handler = async (url) => {
       const key = await csrf(url);

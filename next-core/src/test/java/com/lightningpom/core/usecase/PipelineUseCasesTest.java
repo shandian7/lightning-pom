@@ -26,6 +26,7 @@ import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunCreation;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunPage;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
@@ -35,6 +36,7 @@ import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
@@ -127,7 +129,7 @@ class PipelineUseCasesTest {
     }
 
     @Test
-    void triggerIsIdempotentAndAnActiveConflictConsumesButNeverReusesARunNumber() {
+    void triggerIsIdempotentAndAnActiveConflictRollsBackItsRunNumber() {
         Store store = new Store();
         RecordingAudit audit = new RecordingAudit();
         ManagePipelinesUseCase manage = manage(store, audit);
@@ -146,7 +148,7 @@ class PipelineUseCasesTest {
 
         store.finish(first.run(), PipelineRunStatus.CANCELLED, NOW.plusSeconds(3));
         PipelineStartResult next = run.start(OWNER, TENANT, definition.id(), "request-3", NOW.plusSeconds(4));
-        assertEquals(3, next.run().runNo());
+        assertEquals(2, next.run().runNo());
     }
 
     @Test
@@ -205,6 +207,22 @@ class PipelineUseCasesTest {
         assertThrows(
                 PipelineCancelNotAllowedException.class,
                 () -> run.cancel(OWNER, TENANT, succeeded.id(), NOW.plusSeconds(6)));
+    }
+
+    @Test
+    void aFailureAfterCancelRequestStillRefusesRepeatedCancellation() {
+        Store store = new Store();
+        ManagePipelinesUseCase manage = manage(store, new RecordingAudit());
+        RunPipelineUseCase run = runs(store);
+        PipelineDefinition definition = manage.create(OWNER, TENANT, draft("release", buildStage()), NOW);
+        PipelineRun active =
+                run.start(OWNER, TENANT, definition.id(), null, NOW).run();
+        run.cancel(OWNER, TENANT, active.id(), NOW.plusSeconds(1));
+        store.finish(active, PipelineRunStatus.FAILED, NOW.plusSeconds(2));
+
+        assertThrows(
+                PipelineCancelNotAllowedException.class,
+                () -> run.cancel(OWNER, TENANT, active.id(), NOW.plusSeconds(3)));
     }
 
     @Test
@@ -455,7 +473,6 @@ class PipelineUseCasesTest {
                                     && row.definitionId().equals(args[1])
                                     && !row.isTerminal())
                             .findFirst();
-                case "reserveRunNo" -> reserve((UUID) args[0], (UUID) args[1]);
                 case "createRun" -> createRun((PipelineDefinition) args[0], (PipelineRun) args[1]);
                 case "findRun" ->
                     Optional.ofNullable(runs.get(args[1]))
@@ -534,6 +551,12 @@ class PipelineUseCasesTest {
 
         private boolean softDelete(UUID tenantId, UUID id, Instant at) {
             PipelineDefinition found = findDefinition(tenantId, id, false).orElseThrow();
+            if (runs.values().stream()
+                    .anyMatch(row -> row.tenantId().equals(tenantId)
+                            && row.definitionId().equals(id)
+                            && !row.isTerminal())) {
+                return false;
+            }
             definitions.put(
                     id,
                     new PipelineDefinition(
@@ -553,11 +576,36 @@ class PipelineUseCasesTest {
             return true;
         }
 
-        private long reserve(UUID tenantId, UUID id) {
-            PipelineDefinition found = findDefinition(tenantId, id, true).orElseThrow();
-            long reserved = found.nextRunNo();
+        private PipelineRunCreation createRun(PipelineDefinition definition, PipelineRun requested) {
+            PipelineDefinition found = findDefinition(
+                            definition.tenantId(),
+                            definition.id(),
+                            requested.triggerSource() == PipelineTriggerSource.RERUN)
+                    .orElseThrow(() -> new PipelineNotFoundException("pipeline definition not found"));
+            if (!found.enabled()) {
+                throw new PipelineDisabledException("pipeline is disabled");
+            }
+            if (requested.idempotencyKey() != null) {
+                PipelineRun existing = runs.values().stream()
+                        .filter(row -> row.tenantId().equals(definition.tenantId())
+                                && row.definitionId().equals(definition.id())
+                                && requested.idempotencyKey().equals(row.idempotencyKey()))
+                        .findFirst()
+                        .orElse(null);
+                if (existing != null) {
+                    return new PipelineRunCreation(existing, true);
+                }
+            }
+            PipelineRun active = runs.values().stream()
+                    .filter(row -> row.definitionId().equals(definition.id()) && !row.isTerminal())
+                    .findFirst()
+                    .orElse(null);
+            if (active != null) {
+                throw new PipelineConflictException("another pipeline run is already active", active.id());
+            }
+            PipelineRun allocated = requested.withRunNo(found.nextRunNo());
             definitions.put(
-                    id,
+                    found.id(),
                     new PipelineDefinition(
                             found.id(),
                             found.tenantId(),
@@ -565,23 +613,15 @@ class PipelineUseCasesTest {
                             found.description(),
                             found.enabled(),
                             found.definitionVersion(),
-                            reserved + 1,
+                            found.nextRunNo() + 1,
                             found.createdBy(),
                             found.createdAt(),
                             found.updatedBy(),
                             found.updatedAt(),
                             found.deletedAt(),
                             found.stages()));
-            return reserved;
-        }
-
-        private PipelineRun createRun(PipelineDefinition definition, PipelineRun requested) {
-            if (runs.values().stream()
-                    .anyMatch(row -> row.definitionId().equals(definition.id()) && !row.isTerminal())) {
-                throw new PipelineConflictException("another pipeline run is already active", null);
-            }
-            runs.put(requested.id(), requested);
-            return requested;
+            runs.put(allocated.id(), allocated);
+            return new PipelineRunCreation(allocated, false);
         }
 
         private PipelineRunPage history(UUID tenantId, UUID definitionId, Long before, int limit) {

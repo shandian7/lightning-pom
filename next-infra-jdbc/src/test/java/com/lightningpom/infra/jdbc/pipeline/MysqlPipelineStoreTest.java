@@ -2,6 +2,7 @@ package com.lightningpom.infra.jdbc.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,7 @@ import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
@@ -28,13 +30,16 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -126,29 +131,33 @@ class MysqlPipelineStoreTest {
         PipelineDefinition definition = definition();
         PipelineStore store = store();
         store.createDefinition(definition);
-        long firstNo = store.reserveRunNo(definition.tenantId(), definition.id());
-        long secondNo = store.reserveRunNo(definition.tenantId(), definition.id());
         TransactionTemplate tx = new TransactionTemplate(transactions);
         AtomicInteger created = new AtomicInteger();
         AtomicInteger conflicts = new AtomicInteger();
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<?> first = pool.submit(() -> tx.executeWithoutResult(status -> {
+            Future<?> first = pool.submit(() -> {
                 try {
-                    store.createRun(definition, run(definition, firstNo));
-                    created.incrementAndGet();
+                    tx.executeWithoutResult(status -> {
+                        if (!store.createRun(definition, run(definition, 1)).replayed()) {
+                            created.incrementAndGet();
+                        }
+                    });
                 } catch (PipelineConflictException expected) {
                     conflicts.incrementAndGet();
                 }
-            }));
-            Future<?> second = pool.submit(() -> tx.executeWithoutResult(status -> {
+            });
+            Future<?> second = pool.submit(() -> {
                 try {
-                    store.createRun(definition, run(definition, secondNo));
-                    created.incrementAndGet();
+                    tx.executeWithoutResult(status -> {
+                        if (!store.createRun(definition, run(definition, 1)).replayed()) {
+                            created.incrementAndGet();
+                        }
+                    });
                 } catch (PipelineConflictException expected) {
                     conflicts.incrementAndGet();
                 }
-            }));
+            });
             first.get(10, TimeUnit.SECONDS);
             second.get(10, TimeUnit.SECONDS);
         } finally {
@@ -163,6 +172,91 @@ class MysqlPipelineStoreTest {
                         Integer.class,
                         definition.tenantId().toString(),
                         definition.id().toString()));
+        assertEquals(
+                2L,
+                jdbc.queryForObject(
+                        "SELECT next_run_no FROM pipeline_definition WHERE tenant_id = ? AND id = ?",
+                        Long.class,
+                        definition.tenantId().toString(),
+                        definition.id().toString()),
+                "the losing insert must roll its number increment back");
+    }
+
+    @Test
+    void activeRunKeysetPagesCoverMoreThanTwoHundredRows() {
+        PipelineStore store = store();
+        Set<UUID> expected = new HashSet<>();
+        for (int index = 0; index < 205; index++) {
+            PipelineDefinition definition = definition();
+            store.createDefinition(definition);
+            expected.add(store.createRun(definition, run(definition, 1)).run().id());
+        }
+
+        Set<UUID> seen = new HashSet<>();
+        long cursor = 0;
+        UUID cursorId = null;
+        while (true) {
+            List<PipelineRun> page = store.activeRuns(cursor, cursorId, 200);
+            page.forEach(run -> seen.add(run.id()));
+            if (page.size() < 200) {
+                break;
+            }
+            PipelineRun last = page.getLast();
+            cursor = last.createdAt().toEpochMilli();
+            cursorId = last.id();
+        }
+
+        assertEquals(205, expected.size());
+        assertTrue(seen.containsAll(expected), "keyset pages must include every run created by this case");
+    }
+
+    @Test
+    void runCreationAndSoftDeleteSerializeOnTheDefinitionRow() throws Exception {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<PipelineRun> created = pool.submit(() -> tx.execute(status -> {
+                jdbc.queryForObject(
+                        "SELECT id FROM pipeline_definition WHERE tenant_id = ? AND id = ? FOR UPDATE",
+                        String.class,
+                        definition.tenantId().toString(),
+                        definition.id().toString());
+                locked.countDown();
+                try {
+                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return store.createRun(definition, run(definition, 1)).run();
+            }));
+            assertTrue(locked.await(5, TimeUnit.SECONDS));
+            Future<Boolean> deleted = pool.submit(() -> tx.execute(
+                    status -> store.softDeleteDefinition(definition.tenantId(), definition.id(), AT.plusSeconds(1))));
+            assertThrows(TimeoutException.class, () -> deleted.get(500, TimeUnit.MILLISECONDS));
+            release.countDown();
+            assertFalse(created.get(5, TimeUnit.SECONDS).isTerminal());
+            assertFalse(deleted.get(5, TimeUnit.SECONDS), "the committed active run must block the soft delete");
+            assertTrue(store.activeRun(definition.tenantId(), definition.id()).isPresent());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void aSoftDeletedDefinitionRejectsNewManualRuns() {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        assertTrue(store.softDeleteDefinition(definition.tenantId(), definition.id(), AT));
+
+        assertThrows(PipelineNotFoundException.class, () -> store.createRun(definition, run(definition, 1)));
     }
 
     @Test
@@ -170,8 +264,7 @@ class MysqlPipelineStoreTest {
         PipelineDefinition definition = definition();
         PipelineStore store = store();
         store.createDefinition(definition);
-        PipelineRun run = store.createRun(
-                definition, run(definition, store.reserveRunNo(definition.tenantId(), definition.id())));
+        PipelineRun run = store.createRun(definition, run(definition, 1)).run();
         assertTrue(store.claimRun(run.tenantId(), run.id(), 0, "instance-a", AT.minusSeconds(1), AT));
         assertTrue(store.recoverRun(run.tenantId(), run.id(), 1, "instance-b", AT.plusSeconds(90), AT));
         assertFalse(store.recoverRun(run.tenantId(), run.id(), 1, "instance-c", AT.plusSeconds(90), AT));
@@ -193,8 +286,7 @@ class MysqlPipelineStoreTest {
         PipelineDefinition definition = definition();
         PipelineStore store = store();
         store.createDefinition(definition);
-        PipelineRun run = store.createRun(
-                definition, run(definition, store.reserveRunNo(definition.tenantId(), definition.id())));
+        PipelineRun run = store.createRun(definition, run(definition, 1)).run();
         assertTrue(store.claimRun(run.tenantId(), run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
         UUID agent = UUID.randomUUID();
         PipelineStageRun stage = stage(run, agent);
@@ -240,6 +332,33 @@ class MysqlPipelineStoreTest {
                         "build_run",
                         "cancel_ack_result")
                 > 0);
+        assertTrue(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+                        Integer.class,
+                        "pipeline_notification_delivery",
+                        "send_started_at_epoch_millis")
+                > 0);
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        PipelineRun run = store.createRun(definition, run(definition, 1)).run();
+        PipelineStageRun stage = stage(run, UUID.randomUUID());
+        store.createStage(stage, 0);
+        UUID definitionStageId = definition.stages().getFirst().id();
+        jdbc.update(
+                "UPDATE pipeline_stage_run SET stage_definition_id = ? WHERE tenant_id = ? AND id = ?",
+                definitionStageId.toString(),
+                definition.tenantId().toString(),
+                stage.id().toString());
+        jdbc.update(
+                "DELETE FROM pipeline_stage_definition WHERE tenant_id = ? AND id = ?",
+                definition.tenantId().toString(),
+                definitionStageId.toString());
+        assertNull(jdbc.queryForObject(
+                "SELECT stage_definition_id FROM pipeline_stage_run WHERE tenant_id = ? AND id = ?",
+                String.class,
+                definition.tenantId().toString(),
+                stage.id().toString()));
     }
 
     private static PipelineStore store() {

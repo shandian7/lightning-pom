@@ -69,7 +69,7 @@ public class JdbcBuildRunStore implements BuildRunStore {
     private static final String ACKNOWLEDGE_CANCEL =
             "UPDATE build_run SET cancel_ack_at_epoch_millis = ?, cancel_ack_result = ?,"
                     + " status = CASE WHEN ? = 1 THEN 'CANCELLED' ELSE 'FAILED' END,"
-                    + " failure_reason = CASE WHEN ? = 1 THEN NULL ELSE 'CANCEL_TIMEOUT' END,"
+                    + " failure_reason = CASE WHEN ? = 1 THEN NULL ELSE ? END,"
                     + " finished_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND cancel_ack_token = ?"
                     + " AND status IN ('QUEUED', 'RUNNING') AND cancel_ack_at_epoch_millis IS NULL";
 
@@ -197,13 +197,18 @@ public class JdbcBuildRunStore implements BuildRunStore {
             TenantId tenant, UUID id, String ackToken, StageExitResult result, boolean descendantsExited, Instant at) {
         boolean clean =
                 descendantsExited && (result == StageExitResult.EXITED || result == StageExitResult.ALREADY_EXITED);
-        String recorded = clean ? result.name() : StageExitResult.TIMEOUT.name();
+        String failureReason = clean
+                ? null
+                : !descendantsExited || result == StageExitResult.TIMEOUT
+                        ? BuildRun.CANCEL_TIMEOUT
+                        : BuildRun.RUNNER_LOST;
         return jdbc.update(
                         ACKNOWLEDGE_CANCEL,
                         at.toEpochMilli(),
-                        recorded,
+                        result.name(),
                         clean,
                         clean,
+                        failureReason,
                         at.toEpochMilli(),
                         tenant.toString(),
                         id.toString(),

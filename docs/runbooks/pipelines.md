@@ -74,6 +74,7 @@ WHERE tenant_id = ? AND run_id = ?;
 ```
 
 - `heartbeat-seconds` 默认 15 秒，`lease-seconds` 默认 90 秒；续租失败应立即停止推进。
+- executor/reconciler 以 `(created_at_epoch_millis,id)` keyset 分页扫描活跃 run，每批 200 条；不要改回无游标的全局 `LIMIT 200`，否则第 200 条之后的运行会被饿死。
 - `queue-lease-seconds` 默认 60 秒；超时未认领的 `QUEUED` run 也会收敛为 `ABNORMAL`。
 - `cancel-ack-timeout-seconds` 默认 60 秒；不要为了消除告警随意调大，应先确认 agent 是否在线。
 - cluster 部署确保各实例使用稳定且可区分的 `lightningpom.pipeline.instance-id`，便于定位旧持有者。
@@ -88,10 +89,10 @@ WHERE tenant_id = ? AND run_id = ?;
 
 ## 5. 日志与产物
 
-- 日志按 256 KiB 分块，`afterSeq` 游标读取；单阶段默认上限 50 MiB，超出后 `truncated=true`。
+- 日志按 256 KiB 分块，`afterSeq` 游标读取；单阶段默认上限 50 MiB，超出后 `truncated=true`，并追加一条明确的 `log truncated: max bytes per stage reached` 标记。终态阶段恰好读满一页时仍返回 `done=true`，下一页以服务端 `nextSeq` 继续。
 - `lightningpom.pipeline.log.retention-days` 默认 30 天，每天 03:00 清理；run 摘要与审计不随日志清理删除。
 - 产物索引指向 `artifacts/<configId>/<buildNo>` 与 `manifest.txt`，下载前校验 manifest 和根目录，拒绝路径穿越。
-- 产物过期后列表仍显示 `EXPIRED`，manifest/download 返回 410 `ARTIFACT_EXPIRED`；不要删除索引来“修复”历史。
+- 产物过期后列表仍显示 `EXPIRED`，manifest/download 返回 410 `ARTIFACT_EXPIRED`；runner 缺失或已撤销也返回同一 410。不要删除索引来“修复”历史。
 - runner 侧产物和工作区按 `build_config.retention_days` 清理，与流水线日志保留是两套策略。
 
 ## 6. 指标与告警

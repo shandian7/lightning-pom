@@ -33,14 +33,12 @@ public interface PipelineStore {
 
     Optional<PipelineRun> activeRun(UUID tenantId, UUID definitionId);
 
-    /** Commits a run number before insertion so a failed or conflicting insert never reuses it. */
-    long reserveRunNo(UUID tenantId, UUID definitionId);
-
-    PipelineRun createRun(PipelineDefinition definition, PipelineRun requested);
+    /** Allocates the run number and inserts the run in the caller's transaction. */
+    PipelineRunCreation createRun(PipelineDefinition definition, PipelineRun requested);
 
     PipelineRunPage runHistory(UUID tenantId, UUID definitionId, Long beforeRunNo, int limit);
 
-    List<PipelineRun> activeRuns(Instant now);
+    List<PipelineRun> activeRuns(long afterCreatedAtEpochMillis, UUID afterId, int limit);
 
     boolean claimRun(UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now);
 
@@ -167,6 +165,14 @@ public interface PipelineStore {
     boolean claimNotification(
             UUID tenantId, UUID deliveryId, Instant seenNextAttemptAt, Instant leaseUntil, long runToken);
 
+    boolean markNotificationSendStarted(
+            UUID tenantId,
+            UUID deliveryId,
+            Instant expectedNextAttemptAt,
+            int expectedAttempts,
+            Instant startedAt,
+            long runToken);
+
     Optional<PipelineNotificationDelivery> notification(UUID tenantId, UUID deliveryId);
 
     List<PipelineNotificationDelivery> dueNotifications(Instant now, int limit);
@@ -178,6 +184,10 @@ public interface PipelineStore {
             PipelineNotificationDelivery delivery, long runToken, Instant expectedNextAttemptAt, int expectedAttempts) {
         return updateNotification(delivery, runToken);
     }
+
+    /** Records the real result of a send that was submitted before the run was cancelled. */
+    boolean updateNotificationAfterCancel(
+            PipelineNotificationDelivery delivery, long runToken, Instant expectedNextAttemptAt, int expectedAttempts);
 
     List<PipelineRun> runsAwaitingCancelAck();
 

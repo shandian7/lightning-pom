@@ -308,6 +308,24 @@ describe('the image delete', () => {
 });
 
 describe('the Swarm cluster writes', () => {
+  it('does not mount an unconnected form while no cluster action is open', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    route(() => null);
+    render(
+      <GrantAll>
+        <SwarmPane agent={AGENT} report={report} />
+      </GrantAll>,
+    );
+    await screen.findByText('edge-1');
+
+    const messages = [...error.mock.calls, ...warn.mock.calls].flat().join('\n');
+    expect(messages).not.toContain('useForm');
+    expect(messages).not.toContain('not connected to any Form');
+    error.mockRestore();
+    warn.mockRestore();
+  });
+
   it('carries the typed node id when removing a node', async () => {
     route((url, method) => {
       if (method === 'POST' && url.endsWith(`/docker/swarm/nodes/${NODE_ID}/remove`)) {

@@ -12,6 +12,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.port.FilePullGateway;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -78,7 +79,7 @@ class PipelineFilesTest {
         PipelineFiles files = new PipelineFiles(writing("v2\n"), agents(revoked), directory.resolve("spool"));
 
         assertThrows(
-                IllegalStateException.class,
+                ArtifactExpiredException.class,
                 () -> files.runner(TENANT.value(), AGENT.id().value()));
     }
 

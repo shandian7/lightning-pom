@@ -39,6 +39,8 @@ export function BuildConfigDetail(props: {
   configId: string;
   initialConfig: BuildConfigView | null;
   section: BuildConfigSection;
+  autoOpenRunId?: string | null;
+  autoOpenReleaseId?: string | null;
   repositories: BuildRepositoryView[];
   onSection: (next: BuildConfigSection) => void;
   onBack: () => void;
@@ -58,8 +60,12 @@ export function BuildConfigDetail(props: {
   const [runTarget, setRunTarget] = useState(false);
   const [push, setPush] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [openRunId, setOpenRunId] = useState<string | null>(null);
+  const [openRunId, setOpenRunId] = useState<string | null>(props.autoOpenRunId ?? null);
   const attempted = useRef<string | null>(null);
+
+  useEffect(() => {
+    setOpenRunId(props.autoOpenRunId ?? null);
+  }, [props.autoOpenRunId, props.configId]);
 
   useEffect(() => {
     if (props.initialConfig !== null && props.initialConfig.id === props.configId) {
@@ -251,7 +257,13 @@ export function BuildConfigDetail(props: {
               {
                 key: 'release',
                 label: t('builds.section.release'),
-                children: <ReleasePanel config={config} report={props.report} />,
+                children: (
+                  <ReleasePanel
+                    config={config}
+                    report={props.report}
+                    autoOpenBatchId={props.autoOpenReleaseId}
+                  />
+                ),
               },
             ]}
           />

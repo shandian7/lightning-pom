@@ -113,20 +113,23 @@ public class PipelineRunController {
         ViewPipelineUseCase.LogRead read = view.logs(
                 caller, caller.tenant(), Uuids.repository(runId), Uuids.repository(stageRunId), afterSeq, limit);
         List<PipelineLogEntryView> entries = new ArrayList<>();
+        boolean hasMore = false;
+        long next = afterSeq;
         for (var chunk : read.chunks()) {
             for (String line : chunk.content().lines().toList()) {
                 PipelineLogEntryView entry = mapper.readValue(line, PipelineLogEntryView.class);
-                if (entry.seq() >= afterSeq) {
-                    entries.add(entry);
+                if (entry.seq() < afterSeq) {
+                    continue;
                 }
-                if (entries.size() == limit) {
-                    return new PipelineLogView(entries, entry.seq() + 1, false, read.truncated());
+                if (entries.size() < limit) {
+                    entries.add(entry);
+                    next = entry.seq() + 1;
+                } else {
+                    hasMore = true;
                 }
             }
         }
-        long next =
-                entries.isEmpty() ? afterSeq : entries.get(entries.size() - 1).seq() + 1;
-        return new PipelineLogView(entries, next, read.done(), read.truncated());
+        return new PipelineLogView(entries, next, read.done() && !hasMore, read.truncated());
     }
 
     @GetMapping("/{runId}/artifacts")
@@ -194,7 +197,7 @@ public class PipelineRunController {
         return ResponseEntity.status(
                         result.outcome() == PipelineCancelOutcome.ACCEPTED ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .body(new PipelineCancelView(
-                        result.outcome(), result.runId(), result.status(), result.cancelRequestedAt()));
+                        result.outcome(), result.runId(), result.status(), millis(result.cancelRequestedAt())));
     }
 
     @PostMapping("/{runId}/rerun")
@@ -338,7 +341,7 @@ public class PipelineRunController {
             List<PipelineArtifactService.Entry> entries, String nextAfterPath, boolean hasMore) {}
 
     public record PipelineCancelView(
-            PipelineCancelOutcome outcome, UUID runId, PipelineRunStatus status, Instant cancelRequestedAt) {}
+            PipelineCancelOutcome outcome, UUID runId, PipelineRunStatus status, Long cancelRequestedAtEpochMillis) {}
 
     public record RerunPipeline(Boolean useCurrentDefinition, String idempotencyKey) {}
 

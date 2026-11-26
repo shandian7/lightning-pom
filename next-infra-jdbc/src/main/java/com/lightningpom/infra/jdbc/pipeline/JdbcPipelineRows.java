@@ -184,6 +184,7 @@ final class JdbcPipelineRows {
                 UUID.fromString(row.getString("tenant_id")),
                 UUID.fromString(row.getString("stage_run_id")),
                 UUID.fromString(row.getString("channel_id")),
+                instant(row, "send_started_at_epoch_millis"),
                 PipelineNotificationStatus.valueOf(row.getString("status")),
                 row.getInt("attempts"),
                 instant(row, "next_attempt_at_epoch_millis"),

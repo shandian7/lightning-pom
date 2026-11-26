@@ -4,6 +4,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.port.FilePullGateway;
 import java.io.IOException;
 import java.io.InputStream;
@@ -113,7 +114,7 @@ public class PipelineFiles {
     public AgentRecord runner(UUID tenantId, UUID runnerId) {
         return agents.findById(new TenantId(tenantId), new AgentId(runnerId))
                 .filter(agent -> !agent.isRevoked())
-                .orElseThrow(() -> new IllegalStateException("pipeline runner is missing or revoked"));
+                .orElseThrow(() -> new ArtifactExpiredException("pipeline runner is missing or revoked"));
     }
 
     public record Manifest(String text, String sha256) {}

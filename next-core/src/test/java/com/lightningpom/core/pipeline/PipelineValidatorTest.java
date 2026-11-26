@@ -45,6 +45,134 @@ class PipelineValidatorTest {
     }
 
     @Test
+    void kindSpecificFieldsCannotSmuggleSecretsOrAnotherStagesConfig() {
+        PipelineValidator validator = validator();
+        PipelineStageConfig buildWithEnvironment = new PipelineStageConfig(
+                BUILD,
+                null,
+                null,
+                Map.of(),
+                Map.of(),
+                Map.of("DB_PASSWORD", "plain"),
+                null,
+                List.of(),
+                null,
+                null,
+                null,
+                null);
+        PipelineStageConfig scriptWithChannel = new PipelineStageConfig(
+                null, SCRIPT, AGENT, Map.of(), Map.of(), Map.of(), null, List.of(), null, null, CHANNEL, null);
+        PipelineStageConfig releaseWithEnvironment = new PipelineStageConfig(
+                null,
+                null,
+                null,
+                Map.of(),
+                Map.of(),
+                Map.of("TOKEN", "plain"),
+                "build-0",
+                List.of(target("apps/widget")),
+                null,
+                null,
+                null,
+                null);
+        PipelineStageConfig notifyWithSecretRef = new PipelineStageConfig(
+                null,
+                null,
+                null,
+                Map.of(),
+                Map.of("credential", ASSET.toString()),
+                Map.of(),
+                null,
+                List.of(),
+                null,
+                null,
+                CHANNEL,
+                "PIPELINE_RUN_RESULT");
+
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(stage(
+                                "build",
+                                PipelineStageKind.BUILD,
+                                0,
+                                buildWithEnvironment,
+                                PipelineRunIf.ON_SUCCESS,
+                                60,
+                                true,
+                                1))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(stage(
+                                "script",
+                                PipelineStageKind.SCRIPT,
+                                0,
+                                scriptWithChannel,
+                                PipelineRunIf.ON_SUCCESS,
+                                60,
+                                true,
+                                1))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(
+                                build(0),
+                                stage(
+                                        "release",
+                                        PipelineStageKind.RELEASE,
+                                        1,
+                                        releaseWithEnvironment,
+                                        PipelineRunIf.ON_SUCCESS,
+                                        60,
+                                        true,
+                                        1))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(stage(
+                                "notify",
+                                PipelineStageKind.NOTIFY,
+                                0,
+                                notifyWithSecretRef,
+                                PipelineRunIf.ON_SUCCESS,
+                                60,
+                                true,
+                                1))));
+    }
+
+    @Test
+    void scriptVariablesRejectPlaintextSecretLikeKeys() {
+        PipelineValidator validator = validator();
+        PipelineStageSnapshot script = stage(
+                "script",
+                PipelineStageKind.SCRIPT,
+                0,
+                PipelineStageConfig.script(SCRIPT, AGENT, Map.of("DB_PASSWORD", "plain"), Map.of(), Map.of()),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+
+        assertThrows(StageRefInvalidException.class, () -> validator.validateSnapshot(TENANT, snapshot(script)));
+    }
+
+    @Test
+    void phaseOneReleaseTargetsCannotOverrideTheirUpstream() {
+        PipelineValidator validator = validator();
+        PipelineReleaseTargetConfig target =
+                new PipelineReleaseTargetConfig(AGENT, "files", "apps/widget", false, "build-0");
+
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(TENANT, snapshot(build(0), release("build-0", List.of(target)))));
+    }
+
+    @Test
     void emptyDisabledOversizedAndUnsupportedDefinitionsAreRefused() {
         PipelineValidator validator = new PipelineValidator(null, null, null, null, null, null);
 

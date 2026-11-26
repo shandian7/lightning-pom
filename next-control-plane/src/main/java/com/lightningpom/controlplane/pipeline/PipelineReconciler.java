@@ -16,6 +16,7 @@ import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
@@ -98,14 +99,28 @@ public class PipelineReconciler implements ApplicationRunner {
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.reconcile-interval:30s}")
     public void reconcile() {
         Instant now = clock.instant();
-        for (PipelineRun run : store.activeRuns(now)) {
-            if (run.leaseExpiresAt() != null && now.isAfter(run.leaseExpiresAt())) {
-                recover(run, now);
-            } else if (run.cancelRequestedAt() != null
-                    && run.cancelDeadlineAt() != null
-                    && !now.isBefore(run.cancelDeadlineAt())) {
-                cancelTimedOut(run, now);
+        long cursor = 0;
+        UUID cursorId = null;
+        while (true) {
+            List<PipelineRun> page = store.activeRuns(cursor, cursorId, 200);
+            if (page.isEmpty()) {
+                break;
             }
+            for (PipelineRun run : page) {
+                if (run.leaseExpiresAt() != null && now.isAfter(run.leaseExpiresAt())) {
+                    recover(run, now);
+                } else if (run.cancelRequestedAt() != null
+                        && run.cancelDeadlineAt() != null
+                        && !now.isBefore(run.cancelDeadlineAt())) {
+                    cancelTimedOut(run, now);
+                }
+            }
+            if (page.size() < 200) {
+                break;
+            }
+            PipelineRun last = page.getLast();
+            cursor = last.createdAt().toEpochMilli();
+            cursorId = last.id();
         }
         for (PipelineStageRun stage : store.dueStages(now)) {
             PipelineRun run = store.findRun(stage.tenantId(), stage.runId()).orElse(null);
@@ -287,6 +302,8 @@ public class PipelineReconciler implements ApplicationRunner {
 
     private void cancelTimedOut(PipelineRun run, Instant now) {
         PipelineRun timedOut = unitOfWork.run(() -> {
+            boolean failedBeforeCancel = store.stages(run.tenantId(), run.id()).stream()
+                    .anyMatch(stage -> stage.status() == PipelineStageStatus.FAILED);
             for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
                 if (stage.status() == PipelineStageStatus.RUNNING) {
                     store.finishStage(
@@ -312,14 +329,21 @@ public class PipelineReconciler implements ApplicationRunner {
                             now);
                 }
             }
-            if (!store.finishRun(
-                    run.tenantId(),
-                    run.id(),
-                    run.fencingToken(),
-                    PipelineRunStatus.ABNORMAL,
-                    "CANCEL_TIMEOUT",
-                    "cancellation was not acknowledged before its deadline",
-                    now)) {
+            List<PipelineStageRun> stages = store.stages(run.tenantId(), run.id());
+            PipelineRunStatus status =
+                    failedBeforeCancel ? PipelineRunStatus.FAILED : PipelineState.summarize(stages, true);
+            String errorCode = status == PipelineRunStatus.FAILED
+                    ? stages.stream()
+                            .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
+                            .map(PipelineStageRun::errorCode)
+                            .filter(java.util.Objects::nonNull)
+                            .findFirst()
+                            .orElse("CANCEL_TIMEOUT")
+                    : status == PipelineRunStatus.ABNORMAL ? "CANCEL_TIMEOUT" : null;
+            String errorMessage = status == PipelineRunStatus.ABNORMAL
+                    ? "cancellation was not acknowledged before its deadline"
+                    : null;
+            if (!store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, errorCode, errorMessage, now)) {
                 throw new IllegalStateException("timed-out pipeline run could not be closed");
             }
             audit.append(AuditEvent.of(
@@ -330,7 +354,8 @@ public class PipelineReconciler implements ApplicationRunner {
                     AuditDetails.of(
                             "runId", run.id().toString(),
                             "runNo", run.runNo(),
-                            "outcome", "CANCEL_TIMEOUT"),
+                            "outcome", status.name(),
+                            "code", errorCode),
                     now));
             return store.findRun(run.tenantId(), run.id()).orElseThrow();
         });
@@ -365,6 +390,7 @@ public class PipelineReconciler implements ApplicationRunner {
                         delivery.tenantId(),
                         delivery.stageRunId(),
                         delivery.channelId(),
+                        delivery.sendStartedAt(),
                         PipelineNotificationStatus.DEAD,
                         delivery.attempts(),
                         null,
@@ -403,7 +429,6 @@ public class PipelineReconciler implements ApplicationRunner {
             store.requestStageCancel(
                     run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
             store.requestRunCancel(run.tenantId(), run.id(), now.plusSeconds(1), now);
-            cancellations.dispatch(store.findRun(run.tenantId(), run.id()).orElse(run));
         }
         PipelineStageStatus status = definition.kind() == PipelineStageKind.SCRIPT
                 ? PipelineStageStatus.FAILED
@@ -418,6 +443,7 @@ public class PipelineReconciler implements ApplicationRunner {
                 "stage deadline elapsed",
                 null,
                 now);
+        cancellations.dispatch(store.findRun(run.tenantId(), run.id()).orElse(run));
     }
 
     private PipelineStageSnapshot definition(PipelineRun run, PipelineStageRun stage) {

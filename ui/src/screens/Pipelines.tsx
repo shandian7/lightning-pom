@@ -240,7 +240,7 @@ function PipelineList(props: { report: Reporter; onOpen: (id: string) => void })
 
   return (
     <Card>
-      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Space wrap>
           <Typography.Title level={3}>{t('pipelines.title')}</Typography.Title>
           <Can action="MANAGE_PIPELINES">
@@ -360,14 +360,14 @@ function PipelineDefinitionDetail(props: {
       <Alert
         type="error"
         action={<Button onClick={props.onBack}>{t('common.close')}</Button>}
-        message={t('permission.denied')}
+        title={t('permission.denied')}
       />
     );
   }
 
   return (
     <Card>
-      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Space wrap>
           <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
           <Typography.Title level={3}>{definition?.name ?? props.id}</Typography.Title>
@@ -561,14 +561,16 @@ function PipelineEditor(props: {
       onOk={() => void save()}
       confirmLoading={saving}
     >
-      <Space direction="vertical" size={16} style={{ width: '100%' }}>
-        {error ? <Alert type="error" message={error} /> : null}
-        <Input
-          aria-label={t('common.name')}
-          addonBefore={t('common.name')}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        {error ? <Alert type="error" title={error} /> : null}
+        <Space.Compact block>
+          <Space.Addon>{t('common.name')}</Space.Addon>
+          <Input
+            aria-label={t('common.name')}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Space.Compact>
         <Typography.Text>{t('pipelines.description')}</Typography.Text>
         <Input.TextArea
           aria-label={t('pipelines.description')}
@@ -593,14 +595,16 @@ function PipelineEditor(props: {
               </Button>
             }
           >
-            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={12} style={{ width: '100%' }}>
               <Space wrap>
-                <Input
-                  aria-label={t('pipelines.stageKey')}
-                  addonBefore={t('pipelines.stageKey')}
-                  value={stage.stageKey}
-                  onChange={(event) => updateStage(index, { stageKey: event.target.value })}
-                />
+                <Space.Compact>
+                  <Space.Addon>{t('pipelines.stageKey')}</Space.Addon>
+                  <Input
+                    aria-label={t('pipelines.stageKey')}
+                    value={stage.stageKey}
+                    onChange={(event) => updateStage(index, { stageKey: event.target.value })}
+                  />
+                </Space.Compact>
                 <Select
                   aria-label={t('pipelines.kind')}
                   value={stage.kind}
@@ -634,15 +638,17 @@ function PipelineEditor(props: {
                   disabled={index === 0}
                   onChange={(runIf) => updateStage(index, { runIf: runIf as PipelineRunIf })}
                 />
-                <Input
-                  aria-label={t('pipelines.timeout')}
-                  type="number"
-                  addonBefore={t('pipelines.timeout')}
-                  value={stage.timeoutSeconds}
-                  onChange={(event) =>
-                    updateStage(index, { timeoutSeconds: Number(event.target.value) })
-                  }
-                />
+                <Space.Compact>
+                  <Space.Addon>{t('pipelines.timeout')}</Space.Addon>
+                  <Input
+                    aria-label={t('pipelines.timeout')}
+                    type="number"
+                    value={stage.timeoutSeconds}
+                    onChange={(event) =>
+                      updateStage(index, { timeoutSeconds: Number(event.target.value) })
+                    }
+                  />
+                </Space.Compact>
                 <Switch
                   checked={stage.enabled ?? true}
                   onChange={(value) => updateStage(index, { enabled: value })}
@@ -689,7 +695,7 @@ function StageConfigEditor(props: {
   }
   if (stage.kind === 'SCRIPT') {
     return (
-      <Space direction="vertical" style={{ width: '100%' }}>
+      <Space orientation="vertical" style={{ width: '100%' }}>
         <Select
           aria-label={t('pipelines.script')}
           style={{ width: '100%' }}
@@ -727,7 +733,7 @@ function StageConfigEditor(props: {
   if (stage.kind === 'RELEASE') {
     const targets = stage.config.targets ?? [];
     return (
-      <Space direction="vertical" style={{ width: '100%' }}>
+      <Space orientation="vertical" style={{ width: '100%' }}>
         <Select
           aria-label={t('pipelines.upstream')}
           style={{ width: '100%' }}
@@ -820,7 +826,7 @@ function StageConfigEditor(props: {
     );
   }
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
+    <Space orientation="vertical" style={{ width: '100%' }}>
       <Select
         aria-label={t('pipelines.channel')}
         style={{ width: '100%' }}

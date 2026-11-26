@@ -51,6 +51,8 @@ export const pipelineZh = {
   'pipelines.manifest': '文件清单',
   'pipelines.download': '下载',
   'pipelines.snapshot': '定义快照',
+  'pipelines.stageConfig': '阶段配置快照',
+  'pipelines.resolvedConfig': '解析后的执行参数',
   'pipelines.abnormal': '异常关闭，未能确认后台已停止',
   'pipelines.empty': '还没有流水线。新建一条后即可手动运行。',
   'pipelines.saved': '流水线已保存',

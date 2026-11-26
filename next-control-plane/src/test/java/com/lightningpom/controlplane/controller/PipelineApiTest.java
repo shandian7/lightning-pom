@@ -1,6 +1,9 @@
 package com.lightningpom.controlplane.controller;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,7 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
@@ -18,14 +24,19 @@ import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.port.FilePullGateway;
 import com.lightningpom.core.security.PasswordHasher;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.protocol.OpaqueBytes;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +51,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -97,6 +109,12 @@ class PipelineApiTest {
 
     @Autowired
     private PipelineStore pipelines;
+
+    @Autowired
+    private AgentStore agents;
+
+    @MockitoBean
+    private FilePullGateway pulls;
 
     // One repository and one build configuration for the class: the seed is idempotent by url and name, and a
     // fresh pair per test would leave the shared SQLite file with configurations no assertion names.
@@ -201,6 +219,152 @@ class PipelineApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.records[0].runNo").value(1))
                 .andExpect(jsonPath("$.records[0].id").doesNotExist());
+    }
+
+    @Test
+    void aDetailedReaderCanFollowPersistedLogsAndDownloadAnIndexedArtifact() throws Exception {
+        MockHttpSession owner = signIn();
+        String pipelineId = createPipeline(owner, "logs-and-artifacts");
+        String runId = startRun(owner, pipelineId);
+        UUID artifactRunnerId = UUID.randomUUID();
+        Instant now = Instant.now();
+        agents.save(new AgentRecord(
+                new AgentId(artifactRunnerId), TenantId.STANDALONE, "pipeline-runner", "00", "1.0", now, now, null));
+        var run = pipelines
+                .findRun(TenantId.STANDALONE.value(), UUID.fromString(runId))
+                .orElseThrow();
+        var definition = pipelines
+                .findDefinition(TenantId.STANDALONE.value(), UUID.fromString(pipelineId))
+                .orElseThrow();
+        var definitionStage = definition.stages().getFirst();
+        Instant startedAt = Instant.parse("2026-11-26T00:00:00Z");
+        var stage = new PipelineStageRun(
+                UUID.randomUUID(),
+                TenantId.STANDALONE.value(),
+                run.id(),
+                definitionStage.id(),
+                definitionStage.stageKey(),
+                1,
+                "",
+                PipelineTargetKind.RUNNER,
+                null,
+                PipelineStageStatus.QUEUED,
+                definitionStage.configVersion(),
+                definitionStage.configJson(),
+                definitionStage.configJson(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                artifactRunnerId,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                startedAt,
+                startedAt);
+        pipelines.createStage(stage, run.fencingToken());
+        assertTrue(pipelines.startStage(
+                TenantId.STANDALONE.value(), stage.id(), run.fencingToken(), startedAt, startedAt.plusSeconds(60)));
+        String log = "{\"seq\":1,\"stream\":\"STDOUT\",\"text\":\"first\"}\n"
+                + "{\"seq\":2,\"stream\":\"STDOUT\",\"text\":\"second\"}\n";
+        pipelines.appendLog(
+                TenantId.STANDALONE.value(),
+                run.id(),
+                stage.id(),
+                run.fencingToken(),
+                1,
+                2,
+                log,
+                log.getBytes(StandardCharsets.UTF_8).length,
+                startedAt);
+        assertTrue(pipelines.finishStage(
+                TenantId.STANDALONE.value(),
+                run.id(),
+                stage.id(),
+                run.fencingToken(),
+                PipelineStageStatus.SUCCEEDED,
+                null,
+                null,
+                null,
+                startedAt.plusSeconds(1)));
+
+        when(pulls.pull(any(), any())).thenAnswer(invocation -> {
+            FilePullGateway.FilePull pull = invocation.getArgument(1);
+            byte[] bytes = pull.relativePath().endsWith("manifest.txt")
+                    ? "v2\nfile app.jar 9\n".getBytes(StandardCharsets.UTF_8)
+                    : "artifact!".getBytes(StandardCharsets.UTF_8);
+            Files.write(pull.destination(), bytes);
+            return new FilePullGateway.Pulled(pull.destination(), bytes.length, OpaqueBytes.fromHex("a".repeat(64)));
+        });
+        var artifact = new PipelineArtifactIndex(
+                UUID.randomUUID(),
+                TenantId.STANDALONE.value(),
+                run.id(),
+                stage.id(),
+                UUID.randomUUID(),
+                buildConfigId,
+                1,
+                artifactRunnerId,
+                "artifacts/" + buildConfigId + "/1",
+                buildConfigId + "/1/manifest.txt",
+                "a".repeat(64),
+                1,
+                9,
+                Instant.now().plusSeconds(3600),
+                startedAt);
+        pipelines.createArtifact(artifact, run.fencingToken());
+
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs", runId, stage.id())
+                        .session(owner)
+                        .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries.length()").value(1))
+                .andExpect(jsonPath("$.nextSeq").value(2))
+                .andExpect(jsonPath("$.done").value(false));
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs", runId, stage.id())
+                        .session(owner)
+                        .param("afterSeq", "2")
+                        .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries.length()").value(1))
+                .andExpect(jsonPath("$.nextSeq").value(3))
+                .andExpect(jsonPath("$.done").value(true));
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/artifacts", runId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(artifact.id().toString()))
+                .andExpect(jsonPath("$[0].status").value("AVAILABLE"));
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest", runId, artifact.id())
+                        .session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[0].name").value("app.jar"))
+                .andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download", runId, artifact.id())
+                        .session(owner)
+                        .param("path", "app.jar"))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertArrayEquals(
+                        "artifact!".getBytes(StandardCharsets.UTF_8),
+                        result.getResponse().getContentAsByteArray()));
+
+        agents.markRevoked(TenantId.STANDALONE, new AgentId(artifactRunnerId), Instant.now());
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest", runId, artifact.id())
+                        .session(owner))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("ARTIFACT_EXPIRED"));
     }
 
     @Test
@@ -399,7 +563,9 @@ class PipelineApiTest {
                         .session(owner)
                         .with(csrf()))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.outcome").value("ACCEPTED"));
+                .andExpect(jsonPath("$.outcome").value("ACCEPTED"))
+                .andExpect(jsonPath("$.cancelRequestedAtEpochMillis").isNumber())
+                .andExpect(jsonPath("$.cancelRequestedAt").doesNotExist());
         mvc.perform(post("/api/v1/pipeline-runs/{runId}/cancel", runId)
                         .session(owner)
                         .with(csrf()))
@@ -435,6 +601,37 @@ class PipelineApiTest {
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PIPELINE_NOT_FOUND"));
+    }
+
+    @Test
+    void startAndCopyRefuseMissingOrNonManualInput() throws Exception {
+        MockHttpSession owner = signIn();
+        String pipelineId = createPipeline(owner, "input-boundaries");
+
+        mvc.perform(post("/api/v1/pipelines/{id}/runs", pipelineId)
+                        .session(owner)
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(post("/api/v1/pipelines/{id}/runs", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"triggerSource\":\"CRON\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(post("/api/v1/pipelines/{id}/copy", pipelineId)
+                        .session(owner)
+                        .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(post("/api/v1/pipelines/{id}/copy", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     @Test

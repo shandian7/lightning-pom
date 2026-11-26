@@ -52,6 +52,8 @@ export const pipelineEn = {
   'pipelines.manifest': 'Manifest',
   'pipelines.download': 'Download',
   'pipelines.snapshot': 'Definition snapshot',
+  'pipelines.stageConfig': 'Stage configuration snapshot',
+  'pipelines.resolvedConfig': 'Resolved execution parameters',
   'pipelines.abnormal': 'Abnormal close; the backend stop was not confirmed',
   'pipelines.empty': 'No pipeline yet. Create one to run it manually.',
   'pipelines.saved': 'Pipeline saved',

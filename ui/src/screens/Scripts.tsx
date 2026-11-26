@@ -166,6 +166,9 @@ export function ScriptsScreen(props: { report: Reporter }) {
         scriptId={detailId}
         initialScript={initialScript}
         section={scriptSectionOf(segments[2])}
+        autoOpenRunId={segments[2] === 'history' ? (segments[3] ?? null) : null}
+        onOpenRun={(runId) => navigate(`${detailId}/history/${runId}`, true)}
+        onCloseRun={() => navigate(`${detailId}/history`, true)}
         onSection={(next) => {
           navigate(`${detailId}/${next}`, true);
           window.scrollTo({ top: 0, behavior: 'smooth' });

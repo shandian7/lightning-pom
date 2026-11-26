@@ -113,7 +113,12 @@ public class PipelineController {
 
     @PostMapping("/{id}/copy")
     public ResponseEntity<PipelineDefinitionView> copy(
-            @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody CopyPipeline body) {
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestBody(required = false) CopyPipeline body) {
+        if (body == null || body.name() == null || body.name().isBlank()) {
+            throw new IllegalArgumentException("copy name is required");
+        }
         PipelineDefinition copied =
                 definitions.copy(caller, caller.tenant(), Uuids.repository(id), body.name(), clock.instant());
         return ResponseEntity.created(URI.create("/api/v1/pipelines/" + copied.id()))
@@ -131,6 +136,9 @@ public class PipelineController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String id,
             @RequestBody(required = false) StartPipelineRun body) {
+        if (body == null || !"MANUAL".equals(body.triggerSource())) {
+            throw new IllegalArgumentException("triggerSource must be MANUAL");
+        }
         PipelineStartResult result = runs.start(
                 caller,
                 caller.tenant(),

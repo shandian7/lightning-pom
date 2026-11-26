@@ -113,75 +113,133 @@ export function PipelineRunDetail(props: {
 
   const timeline = useMemo(
     () =>
-      stages.map((stage) => ({
-        key: stage.stageRunId,
-        color:
-          stage.status === 'FAILED' || stage.status === 'ABNORMAL'
-            ? 'red'
-            : stage.status === 'RUNNING'
-              ? 'blue'
-              : stage.status === 'SUCCEEDED'
-                ? 'green'
-                : 'gray',
-        content: (
-          <Space direction="vertical">
-            <Space wrap>
-              <Typography.Text strong>{stage.stageKey}</Typography.Text>
-              <Tag>{stage.status}</Tag>
-              {stage.reason ? <Tag color="warning">{stage.reason}</Tag> : null}
-              <Button size="small" onClick={() => setLogStage(stage)}>
-                {t('pipelines.logs')}
-              </Button>
+      stages.map((stage) => {
+        const definition = run?.definitionSnapshot.stages.find(
+          (candidate) => candidate.stageKey === stage.stageKey,
+        );
+        const upstream = definition?.config.upstreamStageKey
+          ? run?.definitionSnapshot.stages.find(
+              (candidate) => candidate.stageKey === definition.config.upstreamStageKey,
+            )
+          : null;
+        const configId =
+          definition?.kind === 'BUILD'
+            ? definition.config.buildConfigId
+            : definition?.kind === 'RELEASE'
+              ? upstream?.config.buildConfigId
+              : null;
+        const scriptId = definition?.kind === 'SCRIPT' ? definition.config.scriptId : null;
+        return {
+          key: stage.stageRunId,
+          color:
+            stage.status === 'FAILED' || stage.status === 'ABNORMAL'
+              ? 'red'
+              : stage.status === 'RUNNING'
+                ? 'blue'
+                : stage.status === 'SUCCEEDED'
+                  ? 'green'
+                  : 'gray',
+          content: (
+            <Space orientation="vertical">
+              <Space wrap>
+                <Typography.Text strong>{stage.stageKey}</Typography.Text>
+                <Tag>{stage.status}</Tag>
+                {stage.reason ? <Tag color="warning">{stage.reason}</Tag> : null}
+                <Button size="small" onClick={() => setLogStage(stage)}>
+                  {t('pipelines.logs')}
+                </Button>
+              </Space>
+              {stage.errorCode ? (
+                <Typography.Text type="danger">
+                  {stage.errorCode}: {stage.errorMessage}
+                </Typography.Text>
+              ) : null}
+              {stage.cancelRequestedAtEpochMillis != null ||
+              stage.cancelAckResult != null ||
+              stage.cancelAckAtEpochMillis != null ? (
+                <Typography.Text>
+                  {t('pipelines.cancelAck')}:{' '}
+                  {stage.cancelAckResult ?? t('pipelines.cancelUnconfirmed')}
+                  {stage.cancelAckAtEpochMillis != null
+                    ? ` · cancelAckAtEpochMillis=${stage.cancelAckAtEpochMillis}`
+                    : null}
+                </Typography.Text>
+              ) : null}
+              {stage.buildRunId ? (
+                configId ? (
+                  <Typography.Link href={`#/builds/configs/${configId}/runs/${stage.buildRunId}`}>
+                    buildRunId={stage.buildRunId}
+                  </Typography.Link>
+                ) : (
+                  <Typography.Text>buildRunId={stage.buildRunId}</Typography.Text>
+                )
+              ) : null}
+              {stage.releaseBatchId ? (
+                configId ? (
+                  <Typography.Link
+                    href={`#/builds/configs/${configId}/release/${stage.releaseBatchId}`}
+                  >
+                    releaseBatchId={stage.releaseBatchId}
+                  </Typography.Link>
+                ) : (
+                  <Typography.Text>releaseBatchId={stage.releaseBatchId}</Typography.Text>
+                )
+              ) : null}
+              {stage.scriptRunId ? (
+                scriptId ? (
+                  <Typography.Link href={`#/scripts/${scriptId}/history/${stage.scriptRunId}`}>
+                    scriptRunId={stage.scriptRunId}
+                  </Typography.Link>
+                ) : (
+                  <Typography.Text>scriptRunId={stage.scriptRunId}</Typography.Text>
+                )
+              ) : null}
+              {stage.notificationDeliveryId ? (
+                <Typography.Text>
+                  notificationDeliveryId={stage.notificationDeliveryId}
+                </Typography.Text>
+              ) : null}
+              {stage.notificationStatus ? (
+                <Tag color={stage.notificationStatus === 'DEAD' ? 'error' : 'default'}>
+                  {stage.notificationStatus}
+                </Tag>
+              ) : null}
+              {stage.notificationLastError ? (
+                <Typography.Text type="danger">{stage.notificationLastError}</Typography.Text>
+              ) : null}
+              <Collapse
+                size="small"
+                items={[
+                  {
+                    key: 'config',
+                    label: t('pipelines.stageConfig'),
+                    children: (
+                      <pre style={{ maxHeight: 240, overflow: 'auto' }}>{stage.configJson}</pre>
+                    ),
+                  },
+                  {
+                    key: 'resolved',
+                    label: t('pipelines.resolvedConfig'),
+                    children: (
+                      <pre style={{ maxHeight: 240, overflow: 'auto' }}>
+                        {stage.resolvedConfigJson}
+                      </pre>
+                    ),
+                  },
+                ]}
+              />
             </Space>
-            {stage.errorCode ? (
-              <Typography.Text type="danger">
-                {stage.errorCode}: {stage.errorMessage}
-              </Typography.Text>
-            ) : null}
-            {stage.cancelRequestedAtEpochMillis != null ||
-            stage.cancelAckResult != null ||
-            stage.cancelAckAtEpochMillis != null ? (
-              <Typography.Text>
-                {t('pipelines.cancelAck')}:{' '}
-                {stage.cancelAckResult ?? t('pipelines.cancelUnconfirmed')}
-                {stage.cancelAckAtEpochMillis != null
-                  ? ` · cancelAckAtEpochMillis=${stage.cancelAckAtEpochMillis}`
-                  : null}
-              </Typography.Text>
-            ) : null}
-            {stage.buildRunId ? (
-              <Typography.Text>buildRunId={stage.buildRunId}</Typography.Text>
-            ) : null}
-            {stage.releaseBatchId ? (
-              <Typography.Text>releaseBatchId={stage.releaseBatchId}</Typography.Text>
-            ) : null}
-            {stage.scriptRunId ? (
-              <Typography.Text>scriptRunId={stage.scriptRunId}</Typography.Text>
-            ) : null}
-            {stage.notificationDeliveryId ? (
-              <Typography.Text>
-                notificationDeliveryId={stage.notificationDeliveryId}
-              </Typography.Text>
-            ) : null}
-            {stage.notificationStatus ? (
-              <Tag color={stage.notificationStatus === 'DEAD' ? 'error' : 'default'}>
-                {stage.notificationStatus}
-              </Tag>
-            ) : null}
-            {stage.notificationLastError ? (
-              <Typography.Text type="danger">{stage.notificationLastError}</Typography.Text>
-            ) : null}
-          </Space>
-        ),
-      })),
-    [stages],
+          ),
+        };
+      }),
+    [stages, run],
   );
 
   if (!run && !loading) {
     return (
       <Alert
         type="error"
-        message={t('permission.denied')}
+        title={t('permission.denied')}
         action={<Button onClick={props.onBack}>{t('common.close')}</Button>}
       />
     );
@@ -189,7 +247,7 @@ export function PipelineRunDetail(props: {
 
   return (
     <Card>
-      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Space wrap>
           <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
           <Typography.Title level={3}>
@@ -210,9 +268,7 @@ export function PipelineRunDetail(props: {
             ) : null}
           </Can>
         </Space>
-        {run?.status === 'ABNORMAL' ? (
-          <Alert type="error" message={t('pipelines.abnormal')} />
-        ) : null}
+        {run?.status === 'ABNORMAL' ? <Alert type="error" title={t('pipelines.abnormal')} /> : null}
         {run ? (
           <Descriptions
             column={2}
@@ -335,9 +391,9 @@ function StageLogModal(props: {
       width={900}
     >
       {props.stage.configJson.includes('scriptId') ? (
-        <Alert type="info" message={t('pipelines.noScriptOutput')} />
+        <Alert type="info" title={t('pipelines.noScriptOutput')} />
       ) : null}
-      {truncated ? <Alert type="warning" message={t('common.truncated')} /> : null}
+      {truncated ? <Alert type="warning" title={t('common.truncated')} /> : null}
       <pre>{entries.map((entry) => `[${entry.seq}] ${entry.stream} ${entry.text}`).join('\n')}</pre>
       {!done ? <Typography.Text type="secondary">{t('app.loadingScreen')}</Typography.Text> : null}
     </Modal>

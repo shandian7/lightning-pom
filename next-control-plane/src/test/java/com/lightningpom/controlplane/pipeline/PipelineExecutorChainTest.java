@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,11 +18,13 @@ import com.lightningpom.controlplane.session.PipelineProgressEvent;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.alert.AlertChannel;
 import com.lightningpom.core.alert.AlertChannelCipher;
 import com.lightningpom.core.alert.AlertChannelKind;
 import com.lightningpom.core.alert.AlertChannelSender;
 import com.lightningpom.core.alert.AlertChannelStore;
+import com.lightningpom.core.asset.AssetStore;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.build.BuildConfig;
@@ -33,6 +36,8 @@ import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.build.GitRepositoryStore;
+import com.lightningpom.core.command.CommandRun;
+import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineDefinition;
@@ -50,7 +55,10 @@ import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.BuildGateway;
+import com.lightningpom.core.script.Script;
+import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
@@ -81,6 +89,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -121,6 +130,8 @@ class PipelineExecutorChainTest {
     private final BuildConfigStore buildConfigs = mock(BuildConfigStore.class);
     private final GitRepositoryStore repositories = mock(GitRepositoryStore.class);
     private final ScriptStore scripts = mock(ScriptStore.class);
+    private final AgentStore agents = mock(AgentStore.class);
+    private final AssetStore assets = mock(AssetStore.class);
     private final BuildRunStore buildRuns = mock(BuildRunStore.class);
     private final BuildGateway buildGateway = mock(BuildGateway.class);
     private final StartBuildRunUseCase startBuild = mock(StartBuildRunUseCase.class);
@@ -159,6 +170,7 @@ class PipelineExecutorChainTest {
                 files,
                 metrics,
                 cancellations,
+                new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets),
                 buildConfigs,
                 repositories,
                 scripts,
@@ -186,6 +198,7 @@ class PipelineExecutorChainTest {
         when(repositories.find(any(), any())).thenReturn(java.util.Optional.of(repository()));
         when(buildGateway.chunks(any(), anyLong(), anyInt())).thenReturn(List.of());
         when(channels.find(any(), any())).thenReturn(java.util.Optional.of(channel()));
+        when(agents.findById(any(), any())).thenReturn(Optional.of(runner()));
         when(channelSender.send(any(), any(), any(), any(), any()))
                 .thenReturn(new AlertChannelSender.Delivery(true, "ok", false));
     }
@@ -675,6 +688,221 @@ class PipelineExecutorChainTest {
     }
 
     @Test
+    void aNotificationPreparationFailureFailsTheStageBeforeSubmission() {
+        UUID channelId = UUID.randomUUID();
+        PipelineDefinition definition = definition(stage(
+                "notify",
+                PipelineStageKind.NOTIFY,
+                0,
+                PipelineStageConfig.notify(channelId, "PIPELINE_RUN_RESULT", Map.of()),
+                PipelineRunIf.ON_SUCCESS));
+        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+        when(channelCipher.open(any())).thenThrow(new IllegalStateException("key unavailable"));
+
+        executor.drive();
+
+        PipelineStageRun stage = store.stages(TENANT.value(), run.id()).getFirst();
+        assertEquals(PipelineStageStatus.FAILED, stage.status());
+        assertEquals("NOTIFY_SUBMIT_FAILED", stage.errorCode());
+        assertEquals(
+                PipelineNotificationStatus.DEAD,
+                store.notification(TENANT.value(), stage.notificationDeliveryId())
+                        .orElseThrow()
+                        .status());
+        verify(channelSender, never()).send(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSenderExceptionRetriesAndEndsAsDeadDeliveryRatherThanStageFailure() {
+        PipelineDefinition definition = definition(stage(
+                "notify",
+                PipelineStageKind.NOTIFY,
+                0,
+                PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()),
+                PipelineRunIf.ON_SUCCESS));
+        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+        when(channelSender.send(any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("smtp unavailable"));
+
+        for (int tick = 0;
+                tick < 6
+                        && !store.findRun(TENANT.value(), run.id())
+                                .orElseThrow()
+                                .isTerminal();
+                tick++) {
+            executor.drive();
+            clock.advance(Duration.ofSeconds(31));
+        }
+
+        PipelineStageRun stage = store.stages(TENANT.value(), run.id()).getFirst();
+        assertEquals(PipelineStageStatus.SUCCEEDED, stage.status());
+        assertEquals("NOTIFY_DELIVERY_DEAD", stage.reason());
+        assertEquals(
+                PipelineNotificationStatus.DEAD,
+                store.notification(TENANT.value(), stage.notificationDeliveryId())
+                        .orElseThrow()
+                        .status());
+        verify(channelSender, times(3)).send(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancellationDuringASendKeepsTheRealDeliveryResult() throws Exception {
+        CountDownLatch sending = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(channelSender.send(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            sending.countDown();
+            assertTrue(release.await(5, TimeUnit.SECONDS));
+            return new AlertChannelSender.Delivery(true, "ok", false);
+        });
+        PipelineDefinition definition = definition(stage(
+                "notify",
+                PipelineStageKind.NOTIFY,
+                0,
+                PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()),
+                PipelineRunIf.ON_SUCCESS));
+        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> drive = worker.submit(executor::drive);
+            assertTrue(sending.await(5, TimeUnit.SECONDS));
+            PipelineStageRun stage = store.stages(TENANT.value(), run.id()).getFirst();
+            assertTrue(store.notification(TENANT.value(), stage.notificationDeliveryId())
+                            .orElseThrow()
+                            .sendStartedAt()
+                    != null);
+            assertTrue(store.requestRunCancel(TENANT.value(), run.id(), AT.plusSeconds(60), AT));
+            assertTrue(store.requestStageCancel(TENANT.value(), stage.id(), "cancel-token", AT));
+            long token = store.findRun(TENANT.value(), run.id()).orElseThrow().fencingToken();
+            assertTrue(store.finishStage(
+                    TENANT.value(),
+                    run.id(),
+                    stage.id(),
+                    token,
+                    PipelineStageStatus.CANCELLED,
+                    null,
+                    null,
+                    "CANCELLED_AFTER_SUBMIT",
+                    AT));
+            assertTrue(store.finishRun(TENANT.value(), run.id(), token, PipelineRunStatus.CANCELLED, null, null, AT));
+            release.countDown();
+            drive.get(5, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+
+        PipelineStageRun stage = store.stages(TENANT.value(), run.id()).getFirst();
+        assertEquals(
+                PipelineNotificationStatus.SENT,
+                store.notification(TENANT.value(), stage.notificationDeliveryId())
+                        .orElseThrow()
+                        .status());
+        assertEquals(PipelineStageStatus.CANCELLED, stage.status());
+        assertEquals("CANCELLED_AFTER_SUBMIT", stage.reason());
+        assertEquals(
+                PipelineRunStatus.CANCELLED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+    }
+
+    @Test
+    void aDeadDeliveryOverridesAPartialRunWhenTheSnapshotSaysItMatters() {
+        UUID buildConfig = UUID.randomUUID();
+        UUID batch = UUID.randomUUID();
+        UUID channelId = UUID.randomUUID();
+        PipelineDefinition definition = definition(
+                stage(
+                        "build-app",
+                        PipelineStageKind.BUILD,
+                        0,
+                        PipelineStageConfig.build(buildConfig),
+                        PipelineRunIf.ON_SUCCESS),
+                stage(
+                        "release",
+                        PipelineStageKind.RELEASE,
+                        1,
+                        PipelineStageConfig.release(
+                                "build-app",
+                                List.of(new com.lightningpom.core.pipeline.PipelineReleaseTargetConfig(
+                                        RUNNER.value(), "files", "apps/widget", false, null)),
+                                null,
+                                null),
+                        PipelineRunIf.ON_SUCCESS),
+                stage(
+                        "notify",
+                        PipelineStageKind.NOTIFY,
+                        2,
+                        PipelineStageConfig.notify(channelId, "PIPELINE_RUN_RESULT", Map.of()),
+                        PipelineRunIf.ALWAYS));
+        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition, true), definition);
+        when(startBuild.start(any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> buildRun(UUID.randomUUID(), buildConfig, BuildRunStatus.SUCCEEDED));
+        when(buildRuns.find(any(), any()))
+                .thenAnswer(invocation ->
+                        Optional.of(buildRun(invocation.getArgument(1), buildConfig, BuildRunStatus.SUCCEEDED)));
+        when(startRelease.start(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new BuildReleaseBatch(
+                        batch,
+                        TENANT,
+                        buildConfig,
+                        UUID.randomUUID(),
+                        BuildReleaseBatchStatus.RUNNING,
+                        1,
+                        0,
+                        0,
+                        null,
+                        null,
+                        "owner",
+                        AT,
+                        null,
+                        0,
+                        0,
+                        null,
+                        null));
+        when(releases.findBatch(any(), any()))
+                .thenReturn(Optional.of(new BuildReleaseBatch(
+                        batch,
+                        TENANT,
+                        buildConfig,
+                        UUID.randomUUID(),
+                        BuildReleaseBatchStatus.PARTIAL,
+                        2,
+                        1,
+                        0,
+                        null,
+                        null,
+                        "owner",
+                        AT,
+                        AT.plusSeconds(1),
+                        1,
+                        9,
+                        null,
+                        null)));
+        when(channelSender.send(any(), any(), any(), any(), any()))
+                .thenReturn(new AlertChannelSender.Delivery(false, "smtp refused", false));
+
+        for (int tick = 0;
+                tick < 10
+                        && !store.findRun(TENANT.value(), run.id())
+                                .orElseThrow()
+                                .isTerminal();
+                tick++) {
+            executor.drive();
+            clock.advance(Duration.ofSeconds(1));
+        }
+
+        PipelineRun finished = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.FAILED, finished.status());
+        assertEquals("NOTIFY_DELIVERY_DEAD", finished.errorCode());
+        assertEquals(
+                PipelineStageStatus.SUCCEEDED,
+                store.stages(TENANT.value(), run.id()).stream()
+                        .filter(stage -> "notify".equals(stage.stageKey()))
+                        .findFirst()
+                        .orElseThrow()
+                        .status());
+    }
+
+    @Test
     void aKilledControlPlaneLeavesTheRunAbnormalAndStillAcceptsTheLateAnswer() {
         UUID buildConfig = UUID.randomUUID();
         PipelineDefinition definition = definition(stage(
@@ -812,38 +1040,139 @@ class PipelineExecutorChainTest {
         assertEquals("REFERENCE_GONE", stage.errorCode());
     }
 
+    @Test
+    void aSingleAgentScriptForwardsEnvironmentAndFinishesWithItsLinkedRun() {
+        UUID scriptId = UUID.randomUUID();
+        UUID scriptRunId = UUID.randomUUID();
+        Map<String, String> variables = Map.of("greeting", "hello");
+        Map<String, String> secretRefs = Map.of();
+        Map<String, String> environment = Map.of("FOO", "bar");
+        PipelineDefinition definition = definition(stage(
+                "script",
+                PipelineStageKind.SCRIPT,
+                0,
+                PipelineStageConfig.script(scriptId, RUNNER.value(), variables, secretRefs, environment),
+                PipelineRunIf.ON_SUCCESS));
+        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+        Script script = mock(Script.class);
+        when(script.id()).thenReturn(scriptId);
+        when(script.kind()).thenReturn(ScriptKind.SHELL);
+        when(scripts.find(any(), any())).thenReturn(Optional.of(script));
+        CommandRun command = scriptCommand(scriptId, CommandRunStatus.SUCCEEDED);
+        when(startScript.startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new RunScriptUseCase.AsyncScriptRun(scriptRunId, command));
+        when(commandRuns.find(any(), any())).thenReturn(Optional.of(command));
+
+        executor.drive();
+
+        PipelineStageRun stage = store.stages(TENANT.value(), run.id()).getFirst();
+        assertEquals(PipelineStageStatus.SUCCEEDED, stage.status());
+        assertEquals(scriptRunId, stage.scriptRunId());
+        assertEquals(command.id(), stage.commandRunId());
+        verify(startScript)
+                .startTracked(
+                        any(),
+                        eq(scriptId),
+                        any(),
+                        eq(variables),
+                        eq(secretRefs),
+                        eq((long) definition.stages().getFirst().timeoutSeconds() * 1000),
+                        eq(environment),
+                        any(),
+                        any());
+    }
+
+    @Test
+    void scriptTimeoutAndAbortMapToTheirOwnStageResults() {
+        for (CommandRunStatus status : List.of(CommandRunStatus.TIMED_OUT, CommandRunStatus.ABORTED)) {
+            UUID scriptId = UUID.randomUUID();
+            PipelineDefinition definition = definition(
+                    "chain-" + status.name().toLowerCase(java.util.Locale.ROOT),
+                    stage(
+                            "script",
+                            PipelineStageKind.SCRIPT,
+                            0,
+                            PipelineStageConfig.script(scriptId, RUNNER.value(), Map.of(), Map.of(), Map.of()),
+                            PipelineRunIf.ON_SUCCESS));
+            PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+            Script script = mock(Script.class);
+            when(script.id()).thenReturn(scriptId);
+            when(script.kind()).thenReturn(ScriptKind.SHELL);
+            when(scripts.find(any(), any())).thenReturn(Optional.of(script));
+            CommandRun command = scriptCommand(scriptId, status);
+            when(startScript.startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                    .thenReturn(new RunScriptUseCase.AsyncScriptRun(UUID.randomUUID(), command));
+            when(commandRuns.find(any(), any())).thenReturn(Optional.of(command));
+
+            executor.drive();
+
+            PipelineStageRun stage = store.stages(TENANT.value(), run.id()).getFirst();
+            assertEquals(
+                    status == CommandRunStatus.TIMED_OUT ? PipelineStageStatus.FAILED : PipelineStageStatus.CANCELLED,
+                    stage.status());
+            assertEquals(
+                    status == CommandRunStatus.TIMED_OUT ? "TIMEOUT" : "CANCELLED_BEFORE_START",
+                    stage.reason() == null ? stage.errorCode() : stage.reason());
+        }
+    }
+
+    @Test
+    void aMissingScriptAgentFailsAtRuntimeWithReferenceGone() {
+        UUID scriptId = UUID.randomUUID();
+        PipelineDefinition definition = definition(stage(
+                "script",
+                PipelineStageKind.SCRIPT,
+                0,
+                PipelineStageConfig.script(scriptId, UUID.randomUUID(), Map.of(), Map.of(), Map.of()),
+                PipelineRunIf.ON_SUCCESS));
+        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+        when(scripts.find(any(), any())).thenReturn(Optional.of(mock(com.lightningpom.core.script.Script.class)));
+        when(agents.findById(any(), any())).thenReturn(Optional.empty());
+
+        executor.drive();
+
+        PipelineStageRun stage = store.stages(TENANT.value(), run.id()).getFirst();
+        assertEquals(PipelineStageStatus.FAILED, stage.status());
+        assertEquals("REFERENCE_GONE", stage.errorCode());
+        verify(startScript, never()).startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
     private PipelineRun seedRun(PipelineDefinitionSnapshot snapshot, PipelineDefinition definition) {
         store.createDefinition(definition);
-        long runNo = store.reserveRunNo(TENANT.value(), definition.id());
         return store.createRun(
-                definition,
-                new PipelineRun(
-                        UUID.randomUUID(),
-                        TENANT.value(),
-                        definition.id(),
-                        definition.definitionVersion(),
-                        PipelineJson.writeSnapshot(snapshot),
-                        runNo,
-                        PipelineRunStatus.QUEUED,
-                        PipelineTriggerSource.MANUAL,
-                        "owner",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        0,
-                        AT,
-                        AT));
+                        definition,
+                        new PipelineRun(
+                                UUID.randomUUID(),
+                                TENANT.value(),
+                                definition.id(),
+                                definition.definitionVersion(),
+                                PipelineJson.writeSnapshot(snapshot),
+                                1,
+                                PipelineRunStatus.QUEUED,
+                                PipelineTriggerSource.MANUAL,
+                                "owner",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                0,
+                                AT,
+                                AT))
+                .run();
     }
 
     private static PipelineDefinition definition(PipelineStageSnapshot... stages) {
+        return definition("chain", stages);
+    }
+
+    private static PipelineDefinition definition(String name, PipelineStageSnapshot... stages) {
         UUID definitionId = UUID.randomUUID();
         List<PipelineStageDefinition> rows = java.util.Arrays.stream(stages)
                 .map(stage -> new PipelineStageDefinition(
@@ -865,7 +1194,7 @@ class PipelineExecutorChainTest {
                         AT))
                 .toList();
         return new PipelineDefinition(
-                definitionId, TENANT.value(), "chain", "", true, 1, 1, "owner", AT, "owner", AT, null, rows);
+                definitionId, TENANT.value(), name, "", true, 1, 1, "owner", AT, "owner", AT, null, rows);
     }
 
     private static PipelineStageSnapshot stage(
@@ -932,6 +1261,34 @@ class PipelineExecutorChainTest {
                 null,
                 AT,
                 AT);
+    }
+
+    private static CommandRun scriptCommand(UUID scriptId, CommandRunStatus status) {
+        Integer exitCode = null;
+        if (status == CommandRunStatus.SUCCEEDED) {
+            exitCode = 0;
+        } else if (status == CommandRunStatus.FAILED) {
+            exitCode = 1;
+        }
+        return new CommandRun(
+                UUID.randomUUID(),
+                TENANT,
+                RUNNER,
+                "owner",
+                "command-" + UUID.randomUUID(),
+                scriptId,
+                status,
+                status == CommandRunStatus.FAILED ? CommandRun.EXIT_CODE : null,
+                exitCode,
+                null,
+                0,
+                null,
+                0,
+                false,
+                false,
+                AT,
+                AT,
+                status.isTerminal() ? AT.plusSeconds(1) : null);
     }
 
     private static BuildRun buildRun(UUID id, UUID configId, BuildRunStatus status) {

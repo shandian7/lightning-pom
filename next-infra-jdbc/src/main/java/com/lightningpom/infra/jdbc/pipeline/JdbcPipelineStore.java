@@ -4,11 +4,13 @@ import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDisabledException;
 import com.lightningpom.core.pipeline.PipelineLogEncoding;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunCreation;
 import com.lightningpom.core.pipeline.PipelineRunPage;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
@@ -17,20 +19,20 @@ import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** JDBC persistence for the pipeline aggregate. All multi-row mutations run inside the caller's unit of work. */
 public class JdbcPipelineStore implements PipelineStore {
@@ -63,9 +65,14 @@ public class JdbcPipelineStore implements PipelineStore {
             "tenant_id, id, run_id, stage_run_id, build_run_id, config_id, build_no, runner_id, artifact_root,"
                     + " manifest_path, manifest_sha256, file_count, total_bytes, expires_at_epoch_millis,"
                     + " created_at_epoch_millis";
+    private static final String UPDATE_STAGE_ARTIFACT_COUNT =
+            "UPDATE pipeline_stage_run SET artifact_count = (SELECT COUNT(*) FROM pipeline_artifact_index a"
+                    + " WHERE a.tenant_id = pipeline_stage_run.tenant_id AND a.stage_run_id = pipeline_stage_run.id),"
+                    + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
     private static final String NOTIFICATION_COLUMNS =
-            "tenant_id, id, stage_run_id, channel_id, status, attempts, next_attempt_at_epoch_millis,"
-                    + " last_attempt_at_epoch_millis, last_error, created_at_epoch_millis, updated_at_epoch_millis";
+            "tenant_id, id, stage_run_id, channel_id, send_started_at_epoch_millis, status, attempts,"
+                    + " next_attempt_at_epoch_millis, last_attempt_at_epoch_millis, last_error,"
+                    + " created_at_epoch_millis, updated_at_epoch_millis";
 
     private static final String UPDATE_DEFINITION =
             "UPDATE pipeline_definition SET name = ?, description = ?, enabled = ?, definition_version = ?,"
@@ -78,11 +85,9 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " WHERE tenant_id = ? AND id = ? AND deleted_at_epoch_millis IS NULL";
     private static final String SOFT_DELETE_DEFINITION =
             "UPDATE pipeline_definition SET deleted_at_epoch_millis = ?, updated_at_epoch_millis = ?"
-                    + " WHERE tenant_id = ? AND id = ? AND deleted_at_epoch_millis IS NULL";
-    private static final String TAKE_RUN_NUMBER =
-            "UPDATE pipeline_definition SET next_run_no = next_run_no + 1" + " WHERE tenant_id = ? AND id = ?";
-    private static final String SELECT_TAKEN_RUN_NUMBER =
-            "SELECT next_run_no - 1 FROM pipeline_definition WHERE tenant_id = ? AND id = ?";
+                    + " WHERE tenant_id = ? AND id = ? AND deleted_at_epoch_millis IS NULL"
+                    + " AND NOT EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_definition.tenant_id"
+                    + " AND r.definition_id = pipeline_definition.id AND r.status IN ('QUEUED','RUNNING','PAUSED'))";
     private static final String START_RUN = "UPDATE pipeline_run SET status = 'RUNNING', started_at_epoch_millis = ?,"
             + " lease_owner_instance_id = ?, lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?,"
             + " fencing_token = fencing_token + 1, updated_at_epoch_millis = ?"
@@ -145,12 +150,13 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " WHERE tenant_id = ? AND run_id = ? AND id = ? AND attempt = ?"
                     + " AND cancel_ack_at_epoch_millis IS NULL"
                     + " AND (cancel_ack_token IS NULL OR cancel_ack_token = ?)"
-                    + " AND EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
-                    + " AND r.id = pipeline_stage_run.run_id AND r.status NOT IN ('QUEUED', 'RUNNING', 'PAUSED'))";
+                    + " AND (status IN ('SUCCEEDED','FAILED','SKIPPED','CANCELLED','PARTIAL','ABNORMAL')"
+                    + " OR EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
+                    + " AND r.id = pipeline_stage_run.run_id AND r.status NOT IN ('QUEUED', 'RUNNING', 'PAUSED')))";
     private static final String ACKNOWLEDGE_STAGE_CANCEL =
             "UPDATE pipeline_stage_run SET status = CASE WHEN ? AND ? THEN 'PARTIAL' ELSE ? END,"
                     + " cancel_ack_at_epoch_millis = ?, cancel_ack_result = ?,"
-                    + " error_code = CASE WHEN ? THEN NULL ELSE 'CANCEL_TIMEOUT' END,"
+                    + " error_code = CASE WHEN ? THEN NULL ELSE ? END,"
                     + " ended_at_epoch_millis = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND run_id = ? AND id = ? AND attempt = ? AND cancel_ack_token = ?"
                     + " AND status = 'RUNNING' AND cancel_ack_at_epoch_millis IS NULL";
@@ -181,7 +187,7 @@ public class JdbcPipelineStore implements PipelineStore {
     private static final String DELETE_EXPIRED_LOG_CHUNKS =
             "DELETE FROM pipeline_stage_log_chunk WHERE created_at_epoch_millis < ?";
     private static final String UPDATE_DELIVERY = "UPDATE pipeline_notification_delivery SET status = ?, attempts = ?,"
-            + " next_attempt_at_epoch_millis = ?, last_attempt_at_epoch_millis = ?, last_error = ?,"
+            + " send_started_at_epoch_millis = ?, next_attempt_at_epoch_millis = ?, last_attempt_at_epoch_millis = ?, last_error = ?,"
             + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND EXISTS ("
             + " SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
             + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
@@ -193,10 +199,36 @@ public class JdbcPipelineStore implements PipelineStore {
             + " AND pipeline_notification_delivery.status = 'PENDING'"
             + " AND pipeline_notification_delivery.next_attempt_at_epoch_millis = ?"
             + " AND pipeline_notification_delivery.attempts = ?";
+    private static final String UPDATE_CLAIMED_DELIVERY_AFTER_CANCEL =
+            "UPDATE pipeline_notification_delivery SET status = ?, attempts = ?,"
+                    + " send_started_at_epoch_millis = ?, next_attempt_at_epoch_millis = ?,"
+                    + " last_attempt_at_epoch_millis = ?, last_error = ?, updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND EXISTS ("
+                    + " SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
+                    + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
+                    + " WHERE s.tenant_id = pipeline_notification_delivery.tenant_id"
+                    + " AND s.id = pipeline_notification_delivery.stage_run_id AND r.fencing_token = ?"
+                    + " AND (r.status IN ('QUEUED', 'RUNNING', 'PAUSED')"
+                    + " OR (r.status = 'CANCELLED' AND s.cancel_requested_at_epoch_millis IS NOT NULL)))"
+                    + " AND pipeline_notification_delivery.status = 'PENDING'"
+                    + " AND pipeline_notification_delivery.send_started_at_epoch_millis IS NOT NULL"
+                    + " AND pipeline_notification_delivery.next_attempt_at_epoch_millis = ?"
+                    + " AND pipeline_notification_delivery.attempts = ?";
+    private static final String MARK_NOTIFICATION_SEND_STARTED =
+            "UPDATE pipeline_notification_delivery SET send_started_at_epoch_millis = ?,"
+                    + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
+                    + " AND status = 'PENDING' AND send_started_at_epoch_millis IS NULL"
+                    + " AND next_attempt_at_epoch_millis = ? AND attempts = ?"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
+                    + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
+                    + " WHERE s.tenant_id = pipeline_notification_delivery.tenant_id"
+                    + " AND s.id = pipeline_notification_delivery.stage_run_id AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
     private static final String CLAIM_PIPELINE_NOTIFICATION =
             "UPDATE pipeline_notification_delivery SET next_attempt_at_epoch_millis = ?,"
                     + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
-                    + " AND status = 'PENDING' AND next_attempt_at_epoch_millis = ?"
+                    + " AND status = 'PENDING' AND send_started_at_epoch_millis IS NULL"
+                    + " AND next_attempt_at_epoch_millis = ?"
                     + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s JOIN pipeline_run r"
                     + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
                     + " WHERE s.tenant_id = pipeline_notification_delivery.tenant_id"
@@ -206,7 +238,8 @@ public class JdbcPipelineStore implements PipelineStore {
             + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String SELECT_ACTIVE_RUNS =
             "SELECT " + RUN_COLUMNS + " FROM pipeline_run WHERE status IN ('QUEUED', 'RUNNING', 'PAUSED')"
-                    + " ORDER BY created_at_epoch_millis LIMIT 200";
+                    + " AND (created_at_epoch_millis > ? OR (created_at_epoch_millis = ? AND id > ?))"
+                    + " ORDER BY created_at_epoch_millis, id LIMIT ?";
     private static final String SELECT_STAGE_RUNS = "SELECT " + STAGE_RUN_COLUMNS
             + " FROM pipeline_stage_run WHERE tenant_id = ? AND run_id = ?" + " ORDER BY created_at_epoch_millis, id";
     private static final String SELECT_DUE_STAGES =
@@ -217,16 +250,19 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " ORDER BY created_at_epoch_millis, id";
     private static final String SELECT_DUE_NOTIFICATIONS =
             "SELECT " + NOTIFICATION_COLUMNS + " FROM pipeline_notification_delivery WHERE status = 'PENDING'"
-                    + " AND next_attempt_at_epoch_millis <= ? ORDER BY next_attempt_at_epoch_millis LIMIT ?";
+                    + " AND send_started_at_epoch_millis IS NULL AND next_attempt_at_epoch_millis <= ?"
+                    + " ORDER BY next_attempt_at_epoch_millis LIMIT ?";
     private static final String SELECT_RUNS_WITH_STAGES =
             "SELECT " + RUN_COLUMNS + " FROM pipeline_run r WHERE EXISTS ("
                     + " SELECT 1 FROM pipeline_stage_run s WHERE s.tenant_id = r.tenant_id AND s.run_id = r.id"
-                    + " AND s.status IN ('RUNNING', 'ABNORMAL') AND s.cancel_requested_at_epoch_millis IS NOT NULL"
+                    + " AND s.status IN ('RUNNING', 'ABNORMAL', 'FAILED') AND s.cancel_requested_at_epoch_millis IS NOT NULL"
+                    + " AND (s.status != 'FAILED' OR s.error_code = 'TIMEOUT')"
                     + " AND s.cancel_ack_at_epoch_millis IS NULL)";
     private static final String SELECT_RUN_BY_ID_WITH_STAGES =
             "SELECT " + RUN_COLUMNS + " FROM pipeline_run r WHERE r.tenant_id = ? AND EXISTS ("
                     + " SELECT 1 FROM pipeline_stage_run s WHERE s.tenant_id = r.tenant_id AND s.run_id = r.id"
-                    + " AND s.status IN ('RUNNING', 'ABNORMAL') AND s.cancel_requested_at_epoch_millis IS NOT NULL"
+                    + " AND s.status IN ('RUNNING', 'ABNORMAL', 'FAILED') AND s.cancel_requested_at_epoch_millis IS NOT NULL"
+                    + " AND (s.status != 'FAILED' OR s.error_code = 'TIMEOUT')"
                     + " AND s.cancel_ack_at_epoch_millis IS NULL"
                     + " AND (s.runner_id = ? OR s.target_id = ?))";
     private static final String SELECT_STAGE_DEFINITIONS = "SELECT " + STAGE_DEFINITION_COLUMNS
@@ -235,16 +271,18 @@ public class JdbcPipelineStore implements PipelineStore {
             + STAGE_DEFINITION_COLUMNS + ")" + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String INSERT_RUN = "INSERT INTO pipeline_run (" + RUN_COLUMNS + ")"
             + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INCREMENT_RUN_NO =
+            "UPDATE pipeline_definition SET next_run_no = ? WHERE tenant_id = ? AND id = ?"
+                    + " AND deleted_at_epoch_millis IS NULL AND enabled = ?";
+    private static final String INCREMENT_RERUN_RUN_NO =
+            "UPDATE pipeline_definition SET next_run_no = ? WHERE tenant_id = ? AND id = ? AND enabled = ?";
 
     private final JdbcTemplate jdbc;
     private final DatabaseVendor vendor;
-    private final TransactionTemplate reservations;
 
     public JdbcPipelineStore(JdbcTemplate jdbc, DatabaseVendor vendor, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.vendor = vendor;
-        this.reservations = new TransactionTemplate(transactionManager);
-        this.reservations.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
@@ -441,39 +479,64 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
-    public long reserveRunNo(UUID tenantId, UUID definitionId) {
-        Long reserved = reservations.execute(status -> {
-            int changed = jdbc.update(TAKE_RUN_NUMBER, tenantId.toString(), definitionId.toString());
-            if (changed != 1) {
-                throw new PipelineNotFoundException("pipeline definition not found");
-            }
-            return jdbc.queryForObject(
-                    SELECT_TAKEN_RUN_NUMBER, Long.class, tenantId.toString(), definitionId.toString());
-        });
-        return reserved == null ? 1 : reserved;
-    }
-
-    @Override
-    public PipelineRun createRun(PipelineDefinition definition, PipelineRun requested) {
-        String lock = "SELECT next_run_no FROM pipeline_definition WHERE tenant_id = ? AND id = ?"
-                + (vendor == DatabaseVendor.MYSQL ? " FOR UPDATE" : "");
-        Long next = jdbc.queryForObject(
-                lock,
-                Long.class,
-                definition.tenantId().toString(),
-                definition.id().toString());
-        if (next == null) {
+    public PipelineRunCreation createRun(PipelineDefinition definition, PipelineRun requested) {
+        String lock = "SELECT next_run_no, enabled, deleted_at_epoch_millis FROM pipeline_definition"
+                + " WHERE tenant_id = ? AND id = ?" + (vendor == DatabaseVendor.MYSQL ? " FOR UPDATE" : "");
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                lock, definition.tenantId().toString(), definition.id().toString());
+        if (rows.isEmpty()) {
             throw new PipelineNotFoundException("pipeline definition not found");
         }
+        Map<String, Object> row = rows.getFirst();
+        if (row.get("deleted_at_epoch_millis") != null && requested.triggerSource() != PipelineTriggerSource.RERUN) {
+            throw new PipelineNotFoundException("pipeline definition not found");
+        }
+        Object enabled = row.get("enabled");
+        boolean isEnabled =
+                enabled instanceof Boolean value ? value : enabled instanceof Number number && number.intValue() != 0;
+        if (!isEnabled) {
+            throw new PipelineDisabledException("pipeline is disabled");
+        }
+        if (requested.idempotencyKey() != null) {
+            PipelineRun existing = findRunByIdempotency(
+                            definition.tenantId(), definition.id(), requested.idempotencyKey())
+                    .orElse(null);
+            if (existing != null) {
+                return new PipelineRunCreation(existing, true);
+            }
+        }
+        long runNo = ((Number) row.get("next_run_no")).longValue();
+        boolean rerunDeleted = requested.triggerSource() == PipelineTriggerSource.RERUN;
+        int changed = jdbc.update(
+                rerunDeleted ? INCREMENT_RERUN_RUN_NO : INCREMENT_RUN_NO,
+                runNo + 1,
+                definition.tenantId().toString(),
+                definition.id().toString(),
+                vendor == DatabaseVendor.MYSQL ? true : 1);
+        if (changed != 1) {
+            throw new PipelineConflictException("pipeline definition changed while creating the run", null);
+        }
+        PipelineRun allocated = requested.withRunNo(runNo);
         try {
-            insertRun(requested);
+            insertRun(allocated);
         } catch (DataAccessException conflict) {
             if (ConstraintViolations.isUniqueViolation(conflict)) {
-                throw new PipelineConflictException("another pipeline run is already active", null);
+                if (requested.idempotencyKey() != null) {
+                    PipelineRun existing = findRunByIdempotency(
+                                    definition.tenantId(), definition.id(), requested.idempotencyKey())
+                            .orElse(null);
+                    if (existing != null) {
+                        return new PipelineRunCreation(existing, true);
+                    }
+                }
+                PipelineRun active =
+                        activeRun(definition.tenantId(), definition.id()).orElse(null);
+                throw new PipelineConflictException(
+                        "another pipeline run is already active", active == null ? null : active.id());
             }
             throw conflict;
         }
-        return requested;
+        return new PipelineRunCreation(allocated, false);
     }
 
     @Override
@@ -497,8 +560,14 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
-    public List<PipelineRun> activeRuns(Instant now) {
-        return jdbc.query(SELECT_ACTIVE_RUNS, RUN_MAPPER);
+    public List<PipelineRun> activeRuns(long afterCreatedAtEpochMillis, UUID afterId, int limit) {
+        return jdbc.query(
+                SELECT_ACTIVE_RUNS,
+                RUN_MAPPER,
+                afterCreatedAtEpochMillis,
+                afterCreatedAtEpochMillis,
+                afterId == null ? "" : afterId.toString(),
+                limit);
     }
 
     @Override
@@ -813,14 +882,20 @@ public class JdbcPipelineStore implements PipelineStore {
             Instant at) {
         boolean clean = descendantsExited
                 && (result == PipelineCancelResult.EXITED || result == PipelineCancelResult.ALREADY_EXITED);
+        String errorCode = clean
+                ? null
+                : !descendantsExited || result == PipelineCancelResult.TIMEOUT
+                        ? "CANCEL_TIMEOUT"
+                        : "CANCEL_" + result.name();
         return jdbc.update(
                         ACKNOWLEDGE_STAGE_CANCEL,
                         clean,
                         releasePartial,
                         clean ? PipelineStageStatus.CANCELLED.name() : PipelineStageStatus.ABNORMAL.name(),
                         at.toEpochMilli(),
-                        (clean ? result : PipelineCancelResult.TIMEOUT).name(),
+                        result.name(),
                         clean,
+                        errorCode,
                         at.toEpochMilli(),
                         at.toEpochMilli(),
                         tenantId.toString(),
@@ -935,6 +1010,11 @@ public class JdbcPipelineStore implements PipelineStore {
         if (inserted != 1) {
             throw new PipelineConflictException("stale pipeline lease cannot index an artifact", null);
         }
+        jdbc.update(
+                UPDATE_STAGE_ARTIFACT_COUNT,
+                artifact.createdAt().toEpochMilli(),
+                artifact.tenantId().toString(),
+                artifact.stageRunId().toString());
     }
 
     @Override
@@ -971,6 +1051,7 @@ public class JdbcPipelineStore implements PipelineStore {
                 delivery.id().toString(),
                 delivery.stageRunId().toString(),
                 delivery.channelId().toString(),
+                instant(delivery.sendStartedAt()),
                 delivery.status().name(),
                 delivery.attempts(),
                 instant(delivery.nextAttemptAt()),
@@ -1001,6 +1082,26 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public boolean markNotificationSendStarted(
+            UUID tenantId,
+            UUID deliveryId,
+            Instant expectedNextAttemptAt,
+            int expectedAttempts,
+            Instant startedAt,
+            long runToken) {
+        return jdbc.update(
+                        MARK_NOTIFICATION_SEND_STARTED,
+                        startedAt.toEpochMilli(),
+                        startedAt.toEpochMilli(),
+                        tenantId.toString(),
+                        deliveryId.toString(),
+                        expectedNextAttemptAt.toEpochMilli(),
+                        expectedAttempts,
+                        runToken)
+                == 1;
+    }
+
+    @Override
     public Optional<PipelineNotificationDelivery> notification(UUID tenantId, UUID deliveryId) {
         return jdbc
                 .query(
@@ -1024,6 +1125,7 @@ public class JdbcPipelineStore implements PipelineStore {
                         UPDATE_DELIVERY,
                         delivery.status().name(),
                         delivery.attempts(),
+                        instant(delivery.sendStartedAt()),
                         instant(delivery.nextAttemptAt()),
                         instant(delivery.lastAttemptAt()),
                         delivery.lastError(),
@@ -1041,6 +1143,27 @@ public class JdbcPipelineStore implements PipelineStore {
                         UPDATE_CLAIMED_DELIVERY,
                         delivery.status().name(),
                         delivery.attempts(),
+                        instant(delivery.sendStartedAt()),
+                        instant(delivery.nextAttemptAt()),
+                        instant(delivery.lastAttemptAt()),
+                        delivery.lastError(),
+                        delivery.updatedAt().toEpochMilli(),
+                        delivery.tenantId().toString(),
+                        delivery.id().toString(),
+                        runToken,
+                        expectedNextAttemptAt.toEpochMilli(),
+                        expectedAttempts)
+                == 1;
+    }
+
+    @Override
+    public boolean updateNotificationAfterCancel(
+            PipelineNotificationDelivery delivery, long runToken, Instant expectedNextAttemptAt, int expectedAttempts) {
+        return jdbc.update(
+                        UPDATE_CLAIMED_DELIVERY_AFTER_CANCEL,
+                        delivery.status().name(),
+                        delivery.attempts(),
+                        instant(delivery.sendStartedAt()),
                         instant(delivery.nextAttemptAt()),
                         instant(delivery.lastAttemptAt()),
                         delivery.lastError(),

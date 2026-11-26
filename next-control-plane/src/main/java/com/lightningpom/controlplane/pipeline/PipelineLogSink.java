@@ -61,8 +61,23 @@ public class PipelineLogSink {
             byte[] encoded = line(cursor, stream, part).getBytes(StandardCharsets.UTF_8);
             if (used + encoded.length > maxBytes) {
                 flush(run, current, cursor, chunk, chunkBytes);
-                unitOfWork.run(() ->
-                        store.markLogTruncated(run.tenantId(), current.id(), run.fencingToken(), clock.instant()));
+                long markerSeq = cursor + entries.size();
+                String marker = line(markerSeq, BuildLogStream.STDERR, "log truncated: max bytes per stage reached");
+                byte[] markerBytes = marker.getBytes(StandardCharsets.UTF_8);
+                Instant at = clock.instant();
+                unitOfWork.run(() -> {
+                    store.appendLog(
+                            run.tenantId(),
+                            run.id(),
+                            current.id(),
+                            run.fencingToken(),
+                            markerSeq,
+                            markerSeq,
+                            marker,
+                            markerBytes.length,
+                            at);
+                    store.markLogTruncated(run.tenantId(), current.id(), run.fencingToken(), at);
+                });
                 return;
             }
             if (!chunk.isEmpty()

@@ -78,6 +78,7 @@ export function ClusterDialog(props: {
       <Modal
         title={title}
         open={action !== null}
+        forceRender
         onCancel={props.onClose}
         confirmLoading={busy}
         okText={t('docker.swarm.save')}

@@ -53,7 +53,7 @@ export function TableToolbar(props: {
   };
 
   const settings = (
-    <Space direction="vertical" size={8} className="lp-table-column-settings">
+    <Space orientation="vertical" size={8} className="lp-table-column-settings">
       {columns.map((column) => {
         const index = (
           prefs.order.length > 0 ? prefs.order : columns.map((item) => item.id)

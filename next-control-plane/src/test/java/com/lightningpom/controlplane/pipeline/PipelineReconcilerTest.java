@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.pipeline;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -12,6 +13,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
@@ -124,18 +126,61 @@ class PipelineReconcilerTest {
     }
 
     @Test
+    void aFailureBeforeCancellationSurvivesAnAcknowledgementTimeout() {
+        PipelineRun run = runningRun();
+        store.requestRunCancel(TENANT.value(), run.id(), AT.minusSeconds(1), AT.minusSeconds(60));
+        PipelineStageRun failed = stage(run, "failed", null);
+        store.createStage(failed, 1);
+        assertTrue(store.finishStage(
+                TENANT.value(),
+                run.id(),
+                failed.id(),
+                1,
+                PipelineStageStatus.FAILED,
+                "ORIGINAL_FAILURE",
+                null,
+                null,
+                AT.minusSeconds(30)));
+        PipelineStageRun active = stage(run, "active", null);
+        store.createStage(active, 1);
+        assertTrue(store.startStage(TENANT.value(), active.id(), 1, AT.minusSeconds(20), AT.plusSeconds(60)));
+
+        reconciler.reconcile();
+
+        PipelineRun finished = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.FAILED, finished.status());
+        assertEquals("ORIGINAL_FAILURE", finished.errorCode());
+    }
+
+    @Test
     void aStagePastItsWatchdogIsAbnormalAndNotCancelled() {
         PipelineRun run = runningRun();
         PipelineStageRun stage = stage(run, "build-a", null);
         store.createStage(stage, 1);
         store.startStage(TENANT.value(), stage.id(), 1, AT.minusSeconds(120), AT.minusSeconds(1));
+        doAnswer(invocation -> {
+                    PipelineStageRun current =
+                            store.findStage(TENANT.value(), stage.id()).orElseThrow();
+                    store.recordLateCancelAck(
+                            TENANT.value(),
+                            run.id(),
+                            stage.id(),
+                            1,
+                            current.cancelAckToken(),
+                            PipelineCancelResult.EXITED,
+                            AT);
+                    return null;
+                })
+                .when(cancellations)
+                .dispatch(any());
 
         reconciler.reconcile();
 
         PipelineStageRun watched = store.findStage(TENANT.value(), stage.id()).orElseThrow();
         assertEquals(PipelineStageStatus.ABNORMAL, watched.status());
         assertEquals("TIMEOUT", watched.errorCode());
-        // The run stays RUNNING: the next tick sees the terminal stage and moves on to the next one.
+        assertEquals(PipelineCancelResult.EXITED, watched.cancelAckResult());
+        // The timeout verdict is written before dispatch, so even an immediate late ACK cannot turn it into CANCELLED.
         assertEquals(
                 PipelineRunStatus.RUNNING,
                 store.findRun(TENANT.value(), run.id()).orElseThrow().status());
@@ -184,32 +229,33 @@ class PipelineReconcilerTest {
         PipelineDefinition definition = definition();
         store.createDefinition(definition);
         PipelineRun queued = store.createRun(
-                definition,
-                new PipelineRun(
-                        UUID.randomUUID(),
-                        TENANT.value(),
-                        definition.id(),
-                        1,
-                        PipelineJson.writeSnapshot(new PipelineDefinitionSnapshot(
-                                "reconcile", "", true, 1, List.of(buildSnapshot()), false)),
-                        1,
-                        PipelineRunStatus.QUEUED,
-                        PipelineTriggerSource.MANUAL,
-                        "owner",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        0,
-                        AT,
-                        AT));
+                        definition,
+                        new PipelineRun(
+                                UUID.randomUUID(),
+                                TENANT.value(),
+                                definition.id(),
+                                1,
+                                PipelineJson.writeSnapshot(new PipelineDefinitionSnapshot(
+                                        "reconcile", "", true, 1, List.of(buildSnapshot()), false)),
+                                1,
+                                PipelineRunStatus.QUEUED,
+                                PipelineTriggerSource.MANUAL,
+                                "owner",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                0,
+                                AT,
+                                AT))
+                .run();
         store.claimRun(TENANT.value(), queued.id(), 0, "instance-a", AT.plus(Duration.ofMinutes(10)), AT);
         return store.findRun(TENANT.value(), queued.id()).orElseThrow();
     }

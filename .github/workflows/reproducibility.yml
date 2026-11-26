@@ -29,7 +29,7 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - run: mvn -version
+      - run: ./mvnw -version
       # The script needs rsync, a JDK 25 and Maven; ubuntu-latest carries rsync, setup-java carries
       # the other two. It prints the work directory so a failure can be read without re-running.
       - run: bash tools/dist-reproducibility.sh

@@ -146,7 +146,7 @@ public final class RollbackBuildReleaseUseCase {
                 null);
 
         Integer written = unitOfWork.run(() -> {
-            if (!rollbacks.createRunning(rollback)) {
+            if (!rollbacks.createRunning(rollback, wanted)) {
                 return 0;
             }
             // Counts only: the operator can read the captured files for the "which"; the chain keeps the

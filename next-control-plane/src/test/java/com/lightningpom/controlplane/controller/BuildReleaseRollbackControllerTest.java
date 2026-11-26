@@ -34,7 +34,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -307,10 +309,18 @@ class BuildReleaseRollbackControllerTest {
             return 0;
         }
 
+        private final Map<UUID, List<UUID>> selectedTargets = new HashMap<>();
+
         @Override
-        public boolean createRunning(BuildReleaseRollback rollback) {
+        public boolean createRunning(BuildReleaseRollback rollback, List<UUID> targetIds) {
             rows.add(rollback);
+            selectedTargets.put(rollback.id(), List.copyOf(targetIds));
             return true;
+        }
+
+        @Override
+        public List<UUID> targetIds(TenantId tenant, UUID rollbackId) {
+            return selectedTargets.getOrDefault(rollbackId, List.of());
         }
 
         @Override

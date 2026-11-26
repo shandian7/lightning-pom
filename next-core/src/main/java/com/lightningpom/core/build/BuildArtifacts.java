@@ -40,10 +40,10 @@ public final class BuildArtifacts {
     public static final int MAX_ARTIFACTS = BuildConfig.MAX_ARTIFACT_PATHS;
 
     /** The header a manifest without byte counts carries. */
-    private static final String HEADER_V1 = "v1";
+    public static final String HEADER_V1 = "v1";
 
     /** The header a manifest with byte counts carries; what this platform writes. */
-    private static final String HEADER_V2 = "v2";
+    public static final String HEADER_V2 = "v2";
 
     private BuildArtifacts() {}
 
@@ -107,6 +107,75 @@ public final class BuildArtifacts {
      * its artifacts are still shippable; what such a manifest cannot say is how big they are, and the
      * artifacts carry {@link BuildArtifact#UNKNOWN_SIZE} to say exactly that.
      */
+    /**
+     * Whether the header says each entry carries a byte count; refuses anything that is not a version line.
+     *
+     * <p>Streaming callers read the header once and then parse entry lines through {@link #parseEntry}, so the
+     * shape check lives here rather than in each of them.
+     */
+    public static boolean isSizedHeader(String header) {
+        String trimmed = header == null ? "" : header.trim();
+        if (HEADER_V2.equals(trimmed)) {
+            return true;
+        }
+        if (HEADER_V1.equals(trimmed)) {
+            return false;
+        }
+        throw new IllegalArgumentException(
+                "the artifact manifest does not start with '" + HEADER_V2 + "' or the older '" + HEADER_V1 + "'");
+    }
+
+    /** One entry line, for a caller that streams a manifest rather than loading it whole. */
+    public static BuildArtifact parseEntry(String line, boolean sized) {
+        return parseEntry(line, sized, 0, new HashSet<>());
+    }
+
+    private static BuildArtifact parseEntry(String line, boolean sized, int index, Set<String> names) {
+        int space = line.indexOf(' ');
+        if (space < 1) {
+            throw new IllegalArgumentException("artifact manifest line " + index + " names no kind: " + line);
+        }
+        String kind = line.substring(0, space);
+        String rest = line.substring(space + 1).trim();
+        boolean directory;
+        switch (kind) {
+            case "file" -> directory = false;
+            case "dir" -> directory = true;
+            default ->
+                throw new IllegalArgumentException("artifact manifest line " + index + " has an unknown kind: " + kind);
+        }
+        String name;
+        long size = BuildArtifact.UNKNOWN_SIZE;
+        if (sized) {
+            int cut = rest.lastIndexOf(' ');
+            if (cut < 1) {
+                throw new IllegalArgumentException("artifact manifest line " + index + " names no byte count: " + line);
+            }
+            name = rest.substring(0, cut).trim();
+            String bytes = rest.substring(cut + 1).trim();
+            try {
+                size = Long.parseLong(bytes);
+            } catch (NumberFormatException notANumber) {
+                throw new IllegalArgumentException(
+                        "artifact manifest line " + index + " has a byte count that is not a number: " + bytes);
+            }
+            if (size < 0) {
+                throw new IllegalArgumentException(
+                        "artifact manifest line " + index + " has a negative byte count: " + size);
+            }
+        } else {
+            name = rest;
+        }
+        if (name.length() > MAX_NAME_CHARS || name.indexOf(' ') >= 0) {
+            throw new IllegalArgumentException("artifact manifest line " + index + " names no plain file: " + name);
+        }
+        BuildArtifact artifact = new BuildArtifact(name, directory, size);
+        if (names != null && !names.add(artifact.name())) {
+            throw new IllegalArgumentException("the artifact manifest names '" + artifact.name() + "' twice");
+        }
+        return artifact;
+    }
+
     public static List<BuildArtifact> parse(String text) {
         if (text == null) {
             throw new IllegalArgumentException("the artifact manifest is missing");
@@ -115,16 +184,7 @@ public final class BuildArtifacts {
         if (lines.length < 2) {
             throw new IllegalArgumentException("the artifact manifest does not start with a version line");
         }
-        String header = lines[0].trim();
-        boolean sized;
-        if (HEADER_V2.equals(header)) {
-            sized = true;
-        } else if (HEADER_V1.equals(header)) {
-            sized = false;
-        } else {
-            throw new IllegalArgumentException(
-                    "the artifact manifest does not start with '" + HEADER_V2 + "' or the older '" + HEADER_V1 + "'");
-        }
+        boolean sized = isSizedHeader(lines[0]);
         List<BuildArtifact> artifacts = new ArrayList<>();
         Set<String> names = new HashSet<>();
         for (int i = 1; i < lines.length; i++) {
@@ -132,49 +192,7 @@ public final class BuildArtifacts {
             if (line.isEmpty()) {
                 continue;
             }
-            int space = line.indexOf(' ');
-            if (space < 1) {
-                throw new IllegalArgumentException("artifact manifest line " + i + " names no kind: " + line);
-            }
-            String kind = line.substring(0, space);
-            String rest = line.substring(space + 1).trim();
-            boolean directory;
-            switch (kind) {
-                case "file" -> directory = false;
-                case "dir" -> directory = true;
-                default ->
-                    throw new IllegalArgumentException("artifact manifest line " + i + " has an unknown kind: " + kind);
-            }
-            String name;
-            long size = BuildArtifact.UNKNOWN_SIZE;
-            if (sized) {
-                int cut = rest.lastIndexOf(' ');
-                if (cut < 1) {
-                    throw new IllegalArgumentException("artifact manifest line " + i + " names no byte count: " + line);
-                }
-                name = rest.substring(0, cut).trim();
-                String bytes = rest.substring(cut + 1).trim();
-                try {
-                    size = Long.parseLong(bytes);
-                } catch (NumberFormatException notANumber) {
-                    throw new IllegalArgumentException(
-                            "artifact manifest line " + i + " has a byte count that is not a number: " + bytes);
-                }
-                if (size < 0) {
-                    throw new IllegalArgumentException(
-                            "artifact manifest line " + i + " has a negative byte count: " + size);
-                }
-            } else {
-                name = rest;
-            }
-            if (name.length() > MAX_NAME_CHARS || name.indexOf(' ') >= 0) {
-                throw new IllegalArgumentException("artifact manifest line " + i + " names no plain file: " + name);
-            }
-            BuildArtifact artifact = new BuildArtifact(name, directory, size);
-            if (!names.add(artifact.name())) {
-                throw new IllegalArgumentException("the artifact manifest names '" + artifact.name() + "' twice");
-            }
-            artifacts.add(artifact);
+            artifacts.add(parseEntry(line, sized, i, names));
         }
         if (artifacts.isEmpty() || artifacts.size() > MAX_ARTIFACTS) {
             throw new IllegalArgumentException("the artifact manifest names " + artifacts.size() + " artifacts; 1 to "

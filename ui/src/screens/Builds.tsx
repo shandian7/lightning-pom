@@ -186,6 +186,8 @@ export function BuildsScreen(props: { report: Reporter }) {
         configId={configId}
         initialConfig={initialConfig}
         section={buildConfigSectionOf(segments[3])}
+        autoOpenRunId={segments[3] === 'runs' ? (segments[4] ?? null) : null}
+        autoOpenReleaseId={segments[3] === 'release' ? (segments[4] ?? null) : null}
         repositories={repositories ?? []}
         onSection={(next) => {
           navigate(`configs/${configId}/${next}`, true);

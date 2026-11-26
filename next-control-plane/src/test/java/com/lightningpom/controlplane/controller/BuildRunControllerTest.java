@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,6 +72,7 @@ import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.BuildLogStream;
 import com.lightningpom.protocol.BuildOpen;
 import com.lightningpom.protocol.DockerBuildOpen;
+import com.lightningpom.protocol.StageExitResult;
 import com.lightningpom.protocol.SvnBuildOpen;
 import com.lightningpom.protocol.SvnInfoRequest;
 import com.lightningpom.protocol.SvnInfoResult;
@@ -244,6 +246,22 @@ class BuildRunControllerTest {
         controller.cancel(OPERATOR, CONFIG.toString(), runId(accepted).toString());
         assertEquals(1, world.gateway.cancelled.size());
         assertEquals(runId(accepted).toString(), world.gateway.cancelled.get(0));
+        BuildRun cancelling = world.runs.find(TENANT, runId(accepted)).orElseThrow();
+        assertEquals(
+                BuildRunStatus.RUNNING,
+                cancelling.status(),
+                "the row stays active until the runner confirms the process tree is gone");
+        assertNotNull(cancelling.cancelRequestedAt(), "the cancel request is on the row");
+        assertNotNull(cancelling.cancelAckToken(), "the row carries the token the acknowledgement answers");
+        assertEquals(
+                cancelling.cancelAckToken(),
+                world.gateway.cancelFrames.get(0).ackToken(),
+                "the frame carries the token the row is waiting for");
+        assertTrue(world.gateway.cancelFrames.get(0).ackRequired(), "the frame asks for an acknowledgement");
+
+        // The runner confirms the whole tree is gone: only then is the row cancelled.
+        assertTrue(world.runs.acknowledgeCancel(
+                TENANT, runId(accepted), cancelling.cancelAckToken(), StageExitResult.EXITED, true, NOW));
         assertEquals(
                 BuildRunStatus.CANCELLED,
                 world.runs.find(TENANT, runId(accepted)).orElseThrow().status());
@@ -576,6 +594,104 @@ class BuildRunControllerTest {
         }
 
         @Override
+        public boolean requestCancel(TenantId tenant, UUID id, String ackToken, Instant deadline, Instant requestedAt) {
+            BuildRun run = rows.get(id);
+            if (run == null || !run.tenant().equals(tenant) || run.isTerminal() || run.cancelRequestedAt() != null) {
+                return false;
+            }
+            rows.put(id, withCancel(run, requestedAt, deadline, ackToken, null, null));
+            return true;
+        }
+
+        @Override
+        public boolean acknowledgeCancel(
+                TenantId tenant,
+                UUID id,
+                String ackToken,
+                StageExitResult result,
+                boolean descendantsExited,
+                Instant at) {
+            BuildRun run = rows.get(id);
+            if (run == null
+                    || !run.tenant().equals(tenant)
+                    || run.isTerminal()
+                    || run.cancelAckAt() != null
+                    || run.cancelAckToken() == null
+                    || !run.cancelAckToken().equals(ackToken)) {
+                return false;
+            }
+            boolean clean =
+                    descendantsExited && (result == StageExitResult.EXITED || result == StageExitResult.ALREADY_EXITED);
+            String recorded = clean ? result.name() : StageExitResult.TIMEOUT.name();
+            rows.put(
+                    id,
+                    withCancel(
+                            run,
+                            run.cancelRequestedAt(),
+                            run.cancelDeadlineAt(),
+                            run.cancelAckToken(),
+                            at,
+                            recorded,
+                            clean ? BuildRunStatus.CANCELLED : BuildRunStatus.FAILED,
+                            clean ? null : BuildRun.CANCEL_TIMEOUT,
+                            at));
+            return true;
+        }
+
+        /** Rewrites the cancel columns of one row without touching the rest of the history it keeps. */
+        private static BuildRun withCancel(
+                BuildRun run,
+                Instant cancelRequestedAt,
+                Instant cancelDeadlineAt,
+                String cancelAckToken,
+                Instant cancelAckAt,
+                String cancelAckResult) {
+            return withCancel(
+                    run,
+                    cancelRequestedAt,
+                    cancelDeadlineAt,
+                    cancelAckToken,
+                    cancelAckAt,
+                    cancelAckResult,
+                    run.status(),
+                    run.failureReason(),
+                    run.finishedAt());
+        }
+
+        private static BuildRun withCancel(
+                BuildRun run,
+                Instant cancelRequestedAt,
+                Instant cancelDeadlineAt,
+                String cancelAckToken,
+                Instant cancelAckAt,
+                String cancelAckResult,
+                BuildRunStatus status,
+                String failureReason,
+                Instant finishedAt) {
+            return new BuildRun(
+                    run.id(),
+                    run.tenant(),
+                    run.configId(),
+                    run.buildNo(),
+                    status,
+                    run.runnerId(),
+                    run.requestedBy(),
+                    run.requestedAt(),
+                    run.startedAt(),
+                    finishedAt,
+                    run.exitCode(),
+                    failureReason,
+                    run.logTruncated(),
+                    run.commitSha(),
+                    run.sourceRevision(),
+                    cancelRequestedAt,
+                    cancelDeadlineAt,
+                    cancelAckToken,
+                    cancelAckAt,
+                    cancelAckResult);
+        }
+
+        @Override
         public boolean markRunning(TenantId tenant, UUID id, Instant startedAt) {
             return transition(
                     tenant,
@@ -594,7 +710,13 @@ class BuildRunControllerTest {
                             null,
                             null,
                             false,
-                            run.commitSha()));
+                            run.commitSha(),
+                            run.sourceRevision(),
+                            run.cancelRequestedAt(),
+                            run.cancelDeadlineAt(),
+                            run.cancelAckToken(),
+                            run.cancelAckAt(),
+                            run.cancelAckResult()));
         }
 
         @Override
@@ -625,7 +747,13 @@ class BuildRunControllerTest {
                             exitCode,
                             failureReason,
                             logTruncated,
-                            commitSha));
+                            commitSha,
+                            sourceRevision,
+                            run.cancelRequestedAt(),
+                            run.cancelDeadlineAt(),
+                            run.cancelAckToken(),
+                            run.cancelAckAt(),
+                            run.cancelAckResult()));
         }
 
         private boolean transition(TenantId tenant, UUID id, UnaryOperator<BuildRun> change) {
@@ -1076,6 +1204,7 @@ class BuildRunControllerTest {
         final List<BuildListener> openedListeners = new ArrayList<>();
         final List<DockerBuildOpen> dockerOpened = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
+        final List<CancelFrame> cancelFrames = new ArrayList<>();
         final List<BuildLogChunk> chunks = new ArrayList<>();
         long after = -1;
         int limit = -1;
@@ -1129,11 +1258,19 @@ class BuildRunControllerTest {
         }
 
         @Override
-        public void cancel(AgentId runnerId, String requestId) {
+        public void cancel(
+                AgentId runnerId,
+                String requestId,
+                String runId,
+                String stageRunId,
+                int attempt,
+                String ackToken,
+                boolean ackRequired) {
             if (failCancel) {
                 throw new AgentUnreachableException("runner closed mid-request");
             }
             cancelled.add(requestId);
+            cancelFrames.add(new CancelFrame(requestId, runId, stageRunId, attempt, ackToken, ackRequired));
         }
 
         @Override
@@ -1143,6 +1280,10 @@ class BuildRunControllerTest {
             return List.copyOf(chunks);
         }
     }
+
+    /** The correlated cancellation frame the use case sent: one run, one attempt, one token to answer. */
+    record CancelFrame(
+            String requestId, String runId, String stageRunId, int attempt, String ackToken, boolean ackRequired) {}
 
     static final class Audit implements AuditRecorder {
 

@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.config;
 
+import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.alert.AlertChannelStore;
 import com.lightningpom.core.alert.AlertDeliveryStore;
@@ -38,7 +39,9 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptRunStore;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.script.ScriptTriggerStore;
+import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PermissionResolver;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.RbacBootstrapStore;
 import com.lightningpom.core.security.ResourceDirectory;
@@ -111,11 +114,14 @@ import com.lightningpom.infra.jdbc.transfer.JdbcTransferLedger;
 import com.lightningpom.infra.jdbc.tx.RetryingUnitOfWork;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
 import com.lightningpom.infra.jdbc.variable.JdbcTenantVariableStore;
+import java.util.HashSet;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -388,8 +394,32 @@ public class PersistenceConfiguration {
     }
 
     @Bean
-    PermissionResolver permissionResolver(JdbcTemplate jdbc) {
-        return new JdbcPermissionResolver(jdbc);
+    PermissionResolver permissionResolver(JdbcTemplate jdbc, Environment environment) {
+        JdbcPermissionResolver delegate = new JdbcPermissionResolver(jdbc);
+        if (Boolean.parseBoolean(environment.getProperty("lightningpom.pipeline.enabled", "true"))) {
+            return delegate;
+        }
+        return new PermissionResolver() {
+            @Override
+            public PermissionSnapshot resolve(TenantId tenant, String userId) {
+                PermissionSnapshot snapshot = delegate.resolve(tenant, userId);
+                Set<Action> actions = new HashSet<>(snapshot.actions());
+                actions.remove(Action.READ_PIPELINES);
+                actions.remove(Action.READ_PIPELINE_DETAILS);
+                actions.remove(Action.MANAGE_PIPELINES);
+                Set<String> menus = new HashSet<>(snapshot.menus());
+                Set<String> buttons = new HashSet<>(snapshot.buttons());
+                menus.remove("pipelines");
+                buttons.removeIf(code -> code.startsWith("pipelines."));
+                return new PermissionSnapshot(
+                        actions, menus, buttons, snapshot.scopes(), snapshot.platformAdmin(), snapshot.roles());
+            }
+
+            @Override
+            public boolean isManaged(TenantId tenant, String userId) {
+                return delegate.isManaged(tenant, userId);
+            }
+        };
     }
 
     @Bean

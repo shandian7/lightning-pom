@@ -30,18 +30,18 @@ jobs:
           cache: maven
       # Runtime probe, mirrored in .workflow/build.yml so the two command lists stay equal. If the
       # job dies before this line, the failure is in the runner or the image, not the build.
-      - run: mvn -version
+      - run: ./mvnw -version
       # Version-bump gate (upgrade centre P1); the Gitee twin runs the same command.
       - run: bash tools/version-bump-gate.sh
-      - run: mvn -B -ntp -s tools/maven-settings.xml verify -Pstandalone -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+      - run: ./mvnw -B -ntp -s tools/maven-settings.xml verify -Pstandalone -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
       # The cluster profile shares this runner on purpose: one setup-java, one `~/.m2`, so the
       # dependency closure is resolved once instead of once per job. The commands run in order and a
       # red standalone stops the job before cluster starts.
-      - run: mvn -B -ntp -s tools/maven-settings.xml verify -Pcluster -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+      - run: ./mvnw -B -ntp -s tools/maven-settings.xml verify -Pcluster -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
       # Supply-chain gate: a CVSS >= 7 dependency finding fails the push. The NVD data lives under
       # ~/.m2/repository/org/owasp/dependency-check-data, which setup-java's Maven cache already
       # covers; without NVD_API_KEY the scan is anonymous and rate-limited, not skipped.
-      - run: mvn -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+      - run: ./mvnw -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
 
 
   ui:

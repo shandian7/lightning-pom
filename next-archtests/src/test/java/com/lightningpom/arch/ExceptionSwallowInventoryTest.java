@@ -40,15 +40,42 @@ class ExceptionSwallowInventoryTest {
     private static final Map<String, Integer> CEILINGS = Map.of(
             "next-core", 47,
             "next-session", 2,
-            "next-agent", 52,
+            // 52 -> 53 on 2026-11-26: the agent's cancellation acknowledgement is sent inside one catch,
+            // because a socket that closed mid-answer must not take the build worker down with it; the
+            // failure is logged at WARNING, since the platform will otherwise close the cancellation as a
+            // timeout with nothing to explain it.
+            // 53 -> 55 on 2026-11-26: the stage-activity report is sent twice per session - once right after
+            // the handshake and once per beat - and each send is guarded, because an advisory report on a
+            // socket that is already closing must not fail the handshake or cancel every later beat. Both
+            // catches log at DEBUG and the next report repeats the same facts.
+            "next-agent", 55,
             "next-runner", 1,
             // 37 -> 38 on 2026-11-23: the agent upgrade target/precheck path adds one refused-transport
             // catch (the ceiling moves only with the reason written here).
-            "next-control-plane", 38,
+            // 38 -> 54 on 2026-11-26: the pipeline executor and the cancellation dispatcher guard every stage
+            // they advance with one catch each. The state machine has to survive a stage that throws, record
+            // the failure on the stage row and carry on with the next tick, so a catch there cannot be narrowed
+            // to the exceptions one stage happens to throw today. Each of them logs the failure and writes it
+            // to the row it belongs to, which is the shape this gate asks for.
+            // 54 -> 55 on 2026-11-26: the pipeline run/controller and reconciler read persisted JSON snapshots;
+            // a parser failure is translated into a named context-bearing exception rather than escaping as a
+            // raw parser error. The catch is visible and the original cause is retained.
+            "next-control-plane", 55,
             // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
             // air-gapped `file:` branch (the ceiling moves only with the reason written here).
-            "next-control-plane-adapters", 26,
-            "next-infra-jdbc", 2);
+            // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline
+            // reconciler rediscovers what a returning agent still owes) inside one catch, so a failed
+            // reconciliation is logged and the handshake continues - a reconnect is not a reason to drop
+            // the session.
+            // 27 -> 29 on 2026-11-26: the stage-activity handler guards each domain listener (a reconciliation
+            // bug must not close a healthy session) and the acknowledgement send (the socket may be closing).
+            // Both log; the neutral acknowledgement still goes back when a listener fails.
+            "next-control-plane-adapters", 29,
+            // 2 -> 3 on 2026-11-26: the pipeline stage mapper parses the stored stage configuration into
+            // its typed form, and a configuration that no longer matches that shape is refused with a named
+            // exception instead of a raw parser message; the row is the record of what the stage was, so it
+            // has to fail loudly rather than hand a half-parsed configuration to the state machine.
+            "next-infra-jdbc", 3);
 
     /** Scanner sanity: the modules above carried 166 catches on the sizing day. */
     private static final int TOTAL_FLOOR = 160;

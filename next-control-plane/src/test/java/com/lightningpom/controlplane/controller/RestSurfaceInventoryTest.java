@@ -270,7 +270,25 @@ class RestSurfaceInventoryTest {
             "GET /api/v1/updates/check",
             "GET /api/v1/updates/jobs",
             "GET /api/v1/updates/jobs/{id}",
-            "POST /api/v1/updates/platform/jobs");
+            "POST /api/v1/updates/platform/jobs",
+            // The pipeline surface: definitions, their runs, and the run detail the console reads.
+            "POST /api/v1/pipelines",
+            "GET /api/v1/pipelines",
+            "GET /api/v1/pipelines/{id}",
+            "PUT /api/v1/pipelines/{id}",
+            "PATCH /api/v1/pipelines/{id}",
+            "POST /api/v1/pipelines/{id}/copy",
+            "DELETE /api/v1/pipelines/{id}",
+            "POST /api/v1/pipelines/{id}/runs",
+            "GET /api/v1/pipelines/{id}/runs",
+            "GET /api/v1/pipeline-runs/{runId}",
+            "GET /api/v1/pipeline-runs/{runId}/stages",
+            "GET /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs",
+            "GET /api/v1/pipeline-runs/{runId}/artifacts",
+            "GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest",
+            "GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download",
+            "POST /api/v1/pipeline-runs/{runId}/cancel",
+            "POST /api/v1/pipeline-runs/{runId}/rerun");
 
     @Test
     void theHttpSurfaceIsExactlyTheWalkedThroughList() {
@@ -337,7 +355,9 @@ class RestSurfaceInventoryTest {
                 "TenantVariableController",
                 "TransferController",
                 "UpdatesController",
-                "UserController");
+                "UserController",
+                "PipelineController",
+                "PipelineRunController");
 
         assertEquals(
                 expected,

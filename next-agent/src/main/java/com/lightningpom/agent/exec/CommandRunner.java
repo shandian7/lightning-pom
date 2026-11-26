@@ -1,5 +1,6 @@
 package com.lightningpom.agent.exec;
 
+import com.lightningpom.core.process.ProcessTermination;
 import com.lightningpom.core.security.Digests;
 import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandResult;
@@ -8,6 +9,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -73,8 +75,18 @@ public final class CommandRunner {
             return false;
         }
         aborted.add(commandId);
-        kill(process);
+        ProcessTermination.terminate(process, Duration.ofSeconds(2));
         return true;
+    }
+
+    /** The ACK-capable form: false means a descendant could not be confirmed gone. */
+    public boolean abortConfirmed(String commandId) {
+        Process process = live.get(commandId);
+        if (process == null) {
+            return true;
+        }
+        aborted.add(commandId);
+        return ProcessTermination.terminate(process, java.time.Duration.ofSeconds(2));
     }
 
     public CommandResult run(CommandDispatch dispatch) {

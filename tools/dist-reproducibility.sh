@@ -67,7 +67,7 @@ for tree in one two; do
     --exclude '.DS_Store' \
     "$root/" "$dir/"
   echo "--- build $tree: $dir"
-  if ! ( cd "$dir" && mvn -B -ntp -DskipTests -Pstandalone -Dspotless.ratchetFrom="$ratchet" clean package > "$work/$tree.log" 2>&1 ); then
+  if ! ( cd "$dir" && ./mvnw -B -ntp -DskipTests -Pstandalone -Dspotless.ratchetFrom="$ratchet" clean package > "$work/$tree.log" 2>&1 ); then
     echo "build $tree failed; last 40 lines of $work/$tree.log:" >&2
     tail -40 "$work/$tree.log" >&2
     exit 1

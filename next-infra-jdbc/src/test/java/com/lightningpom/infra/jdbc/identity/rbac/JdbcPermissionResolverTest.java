@@ -32,10 +32,11 @@ class JdbcPermissionResolverTest {
 
             PermissionSnapshot snapshot = resolver(fixture).resolve(tenant, "owner-1");
             assertTrue(snapshot.allows(Action.MANAGE_MEMBERSHIP));
-            // 44 actions and 30 menus: the rollback opened its own action (T275), the tenant variables
-            // carries it is visible to every role holding it, and the console's object split moved the pages.
-            assertEquals(44, snapshot.actions().size());
-            assertEquals(30, snapshot.menus().size() + snapshot.buttons().size());
+            // 47 actions and 40 menus: the rollback opened its own action (T275), the tenant variables
+            // carries it is visible to every role holding it, the console's object split moved the pages, and
+            // V118 added the pipeline read/detail/manage grants with their page and nine buttons.
+            assertEquals(47, snapshot.actions().size());
+            assertEquals(40, snapshot.menus().size() + snapshot.buttons().size());
             assertEquals(14, snapshot.scopes().size());
             assertEquals(1, snapshot.roles().size());
             assertEquals("owner", snapshot.roles().getFirst().slug());

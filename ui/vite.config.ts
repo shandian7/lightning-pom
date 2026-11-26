@@ -118,6 +118,13 @@ export default defineConfig({
               minShareCount: 2,
             },
             {
+              // ZRender is ECharts' canvas renderer. Keeping it separate leaves both lazy chunks below the
+              // bundler's 500 KB warning threshold instead of hiding a 561 KB combined chart vendor chunk.
+              name: 'zrender-vendor',
+              priority: 56,
+              test: /node_modules[\\/]zrender[\\/]/,
+            },
+            {
               // ECharts is registered in one place (src/components/echarts.ts) and reached only through the
               // lazily loaded chart screens. Without a group of its own it fell through to whichever screen
               // chunk imported it, so that chunk carried both ECharts and the panels - measured 630,846 bytes
@@ -127,7 +134,7 @@ export default defineConfig({
               // its screen, and pulling ECharts out is exactly what this group is for.
               name: 'echarts-vendor',
               priority: 55,
-              test: /node_modules[\\/](?:echarts|zrender)[\\/]/,
+              test: /node_modules[\\/]echarts[\\/]/,
             },
             {
               name: 'antd-icons',

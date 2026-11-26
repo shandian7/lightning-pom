@@ -64,7 +64,7 @@ stages:
           # Runtime probe first: if the container never starts (image pull failure, runner offline)
           # nothing below runs and the log stays empty, so this line is what separates "no container"
           # from "container up, build failed". Kept identical to the GitHub twin for the inventory.
-          - mvn -version
+          - ./mvnw -version
           # Version-bump gate (upgrade centre P1): refuses a version number that moved with no code behind
           # it. It reads the root pom at the ratchet base and at HEAD, so a push cannot carry an empty
           # release. Mirrored in the GitHub twin and compared by CiCommandListInventoryTest.
@@ -73,18 +73,18 @@ stages:
           # pre-push variable and checks out depth 1, so when the parent cannot be fetched the script
           # deliberately emits an empty base: Spotless then checks the whole tree, which is kept clean.
           # The diagnostics stay on stderr; the empty fallback is a real check, not a disabled gate.
-          - mvn -B -ntp -s tools/maven-settings.xml verify -Pstandalone -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+          - ./mvnw -B -ntp -s tools/maven-settings.xml verify -Pstandalone -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
           # Both profiles share this one container on purpose. `execute@docker` starts a fresh
           # container per stage, so two Maven stages meant resolving the whole dependency closure
           # twice (150 jars / 137 MiB) and compiling the shared modules twice. One container, two
           # profiles, one download: the commands still run in order, and a red standalone stops the
           # stage before cluster starts. The cost is that the two gates no longer show as two columns,
           # so the log is where a failure names its profile.
-          - mvn -B -ntp -s tools/maven-settings.xml verify -Pcluster -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+          - ./mvnw -B -ntp -s tools/maven-settings.xml verify -Pcluster -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
           # Supply-chain gate, identical to the GitHub twin. NVD data is not cached here (Gitee Go
           # exposes no cache input), so the first scan on a runner is slower; it is still a real gate,
           # not a skipped case. An empty NVD_API_KEY means anonymous, rate-limited access.
-          - mvn -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+          - ./mvnw -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         strategy:

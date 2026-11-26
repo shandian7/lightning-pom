@@ -1,11 +1,13 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Flex, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Descriptions, Drawer, Flex, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
+  getScriptRun,
   isFailure,
   listScriptRuns,
+  type CommandRun,
   type Page,
   type ScriptRunRow,
   type ScriptRunStatus,
@@ -24,13 +26,24 @@ import { STATUS_COLOR } from './constants';
  * in flight is absent by construction - the panel says so instead of letting an empty table read as
  * "never ran". The command id is the handle the existing abort route understands.
  */
-export function ScriptHistory(props: { script: ScriptView; report: Reporter }) {
+export function ScriptHistory(props: {
+  script: ScriptView;
+  report: Reporter;
+  autoOpenRunId?: string | null;
+  onOpenRun?: (runId: string) => void;
+  onCloseRun?: () => void;
+}) {
   const onFailure = props.report('script-history');
   const [rowPage, setRowPage] = useState<Page<ScriptRunRow> | null>(null);
+  const [openRunId, setOpenRunId] = useState<string | null>(props.autoOpenRunId ?? null);
   const rows = rowPage?.records ?? null;
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setOpenRunId(props.autoOpenRunId ?? null);
+  }, [props.autoOpenRunId, props.script.id]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -88,6 +101,22 @@ export function ScriptHistory(props: { script: ScriptView; report: Reporter }) {
         </Typography.Text>
       ),
     },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      width: 110,
+      render: (_: unknown, row: ScriptRunRow) => (
+        <Button
+          size="small"
+          onClick={() => {
+            if (props.onOpenRun) props.onOpenRun(row.id);
+            else setOpenRunId(row.id);
+          }}
+        >
+          {t('common.detail')}
+        </Button>
+      ),
+    },
   ];
 
   return (
@@ -131,6 +160,85 @@ export function ScriptHistory(props: { script: ScriptView; report: Reporter }) {
           }
         />
       </Flex>
+      {openRunId !== null ? (
+        <ScriptRunDrawer
+          script={props.script}
+          runId={openRunId}
+          report={props.report}
+          onClose={() => {
+            setOpenRunId(null);
+            props.onCloseRun?.();
+          }}
+        />
+      ) : null}
     </Card>
+  );
+}
+
+function ScriptRunDrawer(props: {
+  script: ScriptView;
+  runId: string;
+  report: Reporter;
+  onClose: () => void;
+}) {
+  const [run, setRun] = useState<CommandRun | null>(null);
+  const [loading, setLoading] = useState(true);
+  const onFailure = props.report('script-run');
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    void getScriptRun(props.script.id, props.runId).then((answer) => {
+      if (!live) return;
+      setLoading(false);
+      if (isFailure(answer)) {
+        onFailure(answer);
+        return;
+      }
+      onFailure(null);
+      setRun(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [onFailure, props.script.id, props.runId]);
+
+  return (
+    <Drawer
+      title={t('scripts.history.title', { name: props.script.name })}
+      open
+      onClose={props.onClose}
+    >
+      {run === null ? (
+        <Alert type="info" title={loading ? t('app.loadingScreen') : t('scripts.detail.unread')} />
+      ) : (
+        <Descriptions
+          column={1}
+          items={[
+            { key: 'status', label: t('common.status'), children: <Tag>{run.status}</Tag> },
+            { key: 'exit', label: t('result.exitCode'), children: run.exitCode ?? '—' },
+            {
+              key: 'command',
+              label: t('common.commandId'),
+              children: <Typography.Text code>{run.commandId}</Typography.Text>,
+            },
+            { key: 'agent', label: t('pipelines.agent'), children: run.agentId },
+            { key: 'stdout', label: 'stdoutBytes', children: run.stdoutBytes },
+            { key: 'stderr', label: 'stderrBytes', children: run.stderrBytes },
+            { key: 'failure', label: 'failureReason', children: run.failureReason ?? '—' },
+            {
+              key: 'started',
+              label: 'startedAtEpochMillis',
+              children: run.startedAtEpochMillis == null ? '—' : when(run.startedAtEpochMillis),
+            },
+            {
+              key: 'finished',
+              label: 'finishedAtEpochMillis',
+              children: run.finishedAtEpochMillis == null ? '—' : when(run.finishedAtEpochMillis),
+            },
+          ]}
+        />
+      )}
+    </Drawer>
   );
 }

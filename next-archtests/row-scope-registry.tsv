@@ -38,6 +38,10 @@ UsageStatsStore	transfersOpenedSince	AGGREGATE	tenant-wide aggregate timestamps,
 UsageStatsStore	alertsEvaluatedSince	AGGREGATE	tenant-wide aggregate timestamps, not row data
 CredentialRotationStore	countsByVersion	AGGREGATE	version counts for the keyring view and rotation worker; aggregate, not rows
 RoleStore	list	CONFIG	role management is tenant-config-shaped; callers need MANAGE_MEMBERSHIP and member writes enforce MEMBERSHIP row scope
+BuildRunStore	cancellationsDue	SYSTEM	the cancellation sweep closes every run whose confirmation deadline passed, across tenants; no Principal reaches it
+PipelineStore	dueStages	SYSTEM	the stage watchdog finds the stages whose deadline passed, across tenants; no Principal reaches it
+PipelineStore	dueNotifications	SYSTEM	the notification retry worker drains the deliveries that are due, across tenants; no Principal reaches it
+PipelineStore	runsAwaitingCancelAck	SYSTEM	the cancellation sweep finds the runs waiting for an acknowledgement, across tenants; no Principal reaches it
 TenantVariableStore	page	CONFIG	tenant variables are tenant-level config (T300), tenant-wide by design
 TenantVariableStore	listAll	CONFIG	tenant-level config; also read by StoredTenantVariables during resolution
 PlatformAdminStore	list	PLATFORM	platform admin accounts; platform domain

@@ -32,6 +32,9 @@ const ScriptsScreen = lazy(() =>
 const BuildsScreen = lazy(() =>
   import('./Builds').then((module) => ({ default: module.BuildsScreen })),
 );
+const PipelinesScreen = lazy(() =>
+  import('./Pipelines').then((module) => ({ default: module.PipelinesScreen })),
+);
 const RegistriesScreen = lazy(() =>
   import('./Registries').then((module) => ({ default: module.RegistriesScreen })),
 );
@@ -73,6 +76,7 @@ const SCREENS: Record<Tab, ComponentType<OutletProps>> = {
   assets: ({ report }) => <AssetsScreen report={report} />,
   scripts: ({ report }) => <ScriptsScreen report={report} />,
   builds: ({ report }) => <BuildsScreen report={report} />,
+  pipelines: ({ report }) => <PipelinesScreen report={report} />,
   registries: ({ report }) => <RegistriesScreen report={report} />,
   alerts: ({ report }) => <AlertsScreen report={report} />,
   audit: ({ report }) => <AuditScreen report={report} />,

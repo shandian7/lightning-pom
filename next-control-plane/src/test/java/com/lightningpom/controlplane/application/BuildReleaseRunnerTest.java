@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import com.lightningpom.controlplane.transfer.SpoolReleaseBackupStore;
 import com.lightningpom.controlplane.transfer.TransferSpool;
@@ -102,6 +103,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * The fan-out end to end, with the two wires faked and everything between them real: the use cases, the ledger,
@@ -511,6 +513,28 @@ class BuildReleaseRunnerTest {
     }
 
     @Test
+    void aLaterPullFailureKeepsWhatEarlierArtifactsAlreadyDelivered(@TempDir Path dir) {
+        World world = new World(dir);
+        world.files.put(
+                "manifest.txt",
+                "v2\nfile artifact-0-app.jar 3\nfile artifact-1-web.tar.gz 3\n".getBytes(StandardCharsets.UTF_8));
+        world.files.put("artifact-0-app.jar", "jar".getBytes(StandardCharsets.UTF_8));
+        ReleaseCase release = world.runningRelease(null, null, TARGET);
+
+        world.runner.ship(release.batch(), release.targets(), OPERATOR);
+
+        BuildRelease target = world.targetRows(release.batch().id()).get(TARGET);
+        assertEquals(BuildReleaseStatus.FAILED, target.status());
+        assertEquals(BuildRelease.PULL_FAILED, target.failureReason());
+        assertEquals(1, target.artifactCount(), "the first artifact reached the target before the second pull failed");
+        assertEquals(3L, target.artifactBytes());
+        BuildReleaseBatch batch =
+                world.releases.findBatch(TENANT, release.batch().id()).orElseThrow();
+        assertEquals(1, batch.artifactCount());
+        assertEquals(3L, batch.artifactBytes());
+    }
+
+    @Test
     void thePreScriptRunsOnItsOwnTargetAndItsFailureOnlyFailsThatTarget(@TempDir Path dir) {
         World world = new World(dir);
         Script pre = world.scripts.put();
@@ -720,7 +744,8 @@ class BuildReleaseRunnerTest {
                     runScript,
                     finish,
                     spool,
-                    Clock.systemUTC());
+                    Clock.systemUTC(),
+                    mock(ApplicationEventPublisher.class));
         }
 
         /** True when nothing was left in the spool's published-download directory. */

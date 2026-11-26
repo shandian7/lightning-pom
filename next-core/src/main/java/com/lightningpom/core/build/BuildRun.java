@@ -41,7 +41,52 @@ public record BuildRun(
         String failureReason,
         boolean logTruncated,
         String commitSha,
-        String sourceRevision) {
+        String sourceRevision,
+        Instant cancelRequestedAt,
+        Instant cancelDeadlineAt,
+        String cancelAckToken,
+        Instant cancelAckAt,
+        String cancelAckResult) {
+
+    /** The pre-cancellation-ACK shape retained for existing callers and fixtures. */
+    public BuildRun(
+            UUID id,
+            TenantId tenant,
+            UUID configId,
+            long buildNo,
+            BuildRunStatus status,
+            AgentId runnerId,
+            String requestedBy,
+            Instant requestedAt,
+            Instant startedAt,
+            Instant finishedAt,
+            Integer exitCode,
+            String failureReason,
+            boolean logTruncated,
+            String commitSha,
+            String sourceRevision) {
+        this(
+                id,
+                tenant,
+                configId,
+                buildNo,
+                status,
+                runnerId,
+                requestedBy,
+                requestedAt,
+                startedAt,
+                finishedAt,
+                exitCode,
+                failureReason,
+                logTruncated,
+                commitSha,
+                sourceRevision,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
 
     /** The pre-M13b-3 shape: a git row with no source revision. */
     public BuildRun(
@@ -122,6 +167,9 @@ public record BuildRun(
     /** The platform's reason when the open frame could not be handed to the machine at all. */
     public static final String RUNNER_UNREACHABLE = "RUNNER_UNREACHABLE";
 
+    /** The platform's reason when a cancellation was not confirmed before its deadline. */
+    public static final String CANCEL_TIMEOUT = "CANCEL_TIMEOUT";
+
     public BuildRun {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(tenant, "tenant");
@@ -160,6 +208,13 @@ public record BuildRun(
         if (commitSha != null && !commitSha.matches(COMMIT_SHAPE)) {
             throw new IllegalArgumentException(
                     "commitSha is a lower-case SHA-1 or SHA-256 object name, got '" + commitSha + "'");
+        }
+        if (cancelRequestedAt != null
+                && (cancelDeadlineAt == null || cancelAckToken == null || cancelAckToken.isBlank())) {
+            throw new IllegalArgumentException("a cancellation request carries its deadline and ack token");
+        }
+        if (cancelAckAt != null && (cancelAckResult == null || cancelAckResult.isBlank())) {
+            throw new IllegalArgumentException("a cancellation acknowledgement carries its result");
         }
         if (sourceRevision != null && !sourceRevision.matches("[0-9]{1,18}")) {
             throw new IllegalArgumentException(

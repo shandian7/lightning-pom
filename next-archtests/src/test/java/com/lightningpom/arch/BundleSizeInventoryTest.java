@@ -31,8 +31,14 @@ class BundleSizeInventoryTest {
      * mark-line - and is still about seven hundred kilobytes. Raising the ceiling is the honest move rather
      * than dropping the charts the upgrade centre's progress face and the fleet dashboards are built on; the
      * number to watch is the shell chunk, which lazy-loads the chart chunk.
+     *
+     * <p>2,800,000 -> 2,850,000 on 2026-11-26: measured 2,813,634 after the pipeline console landed and
+     * gained build/release/script deep links, stage snapshots and a script-run drawer. The screen is a lazy
+     * chunk of its own; the growth is the page's own code, not a vendor change. Splitting ZRender from ECharts
+     * leaves the largest chunk at 388,816 bytes, below the bundler's 500 KB warning threshold as well as this
+     * ceiling.
      */
-    private static final long JS_CEILING = 2_800_000L;
+    private static final long JS_CEILING = 2_850_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before

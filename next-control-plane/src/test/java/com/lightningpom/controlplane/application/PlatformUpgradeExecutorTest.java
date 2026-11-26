@@ -194,6 +194,9 @@ class PlatformUpgradeExecutorTest {
         assertThrows(IllegalStateException.class, () -> world.executor.run(world.opened(NEW), world.channel.release));
 
         assertFalse(world.packages.unpacked, "the existing directory was not touched");
+        assertTrue(
+                Files.isRegularFile(world.root.resolve("releases").resolve(NEW).resolve("VERSION")),
+                "a refused upgrade must preserve the release that was already installed");
         assertEquals(OLD, world.readCurrent());
         assertEquals(UpgradeStage.ROLLED_BACK, world.stage());
     }

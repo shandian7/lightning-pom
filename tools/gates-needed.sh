@@ -72,24 +72,24 @@ done
 
 echo "changed files: $(printf '%s\n' "$changed" | sed '/^$/d' | wc -l | tr -d ' ')"
 if [ "$need_standalone" = 1 ]; then
-  echo "standalone: mvn -B -ntp clean verify -Dspotless.ratchetFrom=\"\$(bash tools/format-ratchet-base.sh)\""
+  echo "standalone: ./mvnw -B -ntp clean verify -Dspotless.ratchetFrom=\"\$(bash tools/format-ratchet-base.sh)\""
 fi
 if [ "$need_cluster" = 1 ]; then
-  echo "cluster:    mvn -B -ntp -P cluster clean verify -Dspotless.ratchetFrom=\"\$(bash tools/format-ratchet-base.sh)\""
+  echo "cluster:    ./mvnw -B -ntp -P cluster clean verify -Dspotless.ratchetFrom=\"\$(bash tools/format-ratchet-base.sh)\""
 fi
 if [ "$need_realdb" = 1 ]; then
-  echo "real-db:    mvn -B -ntp -pl :next-infra-jdbc -am test \\"
+  echo "real-db:    ./mvnw -B -ntp -pl :next-infra-jdbc -am test \\"
   echo "              -Dlightningpom.test.mysql.url=... -Dlightningpom.test.mysql.username=... -Dlightningpom.test.mysql.password=..."
-  echo "            mvn -B -ntp -P cluster -pl :next-control-plane -am verify \\"
+  echo "            ./mvnw -B -ntp -P cluster -pl :next-control-plane -am verify \\"
   echo "              -Dspotless.ratchetFrom=\"\$(bash tools/format-ratchet-base.sh)\" \\"
   echo "              -Dlightningpom.test.mysql.url=<a NEW empty schema> ... (the cluster delivery's first boot)"
 fi
 if [ "$need_ui" = 1 ]; then
-  echo "frontend:   (cd ui && pnpm install --frozen-lockfile) && mvn -B -ntp -pl next-control-plane -am -P standalone,ui-tests test"
+  echo "frontend:   (cd ui && pnpm install --frozen-lockfile) && ./mvnw -B -ntp -pl next-control-plane -am -P standalone,ui-tests test"
   echo "            (this gate drives a real headless Chrome; see ui/README.md for LIGHTNINGPOM_E2E_CHROME)"
 fi
 if [ "$need_archtests" = 1 ]; then
-  echo "archtests:  mvn -B -ntp -pl next-archtests -am test"
+  echo "archtests:  ./mvnw -B -ntp -pl next-archtests -am test"
 fi
 if [ "$need_standalone" = 0 ] && [ "$need_cluster" = 0 ] && [ "$need_realdb" = 0 ] && [ "$need_ui" = 0 ] && [ "$need_archtests" = 0 ]; then
   echo "no gate matched the diff"

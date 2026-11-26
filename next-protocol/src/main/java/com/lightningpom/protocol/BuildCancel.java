@@ -9,13 +9,28 @@ import java.util.Objects;
  *
  * <p>A cancel naming a build that already ended is not an error; the end frame is already on its way.
  */
-public record BuildCancel(String requestId) {
+public record BuildCancel(
+        String requestId, String runId, String stageRunId, int attempt, String ackToken, boolean ackRequired) {
+
+    /** The pre-ACK wire shape; existing callers keep their original behaviour. */
+    public BuildCancel(String requestId) {
+        this(requestId, requestId, requestId, 1, requestId, false);
+    }
 
     public BuildCancel {
         Objects.requireNonNull(requestId, "requestId");
-        if (requestId.isBlank()) {
-            throw new IllegalArgumentException("requestId must not be blank");
+        Objects.requireNonNull(runId, "runId");
+        Objects.requireNonNull(stageRunId, "stageRunId");
+        Objects.requireNonNull(ackToken, "ackToken");
+        if (requestId.isBlank() || runId.isBlank() || stageRunId.isBlank() || ackToken.isBlank()) {
+            throw new IllegalArgumentException("request identifiers must not be blank");
+        }
+        if (attempt < 1) {
+            throw new IllegalArgumentException("attempt must be at least 1");
         }
         WireText.requireWellFormed(requestId, "requestId");
+        WireText.requireWellFormed(runId, "runId");
+        WireText.requireWellFormed(stageRunId, "stageRunId");
+        WireText.requireWellFormed(ackToken, "ackToken");
     }
 }

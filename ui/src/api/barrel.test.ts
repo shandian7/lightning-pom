@@ -7,6 +7,7 @@ import * as builds from './builds';
 import * as docker from './docker';
 import * as me from './me';
 import * as ops from './ops';
+import * as pipeline from './pipeline';
 import * as scripts from './scripts';
 import * as session from './session';
 import * as tenants from './tenants';
@@ -28,6 +29,7 @@ const DOMAINS = {
   docker,
   me,
   ops,
+  pipeline,
   scripts,
   session,
   tenants,

@@ -23,7 +23,10 @@ public interface BuildReleaseRollbackStore {
      * @return false when this release already has a rollback running; the caller answers with its own
      *     refusal rather than starting a second one over the same files
      */
-    boolean createRunning(BuildReleaseRollback rollback);
+    boolean createRunning(BuildReleaseRollback rollback, List<UUID> targetIds);
+
+    /** The exact targets this rollback was filed for, in a deterministic order. */
+    List<UUID> targetIds(TenantId tenant, UUID rollbackId);
 
     Optional<BuildReleaseRollback> find(TenantId tenant, UUID rollbackId);
 

@@ -1,0 +1,175 @@
+package com.lightningpom.controlplane.pipeline;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunIf;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageDefinition;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageLogChunk;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
+import com.lightningpom.infra.jdbc.FlywayMigrator;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
+import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
+import com.lightningpom.protocol.BuildLogStream;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+@Tag("standalone-delivery")
+class PipelineLogSinkTest {
+
+    private static final TenantId TENANT = TenantId.STANDALONE;
+    private static final Instant AT = Instant.parse("2026-11-26T00:00:00Z");
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void exceedingTheBudgetWritesAVisibleMarkerAndAdvancesTheCursor() throws Exception {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl("jdbc:sqlite:" + directory.resolve("logs.db"));
+        config.setMaximumPoolSize(2);
+        try (HikariDataSource dataSource = new HikariDataSource(config)) {
+            new FlywayMigrator(dataSource);
+            DataSourceTransactionManager transactions = new DataSourceTransactionManager(dataSource);
+            PipelineStore store =
+                    new JdbcPipelineStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE, transactions);
+            SpringUnitOfWork unitOfWork = new SpringUnitOfWork(transactions);
+            Clock clock = Clock.fixed(AT, ZoneOffset.UTC);
+            PipelineDefinition definition = definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(
+                            definition,
+                            new PipelineRun(
+                                    UUID.randomUUID(),
+                                    TENANT.value(),
+                                    definition.id(),
+                                    1,
+                                    PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.of(definition)),
+                                    1,
+                                    PipelineRunStatus.QUEUED,
+                                    PipelineTriggerSource.MANUAL,
+                                    "owner",
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    0,
+                                    AT,
+                                    AT))
+                    .run();
+            PipelineStageRun stage = stage(run);
+            store.createStage(stage, run.fencingToken());
+            PipelineLogSink sink = new PipelineLogSink(store, unitOfWork, clock, 300);
+
+            sink.write(run, stage, BuildLogStream.STDOUT, "a".repeat(150));
+            sink.write(run, stage, BuildLogStream.STDOUT, "b".repeat(150));
+
+            PipelineStageRun stored =
+                    store.findStage(TENANT.value(), stage.id()).orElseThrow();
+            assertTrue(stored.logTruncated());
+            assertEquals(3, stored.logCursor());
+            List<PipelineStageLogChunk> chunks = store.logs(TENANT.value(), stage.id(), 1, 10);
+            assertEquals(2, chunks.size());
+            assertEquals(1, chunks.getFirst().seqStart());
+            assertEquals(2, chunks.getLast().seqStart());
+            assertTrue(chunks.getLast().content().contains("log truncated: max bytes per stage reached"));
+        }
+    }
+
+    private static PipelineDefinition definition() {
+        UUID definitionId = UUID.randomUUID();
+        PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
+        PipelineStageDefinition stage = new PipelineStageDefinition(
+                UUID.randomUUID(),
+                TENANT.value(),
+                definitionId,
+                "build",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                config,
+                PipelineJson.writeConfig(config),
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                2100,
+                true,
+                null,
+                AT,
+                AT);
+        return new PipelineDefinition(
+                definitionId, TENANT.value(), "logs", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage));
+    }
+
+    private static PipelineStageRun stage(PipelineRun run) {
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                TENANT.value(),
+                run.id(),
+                null,
+                "build",
+                1,
+                "",
+                PipelineTargetKind.RUNNER,
+                null,
+                PipelineStageStatus.QUEUED,
+                1,
+                "{}",
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT);
+    }
+}

@@ -149,6 +149,14 @@ export const commonEn = {
   'failure.code.conflict': 'This object changed after you read it; reload and try again',
   'failure.code.partialOperation':
     'The extraction or compression only partly completed; files already written to the host cannot be rolled back automatically, so check the target directory first.',
+  'failure.code.artifactExpired': 'This build artifact expired; its index and downloads are closed',
+  'failure.code.logCursorInvalid': 'That log cursor is invalid; reopen the log window',
+  'failure.code.pipelineConflict':
+    'This pipeline already has an active run; wait for it or cancel it first',
+  'failure.code.pipelineDisabled': 'This pipeline is disabled; enable it before triggering a run',
+  'failure.code.runNotCancellable': 'This run cannot be cancelled in its current state',
+  'failure.code.stageRefInvalid':
+    'A stage reference is invalid; check its upstream stage and release targets',
 
   'result.title': 'This result',
   'result.status': 'Status',
@@ -164,6 +172,7 @@ export const commonEn = {
 
   'nav.org': 'Tenants & members',
   'nav.builds': 'Builds',
+  'nav.pipelines': 'Pipelines',
   'nav.home': 'Home',
   'nav.registries': 'Registries',
   'chart.dataTable': 'Chart data',

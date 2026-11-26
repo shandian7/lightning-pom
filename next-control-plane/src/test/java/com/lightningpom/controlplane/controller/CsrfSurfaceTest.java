@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -143,6 +144,7 @@ class CsrfSurfaceTest {
         var request = switch (verb) {
             case "POST" -> post(path).contentType(MediaType.APPLICATION_JSON).content("{}");
             case "PUT" -> put(path).contentType(MediaType.APPLICATION_JSON).content("{}");
+            case "PATCH" -> patch(path).contentType(MediaType.APPLICATION_JSON).content("{}");
             case "DELETE" -> delete(path);
             default -> throw new IllegalStateException("a write verb this scan does not know how to send: " + verb);
         };

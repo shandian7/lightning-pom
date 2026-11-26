@@ -57,6 +57,10 @@ class SplitMigrationConnectionAssemblyTest {
         // This scenario's runtime datasource must stay schema-less; the RBAC bootstrap is a runtime-schema
         // reader and would turn that deliberate absence into a startup failure unrelated to the claim.
         registry.add("lightningpom.rbac.bootstrap", () -> "false");
+        // The pipeline executor is the other runtime-schema reader: its startup pass asks for active runs and
+        // due notifications, tables this test exists to keep absent. Switching the feature off keeps the
+        // scenario about which connection Flyway talked to, the same reason the RBAC bootstrap is off above.
+        registry.add("lightningpom.pipeline.enabled", () -> "false");
     }
 
     @Test

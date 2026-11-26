@@ -2,6 +2,7 @@ package com.lightningpom.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,7 @@ import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.BuildLogStream;
 import com.lightningpom.protocol.BuildOpen;
 import com.lightningpom.protocol.DockerBuildOpen;
+import com.lightningpom.protocol.StageExitResult;
 import com.lightningpom.protocol.SvnBuildOpen;
 import com.lightningpom.protocol.SvnInfoRequest;
 import com.lightningpom.protocol.SvnInfoResult;
@@ -123,7 +125,7 @@ class BuildRunReadUseCasesTest {
     }
 
     @Test
-    void cancelEndsARunningRunAndNamesItOnTheChain() {
+    void cancelFilesARequestAndNamesItOnTheChain() {
         BuildConfig config = config();
         BuildRun run = run(UUID.randomUUID(), config.id(), BuildRunStatus.RUNNING, 1);
         runs.add(run);
@@ -132,11 +134,49 @@ class BuildRunReadUseCasesTest {
 
         BuildRun cancelled = useCase.cancel(OWNER, TENANT, config.id(), run.id(), NOW.plusSeconds(5));
 
-        assertEquals(BuildRunStatus.CANCELLED, cancelled.status());
+        assertEquals(BuildRunStatus.RUNNING, cancelled.status());
+        assertNotNull(cancelled.cancelRequestedAt());
+        assertNotNull(cancelled.cancelDeadlineAt());
+        assertNotNull(cancelled.cancelAckToken());
         assertTrue(gateway.cancelCalled);
         assertEquals("build.cancel", audit.byAction("build.cancel").action());
         assertTrue(audit.byAction("build.cancel").target().endsWith(run.id().toString()));
         assertEquals(0, gaps.count());
+    }
+
+    @Test
+    void aCleanAckClosesTheRunAndAnUnconfirmedTreeDoesNot() {
+        BuildConfig config = config();
+        BuildRun run = run(UUID.randomUUID(), config.id(), BuildRunStatus.RUNNING, 1);
+        runs.add(run);
+        CancelBuildRunUseCase useCase =
+                new CancelBuildRunUseCase(runs, configs, gateway, audit, NoTransactionUnitOfWork.INSTANCE, gaps);
+        BuildRun pending = useCase.cancel(OWNER, TENANT, config.id(), run.id(), NOW.plusSeconds(5));
+
+        assertTrue(runs.acknowledgeCancel(
+                TENANT, run.id(), pending.cancelAckToken(), StageExitResult.EXITED, false, NOW.plusSeconds(6)));
+        assertEquals(
+                BuildRunStatus.FAILED, runs.find(TENANT, run.id()).orElseThrow().status());
+        assertEquals(
+                BuildRun.CANCEL_TIMEOUT,
+                runs.find(TENANT, run.id()).orElseThrow().failureReason());
+    }
+
+    @Test
+    void aConfirmedAckCancelsAndRepeatedCancelIsIdempotent() {
+        BuildConfig config = config();
+        BuildRun run = run(UUID.randomUUID(), config.id(), BuildRunStatus.RUNNING, 1);
+        runs.add(run);
+        CancelBuildRunUseCase useCase =
+                new CancelBuildRunUseCase(runs, configs, gateway, audit, NoTransactionUnitOfWork.INSTANCE, gaps);
+        BuildRun pending = useCase.cancel(OWNER, TENANT, config.id(), run.id(), NOW.plusSeconds(5));
+        BuildRun repeated = useCase.cancel(OWNER, TENANT, config.id(), run.id(), NOW.plusSeconds(6));
+        assertEquals(pending.cancelAckToken(), repeated.cancelAckToken());
+        assertTrue(runs.acknowledgeCancel(
+                TENANT, run.id(), pending.cancelAckToken(), StageExitResult.EXITED, true, NOW.plusSeconds(7)));
+        assertEquals(
+                BuildRunStatus.CANCELLED,
+                runs.find(TENANT, run.id()).orElseThrow().status());
     }
 
     @Test
@@ -185,7 +225,8 @@ class BuildRunReadUseCasesTest {
 
         BuildRun answer = useCase.cancel(OWNER, TENANT, config.id(), run.id(), NOW.plusSeconds(5));
 
-        assertEquals(BuildRunStatus.CANCELLED, answer.status());
+        assertEquals(BuildRunStatus.RUNNING, answer.status());
+        assertNotNull(answer.cancelRequestedAt());
         assertEquals(1, gaps.count());
         assertTrue(audit.events.isEmpty());
     }
@@ -199,7 +240,7 @@ class BuildRunReadUseCasesTest {
                 new CancelBuildRunUseCase(runs, gateway, audit, NoTransactionUnitOfWork.INSTANCE, gaps);
 
         assertEquals(
-                BuildRunStatus.CANCELLED,
+                BuildRunStatus.RUNNING,
                 useCase.cancel(OWNER, TENANT, config.id(), run.id(), NOW.plusSeconds(5))
                         .status());
     }
@@ -345,6 +386,78 @@ class BuildRunReadUseCasesTest {
         }
 
         @Override
+        public boolean requestCancel(TenantId tenant, UUID id, String ackToken, Instant deadline, Instant requestedAt) {
+            BuildRun old = rows.get(id);
+            if (old == null || old.isTerminal() || old.cancelRequestedAt() != null) {
+                return false;
+            }
+            rows.put(
+                    id,
+                    new BuildRun(
+                            old.id(),
+                            old.tenant(),
+                            old.configId(),
+                            old.buildNo(),
+                            old.status(),
+                            old.runnerId(),
+                            old.requestedBy(),
+                            old.requestedAt(),
+                            old.startedAt(),
+                            old.finishedAt(),
+                            old.exitCode(),
+                            old.failureReason(),
+                            old.logTruncated(),
+                            old.commitSha(),
+                            old.sourceRevision(),
+                            requestedAt,
+                            deadline,
+                            ackToken,
+                            null,
+                            null));
+            return true;
+        }
+
+        @Override
+        public boolean acknowledgeCancel(
+                TenantId tenant,
+                UUID id,
+                String ackToken,
+                StageExitResult result,
+                boolean descendantsExited,
+                Instant at) {
+            BuildRun old = rows.get(id);
+            if (old == null || !ackToken.equals(old.cancelAckToken()) || old.isTerminal()) {
+                return false;
+            }
+            boolean clean =
+                    descendantsExited && (result == StageExitResult.EXITED || result == StageExitResult.ALREADY_EXITED);
+            rows.put(
+                    id,
+                    new BuildRun(
+                            old.id(),
+                            old.tenant(),
+                            old.configId(),
+                            old.buildNo(),
+                            clean ? BuildRunStatus.CANCELLED : BuildRunStatus.FAILED,
+                            old.runnerId(),
+                            old.requestedBy(),
+                            old.requestedAt(),
+                            old.startedAt(),
+                            at,
+                            null,
+                            clean ? null : BuildRun.CANCEL_TIMEOUT,
+                            old.logTruncated(),
+                            old.commitSha(),
+                            old.sourceRevision(),
+                            old.cancelRequestedAt(),
+                            old.cancelDeadlineAt(),
+                            old.cancelAckToken(),
+                            at,
+                            (clean ? result : StageExitResult.TIMEOUT).name()));
+            return true;
+        }
+
+        @Override
         public Optional<String> findLastSucceededCommit(TenantId tenant, UUID configId) {
             return Optional.empty();
         }
@@ -393,6 +506,9 @@ class BuildRunReadUseCasesTest {
         private List<BuildLogChunk> chunks = List.of();
         private int lastLimit;
         private boolean cancelCalled;
+        private String ackToken;
+        private String pipelineRunId;
+        private String stageRunId;
         private RuntimeException cancelFailure;
 
         @Override
@@ -421,11 +537,21 @@ class BuildRunReadUseCasesTest {
         }
 
         @Override
-        public void cancel(AgentId runnerId, String requestId) {
+        public void cancel(
+                AgentId runnerId,
+                String requestId,
+                String runId,
+                String stageRunId,
+                int attempt,
+                String ackToken,
+                boolean ackRequired) {
             if (cancelFailure != null) {
                 throw cancelFailure;
             }
             cancelCalled = true;
+            this.ackToken = ackToken;
+            this.pipelineRunId = runId;
+            this.stageRunId = stageRunId;
         }
 
         @Override

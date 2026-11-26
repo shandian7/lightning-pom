@@ -46,6 +46,8 @@ import java.util.function.Consumer;
  */
 final class AgentSessionLifecycle {
 
+    private static final System.Logger LOG = System.getLogger("lightningpom.agent.session");
+
     private final URI endpoint;
     private final String agentName;
     private final OpaqueBytes publicKey;
@@ -238,6 +240,15 @@ final class AgentSessionLifecycle {
     }
 
     /**
+     * Reports what this machine is still running, including nothing. The first report goes right after the
+     * handshake - that is the reconnect moment the control plane reconciles against - and the daemon repeats
+     * it on every beat.
+     */
+    void stageActivity() {
+        dispatcher.stageActivity();
+    }
+
+    /**
      * Returns once this session is over, however it ended: the control plane closed it, the network
      * dropped, or the transport failed. A supervisor waits on this instead of guessing liveness.
      */
@@ -276,6 +287,14 @@ final class AgentSessionLifecycle {
         ready.complete(ack);
         // A restart after an upgrade may carry the helper's own outcome; report it once the session is live.
         dispatcher.reportPendingUpgrade();
+        // The reconnect report: the control plane learns what survived the socket, including "nothing did".
+        try {
+            dispatcher.stageActivity();
+        } catch (RuntimeException e) {
+            // A socket that cannot carry this frame is already on its way out; the next beat repeats the
+            // report rather than the handshake failing over an advisory one.
+            LOG.log(System.Logger.Level.DEBUG, "stage activity report after handshake failed", e);
+        }
     }
 
     private void reject(String payload) {
@@ -291,8 +310,8 @@ final class AgentSessionLifecycle {
      * working and never claims otherwise.
      */
     private List<String> capabilities() {
-        List<String> advertised =
-                new ArrayList<>(List.of("exec", "heartbeat", "command-abort", "running-commands", "process.run"));
+        List<String> advertised = new ArrayList<>(
+                List.of("exec", "heartbeat", "command-abort", "running-commands", "stage-activity", "process.run"));
         if (files.advertisesFiles()) {
             advertised.add("files");
             advertised.add("transfer-reconcile");

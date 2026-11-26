@@ -191,7 +191,20 @@ public final class RunScriptUseCase {
             Map<String, String> secretRefs,
             Long timeoutMillis,
             Instant now) {
-        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis);
+        return run(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, Map.of(), now);
+    }
+
+    /** The backward-compatible environment extension used by pipeline SCRIPT stages. */
+    public ScriptRunOutcome run(
+            Principal caller,
+            UUID scriptId,
+            AgentId agentId,
+            Map<String, String> variables,
+            Map<String, String> secretRefs,
+            Long timeoutMillis,
+            Map<String, String> environment,
+            Instant now) {
+        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment);
         Script script = prepared.script();
         CommandResult result = dispatch.dispatch(
                 caller, caller.tenant(), agentId, prepared.command(), now, AuditTargets.SCRIPT + script.id());
@@ -251,7 +264,7 @@ public final class RunScriptUseCase {
             Map<String, String> secretRefs,
             Long timeoutMillis,
             Instant now) {
-        return start(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, now, null);
+        return start(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, now, null, null, null, null);
     }
 
     /**
@@ -270,10 +283,63 @@ public final class RunScriptUseCase {
             Long timeoutMillis,
             Instant now,
             Consumer<CommandRun> createdInTx) {
+        return start(
+                caller,
+                scriptId,
+                agentId,
+                variables,
+                secretRefs,
+                timeoutMillis,
+                now,
+                createdInTx,
+                Map.of(),
+                null,
+                null);
+    }
+
+    /** Starts a script and returns both persistent identities so an orchestrator can link and cancel it. */
+    public AsyncScriptRun startTracked(
+            Principal caller,
+            UUID scriptId,
+            AgentId agentId,
+            Map<String, String> variables,
+            Map<String, String> secretRefs,
+            Long timeoutMillis,
+            Map<String, String> environment,
+            Instant now,
+            Runnable onTerminal) {
+        UUID scriptRunId = UUID.randomUUID();
+        CommandRun command = start(
+                caller,
+                scriptId,
+                agentId,
+                variables,
+                secretRefs,
+                timeoutMillis,
+                now,
+                null,
+                environment,
+                scriptRunId,
+                onTerminal);
+        return new AsyncScriptRun(scriptRunId, command);
+    }
+
+    private CommandRun start(
+            Principal caller,
+            UUID scriptId,
+            AgentId agentId,
+            Map<String, String> variables,
+            Map<String, String> secretRefs,
+            Long timeoutMillis,
+            Instant now,
+            Consumer<CommandRun> createdInTx,
+            Map<String, String> environment,
+            UUID scriptRunId,
+            Runnable onTerminal) {
         if (commandRuns == null || commandRunExecutor == null) {
             throw new IllegalStateException("the asynchronous run store is not wired");
         }
-        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis);
+        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment);
         Script script = prepared.script();
         CommandDispatch command = prepared.command();
         CommandRun run = new CommandRun(
@@ -305,7 +371,15 @@ public final class RunScriptUseCase {
         commandRuns.collect(caller.tenant(), now.minus(Duration.ofDays(CommandRunStore.RETENTION_DAYS)));
 
         UUID runId = run.id();
-        commandRunExecutor.submit(() -> runInBackground(prepared, runId));
+        commandRunExecutor.submit(() -> {
+            try {
+                runInBackground(prepared, runId, scriptRunId);
+            } finally {
+                if (onTerminal != null) {
+                    onTerminal.run();
+                }
+            }
+        });
         return run;
     }
 
@@ -320,7 +394,8 @@ public final class RunScriptUseCase {
             AgentId agentId,
             Map<String, String> variables,
             Map<String, String> secretRefs,
-            Long timeoutMillis) {
+            Long timeoutMillis,
+            Map<String, String> environment) {
         RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
         long timeout = timeout(timeoutMillis);
         Script script = scripts.find(caller.tenant(), scriptId)
@@ -337,11 +412,16 @@ public final class RunScriptUseCase {
         } else {
             argv = List.of("sh", "-c", ScriptTemplate.render(script.body(), values, Map.of()));
         }
-        CommandDispatch command = new CommandDispatch(UUID.randomUUID().toString(), argv, null, timeout, Map.of());
+        CommandDispatch command = new CommandDispatch(
+                UUID.randomUUID().toString(),
+                argv,
+                null,
+                timeout,
+                environment == null ? Map.of() : Map.copyOf(environment));
         return new Prepared(caller, script, agentId, command, variables, secretRefs);
     }
 
-    private void runInBackground(Prepared prepared, UUID runId) {
+    private void runInBackground(Prepared prepared, UUID runId, UUID scriptRunId) {
         TenantId tenant = prepared.caller().tenant();
         commandRuns.markRunning(tenant, runId, Instant.now());
         try {
@@ -353,7 +433,7 @@ public final class RunScriptUseCase {
                     Instant.now(),
                     AuditTargets.SCRIPT + prepared.script().id());
             finishRun(tenant, runId, runStatus(result), failureOf(result), result, Instant.now());
-            recordScriptRun(prepared, result, Instant.now());
+            recordScriptRun(prepared, result, Instant.now(), scriptRunId);
         } catch (CommandTimedOutException timedOut) {
             finishRun(tenant, runId, CommandRunStatus.TIMED_OUT, null, null, Instant.now());
         } catch (CommandResultLostException lost) {
@@ -375,10 +455,10 @@ public final class RunScriptUseCase {
         CommandRunTerminal.finish(commandRuns, tenant, runId, status, failureReason, result, at);
     }
 
-    private void recordScriptRun(Prepared prepared, CommandResult result, Instant at) {
+    private void recordScriptRun(Prepared prepared, CommandResult result, Instant at, UUID scriptRunId) {
         Script script = prepared.script();
         ScriptRun run = new ScriptRun(
-                UUID.randomUUID(),
+                scriptRunId == null ? UUID.randomUUID() : scriptRunId,
                 prepared.caller().tenant(),
                 script.id(),
                 prepared.agentId(),
@@ -436,6 +516,8 @@ public final class RunScriptUseCase {
     }
 
     /** The synchronous facts one background dispatch needs; the maps stay in memory, never in the row. */
+    public record AsyncScriptRun(UUID scriptRunId, CommandRun commandRun) {}
+
     private record Prepared(
             Principal caller,
             Script script,

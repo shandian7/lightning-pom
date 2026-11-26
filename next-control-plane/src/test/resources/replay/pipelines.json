@@ -1,0 +1,258 @@
+{
+  "flow": "pipelines",
+  "domain": "pipelines",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/build-configs",
+      "status": 200,
+      "capture": {
+        "configId": "$.records[0].id"
+      },
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].artifactPaths:array",
+        "$.records[].artifactPaths[]:string",
+        "$.records[].branch:string",
+        "$.records[].buildCommand:string",
+        "$.records[].dockerfile:null",
+        "$.records[].id:string",
+        "$.records[].imageTag:null",
+        "$.records[].name:string",
+        "$.records[].newCommitOnly:boolean",
+        "$.records[].repositoryId:string",
+        "$.records[].retentionDays:number",
+        "$.records[].scheduleCron:null",
+        "$.records[].type:string",
+        "$.records[].updatedAtEpochMillis:number",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pipelines",
+      "body": {
+        "name": "replay-pipeline",
+        "description": "the pipeline the replay flow records",
+        "enabled": true,
+        "stages": [
+          {
+            "stageKey": "build",
+            "kind": "BUILD",
+            "configVersion": 1,
+            "config": {
+              "buildConfigId": "{{configId}}"
+            },
+            "failurePolicy": "STOP",
+            "runIf": "ON_SUCCESS",
+            "timeoutSeconds": 2100,
+            "enabled": true
+          }
+        ]
+      },
+      "status": 201,
+      "capture": {
+        "pipelineId": "$.id"
+      },
+      "shape": [
+        "$.createdAtEpochMillis:number",
+        "$.definitionVersion:number",
+        "$.description:string",
+        "$.enabled:boolean",
+        "$.id:string",
+        "$.name:string",
+        "$.nextRunNo:number",
+        "$.stages:array",
+        "$.stages[].config.agentId:null",
+        "$.stages[].config.buildConfigId:string",
+        "$.stages[].config.channelId:null",
+        "$.stages[].config.postScriptId:null",
+        "$.stages[].config.preScriptId:null",
+        "$.stages[].config.scriptId:null",
+        "$.stages[].config.targets:array",
+        "$.stages[].config.templateId:null",
+        "$.stages[].config.upstreamStageKey:null",
+        "$.stages[].configJson:string",
+        "$.stages[].configVersion:number",
+        "$.stages[].enabled:boolean",
+        "$.stages[].failurePolicy:string",
+        "$.stages[].kind:string",
+        "$.stages[].parallelGroup:null",
+        "$.stages[].positionIndex:number",
+        "$.stages[].runIf:string",
+        "$.stages[].stageKey:string",
+        "$.stages[].timeoutSeconds:number",
+        "$.updatedAtEpochMillis:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipelines",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].activeRunId:null",
+        "$.records[].definitionVersion:number",
+        "$.records[].enabled:boolean",
+        "$.records[].id:string",
+        "$.records[].lastRunAtEpochMillis:null",
+        "$.records[].lastRunStatus:null",
+        "$.records[].name:string",
+        "$.records[].updatedAtEpochMillis:number",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipelines/{{pipelineId}}",
+      "status": 200,
+      "shape": [
+        "$.createdAtEpochMillis:number",
+        "$.definitionVersion:number",
+        "$.description:string",
+        "$.enabled:boolean",
+        "$.id:string",
+        "$.name:string",
+        "$.nextRunNo:number",
+        "$.stages:array",
+        "$.stages[].config.agentId:null",
+        "$.stages[].config.buildConfigId:string",
+        "$.stages[].config.channelId:null",
+        "$.stages[].config.postScriptId:null",
+        "$.stages[].config.preScriptId:null",
+        "$.stages[].config.scriptId:null",
+        "$.stages[].config.targets:array",
+        "$.stages[].config.templateId:null",
+        "$.stages[].config.upstreamStageKey:null",
+        "$.stages[].configJson:string",
+        "$.stages[].configVersion:number",
+        "$.stages[].enabled:boolean",
+        "$.stages[].failurePolicy:string",
+        "$.stages[].kind:string",
+        "$.stages[].parallelGroup:null",
+        "$.stages[].positionIndex:number",
+        "$.stages[].runIf:string",
+        "$.stages[].stageKey:string",
+        "$.stages[].timeoutSeconds:number",
+        "$.updatedAtEpochMillis:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipelines/{{pipelineId}}/runs",
+      "status": 200,
+      "shape": [
+        "$.nextBeforeRunNo:number",
+        "$.records:array"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pipelines/{{pipelineId}}/runs",
+      "body": {
+        "triggerSource": "MANUAL"
+      },
+      "status": 202,
+      "capture": {
+        "runId": "$.id",
+        "stageRunId": "$.id",
+        "artifactId": "$.id"
+      },
+      "shape": [
+        "$.id:string"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-runs/{{runId}}",
+      "status": 200,
+      "shape": [
+        "$.cancelRequestedAtEpochMillis:null",
+        "$.definitionId:string",
+        "$.definitionSnapshot.definitionVersion:number",
+        "$.definitionSnapshot.deliveryFailureAffectsRun:boolean",
+        "$.definitionSnapshot.description:string",
+        "$.definitionSnapshot.enabled:boolean",
+        "$.definitionSnapshot.name:string",
+        "$.definitionSnapshot.stages:array",
+        "$.definitionSnapshot.stages[].config.agentId:null",
+        "$.definitionSnapshot.stages[].config.buildConfigId:string",
+        "$.definitionSnapshot.stages[].config.channelId:null",
+        "$.definitionSnapshot.stages[].config.postScriptId:null",
+        "$.definitionSnapshot.stages[].config.preScriptId:null",
+        "$.definitionSnapshot.stages[].config.scriptId:null",
+        "$.definitionSnapshot.stages[].config.targets:array",
+        "$.definitionSnapshot.stages[].config.templateId:null",
+        "$.definitionSnapshot.stages[].config.upstreamStageKey:null",
+        "$.definitionSnapshot.stages[].configVersion:number",
+        "$.definitionSnapshot.stages[].enabled:boolean",
+        "$.definitionSnapshot.stages[].failurePolicy:string",
+        "$.definitionSnapshot.stages[].kind:string",
+        "$.definitionSnapshot.stages[].positionIndex:number",
+        "$.definitionSnapshot.stages[].runIf:string",
+        "$.definitionSnapshot.stages[].stageKey:string",
+        "$.definitionSnapshot.stages[].timeoutSeconds:number",
+        "$.definitionVersion:number",
+        "$.endedAtEpochMillis:null",
+        "$.errorCode:null",
+        "$.errorMessage:null",
+        "$.id:string",
+        "$.rerunOf:null",
+        "$.runNo:number",
+        "$.startedAtEpochMillis:null",
+        "$.status:string",
+        "$.triggerSource:string",
+        "$.triggeredBy:string"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-runs/{{runId}}/stages",
+      "status": 200,
+      "shape": [
+        "$:array"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-runs/{{runId}}/stages/{{stageRunId}}/logs",
+      "status": 404,
+      "shape": [
+        "$.code:string",
+        "$.error:string"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-runs/{{runId}}/artifacts",
+      "status": 200,
+      "shape": [
+        "$:array"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-runs/{{runId}}/artifacts/{{artifactId}}/manifest",
+      "status": 404,
+      "shape": [
+        "$.code:string",
+        "$.error:string"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-runs/{{runId}}/artifacts/{{artifactId}}/download?path=app.jar",
+      "status": 404,
+      "shape": [
+        "$.code:string",
+        "$.error:string"
+      ]
+    }
+  ]
+}

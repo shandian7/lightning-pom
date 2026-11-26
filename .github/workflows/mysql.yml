@@ -48,13 +48,13 @@ jobs:
       # migrated schema. Both commands use the property names docs/QUALITY-BASELINE.md documents.
       - name: next-infra-jdbc against InnoDB
         run: >-
-          mvn -B -ntp -pl :next-infra-jdbc -am test
+          ./mvnw -B -ntp -pl :next-infra-jdbc -am test
           -Dlightningpom.test.mysql.url='jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
           -Dlightningpom.test.mysql.username=root
           -Dlightningpom.test.mysql.password=root
       - name: control plane against InnoDB
         run: >-
-          mvn -B -ntp -Pcluster -pl :next-control-plane -am verify
+          ./mvnw -B -ntp -Pcluster -pl :next-control-plane -am verify
           -Dlightningpom.test.mysql.url='jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
           -Dlightningpom.test.mysql.username=root
           -Dlightningpom.test.mysql.password=root

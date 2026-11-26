@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -141,6 +142,20 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
      */
     void undo(BuildReleaseRollback rollback, Principal caller) {
         TenantId tenant = rollback.tenant();
+        List<UUID> selected = rollbacks.targetIds(tenant, rollback.id());
+        if (selected.isEmpty()) {
+            rollbacks.finish(
+                    tenant,
+                    rollback.id(),
+                    BuildReleaseRollbackStatus.FAILED,
+                    0,
+                    rollback.targetCount(),
+                    "TARGETS_MISSING",
+                    "the rollback target mapping is missing",
+                    clock.instant());
+            return;
+        }
+        Set<UUID> wanted = Set.copyOf(selected);
         Map<UUID, BuildRelease> targets = new LinkedHashMap<>();
         for (BuildRelease target : releases.targets(tenant, rollback.batchId())) {
             targets.put(target.id(), target);
@@ -148,7 +163,7 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
 
         Map<UUID, List<BuildReleaseFile>> pending = new LinkedHashMap<>();
         for (BuildReleaseFile file : files.forBatch(tenant, rollback.batchId())) {
-            if (file.rollbackState() != BuildReleaseFileRollbackState.PENDING) {
+            if (!wanted.contains(file.targetId()) || file.rollbackState() != BuildReleaseFileRollbackState.PENDING) {
                 continue;
             }
             pending.computeIfAbsent(file.targetId(), ignored -> new ArrayList<>())
@@ -174,7 +189,7 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
 
         // A target that changed nothing has nothing to undo, and it counts as a success: the operator asked
         // for it to be back the way it was, and it never left.
-        int untouched = Math.max(0, rollback.targetCount() - pending.size());
+        int untouched = Math.max(0, selected.size() - pending.size());
         succeeded += untouched;
 
         BuildReleaseRollbackStatus status = statusOf(succeeded, failed);

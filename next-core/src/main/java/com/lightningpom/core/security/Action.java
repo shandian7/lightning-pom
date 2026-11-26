@@ -86,6 +86,15 @@ public enum Action {
      * product, not to the platform's own records.
      */
     MANAGE_BUILDS,
+
+    /** Pipeline list and run status only; deliberately visible to OBSERVER. */
+    READ_PIPELINES,
+
+    /** Pipeline definitions, stages, logs and artifacts; never granted to OBSERVER. */
+    READ_PIPELINE_DETAILS,
+
+    /** Pipeline definition lifecycle, execution, cancellation and rerun. */
+    MANAGE_PIPELINES,
     /**
      * Taking a release's files back: putting the old content where the release overwrote it, and removing
      * the files the release created.

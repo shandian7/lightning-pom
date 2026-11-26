@@ -26,6 +26,10 @@ public final class AuditDetails {
             "actor",
             "actions",
             "agent",
+            "attempt",
+            "definitionId",
+            "definitionVersion",
+            "enabled",
             "agentId",
             "alreadyRevoked",
             "argv",
@@ -61,6 +65,7 @@ public final class AuditDetails {
             "outputIncomplete",
             "passwordRotation",
             "path",
+            "pipelineRunId",
             "port",
             "reason",
             "registry",
@@ -74,7 +79,10 @@ public final class AuditDetails {
             "roles",
             "root",
             "runId",
+            "runNo",
             "scriptId",
+            "stageKey",
+            "stageRunId",
             "secrets",
             "sha256",
             "signedOut",
@@ -103,6 +111,10 @@ public final class AuditDetails {
             "via",
             "menus",
             "members",
+            // Whether a cancellation confirmation arrived after the run was already written off. A late ACK
+            // keeps the terminal verdict, so the audit line has to say the answer was late rather than imply
+            // the run was cancelled by it.
+            "late",
             "node",
             "availability",
             "scopes");

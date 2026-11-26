@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Judgement calls about the dependency gate that are specific to this reactor. The shared upstream
+  feed (publishedSuppressions.xml) covers general false positives; anything added here needs a note
+  explaining why the match is wrong or why the vulnerable code path cannot be reached.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+    <!--
+      CVE-2026-42154 is a resource-exhaustion flaw in the Prometheus *server* (its remote read
+      endpoint accepts an unbounded range/count). NVD indexes it under CPE prometheus:prometheus,
+      and dependency-check resolves that identifier onto micrometer-registry-prometheus because the
+      registry happens to carry the same 1.17.3 version. This artifact is a client-side exposition
+      library; it never binds the server port or serves the endpoint, so the vulnerable code path
+      does not exist in the process.
+    -->
+    <suppress base="true">
+        <notes><![CDATA[
+            False positive: the prometheus:prometheus CPE matched on the shared 1.17.3 version only;
+            micrometer-registry-prometheus is a client library, not the Prometheus server.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/io\.micrometer/micrometer-registry-prometheus@.*$</packageUrl>
+        <cpe>cpe:/a:prometheus:prometheus</cpe>
+    </suppress>
+
+    <!--
+      CVE-2026-119586 describes the SQLite command-line shell's `.recover` dot-command reading from
+      an attacker-chosen path. LightningPom reaches SQLite exclusively through the JDBC driver
+      embedded in the standalone delivery; nothing spawns the sqlite3 CLI, so the attack surface
+      the advisory assumes is absent. Reported while the bundled SQLite is <= 3.54.1.
+    -->
+    <suppress base="true">
+        <notes><![CDATA[
+            Not applicable: the advisory targets the sqlite3 command-line shell only; this artifact
+            is the JDBC driver and no shell is ever invoked by the application.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.xerial/sqlite-jdbc@.*$</packageUrl>
+        <vulnerabilityName regex="true">.*CVE-2026-119586.*</vulnerabilityName>
+    </suppress>
+
+</suppressions>

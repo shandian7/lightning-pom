@@ -33,6 +33,16 @@ import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.observation.AgentMetricKind;
+import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineLogEncoding;
+import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineRunIf;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionTaskStore;
 import com.lightningpom.core.port.CommandAbortStore;
@@ -103,7 +113,8 @@ class BoundedColumnInventoryTest {
     private static final Pattern CREATE_BLOCK = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\n\\)", Pattern.DOTALL);
     private static final Pattern COLUMN_VARCHAR =
             Pattern.compile("^[ ]{4}(\\w+) +VARCHAR\\((\\d+)\\)", Pattern.MULTILINE);
-    private static final Pattern COLUMN_TEXT = Pattern.compile("^[ ]{4}(\\w+) +TEXT\\b", Pattern.MULTILINE);
+    private static final Pattern COLUMN_TEXT =
+            Pattern.compile("^[ ]{4}(\\w+) +(?:LONG|MEDIUM)?TEXT\\b", Pattern.MULTILINE);
     private static final Pattern ALTER_ADD = Pattern.compile("ALTER TABLE (\\w+)\\s+ADD COLUMN\\s+(\\w+)");
     private static final Pattern ADDED_VARCHAR = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+VARCHAR\\((\\d+)\\)");
     private static final Pattern ADDED_TEXT = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+TEXT\\b");
@@ -208,7 +219,43 @@ class BoundedColumnInventoryTest {
                 "account_invitation.id",
                 "account_invitation.tenant_id",
                 "account_invitation.created_by",
-                "app_user_oidc.user_id")) {
+                "app_user_oidc.user_id",
+                "pipeline_definition.id",
+                "pipeline_definition.tenant_id",
+                "pipeline_stage_definition.id",
+                "pipeline_stage_definition.tenant_id",
+                "pipeline_stage_definition.definition_id",
+                "pipeline_run.id",
+                "pipeline_run.tenant_id",
+                "pipeline_run.definition_id",
+                "pipeline_run.rerun_of",
+                "pipeline_stage_run.id",
+                "pipeline_stage_run.tenant_id",
+                "pipeline_stage_run.run_id",
+                "pipeline_stage_run.stage_definition_id",
+                "pipeline_stage_run.upstream_stage_run_id",
+                "pipeline_stage_run.build_run_id",
+                "pipeline_stage_run.release_batch_id",
+                "pipeline_stage_run.script_run_id",
+                "pipeline_stage_run.notification_delivery_id",
+                "pipeline_stage_run.command_run_id",
+                "pipeline_stage_run.runner_id",
+                "pipeline_stage_run.target_id",
+                "pipeline_artifact_index.id",
+                "pipeline_artifact_index.tenant_id",
+                "pipeline_artifact_index.run_id",
+                "pipeline_artifact_index.stage_run_id",
+                "pipeline_artifact_index.build_run_id",
+                "pipeline_artifact_index.config_id",
+                "pipeline_artifact_index.runner_id",
+                "pipeline_notification_delivery.id",
+                "pipeline_notification_delivery.tenant_id",
+                "pipeline_notification_delivery.stage_run_id",
+                "pipeline_notification_delivery.channel_id",
+                "pipeline_stage_log_chunk.id",
+                "pipeline_stage_log_chunk.tenant_id",
+                "pipeline_stage_log_chunk.run_id",
+                "pipeline_stage_log_chunk.stage_run_id")) {
             out.put(column, "uuid|minted from a java.util.UUID; the length is measured in this class");
         }
         for (String column : List.of(
@@ -534,6 +581,15 @@ class BoundedColumnInventoryTest {
                 "build_release_rollback.failure_detail",
                 "bound|BuildReleaseRollback.MAX_DETAIL_CHARS, the runner's bounded summary of how many targets"
                         + " could not be taken back; the code is what the console branches on");
+        out.put(
+                "build_release_rollback_target.tenant_id",
+                "uuid|the rollback's tenant, copied into the target association by JdbcBuildReleaseRollbackStore");
+        out.put(
+                "build_release_rollback_target.rollback_id",
+                "uuid|RollbackBuildReleaseUseCase mints one id per attempt, the same java.util.UUID string measured here");
+        out.put(
+                "build_release_rollback_target.target_id",
+                "uuid|the selected BuildRelease id, validated by the use case and persisted by the rollback store");
         out.put(
                 "agent_metric_sample.tenant_id",
                 "uuid|the session that received the sample supplies its tenant, the same 36-character shape measured here");
@@ -1129,6 +1185,101 @@ class BoundedColumnInventoryTest {
                 "upgrade_job.created_by",
                 "bound|Principal.id, a 36-character UUID string in production; the column leaves room for a"
                         + " future actor shape");
+        // Pipelines (V119, V120): the orchestration layer. The ids are UUIDs and are registered above; the
+        // columns below carry a name, a bounded text, or one of the small vocabularies the CHECKs name.
+        out.put(
+                "pipeline_definition.name",
+                "bound|64 characters, the length the definition validator accepts and refuses past");
+        out.put(
+                "pipeline_definition.description",
+                "bound|512 characters, the length the definition validator accepts and refuses past");
+        out.put("pipeline_definition.created_by", "uuid|the caller who created the definition");
+        out.put("pipeline_definition.updated_by", "uuid|the caller who last edited the definition");
+        out.put(
+                "pipeline_stage_definition.stage_key",
+                "bound|64 characters, the stage key pattern [a-z][a-z0-9_-]{0,63} the validator enforces");
+        out.put(
+                "pipeline_stage_definition.parallel_group",
+                "bound|64 characters, the group name a later parallel group would carry; empty in phase one");
+        out.put(
+                "pipeline_stage_definition.config_json",
+                "text|the stage configuration as JSON, capped at 16 KiB by the validator and frozen into the"
+                        + " stage run's own snapshot");
+        out.put("pipeline_stage_definition.kind", "enum|PipelineStageKind, checked against the column and its CHECK");
+        out.put("pipeline_stage_definition.run_if", "enum|PipelineRunIf, checked against the column and its CHECK");
+        out.put(
+                "pipeline_stage_definition.failure_policy",
+                "enum|PipelineFailurePolicy, checked against the column and its CHECK");
+        out.put("pipeline_run.status", "enum|PipelineRunStatus, checked against the column and its CHECK");
+        out.put("pipeline_run.trigger_source", "enum|PipelineTriggerSource, checked against the column and its CHECK");
+        out.put(
+                "pipeline_run.definition_snapshot_json",
+                "text|the definition as it was when the run started, so a later edit cannot change what the"
+                        + " run meant");
+        out.put("pipeline_run.error_code", "bound|64 characters, the platform's own reason code");
+        out.put("pipeline_run.error_message", "bound|512 characters, the readable half of the reason");
+        out.put(
+                "pipeline_run.idempotency_key",
+                "bound|128 characters, the caller's own key; the unique index is what makes a replay one run");
+        out.put(
+                "pipeline_run.lease_owner_instance_id",
+                "bound|64 characters, the instance that holds the lease and writes the run");
+        out.put(
+                "pipeline_run.triggered_by",
+                "uuid|the caller who triggered the run; the audit trail records the same id");
+        out.put("pipeline_stage_run.status", "enum|PipelineStageStatus, checked against the column and its CHECK");
+        out.put(
+                "pipeline_stage_run.stage_key",
+                "bound|64 characters, the stage key the definition carried when the stage run was created");
+        out.put(
+                "pipeline_stage_run.target_key",
+                "bound|128 characters, the sub-stage key a fan-out target would carry; empty in phase one");
+        out.put("pipeline_stage_run.target_kind", "enum|PipelineTargetKind, the kind of thing the target names");
+        out.put(
+                "pipeline_stage_run.cancel_ack_result",
+                "enum|PipelineCancelResult, the runner's answer to the cancel frame");
+        out.put(
+                "pipeline_stage_run.cancel_ack_token",
+                "bound|64 characters, the token the runner's acknowledgement has to answer");
+        out.put(
+                "pipeline_stage_run.config_json",
+                "text|the stage configuration as it was when the stage run was created");
+        out.put(
+                "pipeline_stage_run.resolved_config_json",
+                "text|the resolved, non-sensitive execution parameters, frozen when the stage run was created");
+        out.put(
+                "pipeline_stage_run.reason",
+                "bound|64 characters, the reason code a skipped, cancelled or failed stage carries");
+        out.put("pipeline_stage_run.error_code", "bound|64 characters, the platform's own reason code");
+        out.put("pipeline_stage_run.error_message", "bound|512 characters, the readable half of the reason");
+        out.put(
+                "pipeline_artifact_index.artifact_root",
+                "bound|512 characters, the artifacts/<configId>/<buildNo> root the runner wrote");
+        out.put("pipeline_artifact_index.manifest_path", "bound|512 characters, the manifest.txt inside that root");
+        out.put(
+                "pipeline_artifact_index.manifest_sha256",
+                "bound|64 characters, the sha-256 of the manifest file rendered as hex");
+        out.put(
+                "pipeline_notification_delivery.status",
+                "enum|PipelineNotificationStatus, checked against the column and its CHECK");
+        out.put(
+                "pipeline_notification_delivery.last_error",
+                "bound|400 characters, the sender's own detail of a delivery that did not arrive");
+        out.put(
+                "pipeline_stage_log_chunk.content",
+                "text|the chunk's own bytes; a chunk is capped at 256 KiB before it is written");
+        out.put(
+                "pipeline_stage_log_chunk.encoding",
+                "enum|PipelineLogEncoding, checked against the column and its CHECK");
+        // The cancellation correlation columns (V117): the token a runner's acknowledgement has to answer, and
+        // the ids the cancel frame carries so one answer can close both a build and its stage.
+        out.put(
+                "build_run.cancel_ack_token",
+                "bound|64 characters, the token the runner's acknowledgement has to answer");
+        out.put("build_run.cancel_ack_result", "bound|32 characters, the runner's answer to the cancel frame");
+        out.put("command_abort.ack_token", "bound|64 characters, the token the runner's acknowledgement has to answer");
+        out.put("command_abort.run_id", "uuid|the build run this abort belongs to");
+        out.put("command_abort.stage_run_id", "uuid|the pipeline stage run this abort belongs to");
         return out;
     }
 
@@ -1256,6 +1407,16 @@ class BoundedColumnInventoryTest {
         enums.put("script_run.status", names(ScriptRunStatus.values()));
         enums.put("build_release_step.step", names(BuildReleaseStepKind.values()));
         enums.put("build_release_step.status", names(BuildReleaseStepStatus.values()));
+        enums.put("pipeline_stage_definition.kind", names(PipelineStageKind.values()));
+        enums.put("pipeline_stage_definition.run_if", names(PipelineRunIf.values()));
+        enums.put("pipeline_stage_definition.failure_policy", names(PipelineFailurePolicy.values()));
+        enums.put("pipeline_run.status", names(PipelineRunStatus.values()));
+        enums.put("pipeline_run.trigger_source", names(PipelineTriggerSource.values()));
+        enums.put("pipeline_stage_run.status", names(PipelineStageStatus.values()));
+        enums.put("pipeline_notification_delivery.status", names(PipelineNotificationStatus.values()));
+        enums.put("pipeline_stage_log_chunk.encoding", names(PipelineLogEncoding.values()));
+        enums.put("pipeline_stage_run.target_kind", names(PipelineTargetKind.values()));
+        enums.put("pipeline_stage_run.cancel_ack_result", names(PipelineCancelResult.values()));
         for (Map.Entry<String, Set<String>> family : enums.entrySet()) {
             int declared = widthOf(scanned, family.getKey());
             int widest =
@@ -1378,6 +1539,16 @@ class BoundedColumnInventoryTest {
         expected.put("build_release_rollback.status", names(BuildReleaseRollbackStatus.values()));
         expected.put("build_release_step.step", names(BuildReleaseStepKind.values()));
         expected.put("build_release_step.status", names(BuildReleaseStepStatus.values()));
+        expected.put("pipeline_stage_definition.kind", names(PipelineStageKind.values()));
+        expected.put("pipeline_stage_definition.run_if", names(PipelineRunIf.values()));
+        expected.put("pipeline_stage_definition.failure_policy", names(PipelineFailurePolicy.values()));
+        expected.put("pipeline_run.status", names(PipelineRunStatus.values()));
+        expected.put("pipeline_run.trigger_source", names(PipelineTriggerSource.values()));
+        expected.put("pipeline_stage_run.status", names(PipelineStageStatus.values()));
+        expected.put("pipeline_notification_delivery.status", names(PipelineNotificationStatus.values()));
+        expected.put("pipeline_stage_log_chunk.encoding", names(PipelineLogEncoding.values()));
+        expected.put("pipeline_stage_run.target_kind", names(PipelineTargetKind.values()));
+        expected.put("pipeline_stage_run.cancel_ack_result", names(PipelineCancelResult.values()));
         for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
             Set<String> declared = checked.get(entry.getKey());
             assertNotNull(

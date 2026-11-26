@@ -241,7 +241,7 @@ class FileTransferContractTest {
     @Test
     void theFileFramesAppendToTheCodeTableWithoutDisturbingTheOldOnes() {
         assertEquals(
-                83,
+                86,
                 MsgType.values().length,
                 "nine frames before file transfer, nine added for it, six for docker reads, two for container"
                         + " actions, five for images, one for pull cancellation, four for container logs, six for"
@@ -250,7 +250,8 @@ class FileTransferContractTest {
                         + " logs, one for node metrics, two for file deletion, one for SVN builds, two for the SVN"
                         + " revision poll, five for constant services, two for service logs, one for the service"
                         + " snapshot, two for read-only file management, two for the write face, five for agent"
-                        + " self-upgrade, nothing reused");
+                        + " self-upgrade, one for the cancelled process tree's exit, two for the runner's activity"
+                        + " report and its acknowledgement, nothing reused");
         assertEquals(1, MsgType.HELLO.code());
         assertEquals(9, MsgType.ERROR.code());
         assertEquals(10, MsgType.FILE_OPEN.code());

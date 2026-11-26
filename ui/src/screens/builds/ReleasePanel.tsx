@@ -42,7 +42,11 @@ type FormRequest = { run: ReleaseRun; initial?: ReleasePrefill };
  * <p>A new release starts from a run picker rather than a row: the artifacts belong to a succeeded run, so
  * the tab asks which one before it opens the form.
  */
-export function ReleasePanel(props: { config: BuildConfigView; report: Reporter }) {
+export function ReleasePanel(props: {
+  config: BuildConfigView;
+  report: Reporter;
+  autoOpenBatchId?: string | null;
+}) {
   const onHistoryFailure = props.report('build-release-history');
   const onWriteFailure = props.report('build-release');
   const [batchPage, setBatchPage] = useState<Page<BuildReleaseView> | null>(null);
@@ -63,6 +67,18 @@ export function ReleasePanel(props: { config: BuildConfigView; report: Reporter 
   const [rollbackFor, setRollbackFor] = useState<BuildReleaseView | null>(null);
   const [formFor, setFormFor] = useState<FormRequest | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  useEffect(() => {
+    if (props.autoOpenBatchId == null) {
+      return;
+    }
+    const batch =
+      batches?.find((candidate) => candidate.id === props.autoOpenBatchId) ??
+      history?.find((candidate) => candidate.id === props.autoOpenBatchId);
+    if (batch != null) {
+      setStepsFor(batch);
+    }
+  }, [batches, history, props.autoOpenBatchId]);
 
   const reload = useCallback(async (): Promise<boolean> => {
     setLoading(true);

@@ -31,10 +31,10 @@ class JdbcRbacBootstrapStoreTest {
             bootstrap.run(AT);
 
             assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
-            // 43 actions for the owner: the rollback opened its own action (T275), the services writes their
-            // own (T288), and the tenant variables theirs (T300).
+            // 47 actions for the owner: the rollback opened its own action (T275), the services writes their
+            // own (T288), the tenant variables theirs (T300), and V118 added the three pipeline actions.
             assertEquals(
-                    44,
+                    47,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
@@ -42,7 +42,7 @@ class JdbcRbacBootstrapStoreTest {
                                     + " WHERE a.tenant_id = ? AND r.slug = 'owner'",
                             tenant));
             assertEquals(
-                    7,
+                    8,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
@@ -54,17 +54,18 @@ class JdbcRbacBootstrapStoreTest {
                     count(fixture, "SELECT COUNT(*) FROM tenant_role_scope WHERE tenant_id = ?", tenant.toString()));
             assertEquals(2, count(fixture, "SELECT COUNT(*) FROM member_role WHERE tenant_id = ?", tenant.toString()));
             assertEquals(
-                    10,
+                    11,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"
                                     + " (SELECT id FROM tenant_role WHERE tenant_id = ? AND slug = 'observer')",
                             tenant.toString(),
                             tenant.toString()));
-            // 30 menus for the owner: the rollback button rides the new action, and the registry page and
-            // its two buttons joined with the console's object split.
+            // 40 menus for the owner: the rollback button rides the new action, the registry page and
+            // its two buttons joined with the console's object split, and V118 added the pipeline page with
+            // its nine buttons.
             assertEquals(
-                    30,
+                    40,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"

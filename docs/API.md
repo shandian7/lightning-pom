@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 229 条是控制器上的全部入口，加上面那条登出。
+以下 246 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -323,6 +323,38 @@
 
 三个写动词入审计链（`build.config.create`/`update`/`delete`，V49），detail 记 name/branch；删除一个仍被配置引用的仓库回 409（先删或改指向）。发布的两个动词（`build.release.start`/`finish`，V57/V58）单独成对，`build.release.cancel`（V87）在操作员登记停止时只写一次：start 由请求写下（detail 记配置名、运行、目标台数与机器名），每个目标的 finish 由编排在该目标结束时写下（detail 记状态、已送达数量/字节与失败码），批次的 finish 在扇出结束时写下（detail 记成功台数、失败台数与批次状态）。
 
+### 流水线（一期）
+
+流水线复用现有构建、脚本、发布与告警执行器，只增加严格线性的持久化编排层。`lightningpom.pipeline.enabled=false` 时迁移仍执行，但菜单、权限快照与本节路由全部关闭（404）。`READ_PIPELINES` 可见列表与运行状态；`READ_PIPELINE_DETAILS` 才可读定义详情、阶段、日志与产物；`MANAGE_PIPELINES` 才可写、触发、取消与重跑。OBSERVER 只有第一项，历史响应中的 `id` 为 `null`。
+
+| 方法 | 路径 | 请求 | 响应 | 语义 |
+|---|---|---|---|---|
+| `GET` | `/api/v1/pipelines` | `?name=&enabled=&current=1&size=20` | `{records:[{id,name,enabled,definitionVersion,lastRunStatus,activeRunId,lastRunAtEpochMillis,updatedAtEpochMillis}],total,size,current,pages}` | 分页列表；OBSERVER 的 `definitionVersion=0`、`activeRunId=null`。`READ_PIPELINES`。 |
+| `POST` | `/api/v1/pipelines` | `{name,description?,enabled?,stages:[SaveStage]}` | 201 + 定义详情 | 创建；名称 ≤64、描述 ≤512、1–50 个阶段且至少一个启用。写 `pipeline.create`。 |
+| `GET` | `/api/v1/pipelines/{id}` | — | `{id,name,description,enabled,definitionVersion,nextRunNo,createdAtEpochMillis,updatedAtEpochMillis,stages:[阶段定义]}` | 定义详情；软删除后 404。`READ_PIPELINE_DETAILS`。 |
+| `PUT` | `/api/v1/pipelines/{id}` | 同 create | 200 + 定义详情 | 全量更新，成功后版本 +1；活跃 run 只允许名称/描述相同阶段数组，否则 409 `PIPELINE_CONFLICT`。写 `pipeline.update`。 |
+| `PATCH` | `/api/v1/pipelines/{id}` | `{enabled:boolean}`（必填） | 200 + 定义详情 | 只改启停，不改阶段（版本不变）；停用不取消活跃 run，重新启用也不自动补跑。body 缺 `enabled` 或不是布尔 → 400 `INVALID_REQUEST`；定义不存在或已软删除 → 404 `PIPELINE_NOT_FOUND`。写 `pipeline.update`。 |
+| `POST` | `/api/v1/pipelines/{id}/copy` | `{name}` | 201 + 定义详情 | 复制阶段与配置，新定义版本和 `nextRunNo` 都从 1 开始；写 `pipeline.copy`。 |
+| `DELETE` | `/api/v1/pipelines/{id}` | — | 204 | 软删除；活跃 run 409，历史保留，删除后名称仍占用。写 `pipeline.delete`。 |
+| `POST` | `/api/v1/pipelines/{id}/runs` | `{triggerSource:"MANUAL",idempotencyKey?}` | 202 + `{id}`；幂等重放 200 | 新 run 带 `Location`；同定义活跃槽位冲突 409 `PIPELINE_CONFLICT` + `activeRunId`；停用 409 `PIPELINE_DISABLED`。写 `pipeline.run`。 |
+| `GET` | `/api/v1/pipelines/{id}/runs` | `?beforeRunNo=&limit=20` | `{records:[{id,runNo,status,triggerSource,startedAtEpochMillis,endedAtEpochMillis}],nextBeforeRunNo}` | 新到旧游标历史；OBSERVER 的 `id=null`。`READ_PIPELINES`。 |
+| `GET` | `/api/v1/pipeline-runs/{runId}` | — | `{id,definitionId,definitionVersion,runNo,status,triggerSource,triggeredBy,rerunOf,cancelRequestedAtEpochMillis,startedAtEpochMillis,endedAtEpochMillis,errorCode,errorMessage,definitionSnapshot}` | 运行详情；定义软删除后仍可读。`READ_PIPELINE_DETAILS`。 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/stages` | — | `[{stageRunId,stageKey,attempt,status,configVersion,configJson,resolvedConfigJson,targetKind,targetId,upstreamStageRunId,buildRunId,releaseBatchId,scriptRunId,commandRunId,notificationDeliveryId,runnerId,reason,errorCode,errorMessage,cancelRequestedAtEpochMillis,cancelAckResult,cancelAckAtEpochMillis,startedAtEpochMillis,endedAtEpochMillis,notificationStatus,notificationAttempts,notificationLastError}]` | 阶段时间线；NOTIFY 的 delivery 真实状态独立返回。`READ_PIPELINE_DETAILS`。 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs` | `?afterSeq=1&limit=200` | `{entries:[{seq,stream,text}],nextSeq,done,truncated}` | `afterSeq` 1–1000；空页 `nextSeq=afterSeq`，客户端原样回传。`READ_PIPELINE_DETAILS`。 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/artifacts` | — | `[{id,buildRunId,configId,buildNo,runnerId,artifactRoot,manifestPath,manifestSha256,fileCount,totalBytes,expiresAtEpochMillis,status}]` | BUILD 产物根索引；`status=AVAILABLE/EXPIRED`，过期不删历史。 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest` | `?afterPath=&limit=100` | `{entries:[{name,kind,sizeBytes}],nextAfterPath,hasMore}` | 分页读取 runner 的 `manifest.txt`。 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download` | `?path=` | 200 二进制 / 410 | 路径必须属于该 run 的 manifest 与产物根；过期 410 `ARTIFACT_EXPIRED`，越界拒绝。 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/cancel` | — | 202/200 + `{outcome,runId,status,cancelRequestedAtEpochMillis}` | `ACCEPTED/CANCELLING/ALREADY_TERMINAL`；成功/失败/部分成功终态 409 `RUN_NOT_CANCELLABLE`。只有干净 ACK 才落 `CANCELLED`。 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/rerun` | `{useCurrentDefinition?:false,idempotencyKey?}` | 202 + `{id}` | 默认使用原快照，定义已编辑或软删除也可重跑；非终态 409。写 `pipeline.rerun`。 |
+
+`SaveStage = {stageKey,kind,positionIndex,configVersion?,config,failurePolicy?,runIf?,timeoutSeconds?,enabled?,parallelGroup?}`。一期 `kind` 为 `BUILD/SCRIPT/RELEASE/NOTIFY`，`configVersion=1`；`APPROVAL` 与非空 `parallelGroup` 保存即 400 `STAGE_REF_INVALID`。BUILD 用 `{buildConfigId}`；SCRIPT 用 `{scriptId,agentId,variables?,secretRefs?,environment?}`，环境变量拒绝 password/token/secret 类明文键；RELEASE 用 `{upstreamStageKey,targets:[{agentId,rootId,path,replaceExisting,upstreamStageKey?}],preScriptId?,postScriptId?}`；NOTIFY 用 `{channelId,templateId,variables?}`，模板只接受 `PIPELINE_RUN_RESULT/PIPELINE_RUN_FAILED`，变量白名单为 `pipelineName/runNo/status/failedStage`，`runIf` 缺省 `ALWAYS`。
+
+run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL`，一期不产生 `PAUSED`。汇总优先级为 `ABNORMAL > FAILED > 取消/部分成功 > PARTIAL > SUCCEEDED`；`UP_TO_DATE` 映射 stage `SKIPPED + reason=UP_TO_DATE`，依赖它的 RELEASE 失败 `UPSTREAM_NOT_BUILT`。NOTIFY 投递 `DEAD` 不写 stage `FAILED`，默认不影响 run；提交发送失败才写 `FAILED/NOTIFY_SUBMIT_FAILED`。
+
+取消使用 `BUILD_CANCEL/COMMAND_ABORT` 的相关 token，并由 `STAGE_EXIT_ACK` 确认进程树退出。超时、`UNREACHABLE` 或后代未退出时 run/stage 落 `ABNORMAL`，界面不得显示“已取消”；恢复重连会重发未确认取消，ACK 只更新 stage 确认字段与审计，不把已收敛的 run 从 `ABNORMAL` 改写成 `CANCELLED`。重连对账是双向的：控制面主动重发，runner 也以 `STAGE_ACTIVITY(89)` 在握手后与每次心跳上报自己仍在执行的 stage（空列表同样上报，控制面用 `STAGE_ACTIVITY_ACK(90)` 的 `idle=true` 确认）；对已终态 run 仍被上报的 stage，控制面补发一次带 token 的停止帧，迟到的 `STAGE_EXIT_ACK` 只写 `cancel_ack_*` 与审计，不改 run 终态。控制面为每个已认证 agent 记录最近一次 `STAGE_ACTIVITY` 时间；连续两个心跳周期未上报（默认 30 秒）时写入 `pipeline.agent.unreported` 审计，同一段失联只写一次，恢复上报后重新开始计时。日志按 256 KiB 分块、默认保留 30 天；产物按构建配置保留，索引长期保留。
+
+流水线拒绝统一使用 `{error,code}` 信封：`PIPELINE_NOT_FOUND`(404，含跨租户与软删除)、`NAME_TAKEN`(409)、`PIPELINE_CONFLICT`(409，带 `activeRunId`)、`PIPELINE_DISABLED`(409)、`RUN_NOT_CANCELLABLE`(409)、`STAGE_REF_INVALID`(400)、`LOG_CURSOR_INVALID`(400)、`ARTIFACT_EXPIRED`(410)、`INVALID_REQUEST`(400，缺字段或字段值非法，如 PATCH 缺 `enabled`)、`UNREADABLE_BODY`(400，请求体无法解析)；权限拒绝沿用 `FORBIDDEN`(403)。`UPSTREAM_NOT_BUILT`、`REFERENCE_GONE` 与 `STAGE_CONFIG_INVALID` 是 stage 的 `errorCode`，不是 HTTP 错误码。
+
 ### 构建（runner 注册，M7-2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
@@ -470,5 +502,10 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-24 · 登录页租户选择（不占 T 格；**路由 228 → 229**；迁移/帧/动作/菜单/表/动词不变）· `sha256:ecec995a6b6c1b7b3d67681d79bae77d4b3f36b1f5c1f293c808b9409ac2154e` · 新增公开只读 `GET /api/v1/login/tenants`，只返回 `lightningpom.login.tenants` 配置中的 ACTIVE 租户 id 与显示名，不暴露成员关系；登录页由自由文本改为配置项与最近使用租户组成的只选下拉框，保留 `STANDALONE` 默认项。
 - 2026-11-24 · 租户、组织与权限加固（不占 T 格；**迁移 110 → 113、表 72 → 73**；路由/帧/动作/菜单/动词不变）· `sha256:49e43f50b20f191edd4e103e28c32c4d60d8a1f2dd02892afdf4aa3ccf150d72` · `V111` 清理孤儿动态授权并回填租户 RBAC 锁，`V112` 增加平台管理员全局 guard，`V113` 落实租户显示名唯一约束；角色授予统一防提权，legacy/动态权限与账号停用共享不变量，成员读写执行 row scope，租户停用关闭终端，角色编辑器保留存量 action。
 - 2026-11-25 · Agent 纳管与会话加固（不占 T 格；**迁移 113 → 116、表 73 → 74**；路由/帧/动作/菜单/审计动词不变）· `sha256:6e03ac50fa2742fedc1865439dd04c5e6f6b0c6e761b9aca93ff5d5f580e7eef` · `V114` 将 agent 名称/公钥唯一性改为仅活跃行，`V115` 增加 revocation epoch 与跨实例会话路由，`V116` 增加加密任务队列表 `agent_session_task`。公钥注册入口统一要求规范 Ed25519 SPKI；cluster 撤销通过同事务 outbox 关闭 pending/active 连接。V114 需要停旧节点的维护窗口，不能与旧二进制混跑。
+- 2026-11-25 · 一期流水线与可靠取消（不占 T 格；**路由 229 → 246、帧 82 → 84、动作 47 → 50、菜单 30 → 40、迁移 116 → 120、表 74 → 81、审计动词 131 → 138**）· `sha256:ebbb05b8be51b169d317a75c3d21d621476325bc94511e8403dd221ecca72c0a` · 新增定义/运行/阶段/日志/产物/取消/重跑路由，`STAGE_EXIT_ACK(88)` 与 `StageExitResult`，三个 pipeline 权限点、页面与九个按钮，`V117` 取消确认列、`V118` 菜单、`V119` 核心表、`V120` 日志块。取消只有干净 ACK 才落 `CANCELLED`，否则 `ABNORMAL`；NOTIFY delivery 与 stage 结果分离；真实 MySQL 覆盖行锁、活跃槽位、fencing 与恢复 ACK。
+- 2026-11-26 · 双向重连对账（不占 T 格；**帧 84 → 86**；路由/动作/菜单/迁移/表/审计动词不变）· `sha256:740866d0a3fb35bf6095d868f87a7024a3268c6a10cc74c9cdae2b873c3ad9df` · 新增 `STAGE_ACTIVITY(89)` 与 `STAGE_ACTIVITY_ACK(90)`：runner 在握手后与每次心跳上报自己仍在执行的 stage（空列表同样上报，`idle=true` 即确认）；控制面对已终态 run 仍被上报的 stage 补发带 token 的停止帧，迟到的 `STAGE_EXIT_ACK` 只写 `cancel_ack_*` 与审计、不改 run 终态。`PATCH /api/v1/pipelines/{id}` 缺 `enabled` 由静默停用改为 400 `INVALID_REQUEST`。
+- 2026-11-26 · 心跳失联审计（不占 T 格；**审计动词 138 → 139**；路由/帧/动作/菜单/迁移/表不变）· `sha256:dc6080fe6de76194a465fc6e5fe9a9ee2f8f431f89fa7680512e1a92fab0dac6` · 新增 `pipeline.agent.unreported`：控制面记录每个已认证 agent 的最近 `STAGE_ACTIVITY`，连续两个心跳周期未上报时审计一次，恢复上报后重新计时；stage 视图同时返回 `cancelAckAtEpochMillis`，区分未确认与确认失败时间。
+- 2026-11-26 · 运营收口修复（不占 T 格；**迁移 120 → 121、表 81 → 82**；路由/帧/动作/菜单/审计动词不变）· `sha256:ab7e47b3b3d6da956861be120483e46f7de6c99c7c16732b17351b874a9a6d58` · `V121`（双方言）新增 `build_release_rollback_target`，把回滚请求选择的目标持久化，driver 不再扩大为整批回滚；升级拒绝已安装版本时保留原目录，发布后续拉取失败保留已交付计数，备份命令改为有界并发排空并真正执行超时；常驻服务 runbook 同步探针越阈值后的重启策略。
+- 2026-11-26 · 流水线运营加固（不占 T 格；**迁移 121 → 122**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:5d78e561e17368ec4bf48a193134ccc4b3f105ee925dc90fa2c7a626ef43d6fa` · `V122`（双方言）为 NOTIFY delivery 增加提交边界 `send_started_at_epoch_millis`，并通过删除触发器在保留复合租户外键的同时等价清理阶段定义历史引用；取消响应时间统一为 `cancelRequestedAtEpochMillis`，日志 exact-limit 页正确返回 `done`，超限写入可见截断标记，产物索引同步阶段计数，runner 缺失/撤销统一返回 410 `ARTIFACT_EXPIRED`；触发与复制接口拒绝缺失或非 `MANUAL` 输入。
 
 ---

@@ -25,13 +25,16 @@ import org.springframework.jdbc.core.RowMapper;
 public class JdbcCommandAbortStore implements CommandAbortStore {
 
     private static final String COLUMNS =
-            "command_id, tenant_id, agent_id, reason, requested_at_epoch_millis, state, state_at_epoch_millis";
+            "command_id, tenant_id, agent_id, reason, requested_at_epoch_millis, state, state_at_epoch_millis,"
+                    + " run_id, stage_run_id, attempt, ack_token, ack_required";
 
-    private static final String INSERT = "INSERT INTO command_abort (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT =
+            "INSERT INTO command_abort (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String UPDATE =
             "UPDATE command_abort SET agent_id = ?, reason = ?, requested_at_epoch_millis = ?,"
-                    + " state = 'PENDING', state_at_epoch_millis = ?"
+                    + " state = 'PENDING', state_at_epoch_millis = ?, run_id = ?, stage_run_id = ?,"
+                    + " attempt = ?, ack_token = ?, ack_required = ?"
                     + " WHERE command_id = ? AND tenant_id = ?";
 
     private static final String SELECT_ONE =
@@ -57,6 +60,21 @@ public class JdbcCommandAbortStore implements CommandAbortStore {
 
     @Override
     public boolean request(TenantId tenant, AgentId agent, String commandId, String reason, Instant at) {
+        return request(tenant, agent, commandId, reason, at, null, null, 1, null, false);
+    }
+
+    @Override
+    public boolean request(
+            TenantId tenant,
+            AgentId agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
         String clipped = CommandAbortStore.clipToRow(reason);
         try {
             jdbc.update(
@@ -67,7 +85,12 @@ public class JdbcCommandAbortStore implements CommandAbortStore {
                     clipped,
                     at.toEpochMilli(),
                     InstructionState.PENDING.name(),
-                    at.toEpochMilli());
+                    at.toEpochMilli(),
+                    runId,
+                    stageRunId,
+                    attempt,
+                    ackToken,
+                    ackRequired);
             return true;
         } catch (DataAccessException existing) {
             if (!ConstraintViolations.isUniqueViolation(existing)) {
@@ -79,6 +102,11 @@ public class JdbcCommandAbortStore implements CommandAbortStore {
                             clipped,
                             at.toEpochMilli(),
                             at.toEpochMilli(),
+                            runId,
+                            stageRunId,
+                            attempt,
+                            ackToken,
+                            ackRequired,
                             commandId,
                             tenant.toString())
                     > 0;
@@ -114,6 +142,11 @@ public class JdbcCommandAbortStore implements CommandAbortStore {
                 rs.getString("reason"),
                 Instant.ofEpochMilli(rs.getLong("requested_at_epoch_millis")),
                 InstructionState.valueOf(rs.getString("state")),
-                Instant.ofEpochMilli(rs.getLong("state_at_epoch_millis")));
+                Instant.ofEpochMilli(rs.getLong("state_at_epoch_millis")),
+                rs.getString("run_id"),
+                rs.getString("stage_run_id"),
+                rs.getInt("attempt"),
+                rs.getString("ack_token"),
+                rs.getBoolean("ack_required"));
     }
 }

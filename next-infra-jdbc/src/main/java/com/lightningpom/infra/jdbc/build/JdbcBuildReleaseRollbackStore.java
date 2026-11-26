@@ -10,6 +10,7 @@ import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -39,6 +40,12 @@ public class JdbcBuildReleaseRollbackStore implements BuildReleaseRollbackStore 
 
     private static final String INSERT = "INSERT INTO build_release_rollback (" + COLUMNS + ", running_batch_id)"
             + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String INSERT_TARGET =
+            "INSERT INTO build_release_rollback_target (tenant_id, rollback_id, target_id) VALUES (?, ?, ?)";
+
+    private static final String SELECT_TARGETS = "SELECT target_id FROM build_release_rollback_target"
+            + " WHERE tenant_id = ? AND rollback_id = ? ORDER BY target_id";
 
     private static final String SELECT_ONE =
             "SELECT " + COLUMNS + " FROM build_release_rollback WHERE tenant_id = ? AND id = ?";
@@ -75,9 +82,15 @@ public class JdbcBuildReleaseRollbackStore implements BuildReleaseRollbackStore 
     }
 
     @Override
-    public boolean createRunning(BuildReleaseRollback rollback) {
+    public boolean createRunning(BuildReleaseRollback rollback, List<UUID> targetIds) {
         if (rollback.status() != BuildReleaseRollbackStatus.RUNNING) {
             throw new IllegalArgumentException("a new rollback starts RUNNING, not " + rollback.status());
+        }
+        List<UUID> selected = targetIds == null ? List.of() : List.copyOf(targetIds);
+        if (selected.isEmpty()
+                || selected.size() != rollback.targetCount()
+                || new LinkedHashSet<>(selected).size() != selected.size()) {
+            throw new IllegalArgumentException("a rollback needs one distinct persisted id for every target");
         }
         try {
             Boolean created = transactions.execute(tx -> {
@@ -98,6 +111,13 @@ public class JdbcBuildReleaseRollbackStore implements BuildReleaseRollbackStore 
                         // The claim: the unique index over (tenant_id, running_batch_id) refuses a second
                         // rollback over one release. The terminal write clears it.
                         rollback.batchId().toString());
+                for (UUID targetId : selected) {
+                    jdbc.update(
+                            INSERT_TARGET,
+                            rollback.tenant().toString(),
+                            rollback.id().toString(),
+                            targetId.toString());
+                }
                 return Boolean.TRUE;
             });
             return Boolean.TRUE.equals(created);
@@ -107,6 +127,13 @@ public class JdbcBuildReleaseRollbackStore implements BuildReleaseRollbackStore 
             }
             throw e;
         }
+    }
+
+    @Override
+    public List<UUID> targetIds(TenantId tenant, UUID rollbackId) {
+        return jdbc.queryForList(SELECT_TARGETS, String.class, tenant.toString(), rollbackId.toString()).stream()
+                .map(UUID::fromString)
+                .toList();
     }
 
     @Override

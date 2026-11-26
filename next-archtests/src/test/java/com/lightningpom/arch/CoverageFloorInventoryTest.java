@@ -49,8 +49,9 @@ class CoverageFloorInventoryTest {
      * the basis - a floor without a dated reading is a number wearing a measurement's clothes.
      */
     private static final Pattern READING =
-            Pattern.compile("Measured ([0-9.]+)% on the (?:standalone reactor|cluster path) at\\s+"
-                    + "(T[0-9]+[a-z]?|the \\d{4}-\\d{2}-\\d{2} (?:audit-remediation|tech-debt cleanup) batch)\\b");
+            Pattern.compile("Measured ([0-9.]+)% on\\s+the (?:standalone reactor|cluster path) at\\s+"
+                    + "(T[0-9]+[a-z]?|the \\d{4}-\\d{2}-\\d{2}\\s+"
+                    + "(?:audit-remediation|tech-debt cleanup|pipeline-delivery)\\s+batch)\\b");
 
     /** Two points, the gap every floor keeps under the reading of the path it judges. */
     private static final BigDecimal GAP = new BigDecimal("0.02");

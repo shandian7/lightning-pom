@@ -1,0 +1,462 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.controlplane.config.StartupPhases;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
+import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineState;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.usecase.RunPipelineUseCase;
+import com.lightningpom.protocol.StageActivity;
+import com.lightningpom.protocol.StageActivityAck;
+import com.lightningpom.protocol.StageActivityEntry;
+import com.lightningpom.protocol.StageActivityKind;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+/** Startup and periodic convergence for stale leases, stage watchdogs, cancellation deadlines and log retention. */
+@Component
+@ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
+@Order(StartupPhases.PIPELINE)
+public class PipelineReconciler implements ApplicationRunner {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PipelineReconciler.class);
+
+    public static final String AGENT_UNREPORTED = "pipeline.agent.unreported";
+
+    private final PipelineStore store;
+    private final UnitOfWork unitOfWork;
+    private final AuditRecorder audit;
+    private final PipelineCancellationDispatcher cancellations;
+    private final PipelineMetrics metrics;
+    private final StageActivityRegistry stageActivities;
+    private final Clock clock;
+    private final Duration unreportedAfter;
+    private final String instanceId;
+    private final Duration lease;
+    private final int retentionDays;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    public PipelineReconciler(
+            PipelineStore store,
+            UnitOfWork unitOfWork,
+            AuditRecorder audit,
+            PipelineCancellationDispatcher cancellations,
+            PipelineMetrics metrics,
+            StageActivityRegistry stageActivities,
+            Clock clock,
+            @Value("${lightningpom.pipeline.instance-id:${random.uuid}}") String instanceId,
+            @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease,
+            @Value("${lightningpom.pipeline.log.retention-days:30}") int retentionDays,
+            @Value("${lightningpom.agent.heartbeat-interval-millis:15000}") long heartbeatIntervalMillis) {
+        this.store = store;
+        this.unitOfWork = unitOfWork;
+        this.audit = audit;
+        this.cancellations = cancellations;
+        this.metrics = metrics;
+        this.stageActivities = stageActivities;
+        this.clock = clock;
+        this.unreportedAfter = heartbeatIntervalMillis <= 0 || heartbeatIntervalMillis > Long.MAX_VALUE / 2
+                ? Duration.ofSeconds(30)
+                : Duration.ofMillis(heartbeatIntervalMillis).multipliedBy(2);
+        this.instanceId = instanceId;
+        this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;
+        this.retentionDays = retentionDays <= 0 ? 30 : retentionDays;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        reconcile();
+    }
+
+    @Scheduled(fixedDelayString = "${lightningpom.pipeline.reconcile-interval:30s}")
+    public void reconcile() {
+        Instant now = clock.instant();
+        long cursor = 0;
+        UUID cursorId = null;
+        while (true) {
+            List<PipelineRun> page = store.activeRuns(cursor, cursorId, 200);
+            if (page.isEmpty()) {
+                break;
+            }
+            for (PipelineRun run : page) {
+                if (run.leaseExpiresAt() != null && now.isAfter(run.leaseExpiresAt())) {
+                    recover(run, now);
+                } else if (run.cancelRequestedAt() != null
+                        && run.cancelDeadlineAt() != null
+                        && !now.isBefore(run.cancelDeadlineAt())) {
+                    cancelTimedOut(run, now);
+                }
+            }
+            if (page.size() < 200) {
+                break;
+            }
+            PipelineRun last = page.getLast();
+            cursor = last.createdAt().toEpochMilli();
+            cursorId = last.id();
+        }
+        for (PipelineStageRun stage : store.dueStages(now)) {
+            PipelineRun run = store.findRun(stage.tenantId(), stage.runId()).orElse(null);
+            if (run == null || run.isTerminal()) {
+                continue;
+            }
+            if (run.cancelRequestedAt() != null) {
+                continue;
+            }
+            watchdog(run, stage, now);
+        }
+        for (PipelineRun run : store.runsAwaitingCancelAck()) {
+            cancellations.dispatch(run);
+        }
+        auditUnreportedAgents(now);
+    }
+
+    /** 重连时立即重发该 agent 尚未确认的取消帧，不等待下一轮周期扫描。 */
+    public void reconcileAgent(AgentRecord agent) {
+        for (PipelineRun run : store.runsAwaitingCancelAckForAgent(
+                agent.tenant().value(), agent.id().value())) {
+            cancellations.dispatch(run);
+        }
+    }
+
+    /**
+     * The machine's half of the reconnect reconciliation: read what it says it is still running, and stop the
+     * work the platform has already written off.
+     *
+     * <p>{@link #reconcileAgent} can only name work the platform remembers and still considers cancellable.
+     * A run recovered to {@code ABNORMAL}, or a cancellation that timed out, is terminal in the database while
+     * the process on the machine may be very much alive. This method is the only path that can find that out:
+     * the runner names its own active work, the stage row resolves it back to a run, and a terminal run gets one
+     * more correlated stop frame. The run's verdict is not rewritten - the late {@code STAGE_EXIT_ACK} attaches
+     * the machine's answer to the stage, which is what lets the console stop saying "unconfirmed".
+     *
+     * <p>An empty report is answered with {@code idle=true}: that is the confirmation the contract asks for, and
+     * the reason a silent machine can later be told apart from an idle one.
+     */
+    public StageActivityAck reconcileActivity(AgentRecord agent, StageActivity activity) {
+        UUID tenantId = agent.tenant().value();
+        List<String> stopped = new ArrayList<>();
+        int confirmed = 0;
+        Instant now = clock.instant();
+        stageActivities.record(agent, now);
+        for (StageActivityEntry entry : activity.stages()) {
+            PipelineStageRun stage = resolve(tenantId, entry);
+            if (stage == null) {
+                continue;
+            }
+            confirmed++;
+            PipelineRun run = store.findRun(tenantId, stage.runId()).orElse(null);
+            if (run == null || !run.isTerminal()) {
+                // The platform still owns this run and its own reconciler is the right actor for it.
+                continue;
+            }
+            String token = cancellations.stopReported(run, stage);
+            if (token != null) {
+                stopped.add(stage.id().toString());
+                unitOfWork.run(() -> audit.append(AuditEvent.of(
+                        TenantId.parse(tenantId.toString()),
+                        "agent:" + agent.id(),
+                        RunPipelineUseCase.CANCEL,
+                        AuditTargets.PIPELINE_RUN + run.id(),
+                        AuditDetails.of(
+                                "runId", run.id().toString(),
+                                "stageRunId", stage.id().toString(),
+                                "attempt", stage.attempt(),
+                                "outcome", "STAGE_REPORTED_RUNNING"),
+                        now)));
+            }
+        }
+        return new StageActivityAck(
+                activity.activityId(),
+                activity.stages().size(),
+                confirmed,
+                activity.stages().isEmpty(),
+                stopped);
+    }
+
+    private void auditUnreportedAgents(Instant now) {
+        for (StageActivityRegistry.UnreportedAgent missing : stageActivities.claimUnreported(now, unreportedAfter)) {
+            unitOfWork.run(() -> audit.append(AuditEvent.of(
+                    missing.tenantId(),
+                    "system:pipeline-reconciler",
+                    AGENT_UNREPORTED,
+                    AuditTargets.AGENT + missing.agentId(),
+                    AuditDetails.of(
+                            "agentId",
+                            missing.agentId().toString(),
+                            "outcome",
+                            "UNREPORTED",
+                            "count",
+                            2,
+                            "millis",
+                            unreportedAfter.toMillis(),
+                            "reason",
+                            "two consecutive heartbeat reports missing"),
+                    now)));
+        }
+    }
+
+    private PipelineStageRun resolve(UUID tenantId, StageActivityEntry entry) {
+        if (entry.kind() == StageActivityKind.BUILD) {
+            UUID buildRunId;
+            try {
+                buildRunId = UUID.fromString(entry.targetId());
+            } catch (IllegalArgumentException notAnId) {
+                return null;
+            }
+            return store.findStageByBuildRun(tenantId, buildRunId).orElse(null);
+        }
+        return store.findStageByCommandId(tenantId, entry.targetId()).orElse(null);
+    }
+
+    @Scheduled(cron = "${lightningpom.pipeline.log.cleanup-cron:0 0 3 * * *}")
+    public void collectLogs() {
+        store.collectLogs(clock.instant().minus(Duration.ofDays(retentionDays)));
+    }
+
+    private void recover(PipelineRun run, Instant now) {
+        PipelineRun recovered = unitOfWork.run(() -> {
+            if (!store.recoverRun(run.tenantId(), run.id(), run.fencingToken(), instanceId, now.plus(lease), now)) {
+                return null;
+            }
+            store.requestRunCancel(run.tenantId(), run.id(), now.plus(lease), now);
+            for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
+                if (stage.status() == PipelineStageStatus.RUNNING) {
+                    store.requestStageCancel(
+                            run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+                    store.finishStage(
+                            run.tenantId(),
+                            run.id(),
+                            stage.id(),
+                            run.fencingToken() + 1,
+                            PipelineStageStatus.ABNORMAL,
+                            "RECOVERY",
+                            null,
+                            "RECOVERY",
+                            now);
+                } else if (stage.status() == PipelineStageStatus.QUEUED) {
+                    store.finishStage(
+                            run.tenantId(),
+                            run.id(),
+                            stage.id(),
+                            run.fencingToken() + 1,
+                            PipelineStageStatus.CANCELLED,
+                            null,
+                            null,
+                            "RECOVERY",
+                            now);
+                }
+            }
+            if (!store.finishRun(
+                    run.tenantId(),
+                    run.id(),
+                    run.fencingToken() + 1,
+                    PipelineRunStatus.ABNORMAL,
+                    "STALE_LEASE",
+                    "the previous lease holder did not confirm a clean stop",
+                    now)) {
+                throw new IllegalStateException("recovered pipeline run could not be closed");
+            }
+            audit.append(AuditEvent.of(
+                    TenantId.parse(run.tenantId().toString()),
+                    run.triggeredBy(),
+                    RunPipelineUseCase.CANCEL,
+                    AuditTargets.PIPELINE_RUN + run.id(),
+                    AuditDetails.of("runId", run.id().toString(), "runNo", run.runNo(), "outcome", "STALE_LEASE"),
+                    now));
+            return store.findRun(run.tenantId(), run.id()).orElseThrow();
+        });
+        if (recovered == null) {
+            return;
+        }
+        cancellations.dispatch(recovered);
+        metrics.leaseRecovered();
+    }
+
+    private void cancelTimedOut(PipelineRun run, Instant now) {
+        PipelineRun timedOut = unitOfWork.run(() -> {
+            boolean failedBeforeCancel = store.stages(run.tenantId(), run.id()).stream()
+                    .anyMatch(stage -> stage.status() == PipelineStageStatus.FAILED);
+            for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
+                if (stage.status() == PipelineStageStatus.RUNNING) {
+                    store.finishStage(
+                            run.tenantId(),
+                            run.id(),
+                            stage.id(),
+                            run.fencingToken(),
+                            PipelineStageStatus.ABNORMAL,
+                            "CANCEL_TIMEOUT",
+                            "no clean exit acknowledgement arrived",
+                            null,
+                            now);
+                } else if (stage.status() == PipelineStageStatus.QUEUED) {
+                    store.finishStage(
+                            run.tenantId(),
+                            run.id(),
+                            stage.id(),
+                            run.fencingToken(),
+                            PipelineStageStatus.CANCELLED,
+                            null,
+                            null,
+                            "CANCELLED_BEFORE_START",
+                            now);
+                }
+            }
+            List<PipelineStageRun> stages = store.stages(run.tenantId(), run.id());
+            PipelineRunStatus status =
+                    failedBeforeCancel ? PipelineRunStatus.FAILED : PipelineState.summarize(stages, true);
+            String errorCode = status == PipelineRunStatus.FAILED
+                    ? stages.stream()
+                            .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
+                            .map(PipelineStageRun::errorCode)
+                            .filter(java.util.Objects::nonNull)
+                            .findFirst()
+                            .orElse("CANCEL_TIMEOUT")
+                    : status == PipelineRunStatus.ABNORMAL ? "CANCEL_TIMEOUT" : null;
+            String errorMessage = status == PipelineRunStatus.ABNORMAL
+                    ? "cancellation was not acknowledged before its deadline"
+                    : null;
+            if (!store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, errorCode, errorMessage, now)) {
+                throw new IllegalStateException("timed-out pipeline run could not be closed");
+            }
+            audit.append(AuditEvent.of(
+                    TenantId.parse(run.tenantId().toString()),
+                    run.triggeredBy(),
+                    RunPipelineUseCase.CANCEL,
+                    AuditTargets.PIPELINE_RUN + run.id(),
+                    AuditDetails.of(
+                            "runId", run.id().toString(),
+                            "runNo", run.runNo(),
+                            "outcome", status.name(),
+                            "code", errorCode),
+                    now));
+            return store.findRun(run.tenantId(), run.id()).orElseThrow();
+        });
+        cancellations.dispatch(timedOut);
+        metrics.cancelAckTimedOut();
+    }
+
+    private void watchdog(PipelineRun run, PipelineStageRun stage, Instant now) {
+        PipelineStageSnapshot definition = definition(run, stage);
+        if (definition == null) {
+            return;
+        }
+        if (definition.kind() == PipelineStageKind.NOTIFY) {
+            PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
+                    .orElse(null);
+            if (delivery == null) {
+                store.finishStage(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.FAILED,
+                        "NOTIFY_SUBMIT_FAILED",
+                        null,
+                        null,
+                        now);
+                return;
+            }
+            if (delivery.status() == PipelineNotificationStatus.PENDING) {
+                PipelineNotificationDelivery dead = new PipelineNotificationDelivery(
+                        delivery.id(),
+                        delivery.tenantId(),
+                        delivery.stageRunId(),
+                        delivery.channelId(),
+                        delivery.sendStartedAt(),
+                        PipelineNotificationStatus.DEAD,
+                        delivery.attempts(),
+                        null,
+                        clock.instant(),
+                        "NOTIFY_DELIVERY_TIMEOUT",
+                        delivery.createdAt(),
+                        now);
+                unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
+                store.finishStage(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.SUCCEEDED,
+                        null,
+                        null,
+                        "NOTIFY_DELIVERY_TIMEOUT",
+                        now);
+            } else {
+                store.finishStage(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.SUCCEEDED,
+                        null,
+                        null,
+                        delivery.status() == PipelineNotificationStatus.DEAD ? "NOTIFY_DELIVERY_DEAD" : null,
+                        now);
+            }
+            return;
+        }
+        if (definition.kind() == PipelineStageKind.BUILD
+                || definition.kind() == PipelineStageKind.RELEASE
+                || definition.kind() == PipelineStageKind.SCRIPT) {
+            store.requestStageCancel(
+                    run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+            store.requestRunCancel(run.tenantId(), run.id(), now.plusSeconds(1), now);
+        }
+        PipelineStageStatus status = definition.kind() == PipelineStageKind.SCRIPT
+                ? PipelineStageStatus.FAILED
+                : PipelineStageStatus.ABNORMAL;
+        store.finishStage(
+                run.tenantId(),
+                run.id(),
+                stage.id(),
+                run.fencingToken(),
+                status,
+                "TIMEOUT",
+                "stage deadline elapsed",
+                null,
+                now);
+        cancellations.dispatch(store.findRun(run.tenantId(), run.id()).orElse(run));
+    }
+
+    private PipelineStageSnapshot definition(PipelineRun run, PipelineStageRun stage) {
+        try {
+            PipelineDefinitionSnapshot snapshot =
+                    mapper.readValue(run.definitionSnapshotJson(), PipelineDefinitionSnapshot.class);
+            return snapshot.stages().stream()
+                    .filter(definition -> definition.stageKey().equals(stage.stageKey()))
+                    .findFirst()
+                    .orElse(null);
+        } catch (RuntimeException e) {
+            LOG.warn("cannot read snapshot for stage {} to apply watchdog", stage.id(), e);
+            return null;
+        }
+    }
+}

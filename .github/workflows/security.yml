@@ -30,7 +30,7 @@ jobs:
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: >-
-          mvn -B -ntp -Pdependency-check verify -DskipTests
+          ./mvnw -B -ntp -Pdependency-check verify -DskipTests
           -DfailBuildOnCVSS=7
           -DnvdApiKey="$NVD_API_KEY"
           -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"

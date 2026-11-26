@@ -361,6 +361,7 @@ class ArchitectureTest {
                     "com.lightningpom.controlplane.config..",
                     "com.lightningpom.controlplane.controller..",
                     "com.lightningpom.controlplane.error..",
+                    "com.lightningpom.controlplane.pipeline..",
                     "com.lightningpom.controlplane.security..",
                     "com.lightningpom.runner..",
                     "com.lightningpom.agent..")

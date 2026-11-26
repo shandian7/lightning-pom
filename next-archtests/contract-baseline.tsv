@@ -22,6 +22,7 @@ action	MANAGE_FILES	tenant
 action	MANAGE_IDENTITIES	tenant
 action	MANAGE_INVITATIONS	tenant
 action	MANAGE_MEMBERSHIP	tenant
+action	MANAGE_PIPELINES	tenant
 action	MANAGE_PLATFORM_ADMINS	platform
 action	MANAGE_RELEASE_ROLLBACK	tenant
 action	MANAGE_SCRIPTS	tenant
@@ -42,6 +43,8 @@ action	READ_COMMANDS	tenant
 action	READ_DOCKER	tenant
 action	READ_FILES	tenant
 action	READ_MEMBERSHIP	tenant
+action	READ_PIPELINES	tenant
+action	READ_PIPELINE_DETAILS	tenant
 action	READ_SCRIPTS	tenant
 action	READ_SESSIONS	tenant
 action	READ_TENANTS	platform
@@ -117,6 +120,9 @@ frame	SERVICE_LOG_REQUEST	75
 frame	SERVICE_LOG_RESULT	76
 frame	SERVICE_RUNTIME	74
 frame	SERVICE_SNAPSHOT	77
+frame	STAGE_ACTIVITY	89
+frame	STAGE_ACTIVITY_ACK	90
+frame	STAGE_EXIT_ACK	88
 frame	SVN_BUILD_OPEN	63
 frame	SVN_INFO_REQUEST	64
 frame	SVN_INFO_RESULT	65
@@ -156,6 +162,16 @@ menu	me	PAGE
 menu	org	PAGE
 menu	org.invite	BUTTON
 menu	org.roles	BUTTON
+menu	pipelines	PAGE
+menu	pipelines.cancel	BUTTON
+menu	pipelines.copy	BUTTON
+menu	pipelines.create	BUTTON
+menu	pipelines.delete	BUTTON
+menu	pipelines.download	BUTTON
+menu	pipelines.edit	BUTTON
+menu	pipelines.logs	BUTTON
+menu	pipelines.rerun	BUTTON
+menu	pipelines.run	BUTTON
 menu	registries	PAGE
 menu	registries.create	BUTTON
 menu	registries.delete	BUTTON
@@ -182,7 +198,13 @@ migration	V113	tenant_display_name_unique
 migration	V114	agent_active_identity
 migration	V115	agent_session_routing
 migration	V116	agent_session_task
+migration	V117	cancellation_ack
+migration	V118	pipeline_menus
+migration	V119	pipeline_core
 migration	V12	command_abort
+migration	V120	pipeline_logs
+migration	V121	build_release_rollback_target
+migration	V122	pipeline_notification_and_stage_fk
 migration	V13	command_running
 migration	V14	asset
 migration	V15	terminal_ticket
@@ -294,6 +316,7 @@ route	DELETE /api/v1/build-configs/{id}
 route	DELETE /api/v1/docker-registries/{id}	
 route	DELETE /api/v1/git-repositories/{id}	
 route	DELETE /api/v1/invitations/{invitationId}	
+route	DELETE /api/v1/pipelines/{id}	
 route	DELETE /api/v1/platform/admins/{userId}	
 route	DELETE /api/v1/roles/{roleId}	
 route	DELETE /api/v1/scripts/{id}	
@@ -372,6 +395,15 @@ route	GET /api/v1/ops/upgrades
 route	GET /api/v1/ops/upgrades/page	
 route	GET /api/v1/ops/usage	
 route	GET /api/v1/ops/watch	
+route	GET /api/v1/pipeline-runs/{runId}	
+route	GET /api/v1/pipeline-runs/{runId}/artifacts	
+route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	
+route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest	
+route	GET /api/v1/pipeline-runs/{runId}/stages	
+route	GET /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs	
+route	GET /api/v1/pipelines	
+route	GET /api/v1/pipelines/{id}	
+route	GET /api/v1/pipelines/{id}/runs	
 route	GET /api/v1/platform/admins	
 route	GET /api/v1/platform/credentials/keyring	
 route	GET /api/v1/platform/tenants	
@@ -398,6 +430,7 @@ route	GET /api/v1/tenants/members/former
 route	GET /api/v1/updates/check	
 route	GET /api/v1/updates/jobs	
 route	GET /api/v1/updates/jobs/{id}	
+route	PATCH /api/v1/pipelines/{id}	
 route	POST /api/v1/agent/enrollment	
 route	POST /api/v1/agents/{agentId}/commands	
 route	POST /api/v1/agents/{agentId}/commands/{commandId}/abort	
@@ -458,6 +491,11 @@ route	POST /api/v1/invitations
 route	POST /api/v1/invitations/accept	
 route	POST /api/v1/login	
 route	POST /api/v1/me/oidc-bind	
+route	POST /api/v1/pipeline-runs/{runId}/cancel	
+route	POST /api/v1/pipeline-runs/{runId}/rerun	
+route	POST /api/v1/pipelines	
+route	POST /api/v1/pipelines/{id}/copy	
+route	POST /api/v1/pipelines/{id}/runs	
 route	POST /api/v1/platform/admins	
 route	POST /api/v1/platform/credentials/keyring/rotate	
 route	POST /api/v1/platform/tenants	
@@ -501,6 +539,7 @@ route	PUT /api/v1/assets/{id}
 route	PUT /api/v1/build-configs/{configId}/hook	
 route	PUT /api/v1/build-configs/{id}	
 route	PUT /api/v1/members/{userId}/roles	
+route	PUT /api/v1/pipelines/{id}	
 route	PUT /api/v1/platform/tenants/{tenantId}/status	
 route	PUT /api/v1/roles/{roleId}	
 route	PUT /api/v1/scripts/{id}	
@@ -538,6 +577,7 @@ table	build_release
 table	build_release_batch	
 table	build_release_file	
 table	build_release_rollback	
+table	build_release_rollback_target	
 table	build_release_step	
 table	build_run	
 table	build_schedule	
@@ -557,6 +597,13 @@ table	login_throttle_state
 table	member_role	
 table	menu_item	
 table	operator_session	
+table	pipeline_artifact_index	
+table	pipeline_definition	
+table	pipeline_notification_delivery	
+table	pipeline_run	
+table	pipeline_stage_definition	
+table	pipeline_stage_log_chunk	
+table	pipeline_stage_run	
 table	platform_admin	
 table	platform_admin_guard	
 table	platform_role_template	
@@ -685,6 +732,14 @@ verb	identity.tenant.variable.set
 verb	identity.user.create	
 verb	identity.user.disable	
 verb	identity.user.enable	
+verb	pipeline.agent.unreported	
+verb	pipeline.cancel	
+verb	pipeline.copy	
+verb	pipeline.create	
+verb	pipeline.delete	
+verb	pipeline.rerun	
+verb	pipeline.run	
+verb	pipeline.update	
 verb	platform.admin.grant	
 verb	platform.admin.revoke	
 verb	platform.tenant.status	

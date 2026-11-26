@@ -118,6 +118,13 @@ class RefusalCoverageInventoryTest {
                         + " catch it and answer the wire with ErrorCode.NO_SUCH_FILE; a control-plane caller"
                         + " reads that code, and the exception never crosses the HTTP boundary.");
         NEVER_HTTP.put(
+                "PipelineExecutor$UpstreamNotBuiltException",
+                "the pipeline executor's own refusal when a RELEASE stage names an upstream BUILD stage that did"
+                        + " not produce a build (PipelineExecutor.resolve). It is caught in the same method,"
+                        + " turned into a stage failure carrying the code UPSTREAM_NOT_BUILT and recorded on the"
+                        + " stage run, and never leaves the executor thread - the operator reads the stage's"
+                        + " errorCode, not an HTTP status.");
+        NEVER_HTTP.put(
                 "ReleaseChannelException",
                 "the release source's own transport failure (GiteeReleaseChannel / ReleaseFetcher). The"
                         + " update check catches it and answers UNKNOWN - never 'up to date' - and the"

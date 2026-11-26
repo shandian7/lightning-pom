@@ -238,3 +238,98 @@ test('pseudo-localised labels do not overflow the phone viewport', async (t) => 
     await browser.close();
   }
 });
+
+/**
+ * The pipeline page against a real server, not a mocked fetch: the definition is created through the
+ * public API with the session's own CSRF token, then the console is asked to render it. This is the
+ * only case that would catch a page whose route exists but whose menu entry never reaches it, or a
+ * list read whose shape drifted away from what the table renders.
+ */
+test('the pipeline page lists a definition created through the API', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the pipeline page chain needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
+    await page
+      .locator('input[autocomplete="current-password"]')
+      .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
+    await page.getByRole('button', { name: /登\s*录/ }).click();
+    await page.locator('li.ant-menu-item').first().waitFor();
+
+    // A write needs the session's token; the console's api module reads the same endpoint.
+    const csrf = await (await context.request.get(`${BASE}/api/v1/csrf`)).json();
+    const write = (path, data) =>
+      context.request.post(`${BASE}${path}`, {
+        headers: { [csrf.headerName]: csrf.token },
+        data,
+      });
+
+    // The three writes the page itself would make: a repository, a build configuration that names it,
+    // and a pipeline whose BUILD stage names the configuration. Each is checked by status, because a
+    // silently refused setup would make the rendering assertion pass on an empty table.
+    const repository = await write('/api/v1/git-repositories', {
+      url: 'https://git.example.com/e2e/widget.git',
+      username: 'ops',
+      password: 'e2e-secret',
+    });
+    assert.equal(repository.status(), 201);
+    const { id: repositoryId } = await repository.json();
+
+    const build = await write('/api/v1/build-configs', {
+      name: 'e2e-build',
+      repositoryId,
+      branch: 'main',
+      buildCommand: 'mvn -B package',
+      artifactPaths: ['target/app.jar'],
+      retentionDays: 14,
+    });
+    assert.equal(build.status(), 201);
+    const { id: buildConfigId } = await build.json();
+
+    const pipeline = await write('/api/v1/pipelines', {
+      name: 'e2e-pipeline',
+      description: 'created by the browser gate',
+      enabled: true,
+      stages: [
+        {
+          stageKey: 'build-app',
+          kind: 'BUILD',
+          positionIndex: 0,
+          configVersion: 1,
+          config: { buildConfigId },
+          failurePolicy: 'STOP',
+          runIf: 'ON_SUCCESS',
+          timeoutSeconds: 600,
+          enabled: true,
+        },
+      ],
+    });
+    assert.equal(pipeline.status(), 201);
+
+    // The menu entry, not a hand-typed fragment: reaching the page the way an operator does is the
+    // half of the assertion the API call cannot make.
+    await page.locator('li.ant-menu-item').filter({ hasText: '流水线' }).first().click();
+    await page.waitForURL(/#\/pipelines$/);
+    const content = page.locator('.ant-layout-content');
+    await content.getByText('e2e-pipeline').first().waitFor({ timeout: 15_000 });
+    // The definition is enabled, and the list says so through a tag rather than through a missing row.
+    assert.match(await content.textContent(), /启用|已启用|Enabled/);
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});

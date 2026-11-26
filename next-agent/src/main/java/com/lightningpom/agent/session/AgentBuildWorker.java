@@ -14,6 +14,10 @@ import com.lightningpom.protocol.BuildLogStream;
 import com.lightningpom.protocol.BuildOpen;
 import com.lightningpom.protocol.DockerBuildOpen;
 import com.lightningpom.protocol.MsgType;
+import com.lightningpom.protocol.StageActivityEntry;
+import com.lightningpom.protocol.StageActivityKind;
+import com.lightningpom.protocol.StageExitAck;
+import com.lightningpom.protocol.StageExitResult;
 import com.lightningpom.protocol.SvnBuildOpen;
 import com.lightningpom.protocol.SvnInfoRequest;
 import com.lightningpom.protocol.SvnInfoResult;
@@ -185,11 +189,70 @@ final class AgentBuildWorker {
         return build;
     }
 
+    /**
+     * What this worker is running, in the shape the activity report takes. The build run id is the request id
+     * of the open frame; the cancellation identity is present only after a stop frame arrived, because that
+     * frame is the only place a runner ever learns the pipeline run, stage run, attempt and token.
+     */
+    StageActivityEntry activity() {
+        ActiveBuild build = active.get();
+        if (build == null) {
+            return null;
+        }
+        BuildCancel stop = build.cancel;
+        return stop == null
+                ? StageActivityEntry.of(StageActivityKind.BUILD, build.requestId)
+                : new StageActivityEntry(
+                        StageActivityKind.BUILD,
+                        build.requestId,
+                        stop.runId(),
+                        stop.stageRunId(),
+                        stop.attempt(),
+                        stop.ackToken());
+    }
+
     /** A cancel names a build; stopping one that already ended is not an error. */
     void cancel(BuildCancel cancel) {
         ActiveBuild build = active.get();
         if (build != null && build.requestId.equals(cancel.requestId())) {
+            build.cancel = cancel;
             build.cancelled.set(true);
+        } else if (cancel.ackRequired()) {
+            acknowledge(cancel, null, null, true, StageExitResult.ALREADY_EXITED);
+        }
+    }
+
+    private void acknowledge(
+            BuildCancel cancel, Integer exitCode, String failed, boolean descendantsExited, StageExitResult forced) {
+        if (cancel == null || !cancel.ackRequired() || closing) {
+            return;
+        }
+        StageExitResult result = forced != null
+                ? forced
+                : descendantsExited
+                        ? (failed == null || "CANCELLED".equals(failed)
+                                ? StageExitResult.EXITED
+                                : StageExitResult.ALREADY_EXITED)
+                        : StageExitResult.TIMEOUT;
+        try {
+            sender.send(
+                    MsgType.STAGE_EXIT_ACK,
+                    new StageExitAck(
+                            cancel.runId(),
+                            cancel.stageRunId(),
+                            cancel.attempt(),
+                            cancel.ackToken(),
+                            exitCode,
+                            null,
+                            null,
+                            descendantsExited,
+                            result));
+        } catch (RuntimeException e) {
+            // The acknowledgement could not be sent, so the platform will not hear that the tree is gone and
+            // will close the cancellation as a timeout. That is the designed failure, but it is worth saying
+            // out loud: a silent debug line here would leave the operator with a stuck cancellation and no
+            // reason for it.
+            LOG.log(System.Logger.Level.WARNING, "could not acknowledge build cancellation " + cancel.requestId(), e);
         }
     }
 
@@ -312,12 +375,14 @@ final class AgentBuildWorker {
     private void complete(String requestId, ActiveBuild build, Supplier<BuildOutcome> task) {
         BuildOutcome outcome = null;
         String failed = null;
+        boolean descendantsExited = true;
         String commitSha = null;
         String sourceRevision = null;
         try {
             outcome = task.get();
         } catch (BuildFailedException e) {
             failed = e.reason();
+            descendantsExited = e.descendantsExited();
             commitSha = e.commitSha();
             LOG.log(System.Logger.Level.WARNING, "build " + requestId + " ended: " + e.reason());
         } catch (RuntimeException e) {
@@ -330,6 +395,12 @@ final class AgentBuildWorker {
             build.ended = true;
             active.compareAndSet(build, null);
         }
+        acknowledge(
+                build.cancel,
+                outcome == null ? null : outcome.exitCode(),
+                failed,
+                descendantsExited,
+                build.cancel != null && !descendantsExited ? StageExitResult.TIMEOUT : null);
         if (!closing && !build.sendFailed && !build.sessionGone) {
             if (outcome != null) {
                 end(
@@ -432,6 +503,7 @@ final class AgentBuildWorker {
     private static final class ActiveBuild {
 
         private final String requestId;
+        private volatile BuildCancel cancel;
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private final AtomicLong sequence = new AtomicLong();
         private final AtomicLong bytes = new AtomicLong();

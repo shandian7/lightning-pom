@@ -8,6 +8,7 @@ import {
   DatabaseOutlined,
   HomeOutlined,
   ProfileOutlined,
+  NodeIndexOutlined,
   SettingOutlined,
   UserOutlined,
 } from '@ant-design/icons';
@@ -62,6 +63,7 @@ export function ConsoleMenu(props: {
           { key: 'assets', label: t('nav.assets'), icon: <CloudServerOutlined /> },
           { key: 'scripts', label: t('nav.scripts'), icon: <CodeOutlined /> },
           { key: 'builds', label: t('nav.builds'), icon: <BuildOutlined /> },
+          { key: 'pipelines', label: t('nav.pipelines'), icon: <NodeIndexOutlined /> },
           { key: 'registries', label: t('nav.registries'), icon: <DatabaseOutlined /> },
           { key: 'alerts', label: t('nav.alerts'), icon: <AlertOutlined /> },
           { key: 'audit', label: t('nav.audit'), icon: <ProfileOutlined /> },

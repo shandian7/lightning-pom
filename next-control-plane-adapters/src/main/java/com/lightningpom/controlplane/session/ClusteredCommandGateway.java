@@ -145,6 +145,20 @@ public final class ClusteredCommandGateway implements CommandGateway {
     }
 
     @Override
+    public AbortOutcome abort(
+            AgentRecord agent,
+            String commandId,
+            String reason,
+            Instant at,
+            String runId,
+            String stageRunId,
+            int attempt,
+            String ackToken,
+            boolean ackRequired) {
+        return local.abort(agent, commandId, reason, at, runId, stageRunId, attempt, ackToken, ackRequired);
+    }
+
+    @Override
     public void disconnect(AgentId agent, String reason) {
         sessions.disconnectLocal(agent, reason);
     }

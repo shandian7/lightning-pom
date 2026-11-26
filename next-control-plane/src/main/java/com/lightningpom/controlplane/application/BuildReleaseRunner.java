@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.session.PipelineProgressEvent;
 import com.lightningpom.controlplane.transfer.TransferSpool;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditDetails;
@@ -63,6 +64,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -131,6 +133,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
     private final RunScriptUseCase runScript;
     private final FinishBuildReleaseUseCase finish;
     private final TransferSpool spool;
+    private final ApplicationEventPublisher events;
     private final ExecutorService executor = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("build-release-", 0).factory());
     private final Clock clock;
@@ -149,7 +152,8 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
             RunScriptUseCase runScript,
             FinishBuildReleaseUseCase finish,
             TransferSpool spool,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher events) {
         this.configs = configs;
         this.runs = runs;
         this.releases = releases;
@@ -164,6 +168,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
         this.finish = finish;
         this.spool = spool;
         this.clock = clock;
+        this.events = events;
     }
 
     @Override
@@ -173,10 +178,14 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
         } catch (RejectedExecutionException shuttingDown) {
             // The rows are already written and the caller is about to hear 202; leaving them RUNNING would
             // claim a driver that does not exist. The terminal says the platform refused to start.
+            StepLog log = new StepLog(steps, batch, clock);
+            List<TargetRun> work = targets.stream()
+                    .map(row -> new TargetRun(finish, row, log, clock))
+                    .toList();
             failAll(
                     batch,
-                    targets,
-                    new StepLog(steps, batch, clock),
+                    work,
+                    log,
                     BuildRelease.INTERNAL,
                     "the release could not be scheduled; this instance is shutting down");
         }
@@ -248,13 +257,13 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
             }
             finishBatch(batch, work);
         } catch (ReleaseFailure failed) {
-            failAll(batch, work.stream().map(TargetRun::row).toList(), log, failed.code, failed.getMessage());
+            failAll(batch, work, log, failed.code, failed.getMessage());
         } catch (RuntimeException unexpected) {
             LOG.log(
                     System.Logger.Level.ERROR,
                     "build release " + batch.id() + " of run " + batch.runId() + " failed unexpectedly",
                     unexpected);
-            failAll(batch, work.stream().map(TargetRun::row).toList(), log, BuildRelease.INTERNAL, bounded(unexpected));
+            failAll(batch, work, log, BuildRelease.INTERNAL, bounded(unexpected));
         }
     }
 
@@ -327,7 +336,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                         BuildReleaseStepKind.PULL,
                         BuildReleaseStepStatus.FAILED,
                         failed.code + ": " + failed.getMessage());
-                failAll(batch, active.stream().map(TargetRun::row).toList(), log, failed.code, failed.getMessage());
+                failAll(batch, active, log, failed.code, failed.getMessage());
                 return;
             }
             log.shared(
@@ -646,6 +655,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                 reason,
                 detail,
                 clock.instant());
+        events.publishEvent(new PipelineProgressEvent("RELEASE:" + batch.id()));
     }
 
     private static BuildReleaseBatchStatus statusOf(int succeeded, int failed, int cancelled) {
@@ -671,13 +681,9 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
      * could not start. Targets that already have a terminal keep it - the same compare-and-set the store uses.
      * Only a row this call actually ended gets a finish step, so a second failure cannot append a second one.
      */
-    private void failAll(BuildReleaseBatch batch, List<BuildRelease> targets, StepLog log, String code, String detail) {
-        for (BuildRelease target : targets) {
-            boolean ended = finish.finishTarget(
-                    batch.tenant(), target.id(), BuildReleaseStatus.FAILED, 0, 0, code, detail, clock.instant());
-            if (ended) {
-                log.target(target, BuildReleaseStepKind.FINISH, BuildReleaseStepStatus.FAILED, code + ": " + detail);
-            }
+    private void failAll(BuildReleaseBatch batch, List<TargetRun> targets, StepLog log, String code, String detail) {
+        for (TargetRun target : targets) {
+            target.fail(code, detail);
         }
         List<BuildRelease> current = releases.targets(batch.tenant(), batch.id());
         int succeeded = 0;
@@ -705,6 +711,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
                 status == BuildReleaseBatchStatus.FAILED ? code : null,
                 status == BuildReleaseBatchStatus.FAILED ? detail : null,
                 clock.instant());
+        events.publishEvent(new PipelineProgressEvent("RELEASE:" + batch.id()));
     }
 
     /**

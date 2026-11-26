@@ -1,0 +1,462 @@
+package com.lightningpom.infra.jdbc.pipeline;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunIf;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageDefinition;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
+import com.lightningpom.infra.jdbc.FlywayMigrator;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 真实 MySQL 上的行锁、活跃槽位、fencing 与恢复 ACK 证明。 */
+@EnabledIfSystemProperty(named = "lightningpom.test.mysql.url", matches = ".+")
+class MysqlPipelineStoreTest {
+
+    private static final Instant AT = Instant.parse("2026-11-25T10:00:00Z");
+    private static HikariDataSource dataSource;
+    private static JdbcTemplate jdbc;
+    private static PlatformTransactionManager transactions;
+
+    @BeforeAll
+    static void connectAndMigrate() {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(System.getProperty("lightningpom.test.mysql.url"));
+        config.setUsername(System.getProperty("lightningpom.test.mysql.username", "root"));
+        config.setPassword(System.getProperty("lightningpom.test.mysql.password", ""));
+        config.setMaximumPoolSize(8);
+        dataSource = new HikariDataSource(config);
+        new FlywayMigrator(dataSource);
+        jdbc = new JdbcTemplate(dataSource);
+        transactions = new DataSourceTransactionManager(dataSource);
+    }
+
+    @AfterAll
+    static void close() {
+        if (dataSource != null) {
+            dataSource.close();
+        }
+    }
+
+    @Test
+    void selectForUpdateSerializesTwoTransactionsOnOneDefinition() throws Exception {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        TransactionTemplate firstTx = new TransactionTemplate(transactions);
+        TransactionTemplate secondTx = new TransactionTemplate(transactions);
+        CountDownLatch firstLocked = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        CountDownLatch secondLocked = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Long> first = pool.submit(() -> firstTx.execute(status -> {
+                Long next = jdbc.queryForObject(
+                        "SELECT next_run_no FROM pipeline_definition WHERE tenant_id = ? AND id = ? FOR UPDATE",
+                        Long.class,
+                        definition.tenantId().toString(),
+                        definition.id().toString());
+                firstLocked.countDown();
+                try {
+                    assertTrue(releaseFirst.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return next;
+            }));
+            assertTrue(firstLocked.await(5, TimeUnit.SECONDS));
+            Future<Long> second = pool.submit(() -> secondTx.execute(status -> {
+                Long next = jdbc.queryForObject(
+                        "SELECT next_run_no FROM pipeline_definition WHERE tenant_id = ? AND id = ? FOR UPDATE",
+                        Long.class,
+                        definition.tenantId().toString(),
+                        definition.id().toString());
+                secondLocked.countDown();
+                return next;
+            }));
+            assertFalse(secondLocked.await(500, TimeUnit.MILLISECONDS), "the second reader passed the row lock");
+            releaseFirst.countDown();
+            assertEquals(1L, first.get(5, TimeUnit.SECONDS));
+            assertEquals(1L, second.get(5, TimeUnit.SECONDS));
+        } finally {
+            releaseFirst.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentActiveSlotInsertsLeaveExactlyOneRun() throws Exception {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        AtomicInteger created = new AtomicInteger();
+        AtomicInteger conflicts = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = pool.submit(() -> {
+                try {
+                    tx.executeWithoutResult(status -> {
+                        if (!store.createRun(definition, run(definition, 1)).replayed()) {
+                            created.incrementAndGet();
+                        }
+                    });
+                } catch (PipelineConflictException expected) {
+                    conflicts.incrementAndGet();
+                }
+            });
+            Future<?> second = pool.submit(() -> {
+                try {
+                    tx.executeWithoutResult(status -> {
+                        if (!store.createRun(definition, run(definition, 1)).replayed()) {
+                            created.incrementAndGet();
+                        }
+                    });
+                } catch (PipelineConflictException expected) {
+                    conflicts.incrementAndGet();
+                }
+            });
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, created.get());
+        assertEquals(1, conflicts.get());
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM pipeline_run WHERE tenant_id = ? AND definition_id = ? AND active_slot = 1",
+                        Integer.class,
+                        definition.tenantId().toString(),
+                        definition.id().toString()));
+        assertEquals(
+                2L,
+                jdbc.queryForObject(
+                        "SELECT next_run_no FROM pipeline_definition WHERE tenant_id = ? AND id = ?",
+                        Long.class,
+                        definition.tenantId().toString(),
+                        definition.id().toString()),
+                "the losing insert must roll its number increment back");
+    }
+
+    @Test
+    void activeRunKeysetPagesCoverMoreThanTwoHundredRows() {
+        PipelineStore store = store();
+        Set<UUID> expected = new HashSet<>();
+        for (int index = 0; index < 205; index++) {
+            PipelineDefinition definition = definition();
+            store.createDefinition(definition);
+            expected.add(store.createRun(definition, run(definition, 1)).run().id());
+        }
+
+        Set<UUID> seen = new HashSet<>();
+        long cursor = 0;
+        UUID cursorId = null;
+        while (true) {
+            List<PipelineRun> page = store.activeRuns(cursor, cursorId, 200);
+            page.forEach(run -> seen.add(run.id()));
+            if (page.size() < 200) {
+                break;
+            }
+            PipelineRun last = page.getLast();
+            cursor = last.createdAt().toEpochMilli();
+            cursorId = last.id();
+        }
+
+        assertEquals(205, expected.size());
+        assertTrue(seen.containsAll(expected), "keyset pages must include every run created by this case");
+    }
+
+    @Test
+    void runCreationAndSoftDeleteSerializeOnTheDefinitionRow() throws Exception {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<PipelineRun> created = pool.submit(() -> tx.execute(status -> {
+                jdbc.queryForObject(
+                        "SELECT id FROM pipeline_definition WHERE tenant_id = ? AND id = ? FOR UPDATE",
+                        String.class,
+                        definition.tenantId().toString(),
+                        definition.id().toString());
+                locked.countDown();
+                try {
+                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return store.createRun(definition, run(definition, 1)).run();
+            }));
+            assertTrue(locked.await(5, TimeUnit.SECONDS));
+            Future<Boolean> deleted = pool.submit(() -> tx.execute(
+                    status -> store.softDeleteDefinition(definition.tenantId(), definition.id(), AT.plusSeconds(1))));
+            assertThrows(TimeoutException.class, () -> deleted.get(500, TimeUnit.MILLISECONDS));
+            release.countDown();
+            assertFalse(created.get(5, TimeUnit.SECONDS).isTerminal());
+            assertFalse(deleted.get(5, TimeUnit.SECONDS), "the committed active run must block the soft delete");
+            assertTrue(store.activeRun(definition.tenantId(), definition.id()).isPresent());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void aSoftDeletedDefinitionRejectsNewManualRuns() {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        assertTrue(store.softDeleteDefinition(definition.tenantId(), definition.id(), AT));
+
+        assertThrows(PipelineNotFoundException.class, () -> store.createRun(definition, run(definition, 1)));
+    }
+
+    @Test
+    void expiredLeaseCanBeTakenOverAndOldFencingTokenCannotWrite() {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        PipelineRun run = store.createRun(definition, run(definition, 1)).run();
+        assertTrue(store.claimRun(run.tenantId(), run.id(), 0, "instance-a", AT.minusSeconds(1), AT));
+        assertTrue(store.recoverRun(run.tenantId(), run.id(), 1, "instance-b", AT.plusSeconds(90), AT));
+        assertFalse(store.recoverRun(run.tenantId(), run.id(), 1, "instance-c", AT.plusSeconds(90), AT));
+
+        PipelineStageRun stage = stage(run, UUID.randomUUID());
+        store.createStage(stage, 2);
+        assertTrue(store.startStage(run.tenantId(), stage.id(), 2, AT, AT.plusSeconds(60)));
+        assertFalse(store.finishStage(
+                run.tenantId(), run.id(), stage.id(), 1, PipelineStageStatus.CANCELLED, null, null, null, AT));
+        assertThrows(
+                PipelineConflictException.class,
+                () -> store.appendLog(run.tenantId(), run.id(), stage.id(), 1, 1, 1, "stale\n", 6, AT));
+        assertTrue(store.finishStage(
+                run.tenantId(), run.id(), stage.id(), 2, PipelineStageStatus.SUCCEEDED, null, null, null, AT));
+    }
+
+    @Test
+    void recoveryAckClosesTheStageButNeverRewritesTheAbnormalRun() {
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        PipelineRun run = store.createRun(definition, run(definition, 1)).run();
+        assertTrue(store.claimRun(run.tenantId(), run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        UUID agent = UUID.randomUUID();
+        PipelineStageRun stage = stage(run, agent);
+        store.createStage(stage, 1);
+        assertTrue(store.startStage(run.tenantId(), stage.id(), 1, AT, AT.plusSeconds(60)));
+        assertTrue(store.requestRunCancel(run.tenantId(), run.id(), AT.plusSeconds(60), AT));
+        assertTrue(store.requestStageCancel(run.tenantId(), stage.id(), "recovery-token", AT));
+        assertTrue(store.finishRun(
+                run.tenantId(), run.id(), 1, PipelineRunStatus.ABNORMAL, "STALE_LEASE", "recovered", AT));
+
+        assertEquals(
+                1, store.runsAwaitingCancelAckForAgent(run.tenantId(), agent).size());
+        assertTrue(store.acknowledgeStageCancel(
+                run.tenantId(),
+                run.id(),
+                stage.id(),
+                1,
+                "recovery-token",
+                PipelineCancelResult.ALREADY_EXITED,
+                true,
+                false,
+                AT.plusSeconds(1)));
+        assertTrue(store.runsAwaitingCancelAckForAgent(run.tenantId(), agent).isEmpty());
+        assertEquals(
+                PipelineRunStatus.ABNORMAL,
+                store.findRun(run.tenantId(), run.id()).orElseThrow().status());
+        assertEquals(
+                PipelineStageStatus.CANCELLED,
+                store.findStage(run.tenantId(), stage.id()).orElseThrow().status());
+    }
+
+    @Test
+    void migrationCreatesPipelineTablesAndCancellationColumns() throws SQLException {
+        assertEquals("MySQL", dataSource.getConnection().getMetaData().getDatabaseProductName());
+        assertTrue(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
+                        Integer.class,
+                        "pipeline_stage_log_chunk")
+                > 0);
+        assertTrue(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+                        Integer.class,
+                        "build_run",
+                        "cancel_ack_result")
+                > 0);
+        assertTrue(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+                        Integer.class,
+                        "pipeline_notification_delivery",
+                        "send_started_at_epoch_millis")
+                > 0);
+        PipelineDefinition definition = definition();
+        PipelineStore store = store();
+        store.createDefinition(definition);
+        PipelineRun run = store.createRun(definition, run(definition, 1)).run();
+        PipelineStageRun stage = stage(run, UUID.randomUUID());
+        store.createStage(stage, 0);
+        UUID definitionStageId = definition.stages().getFirst().id();
+        jdbc.update(
+                "UPDATE pipeline_stage_run SET stage_definition_id = ? WHERE tenant_id = ? AND id = ?",
+                definitionStageId.toString(),
+                definition.tenantId().toString(),
+                stage.id().toString());
+        jdbc.update(
+                "DELETE FROM pipeline_stage_definition WHERE tenant_id = ? AND id = ?",
+                definition.tenantId().toString(),
+                definitionStageId.toString());
+        assertNull(jdbc.queryForObject(
+                "SELECT stage_definition_id FROM pipeline_stage_run WHERE tenant_id = ? AND id = ?",
+                String.class,
+                definition.tenantId().toString(),
+                stage.id().toString()));
+    }
+
+    private static PipelineStore store() {
+        return new JdbcPipelineStore(jdbc, DatabaseVendor.MYSQL, transactions);
+    }
+
+    private static PipelineDefinition definition() {
+        UUID tenant = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
+        PipelineStageDefinition stage = new PipelineStageDefinition(
+                UUID.randomUUID(),
+                tenant,
+                id,
+                "build-app",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                config,
+                PipelineJson.writeConfig(config),
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                2100,
+                true,
+                null,
+                AT,
+                AT);
+        return new PipelineDefinition(
+                id, tenant, "release", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage));
+    }
+
+    private static PipelineRun run(PipelineDefinition definition, long runNo) {
+        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition);
+        return new PipelineRun(
+                UUID.randomUUID(),
+                definition.tenantId(),
+                definition.id(),
+                1,
+                PipelineJson.writeSnapshot(snapshot),
+                runNo,
+                PipelineRunStatus.QUEUED,
+                PipelineTriggerSource.MANUAL,
+                "owner",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT.plusSeconds(60),
+                null,
+                0,
+                AT,
+                AT);
+    }
+
+    private static PipelineStageRun stage(PipelineRun run, UUID runner) {
+        PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                run.tenantId(),
+                run.id(),
+                null,
+                "build-app",
+                1,
+                "",
+                PipelineTargetKind.RUNNER,
+                null,
+                PipelineStageStatus.QUEUED,
+                1,
+                PipelineJson.writeConfig(config),
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                runner,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT);
+    }
+}

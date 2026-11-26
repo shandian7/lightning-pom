@@ -92,8 +92,24 @@ class MysqlDialectTest {
 
     @BeforeEach
     void clearTheTablesUnderTest() {
+        // Every child of app_user goes first. The gate runs three Maven commands against one schema, and the
+        // cluster command boots applications that write operator sessions and identity bindings; a clear that
+        // knew only app_membership passed when this class ran first and failed on the second command.
+        jdbc.update("DELETE FROM operator_session");
+        jdbc.update("DELETE FROM app_user_oidc");
+        jdbc.update("DELETE FROM app_user_mfa");
         jdbc.update("DELETE FROM app_membership");
         jdbc.update("DELETE FROM app_user");
+        // The tenant's role rows are the application's, not this plain JDBC test's. A cluster boot creates
+        // them, and FullRoleInvariant then judges a save that expects the freshly migrated schema this class
+        // starts from - where no role exists yet and the invariant has nothing to assert.
+        jdbc.update("DELETE FROM tenant_role_scope_resource");
+        jdbc.update("DELETE FROM tenant_role_scope");
+        jdbc.update("DELETE FROM tenant_role_menu");
+        jdbc.update("DELETE FROM tenant_role_action");
+        jdbc.update("DELETE FROM member_role");
+        jdbc.update("DELETE FROM tenant_role");
+        jdbc.update("DELETE FROM tenant_member_rbac");
         jdbc.update("DELETE FROM audit_event");
         jdbc.update("DELETE FROM chain_head");
         jdbc.update("DELETE FROM login_failure");
@@ -194,7 +210,7 @@ class MysqlDialectTest {
                         "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "80", "81",
                         "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96", "97",
                         "98", "99", "100", "101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111",
-                        "112", "113", "114", "115", "116"),
+                        "112", "113", "114", "115", "116", "117", "118", "119", "120", "121", "122"),
                 applied,
                 "the mysql location, not the sqlite one");
         assertEquals("MySQL", dataSource.getConnection().getMetaData().getDatabaseProductName());

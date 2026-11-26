@@ -1,0 +1,206 @@
+package com.lightningpom.infra.jdbc.pipeline;
+
+import com.lightningpom.core.pipeline.PipelineArtifactIndex;
+import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
+import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunIf;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageDefinition;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageLogChunk;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import tools.jackson.databind.ObjectMapper;
+
+/** Row mapping for the pipeline aggregate, kept separate from its SQL mutations. */
+final class JdbcPipelineRows {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private JdbcPipelineRows() {}
+
+    static PipelineDefinition mapDefinition(ResultSet row, int index) throws SQLException {
+        return new PipelineDefinition(
+                UUID.fromString(row.getString("id")),
+                UUID.fromString(row.getString("tenant_id")),
+                row.getString("name"),
+                row.getString("description"),
+                row.getBoolean("enabled"),
+                row.getInt("definition_version"),
+                row.getLong("next_run_no"),
+                row.getString("created_by"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                row.getString("updated_by"),
+                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")),
+                instant(row, "deleted_at_epoch_millis"),
+                List.of());
+    }
+
+    static PipelineStageDefinition mapStageDefinition(ResultSet row, int index) throws SQLException {
+        String json = row.getString("config_json");
+        PipelineStageConfig config;
+        try {
+            config = MAPPER.readValue(json, PipelineStageConfig.class);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("stored pipeline stage config is invalid", e);
+        }
+        return new PipelineStageDefinition(
+                UUID.fromString(row.getString("id")),
+                UUID.fromString(row.getString("tenant_id")),
+                UUID.fromString(row.getString("definition_id")),
+                row.getString("stage_key"),
+                PipelineStageKind.valueOf(row.getString("kind")),
+                row.getInt("position_index"),
+                row.getInt("config_version"),
+                config,
+                json,
+                PipelineFailurePolicy.valueOf(row.getString("failure_policy")),
+                PipelineRunIf.valueOf(row.getString("run_if")),
+                row.getInt("timeout_seconds"),
+                row.getBoolean("enabled"),
+                row.getString("parallel_group"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
+    }
+
+    static PipelineRun mapRun(ResultSet row, int index) throws SQLException {
+        return new PipelineRun(
+                UUID.fromString(row.getString("id")),
+                UUID.fromString(row.getString("tenant_id")),
+                UUID.fromString(row.getString("definition_id")),
+                row.getInt("definition_version"),
+                row.getString("definition_snapshot_json"),
+                row.getLong("run_no"),
+                PipelineRunStatus.valueOf(row.getString("status")),
+                PipelineTriggerSource.valueOf(row.getString("trigger_source")),
+                row.getString("triggered_by"),
+                row.getString("idempotency_key"),
+                uuid(row, "rerun_of"),
+                instant(row, "cancel_requested_at_epoch_millis"),
+                instant(row, "cancel_deadline_at_epoch_millis"),
+                instant(row, "started_at_epoch_millis"),
+                instant(row, "ended_at_epoch_millis"),
+                row.getString("error_code"),
+                row.getString("error_message"),
+                row.getString("lease_owner_instance_id"),
+                instant(row, "lease_expires_at_epoch_millis"),
+                instant(row, "heartbeat_at_epoch_millis"),
+                row.getLong("fencing_token"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
+    }
+
+    static PipelineStageRun mapStageRun(ResultSet row, int index) throws SQLException {
+        return new PipelineStageRun(
+                UUID.fromString(row.getString("id")),
+                UUID.fromString(row.getString("tenant_id")),
+                UUID.fromString(row.getString("run_id")),
+                uuid(row, "stage_definition_id"),
+                row.getString("stage_key"),
+                row.getInt("attempt"),
+                row.getString("target_key"),
+                row.getString("target_kind") == null ? null : PipelineTargetKind.valueOf(row.getString("target_kind")),
+                uuid(row, "target_id"),
+                PipelineStageStatus.valueOf(row.getString("status")),
+                row.getInt("config_version"),
+                row.getString("config_json"),
+                row.getString("resolved_config_json"),
+                uuid(row, "upstream_stage_run_id"),
+                uuid(row, "build_run_id"),
+                uuid(row, "release_batch_id"),
+                uuid(row, "script_run_id"),
+                uuid(row, "command_run_id"),
+                uuid(row, "notification_delivery_id"),
+                uuid(row, "runner_id"),
+                row.getLong("log_cursor"),
+                row.getLong("log_bytes"),
+                row.getLong("build_log_cursor"),
+                row.getBoolean("log_truncated"),
+                row.getInt("artifact_count"),
+                row.getString("error_code"),
+                row.getString("error_message"),
+                row.getString("reason"),
+                instant(row, "timeout_deadline_at_epoch_millis"),
+                instant(row, "cancel_requested_at_epoch_millis"),
+                row.getString("cancel_ack_token"),
+                instant(row, "cancel_ack_at_epoch_millis"),
+                row.getString("cancel_ack_result") == null
+                        ? null
+                        : PipelineCancelResult.valueOf(row.getString("cancel_ack_result")),
+                instant(row, "started_at_epoch_millis"),
+                instant(row, "ended_at_epoch_millis"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
+    }
+
+    static PipelineStageLogChunk mapChunk(ResultSet row, int index) throws SQLException {
+        return new PipelineStageLogChunk(
+                UUID.fromString(row.getString("id")),
+                UUID.fromString(row.getString("tenant_id")),
+                UUID.fromString(row.getString("run_id")),
+                UUID.fromString(row.getString("stage_run_id")),
+                row.getLong("seq_start"),
+                row.getLong("seq_end"),
+                row.getString("encoding"),
+                row.getString("content"),
+                row.getLong("bytes"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")));
+    }
+
+    static PipelineArtifactIndex mapArtifact(ResultSet row, int index) throws SQLException {
+        return new PipelineArtifactIndex(
+                UUID.fromString(row.getString("id")),
+                UUID.fromString(row.getString("tenant_id")),
+                UUID.fromString(row.getString("run_id")),
+                UUID.fromString(row.getString("stage_run_id")),
+                UUID.fromString(row.getString("build_run_id")),
+                UUID.fromString(row.getString("config_id")),
+                row.getLong("build_no"),
+                UUID.fromString(row.getString("runner_id")),
+                row.getString("artifact_root"),
+                row.getString("manifest_path"),
+                row.getString("manifest_sha256"),
+                row.getInt("file_count"),
+                row.getLong("total_bytes"),
+                instant(row, "expires_at_epoch_millis"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")));
+    }
+
+    static PipelineNotificationDelivery mapNotification(ResultSet row, int index) throws SQLException {
+        return new PipelineNotificationDelivery(
+                UUID.fromString(row.getString("id")),
+                UUID.fromString(row.getString("tenant_id")),
+                UUID.fromString(row.getString("stage_run_id")),
+                UUID.fromString(row.getString("channel_id")),
+                instant(row, "send_started_at_epoch_millis"),
+                PipelineNotificationStatus.valueOf(row.getString("status")),
+                row.getInt("attempts"),
+                instant(row, "next_attempt_at_epoch_millis"),
+                instant(row, "last_attempt_at_epoch_millis"),
+                row.getString("last_error"),
+                Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
+                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
+    }
+
+    private static UUID uuid(ResultSet row, String column) throws SQLException {
+        String value = row.getString(column);
+        return value == null ? null : UUID.fromString(value);
+    }
+
+    private static Instant instant(ResultSet row, String column) throws SQLException {
+        long value = row.getLong(column);
+        return row.wasNull() ? null : Instant.ofEpochMilli(value);
+    }
+}

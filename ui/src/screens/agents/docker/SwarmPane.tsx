@@ -290,12 +290,14 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         report={props.report}
         onClose={() => setNodeRemove(null)}
       />
-      <ClusterDialog
-        agent={agent}
-        action={cluster}
-        report={props.report}
-        onClose={() => setCluster(null)}
-      />
+      {cluster !== null ? (
+        <ClusterDialog
+          agent={agent}
+          action={cluster}
+          report={props.report}
+          onClose={() => setCluster(null)}
+        />
+      ) : null}
       <SwarmLogsDrawer
         agent={agent}
         target={logsFor}

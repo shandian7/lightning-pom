@@ -266,6 +266,13 @@ const CODED = {
     kind: 'unknown',
     detail: 'failure.code.buildRollbackNothingToDo',
   },
+  ARTIFACT_EXPIRED: { kind: 'unknown', detail: 'failure.code.artifactExpired' },
+  LOG_CURSOR_INVALID: { kind: 'unknown', detail: 'failure.code.logCursorInvalid' },
+  PIPELINE_CONFLICT: { kind: 'unknown', detail: 'failure.code.pipelineConflict' },
+  PIPELINE_DISABLED: { kind: 'unknown', detail: 'failure.code.pipelineDisabled' },
+  PIPELINE_NOT_FOUND: { kind: 'unknown', detail: 'failure.code.notFound' },
+  RUN_NOT_CANCELLABLE: { kind: 'unknown', detail: 'failure.code.runNotCancellable' },
+  STAGE_REF_INVALID: { kind: 'unknown', detail: 'failure.code.stageRefInvalid' },
   INTERNAL_ERROR: { kind: 'unknown', detail: 'failure.code.internalError' },
   UPLOAD_TOO_LARGE: { kind: 'unknown', detail: 'failure.code.uploadTooLarge' },
   NAME_TAKEN: { kind: 'unknown', detail: 'failure.code.nameTaken' },
@@ -492,7 +499,7 @@ export async function takeCsrfKey(): Promise<CsrfKey | Failure> {
 // 2026-11-20 audit evaluated caching the token to save one round trip and rejected it — the saving is marginal
 // next to the write's own I/O, and a cache would change the per-write contract the recovery logic relies on.
 export async function write(
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: ApiCallPath,
   payload?: unknown,
   options?: { timeoutMillis?: number; signal?: AbortSignal },

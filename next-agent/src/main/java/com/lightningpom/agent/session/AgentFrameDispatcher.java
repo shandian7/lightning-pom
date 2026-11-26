@@ -53,6 +53,12 @@ import com.lightningpom.protocol.ServiceDefinitionFrame;
 import com.lightningpom.protocol.ServiceDesiredStateFrame;
 import com.lightningpom.protocol.ServiceLogRequest;
 import com.lightningpom.protocol.ServiceSnapshotFrame;
+import com.lightningpom.protocol.StageActivity;
+import com.lightningpom.protocol.StageActivityAck;
+import com.lightningpom.protocol.StageActivityEntry;
+import com.lightningpom.protocol.StageActivityKind;
+import com.lightningpom.protocol.StageExitAck;
+import com.lightningpom.protocol.StageExitResult;
 import com.lightningpom.protocol.SvnBuildOpen;
 import com.lightningpom.protocol.SvnInfoRequest;
 import com.lightningpom.protocol.SwarmListRequest;
@@ -62,7 +68,11 @@ import com.lightningpom.protocol.SwarmServiceUpsertRequest;
 import com.lightningpom.session.DecodedFrame;
 import com.lightningpom.session.FrameCodec;
 import java.security.PrivateKey;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -113,6 +123,13 @@ final class AgentFrameDispatcher {
      * that field is how a control plane learns a command is still running.
      */
     private final Set<String> running = ConcurrentHashMap.newKeySet();
+
+    /**
+     * The stop frame last received for each running command. Kept only so the activity report can carry the
+     * pipeline identity back: a command that never received an abort has a command id and nothing else, and the
+     * platform is expected to resolve it. Removed with the command, so a stale token cannot outlive its process.
+     */
+    private final Map<String, CommandAbort> commandStops = new ConcurrentHashMap<>();
 
     private volatile CompletableFuture<Heartbeat> awaitingHeartbeat;
 
@@ -182,7 +199,25 @@ final class AgentFrameDispatcher {
             }
             case COMMAND_ABORT -> {
                 CommandAbort abort = codec.body(frame, CommandAbort.class);
-                if (!runner.abort(abort.commandId())) {
+                commandStops.put(abort.commandId(), abort);
+                boolean confirmed = abort.ackRequired()
+                        ? runner.abortConfirmed(abort.commandId())
+                        : runner.abort(abort.commandId());
+                if (abort.ackRequired()) {
+                    sender.send(
+                            MsgType.STAGE_EXIT_ACK,
+                            new StageExitAck(
+                                    abort.runId(),
+                                    abort.stageRunId(),
+                                    abort.attempt(),
+                                    abort.ackToken(),
+                                    null,
+                                    null,
+                                    null,
+                                    confirmed,
+                                    confirmed ? StageExitResult.EXITED : StageExitResult.TIMEOUT));
+                }
+                if (!confirmed) {
                     // Nothing of that name is running here any more. Answering beats silence: the real result
                     // is already on its way to the dispatch that started it, and an ignored frame would leave
                     // whoever asked for the abort without an answer at all.
@@ -267,6 +302,7 @@ final class AgentFrameDispatcher {
                 }
             }
             case ERROR -> rejection.accept("control plane rejected the session: " + payload);
+            case STAGE_ACTIVITY_ACK -> activityAck(codec.body(frame, StageActivityAck.class));
             default -> {
                 // Unknown to the agent; ignore.
             }
@@ -276,6 +312,49 @@ final class AgentFrameDispatcher {
     /** Sends one host resource sample; a lost frame costs one interval and the next sample replaces it. */
     void nodeMetrics(NodeMetrics metrics) {
         sender.send(MsgType.NODE_METRICS, metrics);
+    }
+
+    /**
+     * Reports what this machine is still running, including nothing. Sent after the handshake and after each
+     * heartbeat: the empty list is a fact the control plane can only learn if it is said out loud, and a
+     * process the platform has already written off is otherwise invisible to it.
+     */
+    void stageActivity() {
+        List<StageActivityEntry> stages = new ArrayList<>();
+        StageActivityEntry build = this.build.activity();
+        if (build != null) {
+            stages.add(build);
+        }
+        for (String commandId : running) {
+            CommandAbort stop = commandStops.get(commandId);
+            stages.add(
+                    stop == null
+                            ? StageActivityEntry.of(StageActivityKind.SCRIPT, commandId)
+                            : new StageActivityEntry(
+                                    StageActivityKind.SCRIPT,
+                                    commandId,
+                                    stop.runId(),
+                                    stop.stageRunId(),
+                                    stop.attempt(),
+                                    stop.ackToken()));
+        }
+        sender.send(MsgType.STAGE_ACTIVITY, new StageActivity(UUID.randomUUID().toString(), stages));
+    }
+
+    /**
+     * The platform's confirmation of one report. It carries nothing this machine has to act on - a stop
+     * requested there arrives as the cancel frame it already knows - so it is read for the log only. A lost
+     * ack costs one interval; the next report repeats the same facts.
+     */
+    private void activityAck(StageActivityAck ack) {
+        LOG.log(
+                System.Logger.Level.DEBUG,
+                "stage activity {0} read: {1} reported, {2} known, idle={3}, stops={4}",
+                ack.activityId(),
+                ack.reported(),
+                ack.confirmed(),
+                ack.idle(),
+                ack.stopRequested().size());
     }
 
     /** Sends one heartbeat and returns the control plane's echo, proving the session is still served. */
@@ -350,6 +429,7 @@ final class AgentFrameDispatcher {
             // Removed even when the result could not be sent: the command really stopped running, and a set
             // that kept it would tell the control plane a process is alive on this machine after it is gone.
             running.remove(command.commandId());
+            commandStops.remove(command.commandId());
         }
     }
 

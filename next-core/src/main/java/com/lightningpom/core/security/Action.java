@@ -95,6 +95,9 @@ public enum Action {
 
     /** Pipeline definition lifecycle, execution, cancellation and rerun. */
     MANAGE_PIPELINES,
+
+    /** Deciding a pending pipeline approval gate. */
+    APPROVE_PIPELINES,
     /**
      * Taking a release's files back: putting the old content where the release overwrote it, and removing
      * the files the release created.

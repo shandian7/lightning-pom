@@ -1,0 +1,99 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PermissionView } from '../../api/api';
+import type { Reporter } from '../../components/FailureAlert';
+import { PermissionProvider } from '../../permissions/PermissionProvider';
+import { PERMISSIVE } from '../../test/permissions';
+import { PipelineTriggers } from './PipelineTriggers';
+
+const calls: { url: string; method: string; body?: string }[] = [];
+const failure = vi.fn();
+const report: Reporter = () => failure;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+beforeEach(() => {
+  calls.length = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const text = String(url);
+      calls.push({
+        url: text,
+        method: init?.method ?? 'GET',
+        body: init?.body as string | undefined,
+      });
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (text.endsWith('/triggers') && (!init?.method || init.method === 'GET')) return json([]);
+      if (text.endsWith('/triggers/hook') && init?.method === 'PUT') {
+        return json({
+          trigger: {
+            id: 'hook-1',
+            kind: 'HOOK',
+            enabled: true,
+            minIntervalSeconds: 0,
+            secretConfigured: true,
+          },
+          secret: 'one-time-secret',
+        });
+      }
+      return json([]);
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  document.querySelectorAll('.ant-modal-root, .ant-select-dropdown').forEach((element) => {
+    element.remove();
+  });
+  vi.restoreAllMocks();
+});
+
+function renderTriggers() {
+  const permissions: PermissionView = { ...PERMISSIVE, actions: PERMISSIVE.actions };
+  return render(
+    <PermissionProvider tenant="t-1" loader={async () => permissions}>
+      <PipelineTriggers definitionId="pipeline-1" report={report} />
+    </PermissionProvider>,
+  );
+}
+
+describe('pipeline triggers', () => {
+  it('creates a webhook and shows its one-time secret', async () => {
+    renderTriggers();
+    await screen.findAllByText('未配置');
+    await userEvent.click(screen.getByRole('button', { name: '创建 Webhook' }));
+    await waitFor(() => expect(screen.getByDisplayValue('one-time-secret')).toBeTruthy());
+    expect(calls.some((call) => call.url.endsWith('/triggers/hook') && call.method === 'PUT')).toBe(
+      true,
+    );
+  });
+
+  it('saves a cron expression and IANA timezone', async () => {
+    renderTriggers();
+    await screen.findAllByText('未配置');
+    fireEvent.change(screen.getByLabelText('Cron 表达式'), { target: { value: '0 * * * *' } });
+    fireEvent.change(screen.getByLabelText('IANA 时区'), { target: { value: 'Asia/Shanghai' } });
+    const save = screen.getAllByRole('button', { name: /保\s*存/ })[0];
+    if (!save) throw new Error('cron save button missing');
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.url.endsWith('/triggers/cron') &&
+            call.method === 'PUT' &&
+            call.body?.includes('Asia/Shanghai'),
+        ),
+      ).toBe(true),
+    );
+  });
+});

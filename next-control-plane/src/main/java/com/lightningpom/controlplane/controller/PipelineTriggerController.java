@@ -1,0 +1,135 @@
+package com.lightningpom.controlplane.controller;
+
+import com.lightningpom.core.Uuids;
+import com.lightningpom.core.pipeline.PipelineTrigger;
+import com.lightningpom.core.pipeline.PipelineTriggerKind;
+import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Cron and webhook configuration for one pipeline definition. */
+@RestController
+@RequestMapping("/api/v1/pipelines/{id}/triggers")
+@ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
+public class PipelineTriggerController {
+
+    private final ManagePipelineTriggersUseCase triggers;
+    private final Clock clock;
+
+    public PipelineTriggerController(ManagePipelineTriggersUseCase triggers, Clock clock) {
+        this.triggers = triggers;
+        this.clock = clock;
+    }
+
+    @GetMapping
+    public List<PipelineTriggerView> list(
+            @AuthenticationPrincipal com.lightningpom.core.security.Principal caller, @PathVariable String id) {
+        return triggers.view(caller, caller.tenant(), Uuids.repository(id)).stream()
+                .map(PipelineTriggerController::view)
+                .toList();
+    }
+
+    @PutMapping("/cron")
+    public PipelineTriggerConfigurationView cron(
+            @AuthenticationPrincipal com.lightningpom.core.security.Principal caller,
+            @PathVariable String id,
+            @RequestBody SaveCronTrigger body) {
+        return configuration(triggers.cron(
+                caller,
+                caller.tenant(),
+                Uuids.repository(id),
+                body.cronExpression(),
+                body.timezone(),
+                body.enabled() == null || body.enabled(),
+                body.minIntervalSeconds() == null ? 0 : body.minIntervalSeconds(),
+                clock.instant()));
+    }
+
+    @DeleteMapping("/cron")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void deleteCron(
+            @AuthenticationPrincipal com.lightningpom.core.security.Principal caller, @PathVariable String id) {
+        triggers.delete(caller, caller.tenant(), Uuids.repository(id), PipelineTriggerKind.CRON, clock.instant());
+    }
+
+    @PutMapping("/hook")
+    public PipelineTriggerConfigurationView hook(
+            @AuthenticationPrincipal com.lightningpom.core.security.Principal caller,
+            @PathVariable String id,
+            @RequestBody SaveHookTrigger body) {
+        return configuration(triggers.hook(
+                caller,
+                caller.tenant(),
+                Uuids.repository(id),
+                body.enabled() == null || body.enabled(),
+                body.minIntervalSeconds() == null ? 0 : body.minIntervalSeconds(),
+                clock.instant()));
+    }
+
+    @PostMapping("/hook/rotate-secret")
+    public PipelineTriggerConfigurationView rotate(
+            @AuthenticationPrincipal com.lightningpom.core.security.Principal caller, @PathVariable String id) {
+        return configuration(triggers.rotateHook(caller, caller.tenant(), Uuids.repository(id), clock.instant()));
+    }
+
+    @DeleteMapping("/hook")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void deleteHook(
+            @AuthenticationPrincipal com.lightningpom.core.security.Principal caller, @PathVariable String id) {
+        triggers.delete(caller, caller.tenant(), Uuids.repository(id), PipelineTriggerKind.HOOK, clock.instant());
+    }
+
+    private static PipelineTriggerConfigurationView configuration(
+            ManagePipelineTriggersUseCase.TriggerConfiguration input) {
+        return new PipelineTriggerConfigurationView(view(input.trigger()), input.secret());
+    }
+
+    private static PipelineTriggerView view(PipelineTrigger trigger) {
+        return new PipelineTriggerView(
+                trigger.id(),
+                trigger.kind(),
+                trigger.cronExpression(),
+                trigger.timezone(),
+                trigger.enabled(),
+                millis(trigger.nextFireAt()),
+                millis(trigger.lastFiredAt()),
+                millis(trigger.lastMissedAt()),
+                trigger.minIntervalSeconds(),
+                trigger.secret() != null);
+    }
+
+    private static Long millis(java.time.Instant at) {
+        return at == null ? null : at.toEpochMilli();
+    }
+
+    public record SaveCronTrigger(
+            String cronExpression, String timezone, Boolean enabled, Integer minIntervalSeconds) {}
+
+    public record SaveHookTrigger(Boolean enabled, Integer minIntervalSeconds) {}
+
+    public record PipelineTriggerView(
+            UUID id,
+            PipelineTriggerKind kind,
+            String cronExpression,
+            String timezone,
+            boolean enabled,
+            Long nextFireAtEpochMillis,
+            Long lastFiredAtEpochMillis,
+            Long lastMissedAtEpochMillis,
+            int minIntervalSeconds,
+            boolean secretConfigured) {}
+
+    public record PipelineTriggerConfigurationView(PipelineTriggerView trigger, String secret) {}
+}

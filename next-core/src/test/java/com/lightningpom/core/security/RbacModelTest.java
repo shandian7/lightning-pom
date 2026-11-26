@@ -62,7 +62,7 @@ class RbacModelTest {
                         .filter(m -> m.kind() == MenuKind.PAGE)
                         .count());
         assertEquals(
-                29,
+                30,
                 MenuCatalog.all().stream()
                         .filter(m -> m.kind() == MenuKind.BUTTON)
                         .count());
@@ -104,7 +104,7 @@ class RbacModelTest {
         assertEquals(1, store.initialized);
         assertEquals(3, store.last.size());
         assertEquals("owner", store.last.get(0).slug());
-        assertEquals(47, store.last.get(0).actions().size());
+        assertEquals(48, store.last.get(0).actions().size());
         assertEquals(14, store.last.get(0).tenantScopedResources().size());
         assertEquals("observer", store.last.get(2).slug());
     }

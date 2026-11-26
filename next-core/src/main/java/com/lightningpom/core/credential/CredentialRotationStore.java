@@ -28,6 +28,9 @@ public interface CredentialRotationStore {
     /** The tenant's sealed environment variables (M15-5): addressed by name rather than by a minted id. */
     String TENANT_VARIABLE = "tenant_variable";
 
+    /** Signed pipeline webhook secrets. */
+    String PIPELINE_TRIGGER = "pipeline_trigger";
+
     /**
      * One row that holds a ciphertext.
      *
@@ -40,9 +43,15 @@ public interface CredentialRotationStore {
 
     /** How many rows still name each version, split by table. */
     record VersionCounts(
-            int asset, int dockerRegistry, int gitRepository, int buildHook, int alertChannel, int tenantVariable) {
+            int asset,
+            int dockerRegistry,
+            int gitRepository,
+            int buildHook,
+            int alertChannel,
+            int tenantVariable,
+            int pipelineTrigger) {
         public int total() {
-            return asset + dockerRegistry + gitRepository + buildHook + alertChannel + tenantVariable;
+            return asset + dockerRegistry + gitRepository + buildHook + alertChannel + tenantVariable + pipelineTrigger;
         }
     }
 

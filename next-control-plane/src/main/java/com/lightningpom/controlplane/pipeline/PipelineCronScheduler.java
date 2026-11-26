@@ -1,0 +1,154 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.build.CronSchedule;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineTrigger;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.pipeline.PipelineTriggerStore;
+import com.lightningpom.core.pipeline.StageRefInvalidException;
+import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.usecase.RunPipelineUseCase;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.UUID;
+import org.springframework.dao.DataAccessException;
+import org.springframework.scheduling.annotation.Scheduled;
+
+/** Database-leased cron scanning with stable occurrence idempotency and one-shot misfire handling. */
+public final class PipelineCronScheduler {
+
+    public static final String MISSED = "pipeline.trigger.missed";
+    private static final System.Logger LOG = System.getLogger(PipelineCronScheduler.class.getName());
+    private static final int SCAN_LIMIT = 64;
+    private static final Duration CLAIM_LEASE = Duration.ofMinutes(1);
+
+    private final PipelineTriggerStore triggers;
+    private final RunPipelineUseCase runs;
+    private final TenantStore tenants;
+    private final AuditRecorder audit;
+    private final UnitOfWork unitOfWork;
+    private final Clock clock;
+    private final Duration misfireGrace;
+    private final String owner = UUID.randomUUID().toString();
+
+    public PipelineCronScheduler(
+            PipelineTriggerStore triggers,
+            RunPipelineUseCase runs,
+            TenantStore tenants,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Clock clock,
+            Duration misfireGrace) {
+        this.triggers = triggers;
+        this.runs = runs;
+        this.tenants = tenants;
+        this.audit = audit;
+        this.unitOfWork = unitOfWork;
+        this.clock = clock;
+        this.misfireGrace = misfireGrace == null || misfireGrace.isNegative() ? Duration.ofSeconds(60) : misfireGrace;
+    }
+
+    @Scheduled(fixedDelayString = "${lightningpom.pipeline.trigger-scan-millis:30000}")
+    public void scan() {
+        tick(clock.instant());
+    }
+
+    public void tick(Instant now) {
+        triggers.cleanupHookRequests(now.minus(Duration.ofMinutes(10)));
+        for (PipelineTrigger trigger : triggers.dueCron(now, SCAN_LIMIT)) {
+            String claimToken = UUID.randomUUID().toString();
+            if (!triggers.claimCron(
+                    trigger.tenantId(), trigger.id(), trigger.nextFireAt(), now, now.plus(CLAIM_LEASE), claimToken)) {
+                continue;
+            }
+            process(trigger, claimToken, now);
+        }
+    }
+
+    private void process(PipelineTrigger trigger, String claimToken, Instant now) {
+        TenantId tenant = TenantId.parse(trigger.tenantId().toString());
+        String reason = null;
+        if (tenants.statusOf(tenant) == TenantStatus.SUSPENDED) {
+            reason = "TENANT_SUSPENDED";
+        } else if (now.isAfter(trigger.nextFireAt().plus(misfireGrace))) {
+            reason = "MISSED";
+        } else {
+            try {
+                runs.startAutomatic(
+                        tenant,
+                        trigger.definitionId(),
+                        PipelineTriggerSource.CRON,
+                        "pipeline-cron:" + trigger.id(),
+                        "cron:" + trigger.nextFireAt().toEpochMilli(),
+                        now);
+            } catch (PipelineDisabledException | PipelineNotFoundException disabled) {
+                reason = "PIPELINE_DISABLED";
+            } catch (PipelineConflictException | StageRefInvalidException | DataAccessException failed) {
+                LOG.log(
+                        System.Logger.Level.WARNING,
+                        "pipeline cron trigger failed trigger=" + trigger.id() + " definition="
+                                + trigger.definitionId(),
+                        failed);
+            }
+        }
+        Instant next;
+        try {
+            next = CronSchedule.parse(trigger.cronExpression()).nextAfter(now, ZoneId.of(trigger.timezone()));
+        } catch (IllegalArgumentException | IllegalStateException | DateTimeException invalid) {
+            LOG.log(
+                    System.Logger.Level.ERROR,
+                    "pipeline cron expression became invalid trigger=" + trigger.id(),
+                    invalid);
+            triggers.delete(
+                    trigger.tenantId(),
+                    trigger.definitionId(),
+                    com.lightningpom.core.pipeline.PipelineTriggerKind.CRON);
+            return;
+        }
+        Instant missedAt = reason == null ? null : now;
+        final String missReason = reason;
+        unitOfWork.run(() -> {
+            if (!triggers.completeCron(
+                    trigger.tenantId(),
+                    trigger.id(),
+                    trigger.nextFireAt(),
+                    claimToken,
+                    next,
+                    missReason == null ? now : trigger.lastFiredAt(),
+                    missedAt,
+                    now)) {
+                return null;
+            }
+            if (missReason != null) {
+                audit.append(AuditEvent.of(
+                        tenant,
+                        "system:pipeline-cron",
+                        MISSED,
+                        AuditTargets.PIPELINE + trigger.definitionId(),
+                        AuditDetails.of(
+                                "definitionId",
+                                trigger.definitionId().toString(),
+                                "triggerId",
+                                trigger.id().toString(),
+                                "kind",
+                                "CRON",
+                                "reason",
+                                missReason),
+                        now));
+            }
+            return null;
+        });
+    }
+}

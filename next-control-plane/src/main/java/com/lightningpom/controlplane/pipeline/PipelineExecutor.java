@@ -15,6 +15,7 @@ import com.lightningpom.core.build.BuildArtifacts;
 import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildReleaseBatch;
+import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
 import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
@@ -24,6 +25,9 @@ import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalStatus;
+import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineJson;
@@ -36,12 +40,14 @@ import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.BuildGateway;
+import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptStore;
@@ -50,6 +56,7 @@ import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
 import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.BuildLogStream;
+import com.lightningpom.protocol.CommandResult;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -83,11 +90,13 @@ public class PipelineExecutor implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(PipelineExecutor.class);
     private static final int NOTIFY_ATTEMPTS = 3;
     private static final Duration RETRY_DELAY = Duration.ofSeconds(30);
+    private static final Duration APPROVAL_LEASE_GRACE = Duration.ofSeconds(30);
     private static final int DRIVE_LOCK_COUNT = 256;
     private final Object[] driveLocks =
             IntStream.range(0, DRIVE_LOCK_COUNT).mapToObj(index -> new Object()).toArray();
 
     private final PipelineStore store;
+    private final PipelineApprovalStore approvals;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
     private final String instanceId;
@@ -117,6 +126,7 @@ public class PipelineExecutor implements ApplicationRunner {
 
     public PipelineExecutor(
             PipelineStore store,
+            PipelineApprovalStore approvals,
             UnitOfWork unitOfWork,
             Clock clock,
             @Value("${lightningpom.pipeline.instance-id:${random.uuid}}") String instanceId,
@@ -143,6 +153,7 @@ public class PipelineExecutor implements ApplicationRunner {
             AlertChannelSender channelSender,
             AuditRecorder audit) {
         this.store = store;
+        this.approvals = approvals;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
         this.instanceId = instanceId;
@@ -236,7 +247,8 @@ public class PipelineExecutor implements ApplicationRunner {
             metrics.queueWaited(Duration.between(run.createdAt(), now));
             run = store.findRun(run.tenantId(), run.id()).orElseThrow();
         }
-        if (run.status() != PipelineRunStatus.RUNNING) {
+        if (run.status() != PipelineRunStatus.RUNNING
+                && !(run.status() == PipelineRunStatus.PAUSED && run.cancelRequestedAt() != null)) {
             return;
         }
         if (!store.heartbeatRun(run.tenantId(), run.id(), run.fencingToken(), instanceId, now.plus(lease), now)) {
@@ -263,28 +275,257 @@ public class PipelineExecutor implements ApplicationRunner {
         List<PipelineStageRun> stageRuns = store.stages(run.tenantId(), run.id());
         Map<String, PipelineStageRun> byKey = new LinkedHashMap<>();
         for (PipelineStageRun stage : stageRuns) {
-            byKey.put(stage.stageKey(), stage);
+            if (stage.targetKey().isEmpty()) {
+                byKey.put(stage.stageKey(), stage);
+            }
         }
-        for (PipelineStageSnapshot definition : stages) {
-            PipelineStageRun stage = byKey.get(definition.stageKey());
-            if (stage != null && stage.isTerminal()) {
+        for (int index = 0; index < stages.size(); ) {
+            PipelineStageSnapshot first = stages.get(index);
+            int groupEnd = index + 1;
+            if (first.parallelGroup() != null && !first.parallelGroup().isBlank()) {
+                while (groupEnd < stages.size()
+                        && first.parallelGroup().equals(stages.get(groupEnd).parallelGroup())) {
+                    groupEnd++;
+                }
+            }
+            boolean pending = false;
+            for (int position = index; position < groupEnd; position++) {
+                PipelineStageSnapshot definition = stages.get(position);
+                PipelineStageRun stage = byKey.get(definition.stageKey());
+                if (stage != null && stage.isTerminal()) {
+                    continue;
+                }
+                if (isScriptFanout(definition)) {
+                    driveScriptFanout(run, definition, stageRuns);
+                    return;
+                }
+                pending = true;
+                if (stage == null) {
+                    createAndStart(run, snapshot, definition, stageRuns);
+                    return;
+                }
+                if (stage.status() == PipelineStageStatus.QUEUED) {
+                    if (!store.startStage(
+                            run.tenantId(),
+                            stage.id(),
+                            run.fencingToken(),
+                            now,
+                            now.plusSeconds(definition.timeoutSeconds()))) {
+                        return;
+                    }
+                } else if (stage.status() == PipelineStageStatus.RUNNING) {
+                    observe(run, definition, stage);
+                }
+            }
+            if (pending) {
+                return;
+            }
+            index = groupEnd;
+        }
+        finishRunSummary(run, snapshot, stageRuns);
+    }
+
+    private CommandOutputSink scriptOutputSink(PipelineRun run, PipelineStageRun stage) {
+        return new CommandOutputSink() {
+            @Override
+            public void accept(com.lightningpom.protocol.CommandOutput output) {
+                logs.write(
+                        run,
+                        stage,
+                        output.stream() == com.lightningpom.protocol.CommandOutputStream.STDOUT
+                                ? BuildLogStream.STDOUT
+                                : BuildLogStream.STDERR,
+                        output.text());
+            }
+
+            @Override
+            public void completed(CommandResult result) {
+                if (result.outputTruncated() || result.outputStreamIncomplete()) {
+                    logs.write(run, stage, BuildLogStream.STDERR, "command output truncated or incomplete\n");
+                    store.markLogTruncated(run.tenantId(), stage.id(), run.fencingToken(), clock.instant());
+                }
+            }
+        };
+    }
+
+    private boolean isScriptFanout(PipelineStageSnapshot definition) {
+        return definition.kind() == PipelineStageKind.SCRIPT
+                && definition.config().agentId() == null
+                && !definition.config().agentIds().isEmpty();
+    }
+
+    private void driveScriptFanout(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
+        List<PipelineStageRun> current = new ArrayList<>(store.stages(run.tenantId(), run.id()));
+        PipelineStageRun parent = current.stream()
+                .filter(stage -> stage.stageKey().equals(definition.stageKey())
+                        && stage.targetKey().isEmpty())
+                .findFirst()
+                .orElse(null);
+        if (parent == null) {
+            createScriptFanout(run, definition, current);
+            return;
+        }
+        List<PipelineStageRun> children = current.stream()
+                .filter(stage -> stage.stageKey().equals(definition.stageKey())
+                        && !stage.targetKey().isEmpty())
+                .toList();
+        for (UUID agentId : definition.config().agentIds()) {
+            String targetKey = agentId.toString();
+            if (children.stream().anyMatch(child -> child.targetKey().equals(targetKey))) {
                 continue;
             }
-            if (stage == null) {
-                createAndStart(run, snapshot, definition, stageRuns);
-            } else if (stage.status() == PipelineStageStatus.QUEUED) {
+            PipelineStageSnapshot childDefinition = scriptFanoutDefinition(definition, agentId);
+            PipelineStageRun child = stage(
+                    run,
+                    childDefinition,
+                    fanoutResolvedJson(childDefinition),
+                    PipelineTargetKind.AGENT,
+                    agentId,
+                    targetKey);
+            unitOfWork.run(() -> {
+                store.createStage(child, run.fencingToken());
+                if (!store.startStage(
+                        run.tenantId(),
+                        child.id(),
+                        run.fencingToken(),
+                        clock.instant(),
+                        clock.instant().plusSeconds(definition.timeoutSeconds()))) {
+                    throw new IllegalStateException("fan-out child could not start under the current lease");
+                }
+            });
+            children.add(child);
+        }
+        for (PipelineStageRun child : children) {
+            if (child.status() == PipelineStageStatus.QUEUED) {
                 store.startStage(
                         run.tenantId(),
-                        stage.id(),
+                        child.id(),
+                        run.fencingToken(),
+                        clock.instant(),
+                        clock.instant().plusSeconds(definition.timeoutSeconds()));
+            }
+        }
+        for (PipelineStageRun child : children) {
+            if (child.status() == PipelineStageStatus.RUNNING) {
+                observe(run, scriptFanoutDefinition(definition, child.targetId()), child);
+            }
+        }
+        if (children.stream().allMatch(PipelineStageRun::isTerminal)) {
+            finishStage(run, definition, parent, fanoutStatus(children), fanoutError(children), null, null);
+        }
+    }
+
+    private void createScriptFanout(
+            PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
+        PipelineStageRun parent = stage(run, definition, fanoutResolvedJson(definition), null, null, "");
+        List<PipelineStageRun> children = definition.config().agentIds().stream()
+                .map(agentId -> {
+                    PipelineStageSnapshot childDefinition = scriptFanoutDefinition(definition, agentId);
+                    return stage(
+                            run,
+                            childDefinition,
+                            fanoutResolvedJson(childDefinition),
+                            PipelineTargetKind.AGENT,
+                            agentId,
+                            agentId.toString());
+                })
+                .toList();
+        Instant now = clock.instant();
+        unitOfWork.run(() -> {
+            store.createStage(parent, run.fencingToken());
+            store.startStage(
+                    run.tenantId(), parent.id(), run.fencingToken(), now, now.plusSeconds(definition.timeoutSeconds()));
+            for (PipelineStageRun child : children) {
+                store.createStage(child, run.fencingToken());
+                store.startStage(
+                        run.tenantId(),
+                        child.id(),
                         run.fencingToken(),
                         now,
                         now.plusSeconds(definition.timeoutSeconds()));
-            } else if (stage.status() == PipelineStageStatus.RUNNING) {
-                observe(run, definition, stage);
             }
-            return;
+        });
+        for (PipelineStageRun child : children) {
+            execute(
+                    run,
+                    scriptFanoutDefinition(definition, child.targetId()),
+                    child,
+                    new Resolved(
+                            child.resolvedConfigJson(),
+                            child.targetKind(),
+                            child.targetId(),
+                            null,
+                            null,
+                            null,
+                            List.of()),
+                    false);
         }
-        finishRunSummary(run, snapshot, stageRuns);
+    }
+
+    private PipelineStageSnapshot scriptFanoutDefinition(PipelineStageSnapshot definition, UUID agentId) {
+        PipelineStageConfig config = PipelineStageConfig.script(
+                definition.config().scriptId(),
+                agentId,
+                definition.config().variables(),
+                definition.config().secretRefs(),
+                definition.config().environment());
+        return new PipelineStageSnapshot(
+                definition.stageKey(),
+                definition.kind(),
+                definition.positionIndex(),
+                definition.configVersion(),
+                config,
+                definition.failurePolicy(),
+                definition.runIf(),
+                definition.timeoutSeconds(),
+                definition.enabled(),
+                definition.parallelGroup());
+    }
+
+    private String fanoutResolvedJson(PipelineStageSnapshot definition) {
+        Map<String, Object> resolved = new LinkedHashMap<>();
+        resolved.put("scriptId", definition.config().scriptId().toString());
+        resolved.put(
+                "agentId",
+                definition.config().agentId() == null
+                        ? null
+                        : definition.config().agentId().toString());
+        resolved.put(
+                "agentIds",
+                definition.config().agentIds().stream().map(UUID::toString).toList());
+        resolved.put("timeoutSeconds", definition.timeoutSeconds());
+        resolved.put(
+                "environmentKeys",
+                definition.config().environment().keySet().stream().sorted().toList());
+        resolved.put("secretRefs", definition.config().secretRefs());
+        return writeJson(resolved);
+    }
+
+    private PipelineStageStatus fanoutStatus(List<PipelineStageRun> children) {
+        if (children.stream().anyMatch(child -> child.status() == PipelineStageStatus.ABNORMAL)) {
+            return PipelineStageStatus.ABNORMAL;
+        }
+        if (children.stream().anyMatch(child -> child.status() == PipelineStageStatus.FAILED)) {
+            return PipelineStageStatus.FAILED;
+        }
+        if (children.stream().allMatch(child -> child.status() == PipelineStageStatus.CANCELLED)) {
+            return PipelineStageStatus.CANCELLED;
+        }
+        if (children.stream()
+                .allMatch(child -> child.status() == PipelineStageStatus.SUCCEEDED
+                        || child.status() == PipelineStageStatus.SKIPPED)) {
+            return PipelineStageStatus.SUCCEEDED;
+        }
+        return PipelineStageStatus.RUNNING;
+    }
+
+    private String fanoutError(List<PipelineStageRun> children) {
+        if (children.stream().anyMatch(child -> child.status() == PipelineStageStatus.ABNORMAL)) {
+            return "SCRIPT_FANOUT_ABNORMAL";
+        }
+        return children.stream().anyMatch(child -> child.status() == PipelineStageStatus.FAILED)
+                ? "SCRIPT_FANOUT_FAILED"
+                : null;
     }
 
     private void createAndStart(
@@ -294,7 +535,15 @@ public class PipelineExecutor implements ApplicationRunner {
             List<PipelineStageRun> existing) {
         Instant now = clock.instant();
         boolean failureLike = PipelineState.failureLike(existing);
-        boolean stoppedByFailure = PipelineState.stoppedByFailure(snapshot.stages(), existing);
+        List<PipelineStageRun> blocking = existing;
+        if (definition.parallelGroup() != null && !definition.parallelGroup().isBlank()) {
+            blocking = existing.stream()
+                    .filter(stage -> snapshot.stages().stream()
+                            .noneMatch(peer -> peer.stageKey().equals(stage.stageKey())
+                                    && definition.parallelGroup().equals(peer.parallelGroup())))
+                    .toList();
+        }
+        boolean stoppedByFailure = PipelineState.stoppedByFailure(snapshot.stages(), blocking);
         if (!PipelineState.eligible(definition, failureLike, stoppedByFailure, false)) {
             PipelineStageRun skipped = stage(run, definition, "{}", null, null);
             unitOfWork.run(() -> {
@@ -372,6 +621,15 @@ public class PipelineExecutor implements ApplicationRunner {
     }
 
     private void execute(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Resolved resolved) {
+        execute(run, definition, stage, resolved, true);
+    }
+
+    private void execute(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            Resolved resolved,
+            boolean advance) {
         TenantId tenant = TenantId.parse(run.tenantId().toString());
         try {
             switch (definition.kind()) {
@@ -407,7 +665,8 @@ public class PipelineExecutor implements ApplicationRunner {
                                     (long) definition.timeoutSeconds() * 1000,
                                     definition.config().environment(),
                                     clock.instant(),
-                                    this::drive));
+                                    this::drive,
+                                    scriptOutputSink(run, stage)));
                     link(
                             run,
                             stage,
@@ -420,23 +679,49 @@ public class PipelineExecutor implements ApplicationRunner {
                             null);
                 }
                 case RELEASE -> {
-                    List<StartBuildReleaseUseCase.Target> targets = definition.config().targets().stream()
-                            .map(target -> new StartBuildReleaseUseCase.Target(
-                                    target.agentId(), target.rootId(), target.path(), target.replaceExisting()))
-                            .toList();
-                    BuildReleaseBatch batch = identity.run(
-                            run,
-                            () -> startRelease.start(
-                                    identity.principal(run),
-                                    tenant,
-                                    resolved.configId(),
-                                    resolved.buildRunId(),
-                                    new StartBuildReleaseUseCase.Request(
-                                            targets,
-                                            definition.config().preScriptId(),
-                                            definition.config().postScriptId()),
-                                    clock.instant()));
-                    link(run, stage, null, batch.id(), null, null, null, null, resolved.upstreamStageRunId());
+                    List<UUID> batchIds = new ArrayList<>();
+                    for (ReleaseSource source : resolved.releaseSources()) {
+                        List<StartBuildReleaseUseCase.Target> targets = definition.config().targets().stream()
+                                .filter(target -> target.upstreamStageKey() == null
+                                        ? resolved.releaseSources().size() == 1
+                                        : source.upstreamStageKey().equals(target.upstreamStageKey()))
+                                .map(target -> new StartBuildReleaseUseCase.Target(
+                                        target.agentId(), target.rootId(), target.path(), target.replaceExisting()))
+                                .toList();
+                        if (targets.isEmpty()) {
+                            throw new StageRefInvalidException("each release upstream needs at least one target");
+                        }
+                        BuildReleaseBatch batch = identity.run(
+                                run,
+                                () -> startRelease.start(
+                                        identity.principal(run),
+                                        tenant,
+                                        source.configId(),
+                                        source.buildRunId(),
+                                        new StartBuildReleaseUseCase.Request(
+                                                targets,
+                                                definition.config().preScriptId(),
+                                                definition.config().postScriptId()),
+                                        clock.instant()));
+                        batchIds.add(batch.id());
+                    }
+                    link(run, stage, null, batchIds.getFirst(), null, null, null, null, resolved.upstreamStageRunId());
+                    unitOfWork.run(() -> {
+                        store.setReleaseBatchIds(
+                                run.tenantId(), stage.id(), run.fencingToken(), batchIds, clock.instant());
+                        for (ReleaseSource source : resolved.releaseSources()) {
+                            store.createUpstreamArtifact(
+                                    new PipelineStageUpstreamArtifact(
+                                            UUID.randomUUID(),
+                                            run.tenantId(),
+                                            run.id(),
+                                            stage.id(),
+                                            source.upstreamStageRunId(),
+                                            source.artifacts().getFirst().id(),
+                                            clock.instant()),
+                                    run.fencingToken());
+                        }
+                    });
                 }
                 case NOTIFY -> {
                     PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
@@ -477,7 +762,39 @@ public class PipelineExecutor implements ApplicationRunner {
                                 delivery.attempts());
                     }
                 }
-                case APPROVAL -> throw new IllegalStateException("approval is not enabled in phase one");
+                case APPROVAL -> {
+                    Instant now = clock.instant();
+                    Instant deadline = now.plusSeconds(definition.config().approvalTimeoutSeconds());
+                    PipelineApproval approval = new PipelineApproval(
+                            UUID.randomUUID(),
+                            run.tenantId(),
+                            stage.id(),
+                            PipelineApprovalStatus.PENDING,
+                            now,
+                            deadline,
+                            definition.config().approverIds(),
+                            null,
+                            null,
+                            null);
+                    unitOfWork.run(() -> {
+                        approvals.create(approval, run.fencingToken());
+                        if (!store.pauseForApproval(
+                                run.tenantId(),
+                                run.id(),
+                                stage.id(),
+                                run.fencingToken(),
+                                deadline,
+                                deadline.plus(APPROVAL_LEASE_GRACE),
+                                now)) {
+                            throw new IllegalStateException("approval stage could not pause under the current lease");
+                        }
+                    });
+                    logs.write(
+                            run,
+                            stage,
+                            BuildLogStream.STDOUT,
+                            "waiting for approvers deadline=" + deadline.toEpochMilli());
+                }
             }
         } catch (RuntimeException e) {
             finishStage(
@@ -489,7 +806,9 @@ public class PipelineExecutor implements ApplicationRunner {
                     bounded(e.getMessage()),
                     null);
         }
-        driveRun(run);
+        if (advance) {
+            driveRun(run);
+        }
     }
 
     private void observe(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
@@ -499,8 +818,11 @@ public class PipelineExecutor implements ApplicationRunner {
             case SCRIPT -> observeScript(run, definition, stage, tenant);
             case RELEASE -> observeRelease(run, definition, stage, tenant);
             case NOTIFY -> observeNotification(run, definition, stage);
-            case APPROVAL ->
-                finishStage(run, definition, stage, PipelineStageStatus.FAILED, "REFERENCE_GONE", null, null);
+            case APPROVAL -> {
+                if (approvals.find(run.tenantId(), stage.id()).isEmpty()) {
+                    execute(run, definition, stage, resolve(run, definition, store.stages(run.tenantId(), run.id())));
+                }
+            }
         }
     }
 
@@ -586,28 +908,50 @@ public class PipelineExecutor implements ApplicationRunner {
 
     private void observeRelease(
             PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, TenantId tenant) {
-        if (stage.releaseBatchId() == null) {
+        List<UUID> batchIds = store.releaseBatchIds(run.tenantId(), stage.id());
+        if (batchIds.isEmpty() && stage.releaseBatchId() != null) {
+            batchIds = List.of(stage.releaseBatchId());
+        }
+        if (batchIds.isEmpty()) {
             return;
         }
-        BuildReleaseBatch batch =
-                releases.findBatch(tenant, stage.releaseBatchId()).orElse(null);
-        if (batch == null || !batch.status().isTerminal()) {
-            return;
+        List<BuildReleaseBatch> batches = new ArrayList<>();
+        for (UUID batchId : batchIds) {
+            BuildReleaseBatch batch = releases.findBatch(tenant, batchId).orElse(null);
+            if (batch == null || !batch.status().isTerminal()) {
+                return;
+            }
+            batches.add(batch);
         }
-        logs.write(
-                run,
-                stage,
-                BuildLogStream.STDOUT,
-                "release=" + batch.id() + " status=" + batch.status() + " succeeded=" + batch.succeededCount()
-                        + " failed=" + batch.failedCount() + "\n");
-        PipelineStageStatus status = switch (batch.status()) {
-            case RUNNING -> throw new IllegalStateException("release is still running");
-            case SUCCEEDED -> PipelineStageStatus.SUCCEEDED;
-            case PARTIAL -> PipelineStageStatus.PARTIAL;
-            case CANCELLED -> PipelineStageStatus.CANCELLED;
-            case FAILED -> PipelineStageStatus.FAILED;
-        };
-        finishStage(run, definition, stage, status, batch.failureReason(), batch.failureDetail(), null);
+        PipelineStageStatus status;
+        String failureReason = null;
+        String failureDetail = null;
+        if (batches.stream().anyMatch(batch -> batch.status() == BuildReleaseBatchStatus.FAILED)) {
+            status = PipelineStageStatus.FAILED;
+            BuildReleaseBatch failed = batches.stream()
+                    .filter(batch -> batch.status() == BuildReleaseBatchStatus.FAILED)
+                    .findFirst()
+                    .orElseThrow();
+            failureReason = failed.failureReason();
+            failureDetail = failed.failureDetail();
+        } else if (batches.stream().anyMatch(batch -> batch.status() == BuildReleaseBatchStatus.PARTIAL)) {
+            status = PipelineStageStatus.PARTIAL;
+        } else if (batches.stream().allMatch(batch -> batch.status() == BuildReleaseBatchStatus.CANCELLED)) {
+            status = PipelineStageStatus.CANCELLED;
+        } else if (batches.stream().anyMatch(batch -> batch.status() == BuildReleaseBatchStatus.CANCELLED)) {
+            status = PipelineStageStatus.CANCELLED;
+        } else {
+            status = PipelineStageStatus.SUCCEEDED;
+        }
+        for (BuildReleaseBatch batch : batches) {
+            logs.write(
+                    run,
+                    stage,
+                    BuildLogStream.STDOUT,
+                    "release=" + batch.id() + " status=" + batch.status() + " succeeded=" + batch.succeededCount()
+                            + " failed=" + batch.failedCount() + "\n");
+        }
+        finishStage(run, definition, stage, status, failureReason, failureDetail, null);
     }
 
     private void observeNotification(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
@@ -866,6 +1210,7 @@ public class PipelineExecutor implements ApplicationRunner {
         UUID upstreamStageRunId = null;
         UUID buildRunId = null;
         UUID configId = null;
+        List<ReleaseSource> releaseSources = new ArrayList<>();
         switch (definition.kind()) {
             case BUILD -> {
                 BuildConfig build = buildConfigs
@@ -905,30 +1250,46 @@ public class PipelineExecutor implements ApplicationRunner {
                 targetId = config.agentId();
             }
             case RELEASE -> {
-                PipelineStageRun upstream = existing.stream()
-                        .filter(stage -> stage.stageKey().equals(config.upstreamStageKey()))
-                        .findFirst()
-                        .orElseThrow(() -> new IllegalStateException("upstream stage did not run"));
-                if (upstream.status() != PipelineStageStatus.SUCCEEDED || upstream.buildRunId() == null) {
-                    throw new UpstreamNotBuiltException();
+                for (String upstreamKey : config.upstreams()) {
+                    PipelineStageRun upstream = existing.stream()
+                            .filter(stage -> stage.stageKey().equals(upstreamKey))
+                            .findFirst()
+                            .orElseThrow(() -> new IllegalStateException("upstream stage did not run"));
+                    if (upstream.status() != PipelineStageStatus.SUCCEEDED || upstream.buildRunId() == null) {
+                        throw new UpstreamNotBuiltException();
+                    }
+                    List<PipelineArtifactIndex> artifacts = store.artifacts(run.tenantId(), run.id()).stream()
+                            .filter(index -> index.stageRunId().equals(upstream.id()))
+                            .toList();
+                    if (artifacts.isEmpty()) {
+                        throw new UpstreamNotBuiltException();
+                    }
+                    UUID upstreamConfigId = buildConfigs
+                            .find(tenant, upstreamBuildConfig(run, upstream))
+                            .orElseThrow()
+                            .id();
+                    releaseSources.add(new ReleaseSource(
+                            upstreamKey, upstream.id(), upstream.buildRunId(), upstreamConfigId, artifacts));
                 }
-                resolved.put("upstreamStageKeys", List.of(config.upstreamStageKey()));
-                resolved.put("buildRuns", List.of(upstream.buildRunId().toString()));
+                resolved.put("upstreamStageKeys", config.upstreams());
+                resolved.put(
+                        "buildRuns",
+                        releaseSources.stream()
+                                .map(source -> source.buildRunId().toString())
+                                .toList());
                 resolved.put(
                         "artifactRoots",
-                        store.artifacts(run.tenantId(), run.id()).stream()
-                                .filter(index -> index.stageRunId().equals(upstream.id()))
+                        releaseSources.stream()
+                                .flatMap(source -> source.artifacts().stream())
                                 .map(PipelineArtifactIndex::artifactRoot)
                                 .toList());
                 resolved.put("targets", config.targets());
                 resolved.put("preScriptId", config.preScriptId());
                 resolved.put("postScriptId", config.postScriptId());
-                upstreamStageRunId = upstream.id();
-                buildRunId = upstream.buildRunId();
-                configId = buildConfigs
-                        .find(tenant, upstreamBuildConfig(run, upstream))
-                        .orElseThrow()
-                        .id();
+                ReleaseSource first = releaseSources.getFirst();
+                upstreamStageRunId = first.upstreamStageRunId();
+                buildRunId = first.buildRunId();
+                configId = first.configId();
             }
             case NOTIFY -> {
                 resolved.put("channelId", config.channelId().toString());
@@ -939,9 +1300,16 @@ public class PipelineExecutor implements ApplicationRunner {
                 targetKind = PipelineTargetKind.CHANNEL;
                 targetId = config.channelId();
             }
-            case APPROVAL -> throw new IllegalStateException("approval is not enabled in phase one");
+            case APPROVAL -> {
+                resolved.put(
+                        "approverIds",
+                        config.approverIds().stream().map(UUID::toString).toList());
+                resolved.put("timeoutSeconds", config.approvalTimeoutSeconds());
+                resolved.put("timeoutAction", config.approvalTimeoutAction());
+            }
         }
-        return new Resolved(writeJson(resolved), targetKind, targetId, upstreamStageRunId, buildRunId, configId);
+        return new Resolved(
+                writeJson(resolved), targetKind, targetId, upstreamStageRunId, buildRunId, configId, releaseSources);
     }
 
     private UUID upstreamBuildConfig(PipelineRun run, PipelineStageRun upstream) {
@@ -970,6 +1338,16 @@ public class PipelineExecutor implements ApplicationRunner {
             String resolvedJson,
             PipelineTargetKind targetKind,
             UUID targetId) {
+        return stage(run, definition, resolvedJson, targetKind, targetId, "");
+    }
+
+    private PipelineStageRun stage(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            String resolvedJson,
+            PipelineTargetKind targetKind,
+            UUID targetId,
+            String targetKey) {
         Instant now = clock.instant();
         return new PipelineStageRun(
                 UUID.randomUUID(),
@@ -978,7 +1356,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 null,
                 definition.stageKey(),
                 1,
-                "",
+                targetKey,
                 targetKind,
                 targetId,
                 PipelineStageStatus.QUEUED,
@@ -1139,7 +1517,8 @@ public class PipelineExecutor implements ApplicationRunner {
             if (stage.isTerminal()) {
                 continue;
             }
-            if (stage.status() == PipelineStageStatus.QUEUED) {
+            if (stage.status() == PipelineStageStatus.QUEUED
+                    || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
                 unitOfWork.run(() -> store.finishStage(
                         run.tenantId(),
                         run.id(),
@@ -1150,9 +1529,35 @@ public class PipelineExecutor implements ApplicationRunner {
                         null,
                         "CANCELLED_BEFORE_START",
                         clock.instant()));
-            } else if (stage.status() == PipelineStageStatus.RUNNING && stage.cancelRequestedAt() == null) {
+            } else if (stage.status() == PipelineStageStatus.RUNNING
+                    && stage.cancelRequestedAt() == null
+                    && (stage.buildRunId() != null
+                            || stage.commandRunId() != null
+                            || stage.releaseBatchId() != null
+                            || stage.targetKind() == PipelineTargetKind.RUNNER
+                            || stage.targetKind() == PipelineTargetKind.CHANNEL)) {
                 unitOfWork.run(() -> store.requestStageCancel(
                         run.tenantId(), stage.id(), UUID.randomUUID().toString(), clock.instant()));
+            }
+        }
+        for (PipelineStageRun parent : stages) {
+            if (parent.status() != PipelineStageStatus.RUNNING
+                    || !parent.targetKey().isEmpty()) {
+                continue;
+            }
+            List<PipelineStageRun> children = stages.stream()
+                    .filter(stage -> stage.stageKey().equals(parent.stageKey())
+                            && !stage.targetKey().isEmpty())
+                    .toList();
+            if (children.isEmpty() || !children.stream().allMatch(PipelineStageRun::isTerminal)) {
+                continue;
+            }
+            PipelineStageSnapshot definition = snapshot.stages().stream()
+                    .filter(stage -> stage.stageKey().equals(parent.stageKey()))
+                    .findFirst()
+                    .orElse(null);
+            if (definition != null) {
+                finishStage(run, definition, parent, fanoutStatus(children), fanoutError(children), null, null);
             }
         }
         cancellations.dispatch(store.findRun(run.tenantId(), run.id()).orElse(run));
@@ -1243,7 +1648,15 @@ public class PipelineExecutor implements ApplicationRunner {
             UUID targetId,
             UUID upstreamStageRunId,
             UUID buildRunId,
-            UUID configId) {}
+            UUID configId,
+            List<ReleaseSource> releaseSources) {}
+
+    private record ReleaseSource(
+            String upstreamStageKey,
+            UUID upstreamStageRunId,
+            UUID buildRunId,
+            UUID configId,
+            List<PipelineArtifactIndex> artifacts) {}
 
     private static final class UpstreamNotBuiltException extends RuntimeException {
         @Override

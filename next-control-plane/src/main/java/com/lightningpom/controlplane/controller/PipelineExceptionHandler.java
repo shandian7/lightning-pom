@@ -1,11 +1,15 @@
 package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.controlplane.error.ErrorView;
+import com.lightningpom.core.pipeline.ApprovalDeniedException;
+import com.lightningpom.core.pipeline.ApprovalNotPendingException;
 import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
+import com.lightningpom.core.pipeline.PipelineHookReplayException;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
@@ -52,6 +56,28 @@ public class PipelineExceptionHandler {
         ErrorView error = new ErrorView(e.getMessage(), "PIPELINE_CONFLICT");
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ConflictView(error.error(), error.code(), e.activeRunId()));
+    }
+
+    @ExceptionHandler(ApprovalDeniedException.class)
+    ResponseEntity<ErrorView> approvalDenied(ApprovalDeniedException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorView(e.getMessage(), "APPROVAL_DENIED"));
+    }
+
+    @ExceptionHandler(ApprovalNotPendingException.class)
+    ResponseEntity<ErrorView> approvalNotPending(ApprovalNotPendingException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "APPROVAL_NOT_PENDING"));
+    }
+
+    @ExceptionHandler(PipelineHookReplayException.class)
+    ResponseEntity<ErrorView> hookReplay(PipelineHookReplayException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_HOOK_REPLAY"));
+    }
+
+    @ExceptionHandler(PipelineHookRateLimitException.class)
+    ResponseEntity<ErrorView> hookRateLimited(PipelineHookRateLimitException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_HOOK_RATE_LIMITED"));
     }
 
     @ExceptionHandler(PipelineCancelNotAllowedException.class)

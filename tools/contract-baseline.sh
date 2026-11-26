@@ -9,9 +9,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Dlightningpom.contract.write=true" \
 ./mvnw -B -ntp -pl next-archtests -am \
     -Dtest=ContractBaselineInventoryTest \
     -Dsurefire.failIfNoSpecifiedTests=false \
     -Dspotless.check.skip=true \
-    -Dlightningpom.contract.write=true \
     test

@@ -136,6 +136,7 @@ public final class RotateCredentialKeysUseCase {
             case CredentialRotationStore.BUILD_HOOK -> hooks.seal(hooks.open(old));
             case CredentialRotationStore.ALERT_CHANNEL -> alertChannels.seal(alertChannels.open(old));
             case CredentialRotationStore.TENANT_VARIABLE -> tenantVariables.seal(tenantVariables.open(old));
+            case CredentialRotationStore.PIPELINE_TRIGGER -> hooks.seal(hooks.open(old));
             default -> throw new IllegalArgumentException("unknown credential table " + row.table());
         };
     }

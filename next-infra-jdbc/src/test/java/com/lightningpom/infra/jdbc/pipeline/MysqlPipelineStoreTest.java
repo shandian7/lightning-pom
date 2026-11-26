@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
@@ -23,6 +26,9 @@ import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTemplate;
+import com.lightningpom.core.pipeline.PipelineTrigger;
+import com.lightningpom.core.pipeline.PipelineTriggerKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
@@ -359,6 +365,88 @@ class MysqlPipelineStoreTest {
                 String.class,
                 definition.tenantId().toString(),
                 stage.id().toString()));
+    }
+
+    @Test
+    void phaseTwoTriggerApprovalAndTemplateStoresUseMySqlConstraints() {
+        PipelineDefinition definition = definition();
+        PipelineStore pipelines = store();
+        pipelines.createDefinition(definition);
+        UUID tenant = definition.tenantId();
+
+        JdbcPipelineTriggerStore triggers = new JdbcPipelineTriggerStore(jdbc);
+        triggers.upsertCron(tenant, definition.id(), "*/5 * * * *", "UTC", true, 0, AT, AT);
+        PipelineTrigger cron = triggers.triggers(tenant, definition.id()).getFirst();
+        assertTrue(triggers.claimCron(tenant, cron.id(), AT, AT, AT.plusSeconds(60), "cron-owner"));
+        assertFalse(triggers.claimCron(tenant, cron.id(), AT, AT, AT.plusSeconds(60), "cron-other"));
+        assertTrue(triggers.completeCron(tenant, cron.id(), AT, "cron-owner", AT.plusSeconds(300), AT, null, AT));
+        triggers.upsertHook(tenant, definition.id(), true, 60, new SealedSecret("v1:cipher", 1), AT);
+        PipelineTrigger hook = triggers.findHook(triggers.triggers(tenant, definition.id()).stream()
+                        .filter(row -> row.kind() == PipelineTriggerKind.HOOK)
+                        .findFirst()
+                        .orElseThrow()
+                        .id())
+                .orElseThrow();
+        assertTrue(triggers.reserveHookRequest(tenant, hook.id(), "event-1", AT.getEpochSecond(), "a".repeat(64), AT));
+        assertFalse(triggers.reserveHookRequest(tenant, hook.id(), "event-1", AT.getEpochSecond(), "a".repeat(64), AT));
+        assertTrue(triggers.claimHook(tenant, hook.id(), AT, 60));
+        assertFalse(triggers.claimHook(tenant, hook.id(), AT.plusSeconds(1), 60));
+        assertTrue(triggers.rotateHookSecret(tenant, hook.id(), new SealedSecret("v2:cipher", 2), AT));
+
+        JdbcPipelineTemplateStore templateStore = new JdbcPipelineTemplateStore(jdbc);
+        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition);
+        PipelineTemplate template = new PipelineTemplate(
+                UUID.randomUUID(), tenant, "mysql-template", "", 1, snapshot.stages(), "owner", "owner", AT, AT, null);
+        templateStore.create(template);
+        PipelineTemplate updated = new PipelineTemplate(
+                template.id(),
+                tenant,
+                template.name(),
+                template.description(),
+                2,
+                template.stages(),
+                template.createdBy(),
+                template.updatedBy(),
+                template.createdAt(),
+                AT.plusSeconds(1),
+                null);
+        assertTrue(templateStore.update(updated, 1));
+        assertEquals(2, templateStore.find(tenant, template.id()).orElseThrow().templateVersion());
+        assertTrue(templateStore.softDelete(tenant, template.id(), AT.plusSeconds(2)));
+        assertTrue(templateStore.find(tenant, template.id()).isEmpty());
+
+        PipelineRun run = pipelines.createRun(definition, run(definition, 1)).run();
+        assertTrue(pipelines.claimRun(tenant, run.id(), 0, "instance", AT.plusSeconds(90), AT));
+        PipelineStageRun stage = stage(run, UUID.randomUUID());
+        pipelines.createStage(stage, 1);
+        assertTrue(pipelines.startStage(tenant, stage.id(), 1, AT, AT.plusSeconds(60)));
+        assertTrue(pipelines.pauseForApproval(
+                tenant, run.id(), stage.id(), 1, AT.plusSeconds(60), AT.plusSeconds(120), AT));
+        JdbcPipelineApprovalStore approvals = new JdbcPipelineApprovalStore(jdbc);
+        PipelineApproval approval = new PipelineApproval(
+                UUID.randomUUID(),
+                tenant,
+                stage.id(),
+                PipelineApprovalStatus.PENDING,
+                AT,
+                AT.plusSeconds(60),
+                List.of(UUID.randomUUID()),
+                null,
+                null,
+                null);
+        approvals.create(approval, 1);
+        assertTrue(approvals.decide(
+                tenant,
+                stage.id(),
+                PipelineApprovalStatus.PENDING,
+                PipelineApprovalStatus.APPROVED,
+                "owner",
+                "approved",
+                AT.plusSeconds(1),
+                1));
+        assertEquals(
+                PipelineApprovalStatus.APPROVED,
+                approvals.find(tenant, stage.id()).orElseThrow().status());
     }
 
     private static PipelineStore store() {

@@ -6,6 +6,7 @@ import {
   Collapse,
   Descriptions,
   Empty,
+  Input,
   Modal,
   Space,
   Table,
@@ -15,6 +16,7 @@ import {
 } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  approvePipelineStage,
   cancelPipelineRun,
   downloadPipelineArtifact,
   getPipelineLogs,
@@ -24,6 +26,7 @@ import {
   listPipelineArtifacts,
   listPipelineStages,
   rerunPipeline,
+  rejectPipelineStage,
   type PipelineArtifactView,
   type PipelineLogEntry,
   type PipelineManifestEntry,
@@ -53,6 +56,10 @@ export function PipelineRunDetail(props: {
   const [loading, setLoading] = useState(true);
   const [logStage, setLogStage] = useState<PipelineStageView | null>(null);
   const [manifest, setManifest] = useState<PipelineArtifactView | null>(null);
+  const [decision, setDecision] = useState<{ stage: PipelineStageView; approve: boolean } | null>(
+    null,
+  );
+  const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
@@ -100,6 +107,20 @@ export function PipelineRunDetail(props: {
     window.location.hash = `#/pipelines/runs/${props.definitionId}/${answer.id}`;
   };
 
+  const decide = async () => {
+    if (!decision) return;
+    setBusy(true);
+    const answer = decision.approve
+      ? await approvePipelineStage(props.runId, decision.stage.stageRunId, comment)
+      : await rejectPipelineStage(props.runId, decision.stage.stageRunId, comment);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    setDecision(null);
+    setComment('');
+    void refresh();
+  };
+
   const download = async (artifact: PipelineArtifactView, entry: PipelineManifestEntry) => {
     const answer = await downloadPipelineArtifact(props.runId, artifact.id, entry.name);
     if (isFailure(answer)) return onWriteFailure(answer);
@@ -143,7 +164,11 @@ export function PipelineRunDetail(props: {
             <Space orientation="vertical">
               <Space wrap>
                 <Typography.Text strong>{stage.stageKey}</Typography.Text>
+                {stage.targetKey ? <Tag color="blue">{stage.targetKey}</Tag> : null}
                 <Tag>{stage.status}</Tag>
+                {definition?.parallelGroup ? (
+                  <Tag color="blue">{definition.parallelGroup}</Tag>
+                ) : null}
                 {stage.reason ? <Tag color="warning">{stage.reason}</Tag> : null}
                 <Button size="small" onClick={() => setLogStage(stage)}>
                   {t('pipelines.logs')}
@@ -174,17 +199,23 @@ export function PipelineRunDetail(props: {
                   <Typography.Text>buildRunId={stage.buildRunId}</Typography.Text>
                 )
               ) : null}
-              {stage.releaseBatchId ? (
-                configId ? (
-                  <Typography.Link
-                    href={`#/builds/configs/${configId}/release/${stage.releaseBatchId}`}
-                  >
-                    releaseBatchId={stage.releaseBatchId}
-                  </Typography.Link>
-                ) : (
-                  <Typography.Text>releaseBatchId={stage.releaseBatchId}</Typography.Text>
-                )
-              ) : null}
+              {stage.releaseBatchIds.length || stage.releaseBatchId
+                ? (stage.releaseBatchIds.length
+                    ? stage.releaseBatchIds
+                    : [stage.releaseBatchId as string]
+                  ).map((batchId) =>
+                    configId && stage.releaseBatchIds.length <= 1 ? (
+                      <Typography.Link
+                        key={batchId}
+                        href={`#/builds/configs/${configId}/release/${batchId}`}
+                      >
+                        releaseBatchId={batchId}
+                      </Typography.Link>
+                    ) : (
+                      <Typography.Text key={batchId}>releaseBatchId={batchId}</Typography.Text>
+                    ),
+                  )
+                : null}
               {stage.scriptRunId ? (
                 scriptId ? (
                   <Typography.Link href={`#/scripts/${scriptId}/history/${stage.scriptRunId}`}>
@@ -206,6 +237,44 @@ export function PipelineRunDetail(props: {
               ) : null}
               {stage.notificationLastError ? (
                 <Typography.Text type="danger">{stage.notificationLastError}</Typography.Text>
+              ) : null}
+              {stage.approval ? (
+                <Space orientation="vertical">
+                  <Typography.Text>
+                    {t('pipelines.approval.status')}: {stage.approval.status}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t('pipelines.approval.approvers')}: {stage.approval.approverIds.join(', ')}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t('pipelines.approval.deadline')}:{' '}
+                    {new Date(stage.approval.deadlineAtEpochMillis).toLocaleString()}
+                  </Typography.Text>
+                  {stage.status === 'WAITING_APPROVAL' && stage.approval.status === 'PENDING' ? (
+                    <Can action="APPROVE_PIPELINES">
+                      <Space>
+                        <Button
+                          type="primary"
+                          onClick={() => {
+                            setComment('');
+                            setDecision({ stage, approve: true });
+                          }}
+                        >
+                          {t('pipelines.approval.approve')}
+                        </Button>
+                        <Button
+                          danger
+                          onClick={() => {
+                            setComment('');
+                            setDecision({ stage, approve: false });
+                          }}
+                        >
+                          {t('pipelines.approval.reject')}
+                        </Button>
+                      </Space>
+                    </Can>
+                  ) : null}
+                </Space>
               ) : null}
               <Collapse
                 size="small"
@@ -331,6 +400,24 @@ export function PipelineRunDetail(props: {
           />
         ) : null}
       </Space>
+      {decision ? (
+        <Modal
+          title={
+            decision.approve ? t('pipelines.approval.approve') : t('pipelines.approval.reject')
+          }
+          open
+          onOk={() => void decide()}
+          onCancel={() => setDecision(null)}
+          confirmLoading={busy}
+        >
+          <Input.TextArea
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            placeholder={t('pipelines.approval.comment')}
+            autoSize={{ minRows: 3, maxRows: 6 }}
+          />
+        </Modal>
+      ) : null}
       {logStage ? (
         <StageLogModal
           stage={logStage}

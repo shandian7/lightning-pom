@@ -154,6 +154,8 @@ export const commonEn = {
   'failure.code.pipelineConflict':
     'This pipeline already has an active run; wait for it or cancel it first',
   'failure.code.pipelineDisabled': 'This pipeline is disabled; enable it before triggering a run',
+  'failure.code.approvalDenied': 'You are not allowed to decide this pipeline approval',
+  'failure.code.approvalNotPending': 'This approval is no longer waiting for a decision',
   'failure.code.runNotCancellable': 'This run cannot be cancelled in its current state',
   'failure.code.stageRefInvalid':
     'A stage reference is invalid; check its upstream stage and release targets',

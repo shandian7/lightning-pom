@@ -100,6 +100,28 @@ class PipelineJsonTest {
         assertEquals("build-app", snapshot.stages().getFirst().stageKey());
     }
 
+    @Test
+    void phaseTwoSnapshotFieldsAreWrittenWithoutDroppingParallelGroups() {
+        PipelineStageConfig config = PipelineStageConfig.scriptFanout(
+                UUID.randomUUID(), List.of(UUID.randomUUID(), UUID.randomUUID()), Map.of(), Map.of(), Map.of());
+        PipelineStageSnapshot stage = new PipelineStageSnapshot(
+                "checks",
+                PipelineStageKind.SCRIPT,
+                0,
+                1,
+                config,
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                "compliance");
+        String json =
+                PipelineJson.writeSnapshot(new PipelineDefinitionSnapshot("pipeline", "", true, 2, List.of(stage)));
+
+        assertTrue(json.contains("\"parallelGroup\":\"compliance\""), json);
+        assertTrue(json.contains("\"agentIds\":["), json);
+    }
+
     private static PipelineStageDefinition definition(String key, PipelineStageKind kind, int position) {
         PipelineStageConfig config = kind == PipelineStageKind.BUILD
                 ? PipelineStageConfig.build(UUID.randomUUID())

@@ -288,7 +288,23 @@ class RestSurfaceInventoryTest {
             "GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest",
             "GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download",
             "POST /api/v1/pipeline-runs/{runId}/cancel",
-            "POST /api/v1/pipeline-runs/{runId}/rerun");
+            "POST /api/v1/pipeline-runs/{runId}/rerun",
+            "POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve",
+            "POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/reject",
+            "GET /api/v1/pipelines/{id}/triggers",
+            "PUT /api/v1/pipelines/{id}/triggers/cron",
+            "DELETE /api/v1/pipelines/{id}/triggers/cron",
+            "PUT /api/v1/pipelines/{id}/triggers/hook",
+            "DELETE /api/v1/pipelines/{id}/triggers/hook",
+            "POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret",
+            "POST /api/v1/pipeline-hooks/{hookId}",
+            "POST /api/v1/pipelines/{id}/templates",
+            "GET /api/v1/pipeline-templates",
+            "POST /api/v1/pipeline-templates",
+            "GET /api/v1/pipeline-templates/{templateId}",
+            "PUT /api/v1/pipeline-templates/{templateId}",
+            "DELETE /api/v1/pipeline-templates/{templateId}",
+            "POST /api/v1/pipeline-templates/{templateId}/instantiate");
 
     @Test
     void theHttpSurfaceIsExactlyTheWalkedThroughList() {
@@ -357,7 +373,10 @@ class RestSurfaceInventoryTest {
                 "UpdatesController",
                 "UserController",
                 "PipelineController",
-                "PipelineRunController");
+                "PipelineRunController",
+                "PipelineTriggerController",
+                "PipelineHookReceiverController",
+                "PipelineTemplateController");
 
         assertEquals(
                 expected,

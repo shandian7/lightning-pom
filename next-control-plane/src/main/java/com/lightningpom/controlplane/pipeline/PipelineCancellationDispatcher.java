@@ -31,6 +31,9 @@ import com.lightningpom.core.usecase.CancelBuildReleaseUseCase;
 import com.lightningpom.core.usecase.CancelBuildRunUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -219,18 +222,31 @@ public class PipelineCancellationDispatcher {
     }
 
     private void cancelRelease(PipelineRun run, PipelineStageRun stage, TenantId tenant) {
-        BuildReleaseBatch batch =
-                releases.findBatch(tenant, stage.releaseBatchId()).orElse(null);
-        if (batch == null || !batch.status().isTerminal()) {
-            try {
-                cancelRelease.cancel(identity.principal(run), tenant, stage.releaseBatchId(), clock.instant());
-            } catch (BuildReleaseRefusedException alreadyFinished) {
-                LOG.debug("release {} finished before pipeline cancellation dispatch", stage.releaseBatchId());
-            }
-            batch = releases.findBatch(tenant, stage.releaseBatchId()).orElse(batch);
+        List<UUID> batchIds = store.releaseBatchIds(tenant.value(), stage.id());
+        if (batchIds.isEmpty() && stage.releaseBatchId() != null) {
+            batchIds = List.of(stage.releaseBatchId());
         }
-        if (batch != null && batch.status().isTerminal()) {
-            boolean partial = batch.succeededCount() > 0;
+        List<BuildReleaseBatch> batches = new ArrayList<>();
+        for (UUID batchId : batchIds) {
+            BuildReleaseBatch batch = releases.findBatch(tenant, batchId).orElse(null);
+            if (batch == null) {
+                return;
+            }
+            if (!batch.status().isTerminal()) {
+                try {
+                    cancelRelease.cancel(identity.principal(run), tenant, batchId, clock.instant());
+                } catch (BuildReleaseRefusedException alreadyFinished) {
+                    LOG.debug("release {} finished before pipeline cancellation dispatch", batchId);
+                }
+                batch = releases.findBatch(tenant, batchId).orElse(batch);
+            }
+            if (!batch.status().isTerminal()) {
+                return;
+            }
+            batches.add(batch);
+        }
+        if (!batches.isEmpty()) {
+            boolean partial = batches.stream().anyMatch(batch -> batch.succeededCount() > 0);
             acknowledge(run, stage, PipelineCancelResult.EXITED, true, partial);
         }
     }

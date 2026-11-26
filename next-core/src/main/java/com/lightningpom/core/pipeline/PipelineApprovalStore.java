@@ -1,0 +1,26 @@
+package com.lightningpom.core.pipeline;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Tenant-scoped approval request persistence. */
+public interface PipelineApprovalStore {
+
+    Optional<PipelineApproval> find(UUID tenantId, UUID stageRunId);
+
+    List<PipelineApproval> due(Instant now, int limit);
+
+    void create(PipelineApproval approval, long runToken);
+
+    boolean decide(
+            UUID tenantId,
+            UUID stageRunId,
+            PipelineApprovalStatus expected,
+            PipelineApprovalStatus decision,
+            String decidedBy,
+            String comment,
+            Instant now,
+            long runToken);
+}

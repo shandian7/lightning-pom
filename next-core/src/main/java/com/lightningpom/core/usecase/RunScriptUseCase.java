@@ -18,6 +18,7 @@ import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.core.port.UnitOfWork;
@@ -204,7 +205,7 @@ public final class RunScriptUseCase {
             Long timeoutMillis,
             Map<String, String> environment,
             Instant now) {
-        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment);
+        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, null);
         Script script = prepared.script();
         CommandResult result = dispatch.dispatch(
                 caller, caller.tenant(), agentId, prepared.command(), now, AuditTargets.SCRIPT + script.id());
@@ -264,7 +265,8 @@ public final class RunScriptUseCase {
             Map<String, String> secretRefs,
             Long timeoutMillis,
             Instant now) {
-        return start(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, now, null, null, null, null);
+        return start(
+                caller, scriptId, agentId, variables, secretRefs, timeoutMillis, now, null, null, null, null, null);
     }
 
     /**
@@ -294,6 +296,7 @@ public final class RunScriptUseCase {
                 createdInTx,
                 Map.of(),
                 null,
+                null,
                 null);
     }
 
@@ -308,6 +311,21 @@ public final class RunScriptUseCase {
             Map<String, String> environment,
             Instant now,
             Runnable onTerminal) {
+        return startTracked(
+                caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, now, onTerminal, null);
+    }
+
+    public AsyncScriptRun startTracked(
+            Principal caller,
+            UUID scriptId,
+            AgentId agentId,
+            Map<String, String> variables,
+            Map<String, String> secretRefs,
+            Long timeoutMillis,
+            Map<String, String> environment,
+            Instant now,
+            Runnable onTerminal,
+            CommandOutputSink outputSink) {
         UUID scriptRunId = UUID.randomUUID();
         CommandRun command = start(
                 caller,
@@ -320,7 +338,8 @@ public final class RunScriptUseCase {
                 null,
                 environment,
                 scriptRunId,
-                onTerminal);
+                onTerminal,
+                outputSink);
         return new AsyncScriptRun(scriptRunId, command);
     }
 
@@ -335,11 +354,13 @@ public final class RunScriptUseCase {
             Consumer<CommandRun> createdInTx,
             Map<String, String> environment,
             UUID scriptRunId,
-            Runnable onTerminal) {
+            Runnable onTerminal,
+            CommandOutputSink outputSink) {
         if (commandRuns == null || commandRunExecutor == null) {
             throw new IllegalStateException("the asynchronous run store is not wired");
         }
-        Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment);
+        Prepared prepared =
+                prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, outputSink);
         Script script = prepared.script();
         CommandDispatch command = prepared.command();
         CommandRun run = new CommandRun(
@@ -395,7 +416,8 @@ public final class RunScriptUseCase {
             Map<String, String> variables,
             Map<String, String> secretRefs,
             Long timeoutMillis,
-            Map<String, String> environment) {
+            Map<String, String> environment,
+            CommandOutputSink outputSink) {
         RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
         long timeout = timeout(timeoutMillis);
         Script script = scripts.find(caller.tenant(), scriptId)
@@ -418,7 +440,7 @@ public final class RunScriptUseCase {
                 null,
                 timeout,
                 environment == null ? Map.of() : Map.copyOf(environment));
-        return new Prepared(caller, script, agentId, command, variables, secretRefs);
+        return new Prepared(caller, script, agentId, command, variables, secretRefs, outputSink);
     }
 
     private void runInBackground(Prepared prepared, UUID runId, UUID scriptRunId) {
@@ -431,7 +453,8 @@ public final class RunScriptUseCase {
                     prepared.agentId(),
                     prepared.command(),
                     Instant.now(),
-                    AuditTargets.SCRIPT + prepared.script().id());
+                    AuditTargets.SCRIPT + prepared.script().id(),
+                    prepared.outputSink());
             finishRun(tenant, runId, runStatus(result), failureOf(result), result, Instant.now());
             recordScriptRun(prepared, result, Instant.now(), scriptRunId);
         } catch (CommandTimedOutException timedOut) {
@@ -524,7 +547,8 @@ public final class RunScriptUseCase {
             AgentId agentId,
             CommandDispatch command,
             Map<String, String> variables,
-            Map<String, String> secretRefs) {}
+            Map<String, String> secretRefs,
+            CommandOutputSink outputSink) {}
 
     /**
      * The four answers the history filters by. A null exit code means the process did not exit; whether that

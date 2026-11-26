@@ -317,7 +317,7 @@ class RotateCredentialKeysUseCaseTest {
         public Map<Integer, VersionCounts> countsByVersion() {
             Map<Integer, VersionCounts> counts = new TreeMap<>();
             for (SecretRow row : rows.values()) {
-                VersionCounts current = counts.getOrDefault(row.keyVersion(), new VersionCounts(0, 0, 0, 0, 0, 0));
+                VersionCounts current = counts.getOrDefault(row.keyVersion(), new VersionCounts(0, 0, 0, 0, 0, 0, 0));
                 VersionCounts next = switch (row.table()) {
                     case ASSET ->
                         new VersionCounts(
@@ -326,7 +326,8 @@ class RotateCredentialKeysUseCaseTest {
                                 current.gitRepository(),
                                 current.buildHook(),
                                 current.alertChannel(),
-                                current.tenantVariable());
+                                current.tenantVariable(),
+                                current.pipelineTrigger());
                     case DOCKER_REGISTRY ->
                         new VersionCounts(
                                 current.asset(),
@@ -334,7 +335,8 @@ class RotateCredentialKeysUseCaseTest {
                                 current.gitRepository(),
                                 current.buildHook(),
                                 current.alertChannel(),
-                                current.tenantVariable());
+                                current.tenantVariable(),
+                                current.pipelineTrigger());
                     case GIT_REPOSITORY ->
                         new VersionCounts(
                                 current.asset(),
@@ -342,7 +344,8 @@ class RotateCredentialKeysUseCaseTest {
                                 current.gitRepository() + 1,
                                 current.buildHook(),
                                 current.alertChannel(),
-                                current.tenantVariable());
+                                current.tenantVariable(),
+                                current.pipelineTrigger());
                     case TENANT_VARIABLE ->
                         new VersionCounts(
                                 current.asset(),
@@ -350,7 +353,17 @@ class RotateCredentialKeysUseCaseTest {
                                 current.gitRepository(),
                                 current.buildHook(),
                                 current.alertChannel(),
-                                current.tenantVariable() + 1);
+                                current.tenantVariable() + 1,
+                                current.pipelineTrigger());
+                    case PIPELINE_TRIGGER ->
+                        new VersionCounts(
+                                current.asset(),
+                                current.dockerRegistry(),
+                                current.gitRepository(),
+                                current.buildHook(),
+                                current.alertChannel(),
+                                current.tenantVariable(),
+                                current.pipelineTrigger() + 1);
                     default ->
                         new VersionCounts(
                                 current.asset(),
@@ -358,7 +371,8 @@ class RotateCredentialKeysUseCaseTest {
                                 current.gitRepository(),
                                 current.buildHook() + 1,
                                 current.alertChannel(),
-                                current.tenantVariable());
+                                current.tenantVariable(),
+                                current.pipelineTrigger());
                 };
                 counts.put(row.keyVersion(), next);
             }

@@ -37,6 +37,7 @@ import {
   listPipelines,
   listPipelineRuns,
   listScripts,
+  savePipelineAsTemplate,
   setPipelineEnabled,
   startPipeline,
   updatePipeline,
@@ -63,19 +64,32 @@ import { useHashRoute } from '../hooks/useHashRoute';
 import { Can } from '../permissions/PermissionProvider';
 import { PipelineRunDetail } from './pipeline/PipelineRunDetail';
 import { PipelineStatusTag } from './pipeline/PipelineStatusTag';
+import { PipelineTemplates } from './pipeline/PipelineTemplates';
+import { PipelineTriggers } from './pipeline/PipelineTriggers';
 
 const KIND_OPTIONS = [
   { value: 'BUILD', label: 'BUILD' },
   { value: 'SCRIPT', label: 'SCRIPT' },
   { value: 'RELEASE', label: 'RELEASE' },
   { value: 'NOTIFY', label: 'NOTIFY' },
+  { value: 'APPROVAL', label: 'APPROVAL' },
 ];
 
 export function PipelinesScreen(props: { report: Reporter }) {
   const { segments, navigate } = useHashRoute('pipelines');
   const runRoute = segments[1] === 'runs';
+  const templateRoute = segments[1] === 'templates';
   const definitionId = runRoute ? (segments[2] ?? null) : (segments[1] ?? null);
   const runId = runRoute ? (segments[3] ?? null) : null;
+  if (templateRoute) {
+    return (
+      <PipelineTemplates
+        report={props.report}
+        onBack={() => navigate('')}
+        onOpenDefinition={(id) => navigate(id)}
+      />
+    );
+  }
   if (definitionId && runId) {
     return (
       <PipelineRunDetail
@@ -96,10 +110,20 @@ export function PipelinesScreen(props: { report: Reporter }) {
       />
     );
   }
-  return <PipelineList report={props.report} onOpen={(id) => navigate(id)} />;
+  return (
+    <PipelineList
+      report={props.report}
+      onOpen={(id) => navigate(id)}
+      onOpenTemplates={() => navigate('templates')}
+    />
+  );
 }
 
-function PipelineList(props: { report: Reporter; onOpen: (id: string) => void }) {
+function PipelineList(props: {
+  report: Reporter;
+  onOpen: (id: string) => void;
+  onOpenTemplates: () => void;
+}) {
   const onReadFailure = props.report('pipeline-list');
   const onWriteFailure = props.report('pipeline-write');
   const [page, setPage] = useState<Page<PipelineDefinitionSummaryView> | null>(null);
@@ -248,6 +272,9 @@ function PipelineList(props: { report: Reporter; onOpen: (id: string) => void })
               {t('pipelines.create')}
             </Button>
           </Can>
+          <Can action="READ_PIPELINE_DETAILS">
+            <Button onClick={props.onOpenTemplates}>{t('pipelines.templates.title')}</Button>
+          </Can>
           <Input.Search
             allowClear
             placeholder={t('common.name')}
@@ -320,6 +347,8 @@ function PipelineDefinitionDetail(props: {
   const [history, setHistory] = useState<PipelineRunSummaryView[]>([]);
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState('');
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
@@ -355,6 +384,16 @@ function PipelineDefinitionDetail(props: {
     props.onRun(answer.id);
   };
 
+  const saveTemplate = async () => {
+    setBusy(true);
+    const answer = await savePipelineAsTemplate(props.id, templateName, definition?.description);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    setSavingTemplate(false);
+    setTemplateName('');
+  };
+
   if (!definition && !loading) {
     return (
       <Alert
@@ -383,6 +422,14 @@ function PipelineDefinitionDetail(props: {
             >
               {t('pipelines.run')}
             </Button>
+            <Button
+              onClick={() => {
+                setTemplateName(`${definition?.name ?? 'pipeline'}-template`);
+                setSavingTemplate(true);
+              }}
+            >
+              {t('pipelines.templates.save')}
+            </Button>
           </Can>
         </Space>
         {definition ? (
@@ -407,6 +454,9 @@ function PipelineDefinitionDetail(props: {
             ]}
           />
         ) : null}
+        {definition ? (
+          <PipelineTriggers definitionId={definition.id} report={props.report} />
+        ) : null}
         {definition?.stages.map((stage) => (
           <Card
             key={stage.stageKey}
@@ -417,6 +467,7 @@ function PipelineDefinitionDetail(props: {
               <Tag>{stage.failurePolicy}</Tag>
               <Tag>{stage.runIf}</Tag>
               <Tag>{stage.timeoutSeconds}s</Tag>
+              {stage.parallelGroup ? <Tag color="blue">{stage.parallelGroup}</Tag> : null}
               {!stage.enabled ? <Tag>DISABLED</Tag> : null}
             </Space>
             <pre>{JSON.stringify(stage.config, null, 2)}</pre>
@@ -449,6 +500,19 @@ function PipelineDefinitionDetail(props: {
           pagination={false}
         />
       </Space>
+      <Modal
+        title={t('pipelines.templates.save')}
+        open={savingTemplate}
+        onOk={() => void saveTemplate()}
+        confirmLoading={busy}
+        onCancel={() => setSavingTemplate(false)}
+      >
+        <Input
+          value={templateName}
+          onChange={(event) => setTemplateName(event.target.value)}
+          placeholder={t('common.name')}
+        />
+      </Modal>
       {editor && definition ? (
         <PipelineEditor
           initial={definition}
@@ -534,8 +598,12 @@ function PipelineEditor(props: {
         stages: stages.map((stage, index) => ({
           ...stage,
           positionIndex: index,
-          configVersion: 1,
+          configVersion: stage.configVersion ?? 1,
           config: normalizeConfig(stage),
+          timeoutSeconds:
+            stage.kind === 'APPROVAL'
+              ? (stage.config.approvalTimeoutSeconds ?? 3600)
+              : stage.timeoutSeconds,
         })),
       };
       setSaving(true);
@@ -613,6 +681,7 @@ function PipelineEditor(props: {
                     updateStage(index, {
                       kind: kind as PipelineStageKind,
                       config: configForKind(kind as PipelineStageKind, references),
+                      timeoutSeconds: defaultTimeout(kind as PipelineStageKind),
                     })
                   }
                 />
@@ -649,10 +718,20 @@ function PipelineEditor(props: {
                     }
                   />
                 </Space.Compact>
-                <Switch
-                  checked={stage.enabled ?? true}
-                  onChange={(value) => updateStage(index, { enabled: value })}
-                />
+                <Space.Compact>
+                  <Space.Addon>{t('pipelines.parallelGroup')}</Space.Addon>
+                  <Input
+                    aria-label={t('pipelines.parallelGroup')}
+                    value={stage.parallelGroup ?? ''}
+                    placeholder={t('pipelines.parallelGroup')}
+                    onChange={(event) =>
+                      updateStage(index, {
+                        parallelGroup: event.target.value.trim() || null,
+                      })
+                    }
+                  />
+                </Space.Compact>
+                <Switch onChange={(value) => updateStage(index, { enabled: value })} />
               </Space>
               <StageConfigEditor
                 stage={stage}
@@ -660,6 +739,7 @@ function PipelineEditor(props: {
                 stages={stages}
                 references={references}
                 updateConfig={updateConfig}
+                updateStage={updateStage}
               />
             </Space>
           </Card>
@@ -678,8 +758,9 @@ function StageConfigEditor(props: {
   stages: PipelineStageWrite[];
   references: References;
   updateConfig: (index: number, patch: Partial<PipelineStageConfig>) => void;
+  updateStage: (index: number, patch: Partial<PipelineStageWrite>) => void;
 }) {
-  const { stage, index, references, updateConfig } = props;
+  const { stage, index, references, updateConfig, updateStage } = props;
   const upstreams = props.stages.slice(0, index).filter((candidate) => candidate.kind === 'BUILD');
   if (stage.kind === 'BUILD') {
     return (
@@ -705,12 +786,18 @@ function StageConfigEditor(props: {
           onChange={(scriptId) => updateConfig(index, { scriptId })}
         />
         <Select
+          mode="multiple"
           aria-label={t('pipelines.agent')}
           style={{ width: '100%' }}
           placeholder={t('pipelines.agent')}
-          value={stage.config.agentId}
+          value={stage.config.agentId ? [stage.config.agentId] : (stage.config.agentIds ?? [])}
           options={references.agents.map((agent) => ({ value: agent.id, label: agent.name }))}
-          onChange={(agentId) => updateConfig(index, { agentId })}
+          onChange={(agentIds: string[]) =>
+            updateConfig(index, {
+              agentId: agentIds.length === 1 ? agentIds[0] : null,
+              agentIds: agentIds.length > 1 ? agentIds : [],
+            })
+          }
         />
         <JsonMapInput
           label={t('pipelines.variables')}
@@ -735,21 +822,63 @@ function StageConfigEditor(props: {
     return (
       <Space orientation="vertical" style={{ width: '100%' }}>
         <Select
+          aria-label={t('pipelines.configVersion')}
+          style={{ width: '100%' }}
+          value={stage.configVersion ?? 1}
+          options={[
+            { value: 1, label: 'v1' },
+            { value: 2, label: 'v2' },
+          ]}
+          onChange={(configVersion) => updateStage(index, { configVersion })}
+        />
+        <Select
+          mode="multiple"
           aria-label={t('pipelines.upstream')}
           style={{ width: '100%' }}
           placeholder={t('pipelines.upstream')}
-          value={stage.config.upstreamStageKey}
+          value={
+            stage.config.upstreamStageKeys?.length
+              ? stage.config.upstreamStageKeys
+              : stage.config.upstreamStageKey
+                ? [stage.config.upstreamStageKey]
+                : []
+          }
           options={upstreams.map((upstream) => ({
             value: upstream.stageKey,
             label: upstream.stageKey,
           }))}
-          onChange={(upstreamStageKey) => updateConfig(index, { upstreamStageKey })}
+          onChange={(upstreamStageKeys: string[]) =>
+            updateConfig(index, {
+              upstreamStageKey: upstreamStageKeys.length === 1 ? upstreamStageKeys[0] : null,
+              upstreamStageKeys: upstreamStageKeys.length > 1 ? upstreamStageKeys : [],
+            })
+          }
         />
         {targets.map((target, targetIndex) => (
           <Space
             key={`${target.agentId}-${target.rootId}-${target.path}-${target.replaceExisting}`}
             wrap
           >
+            {(stage.configVersion ?? 1) === 2 ? (
+              <Select
+                aria-label={t('pipelines.targetUpstream')}
+                placeholder={t('pipelines.targetUpstream')}
+                value={target.upstreamStageKey}
+                options={(stage.config.upstreamStageKeys?.length
+                  ? stage.config.upstreamStageKeys
+                  : stage.config.upstreamStageKey
+                    ? [stage.config.upstreamStageKey]
+                    : []
+                ).map((key) => ({ value: key, label: key }))}
+                onChange={(upstreamStageKey) =>
+                  updateConfig(index, {
+                    targets: targets.map((row, i) =>
+                      i === targetIndex ? { ...row, upstreamStageKey } : row,
+                    ),
+                  })
+                }
+              />
+            ) : null}
             <Select
               aria-label={t('pipelines.agent')}
               placeholder={t('pipelines.agent')}
@@ -822,6 +951,39 @@ function StageConfigEditor(props: {
         >
           + {t('pipelines.targets')}
         </Button>
+      </Space>
+    );
+  }
+  if (stage.kind === 'APPROVAL') {
+    return (
+      <Space orientation="vertical" style={{ width: '100%' }}>
+        <Input.TextArea
+          aria-label={t('pipelines.approverIds')}
+          placeholder={t('pipelines.approverIds')}
+          value={(stage.config.approverIds ?? []).join('\n')}
+          onChange={(event) =>
+            updateConfig(index, {
+              approverIds: event.target.value
+                .split(/[\n,]+/)
+                .map((value) => value.trim())
+                .filter(Boolean),
+            })
+          }
+        />
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.timeout')}</Space.Addon>
+          <Input
+            aria-label={t('pipelines.approvalTimeout')}
+            type="number"
+            min={1}
+            max={86400}
+            value={stage.config.approvalTimeoutSeconds ?? 3600}
+            onChange={(event) =>
+              updateConfig(index, { approvalTimeoutSeconds: Number(event.target.value) })
+            }
+          />
+        </Space.Compact>
+        <Typography.Text>{t('pipelines.approvalTimeoutAction')}</Typography.Text>
       </Space>
     );
   }
@@ -909,6 +1071,13 @@ function configForKind(kind: PipelineStageKind, references: References): Pipelin
       environment: {},
     };
   if (kind === 'RELEASE') return { upstreamStageKey: undefined, targets: [] };
+  if (kind === 'APPROVAL') {
+    return {
+      approverIds: [],
+      approvalTimeoutSeconds: 3600,
+      approvalTimeoutAction: 'FAIL',
+    };
+  }
   return {
     channelId: references.channels[0]?.id,
     templateId: 'PIPELINE_RUN_RESULT',
@@ -916,14 +1085,37 @@ function configForKind(kind: PipelineStageKind, references: References): Pipelin
   };
 }
 
+function defaultTimeout(kind: PipelineStageKind): number {
+  switch (kind) {
+    case 'BUILD':
+      return 2100;
+    case 'SCRIPT':
+      return 60;
+    case 'RELEASE':
+      return 3600;
+    case 'NOTIFY':
+      return 60;
+    case 'APPROVAL':
+      return 3600;
+  }
+}
+
 function normalizeConfig(stage: PipelineStageWrite): PipelineStageConfig {
   const config = stage.config;
   if (stage.kind === 'BUILD' && !config.buildConfigId) throw new Error(t('pipelines.buildConfig'));
-  if (stage.kind === 'SCRIPT' && (!config.scriptId || !config.agentId))
+  if (
+    stage.kind === 'SCRIPT' &&
+    (!config.scriptId || (!config.agentId && !config.agentIds?.length))
+  )
     throw new Error(`${t('pipelines.script')} / ${t('pipelines.agent')}`);
-  if (stage.kind === 'RELEASE' && (!config.upstreamStageKey || !config.targets?.length))
+  if (
+    stage.kind === 'RELEASE' &&
+    (!(config.upstreamStageKeys?.length || config.upstreamStageKey) || !config.targets?.length)
+  )
     throw new Error(`${t('pipelines.upstream')} / ${t('pipelines.targets')}`);
   if (stage.kind === 'NOTIFY' && (!config.channelId || !config.templateId))
     throw new Error(`${t('pipelines.channel')} / ${t('pipelines.template')}`);
+  if (stage.kind === 'APPROVAL' && (!config.approverIds?.length || !config.approvalTimeoutSeconds))
+    throw new Error(`${t('pipelines.approverIds')} / ${t('pipelines.approvalTimeout')}`);
   return config;
 }

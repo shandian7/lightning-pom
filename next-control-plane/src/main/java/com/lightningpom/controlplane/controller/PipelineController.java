@@ -18,6 +18,7 @@ import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import java.net.URI;
@@ -49,11 +50,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class PipelineController {
 
     private final ManagePipelinesUseCase definitions;
+    private final ManagePipelineTemplatesUseCase templates;
     private final RunPipelineUseCase runs;
     private final Clock clock;
 
-    public PipelineController(ManagePipelinesUseCase definitions, RunPipelineUseCase runs, Clock clock) {
+    public PipelineController(
+            ManagePipelinesUseCase definitions,
+            ManagePipelineTemplatesUseCase templates,
+            RunPipelineUseCase runs,
+            Clock clock) {
         this.definitions = definitions;
+        this.templates = templates;
         this.runs = runs;
         this.clock = clock;
     }
@@ -123,6 +130,17 @@ public class PipelineController {
                 definitions.copy(caller, caller.tenant(), Uuids.repository(id), body.name(), clock.instant());
         return ResponseEntity.created(URI.create("/api/v1/pipelines/" + copied.id()))
                 .body(view(copied));
+    }
+
+    @PostMapping("/{id}/templates")
+    public ResponseEntity<PipelineTemplateController.PipelineTemplateReference> saveAsTemplate(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestBody PipelineTemplateController.SaveDefinitionTemplate body) {
+        var created = templates.saveFromDefinition(
+                caller, caller.tenant(), Uuids.repository(id), body.name(), body.description(), clock.instant());
+        return ResponseEntity.created(URI.create("/api/v1/pipeline-templates/" + created.id()))
+                .body(new PipelineTemplateController.PipelineTemplateReference(created.id()));
     }
 
     @DeleteMapping("/{id}")

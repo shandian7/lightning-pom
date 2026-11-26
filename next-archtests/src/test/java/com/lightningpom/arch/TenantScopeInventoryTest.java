@@ -58,7 +58,19 @@ class TenantScopeInventoryTest {
             "build_trigger",
             "tenant_variable",
             "terminal_ticket",
-            "tenant_status");
+            "tenant_status",
+            "pipeline_definition",
+            "pipeline_stage_definition",
+            "pipeline_run",
+            "pipeline_stage_run",
+            "pipeline_stage_log_chunk",
+            "pipeline_artifact_index",
+            "pipeline_notification_delivery",
+            "pipeline_trigger",
+            "pipeline_trigger_request",
+            "pipeline_approval",
+            "pipeline_stage_upstream_artifact",
+            "pipeline_template");
 
     /** Writes whose predicate names no tenant, and the argument each one was made on. */
     private static final Map<String, String> UNSCOPED_WRITES = unscopedWrites();
@@ -87,6 +99,10 @@ class TenantScopeInventoryTest {
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
                         + " retention window is nobody's history any more, and the rows it removes carry the"
                         + " tenant they belonged to");
+        out.put(
+                "JdbcPipelineTriggerStore.CLEANUP_REQUESTS",
+                "webhook replay rows age out after the signed timestamp window across every tenant; deleting by"
+                        + " age cannot retarget a live trigger decision");
         out.put(
                 "JdbcRunningCommandStore.COLLECT",
                 "the same fleet-wide aging as the other two collectors: a row whose machine stopped beating has"
@@ -554,6 +570,7 @@ class TenantScopeInventoryTest {
                 "JdbcCredentialRotationStore.REPOSITORY_COUNTS",
                 "JdbcCredentialRotationStore.HOOK_COUNTS",
                 "JdbcCredentialRotationStore.CHANNEL_COUNTS",
+                "JdbcCredentialRotationStore.PIPELINE_TRIGGER_COUNTS",
                 "JdbcCredentialRotationStore.VARIABLE_COUNTS")) {
             out.put(
                     "JdbcAlertLeaseStore.DUE",
@@ -564,6 +581,18 @@ class TenantScopeInventoryTest {
                     "the keyring read surface is platform-wide: it reports how many rows of every tenant still"
                             + " name each key version, so the operator can decide when an old key may leave the ring");
         }
+        out.put(
+                "JdbcPipelineTriggerStore.SELECT_DUE_CRON",
+                "the cron fairness scan is fleet-wide by design: it finds due triggers across tenants, then the"
+                        + " scheduler claims one row with a conditional token update before reading its tenant");
+        out.put(
+                "JdbcPipelineApprovalStore.SELECT_DUE",
+                "the approval watchdog scans expired pending gates across tenants; each decision rechecks the"
+                        + " stage, run and fencing token before writing");
+        out.put(
+                "JdbcPipelineTriggerStore.SELECT_HOOK",
+                "the public webhook route is keyed by a globally unique random hook id; the row it resolves carries"
+                        + " the tenant used for every later check");
         return out;
     }
 

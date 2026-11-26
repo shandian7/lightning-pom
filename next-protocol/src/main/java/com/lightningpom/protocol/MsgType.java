@@ -224,7 +224,10 @@ public enum MsgType {
      * written off is invisible until somebody looks at the machine.
      */
     STAGE_ACTIVITY(89),
-    STAGE_ACTIVITY_ACK(90);
+    STAGE_ACTIVITY_ACK(90),
+
+    /** Ordered stdout/stderr chunks for a dispatched command. */
+    COMMAND_OUTPUT(91);
 
     private final int code;
 

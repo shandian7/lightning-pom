@@ -99,6 +99,7 @@ public final class AuditDetails {
             "url",
             "userAgent",
             "timedOut",
+            "templateId",
             "to",
             "triggerId",
             "upgrade",

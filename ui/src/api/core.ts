@@ -271,6 +271,8 @@ const CODED = {
   PIPELINE_CONFLICT: { kind: 'unknown', detail: 'failure.code.pipelineConflict' },
   PIPELINE_DISABLED: { kind: 'unknown', detail: 'failure.code.pipelineDisabled' },
   PIPELINE_NOT_FOUND: { kind: 'unknown', detail: 'failure.code.notFound' },
+  APPROVAL_DENIED: { kind: 'forbidden', detail: 'failure.code.approvalDenied' },
+  APPROVAL_NOT_PENDING: { kind: 'unknown', detail: 'failure.code.approvalNotPending' },
   RUN_NOT_CANCELLABLE: { kind: 'unknown', detail: 'failure.code.runNotCancellable' },
   STAGE_REF_INVALID: { kind: 'unknown', detail: 'failure.code.stageRefInvalid' },
   INTERNAL_ERROR: { kind: 'unknown', detail: 'failure.code.internalError' },
@@ -333,6 +335,8 @@ export const codedKeysAreContractCodes: Exclude<CodedKey, ContractCode> extends 
  */
 type DeliberatelyUnmappedCode =
   | 'BUILD_HOOK_REJECTED'
+  | 'PIPELINE_HOOK_REPLAY'
+  | 'PIPELINE_HOOK_RATE_LIMITED'
   // P2#17's bearer-token build trigger has no console UI yet (the door is called by CI); the four codes
   // travel in the contract and fall through to the status branch until a trigger panel is built.
   | 'BUILD_TRIGGER_REJECTED'

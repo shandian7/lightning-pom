@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.config;
 
 import com.lightningpom.controlplane.pipeline.PipelineCancellationAudit;
+import com.lightningpom.controlplane.pipeline.PipelineCronScheduler;
 import com.lightningpom.controlplane.pipeline.PipelineReconciler;
 import com.lightningpom.controlplane.session.AgentSessionHandler;
 import com.lightningpom.core.agent.AgentStore;
@@ -8,16 +9,29 @@ import com.lightningpom.core.alert.AlertChannelStore;
 import com.lightningpom.core.asset.AssetStore;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.build.BuildConfigStore;
+import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.GitRepositoryStore;
+import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineTemplateStore;
+import com.lightningpom.core.pipeline.PipelineTriggerStore;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
+import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
+import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
+import com.lightningpom.core.usecase.ReceivePipelineHookUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineApprovalStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineTemplateStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineTriggerStore;
+import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +50,69 @@ public class PipelineConfiguration {
     PipelineStore pipelineStore(
             JdbcTemplate jdbc, DatabaseVendor vendor, PlatformTransactionManager transactionManager) {
         return new JdbcPipelineStore(jdbc, vendor, transactionManager);
+    }
+
+    @Bean
+    PipelineTemplateStore pipelineTemplateStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineTemplateStore(jdbc);
+    }
+
+    @Bean
+    PipelineApprovalStore pipelineApprovalStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineApprovalStore(jdbc);
+    }
+
+    @Bean
+    DecidePipelineApprovalUseCase decidePipelineApprovalUseCase(
+            PipelineApprovalStore approvals,
+            PipelineStore runs,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease) {
+        return new DecidePipelineApprovalUseCase(approvals, runs, audit, unitOfWork, lease);
+    }
+
+    @Bean
+    PipelineTriggerStore pipelineTriggerStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineTriggerStore(jdbc);
+    }
+
+    @Bean
+    ManagePipelineTriggersUseCase managePipelineTriggersUseCase(
+            PipelineTriggerStore triggers,
+            PipelineStore definitions,
+            BuildHookCipher cipher,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ManagePipelineTriggersUseCase(triggers, definitions, cipher, audit, unitOfWork);
+    }
+
+    @Bean
+    ReceivePipelineHookUseCase receivePipelineHookUseCase(
+            PipelineTriggerStore triggers, BuildHookCipher cipher, TenantStore tenants, RunPipelineUseCase runs) {
+        return new ReceivePipelineHookUseCase(triggers, cipher, tenants, runs);
+    }
+
+    @Bean
+    PipelineCronScheduler pipelineCronScheduler(
+            PipelineTriggerStore triggers,
+            RunPipelineUseCase runs,
+            TenantStore tenants,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Clock clock,
+            @Value("${lightningpom.pipeline.trigger.misfire-grace-seconds:60}") Duration misfireGrace) {
+        return new PipelineCronScheduler(triggers, runs, tenants, audit, unitOfWork, clock, misfireGrace);
+    }
+
+    @Bean
+    ManagePipelineTemplatesUseCase managePipelineTemplatesUseCase(
+            PipelineTemplateStore templates,
+            ManagePipelinesUseCase definitions,
+            PipelineValidator validator,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ManagePipelineTemplatesUseCase(templates, definitions, validator, audit, unitOfWork);
     }
 
     @Bean

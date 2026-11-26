@@ -114,6 +114,22 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");
         VOCABULARY.put("pipeline.cancel", "RunPipelineUseCase - a pipeline cancellation was requested");
         VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");
+        VOCABULARY.put("pipeline.approve", "DecidePipelineApprovalUseCase - a pending approval was decided");
+        VOCABULARY.put(
+                "pipeline.trigger.create", "ManagePipelineTriggersUseCase - a cron or webhook trigger was created");
+        VOCABULARY.put(
+                "pipeline.trigger.update", "ManagePipelineTriggersUseCase - a trigger or its secret was updated");
+        VOCABULARY.put("pipeline.trigger.delete", "ManagePipelineTriggersUseCase - a trigger was removed");
+        VOCABULARY.put(
+                "pipeline.trigger.missed",
+                "PipelineCronScheduler - a due occurrence was skipped once instead of being replayed");
+        VOCABULARY.put("pipeline.template.create", "ManagePipelineTemplatesUseCase - a tenant template was created");
+        VOCABULARY.put("pipeline.template.update", "ManagePipelineTemplatesUseCase - a tenant template was edited");
+        VOCABULARY.put(
+                "pipeline.template.delete", "ManagePipelineTemplatesUseCase - a tenant template was soft-deleted");
+        VOCABULARY.put(
+                "pipeline.template.instantiate",
+                "ManagePipelinesUseCase - a new pipeline definition was created from a tenant template");
         VOCABULARY.put(
                 "pipeline.agent.unreported",
                 "PipelineReconciler - an authenticated agent missed two consecutive stage-activity heartbeat reports");

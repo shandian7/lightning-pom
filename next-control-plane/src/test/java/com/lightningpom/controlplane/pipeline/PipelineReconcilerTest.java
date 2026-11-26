@@ -48,7 +48,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,7 +60,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  * <p>These rows are what the console reads at 3am, and each path writes a different code for a different
  * reason; a single status assertion would not tell them apart.
  */
-@Tag("standalone-delivery")
 class PipelineReconcilerTest {
 
     private static final TenantId TENANT = TenantId.STANDALONE;
@@ -90,6 +88,8 @@ class PipelineReconcilerTest {
         cancellations = mock(PipelineCancellationDispatcher.class);
         reconciler = new PipelineReconciler(
                 store,
+                mock(com.lightningpom.core.pipeline.PipelineApprovalStore.class),
+                mock(com.lightningpom.core.usecase.DecidePipelineApprovalUseCase.class),
                 unitOfWork,
                 mock(AuditRecorder.class),
                 cancellations,
@@ -335,7 +335,8 @@ class PipelineReconcilerTest {
                 PipelineFailurePolicy.STOP,
                 PipelineRunIf.ON_SUCCESS,
                 600,
-                true);
+                true,
+                null);
     }
 
     private static AgentRecord agent() {

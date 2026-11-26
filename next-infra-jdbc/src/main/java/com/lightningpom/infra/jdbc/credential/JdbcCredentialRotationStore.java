@@ -34,7 +34,10 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
                     + " SELECT 'alert_channel', tenant_id, id, config_ciphertext, key_version FROM alert_channel"
                     + " UNION ALL"
                     + " SELECT 'tenant_variable', tenant_id, var_key, sealed_value, key_version FROM tenant_variable"
-                    + " WHERE is_secret = TRUE";
+                    + " WHERE is_secret = TRUE"
+                    + " UNION ALL"
+                    + " SELECT 'pipeline_trigger', tenant_id, id, secret_ciphertext, secret_key_version"
+                    + " FROM pipeline_trigger WHERE kind = 'HOOK' AND secret_ciphertext IS NOT NULL";
 
     private static final String ASSET_COUNTS = "SELECT key_version, COUNT(*) AS n FROM asset GROUP BY key_version";
     private static final String REGISTRY_COUNTS =
@@ -46,6 +49,9 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
             "SELECT key_version, COUNT(*) AS n FROM alert_channel GROUP BY key_version";
     private static final String VARIABLE_COUNTS =
             "SELECT key_version, COUNT(*) AS n FROM tenant_variable WHERE is_secret = TRUE GROUP BY key_version";
+    private static final String PIPELINE_TRIGGER_COUNTS =
+            "SELECT secret_key_version, COUNT(*) AS n FROM pipeline_trigger WHERE kind = 'HOOK'"
+                    + " AND secret_ciphertext IS NOT NULL GROUP BY secret_key_version";
 
     private static final RowMapper<int[]> COUNTS_MAPPER =
             (row, index) -> new int[] {row.getInt("key_version"), row.getInt("n")};
@@ -76,6 +82,9 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
                 "UPDATE alert_channel SET config_ciphertext = ?, key_version = ?" + " WHERE tenant_id = ? AND id = ?";
             case TENANT_VARIABLE ->
                 "UPDATE tenant_variable SET sealed_value = ?, key_version = ?" + " WHERE tenant_id = ? AND var_key = ?";
+            case PIPELINE_TRIGGER ->
+                "UPDATE pipeline_trigger SET secret_ciphertext = ?, secret_key_version = ?"
+                        + " WHERE tenant_id = ? AND id = ? AND kind = 'HOOK'";
             default -> throw new IllegalArgumentException("unknown credential table " + table);
         };
         jdbc.update(sql, ciphertext, keyVersion, tenant.toString(), handle);
@@ -85,22 +94,25 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
     public Map<Integer, VersionCounts> countsByVersion() {
         Map<Integer, VersionCounts> counts = new TreeMap<>();
         for (int[] row : jdbc.query(ASSET_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(row[1], 0, 0, 0, 0, 0), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(row[1], 0, 0, 0, 0, 0, 0), JdbcCredentialRotationStore::add);
         }
         for (int[] row : jdbc.query(REGISTRY_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(0, row[1], 0, 0, 0, 0), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(0, row[1], 0, 0, 0, 0, 0), JdbcCredentialRotationStore::add);
         }
         for (int[] row : jdbc.query(REPOSITORY_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(0, 0, row[1], 0, 0, 0), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(0, 0, row[1], 0, 0, 0, 0), JdbcCredentialRotationStore::add);
         }
         for (int[] row : jdbc.query(HOOK_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(0, 0, 0, row[1], 0, 0), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(0, 0, 0, row[1], 0, 0, 0), JdbcCredentialRotationStore::add);
         }
         for (int[] row : jdbc.query(CHANNEL_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, row[1], 0), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, row[1], 0, 0), JdbcCredentialRotationStore::add);
         }
         for (int[] row : jdbc.query(VARIABLE_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, 0, row[1]), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, 0, row[1], 0), JdbcCredentialRotationStore::add);
+        }
+        for (int[] row : jdbc.query(PIPELINE_TRIGGER_COUNTS, COUNTS_MAPPER)) {
+            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, 0, 0, row[1]), JdbcCredentialRotationStore::add);
         }
         return counts;
     }
@@ -112,7 +124,8 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
                 a.gitRepository() + b.gitRepository(),
                 a.buildHook() + b.buildHook(),
                 a.alertChannel() + b.alertChannel(),
-                a.tenantVariable() + b.tenantVariable());
+                a.tenantVariable() + b.tenantVariable(),
+                a.pipelineTrigger() + b.pipelineTrigger());
     }
 
     private SecretRow map(ResultSet row, int index) throws SQLException {

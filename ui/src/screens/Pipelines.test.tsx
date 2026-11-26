@@ -58,6 +58,7 @@ const STAGE = {
   stageRunId: 'stage-1',
   stageKey: 'build-app',
   attempt: 1,
+  targetKey: '',
   status: 'RUNNING',
   configVersion: 1,
   configJson: '{}',
@@ -67,6 +68,7 @@ const STAGE = {
   upstreamStageRunId: null,
   buildRunId: 'build-1',
   releaseBatchId: null,
+  releaseBatchIds: [],
   scriptRunId: null,
   commandRunId: null,
   notificationDeliveryId: null,
@@ -82,6 +84,7 @@ const STAGE = {
   notificationStatus: null,
   notificationAttempts: null,
   notificationLastError: null,
+  approval: null,
 };
 const calls: { url: string; method: string }[] = [];
 let answer: (url: string, init?: RequestInit) => Promise<Response>;
@@ -98,6 +101,7 @@ beforeEach(() => {
   calls.length = 0;
   answer = async (url) => {
     if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+    if (url.endsWith('/triggers')) return json([]);
     if (url.startsWith('/api/v1/pipelines?'))
       return json({ records: [SUMMARY], total: 1, size: 10, current: 1, pages: 1 });
     if (url.includes('/runs?'))
@@ -205,6 +209,54 @@ describe('pipeline screens', () => {
     await user.click(screen.getByRole('button', { name: /日\s*志/ }));
     expect(await screen.findByText(/building/)).toBeTruthy();
     expect(calls.some((call) => call.url.includes('/stages/stage-1/logs?afterSeq=1'))).toBe(true);
+  });
+
+  it('shows approval details and submits a configured approver decision', async () => {
+    const user = userEvent.setup();
+    setHash('#/pipelines/runs/pipe-1/run-1');
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url === '/api/v1/pipeline-runs/run-1') {
+        return json({ ...RUN, status: 'PAUSED' });
+      }
+      if (url.endsWith('/stages')) {
+        return json([
+          {
+            ...STAGE,
+            status: 'WAITING_APPROVAL',
+            approval: {
+              id: 'approval-1',
+              stageRunId: 'stage-1',
+              status: 'PENDING',
+              requestedAtEpochMillis: 1,
+              deadlineAtEpochMillis: 2,
+              approverIds: ['approver-1'],
+              decidedAtEpochMillis: null,
+              decidedBy: null,
+              comment: null,
+            },
+          },
+        ]);
+      }
+      if (url.endsWith('/artifacts')) return json([]);
+      return json(RUN);
+    };
+    renderWith();
+
+    expect(await screen.findByText(/审批状态/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /批\s*准/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('textarea') as HTMLTextAreaElement, {
+      target: { value: 'approved for release' },
+    });
+    await user.click(dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement);
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) => call.url.endsWith('/stages/stage-1/approve') && call.method === 'POST',
+        ),
+      ).toBe(true),
+    );
   });
 
   it('filters, pages, starts, copies, toggles and deletes definitions', {

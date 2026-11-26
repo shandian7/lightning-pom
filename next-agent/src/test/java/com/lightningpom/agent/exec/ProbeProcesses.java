@@ -77,6 +77,12 @@ public final class ProbeProcesses {
                     out.flush();
                 }
             }
+            case "output" -> {
+                System.out.print("out-你好");
+                System.out.flush();
+                System.err.print("err-✓");
+                System.err.flush();
+            }
             case "env" ->
                 Files.writeString(Path.of(args[1]), String.valueOf(System.getenv(args[2])), StandardCharsets.UTF_8);
             // Fail loudly, and with a non-zero exit: a mode this child does not know is a bug in the

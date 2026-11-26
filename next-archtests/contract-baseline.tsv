@@ -3,6 +3,7 @@
 # line carrying the new digest to the 破坏性变更 section of docs/API.md and docs/API.en.md.
 # surface 	 key 	 detail
 action	ABORT_COMMAND	tenant
+action	APPROVE_PIPELINES	tenant
 action	CANCEL_TRANSFER	tenant
 action	CREATE_ENROLLMENT_CODE	tenant
 action	CREATE_TENANT	tenant
@@ -66,6 +67,7 @@ frame	CHALLENGE	3
 frame	CHALLENGE_ANSWER	4
 frame	COMMAND_ABORT	7
 frame	COMMAND_DISPATCH	6
+frame	COMMAND_OUTPUT	91
 frame	COMMAND_RESULT	8
 frame	DOCKER_ACTION_REQUEST	25
 frame	DOCKER_ACTION_RESULT	26
@@ -163,6 +165,7 @@ menu	org	PAGE
 menu	org.invite	BUTTON
 menu	org.roles	BUTTON
 menu	pipelines	PAGE
+menu	pipelines.approve	BUTTON
 menu	pipelines.cancel	BUTTON
 menu	pipelines.copy	BUTTON
 menu	pipelines.create	BUTTON
@@ -205,6 +208,11 @@ migration	V12	command_abort
 migration	V120	pipeline_logs
 migration	V121	build_release_rollback_target
 migration	V122	pipeline_notification_and_stage_fk
+migration	V123	pipeline_triggers
+migration	V124	pipeline_approvals
+migration	V125	pipeline_multi_upstream_release
+migration	V126	pipeline_templates
+migration	V127	pipeline_approval_permissions
 migration	V13	command_running
 migration	V14	asset
 migration	V15	terminal_ticket
@@ -316,7 +324,10 @@ route	DELETE /api/v1/build-configs/{id}
 route	DELETE /api/v1/docker-registries/{id}	
 route	DELETE /api/v1/git-repositories/{id}	
 route	DELETE /api/v1/invitations/{invitationId}	
+route	DELETE /api/v1/pipeline-templates/{templateId}	
 route	DELETE /api/v1/pipelines/{id}	
+route	DELETE /api/v1/pipelines/{id}/triggers/cron	
+route	DELETE /api/v1/pipelines/{id}/triggers/hook	
 route	DELETE /api/v1/platform/admins/{userId}	
 route	DELETE /api/v1/roles/{roleId}	
 route	DELETE /api/v1/scripts/{id}	
@@ -401,9 +412,12 @@ route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest	
 route	GET /api/v1/pipeline-runs/{runId}/stages	
 route	GET /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs	
+route	GET /api/v1/pipeline-templates	
+route	GET /api/v1/pipeline-templates/{templateId}	
 route	GET /api/v1/pipelines	
 route	GET /api/v1/pipelines/{id}	
 route	GET /api/v1/pipelines/{id}/runs	
+route	GET /api/v1/pipelines/{id}/triggers	
 route	GET /api/v1/platform/admins	
 route	GET /api/v1/platform/credentials/keyring	
 route	GET /api/v1/platform/tenants	
@@ -491,11 +505,18 @@ route	POST /api/v1/invitations
 route	POST /api/v1/invitations/accept	
 route	POST /api/v1/login	
 route	POST /api/v1/me/oidc-bind	
+route	POST /api/v1/pipeline-hooks/{hookId}	
 route	POST /api/v1/pipeline-runs/{runId}/cancel	
 route	POST /api/v1/pipeline-runs/{runId}/rerun	
+route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve	
+route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/reject	
+route	POST /api/v1/pipeline-templates	
+route	POST /api/v1/pipeline-templates/{templateId}/instantiate	
 route	POST /api/v1/pipelines	
 route	POST /api/v1/pipelines/{id}/copy	
 route	POST /api/v1/pipelines/{id}/runs	
+route	POST /api/v1/pipelines/{id}/templates	
+route	POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret	
 route	POST /api/v1/platform/admins	
 route	POST /api/v1/platform/credentials/keyring/rotate	
 route	POST /api/v1/platform/tenants	
@@ -539,7 +560,10 @@ route	PUT /api/v1/assets/{id}
 route	PUT /api/v1/build-configs/{configId}/hook	
 route	PUT /api/v1/build-configs/{id}	
 route	PUT /api/v1/members/{userId}/roles	
+route	PUT /api/v1/pipeline-templates/{templateId}	
 route	PUT /api/v1/pipelines/{id}	
+route	PUT /api/v1/pipelines/{id}/triggers/cron	
+route	PUT /api/v1/pipelines/{id}/triggers/hook	
 route	PUT /api/v1/platform/tenants/{tenantId}/status	
 route	PUT /api/v1/roles/{roleId}	
 route	PUT /api/v1/scripts/{id}	
@@ -597,6 +621,7 @@ table	login_throttle_state
 table	member_role	
 table	menu_item	
 table	operator_session	
+table	pipeline_approval	
 table	pipeline_artifact_index	
 table	pipeline_definition	
 table	pipeline_notification_delivery	
@@ -604,6 +629,10 @@ table	pipeline_run
 table	pipeline_stage_definition	
 table	pipeline_stage_log_chunk	
 table	pipeline_stage_run	
+table	pipeline_stage_upstream_artifact	
+table	pipeline_template	
+table	pipeline_trigger	
+table	pipeline_trigger_request	
 table	platform_admin	
 table	platform_admin_guard	
 table	platform_role_template	
@@ -733,12 +762,21 @@ verb	identity.user.create
 verb	identity.user.disable	
 verb	identity.user.enable	
 verb	pipeline.agent.unreported	
+verb	pipeline.approve	
 verb	pipeline.cancel	
 verb	pipeline.copy	
 verb	pipeline.create	
 verb	pipeline.delete	
 verb	pipeline.rerun	
 verb	pipeline.run	
+verb	pipeline.template.create	
+verb	pipeline.template.delete	
+verb	pipeline.template.instantiate	
+verb	pipeline.template.update	
+verb	pipeline.trigger.create	
+verb	pipeline.trigger.delete	
+verb	pipeline.trigger.missed	
+verb	pipeline.trigger.update	
 verb	pipeline.update	
 verb	platform.admin.grant	
 verb	platform.admin.revoke	

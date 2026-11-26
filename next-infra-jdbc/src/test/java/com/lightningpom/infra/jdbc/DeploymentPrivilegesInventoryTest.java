@@ -46,7 +46,8 @@ class DeploymentPrivilegesInventoryTest {
      * Tables the runtime account may write but never rewrite. Anything the migrations create and does not
      * appear here is expected to carry the full set of row-level DML.
      */
-    private static final Set<String> APPEND_ONLY_TABLES = Set.of("audit_event", "script_run", "build_release_step");
+    private static final Set<String> APPEND_ONLY_TABLES =
+            Set.of("audit_event", "script_run", "build_release_step", "pipeline_stage_upstream_artifact");
 
     /**
      * Tables the runtime account may read but never write. The audit vocabulary is the first of these: rows

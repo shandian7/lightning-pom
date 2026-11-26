@@ -256,7 +256,12 @@ class ArchitectureTest {
             // The public script-trigger door (T299) proves itself with a bearer token the boundary resolves
             // to a row, and that row names the account whose current permissions are then reloaded. There is
             // no session behind the call, so naming a Principal parameter would claim one that never existed.
-            "RunScriptTriggerUseCase.run");
+            "RunScriptTriggerUseCase.run",
+            // Phase-two automatic entries have no operator session: the reconciler expires approvals, and
+            // cron/webhook doors verify their own credential before starting a run with a recorded actor.
+            "DecidePipelineApprovalUseCase.expire",
+            "ReceivePipelineHookUseCase.receive",
+            "RunPipelineUseCase.startAutomatic");
 
     @ArchTest
     static final ArchRule operator_use_cases_name_their_caller = classes()

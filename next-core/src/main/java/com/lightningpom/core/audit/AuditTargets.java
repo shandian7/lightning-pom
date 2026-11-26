@@ -80,6 +80,9 @@ public final class AuditTargets {
     /** One pipeline run, followed by its id. */
     public static final String PIPELINE_RUN = "pipeline-run/";
 
+    /** One tenant-local pipeline template, followed by its id. */
+    public static final String PIPELINE_TEMPLATE = "pipeline-template/";
+
     /** One tenant role (D1), followed by its role id. */
     public static final String ROLE = "role/";
 

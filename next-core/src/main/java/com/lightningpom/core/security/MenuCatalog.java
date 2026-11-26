@@ -189,7 +189,15 @@ public final class MenuCatalog {
                     null,
                     "menu.pipelines.logs",
                     Action.READ_PIPELINE_DETAILS,
-                    38));
+                    38),
+            new MenuItem(
+                    "pipelines.approve",
+                    MenuKind.BUTTON,
+                    "pipelines",
+                    null,
+                    "menu.pipelines.approve",
+                    Action.APPROVE_PIPELINES,
+                    39));
 
     private MenuCatalog() {}
 

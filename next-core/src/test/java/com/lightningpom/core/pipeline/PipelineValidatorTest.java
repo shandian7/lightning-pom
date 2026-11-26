@@ -51,43 +51,59 @@ class PipelineValidatorTest {
                 BUILD,
                 null,
                 null,
+                List.of(),
                 Map.of(),
                 Map.of(),
                 Map.of("DB_PASSWORD", "plain"),
                 null,
                 List.of(),
+                List.of(),
                 null,
                 null,
+                null,
+                null,
+                List.of(),
                 null,
                 null);
         PipelineStageConfig scriptWithChannel = new PipelineStageConfig(
-                null, SCRIPT, AGENT, Map.of(), Map.of(), Map.of(), null, List.of(), null, null, CHANNEL, null);
+                null, SCRIPT, AGENT, List.of(), Map.of(), Map.of(), Map.of(), null, List.of(), List.of(), null, null,
+                CHANNEL, null, List.of(), null, null);
         PipelineStageConfig releaseWithEnvironment = new PipelineStageConfig(
                 null,
                 null,
                 null,
+                List.of(),
                 Map.of(),
                 Map.of(),
                 Map.of("TOKEN", "plain"),
                 "build-0",
+                List.of(),
                 List.of(target("apps/widget")),
                 null,
                 null,
+                null,
+                null,
+                List.of(),
                 null,
                 null);
         PipelineStageConfig notifyWithSecretRef = new PipelineStageConfig(
                 null,
                 null,
                 null,
+                List.of(),
                 Map.of(),
                 Map.of("credential", ASSET.toString()),
                 Map.of(),
                 null,
                 List.of(),
+                List.of(),
                 null,
                 null,
                 CHANNEL,
-                "PIPELINE_RUN_RESULT");
+                "PIPELINE_RUN_RESULT",
+                List.of(),
+                null,
+                null);
 
         assertThrows(
                 StageRefInvalidException.class,
@@ -267,7 +283,11 @@ class PipelineValidatorTest {
     }
 
     private static PipelineReleaseTargetConfig target(String path) {
-        return new PipelineReleaseTargetConfig(AGENT, "files", path, false, null);
+        return target(path, null);
+    }
+
+    private static PipelineReleaseTargetConfig target(String path, String upstreamStageKey) {
+        return new PipelineReleaseTargetConfig(AGENT, "files", path, false, upstreamStageKey);
     }
 
     private static PipelineStageSnapshot notify(String templateId, Map<String, String> variables) {
@@ -318,6 +338,95 @@ class PipelineValidatorTest {
                 NOW);
 
         assertThrows(StageRefInvalidException.class, () -> validator.validateDefinitions(TENANT, List.of(stage)));
+    }
+
+    @Test
+    void phaseTwoFanoutApprovalParallelAndMultiUpstreamConfigsAreAccepted() {
+        PipelineValidator validator = validator();
+        PipelineStageSnapshot fanout = stage(
+                "checks",
+                PipelineStageKind.SCRIPT,
+                0,
+                PipelineStageConfig.scriptFanout(
+                        SCRIPT, List.of(AGENT, UUID.randomUUID()), Map.of(), Map.of(), Map.of()),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+        PipelineStageSnapshot approval = stage(
+                "approval",
+                PipelineStageKind.APPROVAL,
+                0,
+                PipelineStageConfig.approval(List.of(UUID.randomUUID()), 60, "FAIL"),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                1);
+        PipelineStageSnapshot release = stage(
+                "release",
+                PipelineStageKind.RELEASE,
+                2,
+                PipelineStageConfig.releaseV2(
+                        List.of("build-0", "build-1"),
+                        List.of(target("apps/web-0", "build-0"), target("apps/web-1", "build-1")),
+                        null,
+                        null),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                2);
+
+        assertDoesNotThrow(() -> validator.validateSnapshot(TENANT, snapshot(fanout)));
+        assertDoesNotThrow(() -> validator.validateSnapshot(TENANT, snapshot(approval)));
+        assertDoesNotThrow(() -> validator.validateSnapshot(TENANT, snapshot(build(0), build(1), release)));
+        assertDoesNotThrow(() -> validator.validateSnapshot(
+                TENANT, snapshot(withGroup(build(0), "compile"), withGroup(build(1), "compile"))));
+    }
+
+    @Test
+    void phaseTwoRejectsAmbiguousOrOversizedGroupsAndTargets() {
+        PipelineValidator validator = validator();
+        PipelineStageSnapshot releaseWithoutSource = stage(
+                "release",
+                PipelineStageKind.RELEASE,
+                2,
+                PipelineStageConfig.releaseV2(
+                        List.of("build-0", "build-1"), List.of(target("apps/web", null)), null, null),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                2);
+
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(TENANT, snapshot(build(0), build(1), releaseWithoutSource)));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(TENANT, snapshot(withGroup(build(0), "compile"))));
+        assertThrows(
+                StageRefInvalidException.class,
+                () -> validator.validateSnapshot(
+                        TENANT,
+                        snapshot(
+                                withGroup(build(0), "compile"),
+                                withGroup(build(1), "compile"),
+                                withGroup(build(2), "compile"),
+                                withGroup(build(3), "compile"),
+                                withGroup(build(4), "compile"))));
+    }
+
+    private static PipelineStageSnapshot withGroup(PipelineStageSnapshot stage, String group) {
+        return new PipelineStageSnapshot(
+                stage.stageKey(),
+                stage.kind(),
+                stage.positionIndex(),
+                stage.configVersion(),
+                stage.config(),
+                stage.failurePolicy(),
+                stage.runIf(),
+                stage.timeoutSeconds(),
+                stage.enabled(),
+                group);
     }
 
     private static PipelineValidator validator() {
@@ -521,6 +630,6 @@ class PipelineValidatorTest {
             boolean enabled,
             int configVersion) {
         return new PipelineStageSnapshot(
-                key, kind, position, configVersion, config, PipelineFailurePolicy.STOP, runIf, timeout, enabled);
+                key, kind, position, configVersion, config, PipelineFailurePolicy.STOP, runIf, timeout, enabled, null);
     }
 }

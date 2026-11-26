@@ -33,6 +33,7 @@ import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.observation.AgentMetricKind;
+import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineLogEncoding;
@@ -42,6 +43,7 @@ import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTriggerKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionTaskStore;
@@ -255,7 +257,23 @@ class BoundedColumnInventoryTest {
                 "pipeline_stage_log_chunk.id",
                 "pipeline_stage_log_chunk.tenant_id",
                 "pipeline_stage_log_chunk.run_id",
-                "pipeline_stage_log_chunk.stage_run_id")) {
+                "pipeline_stage_log_chunk.stage_run_id",
+                "pipeline_trigger.id",
+                "pipeline_trigger.tenant_id",
+                "pipeline_trigger.definition_id",
+                "pipeline_trigger_request.tenant_id",
+                "pipeline_trigger_request.trigger_id",
+                "pipeline_approval.id",
+                "pipeline_approval.tenant_id",
+                "pipeline_approval.stage_run_id",
+                "pipeline_stage_upstream_artifact.id",
+                "pipeline_stage_upstream_artifact.tenant_id",
+                "pipeline_stage_upstream_artifact.run_id",
+                "pipeline_stage_upstream_artifact.stage_run_id",
+                "pipeline_stage_upstream_artifact.upstream_stage_run_id",
+                "pipeline_stage_upstream_artifact.artifact_index_id",
+                "pipeline_template.id",
+                "pipeline_template.tenant_id")) {
             out.put(column, "uuid|minted from a java.util.UUID; the length is measured in this class");
         }
         for (String column : List.of(
@@ -270,7 +288,8 @@ class BoundedColumnInventoryTest {
                 "terminal_ticket.token_digest",
                 "terminal_ticket.session_digest",
                 "operator_session.session_digest",
-                "account_invitation.digest")) {
+                "account_invitation.digest",
+                "pipeline_trigger_request.body_sha256")) {
             out.put(column, "digest|sha-256 rendered as hex; each producer is measured in this class");
         }
         out.put(
@@ -1271,6 +1290,43 @@ class BoundedColumnInventoryTest {
         out.put(
                 "pipeline_stage_log_chunk.encoding",
                 "enum|PipelineLogEncoding, checked against the column and its CHECK");
+        out.put(
+                "pipeline_stage_run.release_batch_ids_json",
+                "text|the ordered list of at most four release batch ids, written once for RELEASE v2");
+        out.put(
+                "pipeline_trigger.cron_expression",
+                "bound|128 characters, the five-field CronSchedule expression accepted by the trigger use case");
+        out.put("pipeline_trigger.timezone", "bound|64 characters, the IANA ZoneId accepted by the trigger use case");
+        out.put(
+                "pipeline_trigger.secret_ciphertext",
+                "text|the AES-GCM envelope for a webhook secret; plaintext is never stored");
+        out.put(
+                "pipeline_trigger.secret_key_version",
+                "bound|64 characters, the keyring version that sealed the webhook secret");
+        out.put(
+                "pipeline_trigger.claim_token",
+                "bound|64 characters, the random owner token used to advance a claimed cron trigger");
+        out.put("pipeline_trigger.kind", "enum|PipelineTriggerKind, checked against the column and its CHECK");
+        out.put(
+                "pipeline_trigger_request.idempotency_key",
+                "bound|128 characters, the stable webhook event key used for replay and idempotency");
+        out.put("pipeline_approval.approver_ids_json", "text|the immutable list of at most twenty approver user ids");
+        out.put("pipeline_approval.status", "enum|PipelineApprovalStatus, checked against the column and its CHECK");
+        out.put(
+                "pipeline_approval.decided_by",
+                "bound|64 characters, the deciding user id or the system approval actor");
+        out.put("pipeline_approval.comment", "bound|512 characters, the optional human decision comment");
+        out.put(
+                "pipeline_template.name",
+                "bound|64 characters, the tenant-local template name accepted by the use case");
+        out.put(
+                "pipeline_template.description",
+                "bound|512 characters, the tenant-local template description accepted by the use case");
+        out.put(
+                "pipeline_template.stages_json",
+                "text|the template's immutable stage snapshots, capped at 1 MiB by the use case");
+        out.put("pipeline_template.created_by", "bound|64 characters, the operator who created the template");
+        out.put("pipeline_template.updated_by", "bound|64 characters, the operator who last edited the template");
         // The cancellation correlation columns (V117): the token a runner's acknowledgement has to answer, and
         // the ids the cancel frame carries so one answer can close both a build and its stage.
         out.put(
@@ -1417,6 +1473,8 @@ class BoundedColumnInventoryTest {
         enums.put("pipeline_stage_log_chunk.encoding", names(PipelineLogEncoding.values()));
         enums.put("pipeline_stage_run.target_kind", names(PipelineTargetKind.values()));
         enums.put("pipeline_stage_run.cancel_ack_result", names(PipelineCancelResult.values()));
+        enums.put("pipeline_trigger.kind", names(PipelineTriggerKind.values()));
+        enums.put("pipeline_approval.status", names(PipelineApprovalStatus.values()));
         for (Map.Entry<String, Set<String>> family : enums.entrySet()) {
             int declared = widthOf(scanned, family.getKey());
             int widest =
@@ -1549,6 +1607,8 @@ class BoundedColumnInventoryTest {
         expected.put("pipeline_stage_log_chunk.encoding", names(PipelineLogEncoding.values()));
         expected.put("pipeline_stage_run.target_kind", names(PipelineTargetKind.values()));
         expected.put("pipeline_stage_run.cancel_ack_result", names(PipelineCancelResult.values()));
+        expected.put("pipeline_trigger.kind", names(PipelineTriggerKind.values()));
+        expected.put("pipeline_approval.status", names(PipelineApprovalStatus.values()));
         for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
             Set<String> declared = checked.get(entry.getKey());
             assertNotNull(

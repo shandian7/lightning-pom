@@ -207,7 +207,12 @@ class SchemaParityTest {
                         "pipeline_stage_run",
                         "pipeline_artifact_index",
                         "pipeline_notification_delivery",
-                        "pipeline_stage_log_chunk"),
+                        "pipeline_stage_log_chunk",
+                        "pipeline_trigger",
+                        "pipeline_trigger_request",
+                        "pipeline_approval",
+                        "pipeline_stage_upstream_artifact",
+                        "pipeline_template"),
                 cumulative(SQLITE).keySet());
         assertTrue(
                 cumulative(SQLITE).get("file_transfer").contains("progress_at_epoch_millis"),

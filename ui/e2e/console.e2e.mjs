@@ -277,6 +277,11 @@ test('the pipeline page lists a definition created through the API', async (t) =
         headers: { [csrf.headerName]: csrf.token },
         data,
       });
+    const put = (path, data) =>
+      context.request.put(`${BASE}${path}`, {
+        headers: { [csrf.headerName]: csrf.token },
+        data,
+      });
 
     // The three writes the page itself would make: a repository, a build configuration that names it,
     // and a pipeline whose BUILD stage names the configuration. Each is checked by status, because a
@@ -319,6 +324,25 @@ test('the pipeline page lists a definition created through the API', async (t) =
       ],
     });
     assert.equal(pipeline.status(), 201);
+    const { id: pipelineId } = await pipeline.json();
+
+    const cron = await put(`/api/v1/pipelines/${pipelineId}/triggers/cron`, {
+      cronExpression: '0 0 * * *',
+      timezone: 'UTC',
+      enabled: false,
+      minIntervalSeconds: 0,
+    });
+    assert.equal(cron.status(), 200);
+    const hook = await put(`/api/v1/pipelines/${pipelineId}/triggers/hook`, {
+      enabled: true,
+      minIntervalSeconds: 60,
+    });
+    assert.equal(hook.status(), 200);
+    const template = await write(`/api/v1/pipelines/${pipelineId}/templates`, {
+      name: 'e2e-template',
+      description: 'created by the phase-two browser gate',
+    });
+    assert.equal(template.status(), 201);
 
     // The menu entry, not a hand-typed fragment: reaching the page the way an operator does is the
     // half of the assertion the API call cannot make.
@@ -328,6 +352,18 @@ test('the pipeline page lists a definition created through the API', async (t) =
     await content.getByText('e2e-pipeline').first().waitFor({ timeout: 15_000 });
     // The definition is enabled, and the list says so through a tag rather than through a missing row.
     assert.match(await content.textContent(), /启用|已启用|Enabled/);
+
+    const row = content.getByRole('row').filter({ hasText: 'e2e-pipeline' });
+    await row.getByRole('button', { name: /详\s*情|Detail/ }).click();
+    await page.waitForURL(new RegExp(`#/pipelines/${pipelineId}$`));
+    await content.getByText('自动触发').waitFor({ timeout: 15_000 });
+    assert.match(await content.textContent(), /0 0 \* \* \*/);
+
+    await content.getByRole('button', { name: /←\s*流水线/ }).click();
+    await page.waitForURL(/#\/pipelines$/);
+    await content.getByRole('button', { name: '租户模板库' }).click();
+    await page.waitForURL(/#\/pipelines\/templates$/);
+    await content.getByText('e2e-template').first().waitFor({ timeout: 15_000 });
   } finally {
     await context.close();
     await browser.close();

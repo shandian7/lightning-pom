@@ -130,6 +130,8 @@ export const commonZh = {
   'failure.code.logCursorInvalid': '日志游标无效，请重新打开日志窗口',
   'failure.code.pipelineConflict': '这条流水线已有活跃运行，等它结束或先取消',
   'failure.code.pipelineDisabled': '这条流水线已停用，启用后才能触发',
+  'failure.code.approvalDenied': '你没有权限决定这条流水线审批',
+  'failure.code.approvalNotPending': '这条审批已不再等待决定',
   'failure.code.runNotCancellable': '这次运行当前状态不能取消',
   'failure.code.stageRefInvalid': '阶段引用无效：检查上游阶段和发布目标',
 

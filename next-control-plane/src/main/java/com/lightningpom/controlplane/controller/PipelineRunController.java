@@ -3,6 +3,9 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.controlplane.pipeline.PipelineArtifactService;
 import com.lightningpom.controlplane.pipeline.PipelineFiles;
 import com.lightningpom.core.Uuids;
+import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalStatus;
+import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineArtifactStatus;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
@@ -19,6 +22,7 @@ import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import java.io.IOException;
@@ -55,7 +59,9 @@ public class PipelineRunController {
 
     private final ViewPipelineUseCase view;
     private final RunPipelineUseCase runs;
+    private final DecidePipelineApprovalUseCase approvalDecisions;
     private final PipelineStore store;
+    private final PipelineApprovalStore approvals;
     private final PipelineArtifactService artifacts;
     private final PipelineFiles files;
     private final Clock clock;
@@ -64,13 +70,17 @@ public class PipelineRunController {
     public PipelineRunController(
             ViewPipelineUseCase view,
             RunPipelineUseCase runs,
+            DecidePipelineApprovalUseCase approvalDecisions,
             PipelineStore store,
+            PipelineApprovalStore approvals,
             PipelineArtifactService artifacts,
             PipelineFiles files,
             Clock clock) {
         this.view = view;
         this.runs = runs;
+        this.approvalDecisions = approvalDecisions;
         this.store = store;
+        this.approvals = approvals;
         this.artifacts = artifacts;
         this.files = files;
         this.clock = clock;
@@ -190,6 +200,51 @@ public class PipelineRunController {
         return ResponseEntity.ok().headers(headers).body(body);
     }
 
+    @PostMapping("/{runId}/stages/{stageRunId}/approve")
+    public PipelineApprovalView approve(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @PathVariable String stageRunId,
+            @RequestBody(required = false) DecideApproval body) {
+        return view(approvalDecisions.decide(
+                caller,
+                caller.tenant(),
+                Uuids.repository(runId),
+                Uuids.repository(stageRunId),
+                true,
+                body == null ? null : body.comment(),
+                clock.instant()));
+    }
+
+    @PostMapping("/{runId}/stages/{stageRunId}/reject")
+    public PipelineApprovalView reject(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @PathVariable String stageRunId,
+            @RequestBody(required = false) DecideApproval body) {
+        return view(approvalDecisions.decide(
+                caller,
+                caller.tenant(),
+                Uuids.repository(runId),
+                Uuids.repository(stageRunId),
+                false,
+                body == null ? null : body.comment(),
+                clock.instant()));
+    }
+
+    private static PipelineApprovalView view(PipelineApproval approval) {
+        return new PipelineApprovalView(
+                approval.id(),
+                approval.stageRunId(),
+                approval.status(),
+                millis(approval.requestedAt()),
+                millis(approval.deadlineAt()),
+                approval.approverIds(),
+                millis(approval.decidedAt()),
+                approval.decidedBy(),
+                approval.comment());
+    }
+
     @PostMapping("/{runId}/cancel")
     public ResponseEntity<PipelineCancelView> cancel(
             @AuthenticationPrincipal Principal caller, @PathVariable String runId) {
@@ -240,10 +295,12 @@ public class PipelineRunController {
                 ? null
                 : store.notification(stage.tenantId(), stage.notificationDeliveryId())
                         .orElse(null);
+        PipelineApproval approval = approvals.find(stage.tenantId(), stage.id()).orElse(null);
         return new PipelineStageView(
                 stage.id(),
                 stage.stageKey(),
                 stage.attempt(),
+                stage.targetKey(),
                 stage.status(),
                 stage.configVersion(),
                 stage.configJson(),
@@ -253,6 +310,7 @@ public class PipelineRunController {
                 stage.upstreamStageRunId(),
                 stage.buildRunId(),
                 stage.releaseBatchId(),
+                store.releaseBatchIds(stage.tenantId(), stage.id()),
                 stage.scriptRunId(),
                 stage.commandRunId(),
                 stage.notificationDeliveryId(),
@@ -267,7 +325,8 @@ public class PipelineRunController {
                 millis(stage.endedAt()),
                 delivery == null ? null : delivery.status(),
                 delivery == null ? null : delivery.attempts(),
-                delivery == null ? null : delivery.lastError());
+                delivery == null ? null : delivery.lastError(),
+                approval == null ? null : view(approval));
     }
 
     public record PipelineRunView(
@@ -290,6 +349,7 @@ public class PipelineRunController {
             UUID stageRunId,
             String stageKey,
             int attempt,
+            String targetKey,
             PipelineStageStatus status,
             int configVersion,
             String configJson,
@@ -299,6 +359,7 @@ public class PipelineRunController {
             UUID upstreamStageRunId,
             UUID buildRunId,
             UUID releaseBatchId,
+            List<UUID> releaseBatchIds,
             UUID scriptRunId,
             UUID commandRunId,
             UUID notificationDeliveryId,
@@ -313,7 +374,8 @@ public class PipelineRunController {
             Long endedAtEpochMillis,
             PipelineNotificationStatus notificationStatus,
             Integer notificationAttempts,
-            String notificationLastError) {}
+            String notificationLastError,
+            PipelineApprovalView approval) {}
 
     public record PipelineLogEntryView(long seq, String stream, String text) {}
 
@@ -342,6 +404,19 @@ public class PipelineRunController {
 
     public record PipelineCancelView(
             PipelineCancelOutcome outcome, UUID runId, PipelineRunStatus status, Long cancelRequestedAtEpochMillis) {}
+
+    public record DecideApproval(String comment) {}
+
+    public record PipelineApprovalView(
+            UUID id,
+            UUID stageRunId,
+            PipelineApprovalStatus status,
+            Long requestedAtEpochMillis,
+            Long deadlineAtEpochMillis,
+            List<UUID> approverIds,
+            Long decidedAtEpochMillis,
+            String decidedBy,
+            String comment) {}
 
     public record RerunPipeline(Boolean useCurrentDefinition, String idempotencyKey) {}
 

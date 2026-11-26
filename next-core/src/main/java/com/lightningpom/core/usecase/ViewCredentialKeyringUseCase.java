@@ -50,7 +50,7 @@ public final class ViewCredentialKeyringUseCase {
         versions.addAll(counts.keySet());
         List<VersionView> rows = versions.stream()
                 .map(version -> {
-                    VersionCounts count = counts.getOrDefault(version, new VersionCounts(0, 0, 0, 0, 0, 0));
+                    VersionCounts count = counts.getOrDefault(version, new VersionCounts(0, 0, 0, 0, 0, 0, 0));
                     return new VersionView(
                             version,
                             count.asset(),

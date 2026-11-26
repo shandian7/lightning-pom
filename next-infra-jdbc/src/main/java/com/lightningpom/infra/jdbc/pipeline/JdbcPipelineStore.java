@@ -17,6 +17,7 @@ import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageLogChunk;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
@@ -33,9 +34,13 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** JDBC persistence for the pipeline aggregate. All multi-row mutations run inside the caller's unit of work. */
 public class JdbcPipelineStore implements PipelineStore {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final String DEFINITION_COLUMNS =
             "tenant_id, id, name, description, enabled, definition_version, next_run_no, created_by,"
@@ -65,6 +70,13 @@ public class JdbcPipelineStore implements PipelineStore {
             "tenant_id, id, run_id, stage_run_id, build_run_id, config_id, build_no, runner_id, artifact_root,"
                     + " manifest_path, manifest_sha256, file_count, total_bytes, expires_at_epoch_millis,"
                     + " created_at_epoch_millis";
+    private static final String INSERT_ARTIFACT =
+            "INSERT INTO pipeline_artifact_index (" + ARTIFACT_COLUMNS + ") SELECT "
+                    + placeholders(ARTIFACT_COLUMNS.split(",").length)
+                    + " FROM pipeline_run r WHERE r.tenant_id = ? AND r.id = ? AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED')";
+    private static final String SELECT_ARTIFACT =
+            "SELECT " + ARTIFACT_COLUMNS + " FROM pipeline_artifact_index WHERE tenant_id = ? AND id = ?";
     private static final String UPDATE_STAGE_ARTIFACT_COUNT =
             "UPDATE pipeline_stage_run SET artifact_count = (SELECT COUNT(*) FROM pipeline_artifact_index a"
                     + " WHERE a.tenant_id = pipeline_stage_run.tenant_id AND a.stage_run_id = pipeline_stage_run.id),"
@@ -73,6 +85,13 @@ public class JdbcPipelineStore implements PipelineStore {
             "tenant_id, id, stage_run_id, channel_id, send_started_at_epoch_millis, status, attempts,"
                     + " next_attempt_at_epoch_millis, last_attempt_at_epoch_millis, last_error,"
                     + " created_at_epoch_millis, updated_at_epoch_millis";
+    private static final String INSERT_NOTIFICATION =
+            "INSERT INTO pipeline_notification_delivery (" + NOTIFICATION_COLUMNS + ") SELECT "
+                    + placeholders(NOTIFICATION_COLUMNS.split(",").length)
+                    + " FROM pipeline_run r JOIN pipeline_stage_run s"
+                    + " ON s.tenant_id = r.tenant_id AND s.run_id = r.id"
+                    + " WHERE r.tenant_id = ? AND s.id = ? AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED')";
 
     private static final String UPDATE_DEFINITION =
             "UPDATE pipeline_definition SET name = ?, description = ?, enabled = ?, definition_version = ?,"
@@ -92,6 +111,18 @@ public class JdbcPipelineStore implements PipelineStore {
             + " lease_owner_instance_id = ?, lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?,"
             + " fencing_token = fencing_token + 1, updated_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND id = ? AND status = 'QUEUED' AND fencing_token = ?";
+    private static final String RESUME_RUN = "UPDATE pipeline_run SET status = 'RUNNING',"
+            + " lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?, updated_at_epoch_millis = ?"
+            + " WHERE tenant_id = ? AND id = ? AND status = 'PAUSED' AND fencing_token = ?";
+    private static final String PAUSE_RUN_FOR_APPROVAL =
+            "UPDATE pipeline_run SET status = 'PAUSED', lease_expires_at_epoch_millis = ?,"
+                    + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND status = 'RUNNING'"
+                    + " AND fencing_token = ?";
+    private static final String WAIT_STAGE_APPROVAL = "UPDATE pipeline_stage_run SET status = 'WAITING_APPROVAL',"
+            + " timeout_deadline_at_epoch_millis = ?, updated_at_epoch_millis = ?"
+            + " WHERE tenant_id = ? AND run_id = ? AND id = ? AND status = 'RUNNING'"
+            + " AND EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
+            + " AND r.id = pipeline_stage_run.run_id AND r.status = 'RUNNING' AND r.fencing_token = ?)";
     private static final String RENEW_RUN_LEASE =
             "UPDATE pipeline_run SET lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?,"
                     + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
@@ -137,6 +168,21 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
                     + " AND r.id = pipeline_stage_run.run_id AND r.fencing_token = ?"
                     + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
+    private static final String INSERT_UPSTREAM_ARTIFACT =
+            "INSERT INTO pipeline_stage_upstream_artifact (tenant_id, id, run_id, stage_run_id,"
+                    + " upstream_stage_run_id, artifact_index_id, created_at_epoch_millis)"
+                    + " SELECT ?, ?, ?, ?, ?, ?, ? FROM pipeline_run r WHERE r.tenant_id = ?"
+                    + " AND r.id = ? AND r.fencing_token = ? AND r.status IN ('QUEUED','RUNNING','PAUSED')"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s WHERE s.tenant_id = r.tenant_id"
+                    + " AND s.id = ? AND s.run_id = r.id)";
+    private static final String SET_RELEASE_BATCH_IDS =
+            "UPDATE pipeline_stage_run SET release_batch_ids_json = ?, updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND release_batch_ids_json IS NULL"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
+                    + " AND r.id = pipeline_stage_run.run_id AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED','RUNNING','PAUSED'))";
+    private static final String SELECT_RELEASE_BATCH_IDS =
+            "SELECT release_batch_ids_json FROM pipeline_stage_run WHERE tenant_id = ? AND id = ?";
     private static final String REQUEST_STAGE_CANCEL =
             "UPDATE pipeline_stage_run SET cancel_requested_at_epoch_millis = ?, cancel_ack_token = ?,"
                     + " cancel_ack_result = 'PENDING', updated_at_epoch_millis = ?"
@@ -587,6 +633,49 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public boolean resumeRun(UUID tenantId, UUID runId, long token, Instant leaseExpiresAt, Instant now) {
+        return jdbc.update(
+                        RESUME_RUN,
+                        leaseExpiresAt.toEpochMilli(),
+                        now.toEpochMilli(),
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        runId.toString(),
+                        token)
+                == 1;
+    }
+
+    @Override
+    public boolean pauseForApproval(
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            long token,
+            Instant approvalDeadline,
+            Instant leaseExpiresAt,
+            Instant now) {
+        int stage = jdbc.update(
+                WAIT_STAGE_APPROVAL,
+                approvalDeadline.toEpochMilli(),
+                now.toEpochMilli(),
+                tenantId.toString(),
+                runId.toString(),
+                stageRunId.toString(),
+                token);
+        if (stage != 1) {
+            return false;
+        }
+        return jdbc.update(
+                        PAUSE_RUN_FOR_APPROVAL,
+                        leaseExpiresAt.toEpochMilli(),
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        runId.toString(),
+                        token)
+                == 1;
+    }
+
+    @Override
     public boolean heartbeatRun(
             UUID tenantId, UUID runId, long token, String owner, Instant leaseExpiresAt, Instant now) {
         return jdbc.update(
@@ -835,6 +924,55 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public void createUpstreamArtifact(PipelineStageUpstreamArtifact link, long runToken) {
+        jdbc.update(
+                INSERT_UPSTREAM_ARTIFACT,
+                link.tenantId().toString(),
+                link.id().toString(),
+                link.runId().toString(),
+                link.stageRunId().toString(),
+                link.upstreamStageRunId().toString(),
+                link.artifactIndexId().toString(),
+                link.createdAt().toEpochMilli(),
+                link.tenantId().toString(),
+                link.runId().toString(),
+                runToken,
+                link.stageRunId().toString());
+    }
+
+    @Override
+    public boolean setReleaseBatchIds(UUID tenantId, UUID stageRunId, long runToken, List<UUID> batchIds, Instant at) {
+        String json;
+        try {
+            json = MAPPER.writeValueAsString(batchIds);
+        } catch (JacksonException invalid) {
+            throw new IllegalStateException("release batch ids cannot be serialized", invalid);
+        }
+        return jdbc.update(
+                        SET_RELEASE_BATCH_IDS,
+                        json,
+                        at.toEpochMilli(),
+                        tenantId.toString(),
+                        stageRunId.toString(),
+                        runToken)
+                == 1;
+    }
+
+    @Override
+    public List<UUID> releaseBatchIds(UUID tenantId, UUID stageRunId) {
+        List<String> rows =
+                jdbc.queryForList(SELECT_RELEASE_BATCH_IDS, String.class, tenantId.toString(), stageRunId.toString());
+        if (rows.isEmpty() || rows.getFirst() == null) {
+            return List.of();
+        }
+        try {
+            return List.of(MAPPER.readValue(rows.getFirst(), UUID[].class));
+        } catch (JacksonException invalid) {
+            throw new IllegalStateException("stored release batch ids are invalid", invalid);
+        }
+    }
+
+    @Override
     public boolean requestStageCancel(UUID tenantId, UUID stageRunId, String ackToken, Instant requestedAt) {
         return jdbc.update(
                         REQUEST_STAGE_CANCEL,
@@ -983,12 +1121,8 @@ public class JdbcPipelineStore implements PipelineStore {
 
     @Override
     public void createArtifact(PipelineArtifactIndex artifact, long runToken) {
-        String sql = "INSERT INTO pipeline_artifact_index (" + ARTIFACT_COLUMNS + ") SELECT "
-                + placeholders(ARTIFACT_COLUMNS.split(",").length)
-                + " FROM pipeline_run r WHERE r.tenant_id = ? AND r.id = ? AND r.fencing_token = ?"
-                + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED')";
         int inserted = jdbc.update(
-                sql,
+                INSERT_ARTIFACT,
                 artifact.tenantId().toString(),
                 artifact.id().toString(),
                 artifact.runId().toString(),
@@ -1024,13 +1158,7 @@ public class JdbcPipelineStore implements PipelineStore {
 
     @Override
     public Optional<PipelineArtifactIndex> artifact(UUID tenantId, UUID artifactId) {
-        return jdbc
-                .query(
-                        "SELECT " + ARTIFACT_COLUMNS + " FROM pipeline_artifact_index WHERE tenant_id = ? AND id = ?",
-                        ARTIFACT_MAPPER,
-                        tenantId.toString(),
-                        artifactId.toString())
-                .stream()
+        return jdbc.query(SELECT_ARTIFACT, ARTIFACT_MAPPER, tenantId.toString(), artifactId.toString()).stream()
                 .findFirst();
     }
 
@@ -1039,14 +1167,8 @@ public class JdbcPipelineStore implements PipelineStore {
         // The delivery names a stage run, not a run: the fencing check has to go through the stage to the run
         // that owns it, the same join UPDATE_DELIVERY makes. Comparing the stage id against pipeline_run.id -
         // which this insert did until the first real-engine test - matched one row in no database at all.
-        String sql = "INSERT INTO pipeline_notification_delivery (" + NOTIFICATION_COLUMNS + ") SELECT "
-                + placeholders(NOTIFICATION_COLUMNS.split(",").length)
-                + " FROM pipeline_run r JOIN pipeline_stage_run s"
-                + " ON s.tenant_id = r.tenant_id AND s.run_id = r.id"
-                + " WHERE r.tenant_id = ? AND s.id = ? AND r.fencing_token = ?"
-                + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED')";
         int inserted = jdbc.update(
-                sql,
+                INSERT_NOTIFICATION,
                 delivery.tenantId().toString(),
                 delivery.id().toString(),
                 delivery.stageRunId().toString(),

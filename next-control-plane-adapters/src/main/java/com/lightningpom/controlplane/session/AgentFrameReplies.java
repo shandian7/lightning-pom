@@ -7,6 +7,7 @@ import com.lightningpom.protocol.AgentUpgradeProgress;
 import com.lightningpom.protocol.AgentUpgradeReport;
 import com.lightningpom.protocol.BuildEnd;
 import com.lightningpom.protocol.BuildLogChunk;
+import com.lightningpom.protocol.CommandOutput;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionResult;
 import com.lightningpom.protocol.DockerContainersResult;
@@ -120,6 +121,10 @@ final class AgentFrameReplies {
                 "a file write reply before authentication",
                 FileWriteResult.class,
                 AgentSession::completeFileWrite);
+    }
+
+    void output(WebSocketSession transport, DecodedFrame frame) {
+        reply(transport, frame, "command output before authentication", CommandOutput.class, AgentSession::deliver);
     }
 
     void result(WebSocketSession transport, DecodedFrame frame) {

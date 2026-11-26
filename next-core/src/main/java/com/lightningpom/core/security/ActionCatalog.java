@@ -162,6 +162,10 @@ public final class ActionCatalog {
                             "pipeline_artifact_index",
                             "pipeline_notification_delivery")),
             Map.entry(
+                    Action.APPROVE_PIPELINES,
+                    Entry.actionLevel(
+                            "pipeline_definition", "pipeline_run", "pipeline_stage_run", "pipeline_approval")),
+            Map.entry(
                     Action.READ_ALERTS,
                     Entry.actionLevel("alert_rule", "alert_event", "alert_delivery", "alert_state")),
             Map.entry(Action.MANAGE_ALERTS, Entry.actionLevel("alert_rule", "alert_state")),

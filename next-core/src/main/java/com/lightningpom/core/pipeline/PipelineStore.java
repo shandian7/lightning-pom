@@ -42,6 +42,17 @@ public interface PipelineStore {
 
     boolean claimRun(UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now);
 
+    boolean resumeRun(UUID tenantId, UUID runId, long token, Instant leaseExpiresAt, Instant now);
+
+    boolean pauseForApproval(
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            long token,
+            Instant approvalDeadline,
+            Instant leaseExpiresAt,
+            Instant now);
+
     boolean heartbeatRun(UUID tenantId, UUID runId, long token, String owner, Instant leaseExpiresAt, Instant now);
 
     /** Fencing CAS used by the reconciler to take over a stale active run. */
@@ -114,6 +125,12 @@ public interface PipelineStore {
             UUID runnerId,
             UUID upstreamStageRunId,
             Instant at);
+
+    void createUpstreamArtifact(PipelineStageUpstreamArtifact link, long runToken);
+
+    boolean setReleaseBatchIds(UUID tenantId, UUID stageRunId, long runToken, List<UUID> batchIds, Instant at);
+
+    List<UUID> releaseBatchIds(UUID tenantId, UUID stageRunId);
 
     boolean requestStageCancel(UUID tenantId, UUID stageRunId, String ackToken, Instant requestedAt);
 

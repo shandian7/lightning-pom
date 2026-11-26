@@ -110,6 +110,42 @@ class FrameCodecTest {
     }
 
     @Test
+    void aPhaseOneCommandResultWithoutOutputCollectionFieldsStillDecodes() {
+        OpaqueBytes digest = CommandResult.EMPTY_SHA256;
+        String frame = codec.encode(
+                ProtocolVersion.CURRENT,
+                MsgType.COMMAND_RESULT,
+                2,
+                at,
+                Map.of(
+                        "commandId",
+                        "legacy-cmd",
+                        "exitCode",
+                        0,
+                        "stdoutSha256",
+                        digest,
+                        "stdoutBytes",
+                        0,
+                        "stderrSha256",
+                        digest,
+                        "stderrBytes",
+                        0,
+                        "truncated",
+                        false,
+                        "timedOut",
+                        false,
+                        "outputIncomplete",
+                        false));
+
+        CommandResult received = codec.body(codec.decode(frame), CommandResult.class);
+
+        assertEquals("legacy-cmd", received.commandId());
+        assertEquals(List.of(), received.outputs());
+        assertFalse(received.outputTruncated());
+        assertFalse(received.outputStreamIncomplete());
+    }
+
+    @Test
     void challengeAndAckKeepTheirTypes() {
         Challenge challenge = new Challenge("s-1", OpaqueBytes.fromHex("aa".repeat(32)), at.getEpochSecond() + 30);
         DecodedFrame decoded = codec.decode(codec.encode(ProtocolVersion.CURRENT, MsgType.CHALLENGE, 3, at, challenge));

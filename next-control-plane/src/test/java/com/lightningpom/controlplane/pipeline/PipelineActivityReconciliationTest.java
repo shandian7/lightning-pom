@@ -178,6 +178,8 @@ class PipelineActivityReconciliationTest {
     private PipelineReconciler reconciler(Clock clock, StageActivityRegistry registry) {
         return new PipelineReconciler(
                 store,
+                mock(com.lightningpom.core.pipeline.PipelineApprovalStore.class),
+                mock(com.lightningpom.core.usecase.DecidePipelineApprovalUseCase.class),
                 UNIT_OF_WORK,
                 audit,
                 cancellations,

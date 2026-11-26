@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,10 +21,13 @@ import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
+import com.lightningpom.core.build.BuildHookSignature;
 import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
@@ -109,6 +113,9 @@ class PipelineApiTest {
 
     @Autowired
     private PipelineStore pipelines;
+
+    @Autowired
+    private com.lightningpom.core.pipeline.PipelineApprovalStore approvals;
 
     @Autowired
     private AgentStore agents;
@@ -731,6 +738,206 @@ class PipelineApiTest {
                         .content("{}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PIPELINE_CONFLICT"));
+    }
+
+    @Test
+    void onlyAConfiguredApproverCanDecideAPausedGate() throws Exception {
+        MockHttpSession operator = signIn(OPERATOR, OPERATOR_SECRET);
+        MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
+        UUID approver = users.findByLogin(OPERATOR).orElseThrow().id();
+        String body = "{\"name\":\"approval-api\",\"stages\":[{\"stageKey\":\"approval\",\"kind\":\"APPROVAL\","
+                + "\"positionIndex\":0,\"configVersion\":1,\"config\":{\"approverIds\":[\"" + approver
+                + "\"],\"approvalTimeoutSeconds\":600,\"approvalTimeoutAction\":\"FAIL\"},"
+                + "\"failurePolicy\":\"STOP\",\"runIf\":\"ON_SUCCESS\",\"timeoutSeconds\":600,\"enabled\":true}]}";
+        MvcResult created = mvc.perform(post("/api/v1/pipelines")
+                        .session(operator)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String pipelineId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        String runId = startRun(operator, pipelineId);
+        String stageRunId = pauseApproval(runId, approver);
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}", runId).session(operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAUSED"));
+
+        mvc.perform(post("/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve", runId, stageRunId)
+                        .session(observer)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve", runId, stageRunId)
+                        .session(signIn())
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("APPROVAL_DENIED"));
+        mvc.perform(post("/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve", runId, stageRunId)
+                        .session(operator)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"approved\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
+    void signedPipelineHooksStartOnceAndRejectReplayOrTampering() throws Exception {
+        MockHttpSession owner = signIn();
+        String pipelineId = createPipeline(owner, "hooked-pipeline");
+        MvcResult configured = mvc.perform(put("/api/v1/pipelines/{id}/triggers/hook", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true,\"minIntervalSeconds\":0}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String hookId = JsonPath.read(configured.getResponse().getContentAsString(), "$.trigger.id");
+        String secret = JsonPath.read(configured.getResponse().getContentAsString(), "$.secret");
+        long timestamp = Instant.now().getEpochSecond();
+        String body = "{\"event\":\"release\"}";
+        String signature = BuildHookSignature.sign(secret, timestamp, body);
+
+        mvc.perform(post("/api/v1/pipeline-hooks/{hookId}", hookId)
+                        .header("X-LightningPom-Timestamp", timestamp)
+                        .header("X-LightningPom-Signature", signature)
+                        .header("X-LightningPom-Event-Id", "event-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.id").exists());
+        mvc.perform(post("/api/v1/pipeline-hooks/{hookId}", hookId)
+                        .header("X-LightningPom-Timestamp", timestamp)
+                        .header("X-LightningPom-Signature", signature)
+                        .header("X-LightningPom-Event-Id", "event-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("PIPELINE_HOOK_REPLAY"));
+        mvc.perform(post("/api/v1/pipeline-hooks/{hookId}", hookId)
+                        .header("X-LightningPom-Timestamp", timestamp)
+                        .header("X-LightningPom-Signature", signature)
+                        .header("X-LightningPom-Event-Id", "event-2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"event\":\"tampered\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aDefinitionCanBeSavedAsATenantTemplateAndInstantiated() throws Exception {
+        MockHttpSession owner = signIn();
+        MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
+        String pipelineId = createPipeline(owner, "template-source");
+        MvcResult saved = mvc.perform(post("/api/v1/pipelines/{id}/templates", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"release-template\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String templateId = JsonPath.read(saved.getResponse().getContentAsString(), "$.id");
+
+        mvc.perform(get("/api/v1/pipeline-templates/{id}", templateId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("release-template"))
+                .andExpect(jsonPath("$.templateVersion").value(1))
+                .andExpect(jsonPath("$.stages[0].kind").value("BUILD"));
+        mvc.perform(get("/api/v1/pipeline-templates/{id}", templateId).session(observer))
+                .andExpect(status().isForbidden());
+
+        MvcResult instantiated = mvc.perform(post("/api/v1/pipeline-templates/{id}/instantiate", templateId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"release-from-template\",\"enabled\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String definitionId = JsonPath.read(instantiated.getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/api/v1/pipelines/{id}", definitionId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("release-from-template"))
+                .andExpect(jsonPath("$.definitionVersion").value(1));
+    }
+
+    private String pauseApproval(String runId, UUID approver) {
+        Instant now = Instant.now();
+        var run = pipelines
+                .findRun(TenantId.STANDALONE.value(), UUID.fromString(runId))
+                .orElseThrow();
+        assertTrue(pipelines.claimRun(
+                TenantId.STANDALONE.value(), run.id(), 0, "approval-test", now.plusSeconds(90), now));
+        run = pipelines.findRun(TenantId.STANDALONE.value(), run.id()).orElseThrow();
+        var definition = pipelines
+                .findDefinition(TenantId.STANDALONE.value(), run.definitionId())
+                .orElseThrow();
+        var config = definition.stages().getFirst();
+        var stage = new PipelineStageRun(
+                UUID.randomUUID(),
+                TenantId.STANDALONE.value(),
+                run.id(),
+                config.id(),
+                config.stageKey(),
+                1,
+                "",
+                null,
+                null,
+                PipelineStageStatus.QUEUED,
+                config.configVersion(),
+                config.configJson(),
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now);
+        pipelines.createStage(stage, run.fencingToken());
+        assertTrue(pipelines.startStage(
+                TenantId.STANDALONE.value(), stage.id(), run.fencingToken(), now, now.plusSeconds(600)));
+        approvals.create(
+                new PipelineApproval(
+                        UUID.randomUUID(),
+                        TenantId.STANDALONE.value(),
+                        stage.id(),
+                        PipelineApprovalStatus.PENDING,
+                        now,
+                        now.plusSeconds(600),
+                        List.of(approver),
+                        null,
+                        null,
+                        null),
+                run.fencingToken());
+        assertTrue(pipelines.pauseForApproval(
+                TenantId.STANDALONE.value(),
+                run.id(),
+                stage.id(),
+                run.fencingToken(),
+                now.plusSeconds(600),
+                now.plusSeconds(630),
+                now));
+        return stage.id().toString();
     }
 
     private String createPipeline(MockHttpSession session, String name) throws Exception {

@@ -173,7 +173,8 @@ class PipelineStateTest {
                 failurePolicy,
                 runIf,
                 60,
-                enabled);
+                enabled,
+                null);
     }
 
     private static PipelineStageRun stage(PipelineStageStatus status) {

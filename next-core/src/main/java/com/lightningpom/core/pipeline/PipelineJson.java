@@ -21,15 +21,26 @@ public final class PipelineJson {
                 .append(snapshot.definitionVersion())
                 .append(",\"deliveryFailureAffectsRun\":")
                 .append(snapshot.deliveryFailureAffectsRun())
-                .append(",\"stages\":[");
-        List<PipelineStageSnapshot> stages = snapshot.stages();
+                .append(",\"stages\":");
+        appendStages(out, snapshot.stages());
+        return out.append('}').toString();
+    }
+
+    public static String writeStages(List<PipelineStageSnapshot> stages) {
+        StringBuilder out = new StringBuilder(Math.max(2, stages.size() * 256));
+        appendStages(out, stages);
+        return out.toString();
+    }
+
+    private static void appendStages(StringBuilder out, List<PipelineStageSnapshot> stages) {
+        out.append('[');
         for (int index = 0; index < stages.size(); index++) {
             if (index > 0) {
                 out.append(',');
             }
             writeStage(out, stages.get(index));
         }
-        return out.append("]}").toString();
+        out.append(']');
     }
 
     public static String writeConfig(PipelineStageConfig config) {
@@ -38,10 +49,12 @@ public final class PipelineJson {
         field(out, "buildConfigId", config.buildConfigId());
         field(out, "scriptId", config.scriptId());
         field(out, "agentId", config.agentId());
+        uuids(out, "agentIds", config.agentIds());
         map(out, "variables", config.variables());
         map(out, "secretRefs", config.secretRefs());
         map(out, "environment", config.environment());
         field(out, "upstreamStageKey", config.upstreamStageKey());
+        strings(out, "upstreamStageKeys", config.upstreamStageKeys());
         // `targets` is not a trailing field: it is preceded by fields that may all be absent (a NOTIFY config
         // has none of buildConfigId/scriptId/agentId/upstreamStageKey), so the comma is conditional. An
         // unconditional one produced `{,"targets":[]...}` - valid to the writer, unreadable to every parser,
@@ -73,6 +86,9 @@ public final class PipelineJson {
         field(out, "postScriptId", config.postScriptId());
         field(out, "channelId", config.channelId());
         field(out, "templateId", config.templateId());
+        uuids(out, "approverIds", config.approverIds());
+        field(out, "approvalTimeoutSeconds", config.approvalTimeoutSeconds());
+        field(out, "approvalTimeoutAction", config.approvalTimeoutAction());
         return out.append('}').toString();
     }
 
@@ -95,7 +111,45 @@ public final class PipelineJson {
                 .append(stage.timeoutSeconds())
                 .append(",\"enabled\":")
                 .append(stage.enabled())
+                .append(",\"parallelGroup\":")
+                .append(quote(stage.parallelGroup()))
                 .append('}');
+    }
+
+    private static void uuids(StringBuilder out, String name, List<UUID> values) {
+        if (values.isEmpty()) {
+            return;
+        }
+        comma(out);
+        out.append(quote(name)).append(":[");
+        for (int index = 0; index < values.size(); index++) {
+            if (index > 0) {
+                out.append(',');
+            }
+            out.append(quote(values.get(index).toString()));
+        }
+        out.append(']');
+    }
+
+    private static void strings(StringBuilder out, String name, List<String> values) {
+        if (values.isEmpty()) {
+            return;
+        }
+        comma(out);
+        out.append(quote(name)).append(":[");
+        for (int index = 0; index < values.size(); index++) {
+            if (index > 0) {
+                out.append(',');
+            }
+            out.append(quote(values.get(index)));
+        }
+        out.append(']');
+    }
+
+    private static void comma(StringBuilder out) {
+        if (out.charAt(out.length() - 1) != '{') {
+            out.append(',');
+        }
     }
 
     private static void field(StringBuilder out, String name, Object value) {

@@ -161,7 +161,7 @@ public final class PipelineValidator {
         }
     }
 
-    private void validateKindFields(PipelineStageKind kind, PipelineStageConfig config) {
+    void validateKindFields(PipelineStageKind kind, PipelineStageConfig config) {
         switch (kind) {
             case BUILD -> {
                 if (config.scriptId() != null
@@ -235,6 +235,27 @@ public final class PipelineValidator {
                 }
                 validateVariables(config.variables());
             }
+            case PIPELINE -> {
+                if (config.buildConfigId() != null
+                        || config.scriptId() != null
+                        || config.agentId() != null
+                        || !config.agentIds().isEmpty()
+                        || !config.variables().isEmpty()
+                        || !config.secretRefs().isEmpty()
+                        || !config.environment().isEmpty()
+                        || config.upstreamStageKey() != null
+                        || !config.upstreamStageKeys().isEmpty()
+                        || !config.targets().isEmpty()
+                        || config.preScriptId() != null
+                        || config.postScriptId() != null
+                        || config.channelId() != null
+                        || config.templateId() != null
+                        || !config.approverIds().isEmpty()
+                        || config.approvalTimeoutSeconds() != null
+                        || config.approvalTimeoutAction() != null) {
+                    throw new StageRefInvalidException("PIPELINE does not accept executor config fields");
+                }
+            }
             case APPROVAL -> {
                 if (config.buildConfigId() != null
                         || config.scriptId() != null
@@ -267,12 +288,12 @@ public final class PipelineValidator {
         }
     }
 
-    private void validateTimeout(PipelineStageSnapshot stage) {
+    void validateTimeout(PipelineStageSnapshot stage) {
         int min = stage.kind() == PipelineStageKind.BUILD || stage.kind() == PipelineStageKind.RELEASE ? 60 : 1;
         int max = switch (stage.kind()) {
             case BUILD -> 7200;
             case SCRIPT, NOTIFY -> 600;
-            case RELEASE -> 86400;
+            case RELEASE, PIPELINE -> 86400;
             case APPROVAL -> 86400;
         };
         if (stage.timeoutSeconds() < min || stage.timeoutSeconds() > max) {
@@ -289,8 +310,7 @@ public final class PipelineValidator {
         validateConfig(tenant, stage, prior);
     }
 
-    private void validateConfig(
-            TenantId tenant, PipelineStageSnapshot stage, Map<String, PipelineStageSnapshot> prior) {
+    void validateConfig(TenantId tenant, PipelineStageSnapshot stage, Map<String, PipelineStageSnapshot> prior) {
         PipelineStageConfig config = stage.config();
         if (config == null) {
             throw new StageRefInvalidException("stage config is required");
@@ -413,6 +433,7 @@ public final class PipelineValidator {
                     }
                 }
             }
+            case PIPELINE -> throw new StageRefInvalidException("PIPELINE requires formatVersion 2");
             case APPROVAL -> {
                 if (config.approverIds().isEmpty()
                         || config.approverIds().size() > 20

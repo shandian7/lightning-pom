@@ -17,7 +17,8 @@ public record PipelineTemplate(
         String updatedBy,
         Instant createdAt,
         Instant updatedAt,
-        Instant deletedAt) {
+        Instant deletedAt,
+        PipelineDefinitionOptions options) {
 
     public PipelineTemplate {
         Objects.requireNonNull(id, "id");
@@ -25,6 +26,7 @@ public record PipelineTemplate(
         Objects.requireNonNull(name, "name");
         description = description == null ? "" : description;
         stages = stages == null ? List.of() : List.copyOf(stages);
+        options = options == null ? PipelineDefinitionOptions.v1Defaults() : options;
         Objects.requireNonNull(createdBy, "createdBy");
         Objects.requireNonNull(updatedBy, "updatedBy");
         Objects.requireNonNull(createdAt, "createdAt");
@@ -32,5 +34,32 @@ public record PipelineTemplate(
         if (templateVersion < 1) {
             throw new IllegalArgumentException("templateVersion must be at least 1");
         }
+    }
+
+    public PipelineTemplate(
+            UUID id,
+            UUID tenantId,
+            String name,
+            String description,
+            long templateVersion,
+            List<PipelineStageSnapshot> stages,
+            String createdBy,
+            String updatedBy,
+            Instant createdAt,
+            Instant updatedAt,
+            Instant deletedAt) {
+        this(
+                id,
+                tenantId,
+                name,
+                description,
+                templateVersion,
+                stages,
+                createdBy,
+                updatedBy,
+                createdAt,
+                updatedAt,
+                deletedAt,
+                PipelineDefinitionOptions.v1Defaults());
     }
 }

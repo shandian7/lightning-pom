@@ -13,6 +13,8 @@ import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineGraphValidator;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.pipeline.PipelineTriggerStore;
@@ -38,6 +40,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -127,9 +130,41 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    PipelineFeatures pipelineFeatures(Environment environment) {
+        return new PipelineFeatures(
+                enabled(environment, "orchestration"),
+                enabled(environment, "dag"),
+                enabled(environment, "joins"),
+                enabled(environment, "conditions"),
+                enabled(environment, "matrix"),
+                enabled(environment, "loops"),
+                enabled(environment, "subpipelines"),
+                enabled(environment, "chains"),
+                enabled(environment, "cross-tenant"),
+                enabled(environment, "cross-tenant.templates"),
+                enabled(environment, "graph-editor"));
+    }
+
+    @Bean
+    PipelineGraphValidator pipelineGraphValidator(
+            PipelineValidator validator, PipelineStore store, PipelineFeatures features) {
+        return new PipelineGraphValidator(validator, store, features);
+    }
+
+    @Bean
     ManagePipelinesUseCase managePipelinesUseCase(
-            PipelineStore store, PipelineValidator validator, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new ManagePipelinesUseCase(store, validator, audit, unitOfWork);
+            PipelineStore store,
+            PipelineValidator validator,
+            PipelineGraphValidator graphValidator,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            PipelineFeatures features) {
+        return new ManagePipelinesUseCase(store, validator, graphValidator, audit, unitOfWork, features);
+    }
+
+    private static boolean enabled(Environment environment, String capability) {
+        return Boolean.parseBoolean(
+                environment.getProperty("lightningpom.pipeline." + capability + ".enabled", "false"));
     }
 
     @Bean

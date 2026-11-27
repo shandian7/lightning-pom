@@ -35,9 +35,9 @@ export type PipelineStageStatus =
   | 'PARTIAL'
   | 'ABNORMAL';
 
-export type PipelineStageKind = 'BUILD' | 'SCRIPT' | 'RELEASE' | 'NOTIFY' | 'APPROVAL';
+export type PipelineStageKind = 'BUILD' | 'SCRIPT' | 'RELEASE' | 'NOTIFY' | 'APPROVAL' | 'PIPELINE';
 export type PipelineNotificationStatus = 'PENDING' | 'SENT' | 'DEAD' | 'CANCELLED';
-export type PipelineFailurePolicy = 'STOP' | 'CONTINUE';
+export type PipelineFailurePolicy = 'STOP' | 'CONTINUE' | 'STOP_PIPELINE' | 'STOP_BRANCH';
 export type PipelineRunIf = 'ON_SUCCESS' | 'ON_FAILURE' | 'ALWAYS';
 export type PipelineTriggerSource = 'MANUAL' | 'CRON' | 'HOOK' | 'RERUN';
 export type PipelineTriggerKind = 'CRON' | 'HOOK';
@@ -75,6 +75,106 @@ export interface PipelineStageConfig {
   approvalTimeoutAction?: 'FAIL' | null;
 }
 
+export type PipelineValueType = 'STRING' | 'NUMBER' | 'BOOLEAN' | 'JSON' | 'SECRET';
+
+export interface PipelineParameter {
+  name: string;
+  type: PipelineValueType;
+  required: boolean;
+  default?: unknown;
+  enum?: string[];
+  description?: string;
+  secret: boolean;
+}
+
+export interface PipelineConcurrency {
+  key?: string | null;
+  maxActiveRuns: number;
+  maxActiveStages?: number | null;
+  onLimit: 'QUEUE' | 'SKIP' | 'FAIL';
+  queueTtlSeconds: number;
+  priority: number;
+}
+
+export interface PipelineDefinitionOptions {
+  formatVersion: number;
+  maxParallelStages: number;
+  maxParallelInstances: number;
+  defaultFailurePolicy: PipelineFailurePolicy;
+  runTimeoutSeconds: number;
+  parameters?: PipelineParameter[];
+  concurrency?: PipelineConcurrency | null;
+}
+
+export interface PipelineDependency {
+  stageKey: string;
+  when?: string;
+}
+
+export interface PipelineJoin {
+  mode: 'ALL' | 'ANY' | 'QUORUM';
+  quorum?: number | null;
+  cancelRemaining: boolean;
+}
+
+export interface PipelineRetry {
+  maxAttempts: number;
+  backoff: 'FIXED' | 'EXPONENTIAL';
+  initialDelaySeconds: number;
+  maxDelaySeconds: number;
+  retryOn: Array<'FAILED' | 'TIMEOUT' | 'ABNORMAL'>;
+  retryIf?: string | null;
+}
+
+export interface PipelineMatrix {
+  axes: Record<string, unknown>;
+  include?: Array<Record<string, unknown>>;
+  exclude?: Array<Record<string, unknown>>;
+  maxInstances: number;
+  failureMode: 'ALL' | 'QUORUM' | 'ANY';
+  quorum?: number | null;
+  maxFailures?: number | null;
+  collect: 'LIST' | 'MAP' | 'FIRST';
+}
+
+export interface PipelineRepeat {
+  mode: 'FOR_EACH' | 'WHILE';
+  items?: string | null;
+  when?: string | null;
+  breakWhen?: string | null;
+  maxIterations: number;
+  maxParallel: number;
+  collect?: string | null;
+  failureMode: 'ALL' | 'QUORUM' | 'ANY';
+  maxFailures?: number | null;
+}
+
+export interface PipelineSubPipeline {
+  definitionId: string;
+  version?: number | null;
+  mode: 'SYNC' | 'ASYNC';
+  parameters?: Record<string, string>;
+  outputMapping?: Record<string, string>;
+  artifactMapping?: Record<string, string>;
+  cancelChildren?: boolean | null;
+}
+
+export interface PipelineOutput {
+  name: string;
+  type: PipelineValueType;
+  from: string;
+  secret: boolean;
+  description?: string;
+  schema?: Record<string, unknown>;
+  collect: 'LIST' | 'MAP' | 'FIRST';
+}
+
+export interface PipelineApprovalPolicy {
+  scope: 'PIPELINE' | 'BRANCH';
+  quorum: number;
+  onReject: string;
+}
+
 export interface PipelineStageDefinitionView {
   stageKey: string;
   kind: PipelineStageKind;
@@ -87,6 +187,16 @@ export interface PipelineStageDefinitionView {
   timeoutSeconds: number;
   enabled: boolean;
   parallelGroup: string | null;
+  dependsOn?: PipelineDependency[];
+  when?: string | null;
+  join?: PipelineJoin | null;
+  retry?: PipelineRetry | null;
+  matrix?: PipelineMatrix | null;
+  repeat?: PipelineRepeat | null;
+  pipeline?: PipelineSubPipeline | null;
+  outputs?: PipelineOutput[];
+  concurrencyKey?: string | null;
+  approval?: PipelineApprovalPolicy | null;
 }
 
 export interface PipelineDefinitionView {
@@ -95,6 +205,13 @@ export interface PipelineDefinitionView {
   description: string;
   enabled: boolean;
   definitionVersion: number;
+  formatVersion: number;
+  maxParallelStages: number;
+  maxParallelInstances: number;
+  defaultFailurePolicy: PipelineFailurePolicy;
+  runTimeoutSeconds: number;
+  parameters: PipelineParameter[];
+  concurrency: PipelineConcurrency | null;
   nextRunNo: number;
   createdAtEpochMillis: number;
   updatedAtEpochMillis: number;
@@ -106,6 +223,8 @@ export interface PipelineDefinitionSummaryView {
   name: string;
   enabled: boolean;
   definitionVersion: number;
+  formatVersion: number;
+  maxParallelStages: number;
   lastRunStatus: PipelineRunStatus | null;
   activeRunId: string | null;
   lastRunAtEpochMillis: number | null;
@@ -123,13 +242,46 @@ export interface PipelineStageWrite {
   timeoutSeconds?: number;
   enabled?: boolean;
   parallelGroup?: string | null;
+  dependsOn?: PipelineDependency[] | null;
+  when?: string | null;
+  join?: PipelineJoin | null;
+  retry?: PipelineRetry | null;
+  matrix?: PipelineMatrix | null;
+  repeat?: PipelineRepeat | null;
+  pipeline?: PipelineSubPipeline | null;
+  outputs?: PipelineOutput[] | null;
+  concurrencyKey?: string | null;
+  approval?: PipelineApprovalPolicy | null;
 }
 
 export interface PipelineWrite {
   name: string;
   description?: string;
   enabled?: boolean;
+  formatVersion?: number;
+  maxParallelStages?: number;
+  maxParallelInstances?: number;
+  defaultFailurePolicy?: PipelineFailurePolicy;
+  runTimeoutSeconds?: number;
+  parameters?: PipelineParameter[];
+  concurrency?: PipelineConcurrency | null;
   stages: PipelineStageWrite[];
+}
+
+export interface PipelineDefinitionDraft extends PipelineWrite {
+  formatVersion: number;
+  maxParallelStages: number;
+  maxParallelInstances: number;
+  defaultFailurePolicy: PipelineFailurePolicy;
+  runTimeoutSeconds: number;
+  parameters: PipelineParameter[];
+  concurrency: PipelineConcurrency | null;
+}
+
+export interface PipelineValidationResult {
+  valid: boolean;
+  formatVersion: number;
+  warnings: string[];
 }
 
 export interface PipelineRunSummaryView {
@@ -163,7 +315,20 @@ export interface PipelineDefinitionSnapshot {
     timeoutSeconds: number;
     enabled: boolean;
     parallelGroup: string | null;
+    dependsOn?: PipelineDependency[];
+    orchestration?: {
+      when?: string | null;
+      join?: PipelineJoin | null;
+      retry?: PipelineRetry | null;
+      matrix?: PipelineMatrix | null;
+      repeat?: PipelineRepeat | null;
+      pipeline?: PipelineSubPipeline | null;
+      outputs?: PipelineOutput[];
+      concurrencyKey?: string | null;
+      approval?: PipelineApprovalPolicy | null;
+    } | null;
   }>;
+  options?: PipelineDefinitionOptions;
 }
 
 export interface PipelineRunView {
@@ -292,10 +457,12 @@ export async function listPipelines(
   size = DEFAULT_PAGE_SIZE,
   name?: string,
   enabled?: boolean,
+  formatVersion?: number,
 ): Promise<Page<PipelineDefinitionSummaryView> | Failure> {
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   if (name) query.set('name', name);
   if (enabled !== undefined) query.set('enabled', String(enabled));
+  if (formatVersion !== undefined) query.set('formatVersion', String(formatVersion));
   const response = await call(`/api/v1/pipelines?${query}`);
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
@@ -326,6 +493,32 @@ export async function updatePipeline(
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+}
+
+export async function validatePipeline(
+  id: string,
+  body: PipelineWrite,
+): Promise<PipelineValidationResult | Failure> {
+  const response = await post(
+    `${definitionPath(id)}/validate` as ApiCallPath,
+    requestBody('SavePipeline', body),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineValidationResult | Failure;
+}
+
+export async function upgradePipelineFormat(
+  id: string,
+  toVersion: 2,
+): Promise<PipelineDefinitionDraft | Failure> {
+  const response = await post(
+    `${definitionPath(id)}/upgrade-format` as ApiCallPath,
+    requestBody('UpgradePipelineFormat', { toVersion }),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineDefinitionDraft | Failure;
 }
 
 export async function setPipelineEnabled(
@@ -494,38 +687,29 @@ export async function rerunPipeline(
   return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
 }
 
-export interface PipelineTemplateStageView {
-  stageKey: string;
-  kind: PipelineStageKind;
-  positionIndex: number;
-  configVersion: number;
-  config: PipelineStageConfig;
-  configJson: string;
-  failurePolicy: PipelineFailurePolicy;
-  runIf: PipelineRunIf;
-  timeoutSeconds: number;
-  enabled: boolean;
-  parallelGroup: string | null;
-}
+export interface PipelineTemplateStageView extends PipelineStageDefinitionView {}
 
 export interface PipelineTemplateSummaryView {
   id: string;
   name: string;
   description: string;
   templateVersion: number;
+  formatVersion: number;
+  maxParallelStages: number;
   updatedAtEpochMillis: number;
 }
 
 export interface PipelineTemplateView extends PipelineTemplateSummaryView {
+  maxParallelInstances: number;
+  defaultFailurePolicy: PipelineFailurePolicy;
+  runTimeoutSeconds: number;
+  parameters: PipelineParameter[];
+  concurrency: PipelineConcurrency | null;
   stages: PipelineTemplateStageView[];
   createdAtEpochMillis: number;
 }
 
-export interface PipelineTemplateWrite {
-  name: string;
-  description?: string;
-  stages: PipelineStageWrite[];
-}
+export interface PipelineTemplateWrite extends PipelineWrite {}
 
 export interface PipelineTemplateUpdate extends PipelineTemplateWrite {
   expectedVersion: number;

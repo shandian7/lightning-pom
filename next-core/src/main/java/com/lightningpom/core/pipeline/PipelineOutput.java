@@ -1,0 +1,22 @@
+package com.lightningpom.core.pipeline;
+
+import java.util.Map;
+
+/** One typed output published by a successful v2 stage. */
+public record PipelineOutput(
+        String name,
+        PipelineParameter.Type type,
+        String from,
+        boolean secret,
+        String description,
+        Map<String, Object> schema,
+        PipelineMatrix.Collect collect) {
+
+    public PipelineOutput {
+        type = type == null ? PipelineParameter.Type.STRING : type;
+        description = description == null ? "" : description;
+        schema = PipelineValues.immutableMap(schema);
+        collect = collect == null ? PipelineMatrix.Collect.LIST : collect;
+        secret = type == PipelineParameter.Type.SECRET;
+    }
+}

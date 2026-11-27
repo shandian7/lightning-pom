@@ -119,11 +119,16 @@ class BoundedColumnInventoryTest {
             Pattern.compile("^[ ]{4}(\\w+) +(?:LONG|MEDIUM)?TEXT\\b", Pattern.MULTILINE);
     private static final Pattern ALTER_ADD = Pattern.compile("ALTER TABLE (\\w+)\\s+ADD COLUMN\\s+(\\w+)");
     private static final Pattern ADDED_VARCHAR = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+VARCHAR\\((\\d+)\\)");
-    private static final Pattern ADDED_TEXT = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+TEXT\\b");
+    private static final Pattern ADDED_TEXT = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+(?:LONG|MEDIUM)?TEXT\\b");
     private static final Pattern CHECK_LIST = Pattern.compile("CHECK \\((\\w+) IN \\(([^)]*)\\)\\)");
 
     /** The one place the two engines are allowed to disagree about a width. */
     private static final String REGISTERED_WIDTH_DIVERGENCE = "file_transfer.cancel_requested";
+
+    /** V128 keeps SQLite's historical CHECKs; v2 values live in orchestration JSON until V130 rebuilds them. */
+    private static final Map<String, Set<String>> REGISTERED_ENUM_PROJECTIONS = Map.of(
+            "pipeline_stage_definition.kind", Set.of("BUILD", "SCRIPT", "RELEASE", "NOTIFY", "APPROVAL"),
+            "pipeline_stage_definition.failure_policy", Set.of("STOP", "CONTINUE"));
 
     /**
      * {@code table.column} -> why a write cannot exceed the declared width. The first token names the family, so
@@ -1212,6 +1217,15 @@ class BoundedColumnInventoryTest {
         out.put(
                 "pipeline_definition.description",
                 "bound|512 characters, the length the definition validator accepts and refuses past");
+        out.put(
+                "pipeline_definition.default_failure_policy",
+                "bound|16 characters, the widest v2 failure-policy enum name");
+        out.put(
+                "pipeline_definition.parameters_json",
+                "text|typed parameter declarations, bounded by the 4 MiB definition snapshot limit");
+        out.put(
+                "pipeline_definition.concurrency_json",
+                "text|one bounded concurrency policy with a 128-character interpolated key");
         out.put("pipeline_definition.created_by", "uuid|the caller who created the definition");
         out.put("pipeline_definition.updated_by", "uuid|the caller who last edited the definition");
         out.put(
@@ -1224,6 +1238,12 @@ class BoundedColumnInventoryTest {
                 "pipeline_stage_definition.config_json",
                 "text|the stage configuration as JSON, capped at 16 KiB by the validator and frozen into the"
                         + " stage run's own snapshot");
+        out.put(
+                "pipeline_stage_definition.depends_on_json",
+                "text|at most 32 dependency edges per stage and 512 per definition");
+        out.put(
+                "pipeline_stage_definition.orchestration_json",
+                "text|conditions, retry, join and advanced stage policy, capped at 64 KiB per stage");
         out.put("pipeline_stage_definition.kind", "enum|PipelineStageKind, checked against the column and its CHECK");
         out.put("pipeline_stage_definition.run_if", "enum|PipelineRunIf, checked against the column and its CHECK");
         out.put(
@@ -1324,7 +1344,16 @@ class BoundedColumnInventoryTest {
                 "bound|512 characters, the tenant-local template description accepted by the use case");
         out.put(
                 "pipeline_template.stages_json",
-                "text|the template's immutable stage snapshots, capped at 1 MiB by the use case");
+                "text|the template's immutable stage snapshots, capped at 1 MiB for v1 and 4 MiB for v2");
+        out.put(
+                "pipeline_template.default_failure_policy",
+                "bound|16 characters, the widest v2 failure-policy enum name");
+        out.put(
+                "pipeline_template.parameters_json",
+                "text|typed parameter declarations, bounded by the 4 MiB definition snapshot limit");
+        out.put(
+                "pipeline_template.concurrency_json",
+                "text|one bounded concurrency policy with a 128-character interpolated key");
         out.put("pipeline_template.created_by", "bound|64 characters, the operator who created the template");
         out.put("pipeline_template.updated_by", "bound|64 characters, the operator who last edited the template");
         // The cancellation correlation columns (V117): the token a runner's acknowledgement has to answer, and
@@ -1615,6 +1644,17 @@ class BoundedColumnInventoryTest {
                     declared,
                     entry.getKey() + " used to be constrained by a CHECK naming the enum;"
                             + " without it a value outside the enum is only caught when something reads it back");
+            Set<String> projection = REGISTERED_ENUM_PROJECTIONS.get(entry.getKey());
+            if (projection != null) {
+                assertEquals(
+                        projection,
+                        declared,
+                        entry.getKey() + " no longer matches its registered compatibility projection");
+                assertTrue(
+                        entry.getValue().containsAll(projection),
+                        entry.getKey() + " lost a value its compatibility projection still writes");
+                continue;
+            }
             assertEquals(
                     entry.getValue(),
                     declared,

@@ -60,7 +60,7 @@ Refusals from `AgentSessionHandler` (protocol code `UNAUTHORIZED` and friends) a
 
 ## Route directory
 
-The 262 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
+The 264 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
 
 ### Session and accounts
 | Method Path | Session body / params | Response | Notes |
@@ -337,6 +337,8 @@ Pipelines reuse the existing build, script, release and notification executors a
 | `GET` | `/api/v1/pipelines/{id}` | — | definition view | A soft-deleted definition is 404. `READ_PIPELINE_DETAILS`. |
 | `PUT` | `/api/v1/pipelines/{id}` | same as create | 200 + definition view | Full replacement with version +1; an active run permits only name/description changes with an identical stage array. |
 | `PATCH` | `/api/v1/pipelines/{id}` | `{enabled:boolean}` | 200 + definition view | Toggles new runs only; a missing field is 400 `INVALID_REQUEST`. |
+| `POST` | `/api/v1/pipelines/{id}/validate` | `PipelineDefinitionV2` | 200 + `{valid,formatVersion,warnings}` | Validates without saving or creating a revision; writes `pipeline.validate`. |
+| `POST` | `/api/v1/pipelines/{id}/upgrade-format` | `{toVersion:2}` | 200 + `PipelineDefinitionDraft` | v1→v2 only; returns a draft without persistence; writes `pipeline.graph.upgrade`. |
 | `POST` | `/api/v1/pipelines/{id}/copy` | `{name}` | 201 + definition view | Copies stages and configuration; version and `nextRunNo` start at 1. |
 | `DELETE` | `/api/v1/pipelines/{id}` | — | 204 | Soft delete; 409 during an active run. History remains and the name stays reserved. |
 | `POST` | `/api/v1/pipelines/{id}/runs` | `{triggerSource:"MANUAL",idempotencyKey?}` | 202 + `{id}`; replay 200 | A new run carries `Location`; an active-slot conflict is 409 + `activeRunId`; a disabled definition is 409 `PIPELINE_DISABLED`. |
@@ -374,9 +376,11 @@ Cancellation correlates `BUILD_CANCEL/COMMAND_ABORT` with a token and confirms p
 
 Pipeline refusals use one `{error,code}` envelope: `PIPELINE_NOT_FOUND` (404, including cross-tenant and soft-deleted), `NAME_TAKEN` (409), `PIPELINE_CONFLICT` (409, with `activeRunId`), `PIPELINE_DISABLED` (409), `RUN_NOT_CANCELLABLE` (409), `STAGE_REF_INVALID` (400), `LOG_CURSOR_INVALID` (400), `ARTIFACT_EXPIRED` (410), `APPROVAL_NOT_PENDING` (409), `APPROVAL_DENIED` (403), `PIPELINE_HOOK_REPLAY` (401), `PIPELINE_HOOK_RATE_LIMITED` (429), `INVALID_REQUEST` (400) and `UNREADABLE_BODY` (400); permission refusals stay `FORBIDDEN` (403). `UPSTREAM_NOT_BUILT`, `REFERENCE_GONE` and `STAGE_CONFIG_INVALID` are stage `errorCode` values, not HTTP codes.
 
-### Pipelines (phase three, planned)
+### Pipelines (phase three: 3A.1 delivered, remainder planned)
 
-Phase three turns pipelines into a declarative orchestration engine: bounded acyclic DAGs, conditions and joins, matrices and controlled loops, sub-pipelines, same- and cross-tenant chains, durable retries, admission queues/resource locks/quotas, branch quorum approvals, a graph editor and enterprise authorization. **This section is a planned contract, not the currently delivered HTTP surface; it must not enter `contract-baseline.tsv` or its sha256 before controllers exist.** Phase one/two keep the previous routes; v2 routes are defined here.
+Phase three turns pipelines into a declarative orchestration engine: bounded acyclic DAGs, conditions and joins, matrices and controlled loops, sub-pipelines, same- and cross-tenant chains, durable retries, admission queues/resource locks/quotas, branch quorum approvals, a graph editor and enterprise authorization. **3A.1 has delivered definition v2, graph/expression validation, JDBC, templates/copy, `validate` and `upgrade-format`; those routes are now in the machine contract baseline. The remaining capabilities are still planned and must not enter the baseline before their controllers exist.** Phase one/two keep the previous routes; v2 routes are defined here.
+
+`lightningpom.pipeline.orchestration.enabled` and `lightningpom.pipeline.dag.enabled` both default to `false`; v2 writes return 409 `PIPELINE_DAG_DISABLED` while closed. Slice 3A.1 never starts a v2 run and returns that refusal even with the switches open. `ANY/QUORUM` is separately gated by `lightningpom.pipeline.joins.enabled=false` until 3C. The database CHECK for `PIPELINE` kind arrives with V130 sub-pipelines.
 
 | Method | Path | Permission | Request → response | Meaning |
 |---|---|---|---|---|
@@ -429,7 +433,7 @@ Phase three turns pipelines into a declarative orchestration engine: bounded acy
 
 `PipelineDefinitionV2` extends phase-two `SaveStage` with `dependsOn/when/join/retry/matrix/repeat/pipeline/outputs/concurrencyKey/approval` and adds definition-level `parameters/concurrency/defaultFailurePolicy/runTimeoutSeconds/maxParallelStages/maxParallelInstances`. v2 cannot use `parallelGroup`. `ChainCreate.parameterMapping` accepts only read-only upstream parameter/output/system-fact references. Cross-tenant grant scopes are `TRIGGER/CALL/READ_STATUS/READ_OUTPUT/READ_ARTIFACT/READ_LOG`.
 
-v2 adds run state `CANCELLING` and stage state `PENDING`. Terminal precedence is `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`. A `dryRun=true` run ends as `SUCCEEDED + executionMode=DRY_RUN`, with every stage `SKIPPED/DRY_RUN`; it performs no external side effects, creates no sub-run and writes no chain event. New errors include `PIPELINE_GRAPH_INVALID`(422), `PIPELINE_FORMAT_UNSUPPORTED`(409), `PIPELINE_DAG_DISABLED`(409), `PIPELINE_CONDITION_INVALID`(422), `PIPELINE_QUEUE_FULL`(409), `PIPELINE_CONCURRENCY_LIMIT`(409), `PIPELINE_GRANT_REQUIRED|EXPIRED`(403), `PIPELINE_TEMPLATE_BINDING_INVALID`(422) and `PIPELINE_STAGE_NOT_RETRYABLE`(409). Full fields and migrations are in pipeline requirements §17.9–§17.10.
+v2 adds run state `CANCELLING` and stage state `PENDING`. Terminal precedence is `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`. A `dryRun=true` run ends as `SUCCEEDED + executionMode=DRY_RUN`, with every stage `SKIPPED/DRY_RUN`; it performs no external side effects, creates no sub-run and writes no chain event. New errors include `PIPELINE_GRAPH_INVALID`(422), `PIPELINE_FORMAT_UNSUPPORTED`(409), `PIPELINE_DAG_DISABLED`(409), `PIPELINE_CONDITION_INVALID`(422), `PIPELINE_LIMIT_EXCEEDED`(422), `PIPELINE_QUEUE_FULL`(409), `PIPELINE_CONCURRENCY_LIMIT`(409), `PIPELINE_GRANT_REQUIRED|EXPIRED`(403), `PIPELINE_TEMPLATE_BINDING_INVALID`(422) and `PIPELINE_STAGE_NOT_RETRYABLE`(409). Full fields and migrations are in pipeline requirements §17.9–§17.10.
 
 ### Build (runner enrollment, M7-2)
 | Method and path | Request body | Response | Notes |
@@ -581,5 +585,6 @@ Input, stdin close and cancel write no audit event; only the open writes `docker
 - 2026-11-26 · Operational close-out fixes (no T cell; **migrations 120 → 121, tables 81 → 82**; routes/frames/actions/menus/audit verbs unchanged) · `sha256:ab7e47b3b3d6da956861be120483e46f7de6c99c7c16732b17351b874a9a6d58` · `V121` (both dialects) adds `build_release_rollback_target`, persisting the exact targets selected for a rollback so the driver no longer widens it to the whole batch. A refused platform upgrade preserves an already-installed release, a later artifact pull failure keeps delivered counts, backup commands drain output with a bound and honor their timeout, and the constant-service runbook now matches probe-triggered restart policy.
 - 2026-11-26 · Pipeline operational hardening (no T cell; **migrations 121 → 122**; routes/frames/actions/menus/tables/audit verbs unchanged) · `sha256:5d78e561e17368ec4bf48a193134ccc4b3f105ee925dc90fa2c7a626ef43d6fa` · `V122` (both dialects) adds the NOTIFY submission boundary `send_started_at_epoch_millis` and uses a delete trigger to detach historical stage-definition references while preserving the composite tenant foreign key; Cancellation responses use `cancelRequestedAtEpochMillis`; exact-limit log pages report `done` correctly; byte-budget exhaustion writes a visible truncation marker; artifact indexing updates the stage count; a missing or revoked runner returns 410 `ARTIFACT_EXPIRED`; start and copy refuse missing or non-`MANUAL` input.
 - 2026-11-26 · Phase-two pipelines (no T cell; **routes 246 → 262, frames 86 → 87, actions 50 → 51, menus 40 → 41, migrations 122 → 127, tables 82 → 87, audit verbs 139 → 148**) · `sha256:71dbc9754fa01af875a7b083f7bb09c801a3e754019bb0d5cc8998255ff51606` · adds cron/webhook triggers, approvals, bounded parallel groups, SCRIPT fan-out with `COMMAND_OUTPUT(91)`, RELEASE v2 multi-upstream batches and a tenant-local template library; `V123`–`V127` ship in both dialects, and webhook secrets are returned once and stored only as AES-GCM envelopes.
+- 2026-11-27 · Phase-three 3A.1 domain and contract (no T cell; **routes 262 → 264, migrations 127 → 128, audit verbs 148 → 150**; frames/actions/menus/tables unchanged) · `sha256:0e25d0043057de5e6bff9f2fa8e724d9cd8b7c44acbba0c0c3a222af45a912b9` · adds definition v2, graph and expression compilation checks, JDBC persistence, templates/copy, `validate` and `upgrade-format`; `V128` backfills v1 defaults in both dialects. Phase-three switches default off and 3A.1 never starts a v2 run; `ANY/QUORUM` and the `PIPELINE` kind remain for 3C/V130.
 
 ---

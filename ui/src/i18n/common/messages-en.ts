@@ -154,6 +154,15 @@ export const commonEn = {
   'failure.code.pipelineConflict':
     'This pipeline already has an active run; wait for it or cancel it first',
   'failure.code.pipelineDisabled': 'This pipeline is disabled; enable it before triggering a run',
+  'failure.code.pipelineGraphInvalid':
+    'The pipeline stage graph is invalid; check dependencies, joins and stage settings',
+  'failure.code.pipelineConditionInvalid':
+    'The pipeline condition is invalid; check its syntax and references',
+  'failure.code.pipelineFormatUnsupported':
+    'That pipeline format version is unsupported and cannot be downgraded',
+  'failure.code.pipelineDagDisabled': 'Declarative pipeline orchestration is not enabled',
+  'failure.code.pipelineLimitExceeded':
+    'The pipeline exceeds its stage, dependency or instance limit',
   'failure.code.approvalDenied': 'You are not allowed to decide this pipeline approval',
   'failure.code.approvalNotPending': 'This approval is no longer waiting for a decision',
   'failure.code.runNotCancellable': 'This run cannot be cancelled in its current state',

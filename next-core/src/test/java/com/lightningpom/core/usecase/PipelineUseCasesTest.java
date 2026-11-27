@@ -17,11 +17,16 @@ import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
 import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineGraphValidator;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
@@ -32,6 +37,7 @@ import com.lightningpom.core.pipeline.PipelineRunPage;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStartResult;
@@ -307,6 +313,97 @@ class PipelineUseCasesTest {
                 () -> manage.create(OWNER, TENANT, draft("release", buildStage()), NOW.plusSeconds(2)));
     }
 
+    @Test
+    void v2WritesAreClosedByDefaultAndExecutionStaysClosedInTheContractSlice() {
+        Store store = new Store();
+        RecordingAudit audit = new RecordingAudit();
+        ManagePipelinesUseCase manage = manage(store, audit);
+        PipelineDraft graph = v2Draft("graph", v2BuildStage("build", 0, List.of()));
+
+        assertThrows(PipelineDagDisabledException.class, () -> manage.create(OWNER, TENANT, graph, NOW));
+
+        ManagePipelinesUseCase enabled = manageV2(store, audit);
+        PipelineDefinition created = enabled.create(OWNER, TENANT, graph, NOW);
+        assertEquals(2, created.options().formatVersion());
+        assertThrows(
+                PipelineDagDisabledException.class, () -> runs(store).start(OWNER, TENANT, created.id(), null, NOW));
+    }
+
+    @Test
+    void v2CopyValidationAndUpgradePreserveTheDeclarativeGraph() {
+        Store store = new Store();
+        RecordingAudit audit = new RecordingAudit();
+        ManagePipelinesUseCase v1 = manage(store, audit);
+        PipelineDefinition source = v1.create(OWNER, TENANT, draft("linear", buildStage()), NOW);
+        ManagePipelinesUseCase v2 = manageV2(store, audit);
+
+        PipelineDraft upgraded = v2.upgradeFormat(OWNER, TENANT, source.id(), 2, NOW.plusSeconds(1));
+        assertEquals(2, upgraded.options().formatVersion());
+        assertEquals(
+                PipelineFailurePolicy.STOP_PIPELINE,
+                upgraded.stages().getFirst().failurePolicy());
+        assertTrue(v2.validate(OWNER, TENANT, source.id(), upgraded, NOW.plusSeconds(2))
+                .valid());
+
+        PipelineDefinition created = v2.create(
+                OWNER,
+                TENANT,
+                v2Draft(
+                        "diamond",
+                        v2BuildStage("build-a", 0, List.of()),
+                        v2BuildStage("build-b", 1, List.of()),
+                        v2BuildStage("release", 2, List.of("build-a", "build-b"))),
+                NOW.plusSeconds(3));
+        PipelineDefinition copied = v2.copy(OWNER, TENANT, created.id(), "diamond-copy", NOW.plusSeconds(4));
+
+        assertEquals(created.options(), copied.options());
+        assertEquals(created.stages().get(2).dependsOn(), copied.stages().get(2).dependsOn());
+        assertEquals(
+                List.of(
+                        "pipeline.create",
+                        "pipeline.graph.upgrade",
+                        "pipeline.validate",
+                        "pipeline.create",
+                        "pipeline.copy"),
+                audit.actions());
+    }
+
+    private static ManagePipelinesUseCase manageV2(Store store, RecordingAudit audit) {
+        PipelineValidator validator = validator();
+        PipelineFeatures features =
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false);
+        return new ManagePipelinesUseCase(
+                store.proxy(),
+                validator,
+                new PipelineGraphValidator(validator, store.proxy(), features),
+                audit,
+                NoTransactionUnitOfWork.INSTANCE,
+                features);
+    }
+
+    private static PipelineDraft v2Draft(String name, PipelineDraft.Stage... stages) {
+        return new PipelineDraft(name, "", true, List.of(stages), PipelineDefinitionOptions.v2Defaults());
+    }
+
+    private static PipelineDraft.Stage v2BuildStage(String key, int position, List<String> dependencies) {
+        return new PipelineDraft.Stage(
+                key,
+                PipelineStageKind.BUILD,
+                position,
+                1,
+                PipelineStageConfig.build(BUILD),
+                PipelineJson.writeConfig(PipelineStageConfig.build(BUILD)),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                dependencies.stream()
+                        .map(dependencyKey -> new PipelineDependency(dependencyKey, "SUCCESS"))
+                        .toList(),
+                PipelineStageOrchestration.empty());
+    }
+
     private static ManagePipelinesUseCase manage(Store store, RecordingAudit audit) {
         return new ManagePipelinesUseCase(store.proxy(), validator(), audit, NoTransactionUnitOfWork.INSTANCE);
     }
@@ -447,15 +544,17 @@ class PipelineUseCasesTest {
                             .filter(row -> row.tenantId().equals(args[0]) && row.deletedAt() == null)
                             .filter(row -> args[1] == null || row.name().contains((String) args[1]))
                             .filter(row -> args[2] == null || row.enabled() == (Boolean) args[2])
+                            .filter(row -> args[3] == null || row.options().formatVersion() == (Integer) args[3])
                             .sorted(Comparator.comparing(PipelineDefinition::createdAt))
-                            .skip((long) args[4])
-                            .limit((int) args[3])
+                            .skip((long) args[5])
+                            .limit((int) args[4])
                             .toList();
                 case "countDefinitions" ->
                     (int) definitions.values().stream()
                             .filter(row -> row.tenantId().equals(args[0]) && row.deletedAt() == null)
                             .filter(row -> args[1] == null || row.name().contains((String) args[1]))
                             .filter(row -> args[2] == null || row.enabled() == (Boolean) args[2])
+                            .filter(row -> args[3] == null || row.options().formatVersion() == (Integer) args[3])
                             .count();
                 case "createDefinition" -> {
                     createDefinition((PipelineDefinition) args[0]);

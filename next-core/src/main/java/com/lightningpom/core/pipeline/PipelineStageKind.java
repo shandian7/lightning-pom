@@ -6,5 +6,6 @@ public enum PipelineStageKind {
     SCRIPT,
     RELEASE,
     NOTIFY,
-    APPROVAL
+    APPROVAL,
+    PIPELINE
 }

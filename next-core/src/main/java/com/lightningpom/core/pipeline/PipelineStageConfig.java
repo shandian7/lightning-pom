@@ -46,6 +46,12 @@ public record PipelineStageConfig(
                 : upstreamStageKey == null ? List.of() : List.of(upstreamStageKey);
     }
 
+    public static PipelineStageConfig empty() {
+        return new PipelineStageConfig(
+                null, null, null, List.of(), Map.of(), Map.of(), Map.of(), null, List.of(), List.of(), null, null, null,
+                null, List.of(), null, null);
+    }
+
     public static PipelineStageConfig build(UUID buildConfigId) {
         return new PipelineStageConfig(
                 Objects.requireNonNull(buildConfigId, "buildConfigId"),

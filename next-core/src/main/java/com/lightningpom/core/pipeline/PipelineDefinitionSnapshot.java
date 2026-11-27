@@ -10,12 +10,31 @@ public record PipelineDefinitionSnapshot(
         boolean enabled,
         int definitionVersion,
         List<PipelineStageSnapshot> stages,
-        boolean deliveryFailureAffectsRun) {
+        boolean deliveryFailureAffectsRun,
+        PipelineDefinitionOptions options) {
 
     public PipelineDefinitionSnapshot {
         Objects.requireNonNull(name, "name");
         description = description == null ? "" : description;
         stages = stages == null ? List.of() : List.copyOf(stages);
+        options = options == null ? PipelineDefinitionOptions.v1Defaults() : options;
+    }
+
+    public PipelineDefinitionSnapshot(
+            String name,
+            String description,
+            boolean enabled,
+            int definitionVersion,
+            List<PipelineStageSnapshot> stages,
+            boolean deliveryFailureAffectsRun) {
+        this(
+                name,
+                description,
+                enabled,
+                definitionVersion,
+                stages,
+                deliveryFailureAffectsRun,
+                PipelineDefinitionOptions.v1Defaults());
     }
 
     public PipelineDefinitionSnapshot(
@@ -49,8 +68,11 @@ public record PipelineDefinitionSnapshot(
                                 stage.runIf(),
                                 stage.timeoutSeconds(),
                                 stage.enabled(),
-                                stage.parallelGroup()))
+                                stage.parallelGroup(),
+                                stage.dependsOn(),
+                                stage.orchestration()))
                         .toList(),
-                deliveryFailureAffectsRun);
+                deliveryFailureAffectsRun,
+                definition.options());
     }
 }

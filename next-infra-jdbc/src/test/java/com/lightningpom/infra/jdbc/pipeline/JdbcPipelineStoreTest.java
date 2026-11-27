@@ -8,8 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineConcurrency;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineJson;
@@ -17,16 +19,20 @@ import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineParameter;
+import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
+import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
@@ -107,6 +113,52 @@ class JdbcPipelineStoreTest {
     }
 
     @Test
+    void v2OptionsDependenciesAndFailurePoliciesRoundTrip(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("pipeline-v2.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+
+            PipelineDefinition loaded =
+                    store.findDefinition(TENANT, definition.id()).orElseThrow();
+            assertEquals(definition.options(), loaded.options());
+            assertEquals(
+                    PipelineFailurePolicy.STOP_BRANCH,
+                    loaded.stages().getFirst().failurePolicy());
+            assertEquals(
+                    definition.stages().getFirst().dependsOn(),
+                    loaded.stages().getFirst().dependsOn());
+            assertEquals(
+                    definition.stages().getFirst().orchestration().retry(),
+                    loaded.stages().getFirst().orchestration().retry());
+            assertEquals(1, store.definitions(TENANT, null, null, 2, 10, 0).size());
+            assertEquals(1, store.countDefinitions(TENANT, null, null, 2));
+            assertEquals(0, store.countDefinitions(TENANT, null, null, 1));
+
+            PipelineDefinition updated = new PipelineDefinition(
+                    loaded.id(),
+                    loaded.tenantId(),
+                    loaded.name(),
+                    loaded.description(),
+                    loaded.enabled(),
+                    2,
+                    loaded.nextRunNo(),
+                    loaded.createdBy(),
+                    loaded.createdAt(),
+                    loaded.updatedBy(),
+                    AT.plusSeconds(1),
+                    null,
+                    loaded.stages(),
+                    loaded.options());
+            assertTrue(store.updateDefinition(updated));
+            assertEquals(
+                    2,
+                    store.findDefinition(TENANT, definition.id()).orElseThrow().definitionVersion());
+        }
+    }
+
+    @Test
     void activeSlotAndIdempotencyAreDatabaseConstraints(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("conflict.db"))) {
             PipelineStore store = new JdbcPipelineStore(
@@ -158,7 +210,7 @@ class JdbcPipelineStoreTest {
             Flyway.configure()
                     .dataSource(dataSource)
                     .locations("classpath:db/migration/sqlite")
-                    .target("121")
+                    .target("128")
                     .load()
                     .migrate();
             PipelineStore store =
@@ -254,6 +306,71 @@ class JdbcPipelineStoreTest {
     }
 
     @Test
+    void v128UpgradeBackfillsV1DefinitionsStagesAndTemplates(@TempDir Path dir) {
+        HikariConfig config = new HikariConfig();
+        config.setDriverClassName("org.sqlite.JDBC");
+        config.setJdbcUrl("jdbc:sqlite:" + dir.resolve("v128.db").toAbsolutePath());
+        config.setMaximumPoolSize(1);
+        try (HikariDataSource dataSource = new HikariDataSource(config)) {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("PRAGMA foreign_keys=ON");
+            Flyway.configure()
+                    .dataSource(dataSource)
+                    .locations("classpath:db/migration/sqlite")
+                    .target("127")
+                    .load()
+                    .migrate();
+            UUID definitionId = UUID.randomUUID();
+            UUID stageId = UUID.randomUUID();
+            UUID templateId = UUID.randomUUID();
+            PipelineStageConfig stageConfig = PipelineStageConfig.build(UUID.randomUUID());
+            jdbc.update(
+                    "INSERT INTO pipeline_definition (tenant_id, id, name, description, enabled, definition_version,"
+                            + " next_run_no, created_by, created_at_epoch_millis, updated_by, updated_at_epoch_millis)"
+                            + " VALUES (?, ?, ?, '', 1, 1, 1, 'owner', ?, 'owner', ?)",
+                    TENANT.toString(),
+                    definitionId.toString(),
+                    "legacy",
+                    AT.toEpochMilli(),
+                    AT.toEpochMilli());
+            jdbc.update(
+                    "INSERT INTO pipeline_stage_definition (tenant_id, id, definition_id, stage_key, kind, position_index,"
+                            + " config_version, config_json, failure_policy, run_if, timeout_seconds, enabled,"
+                            + " created_at_epoch_millis, updated_at_epoch_millis)"
+                            + " VALUES (?, ?, ?, 'build', 'BUILD', 0, 1, ?, 'STOP', 'ON_SUCCESS', 60, 1, ?, ?)",
+                    TENANT.toString(),
+                    stageId.toString(),
+                    definitionId.toString(),
+                    PipelineJson.writeConfig(stageConfig),
+                    AT.toEpochMilli(),
+                    AT.toEpochMilli());
+            jdbc.update(
+                    "INSERT INTO pipeline_template (tenant_id, id, name, description, template_version, stages_json,"
+                            + " created_by, updated_by, created_at_epoch_millis, updated_at_epoch_millis)"
+                            + " VALUES (?, ?, 'legacy-template', '', 1, '[]', 'owner', 'owner', ?, ?)",
+                    TENANT.toString(),
+                    templateId.toString(),
+                    AT.toEpochMilli(),
+                    AT.toEpochMilli());
+
+            new FlywayMigrator(dataSource);
+
+            PipelineStore store =
+                    new JdbcPipelineStore(jdbc, DatabaseVendor.SQLITE, new DataSourceTransactionManager(dataSource));
+            PipelineDefinition loaded =
+                    store.findDefinition(TENANT, definitionId).orElseThrow();
+            assertEquals(PipelineDefinitionOptions.v1Defaults(), loaded.options());
+            assertTrue(loaded.stages().getFirst().dependsOn().isEmpty());
+            assertEquals(
+                    PipelineStageOrchestration.empty(),
+                    loaded.stages().getFirst().orchestration());
+            PipelineTemplate template =
+                    new JdbcPipelineTemplateStore(jdbc).find(TENANT, templateId).orElseThrow();
+            assertEquals(PipelineDefinitionOptions.v1Defaults(), template.options());
+        }
+    }
+
+    @Test
     void cancellationRequiresMatchingTokenAndConfirmedDescendants(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("cancel.db"))) {
             PipelineStore store = new JdbcPipelineStore(
@@ -343,9 +460,9 @@ class JdbcPipelineStoreTest {
             store.createDefinition(definition);
             assertThrows(PipelineNameTakenException.class, () -> store.createDefinition(definition()));
 
-            assertEquals(1, store.definitions(TENANT, "rele", true, 10, 0).size());
-            assertEquals(1, store.countDefinitions(TENANT, "rele", true));
-            assertEquals(0, store.countDefinitions(TENANT, "nothing-matches", null));
+            assertEquals(1, store.definitions(TENANT, "rele", true, null, 10, 0).size());
+            assertEquals(1, store.countDefinitions(TENANT, "rele", true, null));
+            assertEquals(0, store.countDefinitions(TENANT, "nothing-matches", null, null));
             assertEquals(
                     definition.id(),
                     store.findDefinitionByName(TENANT, definition.name())
@@ -743,6 +860,57 @@ class JdbcPipelineStoreTest {
             }
             assertEquals(expected, seen);
         }
+    }
+
+    private static PipelineDefinition v2Definition() {
+        UUID id = UUID.randomUUID();
+        PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
+        PipelineStageOrchestration orchestration = new PipelineStageOrchestration(
+                null,
+                com.lightningpom.core.pipeline.PipelineJoin.all(),
+                new PipelineRetry(
+                        3,
+                        PipelineRetry.Backoff.EXPONENTIAL,
+                        30,
+                        300,
+                        List.of(PipelineRetry.On.FAILED, PipelineRetry.On.TIMEOUT),
+                        null),
+                null,
+                null,
+                null,
+                List.of(),
+                null,
+                null);
+        PipelineStageDefinition stage = new PipelineStageDefinition(
+                UUID.randomUUID(),
+                TENANT,
+                id,
+                "build-app",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                config,
+                PipelineJson.writeConfig(config),
+                PipelineFailurePolicy.STOP_BRANCH,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                AT,
+                AT,
+                List.of(),
+                orchestration);
+        PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                2,
+                16,
+                200,
+                PipelineFailurePolicy.STOP_BRANCH,
+                7200,
+                List.of(new PipelineParameter(
+                        "env", PipelineParameter.Type.STRING, true, null, List.of("staging", "prod"), "", false)),
+                new PipelineConcurrency("deploy-${params.env}", 2, 8, PipelineConcurrency.OnLimit.QUEUE, 3600, 5));
+        return new PipelineDefinition(
+                id, TENANT, "v2-release", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage), options);
     }
 
     private static PipelineDefinition definition() {

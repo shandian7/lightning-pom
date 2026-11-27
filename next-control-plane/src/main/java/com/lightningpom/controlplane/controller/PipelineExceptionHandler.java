@@ -6,10 +6,15 @@ import com.lightningpom.core.pipeline.ApprovalNotPendingException;
 import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
+import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
+import com.lightningpom.core.pipeline.PipelineGraphInvalidException;
 import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
 import com.lightningpom.core.pipeline.PipelineHookReplayException;
+import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
@@ -44,6 +49,32 @@ public class PipelineExceptionHandler {
     @ExceptionHandler(StageRefInvalidException.class)
     ResponseEntity<ErrorView> invalidStage(StageRefInvalidException e) {
         return ResponseEntity.badRequest().body(new ErrorView(e.getMessage(), "STAGE_REF_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineGraphInvalidException.class)
+    ResponseEntity<ErrorView> invalidGraph(PipelineGraphInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_GRAPH_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineConditionInvalidException.class)
+    ResponseEntity<ErrorView> invalidCondition(PipelineConditionInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_CONDITION_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineLimitExceededException.class)
+    ResponseEntity<ErrorView> limitExceeded(PipelineLimitExceededException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_LIMIT_EXCEEDED"));
+    }
+
+    @ExceptionHandler(PipelineFormatUnsupportedException.class)
+    ResponseEntity<ErrorView> unsupportedFormat(PipelineFormatUnsupportedException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_FORMAT_UNSUPPORTED"));
+    }
+
+    @ExceptionHandler(PipelineDagDisabledException.class)
+    ResponseEntity<ErrorView> dagDisabled(PipelineDagDisabledException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_DAG_DISABLED"));
     }
 
     @ExceptionHandler(PipelineDisabledException.class)

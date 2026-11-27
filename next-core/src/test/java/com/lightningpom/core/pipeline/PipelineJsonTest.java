@@ -122,6 +122,145 @@ class PipelineJsonTest {
         assertTrue(json.contains("\"agentIds\":["), json);
     }
 
+    @Test
+    void v2OptionsAndAdvancedOrchestrationAreWrittenWithoutLosingFields() {
+        PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                2,
+                16,
+                200,
+                PipelineFailurePolicy.STOP_BRANCH,
+                7200,
+                List.of(new PipelineParameter(
+                        "env",
+                        PipelineParameter.Type.STRING,
+                        false,
+                        "prod",
+                        List.of("staging", "prod"),
+                        "target",
+                        false)),
+                new PipelineConcurrency("deploy-${params.env}", 2, 8, PipelineConcurrency.OnLimit.FAIL, 3600, 9));
+        PipelineRetry retry = new PipelineRetry(
+                3,
+                PipelineRetry.Backoff.FIXED,
+                10,
+                60,
+                List.of(PipelineRetry.On.FAILED, PipelineRetry.On.ABNORMAL),
+                "stages.build.outputs.retryable == true");
+        PipelineMatrix matrix = new PipelineMatrix(
+                Map.of("os", List.of("linux", "darwin")),
+                List.of(Map.of("os", "windows")),
+                List.of(Map.of("os", "darwin")),
+                3,
+                PipelineMatrix.FailureMode.QUORUM,
+                2,
+                1,
+                PipelineMatrix.Collect.MAP);
+        PipelineRepeat repeat = new PipelineRepeat(
+                PipelineRepeat.Mode.WHILE,
+                null,
+                "repeat.index < 3",
+                "repeat.outputs.done == true",
+                10,
+                1,
+                "outputs.results",
+                PipelineMatrix.FailureMode.ANY,
+                2);
+        PipelineSubPipeline pipeline = new PipelineSubPipeline(
+                UUID.randomUUID().toString(),
+                7L,
+                PipelineSubPipeline.Mode.ASYNC,
+                Map.of("env", "params.env"),
+                Map.of("digest", "outputs.digest"),
+                Map.of("bundle", "artifacts.bundle"),
+                false);
+        PipelineOutput output = new PipelineOutput(
+                "digest",
+                PipelineParameter.Type.JSON,
+                "outputs.digest",
+                false,
+                "digest",
+                Map.of("type", "object"),
+                PipelineMatrix.Collect.FIRST);
+        PipelineStageOrchestration orchestration = new PipelineStageOrchestration(
+                "params.env == 'prod'",
+                new PipelineJoin(PipelineJoin.Mode.QUORUM, 2, true),
+                retry,
+                matrix,
+                repeat,
+                pipeline,
+                List.of(output),
+                "deploy-${params.env}",
+                new PipelineApprovalPolicy(PipelineApprovalPolicy.Scope.BRANCH, 2, "FAIL"),
+                PipelineFailurePolicy.STOP_BRANCH);
+        PipelineStageSnapshot stage = new PipelineStageSnapshot(
+                "deploy",
+                PipelineStageKind.PIPELINE,
+                3,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_BRANCH,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(new PipelineDependency("build-a", "SUCCESS"), new PipelineDependency("build-b", "ALWAYS")),
+                orchestration);
+
+        String json = PipelineJson.writeStages(List.of(stage));
+
+        assertTrue(json.contains("\"dependsOn\":["), json);
+        assertTrue(json.contains("\"failurePolicy\":\"STOP_BRANCH\""), json);
+        assertTrue(json.contains("\"backoff\":\"FIXED\""), json);
+        assertTrue(json.contains("\"axes\":{"), json);
+        assertTrue(json.contains("\"mode\":\"WHILE\""), json);
+        assertTrue(json.contains("\"definitionId\":\""), json);
+        assertTrue(json.contains("\"outputMapping\":{"), json);
+        assertTrue(json.contains("\"scope\":\"BRANCH\""), json);
+        assertTrue(json.contains("\"collect\":\"FIRST\""), json);
+
+        String optionsJson = PipelineJson.writeDefinitionOptions(options);
+        assertTrue(optionsJson.contains("\"formatVersion\":2"), optionsJson);
+        assertTrue(optionsJson.contains("\"enum\":[\"staging\",\"prod\"]"), optionsJson);
+        assertTrue(optionsJson.contains("\"default\":\"prod\""), optionsJson);
+        assertTrue(optionsJson.contains("\"onLimit\":\"FAIL\""), optionsJson);
+    }
+
+    @Test
+    void genericJsonValuesAreDeterministicAndUnsupportedValuesAreRefused() {
+        Map<String, Object> first = new LinkedHashMap<>();
+        first.put("z", List.of("last", 2));
+        first.put("a", Map.of("enabled", true));
+        Map<String, Object> second = new LinkedHashMap<>();
+        second.put("a", Map.of("enabled", true));
+        second.put("z", List.of("last", 2));
+
+        assertEquals(PipelineJson.writeValue(first), PipelineJson.writeValue(second));
+        assertEquals("{\"a\":{\"enabled\":true},\"z\":[\"last\",2]}", PipelineJson.writeValue(first));
+        assertThrows(IllegalArgumentException.class, () -> PipelineJson.writeValue(new Object()));
+    }
+
+    @Test
+    void v1SnapshotsDoNotGainV2Options() {
+        PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
+        PipelineStageSnapshot stage = new PipelineStageSnapshot(
+                "build",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                config,
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null);
+        String json =
+                PipelineJson.writeSnapshot(new PipelineDefinitionSnapshot("pipeline", "", true, 1, List.of(stage)));
+
+        assertFalse(json.contains("\"options\""));
+        assertFalse(json.contains("\"dependsOn\""));
+        assertFalse(json.contains("\"orchestration\""));
+    }
+
     private static PipelineStageDefinition definition(String key, PipelineStageKind kind, int position) {
         PipelineStageConfig config = kind == PipelineStageKind.BUILD
                 ? PipelineStageConfig.build(UUID.randomUUID())

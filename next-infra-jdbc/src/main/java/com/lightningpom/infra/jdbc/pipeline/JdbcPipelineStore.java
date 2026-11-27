@@ -5,6 +5,8 @@ import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineLogEncoding;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
@@ -44,11 +46,13 @@ public class JdbcPipelineStore implements PipelineStore {
 
     private static final String DEFINITION_COLUMNS =
             "tenant_id, id, name, description, enabled, definition_version, next_run_no, created_by,"
-                    + " created_at_epoch_millis, updated_by, updated_at_epoch_millis, deleted_at_epoch_millis";
+                    + " created_at_epoch_millis, updated_by, updated_at_epoch_millis, deleted_at_epoch_millis,"
+                    + " definition_format_version, max_parallel_stages, max_parallel_instances, default_failure_policy,"
+                    + " run_timeout_seconds, parameters_json, concurrency_json";
     private static final String STAGE_DEFINITION_COLUMNS =
             "tenant_id, id, definition_id, stage_key, kind, position_index, config_version, config_json,"
                     + " failure_policy, run_if, timeout_seconds, enabled, parallel_group, created_at_epoch_millis,"
-                    + " updated_at_epoch_millis";
+                    + " updated_at_epoch_millis, depends_on_json, orchestration_json";
     private static final String RUN_COLUMNS =
             "tenant_id, id, definition_id, definition_version, definition_snapshot_json, run_no, status,"
                     + " trigger_source, triggered_by, idempotency_key, rerun_of, cancel_requested_at_epoch_millis,"
@@ -95,8 +99,10 @@ public class JdbcPipelineStore implements PipelineStore {
 
     private static final String UPDATE_DEFINITION =
             "UPDATE pipeline_definition SET name = ?, description = ?, enabled = ?, definition_version = ?,"
-                    + " updated_by = ?, updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
-                    + " AND deleted_at_epoch_millis IS NULL";
+                    + " updated_by = ?, updated_at_epoch_millis = ?, definition_format_version = ?,"
+                    + " max_parallel_stages = ?, max_parallel_instances = ?, default_failure_policy = ?,"
+                    + " run_timeout_seconds = ?, parameters_json = ?, concurrency_json = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND deleted_at_epoch_millis IS NULL";
     private static final String DELETE_STAGE_DEFINITIONS =
             "DELETE FROM pipeline_stage_definition WHERE tenant_id = ? AND definition_id = ?";
     private static final String UPDATE_DEFINITION_ENABLED =
@@ -281,7 +287,7 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " AND s.id = pipeline_notification_delivery.stage_run_id AND r.fencing_token = ?"
                     + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
     private static final String INSERT_DEFINITION = "INSERT INTO pipeline_definition (" + DEFINITION_COLUMNS + ")"
-            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            + " VALUES (" + placeholders(DEFINITION_COLUMNS.split(",").length) + ")";
     private static final String SELECT_ACTIVE_RUNS =
             "SELECT " + RUN_COLUMNS + " FROM pipeline_run WHERE status IN ('QUEUED', 'RUNNING', 'PAUSED')"
                     + " AND (created_at_epoch_millis > ? OR (created_at_epoch_millis = ? AND id > ?))"
@@ -314,7 +320,8 @@ public class JdbcPipelineStore implements PipelineStore {
     private static final String SELECT_STAGE_DEFINITIONS = "SELECT " + STAGE_DEFINITION_COLUMNS
             + " FROM pipeline_stage_definition" + " WHERE tenant_id = ? AND definition_id = ? ORDER BY position_index";
     private static final String INSERT_STAGE_DEFINITION = "INSERT INTO pipeline_stage_definition ("
-            + STAGE_DEFINITION_COLUMNS + ")" + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            + STAGE_DEFINITION_COLUMNS + ")" + " VALUES ("
+            + placeholders(STAGE_DEFINITION_COLUMNS.split(",").length) + ")";
     private static final String INSERT_RUN = "INSERT INTO pipeline_run (" + RUN_COLUMNS + ")"
             + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String INCREMENT_RUN_NO =
@@ -369,7 +376,8 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
-    public List<PipelineDefinition> definitions(UUID tenantId, String name, Boolean enabled, int limit, long offset) {
+    public List<PipelineDefinition> definitions(
+            UUID tenantId, String name, Boolean enabled, Integer formatVersion, int limit, long offset) {
         StringBuilder predicate = new StringBuilder(
                 " FROM pipeline_definition WHERE tenant_id = ?" + " AND deleted_at_epoch_millis IS NULL");
         List<Object> args = new ArrayList<>();
@@ -381,6 +389,10 @@ public class JdbcPipelineStore implements PipelineStore {
         if (enabled != null) {
             predicate.append(" AND enabled = ?");
             args.add(enabled);
+        }
+        if (formatVersion != null) {
+            predicate.append(" AND definition_format_version = ?");
+            args.add(formatVersion);
         }
         predicate.append(" ORDER BY updated_at_epoch_millis DESC, id LIMIT ? OFFSET ?");
         args.add(limit);
@@ -392,7 +404,7 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
-    public int countDefinitions(UUID tenantId, String name, Boolean enabled) {
+    public int countDefinitions(UUID tenantId, String name, Boolean enabled, Integer formatVersion) {
         StringBuilder predicate = new StringBuilder(
                 " FROM pipeline_definition WHERE tenant_id = ?" + " AND deleted_at_epoch_millis IS NULL");
         List<Object> args = new ArrayList<>();
@@ -404,6 +416,10 @@ public class JdbcPipelineStore implements PipelineStore {
         if (enabled != null) {
             predicate.append(" AND enabled = ?");
             args.add(enabled);
+        }
+        if (formatVersion != null) {
+            predicate.append(" AND definition_format_version = ?");
+            args.add(formatVersion);
         }
         String sql = "SELECT COUNT(*)" + predicate;
         Integer count = jdbc.queryForObject(sql, Integer.class, args.toArray());
@@ -426,7 +442,16 @@ public class JdbcPipelineStore implements PipelineStore {
                     definition.createdAt().toEpochMilli(),
                     definition.updatedBy(),
                     definition.updatedAt().toEpochMilli(),
-                    instant(definition.deletedAt()));
+                    instant(definition.deletedAt()),
+                    definition.options().formatVersion(),
+                    definition.options().maxParallelStages(),
+                    definition.options().maxParallelInstances(),
+                    definition.options().defaultFailurePolicy().name(),
+                    definition.options().runTimeoutSeconds(),
+                    PipelineJson.writeParameters(definition.options().parameters()),
+                    definition.options().concurrency() == null
+                            ? "{}"
+                            : PipelineJson.writeConcurrency(definition.options().concurrency()));
         } catch (DataAccessException duplicate) {
             if (ConstraintViolations.isUniqueViolation(duplicate)) {
                 throw new PipelineNameTakenException("pipeline name is already used");
@@ -448,6 +473,15 @@ public class JdbcPipelineStore implements PipelineStore {
                 definition.definitionVersion(),
                 definition.updatedBy(),
                 definition.updatedAt().toEpochMilli(),
+                definition.options().formatVersion(),
+                definition.options().maxParallelStages(),
+                definition.options().maxParallelInstances(),
+                definition.options().defaultFailurePolicy().name(),
+                definition.options().runTimeoutSeconds(),
+                PipelineJson.writeParameters(definition.options().parameters()),
+                definition.options().concurrency() == null
+                        ? "{}"
+                        : PipelineJson.writeConcurrency(definition.options().concurrency()),
                 definition.tenantId().toString(),
                 definition.id().toString());
         if (changed != 1) {
@@ -1328,7 +1362,8 @@ public class JdbcPipelineStore implements PipelineStore {
                 definition.updatedBy(),
                 definition.updatedAt(),
                 definition.deletedAt(),
-                stages);
+                stages,
+                definition.options());
     }
 
     private void insertStageDefinition(PipelineStageDefinition stage) {
@@ -1342,13 +1377,18 @@ public class JdbcPipelineStore implements PipelineStore {
                 stage.positionIndex(),
                 stage.configVersion(),
                 stage.configJson(),
-                stage.failurePolicy().name(),
+                stage.failurePolicy() == PipelineFailurePolicy.STOP_PIPELINE
+                                || stage.failurePolicy() == PipelineFailurePolicy.STOP_BRANCH
+                        ? "STOP"
+                        : stage.failurePolicy().name(),
                 stage.runIf().name(),
                 stage.timeoutSeconds(),
                 stage.enabled(),
                 stage.parallelGroup(),
                 stage.createdAt().toEpochMilli(),
-                stage.updatedAt().toEpochMilli());
+                stage.updatedAt().toEpochMilli(),
+                PipelineJson.writeDependencies(stage.dependsOn()),
+                PipelineJson.writeStageOrchestration(stage.orchestration(), stage.failurePolicy()));
     }
 
     private void insertRun(PipelineRun run) {

@@ -2,10 +2,14 @@ package com.lightningpom.infra.jdbc.pipeline;
 
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineConcurrency;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
@@ -13,6 +17,7 @@ import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageLogChunk;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
@@ -46,7 +51,8 @@ final class JdbcPipelineRows {
                 row.getString("updated_by"),
                 Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")),
                 instant(row, "deleted_at_epoch_millis"),
-                List.of());
+                List.of(),
+                options(row));
     }
 
     static PipelineStageDefinition mapStageDefinition(ResultSet row, int index) throws SQLException {
@@ -57,6 +63,10 @@ final class JdbcPipelineRows {
         } catch (JacksonException | IllegalArgumentException e) {
             throw new IllegalStateException("stored pipeline stage config is invalid", e);
         }
+        PipelineDependency[] dependencies =
+                MAPPER.readValue(row.getString("depends_on_json"), PipelineDependency[].class);
+        PipelineStageOrchestration orchestration =
+                MAPPER.readValue(row.getString("orchestration_json"), PipelineStageOrchestration.class);
         return new PipelineStageDefinition(
                 UUID.fromString(row.getString("id")),
                 UUID.fromString(row.getString("tenant_id")),
@@ -67,13 +77,17 @@ final class JdbcPipelineRows {
                 row.getInt("config_version"),
                 config,
                 json,
-                PipelineFailurePolicy.valueOf(row.getString("failure_policy")),
+                orchestration.failurePolicy() == null
+                        ? PipelineFailurePolicy.valueOf(row.getString("failure_policy"))
+                        : orchestration.failurePolicy(),
                 PipelineRunIf.valueOf(row.getString("run_if")),
                 row.getInt("timeout_seconds"),
                 row.getBoolean("enabled"),
                 row.getString("parallel_group"),
                 Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
-                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
+                Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")),
+                List.of(dependencies),
+                orchestration);
     }
 
     static PipelineRun mapRun(ResultSet row, int index) throws SQLException {
@@ -193,6 +207,23 @@ final class JdbcPipelineRows {
                 row.getString("last_error"),
                 Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
                 Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")));
+    }
+
+    private static PipelineDefinitionOptions options(ResultSet row) throws SQLException {
+        try {
+            List<PipelineParameter> parameters = JdbcPipelineJson.parameters(MAPPER, row.getString("parameters_json"));
+            PipelineConcurrency concurrency = JdbcPipelineJson.concurrency(MAPPER, row.getString("concurrency_json"));
+            return new PipelineDefinitionOptions(
+                    row.getInt("definition_format_version"),
+                    row.getInt("max_parallel_stages"),
+                    row.getInt("max_parallel_instances"),
+                    PipelineFailurePolicy.valueOf(row.getString("default_failure_policy")),
+                    row.getInt("run_timeout_seconds"),
+                    parameters,
+                    concurrency);
+        } catch (JacksonException | IllegalArgumentException invalid) {
+            throw new IllegalStateException("stored pipeline definition options are invalid", invalid);
+        }
     }
 
     private static UUID uuid(ResultSet row, String column) throws SQLException {

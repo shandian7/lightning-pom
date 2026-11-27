@@ -3,17 +3,30 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
+import com.lightningpom.core.pipeline.PipelineConcurrency;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineMatrix;
+import com.lightningpom.core.pipeline.PipelineOutput;
+import com.lightningpom.core.pipeline.PipelineParameter;
+import com.lightningpom.core.pipeline.PipelineRepeat;
+import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunPage;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStartResult;
+import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.pipeline.PipelineValidationResult;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PermissionContext;
@@ -78,17 +91,20 @@ public class PipelineController {
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "name", required = false) String name,
             @RequestParam(name = "enabled", required = false) Boolean enabled,
+            @RequestParam(name = "formatVersion", required = false) Integer formatVersion,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
         boolean details = PermissionContext.current() != null
                 && PermissionContext.current().allows(Action.READ_PIPELINE_DETAILS);
         return definitions
-                .list(caller, caller.tenant(), name, enabled, PageRequest.of(current, size))
+                .list(caller, caller.tenant(), name, enabled, formatVersion, PageRequest.of(current, size))
                 .map(summary -> new PipelineDefinitionSummaryView(
                         summary.id(),
                         summary.name(),
                         summary.enabled(),
                         details ? summary.definitionVersion() : 0,
+                        summary.formatVersion(),
+                        summary.maxParallelStages(),
                         summary.lastRunStatus(),
                         details ? summary.activeRunId() : null,
                         millis(summary.lastRunAt()),
@@ -109,13 +125,29 @@ public class PipelineController {
     @PatchMapping("/{id}")
     public PipelineDefinitionView enabled(
             @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody EnabledPipeline body) {
-        // A body without the field is refused rather than read as false: "disable this" is a destructive
-        // toggle, and a typo in the field name must not be the thing that turns a pipeline off.
         if (body == null || body.enabled() == null) {
             throw new IllegalArgumentException("enabled is required");
         }
         return view(
                 definitions.setEnabled(caller, caller.tenant(), Uuids.repository(id), body.enabled(), clock.instant()));
+    }
+
+    @PostMapping("/{id}/validate")
+    public PipelineValidationResult validate(
+            @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody SavePipeline body) {
+        return definitions.validate(caller, caller.tenant(), Uuids.repository(id), draft(body), clock.instant());
+    }
+
+    @PostMapping("/{id}/upgrade-format")
+    public PipelineDefinitionDraftView upgradeFormat(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestBody UpgradePipelineFormat body) {
+        if (body == null || body.toVersion() == null) {
+            throw new IllegalArgumentException("toVersion is required");
+        }
+        return draftView(definitions.upgradeFormat(
+                caller, caller.tenant(), Uuids.repository(id), body.toVersion(), clock.instant()));
     }
 
     @PostMapping("/{id}/copy")
@@ -197,8 +229,17 @@ public class PipelineController {
         if (body == null || body.stages() == null) {
             throw new StageRefInvalidException("pipeline stages are required");
         }
-        // A stage that names no position takes the place it was sent in: the list order is the order the
-        // operator wrote, and an absent number is not an error worth a 500.
+        int formatVersion = body.formatVersion() == null ? 1 : body.formatVersion();
+        PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                formatVersion,
+                body.maxParallelStages() == null ? 8 : body.maxParallelStages(),
+                body.maxParallelInstances() == null ? 100 : body.maxParallelInstances(),
+                body.defaultFailurePolicy() == null
+                        ? (formatVersion == 2 ? PipelineFailurePolicy.STOP_PIPELINE : PipelineFailurePolicy.STOP)
+                        : body.defaultFailurePolicy(),
+                body.runTimeoutSeconds() == null ? 86400 : body.runTimeoutSeconds(),
+                parameters(body.parameters()),
+                body.concurrency());
         List<PipelineDraft.Stage> stages = new ArrayList<>();
         List<SaveStage> declared = body.stages();
         for (int index = 0; index < declared.size(); index++) {
@@ -206,6 +247,9 @@ public class PipelineController {
             if (stage.config() == null || stage.kind() == null) {
                 throw new StageRefInvalidException("every stage needs kind and config");
             }
+            PipelineFailurePolicy failurePolicy = stage.failurePolicy() == null
+                    ? (formatVersion == 2 ? PipelineFailurePolicy.STOP_PIPELINE : PipelineFailurePolicy.STOP)
+                    : stage.failurePolicy();
             stages.add(new PipelineDraft.Stage(
                     stage.stageKey(),
                     stage.kind(),
@@ -213,7 +257,7 @@ public class PipelineController {
                     stage.configVersion() == null ? 1 : stage.configVersion(),
                     stage.config(),
                     PipelineJson.writeConfig(stage.config()),
-                    stage.failurePolicy() == null ? PipelineFailurePolicy.STOP : stage.failurePolicy(),
+                    failurePolicy,
                     stage.runIf() == null
                             ? (stage.kind() == PipelineStageKind.NOTIFY
                                     ? PipelineRunIf.ALWAYS
@@ -221,9 +265,27 @@ public class PipelineController {
                             : stage.runIf(),
                     timeout(stage.kind(), stage.timeoutSeconds()),
                     stage.enabled() == null || stage.enabled(),
-                    stage.parallelGroup()));
+                    stage.parallelGroup(),
+                    stage.dependsOn(),
+                    new PipelineStageOrchestration(
+                            stage.when(),
+                            stage.join(),
+                            stage.retry(),
+                            stage.matrix(),
+                            stage.repeat(),
+                            stage.pipeline(),
+                            stage.outputs(),
+                            stage.concurrencyKey(),
+                            stage.approval())));
         }
-        return new PipelineDraft(body.name(), body.description(), body.enabled() == null || body.enabled(), stages);
+        return new PipelineDraft(
+                body.name(), body.description(), body.enabled() == null || body.enabled(), stages, options);
+    }
+
+    private static List<PipelineParameter> parameters(List<PipelineParameterPayload> parameters) {
+        return parameters == null
+                ? List.of()
+                : parameters.stream().map(PipelineParameterPayload::toCore).toList();
     }
 
     private static int timeout(PipelineStageKind kind, Integer requested) {
@@ -233,22 +295,46 @@ public class PipelineController {
         return switch (kind) {
             case BUILD -> 2100;
             case SCRIPT, NOTIFY -> 60;
-            case RELEASE -> 3600;
+            case RELEASE, PIPELINE -> 3600;
             case APPROVAL -> 3600;
         };
     }
 
     private static PipelineDefinitionView view(PipelineDefinition definition) {
+        PipelineDefinitionOptions options = definition.options();
         return new PipelineDefinitionView(
                 definition.id(),
                 definition.name(),
                 definition.description(),
                 definition.enabled(),
                 definition.definitionVersion(),
+                options.formatVersion(),
+                options.maxParallelStages(),
+                options.maxParallelInstances(),
+                options.defaultFailurePolicy(),
+                options.runTimeoutSeconds(),
+                options.parameters().stream().map(PipelineParameterPayload::of).toList(),
+                options.concurrency(),
                 definition.nextRunNo(),
                 definition.createdAt().toEpochMilli(),
                 definition.updatedAt().toEpochMilli(),
-                definition.stages().stream()
+                definition.stages().stream().map(PipelineController::stageView).toList());
+    }
+
+    private static PipelineDefinitionDraftView draftView(PipelineDraft draft) {
+        PipelineDefinitionOptions options = draft.options();
+        return new PipelineDefinitionDraftView(
+                draft.name(),
+                draft.description(),
+                draft.enabled(),
+                options.formatVersion(),
+                options.maxParallelStages(),
+                options.maxParallelInstances(),
+                options.defaultFailurePolicy(),
+                options.runTimeoutSeconds(),
+                options.parameters().stream().map(PipelineParameterPayload::of).toList(),
+                options.concurrency(),
+                draft.stages().stream()
                         .map(stage -> new PipelineStageDefinitionView(
                                 stage.stageKey(),
                                 stage.kind(),
@@ -260,11 +346,57 @@ public class PipelineController {
                                 stage.runIf(),
                                 stage.timeoutSeconds(),
                                 stage.enabled(),
-                                stage.parallelGroup()))
+                                stage.parallelGroup(),
+                                stage.dependsOn(),
+                                stage.orchestration().when(),
+                                stage.orchestration().join(),
+                                stage.orchestration().retry(),
+                                stage.orchestration().matrix(),
+                                stage.orchestration().repeat(),
+                                stage.orchestration().pipeline(),
+                                stage.orchestration().outputs(),
+                                stage.orchestration().concurrencyKey(),
+                                stage.orchestration().approval()))
                         .toList());
     }
 
-    public record SavePipeline(String name, String description, Boolean enabled, List<SaveStage> stages) {}
+    private static PipelineStageDefinitionView stageView(com.lightningpom.core.pipeline.PipelineStageDefinition stage) {
+        return new PipelineStageDefinitionView(
+                stage.stageKey(),
+                stage.kind(),
+                stage.positionIndex(),
+                stage.configVersion(),
+                stage.config(),
+                stage.configJson(),
+                stage.failurePolicy(),
+                stage.runIf(),
+                stage.timeoutSeconds(),
+                stage.enabled(),
+                stage.parallelGroup(),
+                stage.dependsOn(),
+                stage.orchestration().when(),
+                stage.orchestration().join(),
+                stage.orchestration().retry(),
+                stage.orchestration().matrix(),
+                stage.orchestration().repeat(),
+                stage.orchestration().pipeline(),
+                stage.orchestration().outputs(),
+                stage.orchestration().concurrencyKey(),
+                stage.orchestration().approval());
+    }
+
+    public record SavePipeline(
+            String name,
+            String description,
+            Boolean enabled,
+            Integer formatVersion,
+            Integer maxParallelStages,
+            Integer maxParallelInstances,
+            PipelineFailurePolicy defaultFailurePolicy,
+            Integer runTimeoutSeconds,
+            List<PipelineParameterPayload> parameters,
+            PipelineConcurrency concurrency,
+            List<SaveStage> stages) {}
 
     public record SaveStage(
             String stageKey,
@@ -276,11 +408,23 @@ public class PipelineController {
             PipelineRunIf runIf,
             Integer timeoutSeconds,
             Boolean enabled,
-            String parallelGroup) {}
+            String parallelGroup,
+            List<PipelineDependency> dependsOn,
+            String when,
+            PipelineJoin join,
+            PipelineRetry retry,
+            PipelineMatrix matrix,
+            PipelineRepeat repeat,
+            PipelineSubPipeline pipeline,
+            List<PipelineOutput> outputs,
+            String concurrencyKey,
+            PipelineApprovalPolicy approval) {}
 
     public record EnabledPipeline(Boolean enabled) {}
 
     public record CopyPipeline(String name) {}
+
+    public record UpgradePipelineFormat(Integer toVersion) {}
 
     public record StartPipelineRun(String triggerSource, String idempotencyKey) {}
 
@@ -291,6 +435,8 @@ public class PipelineController {
             String name,
             boolean enabled,
             int definitionVersion,
+            int formatVersion,
+            int maxParallelStages,
             PipelineRunStatus lastRunStatus,
             UUID activeRunId,
             Long lastRunAtEpochMillis,
@@ -302,9 +448,29 @@ public class PipelineController {
             String description,
             boolean enabled,
             int definitionVersion,
+            int formatVersion,
+            int maxParallelStages,
+            int maxParallelInstances,
+            PipelineFailurePolicy defaultFailurePolicy,
+            int runTimeoutSeconds,
+            List<PipelineParameterPayload> parameters,
+            PipelineConcurrency concurrency,
             long nextRunNo,
             long createdAtEpochMillis,
             long updatedAtEpochMillis,
+            List<PipelineStageDefinitionView> stages) {}
+
+    public record PipelineDefinitionDraftView(
+            String name,
+            String description,
+            boolean enabled,
+            int formatVersion,
+            int maxParallelStages,
+            int maxParallelInstances,
+            PipelineFailurePolicy defaultFailurePolicy,
+            int runTimeoutSeconds,
+            List<PipelineParameterPayload> parameters,
+            PipelineConcurrency concurrency,
             List<PipelineStageDefinitionView> stages) {}
 
     public record PipelineStageDefinitionView(
@@ -318,7 +484,17 @@ public class PipelineController {
             PipelineRunIf runIf,
             int timeoutSeconds,
             boolean enabled,
-            String parallelGroup) {}
+            String parallelGroup,
+            List<PipelineDependency> dependsOn,
+            String when,
+            PipelineJoin join,
+            PipelineRetry retry,
+            PipelineMatrix matrix,
+            PipelineRepeat repeat,
+            PipelineSubPipeline pipeline,
+            List<PipelineOutput> outputs,
+            String concurrencyKey,
+            PipelineApprovalPolicy approval) {}
 
     public record PipelineRunSummaryView(
             UUID id,

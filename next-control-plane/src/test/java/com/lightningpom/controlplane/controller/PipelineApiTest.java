@@ -79,7 +79,10 @@ import org.springframework.test.web.servlet.MvcResult;
         properties = {
             "lightningpom.security.bootstrap-admin-login=pipeline_admin",
             "lightningpom.security.bootstrap-admin-password=first-operator-secret",
-            "lightningpom.pipeline.poll-interval=1h"
+            "lightningpom.pipeline.poll-interval=1h",
+            "lightningpom.pipeline.orchestration.enabled=true",
+            "lightningpom.pipeline.dag.enabled=true",
+            "lightningpom.pipeline.conditions.enabled=true"
         })
 class PipelineApiTest {
 
@@ -938,6 +941,172 @@ class PipelineApiTest {
                 now.plusSeconds(630),
                 now));
         return stage.id().toString();
+    }
+
+    @Test
+    void v2DefinitionsValidateCopyAndExposeTheirGraphWithoutStarting() throws Exception {
+        MockHttpSession owner = signIn();
+        String body = v2PipelineBody("v2-graph");
+        MvcResult created = mvc.perform(post("/api/v1/pipelines")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.formatVersion").value(2))
+                .andExpect(jsonPath("$.maxParallelStages").value(12))
+                .andExpect(jsonPath("$.parameters[0].enum[0]").value("staging"))
+                .andExpect(jsonPath("$.stages[1].dependsOn[0].stageKey").value("build-app"))
+                .andExpect(jsonPath("$.stages[1].failurePolicy").value("STOP_PIPELINE"))
+                .andReturn();
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        mvc.perform(post("/api/v1/pipelines/{id}/validate", id)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.formatVersion").value(2));
+
+        mvc.perform(post("/api/v1/pipelines/{id}/copy", id)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"v2-graph-copy\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.formatVersion").value(2))
+                .andExpect(jsonPath("$.stages[1].dependsOn[0].stageKey").value("build-app"));
+
+        mvc.perform(get("/api/v1/pipelines")
+                        .session(owner)
+                        .param("formatVersion", "2")
+                        .param("name", "v2-graph"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2));
+
+        mvc.perform(post("/api/v1/pipelines/{id}/runs", id)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"triggerSource\":\"MANUAL\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PIPELINE_DAG_DISABLED"));
+    }
+
+    @Test
+    void v2TemplatesPreserveOptionsAndInstantiateTheSameGraph() throws Exception {
+        MockHttpSession owner = signIn();
+        String definitionId = JsonPath.read(
+                mvc.perform(post("/api/v1/pipelines")
+                                .session(owner)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(v2PipelineBody("v2-template-source")))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id");
+        String templateId = JsonPath.read(
+                mvc.perform(post("/api/v1/pipelines/{id}/templates", definitionId)
+                                .session(owner)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"v2-template\",\"description\":\"\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id");
+
+        mvc.perform(get("/api/v1/pipeline-templates/{id}", templateId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.formatVersion").value(2))
+                .andExpect(jsonPath("$.maxParallelStages").value(12))
+                .andExpect(jsonPath("$.stages[1].dependsOn[0].stageKey").value("build-app"));
+
+        String instantiatedId = JsonPath.read(
+                mvc.perform(post("/api/v1/pipeline-templates/{id}/instantiate", templateId)
+                                .session(owner)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"template-copy\",\"enabled\":true}"))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id");
+
+        mvc.perform(get("/api/v1/pipelines/{id}", instantiatedId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.formatVersion").value(2))
+                .andExpect(jsonPath("$.parameters[0].enum[0]").value("staging"))
+                .andExpect(jsonPath("$.stages[1].dependsOn[0].stageKey").value("build-app"));
+    }
+
+    @Test
+    void v2GraphAndFormatRefusalsUseTheNewErrorCodes() throws Exception {
+        MockHttpSession owner = signIn();
+        String invalidGraph = v2PipelineBody("invalid-graph")
+                .replace(
+                        "\"stageKey\":\"build-app\",\"kind\":\"BUILD\",\"positionIndex\":0",
+                        "\"stageKey\":\"build-app\",\"kind\":\"BUILD\",\"positionIndex\":0,"
+                                + "\"dependsOn\":[{\"stageKey\":\"build-app\"}]");
+
+        mvc.perform(post("/api/v1/pipelines")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidGraph))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PIPELINE_GRAPH_INVALID"));
+
+        mvc.perform(post("/api/v1/pipelines")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(v2PipelineBody("future-format").replace("\"formatVersion\":2", "\"formatVersion\":3")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PIPELINE_FORMAT_UNSUPPORTED"));
+    }
+
+    @Test
+    void upgradeFormatReturnsANonPersistentV2Draft() throws Exception {
+        MockHttpSession owner = signIn();
+        String id = createPipeline(owner, "legacy-upgrade");
+
+        mvc.perform(post("/api/v1/pipelines/{id}/upgrade-format", id)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"toVersion\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.formatVersion").value(2))
+                .andExpect(jsonPath("$.stages[0].failurePolicy").value("STOP_PIPELINE"))
+                .andExpect(jsonPath("$.stages[0].dependsOn").isEmpty());
+
+        mvc.perform(get("/api/v1/pipelines/{id}", id).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.formatVersion").value(1));
+    }
+
+    private static String v2PipelineBody(String name) {
+        return "{\"name\":\"" + name + "\",\"description\":\"\",\"enabled\":true,\"formatVersion\":2,"
+                + "\"maxParallelStages\":12,\"maxParallelInstances\":120,\"defaultFailurePolicy\":\"STOP_PIPELINE\","
+                + "\"runTimeoutSeconds\":7200,\"parameters\":[{\"name\":\"env\",\"type\":\"STRING\","
+                + "\"required\":true,\"enum\":[\"staging\",\"prod\"],\"description\":\"\",\"secret\":false}],"
+                + "\"concurrency\":{\"key\":\"deploy-${params.env}\",\"maxActiveRuns\":1,\"maxActiveStages\":8,"
+                + "\"onLimit\":\"QUEUE\",\"queueTtlSeconds\":3600,\"priority\":5},\"stages\":["
+                + "{\"stageKey\":\"build-app\",\"kind\":\"BUILD\",\"positionIndex\":0,\"configVersion\":1,"
+                + "\"config\":{\"buildConfigId\":\"" + buildConfigId + "\"},"
+                + "\"failurePolicy\":\"STOP_PIPELINE\",\"runIf\":\"ON_SUCCESS\",\"timeoutSeconds\":600,\"enabled\":true},"
+                + "{\"stageKey\":\"package\",\"kind\":\"BUILD\",\"positionIndex\":1,\"configVersion\":1,"
+                + "\"config\":{\"buildConfigId\":\"" + buildConfigId + "\"},"
+                + "\"failurePolicy\":\"STOP_PIPELINE\",\"runIf\":\"ON_SUCCESS\",\"timeoutSeconds\":600,\"enabled\":true,"
+                + "\"dependsOn\":[{\"stageKey\":\"build-app\",\"when\":\"SUCCESS\"}],"
+                + "\"when\":\"params.env == 'prod'\"}]}";
     }
 
     private String createPipeline(MockHttpSession session, String name) throws Exception {

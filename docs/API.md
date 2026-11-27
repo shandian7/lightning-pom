@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 262 条是控制器上的全部入口，加上面那条登出。
+以下 264 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -334,6 +334,8 @@
 | `GET` | `/api/v1/pipelines/{id}` | — | 定义详情 | 软删除后 404。`READ_PIPELINE_DETAILS`。 |
 | `PUT` | `/api/v1/pipelines/{id}` | 同 create | 200 + 定义详情 | 全量更新，成功后版本 +1；活跃 run 只允许名称/描述且阶段数组必须一致。 |
 | `PATCH` | `/api/v1/pipelines/{id}` | `{enabled:boolean}` | 200 + 定义详情 | 只改新 run 启停，不取消活跃 run；缺字段 400 `INVALID_REQUEST`。 |
+| `POST` | `/api/v1/pipelines/{id}/validate` | `PipelineDefinitionV2` | 200 + `{valid,formatVersion,warnings}` | 只校验，不保存、不生成 revision；写 `pipeline.validate`。 |
+| `POST` | `/api/v1/pipelines/{id}/upgrade-format` | `{toVersion:2}` | 200 + `PipelineDefinitionDraft` | 仅 v1→v2，返回草稿不落库；写 `pipeline.graph.upgrade`。 |
 | `POST` | `/api/v1/pipelines/{id}/copy` | `{name}` | 201 + 定义详情 | 复制阶段与配置，新定义版本和 `nextRunNo` 从 1 开始。 |
 | `DELETE` | `/api/v1/pipelines/{id}` | — | 204 | 软删除；活跃 run 409，历史保留，名称仍占用。 |
 | `POST` | `/api/v1/pipelines/{id}/runs` | `{triggerSource:"MANUAL",idempotencyKey?}` | 202 + `{id}`；重放 200 | 新 run 带 `Location`；活跃槽位冲突 409 + `activeRunId`；停用 409 `PIPELINE_DISABLED`。 |
@@ -371,9 +373,11 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 
 流水线拒绝统一使用 `{error,code}` 信封：`PIPELINE_NOT_FOUND`(404，含跨租户与软删除)、`NAME_TAKEN`(409)、`PIPELINE_CONFLICT`(409，带 `activeRunId`)、`PIPELINE_DISABLED`(409)、`RUN_NOT_CANCELLABLE`(409)、`STAGE_REF_INVALID`(400)、`LOG_CURSOR_INVALID`(400)、`ARTIFACT_EXPIRED`(410)、`APPROVAL_NOT_PENDING`(409)、`APPROVAL_DENIED`(403)、`PIPELINE_HOOK_REPLAY`(401)、`PIPELINE_HOOK_RATE_LIMITED`(429)、`INVALID_REQUEST`(400)、`UNREADABLE_BODY`(400)；权限拒绝沿用 `FORBIDDEN`(403)。`UPSTREAM_NOT_BUILT`、`REFERENCE_GONE` 与 `STAGE_CONFIG_INVALID` 是 stage `errorCode`，不是 HTTP 错误码。
 
-### 流水线（三期规划，未实现）
+### 流水线（三期：3A.1 已交付，其余规划）
 
-三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**本节是规划契约，不是当前已交付 HTTP 面；在控制器实现前不进入 `contract-baseline.tsv` 与其 sha256。** v1/二期继续使用上一节路由，v2 路由在本节定义。
+三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；相关路由已进入机器契约基线。其余能力仍是规划，控制器实现前不得提前进入基线。** v1/二期继续使用上一节路由，v2 路由在本节定义。
+
+`lightningpom.pipeline.orchestration.enabled` 与 `lightningpom.pipeline.dag.enabled` 默认均为 `false`；关闭时 v2 写接口返回 409 `PIPELINE_DAG_DISABLED`。3A.1 不启动 v2 run，即使开关打开也返回该错误；`ANY/QUORUM` 另受 `lightningpom.pipeline.joins.enabled=false` 控制，3C 再开放。`PIPELINE` kind 的数据库 CHECK 扩展随 V130 子流水线交付。
 
 | 方法 | 路径 | 权限 | 请求 → 响应 | 说明 |
 |---|---|---|---|---|
@@ -426,7 +430,7 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 
 `PipelineDefinitionV2` 在二期 `SaveStage` 上增加 `dependsOn/when/join/retry/matrix/repeat/pipeline/outputs/concurrencyKey/approval`，并增加定义级 `parameters/concurrency/defaultFailurePolicy/runTimeoutSeconds/maxParallelStages/maxParallelInstances`。v2 不得使用 `parallelGroup`。`ChainCreate.parameterMapping` 只接受上游参数/输出/系统事实的只读引用；跨租户 grant scope 限定为 `TRIGGER/CALL/READ_STATUS/READ_OUTPUT/READ_ARTIFACT/READ_LOG`。
 
-v2 run 状态增加 `CANCELLING`；stage 增加 `PENDING`。终态优先级为 `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`。`dryRun=true` 的 run 为 `SUCCEEDED + executionMode=DRY_RUN`，所有阶段 `SKIPPED/DRY_RUN`，不执行外部副作用、不创建子 run、不写链事件。新错误码包括 `PIPELINE_GRAPH_INVALID`(422)、`PIPELINE_FORMAT_UNSUPPORTED`(409)、`PIPELINE_DAG_DISABLED`(409)、`PIPELINE_CONDITION_INVALID`(422)、`PIPELINE_QUEUE_FULL`(409)、`PIPELINE_CONCURRENCY_LIMIT`(409)、`PIPELINE_GRANT_REQUIRED|EXPIRED`(403)、`PIPELINE_TEMPLATE_BINDING_INVALID`(422)、`PIPELINE_STAGE_NOT_RETRYABLE`(409)。完整字段与迁移见流水线需求文档 §17.9–§17.10。
+v2 run 状态增加 `CANCELLING`；stage 增加 `PENDING`。终态优先级为 `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`。`dryRun=true` 的 run 为 `SUCCEEDED + executionMode=DRY_RUN`，所有阶段 `SKIPPED/DRY_RUN`，不执行外部副作用、不创建子 run、不写链事件。新错误码包括 `PIPELINE_GRAPH_INVALID`(422)、`PIPELINE_FORMAT_UNSUPPORTED`(409)、`PIPELINE_DAG_DISABLED`(409)、`PIPELINE_CONDITION_INVALID`(422)、`PIPELINE_LIMIT_EXCEEDED`(422)、`PIPELINE_QUEUE_FULL`(409)、`PIPELINE_CONCURRENCY_LIMIT`(409)、`PIPELINE_GRANT_REQUIRED|EXPIRED`(403)、`PIPELINE_TEMPLATE_BINDING_INVALID`(422)、`PIPELINE_STAGE_NOT_RETRYABLE`(409)。完整字段与迁移见流水线需求文档 §17.9–§17.10。
 
 ### 构建（runner 注册，M7-2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -581,5 +585,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-26 · 运营收口修复（不占 T 格；**迁移 120 → 121、表 81 → 82**；路由/帧/动作/菜单/审计动词不变）· `sha256:ab7e47b3b3d6da956861be120483e46f7de6c99c7c16732b17351b874a9a6d58` · `V121`（双方言）新增 `build_release_rollback_target`，把回滚请求选择的目标持久化，driver 不再扩大为整批回滚；升级拒绝已安装版本时保留原目录，发布后续拉取失败保留已交付计数，备份命令改为有界并发排空并真正执行超时；常驻服务 runbook 同步探针越阈值后的重启策略。
 - 2026-11-26 · 流水线运营加固（不占 T 格；**迁移 121 → 122**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:5d78e561e17368ec4bf48a193134ccc4b3f105ee925dc90fa2c7a626ef43d6fa` · `V122`（双方言）为 NOTIFY delivery 增加提交边界 `send_started_at_epoch_millis`，并通过删除触发器在保留复合租户外键的同时等价清理阶段定义历史引用；取消响应时间统一为 `cancelRequestedAtEpochMillis`，日志 exact-limit 页正确返回 `done`，超限写入可见截断标记，产物索引同步阶段计数，runner 缺失/撤销统一返回 410 `ARTIFACT_EXPIRED`；触发与复制接口拒绝缺失或非 `MANUAL` 输入。
 - 2026-11-26 · 流水线二期（不占 T 格；**路由 246 → 262、帧 86 → 87、动作 50 → 51、菜单 40 → 41、迁移 122 → 127、表 82 → 87、审计动词 139 → 148**）· `sha256:71dbc9754fa01af875a7b083f7bb09c801a3e754019bb0d5cc8998255ff51606` · 新增 cron/webhook 触发器、审批、受限并行、SCRIPT fan-out 与 `COMMAND_OUTPUT(91)`、RELEASE v2 多上游批次、租户内模板库；`V123`–`V127` 为双方言迁移，webhook 密钥只返回一次并按 AES-GCM 信封保存。
+- 2026-11-27 · 三期 3A.1 领域与契约（不占 T 格；**路由 262 → 264、迁移 127 → 128、审计动词 148 → 150**；帧/动作/菜单/表不变）· `sha256:0e25d0043057de5e6bff9f2fa8e724d9cd8b7c44acbba0c0c3a222af45a912b9` · 新增定义 v2、图与表达式编译校验、JDBC 持久化、模板/复制、`validate` 与 `upgrade-format`；`V128` 双方言回填 v1 默认值。三期开关默认关闭，3A.1 不启动 v2 run；`ANY/QUORUM` 与 `PIPELINE` kind 分别留到 3C/V130。
 
 ---

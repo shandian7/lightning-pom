@@ -111,6 +111,12 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.update", "ManagePipelinesUseCase - a pipeline definition was edited or enabled");
         VOCABULARY.put("pipeline.delete", "ManagePipelinesUseCase - a pipeline definition was soft-deleted");
         VOCABULARY.put("pipeline.copy", "ManagePipelinesUseCase - a pipeline definition was copied");
+        VOCABULARY.put(
+                "pipeline.validate",
+                "ManagePipelinesUseCase - a declarative pipeline definition was checked without being saved");
+        VOCABULARY.put(
+                "pipeline.graph.upgrade",
+                "ManagePipelinesUseCase - an explicit v1-to-v2 definition draft was produced without persistence");
         VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");
         VOCABULARY.put("pipeline.cancel", "RunPipelineUseCase - a pipeline cancellation was requested");
         VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");

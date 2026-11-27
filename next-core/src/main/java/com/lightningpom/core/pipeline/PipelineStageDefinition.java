@@ -1,6 +1,7 @@
 package com.lightningpom.core.pipeline;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -21,7 +22,9 @@ public record PipelineStageDefinition(
         boolean enabled,
         String parallelGroup,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        List<PipelineDependency> dependsOn,
+        PipelineStageOrchestration orchestration) {
 
     public PipelineStageDefinition {
         Objects.requireNonNull(id, "id");
@@ -35,5 +38,45 @@ public record PipelineStageDefinition(
         Objects.requireNonNull(runIf, "runIf");
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
+        dependsOn = dependsOn == null ? List.of() : List.copyOf(dependsOn);
+        orchestration = orchestration == null ? PipelineStageOrchestration.empty() : orchestration;
+    }
+
+    public PipelineStageDefinition(
+            UUID id,
+            UUID tenantId,
+            UUID definitionId,
+            String stageKey,
+            PipelineStageKind kind,
+            int positionIndex,
+            int configVersion,
+            PipelineStageConfig config,
+            String configJson,
+            PipelineFailurePolicy failurePolicy,
+            PipelineRunIf runIf,
+            int timeoutSeconds,
+            boolean enabled,
+            String parallelGroup,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(
+                id,
+                tenantId,
+                definitionId,
+                stageKey,
+                kind,
+                positionIndex,
+                configVersion,
+                config,
+                configJson,
+                failurePolicy,
+                runIf,
+                timeoutSeconds,
+                enabled,
+                parallelGroup,
+                createdAt,
+                updatedAt,
+                List.of(),
+                PipelineStageOrchestration.empty());
     }
 }

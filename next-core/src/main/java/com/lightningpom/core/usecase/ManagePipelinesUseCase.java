@@ -12,6 +12,10 @@ import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSummary;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
+import com.lightningpom.core.pipeline.PipelineFormatUpgrader;
+import com.lightningpom.core.pipeline.PipelineGraphValidator;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
@@ -20,6 +24,7 @@ import com.lightningpom.core.pipeline.PipelineRunPage;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineValidationResult;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.UnitOfWork;
@@ -42,16 +47,38 @@ public final class ManagePipelinesUseCase {
     public static final String DELETE = "pipeline.delete";
     public static final String COPY = "pipeline.copy";
     public static final String INSTANTIATE_TEMPLATE = "pipeline.template.instantiate";
+    public static final String VALIDATE = "pipeline.validate";
+    public static final String UPGRADE = "pipeline.graph.upgrade";
 
     private final PipelineStore store;
     private final PipelineValidator validator;
+    private final PipelineGraphValidator graphValidator;
+    private final PipelineFeatures features;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
     public ManagePipelinesUseCase(
             PipelineStore store, PipelineValidator validator, AuditRecorder audit, UnitOfWork unitOfWork) {
+        this(
+                store,
+                validator,
+                new PipelineGraphValidator(validator, store, PipelineFeatures.disabled()),
+                audit,
+                unitOfWork,
+                PipelineFeatures.disabled());
+    }
+
+    public ManagePipelinesUseCase(
+            PipelineStore store,
+            PipelineValidator validator,
+            PipelineGraphValidator graphValidator,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            PipelineFeatures features) {
         this.store = store;
         this.validator = validator;
+        this.graphValidator = graphValidator;
+        this.features = features == null ? PipelineFeatures.disabled() : features;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
     }
@@ -66,7 +93,7 @@ public final class ManagePipelinesUseCase {
         requireName(draft);
         UUID definitionId = UUID.randomUUID();
         List<PipelineStageDefinition> stages = stages(tenant.value(), definitionId, draft.stages(), now);
-        validator.validateDefinitions(tenant, stages);
+        validateDraft(tenant, draft, null);
         requireAvailableName(tenant, draft.name(), null);
         PipelineDefinition definition = new PipelineDefinition(
                 definitionId,
@@ -81,7 +108,8 @@ public final class ManagePipelinesUseCase {
                 caller.id(),
                 now,
                 null,
-                stages);
+                stages,
+                draft.options());
         unitOfWork.run(() -> {
             store.createDefinition(definition);
             audit.append(AuditEvent.of(
@@ -100,10 +128,14 @@ public final class ManagePipelinesUseCase {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         PipelineDefinition current = requireDefinition(tenant, id);
         requireName(draft);
+        if (current.options().formatVersion() == 2 && draft.options().formatVersion() != 2) {
+            throw new PipelineFormatUnsupportedException("v2 definitions cannot be downgraded");
+        }
         List<PipelineStageDefinition> stages = stages(tenant.value(), id, draft.stages(), now);
-        validator.validateDefinitions(tenant, stages);
+        validateDraft(tenant, draft, id);
         requireAvailableName(tenant, draft.name(), id);
-        if (store.activeRun(tenant.value(), id).isPresent() && !sameStages(current.stages(), stages)) {
+        if (store.activeRun(tenant.value(), id).isPresent()
+                && (!sameStages(current.stages(), stages) || !current.options().equals(draft.options()))) {
             throw new PipelineConflictException("an active run only permits name and description edits", null);
         }
         PipelineDefinition updated = new PipelineDefinition(
@@ -119,7 +151,8 @@ public final class ManagePipelinesUseCase {
                 caller.id(),
                 now,
                 null,
-                stages);
+                stages,
+                draft.options());
         unitOfWork.run(() -> {
             if (!store.updateDefinition(updated)) {
                 throw new PipelineNotFoundException("pipeline " + id + " not found");
@@ -196,15 +229,27 @@ public final class ManagePipelinesUseCase {
                                 stage.runIf(),
                                 stage.timeoutSeconds(),
                                 stage.enabled(),
-                                stage.parallelGroup()))
-                        .toList());
+                                stage.parallelGroup(),
+                                stage.dependsOn(),
+                                stage.orchestration()))
+                        .toList(),
+                source.options());
         return create(caller, tenant, draft, COPY, now);
     }
 
     public PageResult<PipelineDefinitionSummary> list(
             Principal caller, TenantId tenant, String name, Boolean enabled, PageRequest page) {
+        return list(caller, tenant, name, enabled, null, page);
+    }
+
+    public PageResult<PipelineDefinitionSummary> list(
+            Principal caller, TenantId tenant, String name, Boolean enabled, Integer formatVersion, PageRequest page) {
         RoleBasedAuthorizer.require(caller, Action.READ_PIPELINES, tenant);
-        List<PipelineDefinition> rows = store.definitions(tenant.value(), name, enabled, page.size(), page.offset());
+        if (formatVersion != null) {
+            features.requireDefinition(formatVersion);
+        }
+        List<PipelineDefinition> rows =
+                store.definitions(tenant.value(), name, enabled, formatVersion, page.size(), page.offset());
         List<PipelineDefinitionSummary> summaries = rows.stream()
                 .map(definition -> {
                     PipelineRun active = store.activeRun(definition.tenantId(), definition.id())
@@ -221,10 +266,12 @@ public final class ManagePipelinesUseCase {
                             last == null ? null : last.status(),
                             active == null ? null : active.id(),
                             last == null ? null : last.createdAt(),
-                            definition.updatedAt());
+                            definition.updatedAt(),
+                            definition.options().formatVersion(),
+                            definition.options().maxParallelStages());
                 })
                 .toList();
-        return PageResult.of(summaries, store.countDefinitions(tenant.value(), name, enabled), page);
+        return PageResult.of(summaries, store.countDefinitions(tenant.value(), name, enabled, formatVersion), page);
     }
 
     PipelineDefinition viewForTemplate(TenantId tenant, UUID id) {
@@ -240,6 +287,51 @@ public final class ManagePipelinesUseCase {
         return requireDefinition(tenant, id);
     }
 
+    public PipelineValidationResult validate(
+            Principal caller, TenantId tenant, UUID id, PipelineDraft draft, Instant now) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        requireDefinition(tenant, id);
+        requireName(draft);
+        validateDraft(tenant, draft, id);
+        unitOfWork.run(() -> {
+            audit.append(AuditEvent.of(
+                    tenant,
+                    caller.id(),
+                    VALIDATE,
+                    AuditTargets.PIPELINE + id,
+                    AuditDetails.of(
+                            "definitionId",
+                            id.toString(),
+                            "format",
+                            draft.options().formatVersion()),
+                    now));
+            return null;
+        });
+        return PipelineValidationResult.valid(draft.options().formatVersion());
+    }
+
+    public PipelineDraft upgradeFormat(Principal caller, TenantId tenant, UUID id, int toVersion, Instant now) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        if (toVersion != 2) {
+            throw new PipelineFormatUnsupportedException("only upgrade to formatVersion=2 is supported");
+        }
+        features.requireDefinition(2);
+        PipelineDefinition current = requireDefinition(tenant, id);
+        PipelineDraft draft = PipelineFormatUpgrader.upgrade(current);
+        validateDraft(tenant, draft, id);
+        unitOfWork.run(() -> {
+            audit.append(AuditEvent.of(
+                    tenant,
+                    caller.id(),
+                    UPGRADE,
+                    AuditTargets.PIPELINE + id,
+                    AuditDetails.of("definitionId", id.toString(), "from", 1, "to", 2),
+                    now));
+            return null;
+        });
+        return draft;
+    }
+
     public PipelineRunPage history(Principal caller, TenantId tenant, UUID id, Long beforeRunNo, int limit) {
         RoleBasedAuthorizer.require(caller, Action.READ_PIPELINES, tenant);
         requireDefinition(tenant, id);
@@ -247,6 +339,22 @@ public final class ManagePipelinesUseCase {
             throw new IllegalArgumentException("limit must be between 1 and 200");
         }
         return store.runHistory(tenant.value(), id, beforeRunNo, limit);
+    }
+
+    void validateDraft(TenantId tenant, PipelineDraft draft, UUID currentDefinitionId) {
+        int formatVersion = draft.options().formatVersion();
+        features.requireDefinition(formatVersion);
+        if (formatVersion == 2) {
+            graphValidator.validate(tenant, draft, currentDefinitionId);
+        } else {
+            validator.validateDefinitions(
+                    tenant,
+                    stages(
+                            tenant.value(),
+                            currentDefinitionId == null ? UUID.randomUUID() : currentDefinitionId,
+                            draft.stages(),
+                            java.time.Instant.EPOCH));
+        }
     }
 
     private PipelineDefinition requireDefinition(TenantId tenant, UUID id) {
@@ -306,7 +414,9 @@ public final class ManagePipelinesUseCase {
                     stage.enabled(),
                     stage.parallelGroup(),
                     now,
-                    now));
+                    now,
+                    stage.dependsOn(),
+                    stage.orchestration()));
         }
         return List.copyOf(out);
     }
@@ -327,7 +437,9 @@ public final class ManagePipelinesUseCase {
                     || a.runIf() != b.runIf()
                     || a.timeoutSeconds() != b.timeoutSeconds()
                     || a.enabled() != b.enabled()
-                    || !Objects.equals(a.parallelGroup(), b.parallelGroup())) {
+                    || !Objects.equals(a.parallelGroup(), b.parallelGroup())
+                    || !a.dependsOn().equals(b.dependsOn())
+                    || !a.orchestration().equals(b.orchestration())) {
                 return false;
             }
         }

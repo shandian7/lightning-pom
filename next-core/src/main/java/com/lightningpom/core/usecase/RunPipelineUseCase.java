@@ -9,6 +9,7 @@ import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
 import com.lightningpom.core.pipeline.PipelineCancelResultView;
 import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
@@ -170,6 +171,9 @@ public final class RunPipelineUseCase {
             UUID rerunOf,
             String idempotencyKey,
             Instant now) {
+        if (snapshot.options().formatVersion() != 1) {
+            throw new PipelineDagDisabledException("v2 pipeline execution is not enabled in this slice");
+        }
         if (!definition.enabled()) {
             throw new PipelineDisabledException("pipeline is disabled");
         }

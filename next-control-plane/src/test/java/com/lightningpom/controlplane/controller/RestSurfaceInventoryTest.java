@@ -277,6 +277,8 @@ class RestSurfaceInventoryTest {
             "GET /api/v1/pipelines/{id}",
             "PUT /api/v1/pipelines/{id}",
             "PATCH /api/v1/pipelines/{id}",
+            "POST /api/v1/pipelines/{id}/validate",
+            "POST /api/v1/pipelines/{id}/upgrade-format",
             "POST /api/v1/pipelines/{id}/copy",
             "DELETE /api/v1/pipelines/{id}",
             "POST /api/v1/pipelines/{id}/runs",

@@ -1071,6 +1071,7 @@ function configForKind(kind: PipelineStageKind, references: References): Pipelin
       environment: {},
     };
   if (kind === 'RELEASE') return { upstreamStageKey: undefined, targets: [] };
+  if (kind === 'PIPELINE') return {};
   if (kind === 'APPROVAL') {
     return {
       approverIds: [],
@@ -1092,6 +1093,7 @@ function defaultTimeout(kind: PipelineStageKind): number {
     case 'SCRIPT':
       return 60;
     case 'RELEASE':
+    case 'PIPELINE':
       return 3600;
     case 'NOTIFY':
       return 60;

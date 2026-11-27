@@ -87,6 +87,9 @@ class TenantScopeInventoryTest {
             "JdbcPipelineRows",
             "the pipeline row mappers: they read a ResultSet row into a record and hold no statement of their"
                     + " own, so there is nothing for the scan to find here",
+            "JdbcPipelineJson",
+            "the pipeline JSON boundary maps parameter and concurrency documents into records and holds no SQL"
+                    + " statement of its own",
             "JdbcPlatformDatabase",
             "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
                     + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"

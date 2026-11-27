@@ -3,13 +3,25 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
+import com.lightningpom.core.pipeline.PipelineConcurrency;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineMatrix;
+import com.lightningpom.core.pipeline.PipelineOutput;
+import com.lightningpom.core.pipeline.PipelineParameter;
+import com.lightningpom.core.pipeline.PipelineRepeat;
+import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
+import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
@@ -61,6 +73,8 @@ public class PipelineTemplateController {
                         template.name(),
                         template.description(),
                         template.templateVersion(),
+                        template.options().formatVersion(),
+                        template.options().maxParallelStages(),
                         template.updatedAt().toEpochMilli()));
     }
 
@@ -68,8 +82,15 @@ public class PipelineTemplateController {
     public ResponseEntity<PipelineTemplateView> create(
             @AuthenticationPrincipal com.lightningpom.core.security.Principal caller,
             @RequestBody SavePipelineTemplate body) {
+        PipelineDefinitionOptions options = options(body);
         PipelineTemplate created = templates.create(
-                caller, caller.tenant(), body.name(), body.description(), snapshots(body.stages()), clock.instant());
+                caller,
+                caller.tenant(),
+                body.name(),
+                body.description(),
+                snapshots(body.stages(), options.formatVersion()),
+                options,
+                clock.instant());
         return ResponseEntity.created(URI.create("/api/v1/pipeline-templates/" + created.id()))
                 .body(view(created));
     }
@@ -85,6 +106,7 @@ public class PipelineTemplateController {
             @AuthenticationPrincipal com.lightningpom.core.security.Principal caller,
             @PathVariable String templateId,
             @RequestBody UpdatePipelineTemplate body) {
+        PipelineDefinitionOptions options = options(body);
         return view(templates.update(
                 caller,
                 caller.tenant(),
@@ -92,7 +114,8 @@ public class PipelineTemplateController {
                 body.expectedVersion(),
                 body.name(),
                 body.description(),
-                snapshots(body.stages()),
+                snapshots(body.stages(), options.formatVersion()),
+                options,
                 clock.instant()));
     }
 
@@ -120,7 +143,27 @@ public class PipelineTemplateController {
                 .body(new PipelineDefinitionReference(created.id()));
     }
 
-    private static List<PipelineStageSnapshot> snapshots(List<SavePipelineTemplateStage> input) {
+    private static PipelineDefinitionOptions options(TemplateOptions body) {
+        int formatVersion = body.formatVersion() == null ? 1 : body.formatVersion();
+        return new PipelineDefinitionOptions(
+                formatVersion,
+                body.maxParallelStages() == null ? 8 : body.maxParallelStages(),
+                body.maxParallelInstances() == null ? 100 : body.maxParallelInstances(),
+                body.defaultFailurePolicy() == null
+                        ? (formatVersion == 2 ? PipelineFailurePolicy.STOP_PIPELINE : PipelineFailurePolicy.STOP)
+                        : body.defaultFailurePolicy(),
+                body.runTimeoutSeconds() == null ? 86400 : body.runTimeoutSeconds(),
+                parameters(body.parameters()),
+                body.concurrency());
+    }
+
+    private static List<PipelineParameter> parameters(List<PipelineParameterPayload> parameters) {
+        return parameters == null
+                ? List.of()
+                : parameters.stream().map(PipelineParameterPayload::toCore).toList();
+    }
+
+    private static List<PipelineStageSnapshot> snapshots(List<SavePipelineTemplateStage> input, int formatVersion) {
         if (input == null) {
             throw new StageRefInvalidException("template stages are required");
         }
@@ -143,11 +186,24 @@ public class PipelineTemplateController {
                     stage.positionIndex() == null ? index : stage.positionIndex(),
                     stage.configVersion() == null ? 1 : stage.configVersion(),
                     stage.config(),
-                    stage.failurePolicy() == null ? PipelineFailurePolicy.STOP : stage.failurePolicy(),
+                    stage.failurePolicy() == null
+                            ? (formatVersion == 2 ? PipelineFailurePolicy.STOP_PIPELINE : PipelineFailurePolicy.STOP)
+                            : stage.failurePolicy(),
                     stage.runIf() == null ? PipelineRunIf.ON_SUCCESS : stage.runIf(),
                     timeout,
                     stage.enabled() == null || stage.enabled(),
-                    stage.parallelGroup()));
+                    stage.parallelGroup(),
+                    stage.dependsOn(),
+                    new PipelineStageOrchestration(
+                            stage.when(),
+                            stage.join(),
+                            stage.retry(),
+                            stage.matrix(),
+                            stage.repeat(),
+                            stage.pipeline(),
+                            stage.outputs(),
+                            stage.concurrencyKey(),
+                            stage.approval())));
         }
         return List.copyOf(out);
     }
@@ -159,17 +215,25 @@ public class PipelineTemplateController {
         return switch (kind) {
             case BUILD -> 2100;
             case SCRIPT, NOTIFY -> 60;
-            case RELEASE -> 3600;
+            case RELEASE, PIPELINE -> 3600;
             case APPROVAL -> 3600;
         };
     }
 
     private static PipelineTemplateView view(PipelineTemplate template) {
+        PipelineDefinitionOptions options = template.options();
         return new PipelineTemplateView(
                 template.id(),
                 template.name(),
                 template.description(),
                 template.templateVersion(),
+                options.formatVersion(),
+                options.maxParallelStages(),
+                options.maxParallelInstances(),
+                options.defaultFailurePolicy(),
+                options.runTimeoutSeconds(),
+                options.parameters().stream().map(PipelineParameterPayload::of).toList(),
+                options.concurrency(),
                 template.stages().stream()
                         .map(PipelineTemplateController::stageView)
                         .toList(),
@@ -189,10 +253,47 @@ public class PipelineTemplateController {
                 stage.runIf(),
                 stage.timeoutSeconds(),
                 stage.enabled(),
-                stage.parallelGroup());
+                stage.parallelGroup(),
+                stage.dependsOn(),
+                stage.orchestration().when(),
+                stage.orchestration().join(),
+                stage.orchestration().retry(),
+                stage.orchestration().matrix(),
+                stage.orchestration().repeat(),
+                stage.orchestration().pipeline(),
+                stage.orchestration().outputs(),
+                stage.orchestration().concurrencyKey(),
+                stage.orchestration().approval());
     }
 
-    public record SavePipelineTemplate(String name, String description, List<SavePipelineTemplateStage> stages) {}
+    public interface TemplateOptions {
+        Integer formatVersion();
+
+        Integer maxParallelStages();
+
+        Integer maxParallelInstances();
+
+        PipelineFailurePolicy defaultFailurePolicy();
+
+        Integer runTimeoutSeconds();
+
+        List<PipelineParameterPayload> parameters();
+
+        PipelineConcurrency concurrency();
+    }
+
+    public record SavePipelineTemplate(
+            String name,
+            String description,
+            Integer formatVersion,
+            Integer maxParallelStages,
+            Integer maxParallelInstances,
+            PipelineFailurePolicy defaultFailurePolicy,
+            Integer runTimeoutSeconds,
+            List<PipelineParameterPayload> parameters,
+            PipelineConcurrency concurrency,
+            List<SavePipelineTemplateStage> stages)
+            implements TemplateOptions {}
 
     public record SavePipelineTemplateStage(
             String stageKey,
@@ -204,10 +305,31 @@ public class PipelineTemplateController {
             PipelineRunIf runIf,
             Integer timeoutSeconds,
             Boolean enabled,
-            String parallelGroup) {}
+            String parallelGroup,
+            List<PipelineDependency> dependsOn,
+            String when,
+            PipelineJoin join,
+            PipelineRetry retry,
+            PipelineMatrix matrix,
+            PipelineRepeat repeat,
+            PipelineSubPipeline pipeline,
+            List<PipelineOutput> outputs,
+            String concurrencyKey,
+            PipelineApprovalPolicy approval) {}
 
     public record UpdatePipelineTemplate(
-            long expectedVersion, String name, String description, List<SavePipelineTemplateStage> stages) {}
+            long expectedVersion,
+            String name,
+            String description,
+            Integer formatVersion,
+            Integer maxParallelStages,
+            Integer maxParallelInstances,
+            PipelineFailurePolicy defaultFailurePolicy,
+            Integer runTimeoutSeconds,
+            List<PipelineParameterPayload> parameters,
+            PipelineConcurrency concurrency,
+            List<SavePipelineTemplateStage> stages)
+            implements TemplateOptions {}
 
     public record InstantiatePipelineTemplate(String name, String description, Boolean enabled) {}
 
@@ -218,13 +340,26 @@ public class PipelineTemplateController {
     public record PipelineTemplateReference(UUID id) {}
 
     public record PipelineTemplateSummaryView(
-            UUID id, String name, String description, long templateVersion, long updatedAtEpochMillis) {}
+            UUID id,
+            String name,
+            String description,
+            long templateVersion,
+            int formatVersion,
+            int maxParallelStages,
+            long updatedAtEpochMillis) {}
 
     public record PipelineTemplateView(
             UUID id,
             String name,
             String description,
             long templateVersion,
+            int formatVersion,
+            int maxParallelStages,
+            int maxParallelInstances,
+            PipelineFailurePolicy defaultFailurePolicy,
+            int runTimeoutSeconds,
+            List<PipelineParameterPayload> parameters,
+            PipelineConcurrency concurrency,
             List<PipelineTemplateStageView> stages,
             long createdAtEpochMillis,
             long updatedAtEpochMillis) {}
@@ -240,5 +375,15 @@ public class PipelineTemplateController {
             PipelineRunIf runIf,
             int timeoutSeconds,
             boolean enabled,
-            String parallelGroup) {}
+            String parallelGroup,
+            List<PipelineDependency> dependsOn,
+            String when,
+            PipelineJoin join,
+            PipelineRetry retry,
+            PipelineMatrix matrix,
+            PipelineRepeat repeat,
+            PipelineSubPipeline pipeline,
+            List<PipelineOutput> outputs,
+            String concurrencyKey,
+            PipelineApprovalPolicy approval) {}
 }

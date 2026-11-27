@@ -213,6 +213,7 @@ migration	V124	pipeline_approvals
 migration	V125	pipeline_multi_upstream_release
 migration	V126	pipeline_templates
 migration	V127	pipeline_approval_permissions
+migration	V128	pipeline_definition_v2
 migration	V13	command_running
 migration	V14	asset
 migration	V15	terminal_ticket
@@ -517,6 +518,8 @@ route	POST /api/v1/pipelines/{id}/copy
 route	POST /api/v1/pipelines/{id}/runs	
 route	POST /api/v1/pipelines/{id}/templates	
 route	POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret	
+route	POST /api/v1/pipelines/{id}/upgrade-format	
+route	POST /api/v1/pipelines/{id}/validate	
 route	POST /api/v1/platform/admins	
 route	POST /api/v1/platform/credentials/keyring/rotate	
 route	POST /api/v1/platform/tenants	
@@ -767,6 +770,7 @@ verb	pipeline.cancel
 verb	pipeline.copy	
 verb	pipeline.create	
 verb	pipeline.delete	
+verb	pipeline.graph.upgrade	
 verb	pipeline.rerun	
 verb	pipeline.run	
 verb	pipeline.template.create	
@@ -778,6 +782,7 @@ verb	pipeline.trigger.delete
 verb	pipeline.trigger.missed	
 verb	pipeline.trigger.update	
 verb	pipeline.update	
+verb	pipeline.validate	
 verb	platform.admin.grant	
 verb	platform.admin.revoke	
 verb	platform.tenant.status	

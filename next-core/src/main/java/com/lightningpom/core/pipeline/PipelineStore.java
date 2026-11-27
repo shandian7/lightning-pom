@@ -14,9 +14,10 @@ public interface PipelineStore {
 
     Optional<PipelineDefinition> findDefinitionByName(UUID tenantId, String name);
 
-    List<PipelineDefinition> definitions(UUID tenantId, String name, Boolean enabled, int limit, long offset);
+    List<PipelineDefinition> definitions(
+            UUID tenantId, String name, Boolean enabled, Integer formatVersion, int limit, long offset);
 
-    int countDefinitions(UUID tenantId, String name, Boolean enabled);
+    int countDefinitions(UUID tenantId, String name, Boolean enabled, Integer formatVersion);
 
     void createDefinition(PipelineDefinition definition);
 

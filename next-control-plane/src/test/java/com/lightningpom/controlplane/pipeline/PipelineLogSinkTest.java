@@ -98,11 +98,18 @@ class PipelineLogSinkTest {
                     store.findStage(TENANT.value(), stage.id()).orElseThrow();
             assertTrue(stored.logTruncated());
             assertEquals(3, stored.logCursor());
-            List<PipelineStageLogChunk> chunks = store.logs(TENANT.value(), stage.id(), 1, 10);
+            List<PipelineStageLogChunk> chunks = store.logs(TENANT.value(), stage.id(), null, 1, 10);
             assertEquals(2, chunks.size());
             assertEquals(1, chunks.getFirst().seqStart());
             assertEquals(2, chunks.getLast().seqStart());
             assertTrue(chunks.getLast().content().contains("log truncated: max bytes per stage reached"));
+
+            assertTrue(store.finishRun(
+                    TENANT.value(), run.id(), run.fencingToken(), PipelineRunStatus.CANCELLED, null, null, AT));
+            sink.write(run, stage, BuildLogStream.STDOUT, "late output");
+            assertEquals(
+                    3, store.findStage(TENANT.value(), stage.id()).orElseThrow().logCursor());
+            assertEquals(2, store.logs(TENANT.value(), stage.id(), null, 1, 10).size());
         }
     }
 

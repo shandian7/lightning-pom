@@ -45,6 +45,10 @@ public class PipelineLogSink {
         if (text == null || text.isEmpty()) {
             return;
         }
+        PipelineRun currentRun = store.findRun(run.tenantId(), run.id()).orElse(null);
+        if (currentRun == null || currentRun.isTerminal()) {
+            return;
+        }
         PipelineStageRun current = store.findStage(run.tenantId(), stage.id()).orElse(stage);
         long cursor = current.logCursor();
         long used = current.logBytes();

@@ -5,6 +5,7 @@ const COLORS: Record<PipelineRunStatus, string> = {
   QUEUED: 'default',
   RUNNING: 'processing',
   PAUSED: 'warning',
+  CANCELLING: 'warning',
   SUCCEEDED: 'success',
   FAILED: 'error',
   CANCELLED: 'default',

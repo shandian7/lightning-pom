@@ -35,12 +35,14 @@ import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.observation.AgentMetricKind;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineLogEncoding;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerKind;
@@ -236,11 +238,18 @@ class BoundedColumnInventoryTest {
                 "pipeline_run.tenant_id",
                 "pipeline_run.definition_id",
                 "pipeline_run.rerun_of",
+                "pipeline_run.parent_run_id",
+                "pipeline_run.root_run_id",
+                "pipeline_run.parent_stage_run_id",
+                "pipeline_run.chain_trigger_id",
                 "pipeline_stage_run.id",
                 "pipeline_stage_run.tenant_id",
                 "pipeline_stage_run.run_id",
                 "pipeline_stage_run.stage_definition_id",
                 "pipeline_stage_run.upstream_stage_run_id",
+                "pipeline_stage_run.aggregate_stage_run_id",
+                "pipeline_stage_run.parent_stage_run_id",
+                "pipeline_stage_run.sub_run_id",
                 "pipeline_stage_run.build_run_id",
                 "pipeline_stage_run.release_batch_id",
                 "pipeline_stage_run.script_run_id",
@@ -1251,6 +1260,17 @@ class BoundedColumnInventoryTest {
                 "enum|PipelineFailurePolicy, checked against the column and its CHECK");
         out.put("pipeline_run.status", "enum|PipelineRunStatus, checked against the column and its CHECK");
         out.put("pipeline_run.trigger_source", "enum|PipelineTriggerSource, checked against the column and its CHECK");
+        out.put("pipeline_run.execution_mode", "enum|PipelineExecutionMode, checked against the column and its CHECK");
+        out.put("pipeline_run.queue_state", "bound|16 characters, WAITING/ADMITTED/EXPIRED/CANCELLED or null");
+        out.put("pipeline_run.concurrency_key", "bound|128 characters, the resolved tenant-local admission key");
+        out.put(
+                "pipeline_run.parent_run_id",
+                "uuid|the same-tenant parent run, when this run was called by another run");
+        out.put("pipeline_run.root_run_id", "uuid|the root run of this execution lineage");
+        out.put("pipeline_run.parent_stage_run_id", "uuid|the calling stage, when this run was invoked by a stage");
+        out.put("pipeline_run.chain_trigger_id", "uuid|the chain trigger that created this run, when applicable");
+        out.put("pipeline_run.parameters_json", "text|frozen trigger parameters, capped at 1 MiB by the resolver");
+        out.put("pipeline_run.outputs_json", "text|run outputs, capped at 1 MiB by the orchestration contract");
         out.put(
                 "pipeline_run.definition_snapshot_json",
                 "text|the definition as it was when the run started, so a later edit cannot change what the"
@@ -1267,6 +1287,23 @@ class BoundedColumnInventoryTest {
                 "pipeline_run.triggered_by",
                 "uuid|the caller who triggered the run; the audit trail records the same id");
         out.put("pipeline_stage_run.status", "enum|PipelineStageStatus, checked against the column and its CHECK");
+        out.put("pipeline_stage_run.row_role", "enum|PipelineStageRowRole, checked against the column and its CHECK");
+        out.put("pipeline_stage_run.queue_state", "bound|16 characters, WAITING/ADMITTED/EXPIRED/CANCELLED or null");
+        out.put(
+                "pipeline_stage_run.instance_key",
+                "bound|128 characters, the stable matrix or repeat instance identity");
+        out.put("pipeline_stage_run.concurrency_key", "bound|128 characters, the resolved stage admission key");
+        out.put("pipeline_stage_run.condition_result", "bound|16 characters, the recorded condition verdict");
+        out.put("pipeline_stage_run.join_result", "bound|16 characters, the recorded join verdict");
+        out.put("pipeline_stage_run.last_failure_code", "bound|64 characters, the most recent failed attempt code");
+        out.put("pipeline_stage_run.claim_token", "bound|64 characters, the queue claim owner token");
+        out.put("pipeline_stage_run.aggregate_stage_run_id", "uuid|the aggregate row that owns this attempt");
+        out.put("pipeline_stage_run.parent_stage_run_id", "uuid|the parent instance stage, when applicable");
+        out.put("pipeline_stage_run.sub_run_id", "uuid|the invoked child run, when applicable");
+        out.put(
+                "pipeline_stage_run.matrix_values_json",
+                "text|frozen matrix axis values, bounded by the instance limit");
+        out.put("pipeline_stage_run.outputs_json", "text|stage outputs, capped at 1 MiB per run and 64 KiB per output");
         out.put(
                 "pipeline_stage_run.stage_key",
                 "bound|64 characters, the stage key the definition carried when the stage run was created");
@@ -1497,7 +1534,9 @@ class BoundedColumnInventoryTest {
         enums.put("pipeline_stage_definition.failure_policy", names(PipelineFailurePolicy.values()));
         enums.put("pipeline_run.status", names(PipelineRunStatus.values()));
         enums.put("pipeline_run.trigger_source", names(PipelineTriggerSource.values()));
+        enums.put("pipeline_run.execution_mode", names(PipelineExecutionMode.values()));
         enums.put("pipeline_stage_run.status", names(PipelineStageStatus.values()));
+        enums.put("pipeline_stage_run.row_role", names(PipelineStageRowRole.values()));
         enums.put("pipeline_notification_delivery.status", names(PipelineNotificationStatus.values()));
         enums.put("pipeline_stage_log_chunk.encoding", names(PipelineLogEncoding.values()));
         enums.put("pipeline_stage_run.target_kind", names(PipelineTargetKind.values()));
@@ -1631,7 +1670,9 @@ class BoundedColumnInventoryTest {
         expected.put("pipeline_stage_definition.failure_policy", names(PipelineFailurePolicy.values()));
         expected.put("pipeline_run.status", names(PipelineRunStatus.values()));
         expected.put("pipeline_run.trigger_source", names(PipelineTriggerSource.values()));
+        expected.put("pipeline_run.execution_mode", names(PipelineExecutionMode.values()));
         expected.put("pipeline_stage_run.status", names(PipelineStageStatus.values()));
+        expected.put("pipeline_stage_run.row_role", names(PipelineStageRowRole.values()));
         expected.put("pipeline_notification_delivery.status", names(PipelineNotificationStatus.values()));
         expected.put("pipeline_stage_log_chunk.encoding", names(PipelineLogEncoding.values()));
         expected.put("pipeline_stage_run.target_kind", names(PipelineTargetKind.values()));

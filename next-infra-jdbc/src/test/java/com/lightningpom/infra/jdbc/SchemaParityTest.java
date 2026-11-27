@@ -39,7 +39,7 @@ class SchemaParityTest {
     private static final int MIGRATIONS_FLOOR = 10;
 
     private static final Pattern TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\n\\)", Pattern.DOTALL);
-    private static final Pattern COLUMN = Pattern.compile("^[ ]{4}([A-Za-z_]+)[ ]+\\w", Pattern.MULTILINE);
+    private static final Pattern COLUMN = Pattern.compile("^[ ]{4}([A-Za-z_][A-Za-z0-9_]*)[ ]+\\w", Pattern.MULTILINE);
     private static final Set<String> CONSTRAINT_KEYWORDS =
             Set.of("PRIMARY", "UNIQUE", "KEY", "CONSTRAINT", "FOREIGN", "INDEX", "CREATE", "ALTER");
 
@@ -50,6 +50,8 @@ class SchemaParityTest {
     private static final Pattern ALTER_ADD_COLUMN = Pattern.compile("ALTER TABLE (\\w+)\\s+ADD COLUMN\\s+(\\w+)");
 
     private static final Pattern ADD_COLUMN = Pattern.compile("ADD COLUMN\\s+(\\w+)");
+
+    private static final Pattern ALTER_DROP_COLUMN = Pattern.compile("ALTER TABLE (\\w+)\\s+DROP COLUMN\\s+(\\w+)");
 
     private static final Pattern DROP_TABLE = Pattern.compile("DROP TABLE (?:IF EXISTS )?(\\w+)");
     private static final Pattern RENAME_TABLE = Pattern.compile("ALTER TABLE (\\w+) RENAME TO (\\w+)");
@@ -251,6 +253,12 @@ class SchemaParityTest {
                     if (moved != null) {
                         out.put(renamed.group(2), moved);
                     }
+                    continue;
+                }
+                Matcher droppedColumn = ALTER_DROP_COLUMN.matcher(statement);
+                if (droppedColumn.find()) {
+                    out.computeIfAbsent(droppedColumn.group(1), ignored -> new LinkedHashSet<>())
+                            .remove(droppedColumn.group(2));
                     continue;
                 }
                 Matcher added = ALTER_ADD_COLUMN.matcher(statement);

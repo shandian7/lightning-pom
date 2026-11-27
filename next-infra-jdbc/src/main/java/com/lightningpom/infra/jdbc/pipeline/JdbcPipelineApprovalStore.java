@@ -23,11 +23,13 @@ public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
                     + " approver_ids_json, decided_at_epoch_millis, decided_by, comment";
     private static final String SELECT_BY_STAGE =
             "SELECT " + COLUMNS + " FROM pipeline_approval WHERE tenant_id = ? AND stage_run_id = ?";
+    private static final String SELECT_BY_ID =
+            "SELECT " + COLUMNS + " FROM pipeline_approval WHERE tenant_id = ? AND id = ?";
     private static final String SELECT_DUE = "SELECT a." + COLUMNS.replace(", ", ", a.") + " FROM pipeline_approval a"
             + " JOIN pipeline_stage_run s ON s.tenant_id = a.tenant_id AND s.id = a.stage_run_id"
             + " JOIN pipeline_run r ON r.tenant_id = a.tenant_id AND r.id = s.run_id"
             + " WHERE a.status = 'PENDING' AND a.deadline_at_epoch_millis <= ?"
-            + " AND s.status = 'WAITING_APPROVAL' AND r.status = 'PAUSED'"
+            + " AND s.status = 'WAITING_APPROVAL' AND r.status IN ('PAUSED','RUNNING')"
             + " ORDER BY a.deadline_at_epoch_millis LIMIT ?";
     private static final String INSERT_APPROVAL =
             "INSERT INTO pipeline_approval (tenant_id, id, stage_run_id, status, requested_at_epoch_millis,"
@@ -42,7 +44,7 @@ public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
                     + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s"
                     + " WHERE s.tenant_id = pipeline_approval.tenant_id AND s.id = pipeline_approval.stage_run_id"
                     + " AND s.status = 'WAITING_APPROVAL' AND EXISTS (SELECT 1 FROM pipeline_run r"
-                    + " WHERE r.tenant_id = s.tenant_id AND r.id = s.run_id AND r.status = 'PAUSED'"
+                    + " WHERE r.tenant_id = s.tenant_id AND r.id = s.run_id AND r.status IN ('PAUSED','RUNNING')"
                     + " AND r.fencing_token = ?))";
     private static final RowMapper<PipelineApproval> MAPPER_ROW = (row, index) -> map(row);
 
@@ -55,6 +57,12 @@ public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
     @Override
     public Optional<PipelineApproval> find(UUID tenantId, UUID stageRunId) {
         return jdbc.query(SELECT_BY_STAGE, MAPPER_ROW, tenantId.toString(), stageRunId.toString()).stream()
+                .findFirst();
+    }
+
+    @Override
+    public Optional<PipelineApproval> findById(UUID tenantId, UUID approvalId) {
+        return jdbc.query(SELECT_BY_ID, MAPPER_ROW, tenantId.toString(), approvalId.toString()).stream()
                 .findFirst();
     }
 

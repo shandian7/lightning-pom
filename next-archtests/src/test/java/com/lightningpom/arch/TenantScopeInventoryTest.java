@@ -384,6 +384,10 @@ class TenantScopeInventoryTest {
                         + " that are still live so it can take the ones nobody holds a lease on, and every write"
                         + " that follows is fenced by the run's own tenant");
         out.put(
+                "JdbcPipelineStore.SELECT_QUEUED_RUNS",
+                "the v2 admission sweep is fleet-wide by design: queued runs are ordered by priority across"
+                        + " tenants, and every subsequent claim or cancellation is fenced by the run's own tenant");
+        out.put(
                 "JdbcPipelineStore.SELECT_DUE_STAGES",
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
                         + " machine still has to be noticed, and the row it closes is the tenant's own stage");
@@ -645,12 +649,14 @@ class TenantScopeInventoryTest {
     void everyInsertIntoATenantBearingTableCarriesTheTenant() {
         List<String> missing = new ArrayList<>();
         Set<String> checked = new TreeSet<>();
+        Set<String> checkedTables = new TreeSet<>();
         statements().forEach((name, sql) -> {
             String table = insertTarget(sql);
             if (table == null || !TENANT_BEARING.contains(table)) {
                 return;
             }
             checked.add(name);
+            checkedTables.add(table);
             if (!sql.toLowerCase().contains("tenant_id")) {
                 missing.add(name + " -> " + sql);
             }
@@ -661,8 +667,8 @@ class TenantScopeInventoryTest {
                 missing.isEmpty(),
                 "these inserts write a tenant-owned table without the tenant column:" + " " + missing);
         assertEquals(
-                TENANT_BEARING.size(),
-                checked.size(),
+                TENANT_BEARING,
+                checkedTables,
                 "the scan read inserts for " + checked
                         + ", one per tenant-bearing table expected - a table with no insert here means the scan is"
                         + " not reading every adapter class");

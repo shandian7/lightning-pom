@@ -39,6 +39,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -193,6 +194,8 @@ public class PipelineController {
                 caller,
                 caller.tenant(),
                 Uuids.repository(id),
+                body == null ? null : body.parameters(),
+                body == null || body.priority() == null ? 5 : body.priority(),
                 body == null ? null : body.idempotencyKey(),
                 clock.instant());
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.ACCEPTED)
@@ -247,9 +250,8 @@ public class PipelineController {
             if (stage.config() == null || stage.kind() == null) {
                 throw new StageRefInvalidException("every stage needs kind and config");
             }
-            PipelineFailurePolicy failurePolicy = stage.failurePolicy() == null
-                    ? (formatVersion == 2 ? PipelineFailurePolicy.STOP_PIPELINE : PipelineFailurePolicy.STOP)
-                    : stage.failurePolicy();
+            PipelineFailurePolicy failurePolicy =
+                    stage.failurePolicy() == null ? options.defaultFailurePolicy() : stage.failurePolicy();
             stages.add(new PipelineDraft.Stage(
                     stage.stageKey(),
                     stage.kind(),
@@ -426,7 +428,8 @@ public class PipelineController {
 
     public record UpgradePipelineFormat(Integer toVersion) {}
 
-    public record StartPipelineRun(String triggerSource, String idempotencyKey) {}
+    public record StartPipelineRun(
+            String triggerSource, String idempotencyKey, Map<String, Object> parameters, Integer priority) {}
 
     public record PipelineRunAccepted(UUID id) {}
 

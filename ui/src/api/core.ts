@@ -269,6 +269,7 @@ const CODED = {
   ARTIFACT_EXPIRED: { kind: 'unknown', detail: 'failure.code.artifactExpired' },
   LOG_CURSOR_INVALID: { kind: 'unknown', detail: 'failure.code.logCursorInvalid' },
   PIPELINE_CONFLICT: { kind: 'unknown', detail: 'failure.code.pipelineConflict' },
+  PIPELINE_IDEMPOTENCY_CONFLICT: { kind: 'unknown', detail: 'failure.code.pipelineConflict' },
   PIPELINE_DISABLED: { kind: 'unknown', detail: 'failure.code.pipelineDisabled' },
   PIPELINE_GRAPH_INVALID: { kind: 'unknown', detail: 'failure.code.pipelineGraphInvalid' },
   PIPELINE_CONDITION_INVALID: { kind: 'unknown', detail: 'failure.code.pipelineConditionInvalid' },

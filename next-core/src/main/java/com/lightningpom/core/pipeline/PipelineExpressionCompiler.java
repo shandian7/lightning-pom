@@ -1,6 +1,7 @@
 package com.lightningpom.core.pipeline;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -122,6 +123,101 @@ public final class PipelineExpressionCompiler {
         return List.copyOf(out);
     }
 
+    static void validateRegex(String regex) {
+        if (regex == null || regex.length() > 256 || regex.contains("(?")) {
+            throw new PipelineConditionInvalidException("matches pattern is outside the safe subset");
+        }
+        try {
+            Pattern.compile(regex);
+        } catch (PatternSyntaxException invalid) {
+            throw new PipelineConditionInvalidException("matches pattern is invalid: " + invalid.getDescription());
+        }
+        ArrayDeque<Integer> groups = new ArrayDeque<>();
+        int variable = 0;
+        boolean inClass = false;
+        for (int index = 0; index < regex.length(); index++) {
+            char current = regex.charAt(index);
+            if (current == '\\') {
+                if (index + 1 >= regex.length()) {
+                    throw new PipelineConditionInvalidException("matches pattern is malformed");
+                }
+                char escaped = regex.charAt(++index);
+                if (escaped >= '1' && escaped <= '9') {
+                    throw new PipelineConditionInvalidException("matches backreferences are not allowed");
+                }
+                continue;
+            }
+            if (current == '[') {
+                inClass = true;
+                continue;
+            }
+            if (current == ']' && inClass) {
+                inClass = false;
+                continue;
+            }
+            if (inClass) {
+                continue;
+            }
+            if (current == '(') {
+                groups.push(index);
+            } else if (current == ')' && !groups.isEmpty()) {
+                int open = groups.pop();
+                int next = index + 1;
+                boolean repeated = next < regex.length() && "*+?{".indexOf(regex.charAt(next)) >= 0;
+                if (repeated && hasRegexRisk(regex.substring(open + 1, index))) {
+                    throw new PipelineConditionInvalidException(
+                            "matches nested or ambiguous repetition is not allowed");
+                }
+            } else if ("*+?".indexOf(current) >= 0) {
+                variable++;
+            } else if (current == '{') {
+                int end = regex.indexOf('}', index + 1);
+                if (end < 0) {
+                    throw new PipelineConditionInvalidException("matches pattern is malformed");
+                }
+                String repeat = regex.substring(index + 1, end);
+                int comma = repeat.indexOf(',');
+                try {
+                    int minimum = Integer.parseInt(comma < 0 ? repeat : repeat.substring(0, comma));
+                    boolean openEnded =
+                            comma >= 0 && repeat.substring(comma + 1).isEmpty();
+                    int maximum = openEnded
+                            ? Integer.MAX_VALUE
+                            : comma < 0 ? minimum : Integer.parseInt(repeat.substring(comma + 1));
+                    if (minimum < 0 || maximum < minimum || (!openEnded && maximum > 1000)) {
+                        throw new PipelineConditionInvalidException("matches repetition is outside the safe subset");
+                    }
+                    if (openEnded || maximum > minimum) {
+                        variable++;
+                    }
+                } catch (NumberFormatException invalid) {
+                    throw new PipelineConditionInvalidException("matches repetition is invalid");
+                }
+                index = end;
+            }
+        }
+        if (!groups.isEmpty() || variable > 1) {
+            throw new PipelineConditionInvalidException("matches pattern is outside the safe subset");
+        }
+    }
+
+    private static boolean hasRegexRisk(String value) {
+        boolean inClass = false;
+        for (int index = 0; index < value.length(); index++) {
+            char current = value.charAt(index);
+            if (current == '\\') {
+                index++;
+            } else if (current == '[') {
+                inClass = true;
+            } else if (current == ']') {
+                inClass = false;
+            } else if (!inClass && "*+?|{".indexOf(current) >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static PipelineConditionInvalidException invalid(String source, int offset, String message) {
         return new PipelineConditionInvalidException(message + " at offset " + offset + " in '" + source + "'");
     }
@@ -229,7 +325,13 @@ public final class PipelineExpressionCompiler {
             }
             if (token.kind() == TokenKind.NUMBER) {
                 index++;
-                return literal(token.text().contains(".") ? Double.valueOf(token.text()) : Long.valueOf(token.text()));
+                Object number;
+                if (token.text().contains(".")) {
+                    number = Double.valueOf(token.text());
+                } else {
+                    number = Long.valueOf(token.text());
+                }
+                return literal(number);
             }
             if (token.kind() == TokenKind.STRING) {
                 index++;
@@ -434,15 +536,7 @@ public final class PipelineExpressionCompiler {
                 if (name.equals("matches")
                         && args.get(1) instanceof PipelineCompiledExpression.Literal literal
                         && literal.value() instanceof String regex) {
-                    if (regex.length() > 256) {
-                        throw new PipelineConditionInvalidException("matches pattern exceeds 256 characters");
-                    }
-                    try {
-                        Pattern.compile(regex);
-                    } catch (PatternSyntaxException invalid) {
-                        throw new PipelineConditionInvalidException(
-                                "matches pattern is invalid: " + invalid.getDescription());
-                    }
+                    validateRegex(regex);
                 }
                 return PipelineExpressionType.BOOLEAN;
             }
@@ -510,6 +604,9 @@ public final class PipelineExpressionCompiler {
                 return type;
             }
             if (root.equals("vars") && path.size() >= 2) {
+                return PipelineExpressionType.ANY;
+            }
+            if (root.equals("result") && path.size() >= 2) {
                 return PipelineExpressionType.ANY;
             }
             if (root.equals("stages") && path.size() >= 3) {

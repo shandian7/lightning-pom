@@ -78,6 +78,7 @@ GET	/api/v1/platform/admins	identity	fixture	identity_platform.json
 GET	/api/v1/platform/credentials/keyring	identity	fixture	identity_platform.json
 GET	/api/v1/platform/tenants	identity	fixture	identity_platform.json
 GET	/api/v1/pipeline-runs/{runId}	pipelines	fixture	pipelines.json
+GET	/api/v1/pipeline-runs/{runId}/graph	pipelines	fixture	pipelines.json
 GET	/api/v1/pipeline-runs/{runId}/artifacts	pipelines	fixture	pipelines.json
 GET	/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	pipelines	fixture	pipelines.json
 GET	/api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest	pipelines	fixture	pipelines.json

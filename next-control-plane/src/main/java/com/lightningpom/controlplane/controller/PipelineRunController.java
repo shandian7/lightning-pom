@@ -10,12 +10,16 @@ import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineArtifactStatus;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
@@ -32,7 +36,9 @@ import java.nio.file.Files;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ContentDisposition;
@@ -88,7 +94,10 @@ public class PipelineRunController {
 
     @GetMapping("/{runId}")
     public PipelineRunView run(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
-        PipelineRun run = view.run(caller, caller.tenant(), Uuids.repository(runId));
+        return runView(view.run(caller, caller.tenant(), Uuids.repository(runId)));
+    }
+
+    private PipelineRunView runView(PipelineRun run) {
         return new PipelineRunView(
                 run.id(),
                 run.definitionId(),
@@ -103,14 +112,70 @@ public class PipelineRunController {
                 millis(run.endedAt()),
                 run.errorCode(),
                 run.errorMessage(),
-                snapshot(run));
+                snapshot(run),
+                run.execution().definitionFormatVersion(),
+                run.execution().definitionRevision(),
+                run.execution().executionMode(),
+                run.activeSlot(),
+                run.execution().concurrencyKey(),
+                run.execution().queueState(),
+                millis(run.execution().queuedAt()),
+                millis(run.execution().queueExpiresAt()),
+                run.execution().parentRunId(),
+                run.execution().rootRunId(),
+                run.execution().parentStageRunId(),
+                run.execution().callDepth(),
+                run.execution().chainDepth(),
+                readMap(run.execution().parametersJson()),
+                readMap(run.execution().outputsJson()));
     }
 
     @GetMapping("/{runId}/stages")
-    public List<PipelineStageView> stages(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
-        return view.stages(caller, caller.tenant(), Uuids.repository(runId)).stream()
-                .map(stage -> stageView(stage))
+    public List<PipelineStageView> stages(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @RequestParam(name = "stageKey", required = false) String stageKey,
+            @RequestParam(name = "includeAttempts", defaultValue = "true") boolean includeAttempts) {
+        List<PipelineStageRun> rows = view.stages(caller, caller.tenant(), Uuids.repository(runId));
+        boolean graph = rows.stream().anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE);
+        return rows.stream()
+                .filter(stage -> stageKey == null || stage.stageKey().equals(stageKey))
+                .filter(stage -> !graph || includeAttempts || stage.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .map(stage -> stageView(stage, rows))
                 .toList();
+    }
+
+    @GetMapping("/{runId}/graph")
+    public PipelineGraphView graph(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
+        PipelineRun run = view.run(caller, caller.tenant(), Uuids.repository(runId));
+        List<PipelineStageRun> rows = view.stages(caller, caller.tenant(), run.id());
+        Map<String, PipelineStageRun> aggregates = new LinkedHashMap<>();
+        rows.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .forEach(stage -> aggregates.put(stage.stageKey(), stage));
+        List<PipelineGraphNodeView> nodes = new ArrayList<>();
+        List<PipelineGraphEdgeView> edges = new ArrayList<>();
+        for (var definition : snapshot(run).stages()) {
+            PipelineStageRun stage = aggregates.get(definition.stageKey());
+            nodes.add(new PipelineGraphNodeView(
+                    definition.stageKey(),
+                    definition.kind(),
+                    definition.positionIndex(),
+                    stage == null ? PipelineStageStatus.PENDING : stage.status(),
+                    stage == null ? null : stage.reason(),
+                    stage == null ? 0 : stage.currentAttempt(),
+                    stage == null ? "" : stage.execution().instanceKey(),
+                    stage == null ? Map.of() : readMap(stage.execution().outputsJson())));
+            for (var dependency : definition.dependsOn()) {
+                PipelineStageRun upstream = aggregates.get(dependency.stageKey());
+                edges.add(new PipelineGraphEdgeView(
+                        dependency.stageKey(),
+                        definition.stageKey(),
+                        dependency.when(),
+                        upstream == null || !upstream.isTerminal() ? "WAITING" : "TERMINAL"));
+            }
+        }
+        return new PipelineGraphView(nodes, edges);
     }
 
     @GetMapping("/{runId}/stages/{stageRunId}/logs")
@@ -118,10 +183,17 @@ public class PipelineRunController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String runId,
             @PathVariable String stageRunId,
+            @RequestParam(name = "attempt", required = false) Integer attempt,
             @RequestParam(name = "afterSeq", defaultValue = "1") long afterSeq,
             @RequestParam(name = "limit", defaultValue = "200") int limit) {
         ViewPipelineUseCase.LogRead read = view.logs(
-                caller, caller.tenant(), Uuids.repository(runId), Uuids.repository(stageRunId), afterSeq, limit);
+                caller,
+                caller.tenant(),
+                Uuids.repository(runId),
+                Uuids.repository(stageRunId),
+                attempt,
+                afterSeq,
+                limit);
         List<PipelineLogEntryView> entries = new ArrayList<>();
         boolean hasMore = false;
         long next = afterSeq;
@@ -143,10 +215,18 @@ public class PipelineRunController {
     }
 
     @GetMapping("/{runId}/artifacts")
-    public List<PipelineArtifactView> artifacts(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
-        return view.artifacts(caller, caller.tenant(), Uuids.repository(runId), clock.instant()).stream()
+    public List<PipelineArtifactView> artifacts(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @RequestParam(name = "stageRunId", required = false) UUID stageRunId,
+            @RequestParam(name = "attempt", required = false) Integer attempt) {
+        return view
+                .artifacts(caller, caller.tenant(), Uuids.repository(runId), stageRunId, attempt, clock.instant())
+                .stream()
                 .map(index -> new PipelineArtifactView(
                         index.id(),
+                        index.stageRunId(),
+                        index.attempt(),
                         index.buildRunId(),
                         index.configId(),
                         index.buildNo(),
@@ -245,6 +325,82 @@ public class PipelineRunController {
                 approval.comment());
     }
 
+    @PostMapping("/{runId}/approvals/{approvalId}/approve")
+    public PipelineApprovalView approveById(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @PathVariable String approvalId,
+            @RequestBody(required = false) DecideApproval body) {
+        return view(approvalDecisions.decideByApprovalId(
+                caller,
+                caller.tenant(),
+                Uuids.repository(runId),
+                Uuids.repository(approvalId),
+                true,
+                body == null ? null : body.comment(),
+                clock.instant()));
+    }
+
+    @PostMapping("/{runId}/approvals/{approvalId}/reject")
+    public PipelineApprovalView rejectById(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @PathVariable String approvalId,
+            @RequestBody(required = false) DecideApproval body) {
+        return view(approvalDecisions.decideByApprovalId(
+                caller,
+                caller.tenant(),
+                Uuids.repository(runId),
+                Uuids.repository(approvalId),
+                false,
+                body == null ? null : body.comment(),
+                clock.instant()));
+    }
+
+    @PostMapping("/{runId}/pause")
+    public PipelineRunView pause(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @RequestBody(required = false) PausePipeline body) {
+        return runView(runs.pause(
+                caller,
+                caller.tenant(),
+                Uuids.repository(runId),
+                body == null ? null : body.reason(),
+                clock.instant()));
+    }
+
+    @PostMapping("/{runId}/resume")
+    public PipelineRunView resume(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
+        return runView(runs.resume(caller, caller.tenant(), Uuids.repository(runId), clock.instant()));
+    }
+
+    @PostMapping("/{runId}/retry")
+    public ResponseEntity<PipelineRerunAccepted> retry(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @RequestBody(required = false) RerunPipeline body) {
+        PipelineRun original = store.findRun(caller.tenant().value(), Uuids.repository(runId))
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
+        if (original.execution().definitionFormatVersion() != 2) {
+            throw new PipelineConflictException("v1 runs use the rerun operation", null);
+        }
+        boolean current = body != null && Boolean.TRUE.equals(body.useCurrentDefinition());
+        PipelineDefinitionSnapshot selected = current ? null : snapshot(original);
+        var result = runs.rerun(
+                caller,
+                caller.tenant(),
+                original.id(),
+                current,
+                selected,
+                current ? null : original.definitionSnapshotJson(),
+                body == null ? null : body.idempotencyKey(),
+                clock.instant());
+        return ResponseEntity.accepted()
+                .location(URI.create("/api/v1/pipeline-runs/" + result.run().id()))
+                .body(new PipelineRerunAccepted(result.run().id()));
+    }
+
     @PostMapping("/{runId}/cancel")
     public ResponseEntity<PipelineCancelView> cancel(
             @AuthenticationPrincipal Principal caller, @PathVariable String runId) {
@@ -290,12 +446,20 @@ public class PipelineRunController {
         }
     }
 
-    private PipelineStageView stageView(PipelineStageRun stage) {
+    private PipelineStageView stageView(PipelineStageRun stage, List<PipelineStageRun> rows) {
         PipelineNotificationDelivery delivery = stage.notificationDeliveryId() == null
                 ? null
                 : store.notification(stage.tenantId(), stage.notificationDeliveryId())
                         .orElse(null);
         PipelineApproval approval = approvals.find(stage.tenantId(), stage.id()).orElse(null);
+        PipelineStageRun currentAttempt = stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                ? rows.stream()
+                        .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT
+                                && stage.id().equals(row.aggregateStageRunId())
+                                && row.currentAttempt() == stage.currentAttempt())
+                        .findFirst()
+                        .orElse(null)
+                : stage;
         return new PipelineStageView(
                 stage.id(),
                 stage.stageKey(),
@@ -326,8 +490,49 @@ public class PipelineRunController {
                 delivery == null ? null : delivery.status(),
                 delivery == null ? null : delivery.attempts(),
                 delivery == null ? null : delivery.lastError(),
-                approval == null ? null : view(approval));
+                approval == null ? null : view(approval),
+                currentAttempt == null ? null : currentAttempt.id(),
+                stage.rowRole(),
+                stage.execution().instanceKey(),
+                stage.execution().instanceIndex(),
+                stage.execution().maxAttempts(),
+                stage.currentAttempt(),
+                millis(stage.nextRetryAt()),
+                stage.execution().lastFailureCode(),
+                stage.execution().conditionResult(),
+                stage.execution().joinResult(),
+                readMap(stage.execution().outputsJson()),
+                stage.execution().concurrencyKey(),
+                stage.execution().queueState(),
+                stage.execution().priority(),
+                millis(stage.execution().queuedAt()),
+                millis(stage.execution().queueExpiresAt()),
+                stage.execution().claimToken(),
+                millis(stage.execution().claimExpiresAt()));
     }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readMap(String json) {
+        try {
+            return mapper.readValue(json, Map.class);
+        } catch (RuntimeException failure) {
+            return Map.of();
+        }
+    }
+
+    public record PipelineGraphView(List<PipelineGraphNodeView> nodes, List<PipelineGraphEdgeView> edges) {}
+
+    public record PipelineGraphNodeView(
+            String stageKey,
+            com.lightningpom.core.pipeline.PipelineStageKind kind,
+            int positionIndex,
+            PipelineStageStatus status,
+            String reason,
+            int currentAttempt,
+            String instanceKey,
+            Map<String, Object> outputs) {}
+
+    public record PipelineGraphEdgeView(String from, String to, String when, String state) {}
 
     public record PipelineRunView(
             UUID id,
@@ -343,7 +548,22 @@ public class PipelineRunController {
             Long endedAtEpochMillis,
             String errorCode,
             String errorMessage,
-            PipelineDefinitionSnapshot definitionSnapshot) {}
+            PipelineDefinitionSnapshot definitionSnapshot,
+            int formatVersion,
+            Integer definitionRevision,
+            PipelineExecutionMode executionMode,
+            Integer activeSlot,
+            String concurrencyKey,
+            PipelineQueueState queueState,
+            Long queuedAtEpochMillis,
+            Long queueExpiresAtEpochMillis,
+            UUID parentRunId,
+            UUID rootRunId,
+            UUID parentStageRunId,
+            int callDepth,
+            int chainDepth,
+            Map<String, Object> parameters,
+            Map<String, Object> outputs) {}
 
     public record PipelineStageView(
             UUID stageRunId,
@@ -375,7 +595,25 @@ public class PipelineRunController {
             PipelineNotificationStatus notificationStatus,
             Integer notificationAttempts,
             String notificationLastError,
-            PipelineApprovalView approval) {}
+            PipelineApprovalView approval,
+            UUID attemptStageRunId,
+            PipelineStageRowRole rowRole,
+            String instanceKey,
+            int instanceIndex,
+            int maxAttempts,
+            int currentAttempt,
+            Long nextRetryAtEpochMillis,
+            String lastFailureCode,
+            String conditionResult,
+            String joinResult,
+            Map<String, Object> outputs,
+            String concurrencyKey,
+            PipelineQueueState queueState,
+            int priority,
+            Long queuedAtEpochMillis,
+            Long queueExpiresAtEpochMillis,
+            String claimToken,
+            Long claimExpiresAtEpochMillis) {}
 
     public record PipelineLogEntryView(long seq, String stream, String text) {}
 
@@ -387,6 +625,8 @@ public class PipelineRunController {
 
     public record PipelineArtifactView(
             UUID id,
+            UUID stageRunId,
+            int attempt,
             UUID buildRunId,
             UUID configId,
             long buildNo,
@@ -419,6 +659,8 @@ public class PipelineRunController {
             String comment) {}
 
     public record RerunPipeline(Boolean useCurrentDefinition, String idempotencyKey) {}
+
+    public record PausePipeline(String reason) {}
 
     public record PipelineRerunAccepted(UUID id) {}
 }

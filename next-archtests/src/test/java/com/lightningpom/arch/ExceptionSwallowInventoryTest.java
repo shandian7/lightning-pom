@@ -38,7 +38,10 @@ class ExceptionSwallowInventoryTest {
 
     /** Per-module ceilings for main sources, sized 2026-11-22 (T327 survey). Only shrink. */
     private static final Map<String, Integer> CEILINGS = Map.of(
-            "next-core", 48,
+            // 48 -> 50 on 2026-11-27: the v2 graph planner guards edge and stage expression evaluation;
+            // every evaluator failure becomes a visible EXPRESSION_ERROR failure row rather than escaping the
+            // tick or silently satisfying an edge.
+            "next-core", 50,
             "next-session", 2,
             // 47 -> 48 on 2026-11-26: command output persistence is an optional sink at the dispatch
             // boundary. A sink failure must not turn an already completed command into a failed command;
@@ -63,7 +66,10 @@ class ExceptionSwallowInventoryTest {
             // 54 -> 55 on 2026-11-26: the pipeline run/controller and reconciler read persisted JSON snapshots;
             // a parser failure is translated into a named context-bearing exception rather than escaping as a
             // raw parser error. The catch is visible and the original cause is retained.
-            "next-control-plane", 55,
+            // 55 -> 66 on 2026-11-27: phase-three v2 adds guarded expression/output, snapshot, queue/retry,
+            // stage-submit, notification/artifact and cancellation boundaries. Each catch either records a
+            // named stage/run failure, fails closed, or logs the refused side effect before the next tick.
+            "next-control-plane", 66,
             // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
             // air-gapped `file:` branch (the ceiling moves only with the reason written here).
             // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline

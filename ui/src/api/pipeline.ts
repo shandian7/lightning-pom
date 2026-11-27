@@ -18,6 +18,7 @@ export type PipelineRunStatus =
   | 'QUEUED'
   | 'RUNNING'
   | 'PAUSED'
+  | 'CANCELLING'
   | 'SUCCEEDED'
   | 'FAILED'
   | 'CANCELLED'
@@ -25,6 +26,7 @@ export type PipelineRunStatus =
   | 'ABNORMAL';
 
 export type PipelineStageStatus =
+  | 'PENDING'
   | 'QUEUED'
   | 'RUNNING'
   | 'WAITING_APPROVAL'
@@ -39,7 +41,17 @@ export type PipelineStageKind = 'BUILD' | 'SCRIPT' | 'RELEASE' | 'NOTIFY' | 'APP
 export type PipelineNotificationStatus = 'PENDING' | 'SENT' | 'DEAD' | 'CANCELLED';
 export type PipelineFailurePolicy = 'STOP' | 'CONTINUE' | 'STOP_PIPELINE' | 'STOP_BRANCH';
 export type PipelineRunIf = 'ON_SUCCESS' | 'ON_FAILURE' | 'ALWAYS';
-export type PipelineTriggerSource = 'MANUAL' | 'CRON' | 'HOOK' | 'RERUN';
+export type PipelineTriggerSource =
+  | 'MANUAL'
+  | 'CRON'
+  | 'HOOK'
+  | 'RERUN'
+  | 'CHAIN'
+  | 'PIPELINE'
+  | 'API';
+export type PipelineQueueState = 'WAITING' | 'ADMITTED' | 'EXPIRED' | 'CANCELLED';
+export type PipelineExecutionMode = 'EXECUTE' | 'DRY_RUN';
+export type PipelineStageRowRole = 'AGGREGATE' | 'ATTEMPT';
 export type PipelineTriggerKind = 'CRON' | 'HOOK';
 export type PipelineCancelOutcome =
   | 'ACCEPTED'
@@ -346,6 +358,44 @@ export interface PipelineRunView {
   errorCode: string | null;
   errorMessage: string | null;
   definitionSnapshot: PipelineDefinitionSnapshot;
+  formatVersion: number;
+  definitionRevision: number | null;
+  executionMode: PipelineExecutionMode;
+  activeSlot: number | null;
+  concurrencyKey: string | null;
+  queueState: PipelineQueueState | null;
+  queuedAtEpochMillis: number | null;
+  queueExpiresAtEpochMillis: number | null;
+  parentRunId: string | null;
+  rootRunId: string | null;
+  parentStageRunId: string | null;
+  callDepth: number;
+  chainDepth: number;
+  parameters: Record<string, unknown>;
+  outputs: Record<string, unknown>;
+}
+
+export interface PipelineGraphView {
+  nodes: PipelineGraphNode[];
+  edges: PipelineGraphEdge[];
+}
+
+export interface PipelineGraphNode {
+  stageKey: string;
+  kind: PipelineStageKind;
+  positionIndex: number;
+  status: PipelineStageStatus;
+  reason: string | null;
+  currentAttempt: number;
+  instanceKey: string;
+  outputs: Record<string, unknown>;
+}
+
+export interface PipelineGraphEdge {
+  from: string;
+  to: string;
+  when: string;
+  state: string;
 }
 
 export interface PipelineApprovalView {
@@ -391,6 +441,24 @@ export interface PipelineStageView {
   notificationAttempts: number | null;
   notificationLastError: string | null;
   approval: PipelineApprovalView | null;
+  attemptStageRunId: string | null;
+  rowRole: PipelineStageRowRole;
+  instanceKey: string;
+  instanceIndex: number;
+  maxAttempts: number;
+  currentAttempt: number;
+  nextRetryAtEpochMillis: number | null;
+  lastFailureCode: string | null;
+  conditionResult: string | null;
+  joinResult: string | null;
+  outputs: Record<string, unknown>;
+  concurrencyKey: string | null;
+  queueState: PipelineQueueState | null;
+  priority: number;
+  queuedAtEpochMillis: number | null;
+  queueExpiresAtEpochMillis: number | null;
+  claimToken: string | null;
+  claimExpiresAtEpochMillis: number | null;
 }
 
 export interface PipelineLogEntry {
@@ -408,6 +476,8 @@ export interface PipelineLogView {
 
 export interface PipelineArtifactView {
   id: string;
+  stageRunId: string;
+  attempt: number;
   buildRunId: string;
   configId: string;
   buildNo: number;
@@ -552,10 +622,17 @@ export async function deletePipeline(id: string): Promise<true | Failure> {
 export async function startPipeline(
   id: string,
   idempotencyKey?: string,
+  parameters?: Record<string, unknown>,
+  priority = 5,
 ): Promise<PipelineRunAccepted | Failure> {
   const response = await post(
     `${definitionPath(id)}/runs`,
-    requestBody('StartPipelineRun', { triggerSource: 'MANUAL', idempotencyKey }),
+    requestBody('StartPipelineRun', {
+      triggerSource: 'MANUAL',
+      idempotencyKey,
+      ...(parameters === undefined ? {} : { parameters }),
+      ...(priority === 5 ? {} : { priority }),
+    }),
   );
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
@@ -582,8 +659,23 @@ export async function getPipelineRun(id: string): Promise<PipelineRunView | Fail
   return (await jsonOrFail(response)) as PipelineRunView | Failure;
 }
 
-export async function listPipelineStages(id: string): Promise<PipelineStageView[] | Failure> {
-  const response = await call(`${runPath(id)}/stages`);
+export async function getPipelineGraph(id: string): Promise<PipelineGraphView | Failure> {
+  const response = await call(`${runPath(id)}/graph`);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineGraphView | Failure;
+}
+
+export async function listPipelineStages(
+  id: string,
+  stageKey?: string,
+  includeAttempts = true,
+): Promise<PipelineStageView[] | Failure> {
+  const query = new URLSearchParams();
+  if (stageKey) query.set('stageKey', stageKey);
+  if (!includeAttempts) query.set('includeAttempts', 'false');
+  const suffix = query.size > 0 ? `?${query}` : '';
+  const response = await call(`${runPath(id)}/stages${suffix}`);
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineStageView[] | Failure;
@@ -594,16 +686,26 @@ export async function getPipelineLogs(
   stageRunId: string,
   afterSeq = 1,
   limit = 200,
+  attempt?: number,
 ): Promise<PipelineLogView | Failure> {
   const query = new URLSearchParams({ afterSeq: String(afterSeq), limit: String(limit) });
+  if (attempt !== undefined) query.set('attempt', String(attempt));
   const response = await call(`${runPath(id)}/stages/${stageRunId}/logs?${query}`);
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineLogView | Failure;
 }
 
-export async function listPipelineArtifacts(id: string): Promise<PipelineArtifactView[] | Failure> {
-  const response = await call(`${runPath(id)}/artifacts`);
+export async function listPipelineArtifacts(
+  id: string,
+  stageRunId?: string,
+  attempt?: number,
+): Promise<PipelineArtifactView[] | Failure> {
+  const query = new URLSearchParams();
+  if (stageRunId) query.set('stageRunId', stageRunId);
+  if (attempt !== undefined) query.set('attempt', String(attempt));
+  const suffix = query.size > 0 ? `?${query}` : '';
+  const response = await call(`${runPath(id)}/artifacts${suffix}`);
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineArtifactView[] | Failure;
@@ -666,6 +768,32 @@ export async function rejectPipelineStage(
   return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
 }
 
+export async function approvePipelineApproval(
+  runId: string,
+  approvalId: string,
+  comment?: string,
+): Promise<PipelineApprovalView | Failure> {
+  const response = await post(`${runPath(runId)}/approvals/${approvalId}/approve` as ApiCallPath, {
+    comment,
+  });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+}
+
+export async function rejectPipelineApproval(
+  runId: string,
+  approvalId: string,
+  comment?: string,
+): Promise<PipelineApprovalView | Failure> {
+  const response = await post(`${runPath(runId)}/approvals/${approvalId}/reject` as ApiCallPath, {
+    comment,
+  });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+}
+
 export async function cancelPipelineRun(id: string): Promise<PipelineCancelView | Failure> {
   const response = await post(`${runPath(id)}/cancel`, {});
   if (isFailure(response)) return response;
@@ -680,6 +808,37 @@ export async function rerunPipeline(
 ): Promise<PipelineRunAccepted | Failure> {
   const response = await post(
     `${runPath(id)}/rerun`,
+    requestBody('RerunPipeline', { useCurrentDefinition, idempotencyKey }),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+}
+
+export async function pausePipelineRun(
+  id: string,
+  reason?: string,
+): Promise<PipelineRunView | Failure> {
+  const response = await post(`${runPath(id)}/pause`, requestBody('PausePipeline', { reason }));
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineRunView | Failure;
+}
+
+export async function resumePipelineRun(id: string): Promise<PipelineRunView | Failure> {
+  const response = await post(`${runPath(id)}/resume`, {});
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineRunView | Failure;
+}
+
+export async function retryPipeline(
+  id: string,
+  useCurrentDefinition = false,
+  idempotencyKey?: string,
+): Promise<PipelineRunAccepted | Failure> {
+  const response = await post(
+    `${runPath(id)}/retry`,
     requestBody('RerunPipeline', { useCurrentDefinition, idempotencyKey }),
   );
   if (isFailure(response)) return response;

@@ -1,7 +1,7 @@
-# Runbook：流水线取消、异常恢复与租约（二期；三期规划）
+# Runbook：流水线取消、异常恢复与租约（二期 + 三期 3A.2）
 
 **适用**：OWNER / OPERATOR；平台管理员不参与租户业务操作。
-HTTP 形状见 `docs/API.md` 的“流水线（二期）”；三期 v2 规划契约见流水线需求文档 §17.10。三期路由在实现前不属于当前机器可读契约基线。
+HTTP 形状见 `docs/API.md`；v2 执行器已交付至 3A.2，其余三期能力按该文标注为规划。
 
 ## 1. 运行与排障入口
 
@@ -83,8 +83,8 @@ WHERE tenant_id = ? AND run_id = ?;
 
 ## 4. 阶段 watchdog
 
-- BUILD/RELEASE 超时且无法确认停止：stage `ABNORMAL/TIMEOUT`。
-- SCRIPT 已知超时：stage `FAILED/TIMEOUT`。
+- v2 BUILD/SCRIPT/RELEASE 超时先发起取消并等待 ACK；干净 ACK 落 `FAILED/TIMEOUT`，按持久化策略重试。取消无法确认时落 `ABNORMAL/CANCEL_TIMEOUT`，不伪装成可重试超时，也不运行 finalizer。
+- v1 BUILD/RELEASE 超时且无法确认停止：stage `ABNORMAL/TIMEOUT`；SCRIPT 已知超时：stage `FAILED/TIMEOUT`。
 - NOTIFY 投递超时：delivery `DEAD`，stage 仍 `SUCCEEDED + reason=NOTIFY_DELIVERY_TIMEOUT`；是否影响 run 由 run 快照中的 `deliveryFailureAffectsRun` 决定。
 - APPROVAL 以 `pipeline_approval.deadline_at` 为准，超时落 `FAILED/APPROVAL_TIMEOUT`，不按普通 RUNNING stage watchdog 处理。
 - 阶段引用在运行时消失：`FAILED/REFERENCE_GONE`；RELEASE 上游不是成功 BUILD：`FAILED/UPSTREAM_NOT_BUILT`；解析后的配置超过 64 KiB：`FAILED/STAGE_CONFIG_INVALID`。
@@ -112,21 +112,21 @@ WHERE tenant_id = ? AND run_id = ?;
 - 多批次任一 `FAILED` 则阶段失败，任一 `PARTIAL` 则阶段部分成功；取消逐批次确认，不把“已请求停止”当作“已停止”。
 - 模板严格租户内隔离；实例化会重新校验 build/script/agent/channel 引用。引用消失时拒绝实例化，不静默复用旧快照。
 
-## 8. 三期 DAG、条件与重试（规划）
+## 8. 三期 DAG、条件与重试（3A.2 已交付 ALL；其余规划）
 
 - v2 使用 `formatVersion=2` 与 `dependsOn`；运行拓扑在触发时冻结，运行期不得改图。
-- `ALL` 等所有依赖终态；`ANY/QUORUM` 达到阈值即可启动。剩余依赖取消时必须走 ACK，未启动依赖记 `JOIN_SHORT_CIRCUIT`。
+- `ALL` 等所有依赖终态；边条件与阶段条件在满足汇聚后求值。`ANY/QUORUM` 及 `JOIN_SHORT_CIRCUIT` 仍规划到 3C。
 - 条件表达式错误 fail closed，阶段记 `FAILED/EXPRESSION_ERROR`；不要通过修改数据库绕过表达式校验。
-- 自动重试的 `next_retry_at_epoch_millis` 由服务端持久化；每个 attempt 的日志、产物和审计独立。人工单阶段重试与自动重试不是同一操作。
-- `ABNORMAL` run 不自动续跑；只有 run 仍活跃时，当前 attempt 的租约过期才可重新领取。
+- 自动重试的 `next_retry_at_epoch_millis` 由服务端持久化；每个 attempt 的日志、产物独立。人工单阶段重试尚未交付，与自动重试不是同一操作。
+- `ABNORMAL` run 不自动续跑；重试耗尽后保留全部 attempt，聚合行落终态。
+- PIPELINE 审批先 drain 在途阶段再暂停；拒绝或超时后执行允许的 finalizer，再收敛 run。BRANCH quorum 仍规划到 3C。
 
-## 9. 三期队列、资源锁与配额（规划）
+## 9. 三期队列、资源锁与配额（3A.2 基础队列；其余规划）
 
 - v2 等待准入的 `QUEUED` run 不占定义活跃槽位；`RUNNING/PAUSED/CANCELLING` 才占槽。v1 保持原占槽规则。
-- 排队事实写入 `pipeline_queue_item`；claim 过期可重领。人工放行/过期使用 CAS，重复操作必须幂等。
-- 资源锁按 `(tenant_id, concurrency_key)` 持锁到阶段终态；租户/定义/全局配额读取 `pipeline_concurrency_policy`，不能靠内存计数。
-- 队列满时按定义返回 `QUEUE/SKIP/FAIL`；TTL 过期记 `QUEUE_EXPIRED` 并审计。
-- 排查“一直 QUEUED”时依次检查依赖/join、失败门禁、审批 barrier、资源锁 holder、租户/全局配额和队列 TTL。
+- 3A.2 的 run/stage 队列事实持久化在 V129 的 `queue_state/priority/queued_at/queue_expires_at/claim_*` 列；run 按优先级、入队时间、创建时间扫描，阶段按优先级与入队顺序等待 `maxParallelStages` 槽位。run 同 key 当前上限为 1 且只实现 `onLimit=QUEUE`；更大 run 上限与 `SKIP/FAIL` 随 V130/3E 交付。
+- 统一 `pipeline_queue_item`、跨 run 资源锁、租户/全局配额与人工放行仍规划到 V130/3E。
+- 队列 TTL 过期记 `QUEUE_EXPIRED`；排查“一直 QUEUED”时依次检查依赖/join、失败门禁、审批 barrier、阶段槽位和队列 TTL。
 
 ## 10. 三期链、跨租户与模板（规划）
 
@@ -159,7 +159,7 @@ WHERE tenant_id = ? AND run_id = ?;
 ## 13. 特性开关
 
 - `lightningpom.pipeline.enabled=false`：关闭 pipeline 控制器与执行组件，权限快照过滤 `pipelines` 页面和按钮，API 返回 404。
-- V118–V127 迁移仍执行；重新打开开关不需要回滚数据库。三期 V128–V131 在实现后同样执行，未打开子开关时拒绝新 v2 写操作，但已存在 v2 run 继续收敛。
+- V118–V129 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；V130–V131 在后续批次实现后执行。
 - 关闭开关不会取消已经存在的 run 数据库事实，但控制面不再推进它们；重新打开后由 reconciler 按租约规则收敛。
 
 ## 14. 明确不做

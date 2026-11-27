@@ -214,6 +214,7 @@ migration	V125	pipeline_multi_upstream_release
 migration	V126	pipeline_templates
 migration	V127	pipeline_approval_permissions
 migration	V128	pipeline_definition_v2
+migration	V129	pipeline_graph_runs
 migration	V13	command_running
 migration	V14	asset
 migration	V15	terminal_ticket
@@ -411,6 +412,7 @@ route	GET /api/v1/pipeline-runs/{runId}
 route	GET /api/v1/pipeline-runs/{runId}/artifacts	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest	
+route	GET /api/v1/pipeline-runs/{runId}/graph	
 route	GET /api/v1/pipeline-runs/{runId}/stages	
 route	GET /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs	
 route	GET /api/v1/pipeline-templates	
@@ -507,8 +509,13 @@ route	POST /api/v1/invitations/accept
 route	POST /api/v1/login	
 route	POST /api/v1/me/oidc-bind	
 route	POST /api/v1/pipeline-hooks/{hookId}	
+route	POST /api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve	
+route	POST /api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject	
 route	POST /api/v1/pipeline-runs/{runId}/cancel	
+route	POST /api/v1/pipeline-runs/{runId}/pause	
 route	POST /api/v1/pipeline-runs/{runId}/rerun	
+route	POST /api/v1/pipeline-runs/{runId}/resume	
+route	POST /api/v1/pipeline-runs/{runId}/retry	
 route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve	
 route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/reject	
 route	POST /api/v1/pipeline-templates	
@@ -771,7 +778,9 @@ verb	pipeline.copy
 verb	pipeline.create	
 verb	pipeline.delete	
 verb	pipeline.graph.upgrade	
+verb	pipeline.pause	
 verb	pipeline.rerun	
+verb	pipeline.resume	
 verb	pipeline.run	
 verb	pipeline.template.create	
 verb	pipeline.template.delete	

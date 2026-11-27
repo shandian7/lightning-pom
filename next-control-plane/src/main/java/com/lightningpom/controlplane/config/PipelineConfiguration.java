@@ -176,9 +176,10 @@ public class PipelineConfiguration {
             @Value("${lightningpom.pipeline.queue-lease-seconds:60}") Duration queueLease,
             @Value("${lightningpom.pipeline.cancel-ack-timeout-seconds:60}") Duration cancelAckTimeout,
             @Value("${lightningpom.pipeline.notify.delivery-failure-affects-run:false}")
-                    boolean deliveryFailureAffectsRun) {
+                    boolean deliveryFailureAffectsRun,
+            PipelineFeatures features) {
         return new RunPipelineUseCase(
-                store, validator, audit, unitOfWork, queueLease, cancelAckTimeout, deliveryFailureAffectsRun);
+                store, validator, audit, unitOfWork, queueLease, cancelAckTimeout, deliveryFailureAffectsRun, features);
     }
 
     @Bean

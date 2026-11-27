@@ -60,7 +60,7 @@ Refusals from `AgentSessionHandler` (protocol code `UNAUTHORIZED` and friends) a
 
 ## Route directory
 
-The 264 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
+The 270 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
 
 ### Session and accounts
 | Method Path | Session body / params | Response | Notes |
@@ -376,11 +376,11 @@ Cancellation correlates `BUILD_CANCEL/COMMAND_ABORT` with a token and confirms p
 
 Pipeline refusals use one `{error,code}` envelope: `PIPELINE_NOT_FOUND` (404, including cross-tenant and soft-deleted), `NAME_TAKEN` (409), `PIPELINE_CONFLICT` (409, with `activeRunId`), `PIPELINE_DISABLED` (409), `RUN_NOT_CANCELLABLE` (409), `STAGE_REF_INVALID` (400), `LOG_CURSOR_INVALID` (400), `ARTIFACT_EXPIRED` (410), `APPROVAL_NOT_PENDING` (409), `APPROVAL_DENIED` (403), `PIPELINE_HOOK_REPLAY` (401), `PIPELINE_HOOK_RATE_LIMITED` (429), `INVALID_REQUEST` (400) and `UNREADABLE_BODY` (400); permission refusals stay `FORBIDDEN` (403). `UPSTREAM_NOT_BUILT`, `REFERENCE_GONE` and `STAGE_CONFIG_INVALID` are stage `errorCode` values, not HTTP codes.
 
-### Pipelines (phase three: 3A.1 delivered, remainder planned)
+### Pipelines (phase three: 3A.2 executor delivered, remainder planned)
 
-Phase three turns pipelines into a declarative orchestration engine: bounded acyclic DAGs, conditions and joins, matrices and controlled loops, sub-pipelines, same- and cross-tenant chains, durable retries, admission queues/resource locks/quotas, branch quorum approvals, a graph editor and enterprise authorization. **3A.1 has delivered definition v2, graph/expression validation, JDBC, templates/copy, `validate` and `upgrade-format`; those routes are now in the machine contract baseline. The remaining capabilities are still planned and must not enter the baseline before their controllers exist.** Phase one/two keep the previous routes; v2 routes are defined here.
+Phase three turns pipelines into a declarative orchestration engine: bounded acyclic DAGs, conditions and joins, matrices and controlled loops, sub-pipelines, same- and cross-tenant chains, durable retries, admission queues/resource locks/quotas, branch quorum approvals, a graph editor and enterprise authorization. **3A.1 delivered definition v2, graph/expression validation, JDBC, templates/copy, `validate` and `upgrade-format`. 3A.2 delivers V129, ALL-DAG execution, conditions, failure policies, durable retry/timeout, finalizers, PIPELINE approval, stage admission queues, cancellation/recovery, the run graph and pause/resume/whole-run retry. Manual single-stage retry, BRANCH quorum, ANY/QUORUM, matrices/loops, sub-pipelines and chains remain in later batches; routes without controllers stay out of the machine contract baseline.** Phase one/two keep the previous routes; v2 routes are defined here.
 
-`lightningpom.pipeline.orchestration.enabled` and `lightningpom.pipeline.dag.enabled` both default to `false`; v2 writes return 409 `PIPELINE_DAG_DISABLED` while closed. Slice 3A.1 never starts a v2 run and returns that refusal even with the switches open. `ANY/QUORUM` is separately gated by `lightningpom.pipeline.joins.enabled=false` until 3C. The database CHECK for `PIPELINE` kind arrives with V130 sub-pipelines.
+`lightningpom.pipeline.orchestration.enabled` and `lightningpom.pipeline.dag.enabled` both default to `false`; v2 saves/starts are refused while closed. With both open, 3A.2 executes v2 and gates expressions separately with `lightningpom.pipeline.conditions.enabled`. `ANY/QUORUM` remains gated by `lightningpom.pipeline.joins.enabled=false`. RELEASE automatic retry is refused until idempotent target declarations exist. The database CHECK for `PIPELINE` kind arrives with V130 sub-pipelines.
 
 | Method | Path | Permission | Request → response | Meaning |
 |---|---|---|---|---|
@@ -399,20 +399,20 @@ Phase three turns pipelines into a declarative orchestration engine: bounded acy
 | GET | `/api/v1/pipelines/{id}/triggers` | `READ_PIPELINE_DETAILS` | — → `[PipelineTriggerView]` | Never returns the hook secret |
 | POST | `/api/v1/pipelines/{id}/triggers` | `MANAGE_PIPELINE_TRIGGERS` | `{kind,cronExpression?,timezone?,enabled?}` → 201 | Resource-style v2 creation |
 | PATCH/DELETE | `/api/v1/pipeline-triggers/{triggerId}` | `MANAGE_PIPELINE_TRIGGERS` | `{enabled?,cronExpression?,timezone?}` → 200/204 | Optimistic version check |
-| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,dryRun?,priority?}` → 202 `{id,runNo,status}` | v2 QUEUED does not occupy an active slot |
+| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?}` → 202 `{id}` | Idempotent replay is 200; v2 QUEUED holds no active slot; dryRun is planned |
 | GET | `/api/v1/pipeline-runs` | `READ_PIPELINES` | `?definitionId=&status=&from=&to=&current=&size=` → page | Redacted OBSERVER summary |
 | GET | `/api/v1/pipeline-runs/{runId}` | `READ_PIPELINE_DETAILS` | — → `PipelineRunView` | Includes lineage/queue/executionMode |
-| GET | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | Nodes/edges/instances/attempts |
-| GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?includeAttempts=` → `[StageInstanceView]` | Aggregate and attempt rows |
+| `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | Nodes/edges/status/current attempt/outputs |
+| GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?stageKey=&includeAttempts=` → `[StageInstanceView]` | v2 defaults to aggregate and attempt rows |
 | GET | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs` | `READ_PIPELINE_DETAILS` | `?attempt=&afterSeq=&limit=` → `LogPage` | Defaults to the current attempt |
 | GET | `/api/v1/pipeline-runs/{runId}/artifacts` | `READ_PIPELINE_DETAILS` | `?stageRunId=&attempt=` → artifact roots | Cross-tenant requires `READ_ARTIFACT` |
 | POST | `/api/v1/pipeline-runs/{runId}/cancel` | `CANCEL_PIPELINES` | — → 202/200 | v2 explicitly enters `CANCELLING` |
-| POST | `/api/v1/pipeline-runs/{runId}/retry` | `RUN_PIPELINES` | `{useCurrentDefinition?,idempotencyKey?}` → 202 `{id}` | Creates a new root run |
-| POST | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry` | `RUN_PIPELINES` | `{instanceKey?,targetKey?,idempotencyKey}` → 202 | Manual stage and transitive-descendant reset |
-| POST | `/api/v1/pipeline-runs/{runId}/pause` | `RUN_PIPELINES` | `{reason}` → 202 | Manual pause |
-| POST | `/api/v1/pipeline-runs/{runId}/resume` | `RUN_PIPELINES` | — → 202 | Cannot bypass approval |
-| POST | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | Checks approver snapshot; duplicate vote is idempotent |
-| POST | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | Rejection fails the run |
+| `POST` | `/api/v1/pipeline-runs/{runId}/retry` | `RUN_PIPELINES` | `{useCurrentDefinition?,idempotencyKey?}` → 202 `{id}` | Creates a new root run |
+| POST | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry` | `RUN_PIPELINES` | `{instanceKey?,targetKey?,idempotencyKey}` → 202 | Planned: manual stage and transitive-descendant reset |
+| `POST` | `/api/v1/pipeline-runs/{runId}/pause` | `RUN_PIPELINES` | `{reason}` → 200 `PipelineRunView` | RUNNING only; a manual pause holds no execution lease |
+| `POST` | `/api/v1/pipeline-runs/{runId}/resume` | `RUN_PIPELINES` | — → 200 `PipelineRunView` | Manual PAUSED only; cannot bypass approval |
+| `POST` | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | Checks approver snapshot; duplicate vote is idempotent |
+| `POST` | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | Rejection fails the run |
 | GET/POST | `/api/v1/pipelines/{id}/chains` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_CHAINS` | `ChainCreate` → 201 `ChainView` | Same tenant or valid cross-tenant grant |
 | PATCH/DELETE | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | `ChainPatch` → 200/204 | Revalidates cycles/depth/payload |
 | GET | `/api/v1/pipeline-runs/{runId}/chain-events` | `READ_PIPELINE_DETAILS` | page → `ChainEventView` | Includes reason/downstreamRunId |
@@ -433,7 +433,7 @@ Phase three turns pipelines into a declarative orchestration engine: bounded acy
 
 `PipelineDefinitionV2` extends phase-two `SaveStage` with `dependsOn/when/join/retry/matrix/repeat/pipeline/outputs/concurrencyKey/approval` and adds definition-level `parameters/concurrency/defaultFailurePolicy/runTimeoutSeconds/maxParallelStages/maxParallelInstances`. v2 cannot use `parallelGroup`. `ChainCreate.parameterMapping` accepts only read-only upstream parameter/output/system-fact references. Cross-tenant grant scopes are `TRIGGER/CALL/READ_STATUS/READ_OUTPUT/READ_ARTIFACT/READ_LOG`.
 
-v2 adds run state `CANCELLING` and stage state `PENDING`. Terminal precedence is `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`. A `dryRun=true` run ends as `SUCCEEDED + executionMode=DRY_RUN`, with every stage `SKIPPED/DRY_RUN`; it performs no external side effects, creates no sub-run and writes no chain event. New errors include `PIPELINE_GRAPH_INVALID`(422), `PIPELINE_FORMAT_UNSUPPORTED`(409), `PIPELINE_DAG_DISABLED`(409), `PIPELINE_CONDITION_INVALID`(422), `PIPELINE_LIMIT_EXCEEDED`(422), `PIPELINE_QUEUE_FULL`(409), `PIPELINE_CONCURRENCY_LIMIT`(409), `PIPELINE_GRANT_REQUIRED|EXPIRED`(403), `PIPELINE_TEMPLATE_BINDING_INVALID`(422) and `PIPELINE_STAGE_NOT_RETRYABLE`(409). Full fields and migrations are in pipeline requirements §17.9–§17.10.
+v2 adds run state `CANCELLING` and stage state `PENDING`. Terminal precedence is `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`. Full `dryRun=true` semantics remain planned for 3C: the target is `SUCCEEDED + executionMode=DRY_RUN`, with every stage `SKIPPED/DRY_RUN`, no external side effects, no sub-run and no chain event; 3A.2 does not accept that request. New errors include `PIPELINE_GRAPH_INVALID`(422), `PIPELINE_FORMAT_UNSUPPORTED`(409), `PIPELINE_DAG_DISABLED`(409), `PIPELINE_CONDITION_INVALID`(422), `PIPELINE_LIMIT_EXCEEDED`(422), `PIPELINE_QUEUE_FULL`(409), `PIPELINE_CONCURRENCY_LIMIT`(409), `PIPELINE_GRANT_REQUIRED|EXPIRED`(403), `PIPELINE_TEMPLATE_BINDING_INVALID`(422), `PIPELINE_STAGE_NOT_RETRYABLE`(409) and `PIPELINE_IDEMPOTENCY_CONFLICT`(409). Full fields and migrations are in pipeline requirements §17.9–§17.10.
 
 ### Build (runner enrollment, M7-2)
 | Method and path | Request body | Response | Notes |
@@ -586,5 +586,6 @@ Input, stdin close and cancel write no audit event; only the open writes `docker
 - 2026-11-26 · Pipeline operational hardening (no T cell; **migrations 121 → 122**; routes/frames/actions/menus/tables/audit verbs unchanged) · `sha256:5d78e561e17368ec4bf48a193134ccc4b3f105ee925dc90fa2c7a626ef43d6fa` · `V122` (both dialects) adds the NOTIFY submission boundary `send_started_at_epoch_millis` and uses a delete trigger to detach historical stage-definition references while preserving the composite tenant foreign key; Cancellation responses use `cancelRequestedAtEpochMillis`; exact-limit log pages report `done` correctly; byte-budget exhaustion writes a visible truncation marker; artifact indexing updates the stage count; a missing or revoked runner returns 410 `ARTIFACT_EXPIRED`; start and copy refuse missing or non-`MANUAL` input.
 - 2026-11-26 · Phase-two pipelines (no T cell; **routes 246 → 262, frames 86 → 87, actions 50 → 51, menus 40 → 41, migrations 122 → 127, tables 82 → 87, audit verbs 139 → 148**) · `sha256:71dbc9754fa01af875a7b083f7bb09c801a3e754019bb0d5cc8998255ff51606` · adds cron/webhook triggers, approvals, bounded parallel groups, SCRIPT fan-out with `COMMAND_OUTPUT(91)`, RELEASE v2 multi-upstream batches and a tenant-local template library; `V123`–`V127` ship in both dialects, and webhook secrets are returned once and stored only as AES-GCM envelopes.
 - 2026-11-27 · Phase-three 3A.1 domain and contract (no T cell; **routes 262 → 264, migrations 127 → 128, audit verbs 148 → 150**; frames/actions/menus/tables unchanged) · `sha256:0e25d0043057de5e6bff9f2fa8e724d9cd8b7c44acbba0c0c3a222af45a912b9` · adds definition v2, graph and expression compilation checks, JDBC persistence, templates/copy, `validate` and `upgrade-format`; `V128` backfills v1 defaults in both dialects. Phase-three switches default off and 3A.1 never starts a v2 run; `ANY/QUORUM` and the `PIPELINE` kind remain for 3C/V130.
+- 2026-11-27 · Phase-three 3A.2 executor (no T cell; **routes 264 → 270, migrations 128 → 129, audit verbs 150 → 152**; frames/actions/menus/tables unchanged) · `sha256:9d41e3b7d1aebd84d8d16b057371643ad639ff804c4a09c1e8290e7c38f2c536` · adds V129 run/stage queues and attempts, ALL-DAG execution, conditions/failure policies, durable retry/timeout, finalizers, PIPELINE approval, cancellation/recovery, run graph, pause/resume/whole-run retry and approval-id routes; `CANCELLING/PENDING` and attempt filters enter the contract. Manual single-stage retry, BRANCH quorum and ANY/QUORUM remain in later batches.
 
 ---

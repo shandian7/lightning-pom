@@ -14,6 +14,7 @@ import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
 import com.lightningpom.core.pipeline.PipelineGraphInvalidException;
 import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
 import com.lightningpom.core.pipeline.PipelineHookReplayException;
+import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
@@ -87,6 +88,12 @@ public class PipelineExceptionHandler {
         ErrorView error = new ErrorView(e.getMessage(), "PIPELINE_CONFLICT");
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ConflictView(error.error(), error.code(), e.activeRunId()));
+    }
+
+    @ExceptionHandler(PipelineIdempotencyConflictException.class)
+    ResponseEntity<ErrorView> idempotencyConflict(PipelineIdempotencyConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_IDEMPOTENCY_CONFLICT"));
     }
 
     @ExceptionHandler(ApprovalDeniedException.class)

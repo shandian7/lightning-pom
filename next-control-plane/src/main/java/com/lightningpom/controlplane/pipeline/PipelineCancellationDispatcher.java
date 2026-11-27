@@ -14,6 +14,7 @@ import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineRun;
@@ -103,18 +104,26 @@ public class PipelineCancellationDispatcher {
                     || stage.cancelAckAt() != null) {
                 continue;
             }
-            PipelineStageKind kind = kind(stage);
-            try {
-                switch (kind) {
-                    case BUILD -> cancelBuild(run, stage);
-                    case SCRIPT -> cancelScript(run, stage, tenant);
-                    case RELEASE -> cancelRelease(run, stage, tenant);
-                    case NOTIFY -> cancelNotify(run, stage);
-                    case APPROVAL -> finish(run, stage, PipelineStageStatus.CANCELLED, null, "CANCELLED_BEFORE_START");
-                }
-            } catch (RuntimeException e) {
-                LOG.warn("pipeline cancellation dispatch failed for stage {}", stage.id(), e);
+            dispatchStage(run, stage);
+        }
+    }
+
+    public void dispatchStage(PipelineRun run, PipelineStageRun stage) {
+        if (stage.cancelRequestedAt() == null || stage.cancelAckAt() != null) {
+            return;
+        }
+        TenantId tenant = TenantId.parse(run.tenantId().toString());
+        try {
+            switch (kind(run, stage)) {
+                case BUILD -> cancelBuild(run, stage);
+                case SCRIPT -> cancelScript(run, stage, tenant);
+                case RELEASE -> cancelRelease(run, stage, tenant);
+                case NOTIFY -> cancelNotify(run, stage);
+                case APPROVAL -> finish(run, stage, PipelineStageStatus.CANCELLED, null, "CANCELLED_BEFORE_START");
+                case PIPELINE -> finish(run, stage, PipelineStageStatus.CANCELLED, null, "CANCELLED_BEFORE_START");
             }
+        } catch (RuntimeException e) {
+            LOG.warn("pipeline cancellation dispatch failed for stage {}", stage.id(), e);
         }
     }
 
@@ -132,7 +141,7 @@ public class PipelineCancellationDispatcher {
         TenantId tenant = TenantId.parse(run.tenantId().toString());
         String token = stage.cancelAckToken() != null ? stage.cancelAckToken() : "late-" + stage.id();
         try {
-            switch (kind(stage)) {
+            switch (kind(run, stage)) {
                 case BUILD -> {
                     if (stage.runnerId() == null || stage.buildRunId() == null) {
                         return null;
@@ -336,7 +345,21 @@ public class PipelineCancellationDispatcher {
                 run.tenantId(), run.id(), stage.id(), run.fencingToken(), status, code, null, reason, clock.instant()));
     }
 
-    private PipelineStageKind kind(PipelineStageRun stage) {
+    private PipelineStageKind kind(PipelineRun run, PipelineStageRun stage) {
+        try {
+            PipelineDefinitionSnapshot snapshot =
+                    mapper.readValue(run.definitionSnapshotJson(), PipelineDefinitionSnapshot.class);
+            return snapshot.stages().stream()
+                    .filter(definition -> definition.stageKey().equals(stage.stageKey()))
+                    .map(com.lightningpom.core.pipeline.PipelineStageSnapshot::kind)
+                    .findFirst()
+                    .orElseGet(() -> inferKind(stage));
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("invalid stage config", e);
+        }
+    }
+
+    private PipelineStageKind inferKind(PipelineStageRun stage) {
         try {
             PipelineStageConfig config = mapper.readValue(stage.configJson(), PipelineStageConfig.class);
             return config.buildConfigId() != null

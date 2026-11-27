@@ -223,7 +223,11 @@
       "path": "/api/v1/pipeline-runs/{{runId}}",
       "status": 200,
       "shape": [
+        "$.activeSlot:number",
+        "$.callDepth:number",
         "$.cancelRequestedAtEpochMillis:null",
+        "$.chainDepth:number",
+        "$.concurrencyKey:null",
         "$.definitionId:string",
         "$.definitionSnapshot.definitionVersion:number",
         "$.definitionSnapshot.deliveryFailureAffectsRun:boolean",
@@ -275,16 +279,41 @@
         "$.definitionSnapshot.stages[].stageKey:string",
         "$.definitionSnapshot.stages[].timeoutSeconds:number",
         "$.definitionVersion:number",
+        "$.definitionRevision:null",
         "$.endedAtEpochMillis:null",
+        "$.executionMode:string",
+        "$.formatVersion:number",
         "$.errorCode:null",
         "$.errorMessage:null",
         "$.id:string",
+        "$.parentRunId:null",
+        "$.parentStageRunId:null",
+        "$.queueExpiresAtEpochMillis:null",
+        "$.queueState:string",
+        "$.queuedAtEpochMillis:null",
         "$.rerunOf:null",
+        "$.rootRunId:null",
         "$.runNo:number",
         "$.startedAtEpochMillis:null",
         "$.status:string",
         "$.triggerSource:string",
         "$.triggeredBy:string"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-runs/{{runId}}/graph",
+      "status": 200,
+      "shape": [
+        "$.edges:array",
+        "$.nodes:array",
+        "$.nodes[].currentAttempt:number",
+        "$.nodes[].instanceKey:string",
+        "$.nodes[].kind:string",
+        "$.nodes[].positionIndex:number",
+        "$.nodes[].reason:null",
+        "$.nodes[].stageKey:string",
+        "$.nodes[].status:string"
       ]
     },
     {

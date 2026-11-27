@@ -204,6 +204,24 @@ class PipelineGraphValidatorTest {
                 PipelineLimitExceededException.class, () -> validator.validate(TENANT, draft(options(8, 501, 86400))));
         assertThrows(
                 PipelineLimitExceededException.class, () -> validator.validate(TENANT, draft(options(8, 100, 59))));
+        PipelineDefinitionOptions tooManyRuns = new PipelineDefinitionOptions(
+                2,
+                8,
+                100,
+                PipelineFailurePolicy.STOP_PIPELINE,
+                86400,
+                List.of(),
+                new PipelineConcurrency("deploy", 2, 8, PipelineConcurrency.OnLimit.QUEUE, 3600, 5));
+        assertThrows(PipelineLimitExceededException.class, () -> validator.validate(TENANT, draft(tooManyRuns, build)));
+        PipelineDefinitionOptions failOnLimit = new PipelineDefinitionOptions(
+                2,
+                8,
+                100,
+                PipelineFailurePolicy.STOP_PIPELINE,
+                86400,
+                List.of(),
+                new PipelineConcurrency("deploy", 1, 8, PipelineConcurrency.OnLimit.FAIL, 3600, 5));
+        assertThrows(PipelineLimitExceededException.class, () -> validator.validate(TENANT, draft(failOnLimit, build)));
         assertThrows(
                 PipelineGraphInvalidException.class,
                 () -> validator.validate(

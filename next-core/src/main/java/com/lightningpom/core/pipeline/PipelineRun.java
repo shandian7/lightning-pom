@@ -28,7 +28,8 @@ public record PipelineRun(
         Instant heartbeatAt,
         long fencingToken,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        PipelineRunExecution execution) {
 
     public PipelineRun {
         Objects.requireNonNull(id, "id");
@@ -40,6 +41,7 @@ public record PipelineRun(
         Objects.requireNonNull(triggeredBy, "triggeredBy");
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
+        execution = execution == null ? PipelineRunExecution.v1Defaults() : execution;
         if (runNo < 1 || fencingToken < 0) {
             throw new IllegalArgumentException("runNo must be positive and fencingToken non-negative");
         }
@@ -49,6 +51,57 @@ public record PipelineRun(
         if (!status.isTerminal() && endedAt != null) {
             throw new IllegalArgumentException("an active pipeline run has no endedAt");
         }
+    }
+
+    public PipelineRun(
+            UUID id,
+            UUID tenantId,
+            UUID definitionId,
+            int definitionVersion,
+            String definitionSnapshotJson,
+            long runNo,
+            PipelineRunStatus status,
+            PipelineTriggerSource triggerSource,
+            String triggeredBy,
+            String idempotencyKey,
+            UUID rerunOf,
+            Instant cancelRequestedAt,
+            Instant cancelDeadlineAt,
+            Instant startedAt,
+            Instant endedAt,
+            String errorCode,
+            String errorMessage,
+            String leaseOwnerInstanceId,
+            Instant leaseExpiresAt,
+            Instant heartbeatAt,
+            long fencingToken,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(
+                id,
+                tenantId,
+                definitionId,
+                definitionVersion,
+                definitionSnapshotJson,
+                runNo,
+                status,
+                triggerSource,
+                triggeredBy,
+                idempotencyKey,
+                rerunOf,
+                cancelRequestedAt,
+                cancelDeadlineAt,
+                startedAt,
+                endedAt,
+                errorCode,
+                errorMessage,
+                leaseOwnerInstanceId,
+                leaseExpiresAt,
+                heartbeatAt,
+                fencingToken,
+                createdAt,
+                updatedAt,
+                PipelineRunExecution.v1Defaults());
     }
 
     public PipelineRun withRunNo(long runNo) {
@@ -75,10 +128,26 @@ public record PipelineRun(
                 heartbeatAt,
                 fencingToken,
                 createdAt,
-                updatedAt);
+                updatedAt,
+                execution);
     }
 
     public boolean isTerminal() {
         return status.isTerminal();
+    }
+
+    public Integer activeSlot() {
+        if (execution.definitionFormatVersion() == 1) {
+            return status == PipelineRunStatus.QUEUED
+                            || status == PipelineRunStatus.RUNNING
+                            || status == PipelineRunStatus.PAUSED
+                    ? 1
+                    : null;
+        }
+        return status == PipelineRunStatus.RUNNING
+                        || status == PipelineRunStatus.PAUSED
+                        || status == PipelineRunStatus.CANCELLING
+                ? 1
+                : null;
     }
 }

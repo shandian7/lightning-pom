@@ -172,6 +172,30 @@ class ConstraintIndexInventoryTest {
                 "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
                         + "JdbcPipelineTriggerStoreTest.java#oneTriggerIdCannotBelongToTwoTenants");
         out.put(
+                "uq_pipeline_run_active",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
+                        + "MysqlPipelineStoreTest.java#concurrentActiveSlotInsertsLeaveExactlyOneRun");
+        out.put(
+                "uq_pipeline_run_key_active",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
+                        + "JdbcPipelineStoreTest.java#v2QueuedRunsDoNotOccupyTheConcurrencySlotUntilAdmitted");
+        out.put(
+                "uq_pipeline_stage_attempt",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
+                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+        out.put(
+                "uq_pipeline_stage_aggregate",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
+                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+        out.put(
+                "uq_pipeline_log_seq",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
+                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+        out.put(
+                "uq_pipeline_artifact_root",
+                "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
+                        + "JdbcPipelineStoreTest.java#v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact");
+        out.put(
                 "uq_service_definition_name",
                 "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/service/"
                         + "JdbcServiceDefinitionStoreTest.java#oneNamePerAgentOnly");
@@ -315,7 +339,7 @@ class ConstraintIndexInventoryTest {
                         + " the files, which is not the same finding as a missing index");
         assertEquals(mysql.size(), sqlite.size(), "the two dialects name a different number of index objects");
         assertEquals(
-                31,
+                37,
                 uniqueNames.size(),
                 "the number of unique objects moved, and UNIQUE_OBJECTS has to be"
                         + " re-read with it - each one needs a witness that drives a real collision through it");

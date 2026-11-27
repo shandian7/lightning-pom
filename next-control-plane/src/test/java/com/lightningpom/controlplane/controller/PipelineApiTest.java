@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -991,8 +992,110 @@ class PipelineApiTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"triggerSource\":\"MANUAL\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PIPELINE_CONDITION_INVALID"));
+    }
+
+    @Test
+    void v2StartFreezesParametersPriorityAndTheGraphView() throws Exception {
+        MockHttpSession owner = signIn();
+        String definitionId = JsonPath.read(
+                mvc.perform(post("/api/v1/pipelines")
+                                .session(owner)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(v2PipelineBody("v2-start")))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id");
+        String body = "{\"triggerSource\":\"MANUAL\",\"parameters\":{\"env\":\"prod\"},"
+                + "\"priority\":2,\"idempotencyKey\":\"v2-start-1\"}";
+        MvcResult accepted = mvc.perform(post("/api/v1/pipelines/{id}/runs", definitionId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String runId = JsonPath.read(accepted.getResponse().getContentAsString(), "$.id");
+
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}", runId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.formatVersion").value(2))
+                .andExpect(jsonPath("$.executionMode").value("EXECUTE"))
+                .andExpect(jsonPath("$.status").value("QUEUED"))
+                .andExpect(jsonPath("$.activeSlot").value(nullValue()))
+                .andExpect(jsonPath("$.concurrencyKey").value("deploy-prod"))
+                .andExpect(jsonPath("$.queueState").value("WAITING"))
+                .andExpect(jsonPath("$.parameters.env").value("prod"));
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/graph", runId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nodes[0].stageKey").value("build-app"))
+                .andExpect(jsonPath("$.nodes[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.nodes[1].status").value("PENDING"))
+                .andExpect(jsonPath("$.edges[0].from").value("build-app"))
+                .andExpect(jsonPath("$.edges[0].to").value("package"))
+                .andExpect(jsonPath("$.edges[0].state").value("WAITING"));
+
+        mvc.perform(post("/api/v1/pipelines/{id}/runs", definitionId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(runId));
+        mvc.perform(post("/api/v1/pipelines/{id}/runs", definitionId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("\"prod\"", "\"staging\"")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PIPELINE_DAG_DISABLED"));
+                .andExpect(jsonPath("$.code").value("PIPELINE_IDEMPOTENCY_CONFLICT"));
+
+        var run = pipelines
+                .findRun(TenantId.STANDALONE.value(), UUID.fromString(runId))
+                .orElseThrow();
+        Instant now = Instant.now();
+        assertTrue(pipelines.claimRun(
+                TenantId.STANDALONE.value(), run.id(), run.fencingToken(), "test-instance", now.plusSeconds(90), now));
+        mvc.perform(post("/api/v1/pipeline-runs/{runId}/pause", runId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"operator hold\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAUSED"));
+        mvc.perform(post("/api/v1/pipeline-runs/{runId}/resume", runId)
+                        .session(owner)
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RUNNING"));
+
+        var running = pipelines
+                .findRun(TenantId.STANDALONE.value(), UUID.fromString(runId))
+                .orElseThrow();
+        assertTrue(pipelines.finishRun(
+                TenantId.STANDALONE.value(),
+                run.id(),
+                running.fencingToken(),
+                PipelineRunStatus.FAILED,
+                "TEST_FAILURE",
+                null,
+                Instant.now()));
+        MvcResult retried = mvc.perform(post("/api/v1/pipeline-runs/{runId}/retry", runId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"useCurrentDefinition\":false}"))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String retryId = JsonPath.read(retried.getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}", retryId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rerunOf").value(runId))
+                .andExpect(jsonPath("$.parameters.env").value("prod"));
     }
 
     @Test

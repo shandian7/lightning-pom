@@ -15,7 +15,8 @@ public record PipelineStageLogChunk(
         String encoding,
         String content,
         long bytes,
-        Instant createdAt) {
+        Instant createdAt,
+        int attempt) {
 
     public PipelineStageLogChunk {
         Objects.requireNonNull(id, "id");
@@ -28,5 +29,22 @@ public record PipelineStageLogChunk(
         if (seqStart < 1 || seqEnd < seqStart) {
             throw new IllegalArgumentException("log chunk sequence must be positive and ordered");
         }
+        if (attempt < 1) {
+            throw new IllegalArgumentException("log chunk attempt must be positive");
+        }
+    }
+
+    public PipelineStageLogChunk(
+            UUID id,
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            long seqStart,
+            long seqEnd,
+            String encoding,
+            String content,
+            long bytes,
+            Instant createdAt) {
+        this(id, tenantId, runId, stageRunId, seqStart, seqEnd, encoding, content, bytes, createdAt, 1);
     }
 }

@@ -20,14 +20,18 @@ import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineParameter;
+import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunExecution;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
+import com.lightningpom.core.pipeline.PipelineStageExecution;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageOrchestration;
+import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
@@ -82,7 +86,7 @@ class JdbcPipelineStoreTest {
             assertTrue(store.startStage(TENANT, stage.id(), 1, AT, AT.plusSeconds(60)));
             store.appendLog(TENANT, run.id(), stage.id(), 1, 1, 1, "{\"seq\":1}\n", 10, AT);
             assertEquals(2, store.findStage(TENANT, stage.id()).orElseThrow().logCursor());
-            assertEquals(1, store.logs(TENANT, stage.id(), 1, 10).size());
+            assertEquals(1, store.logs(TENANT, stage.id(), null, 1, 10).size());
 
             PipelineArtifactIndex artifact = new PipelineArtifactIndex(
                     UUID.randomUUID(),
@@ -159,6 +163,228 @@ class JdbcPipelineStoreTest {
     }
 
     @Test
+    void v2QueuedRunsDoNotOccupyTheConcurrencySlotUntilAdmitted(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-slots.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun first = store.createRun(definition, v2Run(definition, 1, "deploy-prod"))
+                    .run();
+            PipelineRun second = store.createRun(definition, v2Run(definition, 2, "deploy-prod"))
+                    .run();
+
+            assertNull(first.activeSlot());
+            assertNull(second.activeSlot());
+            assertTrue(store.claimRun(TENANT, first.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            assertFalse(store.claimRun(TENANT, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            assertEquals(1, store.findRun(TENANT, first.id()).orElseThrow().activeSlot());
+            assertTrue(store.finishRun(TENANT, first.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, AT));
+            assertTrue(store.claimRun(TENANT, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        }
+    }
+
+    @Test
+    void v2RunQueueOrdersByPriorityBeforeCreationTime(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-run-queue.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun low = store.createRun(definition, v2Run(definition, 1, "deploy-low", 5))
+                    .run();
+            PipelineRun high = store.createRun(definition, v2Run(definition, 2, "deploy-high", 1))
+                    .run();
+            PipelineRun urgent = store.createRun(definition, v2Run(definition, 3, "deploy-urgent", 0))
+                    .run();
+
+            assertEquals(
+                    List.of(urgent.id(), high.id(), low.id()),
+                    store.queuedRuns(AT, 10).stream().map(PipelineRun::id).toList());
+        }
+    }
+
+    @Test
+    void v2AggregateAttemptsRetriesAndLogsRemainDistinct(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-attempts.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "deploy-prod"))
+                    .run();
+            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
+            PipelineStageRun first = graphAttempt(run, aggregate, 1);
+            store.createStage(aggregate, 1);
+            store.createStage(first, 1);
+            assertTrue(store.startStage(TENANT, first.id(), 1, AT, AT.plusSeconds(60)));
+            store.appendLog(TENANT, run.id(), first.id(), 1, 1, 1, "first\n", 6, AT);
+            assertTrue(store.finishStage(
+                    TENANT, run.id(), first.id(), 1, PipelineStageStatus.FAILED, "TIMEOUT", null, null, AT));
+            assertTrue(store.updateStageAggregate(
+                    TENANT,
+                    aggregate.id(),
+                    PipelineStageStatus.QUEUED,
+                    null,
+                    null,
+                    null,
+                    1,
+                    AT.plusSeconds(30),
+                    "TIMEOUT",
+                    "{}",
+                    null,
+                    AT));
+
+            PipelineStageRun second = graphAttempt(run, aggregate, 2);
+            store.createStage(second, 1);
+            assertTrue(store.startStage(TENANT, second.id(), 1, AT.plusSeconds(30), AT.plusSeconds(90)));
+            assertTrue(store.updateStageAggregate(
+                    TENANT,
+                    aggregate.id(),
+                    PipelineStageStatus.RUNNING,
+                    null,
+                    null,
+                    null,
+                    2,
+                    null,
+                    "TIMEOUT",
+                    "{}",
+                    null,
+                    AT.plusSeconds(30)));
+            store.appendLog(TENANT, run.id(), second.id(), 1, 1, 1, "second\n", 7, AT.plusSeconds(30));
+
+            assertEquals(3, store.stages(TENANT, run.id()).size());
+            assertEquals(1, store.logs(TENANT, first.id(), 1, 1, 10).size());
+            assertEquals(1, store.logs(TENANT, second.id(), 2, 1, 10).size());
+            assertEquals(
+                    PipelineStageStatus.RUNNING,
+                    store.findStage(TENANT, aggregate.id()).orElseThrow().status());
+            assertEquals(
+                    2, store.findStage(TENANT, aggregate.id()).orElseThrow().currentAttempt());
+        }
+    }
+
+    @Test
+    void v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-unique.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "deploy-prod"))
+                    .run();
+            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
+            PipelineStageRun first = graphAttempt(run, aggregate, 1);
+            store.createStage(aggregate, 1);
+            store.createStage(first, 1);
+            assertTrue(store.startStage(TENANT, first.id(), 1, AT, AT.plusSeconds(60)));
+            assertThrows(RuntimeException.class, () -> store.createStage(graphAggregate(run, "build-app", 3), 1));
+            assertThrows(RuntimeException.class, () -> store.createStage(graphAttempt(run, aggregate, 1), 1));
+
+            store.appendLog(TENANT, run.id(), first.id(), 1, 1, 1, "first\n", 6, AT);
+            assertThrows(
+                    RuntimeException.class,
+                    () -> store.appendLog(TENANT, run.id(), first.id(), 1, 1, 1, "duplicate\n", 10, AT));
+            PipelineArtifactIndex artifact = new PipelineArtifactIndex(
+                    UUID.randomUUID(),
+                    TENANT,
+                    run.id(),
+                    first.id(),
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    1,
+                    UUID.randomUUID(),
+                    "artifacts/config/1",
+                    "config/1/manifest.txt",
+                    "a".repeat(64),
+                    1,
+                    1,
+                    AT.plusSeconds(3600),
+                    AT,
+                    1);
+            store.createArtifact(artifact, 1);
+            assertThrows(
+                    RuntimeException.class,
+                    () -> store.createArtifact(
+                            new PipelineArtifactIndex(
+                                    UUID.randomUUID(),
+                                    TENANT,
+                                    run.id(),
+                                    first.id(),
+                                    UUID.randomUUID(),
+                                    UUID.randomUUID(),
+                                    1,
+                                    UUID.randomUUID(),
+                                    artifact.artifactRoot(),
+                                    artifact.manifestPath(),
+                                    "b".repeat(64),
+                                    1,
+                                    1,
+                                    AT.plusSeconds(3600),
+                                    AT,
+                                    1),
+                            1));
+        }
+    }
+
+    @Test
+    void v2PauseResumeTimeoutAndStageGraphStateRoundTrip(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-state.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "deploy-prod"))
+                    .run();
+            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            assertTrue(store.pauseRun(TENANT, run.id(), 1, AT));
+            PipelineRun paused = store.findRun(TENANT, run.id()).orElseThrow();
+            assertEquals(PipelineRunStatus.PAUSED, paused.status());
+            assertNull(paused.leaseExpiresAt());
+            assertTrue(store.resumeRun(TENANT, run.id(), 1, AT.plusSeconds(90), AT));
+
+            PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
+            PipelineStageRun first = graphAttempt(run, aggregate, 1);
+            store.createStage(aggregate, 1);
+            store.createStage(first, 1);
+            assertTrue(store.queueStage(
+                    TENANT,
+                    first.id(),
+                    PipelineQueueState.WAITING,
+                    AT,
+                    AT.plusSeconds(60),
+                    "claim",
+                    AT.plusSeconds(30),
+                    AT));
+            assertEquals(
+                    "claim",
+                    store.findStage(TENANT, first.id())
+                            .orElseThrow()
+                            .execution()
+                            .claimToken());
+            assertTrue(store.setStageGraphState(TENANT, aggregate.id(), "TRUE", "ALL", AT));
+            assertTrue(store.setStageOutputs(TENANT, first.id(), "{\"ok\":true}", AT));
+            assertTrue(store.startStage(TENANT, first.id(), 1, AT, AT.plusSeconds(60)));
+            assertTrue(store.waitStageApproval(TENANT, run.id(), first.id(), 1, AT.plusSeconds(600), AT));
+            assertEquals(
+                    PipelineStageStatus.WAITING_APPROVAL,
+                    store.findStage(TENANT, aggregate.id()).orElseThrow().status());
+
+            assertTrue(store.requestRunTimeout(TENANT, run.id(), AT.plusSeconds(1), AT));
+            PipelineRun timedOut = store.findRun(TENANT, run.id()).orElseThrow();
+            assertEquals(PipelineRunStatus.CANCELLING, timedOut.status());
+            assertEquals("RUN_TIMEOUT", timedOut.errorCode());
+            PipelineStageRun second = graphAttempt(run, aggregate, 2);
+            store.createStage(second, 1);
+            assertEquals(
+                    second.id(),
+                    store.findStage(TENANT, second.id()).orElseThrow().id());
+        }
+    }
+
+    @Test
     void activeSlotAndIdempotencyAreDatabaseConstraints(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("conflict.db"))) {
             PipelineStore store = new JdbcPipelineStore(
@@ -210,7 +436,7 @@ class JdbcPipelineStoreTest {
             Flyway.configure()
                     .dataSource(dataSource)
                     .locations("classpath:db/migration/sqlite")
-                    .target("128")
+                    .target("129")
                     .load()
                     .migrate();
             PipelineStore store =
@@ -860,6 +1086,149 @@ class JdbcPipelineStoreTest {
             }
             assertEquals(expected, seen);
         }
+    }
+
+    private static PipelineRun v2Run(PipelineDefinition definition, long runNo, String concurrencyKey) {
+        return v2Run(definition, runNo, concurrencyKey, 5);
+    }
+
+    private static PipelineRun v2Run(PipelineDefinition definition, long runNo, String concurrencyKey, int priority) {
+        UUID id = UUID.randomUUID();
+        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition);
+        PipelineRunExecution execution = PipelineRunExecution.v2(
+                        concurrencyKey, "{}", PipelineQueueState.WAITING, priority, AT, AT.plusSeconds(3600))
+                .withRootRunId(id);
+        return new PipelineRun(
+                id,
+                TENANT,
+                definition.id(),
+                1,
+                PipelineJson.writeSnapshot(snapshot),
+                runNo,
+                PipelineRunStatus.QUEUED,
+                PipelineTriggerSource.MANUAL,
+                "owner",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                AT,
+                AT,
+                execution);
+    }
+
+    private static PipelineStageRun graphAggregate(PipelineRun run, String key, int maxAttempts) {
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                TENANT,
+                run.id(),
+                null,
+                key,
+                0,
+                "",
+                null,
+                null,
+                PipelineStageStatus.QUEUED,
+                1,
+                "{}",
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT,
+                PipelineStageExecution.aggregate(maxAttempts, "deploy-prod"));
+    }
+
+    private static PipelineStageRun graphAttempt(PipelineRun run, PipelineStageRun aggregate, int attempt) {
+        PipelineStageExecution execution = new PipelineStageExecution(
+                "",
+                0,
+                "{}",
+                aggregate.execution().maxAttempts(),
+                attempt,
+                null,
+                null,
+                PipelineStageRowRole.ATTEMPT,
+                aggregate.id(),
+                null,
+                null,
+                null,
+                null,
+                "{}",
+                "deploy-prod",
+                PipelineQueueState.WAITING,
+                5,
+                AT,
+                AT.plusSeconds(3600),
+                null,
+                null);
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                TENANT,
+                run.id(),
+                null,
+                aggregate.stageKey(),
+                attempt,
+                "",
+                null,
+                null,
+                PipelineStageStatus.QUEUED,
+                1,
+                "{}",
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT,
+                execution);
     }
 
     private static PipelineDefinition v2Definition() {

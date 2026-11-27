@@ -133,8 +133,13 @@ public final class PipelineGraphValidator {
         }
         PipelineConcurrency concurrency = options.concurrency();
         if (concurrency != null) {
-            if (concurrency.maxActiveRuns() < 1 || concurrency.maxActiveRuns() > 100) {
-                throw new PipelineLimitExceededException("maxActiveRuns must be between 1 and 100");
+            if (concurrency.maxActiveRuns() != 1) {
+                throw new PipelineLimitExceededException(
+                        "V129 admission supports maxActiveRuns=1; larger limits arrive with V130");
+            }
+            if (concurrency.onLimit() != PipelineConcurrency.OnLimit.QUEUE) {
+                throw new PipelineLimitExceededException(
+                        "V129 admission supports onLimit=QUEUE; SKIP and FAIL arrive with V130");
             }
             if (concurrency.maxActiveStages() < 1 || concurrency.maxActiveStages() > 200) {
                 throw new PipelineLimitExceededException("maxActiveStages must be between 1 and 200");
@@ -393,7 +398,7 @@ public final class PipelineGraphValidator {
         }
         PipelineApprovalPolicy policy = stage.orchestration().approval();
         if (policy == null
-                || policy.quorum() < 1
+                || policy.quorum() != 1
                 || policy.quorum() > config.approverIds().size()
                 || !"FAIL".equals(policy.onReject())) {
             throw new PipelineGraphInvalidException("APPROVAL quorum or rejection policy is invalid");
@@ -435,6 +440,9 @@ public final class PipelineGraphValidator {
         }
         if (retry.maxAttempts() < 1 || retry.maxAttempts() > 10) {
             throw new PipelineLimitExceededException("retry.maxAttempts must be between 1 and 10");
+        }
+        if (stage.kind() == PipelineStageKind.RELEASE && retry.maxAttempts() > 1) {
+            throw new PipelineGraphInvalidException("RELEASE retry requires idempotent target declarations");
         }
         if (retry.initialDelaySeconds() < 0
                 || retry.maxDelaySeconds() < retry.initialDelaySeconds()

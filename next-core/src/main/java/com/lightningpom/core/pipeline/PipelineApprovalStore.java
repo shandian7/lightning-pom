@@ -10,6 +10,8 @@ public interface PipelineApprovalStore {
 
     Optional<PipelineApproval> find(UUID tenantId, UUID stageRunId);
 
+    Optional<PipelineApproval> findById(UUID tenantId, UUID approvalId);
+
     List<PipelineApproval> due(Instant now, int limit);
 
     void create(PipelineApproval approval, long runToken);

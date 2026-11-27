@@ -9,14 +9,18 @@ import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
 import com.lightningpom.core.pipeline.PipelineCancelResultView;
 import com.lightningpom.core.pipeline.PipelineConflictException;
-import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineParameterResolver;
+import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunCreation;
+import com.lightningpom.core.pipeline.PipelineRunExecution;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
@@ -32,6 +36,7 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Manual trigger, idempotent rerun and the persisted cancellation request. */
@@ -41,6 +46,8 @@ public final class RunPipelineUseCase {
     public static final String RUN = "pipeline.run";
     public static final String CANCEL = "pipeline.cancel";
     public static final String RERUN = "pipeline.rerun";
+    public static final String PAUSE = "pipeline.pause";
+    public static final String RESUME = "pipeline.resume";
 
     private final PipelineStore store;
     private final PipelineValidator validator;
@@ -49,6 +56,7 @@ public final class RunPipelineUseCase {
     private final Duration queueLease;
     private final Duration cancelAckTimeout;
     private final boolean deliveryFailureAffectsRun;
+    private final PipelineFeatures features;
 
     public RunPipelineUseCase(
             PipelineStore store,
@@ -68,6 +76,26 @@ public final class RunPipelineUseCase {
             Duration queueLease,
             Duration cancelAckTimeout,
             boolean deliveryFailureAffectsRun) {
+        this(
+                store,
+                validator,
+                audit,
+                unitOfWork,
+                queueLease,
+                cancelAckTimeout,
+                deliveryFailureAffectsRun,
+                PipelineFeatures.disabled());
+    }
+
+    public RunPipelineUseCase(
+            PipelineStore store,
+            PipelineValidator validator,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Duration queueLease,
+            Duration cancelAckTimeout,
+            boolean deliveryFailureAffectsRun,
+            PipelineFeatures features) {
         this.store = store;
         this.validator = validator;
         this.audit = audit;
@@ -79,11 +107,27 @@ public final class RunPipelineUseCase {
                 ? Duration.ofSeconds(60)
                 : cancelAckTimeout;
         this.deliveryFailureAffectsRun = deliveryFailureAffectsRun;
+        this.features = features == null ? PipelineFeatures.disabled() : features;
     }
 
     public PipelineStartResult start(
             Principal caller, TenantId tenant, UUID definitionId, String idempotencyKey, Instant now) {
+        return start(caller, tenant, definitionId, null, 5, idempotencyKey, now);
+    }
+
+    public PipelineStartResult start(
+            Principal caller,
+            TenantId tenant,
+            UUID definitionId,
+            Map<String, Object> parameters,
+            int priority,
+            String idempotencyKey,
+            Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        if (priority < 0 || priority > 9) {
+            throw new com.lightningpom.core.pipeline.PipelineLimitExceededException(
+                    "pipeline priority must be between 0 and 9");
+        }
         PipelineDefinition definition = requireDefinition(tenant, definitionId);
         PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun);
         return start(
@@ -94,6 +138,7 @@ public final class RunPipelineUseCase {
                 PipelineJson.writeSnapshot(snapshot),
                 PipelineTriggerSource.MANUAL,
                 null,
+                executionFor(definition, parameters, priority, now),
                 idempotencyKey,
                 now);
     }
@@ -118,6 +163,7 @@ public final class RunPipelineUseCase {
                 PipelineJson.writeSnapshot(snapshot),
                 source,
                 null,
+                executionFor(definition, null, 5, now),
                 idempotencyKey,
                 now);
     }
@@ -157,6 +203,9 @@ public final class RunPipelineUseCase {
                 selectedJson,
                 PipelineTriggerSource.RERUN,
                 original.id(),
+                selected.options().formatVersion() == 2
+                        ? freshExecution(original, selected, now)
+                        : executionFor(definition, null, 5, now),
                 idempotencyKey,
                 now);
     }
@@ -169,31 +218,43 @@ public final class RunPipelineUseCase {
             String snapshotJson,
             PipelineTriggerSource source,
             UUID rerunOf,
+            PipelineRunExecution execution,
             String idempotencyKey,
             Instant now) {
-        if (snapshot.options().formatVersion() != 1) {
-            throw new PipelineDagDisabledException("v2 pipeline execution is not enabled in this slice");
-        }
+        features.requireDefinition(snapshot.options().formatVersion());
         if (!definition.enabled()) {
             throw new PipelineDisabledException("pipeline is disabled");
         }
         // The snapshot is what every later tick parses; a definition that cannot fit in a megabyte is refused
         // here, where an operator can still fix it, rather than on the executor's first read of the row.
+        int snapshotLimit = snapshot.options().formatVersion() == 2
+                ? com.lightningpom.core.pipeline.PipelineGraphValidator.MAX_SNAPSHOT_BYTES
+                : PipelineValidator.MAX_SNAPSHOT_BYTES;
         if (snapshotJson != null
-                && snapshotJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                        > PipelineValidator.MAX_SNAPSHOT_BYTES) {
-            throw new StageRefInvalidException("definition snapshot exceeds 1 MiB");
+                && snapshotJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > snapshotLimit) {
+            throw new StageRefInvalidException("definition snapshot exceeds its size limit");
         }
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             PipelineRun existing = store.findRunByIdempotency(tenant.value(), definition.id(), idempotencyKey)
                     .orElse(null);
             if (existing != null) {
+                if (existing.execution().definitionFormatVersion() == 2
+                        && !existing.execution().parametersJson().equals(execution.parametersJson())) {
+                    throw new PipelineIdempotencyConflictException(
+                            "idempotency key was already used with different parameters");
+                }
                 return new PipelineStartResult(existing, true);
             }
         }
-        validator.validateSnapshot(tenant, snapshot);
+        if (snapshot.options().formatVersion() == 1) {
+            validator.validateSnapshot(tenant, snapshot);
+        }
+        UUID runId = UUID.randomUUID();
+        PipelineRunExecution runExecution = snapshot.options().formatVersion() == 2
+                ? execution.withRootRunId(runId)
+                : PipelineRunExecution.v1Defaults();
         PipelineRun requested = new PipelineRun(
-                UUID.randomUUID(),
+                runId,
                 tenant.value(),
                 definition.id(),
                 snapshot.definitionVersion(),
@@ -211,11 +272,12 @@ public final class RunPipelineUseCase {
                 null,
                 null,
                 null,
-                now.plus(queueLease),
+                snapshot.options().formatVersion() == 2 ? null : now.plus(queueLease),
                 null,
                 0,
                 now,
-                now);
+                now,
+                runExecution);
         PipelineStartResult result;
         try {
             result = unitOfWork.run(() -> {
@@ -242,6 +304,11 @@ public final class RunPipelineUseCase {
                 PipelineRun replayed = store.findRunByIdempotency(tenant.value(), definition.id(), idempotencyKey)
                         .orElse(null);
                 if (replayed != null) {
+                    if (replayed.execution().definitionFormatVersion() == 2
+                            && !replayed.execution().parametersJson().equals(execution.parametersJson())) {
+                        throw new PipelineConflictException(
+                                "idempotency key was already used with different parameters", null);
+                    }
                     return new PipelineStartResult(replayed, true);
                 }
             }
@@ -250,6 +317,104 @@ public final class RunPipelineUseCase {
             throw new PipelineConflictException(conflict.getMessage(), active == null ? null : active.id());
         }
         return result;
+    }
+
+    private PipelineRunExecution freshExecution(
+            PipelineRun original, PipelineDefinitionSnapshot snapshot, Instant now) {
+        PipelineRunExecution prior = original.execution();
+        int queueTtl = snapshot.options().concurrency() == null
+                ? 3600
+                : snapshot.options().concurrency().queueTtlSeconds();
+        return new PipelineRunExecution(
+                null,
+                null,
+                null,
+                0,
+                prior.chainDepth(),
+                null,
+                prior.parametersJson(),
+                "{}",
+                prior.concurrencyKey(),
+                PipelineQueueState.WAITING,
+                prior.priority(),
+                now,
+                now.plusSeconds(queueTtl),
+                null,
+                null,
+                2,
+                com.lightningpom.core.pipeline.PipelineExecutionMode.EXECUTE);
+    }
+
+    private PipelineRunExecution executionFor(
+            PipelineDefinition definition, Map<String, Object> parameters, int priority, Instant now) {
+        if (definition.options().formatVersion() != 2) {
+            return PipelineRunExecution.v1Defaults();
+        }
+        features.requireDefinition(2);
+        PipelineParameterResolver.Resolved resolved =
+                PipelineParameterResolver.resolve(definition.options(), definition.id(), parameters);
+        int queueTtl = definition.options().concurrency() == null
+                ? 3600
+                : definition.options().concurrency().queueTtlSeconds();
+        return PipelineRunExecution.v2(
+                resolved.concurrencyKey(),
+                resolved.json(),
+                PipelineQueueState.WAITING,
+                priority,
+                now,
+                now.plusSeconds(queueTtl));
+    }
+
+    public PipelineRun pause(Principal caller, TenantId tenant, UUID runId, String reason, Instant now) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        PipelineRun run = requireRun(tenant, runId);
+        if (run.status() != PipelineRunStatus.RUNNING) {
+            throw new PipelineConflictException("only a running pipeline can be paused", null);
+        }
+        if (reason != null && reason.length() > 512) {
+            throw new StageRefInvalidException("pause reason is at most 512 characters");
+        }
+        String detail = reason == null || reason.isBlank() ? "manual pause" : reason;
+        unitOfWork.run(() -> {
+            if (!store.pauseRun(tenant.value(), runId, run.fencingToken(), now)) {
+                throw new PipelineConflictException("pipeline left its running state", null);
+            }
+            audit.append(AuditEvent.of(
+                    tenant,
+                    caller.id(),
+                    PAUSE,
+                    AuditTargets.PIPELINE_RUN + runId,
+                    AuditDetails.of("runId", runId.toString(), "runNo", run.runNo(), "reason", detail),
+                    now));
+            return null;
+        });
+        return requireRun(tenant, runId);
+    }
+
+    public PipelineRun resume(Principal caller, TenantId tenant, UUID runId, Instant now) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        PipelineRun run = requireRun(tenant, runId);
+        if (run.status() != PipelineRunStatus.PAUSED) {
+            throw new PipelineConflictException("only a paused pipeline can be resumed", null);
+        }
+        if (store.stages(tenant.value(), runId).stream()
+                .anyMatch(stage -> stage.status() == PipelineStageStatus.WAITING_APPROVAL)) {
+            throw new PipelineConflictException("an approval barrier cannot be bypassed", null);
+        }
+        unitOfWork.run(() -> {
+            if (!store.resumeRun(tenant.value(), runId, run.fencingToken(), now.plus(queueLease), now)) {
+                throw new PipelineConflictException("pipeline left its paused state", null);
+            }
+            audit.append(AuditEvent.of(
+                    tenant,
+                    caller.id(),
+                    RESUME,
+                    AuditTargets.PIPELINE_RUN + runId,
+                    AuditDetails.of("runId", runId.toString(), "runNo", run.runNo()),
+                    now));
+            return null;
+        });
+        return requireRun(tenant, runId);
     }
 
     public PipelineCancelResultView cancel(Principal caller, TenantId tenant, UUID runId, Instant now) {

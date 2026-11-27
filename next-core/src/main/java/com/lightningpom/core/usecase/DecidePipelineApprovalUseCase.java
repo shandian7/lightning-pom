@@ -60,6 +60,22 @@ public final class DecidePipelineApprovalUseCase {
         if (comment != null && comment.length() > 512) {
             throw new StageRefInvalidException("approval comment is at most 512 characters");
         }
+        PipelineApproval prior = approvals.find(tenant.value(), stageRunId).orElse(null);
+        if (prior != null && prior.status() != PipelineApprovalStatus.PENDING) {
+            PipelineStageRun stage = runs.findStage(tenant.value(), stageRunId)
+                    .orElseThrow(() -> new ApprovalNotPendingException("approval is not pending"));
+            PipelineRun run = runs.findRun(tenant.value(), stage.runId())
+                    .orElseThrow(() -> new ApprovalNotPendingException("approval run is not active"));
+            if (!run.id().equals(runId)) {
+                throw new ApprovalNotPendingException("approval is not pending for this run");
+            }
+            PipelineApprovalStatus expected =
+                    approve ? PipelineApprovalStatus.APPROVED : PipelineApprovalStatus.REJECTED;
+            if (prior.status() == expected && caller.id().equals(prior.decidedBy())) {
+                return prior;
+            }
+            throw new ApprovalNotPendingException("approval was already decided");
+        }
         Pending pending = pending(tenant, runId, stageRunId);
         if (now.isAfter(pending.approval().deadlineAt())) {
             throw new ApprovalNotPendingException("approval deadline has passed");
@@ -75,6 +91,20 @@ public final class DecidePipelineApprovalUseCase {
                 now);
     }
 
+    public PipelineApproval decideByApprovalId(
+            Principal caller,
+            TenantId tenant,
+            UUID runId,
+            UUID approvalId,
+            boolean approve,
+            String comment,
+            Instant now) {
+        PipelineApproval approval = approvals
+                .findById(tenant.value(), approvalId)
+                .orElseThrow(() -> new ApprovalNotPendingException("approval is not pending"));
+        return decide(caller, tenant, runId, approval.stageRunId(), approve, comment, now);
+    }
+
     public PipelineApproval expire(TenantId tenant, UUID stageRunId, Instant now) {
         Pending pending = pending(tenant, null, stageRunId);
         if (now.isBefore(pending.approval().deadlineAt())) {
@@ -88,8 +118,9 @@ public final class DecidePipelineApprovalUseCase {
                 .filter(found -> found.status() == PipelineStageStatus.WAITING_APPROVAL)
                 .orElseThrow(() -> new ApprovalNotPendingException("approval is not pending"));
         PipelineRun run = runs.findRun(tenant.value(), stage.runId())
-                .filter(found -> found.status() == PipelineRunStatus.PAUSED)
-                .orElseThrow(() -> new ApprovalNotPendingException("approval run is not paused"));
+                .filter(found ->
+                        found.status() == PipelineRunStatus.PAUSED || found.status() == PipelineRunStatus.RUNNING)
+                .orElseThrow(() -> new ApprovalNotPendingException("approval run is not active"));
         if (runId != null && !run.id().equals(runId)) {
             throw new ApprovalNotPendingException("approval is not pending for this run");
         }
@@ -135,16 +166,24 @@ public final class DecidePipelineApprovalUseCase {
                     now)) {
                 throw new ApprovalNotPendingException("approval stage left its waiting state");
             }
-            boolean advanced = approved
-                    ? runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now)
-                    : runs.finishRun(
-                            run.tenantId(),
-                            run.id(),
-                            run.fencingToken(),
-                            PipelineRunStatus.FAILED,
-                            reason,
-                            reason,
-                            now);
+            boolean pipelineBarrier = run.status() == PipelineRunStatus.PAUSED;
+            boolean advanced;
+            if (run.execution().definitionFormatVersion() == 2) {
+                advanced = !pipelineBarrier
+                        || runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now);
+            } else {
+                advanced = !pipelineBarrier
+                        || (approved
+                                ? runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now)
+                                : runs.finishRun(
+                                        run.tenantId(),
+                                        run.id(),
+                                        run.fencingToken(),
+                                        PipelineRunStatus.FAILED,
+                                        reason,
+                                        reason,
+                                        now));
+            }
             if (!advanced) {
                 throw new ApprovalNotPendingException("approval run left its paused state");
             }

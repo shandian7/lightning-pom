@@ -41,7 +41,11 @@ public interface PipelineStore {
 
     List<PipelineRun> activeRuns(long afterCreatedAtEpochMillis, UUID afterId, int limit);
 
+    List<PipelineRun> queuedRuns(Instant now, int limit);
+
     boolean claimRun(UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now);
+
+    boolean pauseRun(UUID tenantId, UUID runId, long token, Instant now);
 
     boolean resumeRun(UUID tenantId, UUID runId, long token, Instant leaseExpiresAt, Instant now);
 
@@ -70,6 +74,8 @@ public interface PipelineStore {
             Instant endedAt);
 
     boolean requestRunCancel(UUID tenantId, UUID runId, Instant deadline, Instant requestedAt);
+
+    boolean requestRunTimeout(UUID tenantId, UUID runId, Instant deadline, Instant requestedAt);
 
     List<PipelineStageRun> stages(UUID tenantId, UUID runId);
 
@@ -102,6 +108,39 @@ public interface PipelineStore {
     void createStage(PipelineStageRun stage, long runToken);
 
     boolean startStage(UUID tenantId, UUID stageRunId, long runToken, Instant startedAt, Instant deadline);
+
+    boolean queueStage(
+            UUID tenantId,
+            UUID stageRunId,
+            PipelineQueueState state,
+            Instant queuedAt,
+            Instant expiresAt,
+            String claimToken,
+            Instant claimExpiresAt,
+            Instant now);
+
+    boolean waitStageApproval(
+            UUID tenantId, UUID runId, UUID stageRunId, long token, Instant approvalDeadline, Instant now);
+
+    boolean requestStageTimeout(UUID tenantId, UUID stageRunId, String ackToken, Instant now);
+
+    boolean updateStageAggregate(
+            UUID tenantId,
+            UUID aggregateStageRunId,
+            PipelineStageStatus status,
+            String errorCode,
+            String errorMessage,
+            String reason,
+            int currentAttempt,
+            Instant nextRetryAt,
+            String lastFailureCode,
+            String outputsJson,
+            Instant endedAt,
+            Instant now);
+
+    boolean setStageGraphState(UUID tenantId, UUID stageRunId, String conditionResult, String joinResult, Instant now);
+
+    boolean setStageOutputs(UUID tenantId, UUID stageRunId, String outputsJson, Instant now);
 
     boolean finishStage(
             UUID tenantId,
@@ -163,13 +202,15 @@ public interface PipelineStore {
 
     boolean markLogTruncated(UUID tenantId, UUID stageRunId, long runToken, Instant at);
 
-    List<PipelineStageLogChunk> logs(UUID tenantId, UUID stageRunId, long afterSeq, int limit);
+    List<PipelineStageLogChunk> logs(UUID tenantId, UUID stageRunId, Integer attempt, long afterSeq, int limit);
 
     int collectLogs(Instant before);
 
     void createArtifact(PipelineArtifactIndex artifact, long runToken);
 
     List<PipelineArtifactIndex> artifacts(UUID tenantId, UUID runId);
+
+    List<PipelineArtifactIndex> artifactsForStage(UUID tenantId, UUID runId, UUID stageRunId, Integer attempt);
 
     Optional<PipelineArtifactIndex> artifact(UUID tenantId, UUID artifactId);
 

@@ -29,10 +29,10 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 
 ## Current baselines
 
-- Contract counts: tenant actions 48 / platform actions 3, menu buttons 30, tables **87**, audit verbs **150**.
+- Contract counts: tenant actions 48 / platform actions 3, menu buttons 30, tables **87**, audit verbs **152**.
 - Console tests: 385 tests across 76 files.
 - Console coverage floors: 65% lines, 65% functions, 58% branches and 65% statements.
-- Console bundle: 2,835,258 bytes across 45 chunks; largest chunk 388,816 bytes.
+- Console bundle: 2,842,702 bytes across 45 chunks; largest chunk 388,816 bytes.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Real-engine gates
@@ -40,9 +40,9 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 The default gate still skips live MySQL, live Nacos and real-browser cases visibly. Those skips are not passing measurements. One command runs the exact tests behind each skip:
 
 ```bash
-bash tools/real-engines.sh mysql     # 21 MySQL-conditional classes; needs MySQL 8.4 on 127.0.0.1:3306
+bash tools/real-engines.sh mysql     # 21 MySQL-conditional classes; needs MySQL 26 on 127.0.0.1:3306
 bash tools/real-engines.sh browser   # ui-tests profile + headless Chrome; needs pnpm and Chrome
 bash tools/real-engines.sh nacos     # ClusterConfigOnNacosTest; needs LIGHTNINGPOM_NACOS_ADDR/NAMESPACE
 ```
 
-`.github/workflows/real-engines.yml` runs the MySQL and browser gates on every push and pull request, using a MySQL 8.4 service container and the runner's Chrome. Nacos needs an operator-owned namespace and therefore runs only on manual dispatch with `LIGHTNINGPOM_NACOS_ADDR` and `LIGHTNINGPOM_NACOS_NAMESPACE`. Gitee Go has no service containers or browser in its image, so its push gate does not claim these engines; the same script is the local and hosted entry point. Docker and SVN have no real-engine suites: their adapters are exercised through mocks and `ProcessBuilder` fakes.
+`.github/workflows/real-engines.yml` runs the MySQL and browser gates on every push and pull request, using a MySQL 26 service container and the runner's Chrome. Nacos needs an operator-owned namespace and therefore runs only on manual dispatch with `LIGHTNINGPOM_NACOS_ADDR` and `LIGHTNINGPOM_NACOS_NAMESPACE`. Gitee Go has no service containers or browser in its image, so its push gate does not claim these engines; the same script is the local and hosted entry point. Docker and SVN have no real-engine suites: their adapters are exercised through mocks and `ProcessBuilder` fakes.

@@ -20,7 +20,8 @@ public record PipelineArtifactIndex(
         int fileCount,
         long totalBytes,
         Instant expiresAt,
-        Instant createdAt) {
+        Instant createdAt,
+        int attempt) {
 
     public PipelineArtifactIndex {
         Objects.requireNonNull(id, "id");
@@ -34,6 +35,44 @@ public record PipelineArtifactIndex(
         Objects.requireNonNull(manifestPath, "manifestPath");
         Objects.requireNonNull(manifestSha256, "manifestSha256");
         Objects.requireNonNull(createdAt, "createdAt");
+        if (attempt < 1) {
+            throw new IllegalArgumentException("artifact attempt must be positive");
+        }
+    }
+
+    public PipelineArtifactIndex(
+            UUID id,
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            UUID buildRunId,
+            UUID configId,
+            long buildNo,
+            UUID runnerId,
+            String artifactRoot,
+            String manifestPath,
+            String manifestSha256,
+            int fileCount,
+            long totalBytes,
+            Instant expiresAt,
+            Instant createdAt) {
+        this(
+                id,
+                tenantId,
+                runId,
+                stageRunId,
+                buildRunId,
+                configId,
+                buildNo,
+                runnerId,
+                artifactRoot,
+                manifestPath,
+                manifestSha256,
+                fileCount,
+                totalBytes,
+                expiresAt,
+                createdAt,
+                1);
     }
 
     public PipelineArtifactStatus statusAt(Instant now) {

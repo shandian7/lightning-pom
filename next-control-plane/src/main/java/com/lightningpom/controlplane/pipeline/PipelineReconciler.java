@@ -266,8 +266,10 @@ public class PipelineReconciler implements ApplicationRunner {
             store.requestRunCancel(run.tenantId(), run.id(), now.plus(lease), now);
             for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
                 if (stage.status() == PipelineStageStatus.RUNNING) {
-                    store.requestStageCancel(
-                            run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+                    if (stage.rowRole() == com.lightningpom.core.pipeline.PipelineStageRowRole.ATTEMPT) {
+                        store.requestStageCancel(
+                                run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+                    }
                     store.finishStage(
                             run.tenantId(),
                             run.id(),
@@ -383,6 +385,72 @@ public class PipelineReconciler implements ApplicationRunner {
     private void watchdog(PipelineRun run, PipelineStageRun stage, Instant now) {
         PipelineStageSnapshot definition = definition(run, stage);
         if (definition == null) {
+            return;
+        }
+        if (run.execution().definitionFormatVersion() == 2) {
+            if (definition.kind() == PipelineStageKind.NOTIFY) {
+                PipelineNotificationDelivery delivery = store.notification(
+                                run.tenantId(), stage.notificationDeliveryId())
+                        .orElse(null);
+                if (delivery == null) {
+                    store.finishStage(
+                            run.tenantId(),
+                            run.id(),
+                            stage.id(),
+                            run.fencingToken(),
+                            PipelineStageStatus.FAILED,
+                            "NOTIFY_SUBMIT_FAILED",
+                            null,
+                            null,
+                            now);
+                    return;
+                }
+                PipelineNotificationDelivery dead = new PipelineNotificationDelivery(
+                        delivery.id(),
+                        delivery.tenantId(),
+                        delivery.stageRunId(),
+                        delivery.channelId(),
+                        delivery.sendStartedAt(),
+                        PipelineNotificationStatus.DEAD,
+                        delivery.attempts(),
+                        null,
+                        clock.instant(),
+                        "NOTIFY_DELIVERY_TIMEOUT",
+                        delivery.createdAt(),
+                        now);
+                unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
+                store.finishStage(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.SUCCEEDED,
+                        null,
+                        null,
+                        "NOTIFY_DELIVERY_TIMEOUT",
+                        now);
+                return;
+            }
+            if (stage.cancelRequestedAt() != null
+                    && stage.timeoutDeadlineAt() != null
+                    && !now.isBefore(stage.timeoutDeadlineAt().plus(lease))) {
+                store.finishStage(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.ABNORMAL,
+                        "CANCEL_TIMEOUT",
+                        "no clean exit acknowledgement arrived",
+                        null,
+                        now);
+                return;
+            }
+            store.requestStageTimeout(
+                    run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+            PipelineStageRun requested =
+                    store.findStage(run.tenantId(), stage.id()).orElse(stage);
+            cancellations.dispatchStage(run, requested);
             return;
         }
         if (definition.kind() == PipelineStageKind.NOTIFY) {

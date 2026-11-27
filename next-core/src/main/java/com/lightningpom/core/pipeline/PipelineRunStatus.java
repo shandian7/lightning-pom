@@ -4,6 +4,7 @@ public enum PipelineRunStatus {
     QUEUED,
     RUNNING,
     PAUSED,
+    CANCELLING,
     SUCCEEDED,
     FAILED,
     CANCELLED,
@@ -11,6 +12,6 @@ public enum PipelineRunStatus {
     ABNORMAL;
 
     public boolean isTerminal() {
-        return this != QUEUED && this != RUNNING && this != PAUSED;
+        return this != QUEUED && this != RUNNING && this != PAUSED && this != CANCELLING;
     }
 }

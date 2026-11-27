@@ -1,0 +1,330 @@
+package com.lightningpom.core.pipeline;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class PipelineGraphPlannerTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-27T10:00:00Z");
+    private static final PipelineFeatures FEATURES =
+            new PipelineFeatures(true, true, true, true, false, false, false, false, false, false, false);
+
+    @Test
+    void allJoinWaitsForEveryDependency() {
+        PipelineDefinitionSnapshot snapshot = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage("b", 1, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage("c", 2, PipelineRunIf.ON_SUCCESS, List.of("a", "b"), null));
+
+        PipelineGraphPlanner.Plan first = plan(snapshot, List.of());
+        assertEquals(Set.of("a", "b"), readyKeys(first));
+
+        PipelineGraphPlanner.Plan second = plan(snapshot, List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)));
+        assertEquals(Set.of("b"), readyKeys(second));
+
+        PipelineGraphPlanner.Plan third = plan(
+                snapshot,
+                List.of(aggregate("a", PipelineStageStatus.SUCCEEDED), aggregate("b", PipelineStageStatus.SUCCEEDED)));
+        assertEquals(Set.of("c"), readyKeys(third));
+    }
+
+    @Test
+    void conditionsSkipOrFailClosed() {
+        PipelineDefinitionSnapshot snapshot = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), "false"),
+                stage("b", 1, PipelineRunIf.ON_SUCCESS, List.of(), "missing.value == 1"));
+
+        PipelineGraphPlanner.Plan plan = plan(snapshot, List.of());
+        assertEquals("CONDITION_FALSE", plan.skipped().getFirst().reason());
+        assertEquals("EXPRESSION_ERROR", plan.failures().getFirst().code());
+    }
+
+    @Test
+    void stopPipelineAndStopBranchBlockDifferentDescendants() {
+        PipelineDefinitionSnapshot global = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null, PipelineFailurePolicy.STOP_PIPELINE),
+                stage("b", 1, PipelineRunIf.ON_SUCCESS, List.of("a"), null),
+                stage("independent", 2, PipelineRunIf.ON_SUCCESS, List.of(), null));
+        PipelineGraphPlanner.Plan globalPlan = plan(global, List.of(aggregate("a", PipelineStageStatus.FAILED)));
+        assertEquals(
+                Set.of("PREVIOUS_FAILED"),
+                globalPlan.skipped().stream()
+                        .map(PipelineGraphPlanner.Skip::reason)
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertTrue(globalPlan.skipped().stream()
+                .anyMatch(skip -> skip.definition().stageKey().equals("independent")));
+
+        PipelineDefinitionSnapshot branch = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null, PipelineFailurePolicy.STOP_BRANCH),
+                stage("b", 1, PipelineRunIf.ON_SUCCESS, List.of("a"), null),
+                stage("independent", 2, PipelineRunIf.ON_SUCCESS, List.of(), null));
+        PipelineGraphPlanner.Plan branchPlan = plan(branch, List.of(aggregate("a", PipelineStageStatus.FAILED)));
+        assertEquals(
+                List.of("b"),
+                branchPlan.skipped().stream()
+                        .map(skip -> skip.definition().stageKey())
+                        .toList());
+        assertTrue(readyKeys(branchPlan).contains("independent"));
+    }
+
+    @Test
+    void finalizerWaitsForMainGraphAndRunsOnlyOnFailureWhenRequested() {
+        PipelineDefinitionSnapshot snapshot = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage("cleanup", 1, PipelineRunIf.ON_FAILURE, List.of(), null));
+
+        assertTrue(plan(snapshot, List.of()).ready().stream()
+                .noneMatch(ready -> ready.definition().stageKey().equals("cleanup")));
+        PipelineGraphPlanner.Plan success = plan(snapshot, List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)));
+        assertEquals("RUN_IF_NOT_MET", success.skipped().getFirst().reason());
+        PipelineGraphPlanner.Plan failure = plan(snapshot, List.of(aggregate("a", PipelineStageStatus.FAILED)));
+        assertEquals(Set.of("cleanup"), readyKeys(failure));
+    }
+
+    @Test
+    void retryBecomesReadyOnlyAfterPersistedBackoff() {
+        PipelineRetry retry =
+                new PipelineRetry(3, PipelineRetry.Backoff.FIXED, 30, 30, List.of(PipelineRetry.On.FAILED), null);
+        PipelineDefinitionSnapshot snapshot = snapshot(stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null, retry));
+        PipelineStageRun waiting = aggregate("a", PipelineStageStatus.QUEUED, retry, NOW.plusSeconds(10));
+
+        assertTrue(plan(snapshot, List.of(waiting)).ready().isEmpty());
+        assertEquals(
+                2,
+                plan(snapshot, List.of(aggregate("a", PipelineStageStatus.QUEUED, retry, NOW)))
+                        .ready()
+                        .getFirst()
+                        .attempt());
+    }
+
+    @Test
+    void finalizerRetryWaitsForBackoffAndAbnormalRunsSkipFinalizers() {
+        PipelineRetry retry =
+                new PipelineRetry(2, PipelineRetry.Backoff.FIXED, 30, 30, List.of(PipelineRetry.On.FAILED), null);
+        PipelineDefinitionSnapshot snapshot = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage("cleanup", 1, PipelineRunIf.ALWAYS, List.of(), null, retry));
+        PipelineStageRun failedMain = aggregate("a", PipelineStageStatus.FAILED);
+        PipelineStageRun waiting = aggregate("cleanup", PipelineStageStatus.QUEUED, retry, NOW.plusSeconds(10));
+
+        assertTrue(plan(snapshot, List.of(failedMain, waiting)).ready().isEmpty());
+        assertEquals(
+                2,
+                plan(snapshot, List.of(failedMain, aggregate("cleanup", PipelineStageStatus.QUEUED, retry, NOW)))
+                        .ready()
+                        .getFirst()
+                        .attempt());
+
+        PipelineDefinitionSnapshot always = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage("cleanup", 1, PipelineRunIf.ALWAYS, List.of(), null));
+        assertEquals(
+                "ABNORMAL",
+                plan(always, List.of(aggregate("a", PipelineStageStatus.ABNORMAL)))
+                        .skipped()
+                        .getFirst()
+                        .reason());
+    }
+
+    @Test
+    void anyJoinHonorsItsFeatureGate() {
+        PipelineDefinitionSnapshot snapshot = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage(
+                        "b",
+                        1,
+                        PipelineRunIf.ON_SUCCESS,
+                        List.of("a"),
+                        null,
+                        new PipelineJoin(PipelineJoin.Mode.ANY, null, false)));
+        assertEquals(
+                "PIPELINE_DAG_DISABLED",
+                plan(
+                                snapshot,
+                                List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)),
+                                new PipelineFeatures(
+                                        true, true, false, true, false, false, false, false, false, false, false))
+                        .failures()
+                        .getFirst()
+                        .code());
+    }
+
+    private static PipelineGraphPlanner.Plan plan(PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows) {
+        return plan(snapshot, rows, FEATURES);
+    }
+
+    private static PipelineGraphPlanner.Plan plan(
+            PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows, PipelineFeatures features) {
+        return PipelineGraphPlanner.plan(
+                snapshot,
+                rows,
+                Map.of(),
+                Map.of(),
+                UUID.randomUUID(),
+                PipelineTriggerSource.MANUAL,
+                0,
+                NOW,
+                ZoneOffset.UTC,
+                features,
+                Duration.ofMillis(100));
+    }
+
+    private static Set<String> readyKeys(PipelineGraphPlanner.Plan plan) {
+        return plan.ready().stream()
+                .map(ready -> ready.definition().stageKey())
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    private static PipelineDefinitionSnapshot snapshot(PipelineStageSnapshot... stages) {
+        return new PipelineDefinitionSnapshot(
+                "graph", "", true, 1, List.of(stages), false, PipelineDefinitionOptions.v2Defaults());
+    }
+
+    private static PipelineStageSnapshot stage(
+            String key, int position, PipelineRunIf runIf, List<String> dependencies, String when) {
+        return stage(key, position, runIf, dependencies, when, PipelineFailurePolicy.STOP_PIPELINE);
+    }
+
+    private static PipelineStageSnapshot stage(
+            String key,
+            int position,
+            PipelineRunIf runIf,
+            List<String> dependencies,
+            String when,
+            PipelineFailurePolicy failurePolicy) {
+        return stage(key, position, runIf, dependencies, when, failurePolicy, null);
+    }
+
+    private static PipelineStageSnapshot stage(
+            String key,
+            int position,
+            PipelineRunIf runIf,
+            List<String> dependencies,
+            String when,
+            PipelineRetry retry) {
+        return stage(key, position, runIf, dependencies, when, PipelineFailurePolicy.STOP_PIPELINE, retry);
+    }
+
+    private static PipelineStageSnapshot stage(
+            String key,
+            int position,
+            PipelineRunIf runIf,
+            List<String> dependencies,
+            String when,
+            PipelineFailurePolicy failurePolicy,
+            PipelineRetry retry) {
+        return new PipelineStageSnapshot(
+                key,
+                PipelineStageKind.BUILD,
+                position,
+                1,
+                PipelineStageConfig.build(UUID.randomUUID()),
+                failurePolicy,
+                runIf,
+                60,
+                true,
+                null,
+                dependencies.stream()
+                        .map(dependency -> new PipelineDependency(dependency, "SUCCESS"))
+                        .toList(),
+                new PipelineStageOrchestration(
+                        when, PipelineJoin.all(), retry, null, null, null, List.of(), null, null));
+    }
+
+    private static PipelineStageSnapshot stage(
+            String key, int position, PipelineRunIf runIf, List<String> dependencies, String when, PipelineJoin join) {
+        return new PipelineStageSnapshot(
+                key,
+                PipelineStageKind.BUILD,
+                position,
+                1,
+                PipelineStageConfig.build(UUID.randomUUID()),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                runIf,
+                60,
+                true,
+                null,
+                dependencies.stream()
+                        .map(dependency -> new PipelineDependency(dependency, "SUCCESS"))
+                        .toList(),
+                new PipelineStageOrchestration(when, join, null, null, null, null, List.of(), null, null));
+    }
+
+    private static PipelineStageRun aggregate(String key, PipelineStageStatus status) {
+        return aggregate(key, status, null, null);
+    }
+
+    private static PipelineStageRun aggregate(
+            String key, PipelineStageStatus status, PipelineRetry retry, Instant nextRetryAt) {
+        PipelineStageExecution execution = new PipelineStageExecution(
+                "",
+                0,
+                "{}",
+                retry == null ? 1 : retry.maxAttempts(),
+                1,
+                nextRetryAt,
+                null,
+                PipelineStageRowRole.AGGREGATE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "{}",
+                null,
+                PipelineQueueState.WAITING,
+                5,
+                null,
+                null,
+                null,
+                null);
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
+                key,
+                0,
+                "",
+                null,
+                null,
+                status,
+                1,
+                "{}",
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                status.isTerminal() ? NOW : null,
+                NOW,
+                NOW,
+                execution);
+    }
+}

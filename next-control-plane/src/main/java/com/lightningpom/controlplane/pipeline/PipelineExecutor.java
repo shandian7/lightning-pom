@@ -26,17 +26,33 @@ import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
+import com.lightningpom.core.pipeline.PipelineCompiledExpression;
+import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineExpressionCompiler;
+import com.lightningpom.core.pipeline.PipelineExpressionEvaluator;
+import com.lightningpom.core.pipeline.PipelineExpressionScope;
+import com.lightningpom.core.pipeline.PipelineExpressionType;
+import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineGraphPlanner;
 import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineOutput;
+import com.lightningpom.core.pipeline.PipelineParameter;
+import com.lightningpom.core.pipeline.PipelineQueueState;
+import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageExecution;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
@@ -63,13 +79,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -123,6 +142,19 @@ public class PipelineExecutor implements ApplicationRunner {
     private final AlertChannelCipher channelCipher;
     private final AlertChannelSender channelSender;
     private final AuditRecorder audit;
+    private PipelineFeatures features = PipelineFeatures.disabled();
+    private Duration expressionTimeout = Duration.ofMillis(100);
+
+    @Autowired
+    void configureGraph(
+            PipelineFeatures features,
+            @Value("${lightningpom.pipeline.expression.timeout-millis:100}") Duration expressionTimeout) {
+        this.features = features == null ? PipelineFeatures.disabled() : features;
+        this.expressionTimeout =
+                expressionTimeout == null || expressionTimeout.isNegative() || expressionTimeout.isZero()
+                        ? Duration.ofMillis(100)
+                        : expressionTimeout;
+    }
 
     public PipelineExecutor(
             PipelineStore store,
@@ -202,6 +234,9 @@ public class PipelineExecutor implements ApplicationRunner {
     private void sweep() {
         Instant now = clock.instant();
         retryNotifications(now);
+        for (PipelineRun candidate : store.queuedRuns(now, 1000)) {
+            driveCandidate(candidate);
+        }
         long cursor = 0;
         UUID cursorId = null;
         while (true) {
@@ -210,11 +245,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 break;
             }
             for (PipelineRun candidate : page) {
-                try {
-                    driveRun(candidate);
-                } catch (RuntimeException e) {
-                    LOG.error("pipeline advancement failed for run {}", candidate.id(), e);
-                }
+                driveCandidate(candidate);
             }
             if (page.size() < 200) {
                 break;
@@ -222,6 +253,14 @@ public class PipelineExecutor implements ApplicationRunner {
             PipelineRun last = page.getLast();
             cursor = last.createdAt().toEpochMilli();
             cursorId = last.id();
+        }
+    }
+
+    private void driveCandidate(PipelineRun candidate) {
+        try {
+            driveRun(candidate);
+        } catch (RuntimeException e) {
+            LOG.error("pipeline advancement failed for run {}", candidate.id(), e);
         }
     }
 
@@ -238,6 +277,12 @@ public class PipelineExecutor implements ApplicationRunner {
         run = store.findRun(run.tenantId(), run.id()).orElse(run);
         Instant now = clock.instant();
         if (run.status() == PipelineRunStatus.QUEUED) {
+            if (run.execution().definitionFormatVersion() == 2
+                    && run.execution().queueExpiresAt() != null
+                    && !now.isBefore(run.execution().queueExpiresAt())) {
+                finishRun(run, PipelineRunStatus.CANCELLED, "QUEUE_EXPIRED", "run admission queue expired");
+                return;
+            }
             if (run.leaseExpiresAt() != null && now.isAfter(run.leaseExpiresAt())) {
                 return;
             }
@@ -248,6 +293,7 @@ public class PipelineExecutor implements ApplicationRunner {
             run = store.findRun(run.tenantId(), run.id()).orElseThrow();
         }
         if (run.status() != PipelineRunStatus.RUNNING
+                && run.status() != PipelineRunStatus.CANCELLING
                 && !(run.status() == PipelineRunStatus.PAUSED && run.cancelRequestedAt() != null)) {
             return;
         }
@@ -267,6 +313,27 @@ public class PipelineExecutor implements ApplicationRunner {
             // the operator needs the parser's reason in the log because the row only keeps the code.
             LOG.warn("pipeline run {} carries an unreadable definition snapshot", run.id(), e);
             finishRun(run, PipelineRunStatus.ABNORMAL, "SNAPSHOT_INVALID", "definition snapshot cannot be read");
+            return;
+        }
+        int formatVersion = snapshot.options().formatVersion();
+        if (formatVersion != 1 && formatVersion != 2) {
+            finishRun(
+                    run,
+                    PipelineRunStatus.ABNORMAL,
+                    "UNSUPPORTED_FORMAT",
+                    "unsupported pipeline formatVersion " + formatVersion);
+            return;
+        }
+        if (formatVersion == 2) {
+            if (run.cancelRequestedAt() == null
+                    && !now.isBefore(
+                            run.createdAt().plusSeconds(snapshot.options().runTimeoutSeconds()))) {
+                store.requestRunTimeout(run.tenantId(), run.id(), now.plusSeconds(1), now);
+                run = store.findRun(run.tenantId(), run.id()).orElse(run);
+                convergeGraphCancel(run, "RUN_TIMEOUT", "pipeline run deadline elapsed", "CANCELLED_BY_RUN_TIMEOUT");
+                return;
+            }
+            driveGraphRun(run, snapshot, now);
             return;
         }
         List<PipelineStageSnapshot> stages = snapshot.stages().stream()
@@ -323,6 +390,540 @@ public class PipelineExecutor implements ApplicationRunner {
             index = groupEnd;
         }
         finishRunSummary(run, snapshot, stageRuns);
+    }
+
+    private void driveGraphRun(PipelineRun run, PipelineDefinitionSnapshot snapshot, Instant now) {
+        List<PipelineStageRun> stageRuns = store.stages(run.tenantId(), run.id());
+        expireGraphQueues(run, stageRuns, now);
+        stageRuns = store.stages(run.tenantId(), run.id());
+        if (scheduleTimedOutGraphRetries(run, snapshot, stageRuns, now)) {
+            return;
+        }
+        if (admitGraphQueue(run, snapshot, stageRuns, now)) {
+            return;
+        }
+        for (PipelineStageRun attempt : stageRuns) {
+            if (attempt.rowRole() == PipelineStageRowRole.ATTEMPT && attempt.status() == PipelineStageStatus.RUNNING) {
+                PipelineStageSnapshot definition = definition(snapshot, attempt.stageKey());
+                if (definition != null) {
+                    observe(run, definition, attempt);
+                }
+            }
+        }
+        stageRuns = store.stages(run.tenantId(), run.id());
+        List<PipelineStageRun> aggregates = stageRuns.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .toList();
+        Map<String, Map<String, Object>> outputs = graphOutputs(aggregates);
+        Map<String, Object> parameters = graphParameters(run);
+        PipelineGraphPlanner.Plan plan = PipelineGraphPlanner.plan(
+                snapshot,
+                aggregates,
+                outputs,
+                parameters,
+                run.id(),
+                run.triggerSource(),
+                run.execution().chainDepth(),
+                now,
+                java.time.ZoneId.systemDefault(),
+                features,
+                expressionTimeout);
+        for (PipelineGraphPlanner.Failure failure : plan.failures()) {
+            createGraphTerminal(
+                    run, failure.definition(), PipelineStageStatus.FAILED, failure.code(), failure.message(), null);
+        }
+        for (PipelineGraphPlanner.Skip skip : plan.skipped()) {
+            createGraphTerminal(run, skip.definition(), PipelineStageStatus.SKIPPED, null, null, skip.reason());
+        }
+        if (!plan.failures().isEmpty() || !plan.skipped().isEmpty()) {
+            driveRun(run);
+            return;
+        }
+        if (!plan.ready().isEmpty()) {
+            PipelineGraphPlanner.Ready ready = plan.ready().getFirst();
+            if (ready.definition().kind() == PipelineStageKind.APPROVAL
+                    && ready.definition().orchestration().approval().scope() == PipelineApprovalPolicy.Scope.PIPELINE
+                    && stageRuns.stream()
+                            .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                                    && stage.status() == PipelineStageStatus.RUNNING)) {
+                return;
+            }
+            if (ready.attempt() > 1) {
+                startGraphRetry(run, snapshot, ready, aggregates, stageRuns, now);
+            } else {
+                createGraphStage(run, snapshot, ready, aggregates, stageRuns, now);
+            }
+            return;
+        }
+        if (aggregates.stream().allMatch(PipelineStageRun::isTerminal)
+                && aggregates.size() == snapshot.stages().size()) {
+            finishRunSummary(run, snapshot, aggregates);
+        } else if (plan.stalled()) {
+            finishRun(run, PipelineRunStatus.ABNORMAL, "GRAPH_STALLED", "graph has no runnable or waiting stage");
+        }
+    }
+
+    private void expireGraphQueues(PipelineRun run, List<PipelineStageRun> stageRuns, Instant now) {
+        for (PipelineStageRun attempt : stageRuns) {
+            if (attempt.rowRole() == PipelineStageRowRole.ATTEMPT
+                    && attempt.status() == PipelineStageStatus.QUEUED
+                    && attempt.execution().queueExpiresAt() != null
+                    && !now.isBefore(attempt.execution().queueExpiresAt())) {
+                finishStage(
+                        run,
+                        definition(run, attempt),
+                        attempt,
+                        PipelineStageStatus.CANCELLED,
+                        "QUEUE_EXPIRED",
+                        "stage admission queue expired",
+                        "QUEUE_EXPIRED");
+            }
+        }
+    }
+
+    private boolean scheduleTimedOutGraphRetries(
+            PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stageRuns, Instant now) {
+        boolean scheduled = false;
+        for (PipelineStageRun aggregate : stageRuns) {
+            if (aggregate.rowRole() != PipelineStageRowRole.AGGREGATE
+                    || aggregate.status() != PipelineStageStatus.FAILED
+                    || !"TIMEOUT".equals(aggregate.errorCode())
+                    || aggregate.nextRetryAt() != null) {
+                continue;
+            }
+            PipelineStageSnapshot definition = definition(snapshot, aggregate.stageKey());
+            PipelineStageRun attempt = stageRuns.stream()
+                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && aggregate.id().equals(stage.aggregateStageRunId())
+                            && stage.currentAttempt() == aggregate.currentAttempt())
+                    .findFirst()
+                    .orElse(null);
+            if (definition == null
+                    || attempt == null
+                    || !shouldRetryGraph(run, definition, attempt, PipelineStageStatus.FAILED, "TIMEOUT")) {
+                continue;
+            }
+            store.updateStageAggregate(
+                    run.tenantId(),
+                    aggregate.id(),
+                    PipelineStageStatus.QUEUED,
+                    null,
+                    null,
+                    null,
+                    aggregate.currentAttempt(),
+                    now.plus(retryDelay(definition, aggregate.currentAttempt())),
+                    "TIMEOUT",
+                    aggregate.execution().outputsJson(),
+                    null,
+                    now);
+            scheduled = true;
+        }
+        return scheduled;
+    }
+
+    private boolean admitGraphQueue(
+            PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stageRuns, Instant now) {
+        List<PipelineStageRun> queued = stageRuns.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && stage.status() == PipelineStageStatus.QUEUED)
+                .sorted(Comparator.comparingInt(
+                                (PipelineStageRun stage) -> stage.execution().priority())
+                        .thenComparing(stage -> stage.execution().queuedAt() == null
+                                ? stage.createdAt()
+                                : stage.execution().queuedAt())
+                        .thenComparing(PipelineStageRun::id))
+                .toList();
+        for (PipelineStageRun aggregate : queued) {
+            if (aggregate.rowRole() != PipelineStageRowRole.AGGREGATE
+                    || aggregate.status() != PipelineStageStatus.QUEUED
+                    || aggregate.nextRetryAt() != null) {
+                continue;
+            }
+            PipelineStageRun attempt = stageRuns.stream()
+                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && aggregate.id().equals(stage.aggregateStageRunId())
+                            && stage.currentAttempt() == aggregate.currentAttempt())
+                    .findFirst()
+                    .orElse(null);
+            PipelineStageSnapshot definition = definition(snapshot, aggregate.stageKey());
+            if (attempt == null || definition == null || !canStartGraphStage(run, snapshot, definition, stageRuns)) {
+                continue;
+            }
+            Resolved resolved;
+            try {
+                resolved = resolve(
+                        run,
+                        definition,
+                        stageRuns.stream()
+                                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE)
+                                .toList());
+            } catch (RuntimeException failure) {
+                finishStage(
+                        run,
+                        definition,
+                        attempt,
+                        PipelineStageStatus.FAILED,
+                        "REFERENCE_GONE",
+                        bounded(failure.getMessage()),
+                        null);
+                return true;
+            }
+            startGraphAttempt(run, definition, aggregate, attempt, resolved, stageRuns, now);
+            return true;
+        }
+        return false;
+    }
+
+    private void createGraphStage(
+            PipelineRun run,
+            PipelineDefinitionSnapshot snapshot,
+            PipelineGraphPlanner.Ready ready,
+            List<PipelineStageRun> aggregates,
+            List<PipelineStageRun> stageRuns,
+            Instant now) {
+        PipelineStageSnapshot definition = ready.definition();
+        if (definition.orchestration().concurrencyKey() != null
+                && !definition.orchestration().concurrencyKey().isBlank()
+                && graphConcurrencyKey(run, definition) == null) {
+            createGraphTerminal(
+                    run,
+                    definition,
+                    PipelineStageStatus.FAILED,
+                    "EXPRESSION_ERROR",
+                    "stage concurrency key could not be resolved",
+                    null);
+            driveRun(run);
+            return;
+        }
+        Resolved resolved;
+        try {
+            resolved = resolve(run, definition, aggregates);
+        } catch (RuntimeException failure) {
+            createGraphTerminal(
+                    run, definition, PipelineStageStatus.FAILED, "REFERENCE_GONE", bounded(failure.getMessage()), null);
+            driveRun(run);
+            return;
+        }
+        PipelineStageRun aggregate = graphAggregate(run, definition, PipelineStageStatus.QUEUED, null, null, null, now);
+        PipelineStageRun attempt = graphAttempt(run, definition, aggregate, resolved, 1, now);
+        unitOfWork.run(() -> {
+            store.createStage(aggregate, run.fencingToken());
+            store.createStage(attempt, run.fencingToken());
+            store.setStageGraphState(run.tenantId(), aggregate.id(), ready.conditionResult(), ready.joinResult(), now);
+        });
+        startGraphAttempt(run, definition, aggregate, attempt, resolved, stageRuns, now);
+    }
+
+    private void startGraphRetry(
+            PipelineRun run,
+            PipelineDefinitionSnapshot snapshot,
+            PipelineGraphPlanner.Ready ready,
+            List<PipelineStageRun> aggregates,
+            List<PipelineStageRun> stageRuns,
+            Instant now) {
+        PipelineStageRun aggregate = aggregates.stream()
+                .filter(stage -> stage.stageKey().equals(ready.definition().stageKey()))
+                .findFirst()
+                .orElseThrow();
+        Resolved resolved;
+        try {
+            resolved = resolve(run, ready.definition(), aggregates);
+        } catch (RuntimeException failure) {
+            finishStage(
+                    run,
+                    ready.definition(),
+                    aggregate,
+                    PipelineStageStatus.FAILED,
+                    "REFERENCE_GONE",
+                    bounded(failure.getMessage()),
+                    null);
+            return;
+        }
+        PipelineStageRun attempt = graphAttempt(run, ready.definition(), aggregate, resolved, ready.attempt(), now);
+        unitOfWork.run(() -> {
+            store.createStage(attempt, run.fencingToken());
+            store.updateStageAggregate(
+                    run.tenantId(),
+                    aggregate.id(),
+                    PipelineStageStatus.QUEUED,
+                    null,
+                    null,
+                    null,
+                    ready.attempt(),
+                    null,
+                    aggregate.execution().lastFailureCode(),
+                    aggregate.execution().outputsJson(),
+                    null,
+                    now);
+        });
+        startGraphAttempt(run, ready.definition(), aggregate, attempt, resolved, stageRuns, now);
+    }
+
+    private void startGraphAttempt(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun aggregate,
+            PipelineStageRun attempt,
+            Resolved resolved,
+            List<PipelineStageRun> stageRuns,
+            Instant now) {
+        if (!canStartGraphStage(run, definitionSnapshot(run), definition, stageRuns)) {
+            unitOfWork.run(() -> {
+                store.queueStage(
+                        run.tenantId(),
+                        attempt.id(),
+                        PipelineQueueState.WAITING,
+                        now,
+                        now.plusSeconds(3600),
+                        UUID.randomUUID().toString(),
+                        now.plusSeconds(30),
+                        now);
+                store.updateStageAggregate(
+                        run.tenantId(),
+                        aggregate.id(),
+                        PipelineStageStatus.QUEUED,
+                        null,
+                        null,
+                        null,
+                        attempt.currentAttempt(),
+                        null,
+                        aggregate.execution().lastFailureCode(),
+                        aggregate.execution().outputsJson(),
+                        null,
+                        now);
+            });
+            return;
+        }
+        unitOfWork.run(() -> {
+            if (!store.startStage(
+                    run.tenantId(),
+                    attempt.id(),
+                    run.fencingToken(),
+                    now,
+                    now.plusSeconds(definition.timeoutSeconds()))) {
+                throw new IllegalStateException("graph attempt could not start under the current lease");
+            }
+            store.updateStageAggregate(
+                    run.tenantId(),
+                    aggregate.id(),
+                    PipelineStageStatus.RUNNING,
+                    null,
+                    null,
+                    null,
+                    attempt.currentAttempt(),
+                    null,
+                    aggregate.execution().lastFailureCode(),
+                    aggregate.execution().outputsJson(),
+                    null,
+                    now);
+        });
+        execute(run, definition, attempt, resolved);
+    }
+
+    private boolean canStartGraphStage(
+            PipelineRun run,
+            PipelineDefinitionSnapshot snapshot,
+            PipelineStageSnapshot definition,
+            List<PipelineStageRun> stageRuns) {
+        long runningKeys = stageRuns.stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && stage.status() == PipelineStageStatus.RUNNING)
+                .map(PipelineStageRun::stageKey)
+                .distinct()
+                .count();
+        if (runningKeys >= snapshot.options().maxParallelStages()) {
+            return false;
+        }
+        String key = graphConcurrencyKey(run, definition);
+        if (key != null) {
+            return stageRuns.stream()
+                    .noneMatch(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && stage.status() == PipelineStageStatus.RUNNING
+                            && key.equals(stage.execution().concurrencyKey()));
+        }
+        return true;
+    }
+
+    private void createGraphTerminal(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageStatus status,
+            String code,
+            String message,
+            String reason) {
+        if (store.stages(run.tenantId(), run.id()).stream()
+                .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && stage.stageKey().equals(definition.stageKey()))) {
+            return;
+        }
+        Instant now = clock.instant();
+        PipelineStageRun aggregate = graphAggregate(run, definition, status, code, message, reason, now);
+        unitOfWork.run(() -> store.createStage(aggregate, run.fencingToken()));
+    }
+
+    private PipelineStageRun graphAggregate(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageStatus status,
+            String code,
+            String message,
+            String reason,
+            Instant now) {
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                run.tenantId(),
+                run.id(),
+                null,
+                definition.stageKey(),
+                0,
+                "",
+                null,
+                null,
+                status,
+                definition.configVersion(),
+                PipelineJson.writeConfig(definition.config()),
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                code,
+                message,
+                reason,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                status.isTerminal() ? now : null,
+                now,
+                now,
+                PipelineStageExecution.aggregate(
+                        definition.orchestration().retry() == null
+                                ? 1
+                                : definition.orchestration().retry().maxAttempts(),
+                        graphConcurrencyKey(run, definition)));
+    }
+
+    private PipelineStageRun graphAttempt(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun aggregate,
+            Resolved resolved,
+            int attempt,
+            Instant now) {
+        PipelineStageExecution execution = new PipelineStageExecution(
+                "",
+                0,
+                "{}",
+                aggregate.execution().maxAttempts(),
+                attempt,
+                null,
+                null,
+                PipelineStageRowRole.ATTEMPT,
+                aggregate.id(),
+                null,
+                null,
+                null,
+                null,
+                "{}",
+                graphConcurrencyKey(run, definition),
+                PipelineQueueState.WAITING,
+                run.execution().priority(),
+                now,
+                now.plusSeconds(3600),
+                null,
+                null);
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                run.tenantId(),
+                run.id(),
+                null,
+                definition.stageKey(),
+                attempt,
+                "",
+                resolved.targetKind(),
+                resolved.targetId(),
+                PipelineStageStatus.QUEUED,
+                definition.configVersion(),
+                PipelineJson.writeConfig(definition.config()),
+                resolved.json(),
+                resolved.upstreamStageRunId(),
+                resolved.buildRunId(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now,
+                execution);
+    }
+
+    private Map<String, Object> graphParameters(PipelineRun run) {
+        try {
+            return mapper.readValue(run.execution().parametersJson(), Map.class);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("stored pipeline parameters are invalid", failure);
+        }
+    }
+
+    private Map<String, Map<String, Object>> graphOutputs(List<PipelineStageRun> aggregates) {
+        Map<String, Map<String, Object>> outputs = new LinkedHashMap<>();
+        for (PipelineStageRun aggregate : aggregates) {
+            try {
+                outputs.put(
+                        aggregate.stageKey(),
+                        mapper.readValue(aggregate.execution().outputsJson(), Map.class));
+            } catch (RuntimeException failure) {
+                outputs.put(aggregate.stageKey(), Map.of());
+            }
+        }
+        return outputs;
+    }
+
+    private String graphConcurrencyKey(PipelineRun run, PipelineStageSnapshot definition) {
+        String template = definition.orchestration().concurrencyKey();
+        if (template == null || template.isBlank()) {
+            return null;
+        }
+        String key = template;
+        Map<String, Object> parameters = graphParameters(run);
+        for (Map.Entry<String, Object> entry : parameters.entrySet()) {
+            key = key.replace("${params." + entry.getKey() + "}", String.valueOf(entry.getValue()));
+        }
+        return key.contains("${") ? null : key;
+    }
+
+    private PipelineStageSnapshot definition(PipelineDefinitionSnapshot snapshot, String stageKey) {
+        return snapshot.stages().stream()
+                .filter(definition -> definition.stageKey().equals(stageKey))
+                .findFirst()
+                .orElse(null);
     }
 
     private CommandOutputSink scriptOutputSink(PipelineRun run, PipelineStageRun stage) {
@@ -533,6 +1134,11 @@ public class PipelineExecutor implements ApplicationRunner {
             PipelineDefinitionSnapshot snapshot,
             PipelineStageSnapshot definition,
             List<PipelineStageRun> existing) {
+        if (store.stages(run.tenantId(), run.id()).stream()
+                .anyMatch(stage -> stage.stageKey().equals(definition.stageKey())
+                        && stage.targetKey().isEmpty())) {
+            return;
+        }
         Instant now = clock.instant();
         boolean failureLike = PipelineState.failureLike(existing);
         List<PipelineStageRun> blocking = existing;
@@ -762,6 +1368,7 @@ public class PipelineExecutor implements ApplicationRunner {
                                 delivery.attempts());
                     }
                 }
+                case PIPELINE -> throw new StageRefInvalidException("sub-pipelines are not enabled in this slice");
                 case APPROVAL -> {
                     Instant now = clock.instant();
                     Instant deadline = now.plusSeconds(definition.config().approvalTimeoutSeconds());
@@ -776,17 +1383,23 @@ public class PipelineExecutor implements ApplicationRunner {
                             null,
                             null,
                             null);
+                    boolean branch = definition.orchestration().approval() != null
+                            && definition.orchestration().approval().scope() == PipelineApprovalPolicy.Scope.BRANCH;
                     unitOfWork.run(() -> {
                         approvals.create(approval, run.fencingToken());
-                        if (!store.pauseForApproval(
-                                run.tenantId(),
-                                run.id(),
-                                stage.id(),
-                                run.fencingToken(),
-                                deadline,
-                                deadline.plus(APPROVAL_LEASE_GRACE),
-                                now)) {
-                            throw new IllegalStateException("approval stage could not pause under the current lease");
+                        boolean waiting = branch
+                                ? store.waitStageApproval(
+                                        run.tenantId(), run.id(), stage.id(), run.fencingToken(), deadline, now)
+                                : store.pauseForApproval(
+                                        run.tenantId(),
+                                        run.id(),
+                                        stage.id(),
+                                        run.fencingToken(),
+                                        deadline,
+                                        deadline.plus(APPROVAL_LEASE_GRACE),
+                                        now);
+                        if (!waiting) {
+                            throw new IllegalStateException("approval stage could not wait under the current lease");
                         }
                     });
                     logs.write(
@@ -818,6 +1431,15 @@ public class PipelineExecutor implements ApplicationRunner {
             case SCRIPT -> observeScript(run, definition, stage, tenant);
             case RELEASE -> observeRelease(run, definition, stage, tenant);
             case NOTIFY -> observeNotification(run, definition, stage);
+            case PIPELINE ->
+                finishStage(
+                        run,
+                        definition,
+                        stage,
+                        PipelineStageStatus.FAILED,
+                        "PIPELINE_DAG_DISABLED",
+                        "sub-pipelines are not enabled in this slice",
+                        null);
             case APPROVAL -> {
                 if (approvals.find(run.tenantId(), stage.id()).isEmpty()) {
                     execute(run, definition, stage, resolve(run, definition, store.stages(run.tenantId(), run.id())));
@@ -1255,11 +1877,22 @@ public class PipelineExecutor implements ApplicationRunner {
                             .filter(stage -> stage.stageKey().equals(upstreamKey))
                             .findFirst()
                             .orElseThrow(() -> new IllegalStateException("upstream stage did not run"));
+                    if (run.execution().definitionFormatVersion() == 2
+                            && upstream.rowRole() == PipelineStageRowRole.AGGREGATE) {
+                        PipelineStageRun aggregate = upstream;
+                        upstream = store.stages(run.tenantId(), run.id()).stream()
+                                .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                                        && aggregate.id().equals(stage.aggregateStageRunId())
+                                        && stage.currentAttempt() == aggregate.currentAttempt())
+                                .findFirst()
+                                .orElseThrow(() -> new UpstreamNotBuiltException());
+                    }
                     if (upstream.status() != PipelineStageStatus.SUCCEEDED || upstream.buildRunId() == null) {
                         throw new UpstreamNotBuiltException();
                     }
+                    PipelineStageRun sourceStage = upstream;
                     List<PipelineArtifactIndex> artifacts = store.artifacts(run.tenantId(), run.id()).stream()
-                            .filter(index -> index.stageRunId().equals(upstream.id()))
+                            .filter(index -> index.stageRunId().equals(sourceStage.id()))
                             .toList();
                     if (artifacts.isEmpty()) {
                         throw new UpstreamNotBuiltException();
@@ -1300,6 +1933,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 targetKind = PipelineTargetKind.CHANNEL;
                 targetId = config.channelId();
             }
+            case PIPELINE -> throw new StageRefInvalidException("sub-pipelines are not enabled in this slice");
             case APPROVAL -> {
                 resolved.put(
                         "approverIds",
@@ -1425,8 +2059,55 @@ public class PipelineExecutor implements ApplicationRunner {
             return;
         }
         Instant now = clock.instant();
-        boolean written = unitOfWork.run(() -> store.finishStage(
-                run.tenantId(), run.id(), stage.id(), run.fencingToken(), status, code, message, reason, now));
+        boolean graphAttempt =
+                run.execution().definitionFormatVersion() == 2 && stage.rowRole() == PipelineStageRowRole.ATTEMPT;
+        String outputsJson = graphAttempt && status == PipelineStageStatus.SUCCEEDED
+                ? evaluateGraphOutputs(run, definition, stage)
+                : stage.execution().outputsJson();
+        if (graphAttempt && status == PipelineStageStatus.SUCCEEDED && outputsJson == null) {
+            status = PipelineStageStatus.FAILED;
+            code = "OUTPUT_INVALID";
+            message = "stage output validation failed";
+        }
+        boolean retry = graphAttempt && shouldRetryGraph(run, definition, stage, status, code);
+        Instant nextRetryAt = retry ? now.plus(retryDelay(definition, stage.currentAttempt())) : null;
+        PipelineStageStatus finalStatus = status;
+        String finalCode = code;
+        String finalMessage = message;
+        boolean written = unitOfWork.run(() -> {
+            boolean finished = store.finishStage(
+                    run.tenantId(),
+                    run.id(),
+                    stage.id(),
+                    run.fencingToken(),
+                    finalStatus,
+                    finalCode,
+                    finalMessage,
+                    reason,
+                    now);
+            if (!finished) {
+                return false;
+            }
+            if (graphAttempt) {
+                store.setStageOutputs(run.tenantId(), stage.id(), outputsJson, now);
+                if (stage.aggregateStageRunId() != null) {
+                    store.updateStageAggregate(
+                            run.tenantId(),
+                            stage.aggregateStageRunId(),
+                            retry ? PipelineStageStatus.QUEUED : finalStatus,
+                            retry ? null : finalCode,
+                            retry ? null : finalMessage,
+                            retry ? null : reason,
+                            stage.currentAttempt(),
+                            nextRetryAt,
+                            retry ? finalCode : stage.execution().lastFailureCode(),
+                            outputsJson,
+                            retry ? null : now,
+                            now);
+                }
+            }
+            return true;
+        });
         if (written) {
             logs.write(
                     run,
@@ -1437,6 +2118,196 @@ public class PipelineExecutor implements ApplicationRunner {
                 metrics.stageFinished(definition.kind(), status, Duration.between(stage.startedAt(), now));
             }
             driveRun(run);
+        }
+    }
+
+    private boolean shouldRetryGraph(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun attempt,
+            PipelineStageStatus status,
+            String code) {
+        PipelineRetry retry = definition.orchestration().retry();
+        if (retry == null
+                || attempt.currentAttempt() >= retry.maxAttempts()
+                || definition.kind() == PipelineStageKind.APPROVAL
+                || definition.kind() == PipelineStageKind.NOTIFY
+                || definition.kind() == PipelineStageKind.RELEASE) {
+            return false;
+        }
+        PipelineRetry.On reason = "TIMEOUT".equals(code)
+                ? PipelineRetry.On.TIMEOUT
+                : status == PipelineStageStatus.ABNORMAL
+                        ? PipelineRetry.On.ABNORMAL
+                        : status == PipelineStageStatus.FAILED ? PipelineRetry.On.FAILED : null;
+        if (reason == null || !retry.retryOn().contains(reason)) {
+            return false;
+        }
+        if (retry.retryIf() == null) {
+            return true;
+        }
+        try {
+            PipelineCompiledExpression expression = PipelineExpressionCompiler.compile(
+                    retry.retryIf(), graphExpressionScope(run, definitionSnapshot(run)));
+            Object value = PipelineExpressionEvaluator.evaluate(
+                    expression, graphExpressionContext(run, attempt, status), expressionTimeout);
+            return value instanceof Boolean bool && bool;
+        } catch (RuntimeException failure) {
+            LOG.warn("pipeline retry condition failed for stage {}", definition.stageKey(), failure);
+            return false;
+        }
+    }
+
+    private Duration retryDelay(PipelineStageSnapshot definition, int attempt) {
+        PipelineRetry retry = definition.orchestration().retry();
+        long base = retry.initialDelaySeconds();
+        if (retry.backoff() == PipelineRetry.Backoff.EXPONENTIAL) {
+            base = Math.min(retry.maxDelaySeconds(), base * (1L << Math.min(attempt - 1, 20)));
+        }
+        long jitter = Math.round(base * (ThreadLocalRandom.current().nextDouble(0.8, 1.2) - 1));
+        return Duration.ofSeconds(Math.max(0, Math.min(retry.maxDelaySeconds(), base + jitter)));
+    }
+
+    private String evaluateGraphOutputs(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun attempt) {
+        if (definition.orchestration().outputs().isEmpty()) {
+            return attempt.execution().outputsJson();
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        long total = store.stages(run.tenantId(), run.id()).stream()
+                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && !stage.id().equals(attempt.aggregateStageRunId()))
+                .mapToLong(stage ->
+                        stage.execution().outputsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+                .sum();
+        for (PipelineOutput output : definition.orchestration().outputs()) {
+            try {
+                String source = output.from();
+                String expression =
+                        source.startsWith("$") ? "jsonPath(result, " + mapper.writeValueAsString(source) + ")" : source;
+                Object value = PipelineExpressionEvaluator.evaluate(
+                        PipelineExpressionCompiler.compile(
+                                expression, graphExpressionScope(run, definitionSnapshot(run))),
+                        graphExpressionContext(run, attempt, PipelineStageStatus.SUCCEEDED),
+                        expressionTimeout);
+                if (value == null || !matchesOutputType(output.type(), value)) {
+                    throw new PipelineConditionInvalidException("output type is invalid");
+                }
+                String json = mapper.writeValueAsString(value);
+                int bytes = json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                if (bytes > 64 * 1024 || total + bytes > 1024 * 1024) {
+                    throw new PipelineLimitExceededException("output size limit exceeded");
+                }
+                total += bytes;
+                values.put(output.name(), value);
+            } catch (RuntimeException failure) {
+                LOG.warn("pipeline output evaluation failed for stage {}", definition.stageKey(), failure);
+                return null;
+            }
+        }
+        return writeJson(values);
+    }
+
+    private boolean matchesOutputType(PipelineParameter.Type type, Object value) {
+        return switch (type) {
+            case STRING -> value instanceof String;
+            case NUMBER -> value instanceof Number;
+            case BOOLEAN -> value instanceof Boolean;
+            case JSON -> value instanceof Map<?, ?> || value instanceof List<?>;
+            case SECRET -> value instanceof String;
+        };
+    }
+
+    private PipelineExpressionScope graphExpressionScope(PipelineRun run, PipelineDefinitionSnapshot snapshot) {
+        Map<String, PipelineExpressionType> parameters = new HashMap<>();
+        for (PipelineParameter parameter : snapshot.options().parameters()) {
+            parameters.put(
+                    parameter.name(),
+                    switch (parameter.type()) {
+                        case STRING -> PipelineExpressionType.STRING;
+                        case NUMBER -> PipelineExpressionType.NUMBER;
+                        case BOOLEAN -> PipelineExpressionType.BOOLEAN;
+                        case JSON -> PipelineExpressionType.JSON;
+                        case SECRET -> PipelineExpressionType.SECRET;
+                    });
+        }
+        Map<String, PipelineExpressionScope.Stage> stages = new HashMap<>();
+        for (PipelineStageSnapshot definition : snapshot.stages()) {
+            Map<String, PipelineExpressionType> outputs = new HashMap<>();
+            for (PipelineOutput output : definition.orchestration().outputs()) {
+                outputs.put(
+                        output.name(),
+                        switch (output.type()) {
+                            case STRING -> PipelineExpressionType.STRING;
+                            case NUMBER -> PipelineExpressionType.NUMBER;
+                            case BOOLEAN -> PipelineExpressionType.BOOLEAN;
+                            case JSON -> PipelineExpressionType.JSON;
+                            case SECRET -> PipelineExpressionType.SECRET;
+                        });
+            }
+            stages.put(definition.stageKey(), PipelineExpressionScope.Stage.of(outputs));
+        }
+        return new PipelineExpressionScope(parameters, stages, false, false);
+    }
+
+    private Map<String, Object> graphExpressionContext(
+            PipelineRun run, PipelineStageRun attempt, PipelineStageStatus status) {
+        PipelineDefinitionSnapshot snapshot = definitionSnapshot(run);
+        List<PipelineStageRun> rows = store.stages(run.tenantId(), run.id());
+        Map<String, Object> stages = new HashMap<>();
+        for (PipelineStageSnapshot definition : snapshot.stages()) {
+            PipelineStageRun row = rows.stream()
+                    .filter(item -> item.stageKey().equals(definition.stageKey())
+                            && item.rowRole() == PipelineStageRowRole.AGGREGATE)
+                    .findFirst()
+                    .orElse(null);
+            Map<String, Object> value = new HashMap<>();
+            value.put("status", row == null ? "PENDING" : row.status().name());
+            value.put("attempt", row == null ? 0 : row.currentAttempt());
+            value.put(
+                    "outputs",
+                    row == null ? Map.of() : readJsonMap(row.execution().outputsJson()));
+            stages.put(definition.stageKey(), value);
+        }
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", status.name());
+        result.put("attempt", attempt.currentAttempt());
+        result.put(
+                "buildRunId",
+                attempt.buildRunId() == null ? null : attempt.buildRunId().toString());
+        result.put(
+                "commandRunId",
+                attempt.commandRunId() == null ? null : attempt.commandRunId().toString());
+        result.put("releaseBatchIds", store.releaseBatchIds(run.tenantId(), attempt.id()));
+        Map<String, Object> context = new HashMap<>();
+        context.put("params", graphParameters(run));
+        context.put("vars", Map.of("trigger", run.triggerSource().name()));
+        context.put("stages", stages);
+        context.put(
+                "run",
+                Map.of(
+                        "id",
+                        run.id().toString(),
+                        "trigger",
+                        run.triggerSource().name(),
+                        "chainDepth",
+                        run.execution().chainDepth()));
+        context.put(
+                "system",
+                Map.of(
+                        "now",
+                        clock.instant().toEpochMilli(),
+                        "timezone",
+                        java.time.ZoneId.systemDefault().getId()));
+        context.put("result", result);
+        return context;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readJsonMap(String json) {
+        try {
+            return mapper.readValue(json, Map.class);
+        } catch (RuntimeException failure) {
+            return Map.of();
         }
     }
 
@@ -1451,13 +2322,21 @@ public class PipelineExecutor implements ApplicationRunner {
                         .filter(item -> item.stageKey().equals(stage.stageKey()))
                         .findFirst()
                         .orElse(null);
+                PipelineStageRun executionStage = stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                        ? store.stages(run.tenantId(), run.id()).stream()
+                                .filter(item -> item.rowRole() == PipelineStageRowRole.ATTEMPT
+                                        && stage.id().equals(item.aggregateStageRunId())
+                                        && item.currentAttempt() == stage.currentAttempt())
+                                .findFirst()
+                                .orElse(stage)
+                        : stage;
                 if (definition == null
                         || definition.kind() != PipelineStageKind.NOTIFY
-                        || stage.notificationDeliveryId() == null) {
+                        || executionStage.notificationDeliveryId() == null) {
                     continue;
                 }
                 PipelineNotificationDelivery delivery = store.notification(
-                                run.tenantId(), stage.notificationDeliveryId())
+                                run.tenantId(), executionStage.notificationDeliveryId())
                         .orElse(null);
                 if (delivery != null && delivery.status() == PipelineNotificationStatus.DEAD) {
                     status = PipelineRunStatus.FAILED;
@@ -1485,7 +2364,96 @@ public class PipelineExecutor implements ApplicationRunner {
      * <p>Only when every row is terminal does the run get its verdict, and that verdict is {@code ABNORMAL}
      * whenever a descendant could not be confirmed - the same rule as everywhere else.
      */
+    private void convergeGraphCancel(PipelineRun run) {
+        convergeGraphCancel(run, null, null, "CANCELLED_BEFORE_START");
+    }
+
+    private void convergeGraphCancel(PipelineRun run, String code, String message, String cancelReason) {
+        PipelineDefinitionSnapshot snapshot;
+        try {
+            snapshot = definitionSnapshot(run);
+        } catch (RuntimeException failure) {
+            finishRun(run, PipelineRunStatus.ABNORMAL, "SNAPSHOT_INVALID", "definition snapshot cannot be read");
+            return;
+        }
+        List<PipelineStageRun> rows = new ArrayList<>(store.stages(run.tenantId(), run.id()));
+        boolean runTimedOut = "RUN_TIMEOUT".equals(run.errorCode())
+                || rows.stream().anyMatch(stage -> "CANCELLED_BY_RUN_TIMEOUT".equals(stage.reason()));
+        String resolvedReason = runTimedOut ? "CANCELLED_BY_RUN_TIMEOUT" : cancelReason;
+        String resolvedCode = runTimedOut ? "RUN_TIMEOUT" : code;
+        String resolvedMessage = runTimedOut ? "pipeline run deadline elapsed" : message;
+        for (PipelineStageSnapshot definition : snapshot.stages()) {
+            if (rows.stream()
+                    .noneMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                            && stage.stageKey().equals(definition.stageKey()))) {
+                PipelineStageRun cancelled = graphAggregate(
+                        run, definition, PipelineStageStatus.CANCELLED, null, null, resolvedReason, clock.instant());
+                unitOfWork.run(() -> store.createStage(cancelled, run.fencingToken()));
+                rows.add(cancelled);
+            }
+        }
+        for (PipelineStageRun aggregate : rows) {
+            if (aggregate.rowRole() != PipelineStageRowRole.AGGREGATE || aggregate.isTerminal()) {
+                continue;
+            }
+            PipelineStageRun attempt = rows.stream()
+                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && aggregate.id().equals(stage.aggregateStageRunId())
+                            && stage.currentAttempt() == aggregate.currentAttempt())
+                    .findFirst()
+                    .orElse(null);
+            if (attempt == null) {
+                store.updateStageAggregate(
+                        run.tenantId(),
+                        aggregate.id(),
+                        PipelineStageStatus.CANCELLED,
+                        null,
+                        null,
+                        resolvedReason,
+                        aggregate.currentAttempt(),
+                        null,
+                        aggregate.execution().lastFailureCode(),
+                        aggregate.execution().outputsJson(),
+                        clock.instant(),
+                        clock.instant());
+            } else if (attempt.status() == PipelineStageStatus.QUEUED
+                    || attempt.status() == PipelineStageStatus.WAITING_APPROVAL) {
+                finishStage(
+                        run,
+                        definition(snapshot, attempt.stageKey()),
+                        attempt,
+                        PipelineStageStatus.CANCELLED,
+                        null,
+                        null,
+                        resolvedReason);
+            } else if (attempt.status() == PipelineStageStatus.RUNNING && attempt.cancelRequestedAt() == null) {
+                store.requestStageCancel(
+                        run.tenantId(), attempt.id(), UUID.randomUUID().toString(), clock.instant());
+            }
+        }
+        cancellations.dispatch(store.findRun(run.tenantId(), run.id()).orElse(run));
+        List<PipelineStageRun> after = store.stages(run.tenantId(), run.id());
+        if (after.stream().allMatch(PipelineStageRun::isTerminal)) {
+            List<PipelineStageRun> aggregates = after.stream()
+                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE)
+                    .toList();
+            PipelineRunStatus status = PipelineState.summarize(aggregates, true);
+            String finalCode = status == PipelineRunStatus.FAILED
+                    ? aggregates.stream()
+                            .map(PipelineStageRun::errorCode)
+                            .filter(java.util.Objects::nonNull)
+                            .findFirst()
+                            .orElse(resolvedCode)
+                    : resolvedCode;
+            finishRun(run, status, finalCode, resolvedMessage);
+        }
+    }
+
     private void convergeCancel(PipelineRun run) {
+        if (run.execution().definitionFormatVersion() == 2) {
+            convergeGraphCancel(run);
+            return;
+        }
         PipelineDefinitionSnapshot snapshot;
         try {
             snapshot = definitionSnapshot(run);
@@ -1631,7 +2599,8 @@ public class PipelineExecutor implements ApplicationRunner {
                 stage.startedAt(),
                 stage.endedAt(),
                 stage.createdAt(),
-                stage.updatedAt());
+                stage.updatedAt(),
+                stage.execution());
     }
 
     private static String bounded(String message) {

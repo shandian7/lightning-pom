@@ -115,7 +115,7 @@ Open <http://127.0.0.1:5173> and sign in as `admin`.
 # Console gates
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# Real-engine gates (MySQL 8.4 / headless Chrome / operator-owned Nacos)
+# Real-engine gates (MySQL 26 / headless Chrome / operator-owned Nacos)
 bash tools/real-engines.sh mysql
 bash tools/real-engines.sh browser
 bash tools/real-engines.sh nacos

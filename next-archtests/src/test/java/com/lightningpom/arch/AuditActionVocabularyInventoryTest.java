@@ -120,6 +120,8 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");
         VOCABULARY.put("pipeline.cancel", "RunPipelineUseCase - a pipeline cancellation was requested");
         VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");
+        VOCABULARY.put("pipeline.pause", "RunPipelineUseCase - an operator manually paused a running pipeline");
+        VOCABULARY.put("pipeline.resume", "RunPipelineUseCase - an operator resumed a manually paused pipeline");
         VOCABULARY.put("pipeline.approve", "DecidePipelineApprovalUseCase - a pending approval was decided");
         VOCABULARY.put(
                 "pipeline.trigger.create", "ManagePipelineTriggersUseCase - a cron or webhook trigger was created");

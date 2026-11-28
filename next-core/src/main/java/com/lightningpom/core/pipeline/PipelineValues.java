@@ -1,5 +1,6 @@
 package com.lightningpom.core.pipeline;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +14,7 @@ final class PipelineValues {
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> copy = new LinkedHashMap<>();
             map.forEach((key, item) -> copy.put(String.valueOf(key), immutable(item)));
-            return Map.copyOf(copy);
+            return Collections.unmodifiableMap(copy);
         }
         if (value instanceof List<?> list) {
             return list.stream().map(PipelineValues::immutable).toList();
@@ -27,7 +28,7 @@ final class PipelineValues {
         }
         Map<String, Object> copy = new LinkedHashMap<>();
         value.forEach((key, item) -> copy.put(key, immutable(item)));
-        return Map.copyOf(copy);
+        return Collections.unmodifiableMap(copy);
     }
 
     static List<Map<String, Object>> immutableMaps(List<Map<String, Object>> value) {

@@ -19,4 +19,14 @@ public record PipelineOutput(
         collect = collect == null ? PipelineMatrix.Collect.LIST : collect;
         secret = type == PipelineParameter.Type.SECRET;
     }
+
+    public PipelineExpressionType expressionType() {
+        return switch (type) {
+            case STRING -> PipelineExpressionType.STRING;
+            case NUMBER -> PipelineExpressionType.NUMBER;
+            case BOOLEAN -> PipelineExpressionType.BOOLEAN;
+            case JSON -> PipelineExpressionType.JSON;
+            case SECRET -> PipelineExpressionType.SECRET;
+        };
+    }
 }

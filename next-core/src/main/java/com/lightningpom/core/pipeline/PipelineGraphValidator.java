@@ -366,6 +366,12 @@ public final class PipelineGraphValidator {
         validateExpressions(stage, byKey, ancestors, parameterTypes);
         validateMatrix(stage, orchestration.matrix(), byKey, ancestors, parameterTypes);
         validateRepeat(stage, orchestration.repeat(), byKey, ancestors, parameterTypes);
+        if (orchestration.matrix() != null
+                && orchestration.repeat() != null
+                && stage.kind() != PipelineStageKind.SCRIPT
+                && stage.kind() != PipelineStageKind.PIPELINE) {
+            throw new PipelineGraphInvalidException("matrix and repeat can only be combined on SCRIPT or PIPELINE");
+        }
         validateSubPipeline(
                 tenant, stage, orchestration.pipeline(), currentDefinitionId, byKey, ancestors, parameterTypes);
         validateOutputs(stage, orchestration.outputs());
@@ -415,10 +421,13 @@ public final class PipelineGraphValidator {
         }
         PipelineApprovalPolicy policy = stage.orchestration().approval();
         if (policy == null
-                || policy.quorum() != 1
+                || policy.quorum() < 1
                 || policy.quorum() > config.approverIds().size()
                 || !"FAIL".equals(policy.onReject())) {
             throw new PipelineGraphInvalidException("APPROVAL quorum or rejection policy is invalid");
+        }
+        if ((policy.scope() == PipelineApprovalPolicy.Scope.BRANCH || policy.quorum() > 1) && !features.joins()) {
+            throw new PipelineDagDisabledException("BRANCH and quorum approvals are disabled");
         }
     }
 
@@ -427,8 +436,8 @@ public final class PipelineGraphValidator {
             return;
         }
         if (join.mode() == PipelineJoin.Mode.ALL) {
-            if (join.quorum() != null) {
-                throw new PipelineGraphInvalidException("ALL joins cannot declare a quorum");
+            if (join.quorum() != null || join.cancelRemaining()) {
+                throw new PipelineGraphInvalidException("ALL joins cannot declare a quorum or cancelRemaining");
             }
             return;
         }
@@ -470,7 +479,13 @@ public final class PipelineGraphValidator {
         if (retry.retryIf() != null) {
             Set<String> allowed = new HashSet<>(ancestors.get(stage.stageKey()));
             allowed.add(stage.stageKey());
-            PipelineExpressionType type = compile(retry.retryIf(), byKey, allowed, parameterTypes, false, false);
+            PipelineExpressionType type = compile(
+                    retry.retryIf(),
+                    byKey,
+                    allowed,
+                    parameterTypes,
+                    stage.orchestration().matrix() != null,
+                    stage.orchestration().repeat() != null);
             requireBoolean(retry.retryIf(), type);
         }
     }
@@ -488,12 +503,7 @@ public final class PipelineGraphValidator {
         }
         if (stage.orchestration().when() != null) {
             PipelineExpressionType type = compile(
-                    stage.orchestration().when(),
-                    byKey,
-                    ancestors.get(stage.stageKey()),
-                    parameterTypes,
-                    stage.orchestration().matrix() != null,
-                    stage.orchestration().repeat() != null);
+                    stage.orchestration().when(), byKey, ancestors.get(stage.stageKey()), parameterTypes, false, false);
             requireBoolean(stage.orchestration().when(), type);
         }
         for (PipelineDependency dependency : stage.dependsOn()) {
@@ -704,7 +714,12 @@ public final class PipelineGraphValidator {
             throw new PipelineLimitExceededException("sub-pipeline mapping exceeds its entry limit");
         }
         Map<String, PipelineExpressionType> childParameterTypes = parameterTypes(target.options());
-        PipelineExpressionScope parentScope = expressionScope(byKey, ancestors, parentParameterTypes, false, false);
+        PipelineExpressionScope parentScope = expressionScope(
+                byKey,
+                ancestors,
+                parentParameterTypes,
+                stage.orchestration().matrix() != null,
+                stage.orchestration().repeat() != null);
         for (Map.Entry<String, String> mapping : pipeline.parameters().entrySet()) {
             if (!childParameterTypes.containsKey(mapping.getKey())) {
                 throw new PipelineGraphInvalidException(
@@ -750,12 +765,44 @@ public final class PipelineGraphValidator {
                     || output.from().length() > PipelineExpressionCompiler.MAX_EXPRESSION_BYTES) {
                 throw new PipelineGraphInvalidException("stage output name or source is invalid");
             }
+            PipelineMatrix.Collect collect = effectiveCollect(stage, output);
+            if ((stage.orchestration().matrix() != null || stage.orchestration().repeat() != null)
+                    && collect != PipelineMatrix.Collect.FIRST
+                    && output.type() != PipelineParameter.Type.JSON) {
+                throw new PipelineGraphInvalidException("LIST/MAP aggregated outputs must use JSON type");
+            }
             bytes += output.name().length() + output.from().length();
             bytes += PipelineJson.writeValue(output.schema()).getBytes(StandardCharsets.UTF_8).length;
+        }
+        PipelineRepeat repeat = stage.orchestration().repeat();
+        if (repeat != null && repeat.collect() != null && !repeat.collect().isBlank()) {
+            String selected = repeat.collect().startsWith("outputs.")
+                    ? repeat.collect().substring("outputs.".length())
+                    : repeat.collect();
+            if (!names.contains(selected)) {
+                throw new PipelineGraphInvalidException("repeat.collect names an undeclared output");
+            }
         }
         if (bytes > 64 * 1024) {
             throw new PipelineLimitExceededException("stage output declarations exceed 64 KiB");
         }
+    }
+
+    private PipelineMatrix.Collect effectiveCollect(PipelineDraft.Stage stage, PipelineOutput output) {
+        if (output.collect() == PipelineMatrix.Collect.FIRST || output.collect() == PipelineMatrix.Collect.MAP) {
+            return output.collect();
+        }
+        PipelineRepeat repeat = stage.orchestration().repeat();
+        if (repeat != null && repeat.collect() != null) {
+            String selected = repeat.collect().startsWith("outputs.")
+                    ? repeat.collect().substring("outputs.".length())
+                    : repeat.collect();
+            if (selected.equals(output.name())) {
+                return PipelineMatrix.Collect.LIST;
+            }
+        }
+        PipelineMatrix matrix = stage.orchestration().matrix();
+        return matrix == null ? PipelineMatrix.Collect.LIST : matrix.collect();
     }
 
     private PipelineExpressionType compile(

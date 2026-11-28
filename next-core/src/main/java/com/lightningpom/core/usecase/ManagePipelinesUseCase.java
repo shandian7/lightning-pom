@@ -408,22 +408,7 @@ public final class ManagePipelinesUseCase {
                 name == null || name.isBlank() ? snapshot.name() : name,
                 snapshot.description(),
                 snapshot.enabled(),
-                snapshot.stages().stream()
-                        .map(stage -> new PipelineDraft.Stage(
-                                stage.stageKey(),
-                                stage.kind(),
-                                stage.positionIndex(),
-                                stage.configVersion(),
-                                stage.config(),
-                                PipelineJson.writeConfig(stage.config()),
-                                stage.failurePolicy(),
-                                stage.runIf(),
-                                stage.timeoutSeconds(),
-                                stage.enabled(),
-                                stage.parallelGroup(),
-                                stage.dependsOn(),
-                                stage.orchestration()))
-                        .toList(),
+                snapshot.stages().stream().map(PipelineDraft.Stage::from).toList(),
                 snapshot.options());
         return update(caller, tenant, id, draft, summary, RESTORE, now);
     }

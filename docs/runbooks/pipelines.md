@@ -1,7 +1,7 @@
-# Runbook：流水线取消、异常恢复与租约（二期 + 三期 3B.1）
+# Runbook：流水线取消、异常恢复与租约（二期 + 三期 3C）
 
 **适用**：OWNER / OPERATOR；平台管理员不参与租户业务操作。
-HTTP 形状见 `docs/API.md`；v2 执行器已交付至 3B.2，其余三期能力按该文标注为规划。
+HTTP 形状见 `docs/API.md`；v2 执行器已交付至 3C，其余三期能力按该文标注为规划。
 
 ## 1. 运行与排障入口
 
@@ -112,14 +112,15 @@ WHERE tenant_id = ? AND run_id = ?;
 - 多批次任一 `FAILED` 则阶段失败，任一 `PARTIAL` 则阶段部分成功；取消逐批次确认，不把“已请求停止”当作“已停止”。
 - 模板严格租户内隔离；实例化会重新校验 build/script/agent/channel 引用。引用消失时拒绝实例化，不静默复用旧快照。
 
-## 8. 三期 DAG、条件与重试（3A.2 已交付 ALL；其余规划）
+## 8. 三期 DAG、条件、审批与重试（3C 已交付）
 
 - v2 使用 `formatVersion=2` 与 `dependsOn`；运行拓扑在触发时冻结，运行期不得改图。
-- `ALL` 等所有依赖终态；边条件与阶段条件在满足汇聚后求值。`ANY/QUORUM` 及 `JOIN_SHORT_CIRCUIT` 仍规划到 3C。
-- 条件表达式错误 fail closed，阶段记 `FAILED/EXPRESSION_ERROR`；不要通过修改数据库绕过表达式校验。
-- 自动重试的 `next_retry_at_epoch_millis` 由服务端持久化；每个 attempt 的日志、产物独立。人工单阶段重试尚未交付，与自动重试不是同一操作。
+- `ALL` 等所有依赖终态；边条件与阶段条件在满足汇聚后求值。`ANY/QUORUM` 达到阈值立即放行；`cancelRemaining=true` 时未启动依赖记 `SKIPPED/JOIN_SHORT_CIRCUIT`，RUNNING 依赖走取消 ACK。
+- 条件表达式错误 fail closed，阶段记 `FAILED/EXPRESSION_ERROR`；不要通过修改数据库绕过表达式校验。阶段级 `when` 在实例创建前求值，不能引用 `matrix.*`/`repeat.*`；矩阵轴、循环条件、输出与并发 key 可使用实例上下文。
+- 自动重试的 `next_retry_at_epoch_millis` 由服务端持久化；每个 attempt 的日志、产物独立。矩阵/循环输出按输出声明聚合，`repeat.collect` 指定列表汇总的已声明输出。人工单阶段重试使用独立接口，不重置上游，也不覆盖旧 attempt。
 - `ABNORMAL` run 不自动续跑；重试耗尽后保留全部 attempt，聚合行落终态。
-- PIPELINE 审批先 drain 在途阶段再暂停；拒绝或超时后执行允许的 finalizer，再收敛 run。BRANCH quorum 仍规划到 3C。
+- PIPELINE 审批先 drain 在途阶段再暂停；BRANCH 审批只暂停传递后代，run 保持 RUNNING。quorum 使用 `pipeline_approval_vote` 每人一票与 CAS 终态，迟到投票只追加审计。
+- 人工重试：`POST /pipeline-runs/{runId}/stages/{stageRunId}/retry` 必带 `idempotencyKey`；只接受终态聚合行，活跃传递后代返回 409。终态 run 先回到 QUEUED 由执行器重新领取，目标与后代 aggregate 重置，旧 attempt/日志/产物保留。矩阵可传 `instanceKey/targetKey` 只重试一个实例。
 
 ## 9. 三期队列、资源锁与配额（3A.2 基础队列；其余规划）
 
@@ -140,9 +141,9 @@ WHERE tenant_id = ? AND run_id = ?;
 - `READ_ARTIFACT/READ_LOG` 是显式 scope；默认只共享状态/原因，不共享日志、产物或密钥。
 - 跨租户模板只共享可移植视图。实例化必须绑定接收方本租户资源；撤销共享不影响已实例化定义。
 
-## 11. 三期矩阵、循环、子流水线与干跑（3B.1 子流水线/模拟已交付）
+## 11. 三期矩阵、循环、子流水线与干跑（3C 已交付）
 
-- 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。矩阵/循环执行仍规划到后续批次。
+- 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。矩阵展开与 FOR_EACH 列表在阶段就绪时冻结，WHILE 逐轮推进并把下一实例追加到父行计划。
 - 父聚合行不执行用户动作；每个实例/attempt 独立日志与产物。矩阵/循环取消时停止创建新实例，在途实例全部 ACK。
 - SYNC 子流水线等待子 run 终态并映射状态；ASYNC 派发后父阶段立即成功，子 run 终态通过 `pipeline_subrun_event` 的 claim/CAS 回续输出与产物引用，不重新启动父阶段，也不改变已终态父 run。
 - 子 run 写入 `parent_run_id/parent_stage_run_id/root_run_id/call_depth`；显式 revision 使用不可变快照。保存时静态检查调用环与深度 ≤8，运行期再沿 lineage 防御。
@@ -169,7 +170,7 @@ WHERE tenant_id = ? AND run_id = ?;
 ## 13. 特性开关
 
 - `lightningpom.pipeline.enabled=false`：关闭 pipeline 控制器与执行组件，权限快照过滤 `pipelines` 页面和按钮，API 返回 404。
-- V118–V132 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，链另受 `lightningpom.pipeline.chains.enabled=false` 控制。
+- V118–V133 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，链另受 `lightningpom.pipeline.chains.enabled=false` 控制，矩阵/循环/高级 join 分别受 `matrix/loops/joins.enabled=false` 控制。
 - 关闭开关不会取消已经存在的 run 数据库事实，但控制面不再推进它们；重新打开后由 reconciler 按租约规则收敛。
 
 ## 14. 明确不做

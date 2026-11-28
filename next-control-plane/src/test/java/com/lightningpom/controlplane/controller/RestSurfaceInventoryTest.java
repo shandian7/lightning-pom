@@ -302,6 +302,7 @@ class RestSurfaceInventoryTest {
             "POST /api/v1/pipeline-runs/{runId}/cancel",
             "POST /api/v1/pipeline-runs/{runId}/rerun",
             "POST /api/v1/pipeline-runs/{runId}/retry",
+            "POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry",
             "POST /api/v1/pipeline-runs/{runId}/pause",
             "POST /api/v1/pipeline-runs/{runId}/resume",
             "POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve",

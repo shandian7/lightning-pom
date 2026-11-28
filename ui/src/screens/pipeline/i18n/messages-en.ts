@@ -46,6 +46,9 @@ export const pipelineEn = {
   'pipelines.history': 'Run history',
   'pipelines.runNo': 'Run number',
   'pipelines.timeline': 'Stage timeline',
+  'pipelines.instances': 'Instances',
+  'pipelines.instance': 'Instance',
+  'pipelines.retryStage': 'Retry stage',
   'pipelines.logs': 'Stage logs',
   'pipelines.noScriptOutput':
     'Stdout and stderr are collected; output beyond the retention limit is marked truncated.',
@@ -93,6 +96,7 @@ export const pipelineEn = {
   'pipelines.approval.status': 'Approval status',
   'pipelines.approval.approvers': 'Approvers',
   'pipelines.approval.deadline': 'Approval deadline',
+  'pipelines.approval.quorum': 'Approval votes',
   'pipelines.approval.approve': 'Approve',
   'pipelines.approval.reject': 'Reject',
   'pipelines.approval.comment': 'Approval comment',

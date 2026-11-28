@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
+import com.lightningpom.core.pipeline.PipelineApprovalVote;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineChainEvent;
 import com.lightningpom.core.pipeline.PipelineChainStore;
@@ -26,6 +27,7 @@ import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRetryRequest;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
@@ -144,6 +146,44 @@ class MysqlPipelineStoreTest {
         assertFalse(chains.createEvent(event));
         assertTrue(chains.claimEvent(upstream.tenantId(), event.id(), "mysql-token", AT.plusSeconds(30), AT));
         assertFalse(chains.claimEvent(upstream.tenantId(), event.id(), "other-token", AT.plusSeconds(30), AT));
+    }
+
+    @Test
+    void stageRetryRequestsAreUniqueAndTerminalRunsReopenOnceOnMysql() {
+        PipelineDefinition definition = definition();
+        PipelineStore pipelines = store();
+        pipelines.createDefinition(definition);
+        PipelineRun run = pipelines.createRun(definition, run(definition, 1)).run();
+        UUID tenant = definition.tenantId();
+        assertTrue(pipelines.claimRun(tenant, run.id(), 0, "instance", AT.plusSeconds(90), AT));
+        PipelineStageRun stage = stage(run, UUID.randomUUID());
+        pipelines.createStage(stage, 1);
+        assertTrue(pipelines.finishRun(tenant, run.id(), 1, PipelineRunStatus.FAILED, "BUILD_FAILED", "failed", AT));
+        PipelineStageRetryRequest request = new PipelineStageRetryRequest(
+                UUID.randomUUID(),
+                tenant,
+                run.id(),
+                stage.id(),
+                "instance-1",
+                "agent-1",
+                "retry-1",
+                "a".repeat(64),
+                2,
+                AT);
+
+        assertTrue(pipelines.createStageRetryRequest(request));
+        assertFalse(pipelines.createStageRetryRequest(request));
+        assertEquals(
+                request,
+                pipelines.findStageRetryRequest(tenant, run.id(), "retry-1").orElseThrow());
+        assertTrue(pipelines.reopenRunForStageRetry(
+                tenant, run.id(), PipelineRunStatus.FAILED, "instance", AT.plusSeconds(90), AT));
+        assertEquals(
+                PipelineRunStatus.QUEUED,
+                pipelines.findRun(tenant, run.id()).orElseThrow().status());
+        assertEquals(2, pipelines.findRun(tenant, run.id()).orElseThrow().fencingToken());
+        assertFalse(pipelines.reopenRunForStageRetry(
+                tenant, run.id(), PipelineRunStatus.FAILED, "instance", AT.plusSeconds(90), AT));
     }
 
     @Test
@@ -483,7 +523,7 @@ class MysqlPipelineStoreTest {
         assertTrue(pipelines.startStage(tenant, stage.id(), 1, AT, AT.plusSeconds(60)));
         assertTrue(pipelines.pauseForApproval(
                 tenant, run.id(), stage.id(), 1, AT.plusSeconds(60), AT.plusSeconds(120), AT));
-        JdbcPipelineApprovalStore approvals = new JdbcPipelineApprovalStore(jdbc);
+        JdbcPipelineApprovalStore approvals = new JdbcPipelineApprovalStore(jdbc, DatabaseVendor.MYSQL);
         PipelineApproval approval = new PipelineApproval(
                 UUID.randomUUID(),
                 tenant,
@@ -508,6 +548,12 @@ class MysqlPipelineStoreTest {
         assertEquals(
                 PipelineApprovalStatus.APPROVED,
                 approvals.find(tenant, stage.id()).orElseThrow().status());
+        UUID approver = UUID.randomUUID();
+        PipelineApprovalVote vote = new PipelineApprovalVote(
+                tenant, approval.id(), approver, PipelineApprovalVote.Decision.APPROVE, "ok", AT.plusSeconds(1));
+        assertTrue(approvals.castVote(vote));
+        assertFalse(approvals.castVote(vote));
+        assertEquals(1, approvals.votes(tenant, approval.id()).size());
     }
 
     @Test

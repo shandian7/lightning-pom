@@ -225,7 +225,8 @@ class SchemaParityTest {
                         "pipeline_subrun_event",
                         "pipeline_approval_vote",
                         "pipeline_definition_revision",
-                        "pipeline_simulation"),
+                        "pipeline_simulation",
+                        "pipeline_stage_retry_request"),
                 cumulative(SQLITE).keySet());
         assertTrue(
                 cumulative(SQLITE).get("file_transfer").contains("progress_at_epoch_millis"),

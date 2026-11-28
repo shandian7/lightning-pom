@@ -448,6 +448,13 @@ export interface PipelineGraphEdge {
   state: string;
 }
 
+export interface PipelineApprovalVoteView {
+  approverId: string;
+  decision: 'APPROVE' | 'REJECT';
+  comment: string | null;
+  decidedAtEpochMillis: number;
+}
+
 export interface PipelineApprovalView {
   id: string;
   stageRunId: string;
@@ -458,6 +465,7 @@ export interface PipelineApprovalView {
   decidedAtEpochMillis: number | null;
   decidedBy: string | null;
   comment: string | null;
+  votes: PipelineApprovalVoteView[];
 }
 
 export interface PipelineStageView {
@@ -495,6 +503,9 @@ export interface PipelineStageView {
   rowRole: PipelineStageRowRole;
   instanceKey: string;
   instanceIndex: number;
+  matrixValuesJson: string;
+  aggregateStageRunId: string | null;
+  parentStageRunId: string | null;
   maxAttempts: number;
   currentAttempt: number;
   nextRetryAtEpochMillis: number | null;
@@ -509,6 +520,12 @@ export interface PipelineStageView {
   queueExpiresAtEpochMillis: number | null;
   claimToken: string | null;
   claimExpiresAtEpochMillis: number | null;
+}
+
+export interface PipelineStageRetryAccepted {
+  runId: string;
+  stageRunId: string;
+  attempt: number;
 }
 
 export interface PipelineLogEntry {
@@ -939,6 +956,21 @@ export async function rejectPipelineApproval(
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+}
+
+export async function retryPipelineStage(
+  runId: string,
+  stageRunId: string,
+  instanceKey?: string,
+  targetKey?: string,
+): Promise<PipelineStageRetryAccepted | Failure> {
+  const response = await post(
+    `${runPath(runId)}/stages/${stageRunId}/retry` as ApiCallPath,
+    requestBody('RetryStage', { instanceKey, targetKey, idempotencyKey: crypto.randomUUID() }),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineStageRetryAccepted | Failure;
 }
 
 export async function cancelPipelineRun(id: string): Promise<PipelineCancelView | Failure> {

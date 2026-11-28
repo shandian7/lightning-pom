@@ -68,10 +68,14 @@ public record PipelineStageExecution(
     }
 
     public static PipelineStageExecution aggregate(int maxAttempts, String concurrencyKey) {
+        return aggregate(maxAttempts, concurrencyKey, "{}");
+    }
+
+    public static PipelineStageExecution aggregate(int maxAttempts, String concurrencyKey, String matrixValuesJson) {
         return new PipelineStageExecution(
                 "",
                 0,
-                "{}",
+                matrixValuesJson,
                 maxAttempts,
                 1,
                 null,

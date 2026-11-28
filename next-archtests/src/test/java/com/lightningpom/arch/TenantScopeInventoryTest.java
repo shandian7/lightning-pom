@@ -81,16 +81,16 @@ class TenantScopeInventoryTest {
             "pipeline_subrun_event",
             "pipeline_approval_vote",
             "pipeline_definition_revision",
-            "pipeline_simulation");
+            "pipeline_simulation",
+            "pipeline_stage_retry_request");
 
-    /** V130 tables reserved for later 3C/3E writers; no runtime insert exists in 3B.2. */
+    /** V130 tables reserved for later 3E writers; no runtime insert exists yet. */
     private static final Set<String> UNWRITTEN_TENANT_TABLES = Set.of(
             "pipeline_grant",
             "pipeline_template_share",
             "pipeline_queue_item",
             "pipeline_resource_lock",
-            "pipeline_concurrency_policy",
-            "pipeline_approval_vote");
+            "pipeline_concurrency_policy");
 
     /** Writes whose predicate names no tenant, and the argument each one was made on. */
     private static final Map<String, String> UNSCOPED_WRITES = unscopedWrites();

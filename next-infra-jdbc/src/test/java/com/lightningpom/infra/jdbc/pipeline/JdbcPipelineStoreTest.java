@@ -210,18 +210,11 @@ class JdbcPipelineStoreTest {
     @Test
     void v2AggregateAttemptsRetriesAndLogsRemainDistinct(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-attempts.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = v2Definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "deploy-prod"))
-                    .run();
-            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
-            PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
-            PipelineStageRun first = graphAttempt(run, aggregate, 1);
-            store.createStage(aggregate, 1);
-            store.createStage(first, 1);
-            assertTrue(store.startStage(TENANT, first.id(), 1, AT, AT.plusSeconds(60)));
+            SeededV2Attempt seeded = seedV2Attempt(fixture);
+            PipelineStore store = seeded.store();
+            PipelineRun run = seeded.run();
+            PipelineStageRun aggregate = seeded.aggregate();
+            PipelineStageRun first = seeded.first();
             store.appendLog(TENANT, run.id(), first.id(), 1, 1, 1, "first\n", 6, AT);
             assertTrue(store.finishStage(
                     TENANT, run.id(), first.id(), 1, PipelineStageStatus.FAILED, "TIMEOUT", null, null, AT));
@@ -271,18 +264,11 @@ class JdbcPipelineStoreTest {
     @Test
     void v2UniqueKeysRejectDuplicateAggregateAttemptLogAndArtifact(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-unique.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = v2Definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "deploy-prod"))
-                    .run();
-            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
-            PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
-            PipelineStageRun first = graphAttempt(run, aggregate, 1);
-            store.createStage(aggregate, 1);
-            store.createStage(first, 1);
-            assertTrue(store.startStage(TENANT, first.id(), 1, AT, AT.plusSeconds(60)));
+            SeededV2Attempt seeded = seedV2Attempt(fixture);
+            PipelineStore store = seeded.store();
+            PipelineRun run = seeded.run();
+            PipelineStageRun aggregate = seeded.aggregate();
+            PipelineStageRun first = seeded.first();
             assertThrows(RuntimeException.class, () -> store.createStage(graphAggregate(run, "build-app", 3), 1));
             assertThrows(RuntimeException.class, () -> store.createStage(graphAttempt(run, aggregate, 1), 1));
 
@@ -335,12 +321,9 @@ class JdbcPipelineStoreTest {
     @Test
     void v2PauseResumeTimeoutAndStageGraphStateRoundTrip(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-state.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = v2Definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "deploy-prod"))
-                    .run();
+            PipelineStore store = store(fixture);
+            PipelineDefinition definition = createDefinition(store, v2Definition());
+            PipelineRun run = createRun(store, definition, v2Run(definition, 1, "deploy-prod"));
             assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
             assertTrue(store.pauseRun(TENANT, run.id(), 1, AT));
             PipelineRun paused = store.findRun(TENANT, run.id()).orElseThrow();
@@ -718,15 +701,10 @@ class JdbcPipelineStoreTest {
     @Test
     void cancellationRequiresMatchingTokenAndConfirmedDescendants(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("cancel.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, run(definition, 1)).run();
-            store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT);
-            PipelineStageRun stage = stage(run);
-            store.createStage(stage, 1);
-            store.startStage(TENANT, stage.id(), 1, AT, AT.plusSeconds(60));
+            SeededStage seeded = seedRunningStage(fixture);
+            PipelineStore store = seeded.store();
+            PipelineRun run = seeded.run();
+            PipelineStageRun stage = seeded.stage();
             assertTrue(store.requestStageCancel(TENANT, stage.id(), "token", AT));
             assertFalse(store.acknowledgeStageCancel(
                     TENANT, run.id(), stage.id(), 1, "wrong", PipelineCancelResult.EXITED, true, false, AT));
@@ -761,15 +739,10 @@ class JdbcPipelineStoreTest {
     @Test
     void aReportedBuildResolvesItsStageAndALateAckNeverRewritesTheVerdict(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("activity.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, run(definition, 1)).run();
-            store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT);
-            PipelineStageRun stage = stage(run);
-            store.createStage(stage, 1);
-            store.startStage(TENANT, stage.id(), 1, AT, AT.plusSeconds(60));
+            SeededStage seeded = seedRunningStage(fixture);
+            PipelineStore store = seeded.store();
+            PipelineRun run = seeded.run();
+            PipelineStageRun stage = seeded.stage();
             UUID buildRunId = UUID.randomUUID();
             assertTrue(store.linkStage(
                     TENANT, stage.id(), 1, buildRunId, null, null, null, null, UUID.randomUUID(), null, AT));
@@ -986,11 +959,9 @@ class JdbcPipelineStoreTest {
     @Test
     void aStageOnlyMovesWhereTheStateTableAllows(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("transitions.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, run(definition, 1)).run();
+            PipelineStore store = store(fixture);
+            PipelineDefinition definition = createDefinition(store, definition());
+            PipelineRun run = createRun(store, definition, run(definition, 1));
             store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT);
 
             PipelineStageRun running = stage(run);
@@ -1019,27 +990,10 @@ class JdbcPipelineStoreTest {
     @Test
     void notificationDeliveryKeepsActualDeadState(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("notify.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, run(definition, 1)).run();
-            PipelineStageRun stage = stage(run);
-            store.createStage(stage, 0);
-            PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
-                    UUID.randomUUID(),
-                    TENANT,
-                    stage.id(),
-                    UUID.randomUUID(),
-                    null,
-                    PipelineNotificationStatus.PENDING,
-                    0,
-                    AT,
-                    null,
-                    null,
-                    AT,
-                    AT);
-            store.createNotification(delivery, 0);
+            NotificationSeed seeded = seedNotification(fixture);
+            PipelineStore store = seeded.store();
+            PipelineStageRun stage = seeded.stage();
+            PipelineNotificationDelivery delivery = seeded.delivery();
             PipelineNotificationDelivery dead = new PipelineNotificationDelivery(
                     delivery.id(),
                     TENANT,
@@ -1063,27 +1017,10 @@ class JdbcPipelineStoreTest {
     @Test
     void notificationClaimAllowsOneSenderAndRejectsAStaleResult(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("notify-claim.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, run(definition, 1)).run();
-            PipelineStageRun stage = stage(run);
-            store.createStage(stage, 0);
-            PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
-                    UUID.randomUUID(),
-                    TENANT,
-                    stage.id(),
-                    UUID.randomUUID(),
-                    null,
-                    PipelineNotificationStatus.PENDING,
-                    0,
-                    AT,
-                    null,
-                    null,
-                    AT,
-                    AT);
-            store.createNotification(delivery, 0);
+            NotificationSeed seeded = seedNotification(fixture);
+            PipelineStore store = seeded.store();
+            PipelineStageRun stage = seeded.stage();
+            PipelineNotificationDelivery delivery = seeded.delivery();
             Instant firstClaim = AT.plusSeconds(30);
             Instant staleClaim = AT.plusSeconds(60);
 
@@ -1111,11 +1048,9 @@ class JdbcPipelineStoreTest {
     @Test
     void aSubmittedNotificationKeepsItsRealResultAfterRunCancellation(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("notify-cancel.db"))) {
-            PipelineStore store = new JdbcPipelineStore(
-                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
-            PipelineDefinition definition = definition();
-            store.createDefinition(definition);
-            PipelineRun run = store.createRun(definition, run(definition, 1)).run();
+            PipelineStore store = store(fixture);
+            PipelineDefinition definition = createDefinition(store, definition());
+            PipelineRun run = createRun(store, definition, run(definition, 1));
             PipelineStageRun stage = stage(run);
             store.createStage(stage, 0);
             assertTrue(store.startStage(TENANT, stage.id(), 0, AT, AT.plusSeconds(60)));
@@ -1653,6 +1588,75 @@ class JdbcPipelineStoreTest {
                 AT.plusSeconds(3600),
                 AT,
                 attempt);
+    }
+
+    private record SeededStage(PipelineStore store, PipelineRun run, PipelineStageRun stage) {}
+
+    private record SeededV2Attempt(
+            PipelineStore store, PipelineRun run, PipelineStageRun aggregate, PipelineStageRun first) {}
+
+    private record NotificationSeed(
+            PipelineStore store, PipelineStageRun stage, PipelineNotificationDelivery delivery) {}
+
+    private static SeededStage seedRunningStage(SqliteFixture fixture) {
+        PipelineStore store = store(fixture);
+        PipelineDefinition definition = createDefinition(store, definition());
+        PipelineRun run = createRun(store, definition, run(definition, 1));
+        store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT);
+        PipelineStageRun stage = stage(run);
+        store.createStage(stage, 1);
+        store.startStage(TENANT, stage.id(), 1, AT, AT.plusSeconds(60));
+        return new SeededStage(store, run, stage);
+    }
+
+    private static SeededV2Attempt seedV2Attempt(SqliteFixture fixture) {
+        PipelineStore store = store(fixture);
+        PipelineDefinition definition = createDefinition(store, v2Definition());
+        PipelineRun run = createRun(store, definition, v2Run(definition, 1, "deploy-prod"));
+        assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
+        PipelineStageRun first = graphAttempt(run, aggregate, 1);
+        store.createStage(aggregate, 1);
+        store.createStage(first, 1);
+        assertTrue(store.startStage(TENANT, first.id(), 1, AT, AT.plusSeconds(60)));
+        return new SeededV2Attempt(store, run, aggregate, first);
+    }
+
+    private static NotificationSeed seedNotification(SqliteFixture fixture) {
+        PipelineStore store = store(fixture);
+        PipelineDefinition definition = createDefinition(store, definition());
+        PipelineRun run = createRun(store, definition, run(definition, 1));
+        PipelineStageRun stage = stage(run);
+        store.createStage(stage, 0);
+        PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
+                UUID.randomUUID(),
+                TENANT,
+                stage.id(),
+                UUID.randomUUID(),
+                null,
+                PipelineNotificationStatus.PENDING,
+                0,
+                AT,
+                null,
+                null,
+                AT,
+                AT);
+        store.createNotification(delivery, 0);
+        return new NotificationSeed(store, stage, delivery);
+    }
+
+    private static PipelineStore store(SqliteFixture fixture) {
+        return new JdbcPipelineStore(
+                fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+    }
+
+    private static PipelineDefinition createDefinition(PipelineStore store, PipelineDefinition definition) {
+        store.createDefinition(definition);
+        return definition;
+    }
+
+    private static PipelineRun createRun(PipelineStore store, PipelineDefinition definition, PipelineRun run) {
+        return store.createRun(definition, run).run();
     }
 
     private static PipelineDefinition definition() {

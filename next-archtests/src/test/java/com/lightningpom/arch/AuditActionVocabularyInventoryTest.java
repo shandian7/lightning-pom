@@ -128,6 +128,9 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");
         VOCABULARY.put("pipeline.pause", "RunPipelineUseCase - an operator manually paused a running pipeline");
         VOCABULARY.put("pipeline.resume", "RunPipelineUseCase - an operator resumed a manually paused pipeline");
+        VOCABULARY.put(
+                "pipeline.run.retry.stage",
+                "RetryPipelineStageUseCase - a terminal aggregate stage or matrix instance and its descendants were reset");
         VOCABULARY.put("pipeline.approve", "DecidePipelineApprovalUseCase - a pending approval was decided");
         VOCABULARY.put("pipeline.chain.create", "ManagePipelineChainsUseCase - a same-tenant chain edge was created");
         VOCABULARY.put("pipeline.chain.update", "ManagePipelineChainsUseCase - a chain edge was edited or enabled");

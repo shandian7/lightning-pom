@@ -27,10 +27,11 @@ mysql_gate() {
   # The profile is load-bearing here, not decoration: the MySQL driver lives in next-control-plane's
   # cluster-profile test scope, and a contract run that reaches MysqlCommandBatchDispatcherTest without it
   # fails on "No suitable driver" the moment the URL is set rather than skipping.
-  "$MVN" -B -ntp -Pcluster -pl :next-contract-tests -am test \
+  "$MVN" -B -ntp -Pcluster -pl :next-contract-tests -am verify \
     -Dlightningpom.test.mysql.url="$MYSQL_URL" \
     -Dlightningpom.test.mysql.username="$MYSQL_USER" \
-    -Dlightningpom.test.mysql.password="$MYSQL_PASSWORD"
+    -Dlightningpom.test.mysql.password="$MYSQL_PASSWORD" \
+    -Dspotless.ratchetFrom="$RATCHET"
 }
 
 browser_gate() {

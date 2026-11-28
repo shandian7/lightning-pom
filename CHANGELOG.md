@@ -8,6 +8,9 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ### Added
 
+- Phase-three 3C advanced orchestration: ANY/QUORUM short-circuiting,
+  matrices/dynamic fan-out, FOR_EACH/WHILE loops, BRANCH quorum votes,
+  instance-aware run details and idempotent manual stage/instance retry.
 - Phase-three 3B.2 same-tenant pipeline chains: validated chain configuration,
   durable terminal-run outbox, idempotent dispatch, SKIP/QUEUE handling, lineage
   and TTL guards, chain-event history in the console, and audit/metrics support.

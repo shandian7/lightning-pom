@@ -60,6 +60,28 @@ public interface PipelineStore {
 
     boolean heartbeatRun(UUID tenantId, UUID runId, long token, String owner, Instant leaseExpiresAt, Instant now);
 
+    boolean reopenRunForStageRetry(
+            UUID tenantId,
+            UUID runId,
+            PipelineRunStatus expectedStatus,
+            String owner,
+            Instant leaseExpiresAt,
+            Instant now);
+
+    Optional<PipelineStageRetryRequest> findStageRetryRequest(UUID tenantId, UUID runId, String idempotencyKey);
+
+    boolean createStageRetryRequest(PipelineStageRetryRequest request);
+
+    boolean resetStageForRetry(
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            long runToken,
+            PipelineStageStatus status,
+            Instant nextRetryAt,
+            String outputsJson,
+            Instant now);
+
     /** Fencing CAS used by the reconciler to take over a stale active run. */
     boolean recoverRun(
             UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now);
@@ -78,6 +100,8 @@ public interface PipelineStore {
     boolean requestRunTimeout(UUID tenantId, UUID runId, Instant deadline, Instant requestedAt);
 
     List<PipelineStageRun> stages(UUID tenantId, UUID runId);
+
+    List<PipelineStageSnapshot> runStageSnapshots(UUID tenantId, UUID runId);
 
     PipelineStageSnapshot stageSnapshot(UUID tenantId, UUID runId, String stageKey);
 
@@ -141,6 +165,8 @@ public interface PipelineStore {
             Instant now);
 
     boolean setStageGraphState(UUID tenantId, UUID stageRunId, String conditionResult, String joinResult, Instant now);
+
+    boolean setStageInstancePlan(UUID tenantId, UUID stageRunId, String instancePlanJson, Instant now);
 
     boolean setStageOutputs(UUID tenantId, UUID stageRunId, String outputsJson, Instant now);
 

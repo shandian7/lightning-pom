@@ -615,6 +615,9 @@ public final class PipelineExpressionCompiler {
             if (root.equals("vars") && path.size() >= 2) {
                 return PipelineExpressionType.ANY;
             }
+            if ((root.equals("result") || root.equals("outputs") || root.equals("artifacts")) && path.size() == 1) {
+                return PipelineExpressionType.JSON;
+            }
             if ((root.equals("result") || root.equals("outputs") || root.equals("artifacts")) && path.size() >= 2) {
                 return PipelineExpressionType.ANY;
             }
@@ -656,8 +659,13 @@ public final class PipelineExpressionCompiler {
             if (root.equals("matrix") && path.size() >= 2 && scope.matrixContext()) {
                 return PipelineExpressionType.ANY;
             }
-            if (root.equals("repeat") && path.size() >= 2 && scope.repeatContext()) {
-                return PipelineExpressionType.ANY;
+            if (root.equals("repeat") && path.size() == 2 && scope.repeatContext()) {
+                return switch (path.get(1)) {
+                    case "index" -> PipelineExpressionType.NUMBER;
+                    case "outputs" -> PipelineExpressionType.LIST;
+                    case "item" -> PipelineExpressionType.ANY;
+                    default -> throw unknown(path);
+                };
             }
             throw unknown(path);
         }

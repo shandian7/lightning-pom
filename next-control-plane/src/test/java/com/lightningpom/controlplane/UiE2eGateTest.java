@@ -62,10 +62,10 @@ class UiE2eGateTest {
                     output.contains("# skipped 0"),
                     () -> "the browser gate skipped a case instead of asking it; output:\n" + tail(output));
             assertTrue(
-                    output.contains("# pass 5"),
-                    () -> "the browser gate did not report five passing cases (sign-in chain, signed-out\n"
+                    output.contains("# pass 6"),
+                    () -> "the browser gate did not report six passing cases (sign-in chain, signed-out\n"
                             + "console, phone-viewport drawer navigation, pseudo-localised overflow, pipeline"
-                            + " page listing); output:\n"
+                            + " page listing, matrix instance retry); output:\n"
                             + tail(output));
             assertTrue(
                     output.contains("# fail 0"),

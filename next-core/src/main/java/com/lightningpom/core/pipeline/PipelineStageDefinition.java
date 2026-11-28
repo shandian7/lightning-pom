@@ -24,7 +24,8 @@ public record PipelineStageDefinition(
         Instant createdAt,
         Instant updatedAt,
         List<PipelineDependency> dependsOn,
-        PipelineStageOrchestration orchestration) {
+        PipelineStageOrchestration orchestration)
+        implements PipelineStageViewSource {
 
     public PipelineStageDefinition {
         Objects.requireNonNull(id, "id");

@@ -16,6 +16,12 @@ public interface PipelineApprovalStore {
 
     void create(PipelineApproval approval, long runToken);
 
+    List<PipelineApprovalVote> votes(UUID tenantId, UUID approvalId);
+
+    Optional<PipelineApprovalVote> findVote(UUID tenantId, UUID approvalId, UUID approverId);
+
+    boolean castVote(PipelineApprovalVote vote);
+
     boolean decide(
             UUID tenantId,
             UUID stageRunId,

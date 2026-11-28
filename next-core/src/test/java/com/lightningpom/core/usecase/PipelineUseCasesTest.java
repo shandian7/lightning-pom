@@ -701,6 +701,15 @@ class PipelineUseCasesTest {
             runs.put(run.id(), withStatus(run, status, null, null, at));
         }
 
+        private List<PipelineDefinition> matchingDefinitions(Object[] args) {
+            return definitions.values().stream()
+                    .filter(row -> row.tenantId().equals(args[0]) && row.deletedAt() == null)
+                    .filter(row -> args[1] == null || row.name().contains((String) args[1]))
+                    .filter(row -> args[2] == null || row.enabled() == (Boolean) args[2])
+                    .filter(row -> args[3] == null || row.options().formatVersion() == (Integer) args[3])
+                    .toList();
+        }
+
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             return switch (method.getName()) {
@@ -712,22 +721,12 @@ class PipelineUseCasesTest {
                                     row.tenantId().equals(args[0]) && row.name().equals(args[1]))
                             .findFirst();
                 case "definitions" ->
-                    definitions.values().stream()
-                            .filter(row -> row.tenantId().equals(args[0]) && row.deletedAt() == null)
-                            .filter(row -> args[1] == null || row.name().contains((String) args[1]))
-                            .filter(row -> args[2] == null || row.enabled() == (Boolean) args[2])
-                            .filter(row -> args[3] == null || row.options().formatVersion() == (Integer) args[3])
+                    matchingDefinitions(args).stream()
                             .sorted(Comparator.comparing(PipelineDefinition::createdAt))
                             .skip((long) args[5])
                             .limit((int) args[4])
                             .toList();
-                case "countDefinitions" ->
-                    (int) definitions.values().stream()
-                            .filter(row -> row.tenantId().equals(args[0]) && row.deletedAt() == null)
-                            .filter(row -> args[1] == null || row.name().contains((String) args[1]))
-                            .filter(row -> args[2] == null || row.enabled() == (Boolean) args[2])
-                            .filter(row -> args[3] == null || row.options().formatVersion() == (Integer) args[3])
-                            .count();
+                case "countDefinitions" -> matchingDefinitions(args).size();
                 case "createDefinition" -> {
                     createDefinition((PipelineDefinition) args[0]);
                     yield null;

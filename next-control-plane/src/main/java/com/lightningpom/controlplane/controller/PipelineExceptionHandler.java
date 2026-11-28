@@ -23,6 +23,7 @@ import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineStageNotRetryableException;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import java.util.UUID;
 import org.springframework.core.annotation.Order;
@@ -93,6 +94,12 @@ public class PipelineExceptionHandler {
         ErrorView error = new ErrorView(e.getMessage(), "PIPELINE_CONFLICT");
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ConflictView(error.error(), error.code(), e.activeRunId()));
+    }
+
+    @ExceptionHandler(PipelineStageNotRetryableException.class)
+    ResponseEntity<ErrorView> stageNotRetryable(PipelineStageNotRetryableException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_STAGE_NOT_RETRYABLE"));
     }
 
     @ExceptionHandler(PipelineIdempotencyConflictException.class)

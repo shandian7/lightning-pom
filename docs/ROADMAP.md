@@ -4,7 +4,7 @@ LightningPom is a self-hosted operations platform: a Java control plane, a node 
 
 ## Current capabilities
 
-The HTTP surface has 279 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
+The HTTP surface has 280 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
 
 | Area | Current state |
 |---|---|
@@ -14,7 +14,7 @@ The HTTP surface has 279 controller entries, plus the logout route handled by Sp
 | Docker and Swarm | Delivered: container and image reads/lifecycle, logs, interactive exec, private registries, Swarm services and cluster operations |
 | Builds and repositories | Delivered: Git/SVN repositories, build configurations, container builds, logs, webhooks, schedules and artifact collection |
 | Release and distribution | Delivered: multi-target batches, per-target steps, cancellation, history and file-level rollback |
-| Pipelines | Delivered through phase-three 3B.2: persistent orchestration, triggers, approvals, fan-out, multi-upstream release, tenant-local templates, DAG execution, sub-pipelines and same-tenant chains with durable dispatch history. Cross-tenant chains, advanced matrices/loops, the graph workbench and enterprise quotas remain in later slices. |
+| Pipelines | Delivered through phase-three 3C: persistent orchestration, triggers, approvals, fan-out, multi-upstream release, tenant-local templates, DAG execution, sub-pipelines, same-tenant chains, ANY/QUORUM short-circuiting, matrices/dynamic fan-out, controlled loops, BRANCH quorum votes and manual stage/instance retry. The graph workbench, cross-tenant chains/templates and enterprise quotas remain in 3D/3E. |
 | Services and monitoring | Delivered: supervised services, health probes, metrics history, alerts, notification channels and audit-chain integrity |
 | System operations | Delivered: backup/restore, certificates, system settings, signed self-upgrade and rollback |
 
@@ -35,7 +35,7 @@ These are product decisions, not missing implementations. Changes to them requir
 2. **Release and supply-chain hardening** — signed release assets and checksums. Dependency scanning (CVSS >= 7 push gate), secret scanning and reproducible package verification are already gated; see [QUALITY-BASELINE.md](QUALITY-BASELINE.md).
 3. **Operational hardening** — backup/restore drills, upgrade drills, deployment templates and production configuration guidance.
 4. **Adoption and documentation** — quick-start examples, screenshots, deployment recipes and contributor walkthroughs.
-5. **Declarative pipeline orchestration (phase three)** — 3A and 3B.1/3B.2 are delivered; remaining slices are matrices/controlled loops, advanced joins and approvals, the graph workbench, cross-tenant grants/templates, quotas, audit and operational hardening. Each slice remains independently reversible; planned routes do not enter the machine-readable contract baseline until implemented.
+5. **Declarative pipeline orchestration (phase three)** — 3A, 3B and 3C are delivered; remaining slices are the graph workbench, cross-tenant grants/templates, quotas, audit and operational hardening. Each slice remains independently reversible; planned routes do not enter the machine-readable contract baseline until implemented.
 
 ## Release policy
 

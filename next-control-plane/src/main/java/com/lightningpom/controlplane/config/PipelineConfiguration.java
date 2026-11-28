@@ -32,6 +32,7 @@ import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
 import com.lightningpom.core.usecase.ReceivePipelineHookUseCase;
+import com.lightningpom.core.usecase.RetryPipelineStageUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.SimulatePipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
@@ -72,8 +73,8 @@ public class PipelineConfiguration {
     }
 
     @Bean
-    PipelineApprovalStore pipelineApprovalStore(JdbcTemplate jdbc) {
-        return new JdbcPipelineApprovalStore(jdbc);
+    PipelineApprovalStore pipelineApprovalStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        return new JdbcPipelineApprovalStore(jdbc, vendor);
     }
 
     @Bean
@@ -227,6 +228,15 @@ public class PipelineConfiguration {
             PipelineFeatures features) {
         return new RunPipelineUseCase(
                 store, validator, audit, unitOfWork, queueLease, cancelAckTimeout, deliveryFailureAffectsRun, features);
+    }
+
+    @Bean
+    RetryPipelineStageUseCase retryPipelineStageUseCase(
+            PipelineStore store,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease) {
+        return new RetryPipelineStageUseCase(store, audit, unitOfWork, lease);
     }
 
     @Bean

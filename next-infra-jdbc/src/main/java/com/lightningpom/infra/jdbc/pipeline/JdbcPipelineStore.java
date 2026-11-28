@@ -19,6 +19,7 @@ import com.lightningpom.core.pipeline.PipelineRunPage;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageLogChunk;
+import com.lightningpom.core.pipeline.PipelineStageRetryRequest;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
@@ -153,6 +154,34 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " heartbeat_at_epoch_millis = ?, fencing_token = fencing_token + 1,"
                     + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
                     + " AND status IN ('QUEUED', 'RUNNING', 'PAUSED', 'CANCELLING') AND fencing_token = ?";
+    private static final String REOPEN_RUN_FOR_STAGE_RETRY = "UPDATE pipeline_run SET status = 'QUEUED',"
+            + " queue_state = 'WAITING', queued_at_epoch_millis = ?, queue_expires_at_epoch_millis = NULL,"
+            + " outputs_json = '{}', ended_at_epoch_millis = NULL, error_code = NULL, error_message = NULL,"
+            + " cancel_requested_at_epoch_millis = NULL, cancel_deadline_at_epoch_millis = NULL,"
+            + " lease_owner_instance_id = NULL, lease_expires_at_epoch_millis = NULL, heartbeat_at_epoch_millis = NULL,"
+            + " fencing_token = fencing_token + 1, updated_at_epoch_millis = ?"
+            + " WHERE tenant_id = ? AND id = ? AND status = ? AND ended_at_epoch_millis IS NOT NULL";
+    private static final String SELECT_STAGE_RETRY_REQUEST =
+            "SELECT tenant_id, id, run_id, stage_run_id, instance_key, target_key, idempotency_key,"
+                    + " request_sha256, result_attempt, created_at_epoch_millis"
+                    + " FROM pipeline_stage_retry_request WHERE tenant_id = ? AND run_id = ? AND idempotency_key = ?";
+    private static final String INSERT_STAGE_RETRY_REQUEST = "INSERT INTO pipeline_stage_retry_request"
+            + " (tenant_id, id, run_id, stage_run_id, instance_key, target_key, idempotency_key, request_sha256,"
+            + " result_attempt, created_at_epoch_millis) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+            + " WHERE NOT EXISTS (SELECT 1 FROM pipeline_stage_retry_request"
+            + " WHERE tenant_id = ? AND run_id = ? AND idempotency_key = ?)";
+    private static final RowMapper<PipelineStageRetryRequest> STAGE_RETRY_REQUEST_MAPPER =
+            (row, index) -> new PipelineStageRetryRequest(
+                    UUID.fromString(row.getString("id")),
+                    UUID.fromString(row.getString("tenant_id")),
+                    UUID.fromString(row.getString("run_id")),
+                    UUID.fromString(row.getString("stage_run_id")),
+                    row.getString("instance_key"),
+                    row.getString("target_key"),
+                    row.getString("idempotency_key"),
+                    row.getString("request_sha256"),
+                    row.getObject("result_attempt", Integer.class),
+                    Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")));
     private static final String FINISH_RUN =
             "UPDATE pipeline_run SET status = ?, error_code = ?, error_message = ?, ended_at_epoch_millis = ?,"
                     + " lease_owner_instance_id = NULL, lease_expires_at_epoch_millis = NULL,"
@@ -394,6 +423,18 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " current_attempt = ?, next_retry_at_epoch_millis = ?, last_failure_code = ?,"
                     + " outputs_json = ?, ended_at_epoch_millis = ?, queue_state = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ? AND row_role = 'AGGREGATE'";
+    private static final String RESET_STAGE_FOR_RETRY =
+            "UPDATE pipeline_stage_run SET status = ?, error_code = NULL, error_message = NULL, reason = NULL,"
+                    + " next_retry_at_epoch_millis = ?, outputs_json = ?, ended_at_epoch_millis = NULL,"
+                    + " queue_state = ?, updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND run_id = ? AND id = ? AND row_role = 'AGGREGATE'"
+                    + " AND status IN ('SUCCEEDED','FAILED','SKIPPED','CANCELLED','PARTIAL','ABNORMAL')"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
+                    + " AND r.id = pipeline_stage_run.run_id AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED','RUNNING','PAUSED'))";
+    private static final String SET_STAGE_INSTANCE_PLAN =
+            "UPDATE pipeline_stage_run SET matrix_values_json = ?, updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND row_role = 'AGGREGATE'";
     private static final String SET_STAGE_GRAPH_STATE =
             "UPDATE pipeline_stage_run SET condition_result = ?, join_result = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ?";
@@ -463,35 +504,28 @@ public class JdbcPipelineStore implements PipelineStore {
     @Override
     public List<PipelineDefinition> definitions(
             UUID tenantId, String name, Boolean enabled, Integer formatVersion, int limit, long offset) {
-        StringBuilder predicate = new StringBuilder(
-                " FROM pipeline_definition WHERE tenant_id = ?" + " AND deleted_at_epoch_millis IS NULL");
-        List<Object> args = new ArrayList<>();
-        args.add(tenantId.toString());
-        if (name != null && !name.isBlank()) {
-            predicate.append(" AND name LIKE ?");
-            args.add("%" + name.trim() + "%");
-        }
-        if (enabled != null) {
-            predicate.append(" AND enabled = ?");
-            args.add(enabled);
-        }
-        if (formatVersion != null) {
-            predicate.append(" AND definition_format_version = ?");
-            args.add(formatVersion);
-        }
-        predicate.append(" ORDER BY updated_at_epoch_millis DESC, id LIMIT ? OFFSET ?");
-        args.add(limit);
-        args.add(offset);
-        String sql = "SELECT " + DEFINITION_COLUMNS + predicate;
-        return jdbc.query(sql, DEFINITION_MAPPER, args.toArray()).stream()
+        DefinitionPredicate filter = definitionPredicate(tenantId, name, enabled, formatVersion);
+        filter.args().add(limit);
+        filter.args().add(offset);
+        String sql = "SELECT " + DEFINITION_COLUMNS + filter.sql()
+                + " ORDER BY updated_at_epoch_millis DESC, id LIMIT ? OFFSET ?";
+        return jdbc.query(sql, DEFINITION_MAPPER, filter.args().toArray()).stream()
                 .map(this::withStages)
                 .toList();
     }
 
     @Override
     public int countDefinitions(UUID tenantId, String name, Boolean enabled, Integer formatVersion) {
-        StringBuilder predicate = new StringBuilder(
-                " FROM pipeline_definition WHERE tenant_id = ?" + " AND deleted_at_epoch_millis IS NULL");
+        DefinitionPredicate filter = definitionPredicate(tenantId, name, enabled, formatVersion);
+        String sql = "SELECT COUNT(*)" + filter.sql();
+        Integer count = jdbc.queryForObject(sql, Integer.class, filter.args().toArray());
+        return count == null ? 0 : count;
+    }
+
+    private DefinitionPredicate definitionPredicate(
+            UUID tenantId, String name, Boolean enabled, Integer formatVersion) {
+        StringBuilder predicate =
+                new StringBuilder(" FROM pipeline_definition WHERE tenant_id = ? AND deleted_at_epoch_millis IS NULL");
         List<Object> args = new ArrayList<>();
         args.add(tenantId.toString());
         if (name != null && !name.isBlank()) {
@@ -506,9 +540,7 @@ public class JdbcPipelineStore implements PipelineStore {
             predicate.append(" AND definition_format_version = ?");
             args.add(formatVersion);
         }
-        String sql = "SELECT COUNT(*)" + predicate;
-        Integer count = jdbc.queryForObject(sql, Integer.class, args.toArray());
-        return count == null ? 0 : count;
+        return new DefinitionPredicate(predicate.toString(), args);
     }
 
     @Override
@@ -828,6 +860,64 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public boolean reopenRunForStageRetry(
+            UUID tenantId,
+            UUID runId,
+            PipelineRunStatus expectedStatus,
+            String owner,
+            Instant leaseExpiresAt,
+            Instant now) {
+        return jdbc.update(
+                        REOPEN_RUN_FOR_STAGE_RETRY,
+                        now.toEpochMilli(),
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        runId.toString(),
+                        expectedStatus.name())
+                == 1;
+    }
+
+    @Override
+    public Optional<PipelineStageRetryRequest> findStageRetryRequest(UUID tenantId, UUID runId, String idempotencyKey) {
+        return jdbc
+                .query(
+                        SELECT_STAGE_RETRY_REQUEST,
+                        STAGE_RETRY_REQUEST_MAPPER,
+                        tenantId.toString(),
+                        runId.toString(),
+                        idempotencyKey)
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public boolean createStageRetryRequest(PipelineStageRetryRequest request) {
+        try {
+            return jdbc.update(
+                            INSERT_STAGE_RETRY_REQUEST,
+                            request.tenantId().toString(),
+                            request.id().toString(),
+                            request.runId().toString(),
+                            request.stageRunId().toString(),
+                            request.instanceKey(),
+                            request.targetKey(),
+                            request.idempotencyKey(),
+                            request.requestSha256(),
+                            request.resultAttempt(),
+                            request.createdAt().toEpochMilli(),
+                            request.tenantId().toString(),
+                            request.runId().toString(),
+                            request.idempotencyKey())
+                    == 1;
+        } catch (DataAccessException conflict) {
+            if (ConstraintViolations.isUniqueViolation(conflict)) {
+                return false;
+            }
+            throw conflict;
+        }
+    }
+
+    @Override
     public boolean recoverRun(
             UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now) {
         return jdbc.update(
@@ -901,22 +991,27 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
-    public PipelineStageSnapshot stageSnapshot(UUID tenantId, UUID runId, String stageKey) {
+    public List<PipelineStageSnapshot> runStageSnapshots(UUID tenantId, UUID runId) {
         List<String> snapshots =
                 jdbc.queryForList(SELECT_STAGE_SNAPSHOT, String.class, tenantId.toString(), runId.toString());
         if (snapshots.isEmpty()) {
-            return null;
+            return List.of();
         }
         try {
             PipelineDefinitionSnapshot snapshot =
                     MAPPER.readValue(snapshots.getFirst(), PipelineDefinitionSnapshot.class);
-            return snapshot.stages().stream()
-                    .filter(stage -> stage.stageKey().equals(stageKey))
-                    .findFirst()
-                    .orElse(null);
+            return snapshot.stages();
         } catch (JacksonException invalid) {
             throw new IllegalStateException("pipeline definition snapshot is invalid", invalid);
         }
+    }
+
+    @Override
+    public PipelineStageSnapshot stageSnapshot(UUID tenantId, UUID runId, String stageKey) {
+        return runStageSnapshots(tenantId, runId).stream()
+                .filter(stage -> stage.stageKey().equals(stageKey))
+                .findFirst()
+                .orElse(null);
     }
 
     @Override
@@ -1126,6 +1221,41 @@ public class JdbcPipelineStore implements PipelineStore {
                         SET_STAGE_GRAPH_STATE,
                         conditionResult,
                         joinResult,
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        stageRunId.toString())
+                == 1;
+    }
+
+    @Override
+    public boolean resetStageForRetry(
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            long runToken,
+            PipelineStageStatus status,
+            Instant nextRetryAt,
+            String outputsJson,
+            Instant now) {
+        return jdbc.update(
+                        RESET_STAGE_FOR_RETRY,
+                        status.name(),
+                        instant(nextRetryAt),
+                        outputsJson,
+                        status == PipelineStageStatus.QUEUED ? PipelineQueueState.WAITING.name() : null,
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        runId.toString(),
+                        stageRunId.toString(),
+                        runToken)
+                == 1;
+    }
+
+    @Override
+    public boolean setStageInstancePlan(UUID tenantId, UUID stageRunId, String instancePlanJson, Instant now) {
+        return jdbc.update(
+                        SET_STAGE_INSTANCE_PLAN,
+                        instancePlanJson,
                         now.toEpochMilli(),
                         tenantId.toString(),
                         stageRunId.toString())
@@ -1783,6 +1913,8 @@ public class JdbcPipelineStore implements PipelineStore {
                 run.execution().definitionFormatVersion(),
                 run.execution().executionMode().name());
     }
+
+    private record DefinitionPredicate(String sql, List<Object> args) {}
 
     private static final RowMapper<PipelineDefinition> DEFINITION_MAPPER = JdbcPipelineRows::mapDefinition;
     private static final RowMapper<PipelineStageDefinition> STAGE_DEFINITION_MAPPER =

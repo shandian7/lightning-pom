@@ -158,6 +158,83 @@ class PipelineGraphPlannerTest {
                         .code());
     }
 
+    @Test
+    void anyJoinStartsAtThresholdAndShortCircuitsRemainingDependencies() {
+        PipelineDefinitionSnapshot snapshot = anyJoinSnapshot(null);
+
+        PipelineGraphPlanner.Plan plan = plan(snapshot, List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)));
+
+        assertEquals(Set.of("c"), readyKeys(plan));
+        assertEquals(
+                List.of("b"),
+                plan.dependencyActions().stream()
+                        .map(action -> action.definition().stageKey())
+                        .toList());
+        assertEquals(Boolean.FALSE, plan.dependencyActions().getFirst().cancel());
+        assertEquals("JOIN_SHORT_CIRCUIT", plan.dependencyActions().getFirst().reason());
+    }
+
+    @Test
+    void aFalseStageConditionDoesNotShortCircuitJoinDependencies() {
+        PipelineDefinitionSnapshot snapshot = anyJoinSnapshot("1 == 2");
+
+        PipelineGraphPlanner.Plan plan = plan(snapshot, List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)));
+
+        assertTrue(plan.ready().stream()
+                .noneMatch(ready -> ready.definition().stageKey().equals("c")));
+        assertTrue(plan.dependencyActions().isEmpty());
+        assertTrue(plan.skipped().stream()
+                .anyMatch(skip -> skip.definition().stageKey().equals("c") && "CONDITION_FALSE".equals(skip.reason())));
+    }
+
+    @Test
+    void anyJoinCancelsARemainingDependencyThatIsAlreadyRunning() {
+        PipelineDefinitionSnapshot snapshot = anyJoinSnapshot(null);
+
+        PipelineGraphPlanner.Plan plan = plan(
+                snapshot,
+                List.of(aggregate("a", PipelineStageStatus.SUCCEEDED), aggregate("b", PipelineStageStatus.RUNNING)));
+
+        assertEquals(Set.of("c"), readyKeys(plan));
+        assertEquals(Boolean.TRUE, plan.dependencyActions().getFirst().cancel());
+    }
+
+    @Test
+    void quorumWaitsForItsThresholdAndSkipsOnlyWhenItBecomesImpossible() {
+        PipelineDefinitionSnapshot snapshot = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null, PipelineFailurePolicy.CONTINUE),
+                stage("b", 1, PipelineRunIf.ON_SUCCESS, List.of(), null, PipelineFailurePolicy.CONTINUE),
+                stage("c", 2, PipelineRunIf.ON_SUCCESS, List.of(), null, PipelineFailurePolicy.CONTINUE),
+                stage(
+                        "join",
+                        3,
+                        PipelineRunIf.ON_SUCCESS,
+                        List.of("a", "b", "c"),
+                        null,
+                        new PipelineJoin(PipelineJoin.Mode.QUORUM, 2, true)));
+
+        PipelineGraphPlanner.Plan waiting = plan(snapshot, List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)));
+        assertEquals(0, waiting.dependencyActions().size());
+        assertTrue(waiting.ready().stream()
+                .noneMatch(ready -> ready.definition().stageKey().equals("join")));
+
+        PipelineGraphPlanner.Plan ready = plan(
+                snapshot,
+                List.of(aggregate("a", PipelineStageStatus.SUCCEEDED), aggregate("b", PipelineStageStatus.SUCCEEDED)));
+        assertEquals(Set.of("join"), readyKeys(ready));
+        assertEquals(
+                List.of("c"),
+                ready.dependencyActions().stream()
+                        .map(action -> action.definition().stageKey())
+                        .toList());
+
+        PipelineGraphPlanner.Plan impossible = plan(
+                snapshot,
+                List.of(aggregate("a", PipelineStageStatus.FAILED), aggregate("b", PipelineStageStatus.FAILED)));
+        assertTrue(impossible.skipped().stream()
+                .anyMatch(skip -> skip.definition().stageKey().equals("join") && "JOIN_NOT_MET".equals(skip.reason())));
+    }
+
     private static PipelineGraphPlanner.Plan plan(PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows) {
         return plan(snapshot, rows, FEATURES);
     }
@@ -257,6 +334,19 @@ class PipelineGraphPlannerTest {
                         .map(dependency -> new PipelineDependency(dependency, "SUCCESS"))
                         .toList(),
                 new PipelineStageOrchestration(when, join, null, null, null, null, List.of(), null, null));
+    }
+
+    private static PipelineDefinitionSnapshot anyJoinSnapshot(String when) {
+        return snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage("b", 1, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage(
+                        "c",
+                        2,
+                        PipelineRunIf.ON_SUCCESS,
+                        List.of("a", "b"),
+                        when,
+                        new PipelineJoin(PipelineJoin.Mode.ANY, null, true)));
     }
 
     private static PipelineStageRun aggregate(String key, PipelineStageStatus status) {

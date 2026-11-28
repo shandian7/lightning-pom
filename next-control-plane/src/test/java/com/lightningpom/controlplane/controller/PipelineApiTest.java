@@ -33,6 +33,7 @@ import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageExecution;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
@@ -85,6 +86,9 @@ import org.springframework.test.web.servlet.MvcResult;
             "lightningpom.pipeline.orchestration.enabled=true",
             "lightningpom.pipeline.dag.enabled=true",
             "lightningpom.pipeline.conditions.enabled=true",
+            "lightningpom.pipeline.joins.enabled=true",
+            "lightningpom.pipeline.matrix.enabled=true",
+            "lightningpom.pipeline.loops.enabled=true",
             "lightningpom.pipeline.chains.enabled=true"
         })
 class PipelineApiTest {
@@ -844,6 +848,113 @@ class PipelineApiTest {
     }
 
     @Test
+    void manualStageRetryIsIdempotentAndReturnsTheNextAttempt() throws Exception {
+        MockHttpSession owner = signIn();
+        MvcResult created = mvc.perform(post("/api/v1/pipelines")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(v2PipelineBody("v2-manual-retry")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String pipelineId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        MvcResult started = mvc.perform(post("/api/v1/pipelines/{id}/runs", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"triggerSource\":\"MANUAL\",\"parameters\":{\"env\":\"prod\"}}"))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String runId = JsonPath.read(started.getResponse().getContentAsString(), "$.id");
+        var run = pipelines
+                .findRun(TenantId.STANDALONE.value(), UUID.fromString(runId))
+                .orElseThrow();
+        assertTrue(pipelines.claimRun(
+                TenantId.STANDALONE.value(), run.id(), 0L, "test", Instant.now().plusSeconds(90), Instant.now()));
+        run = pipelines.findRun(TenantId.STANDALONE.value(), run.id()).orElseThrow();
+        var definition = pipelines
+                .findDefinition(TenantId.STANDALONE.value(), UUID.fromString(pipelineId))
+                .orElseThrow();
+        var definitionStage = definition.stages().getFirst();
+        Instant now = Instant.now();
+        var aggregate = new PipelineStageRun(
+                UUID.randomUUID(),
+                TenantId.STANDALONE.value(),
+                run.id(),
+                definitionStage.id(),
+                definitionStage.stageKey(),
+                0,
+                "",
+                null,
+                null,
+                PipelineStageStatus.FAILED,
+                definitionStage.configVersion(),
+                definitionStage.configJson(),
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                "BUILD_FAILED",
+                "failed",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now,
+                now,
+                now,
+                PipelineStageExecution.aggregate(1, null));
+        pipelines.createStage(aggregate, run.fencingToken());
+        assertTrue(pipelines.finishRun(
+                TenantId.STANDALONE.value(),
+                run.id(),
+                run.fencingToken(),
+                PipelineRunStatus.FAILED,
+                "BUILD_FAILED",
+                "failed",
+                now));
+
+        mvc.perform(post("/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry", runId, aggregate.id())
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PIPELINE_STAGE_NOT_RETRYABLE"));
+
+        for (int replay = 0; replay < 2; replay++) {
+            mvc.perform(post("/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry", runId, aggregate.id())
+                            .session(owner)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"idempotencyKey\":\"retry-stage-1\"}"))
+                    .andExpect(status().isAccepted())
+                    .andExpect(jsonPath("$.runId").value(runId))
+                    .andExpect(jsonPath("$.stageRunId").value(aggregate.id().toString()))
+                    .andExpect(jsonPath("$.attempt").value(2));
+        }
+
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/stages", runId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].rowRole").value("AGGREGATE"))
+                .andExpect(jsonPath("$[0].instanceKey").value(""))
+                .andExpect(jsonPath("$[0].matrixValuesJson").isString())
+                .andExpect(jsonPath("$[0].parentStageRunId").value(nullValue()));
+    }
+
+    @Test
     void onlyAConfiguredApproverCanDecideAPausedGate() throws Exception {
         MockHttpSession operator = signIn(OPERATOR, OPERATOR_SECRET);
         MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
@@ -1425,6 +1536,10 @@ class PipelineApiTest {
     }
 
     private String startRun(MockHttpSession session, String pipelineId) throws Exception {
+        return startRun(mvc, session, pipelineId);
+    }
+
+    static String startRun(MockMvc mvc, MockHttpSession session, String pipelineId) throws Exception {
         MvcResult accepted = mvc.perform(post("/api/v1/pipelines/{id}/runs", pipelineId)
                         .session(session)
                         .with(csrf())

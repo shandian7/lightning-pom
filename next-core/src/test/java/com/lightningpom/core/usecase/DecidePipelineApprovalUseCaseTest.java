@@ -9,11 +9,20 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.pipeline.ApprovalDeniedException;
 import com.lightningpom.core.pipeline.ApprovalNotPendingException;
 import com.lightningpom.core.pipeline.PipelineApproval;
+import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import com.lightningpom.core.pipeline.PipelineApprovalVote;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
@@ -66,6 +75,42 @@ class DecidePipelineApprovalUseCaseTest {
         assertEquals("system:pipeline-approval", decision.decidedBy());
         assertEquals(PipelineRunStatus.FAILED, expired.runStatus);
         assertEquals("APPROVAL_TIMEOUT", expired.reason);
+    }
+
+    @Test
+    void quorumRequiresDistinctVotesAndKeepsLateVotesWithoutChangingTheTerminalDecision() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID late = UUID.randomUUID();
+        Fixture fixture = new Fixture(NOW.plusSeconds(60), List.of(first, second, late), 2);
+        Principal firstCaller = new Principal(first.toString(), TENANT, Set.of(Role.OWNER));
+        Principal secondCaller = new Principal(second.toString(), TENANT, Set.of(Role.OWNER));
+        Principal lateCaller = new Principal(late.toString(), TENANT, Set.of(Role.OWNER));
+
+        PipelineApproval pending =
+                fixture.useCase.decide(firstCaller, TENANT, fixture.run.id(), fixture.stage.id(), true, "first", NOW);
+        assertEquals(PipelineApprovalStatus.PENDING, pending.status());
+        assertEquals(PipelineStageStatus.WAITING_APPROVAL, fixture.stage.status());
+        assertEquals(1, fixture.votes.size());
+
+        PipelineApproval approved =
+                fixture.useCase.decide(secondCaller, TENANT, fixture.run.id(), fixture.stage.id(), true, "second", NOW);
+        assertEquals(PipelineApprovalStatus.APPROVED, approved.status());
+        assertEquals(PipelineStageStatus.SUCCEEDED, fixture.stageStatus);
+        assertEquals(2, fixture.votes.size());
+
+        assertEquals(
+                approved,
+                fixture.useCase.decide(firstCaller, TENANT, fixture.run.id(), fixture.stage.id(), true, "first", NOW));
+        assertThrows(
+                ApprovalNotPendingException.class,
+                () -> fixture.useCase.decide(
+                        firstCaller, TENANT, fixture.run.id(), fixture.stage.id(), false, "changed", NOW));
+
+        PipelineApproval afterLateVote = fixture.useCase.decide(
+                lateCaller, TENANT, fixture.run.id(), fixture.stage.id(), false, "late dissent", NOW);
+        assertEquals(PipelineApprovalStatus.APPROVED, afterLateVote.status());
+        assertEquals(3, fixture.votes.size());
     }
 
     @Test
@@ -124,7 +169,10 @@ class DecidePipelineApprovalUseCaseTest {
         private final PipelineRun run;
         private final PipelineStageRun stage;
         private final List<String> actions = new ArrayList<>();
+        private final List<PipelineApprovalVote> votes = new ArrayList<>();
         private final AtomicReference<PipelineApproval> approval;
+        private final List<UUID> approvers;
+        private final int quorum;
         private final DecidePipelineApprovalUseCase useCase;
         private boolean decisionWorks = true;
         private boolean stageWorks = true;
@@ -134,6 +182,12 @@ class DecidePipelineApprovalUseCaseTest {
         private String reason;
 
         private Fixture(Instant deadline) {
+            this(deadline, List.of(APPROVER), 1);
+        }
+
+        private Fixture(Instant deadline, List<UUID> approvers, int quorum) {
+            this.approvers = List.copyOf(approvers);
+            this.quorum = quorum;
             UUID runId = UUID.randomUUID();
             UUID stageId = UUID.randomUUID();
             run = new PipelineRun(
@@ -205,13 +259,36 @@ class DecidePipelineApprovalUseCaseTest {
                     PipelineApprovalStatus.PENDING,
                     NOW,
                     deadline,
-                    List.of(APPROVER),
+                    approvers,
                     null,
                     null,
                     null));
             PipelineStore runs = proxy(PipelineStore.class, (proxy, method, args) -> switch (method.getName()) {
                 case "findStage" -> args[1].equals(stageId) ? Optional.of(stage) : Optional.empty();
                 case "findRun" -> args[1].equals(runId) ? Optional.of(run) : Optional.empty();
+                case "stageSnapshot" ->
+                    new PipelineStageSnapshot(
+                            "approval",
+                            PipelineStageKind.APPROVAL,
+                            0,
+                            1,
+                            PipelineStageConfig.approval(approvers, 60, "FAIL"),
+                            PipelineFailurePolicy.STOP_PIPELINE,
+                            PipelineRunIf.ON_SUCCESS,
+                            60,
+                            true,
+                            null,
+                            List.of(),
+                            new PipelineStageOrchestration(
+                                    null,
+                                    PipelineJoin.all(),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    List.of(),
+                                    null,
+                                    new PipelineApprovalPolicy(PipelineApprovalPolicy.Scope.PIPELINE, quorum, "FAIL")));
                 case "finishStage" -> {
                     stageStatus = (PipelineStageStatus) args[4];
                     reason = (String) args[7];
@@ -241,12 +318,30 @@ class DecidePipelineApprovalUseCaseTest {
                                 (PipelineApprovalStatus) args[3],
                                 NOW,
                                 deadline,
-                                List.of(APPROVER),
+                                approvers,
                                 (Instant) args[6],
                                 (String) args[4],
                                 (String) args[5]));
                     }
                     return decisionWorks;
+                }
+                if (method.getName().equals("findVote")) {
+                    return votes.stream()
+                            .filter(vote -> vote.approvalId().equals(args[1])
+                                    && vote.approverId().equals(args[2]))
+                            .findFirst();
+                }
+                if (method.getName().equals("castVote")) {
+                    PipelineApprovalVote vote = (PipelineApprovalVote) args[0];
+                    if (votes.stream()
+                            .anyMatch(existing -> existing.approverId().equals(vote.approverId()))) {
+                        return false;
+                    }
+                    votes.add(vote);
+                    return true;
+                }
+                if (method.getName().equals("votes")) {
+                    return List.copyOf(votes);
                 }
                 throw new UnsupportedOperationException(method.getName());
             });

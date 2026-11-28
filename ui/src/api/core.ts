@@ -279,6 +279,10 @@ const CODED = {
   },
   PIPELINE_DAG_DISABLED: { kind: 'unknown', detail: 'failure.code.pipelineDagDisabled' },
   PIPELINE_LIMIT_EXCEEDED: { kind: 'unknown', detail: 'failure.code.pipelineLimitExceeded' },
+  PIPELINE_STAGE_NOT_RETRYABLE: {
+    kind: 'unknown',
+    detail: 'failure.code.pipelineStageNotRetryable',
+  },
   PIPELINE_CHAIN_CONFLICT: { kind: 'unknown', detail: 'failure.code.pipelineChainConflict' },
   PIPELINE_CHAIN_CYCLE: { kind: 'unknown', detail: 'failure.code.pipelineChainCycle' },
   PIPELINE_CHAIN_INVALID: { kind: 'unknown', detail: 'failure.code.pipelineChainInvalid' },

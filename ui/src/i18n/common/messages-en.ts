@@ -163,6 +163,8 @@ export const commonEn = {
   'failure.code.pipelineDagDisabled': 'Declarative pipeline orchestration is not enabled',
   'failure.code.pipelineLimitExceeded':
     'The pipeline exceeds its stage, dependency or instance limit',
+  'failure.code.pipelineStageNotRetryable':
+    'This stage is not terminal, still has active descendants, or cannot be retried',
   'failure.code.pipelineChainConflict': 'A chain already exists for this pipeline pair and status',
   'failure.code.pipelineChainCycle': 'The chain configuration contains a cycle and cannot be saved',
   'failure.code.pipelineChainInvalid':

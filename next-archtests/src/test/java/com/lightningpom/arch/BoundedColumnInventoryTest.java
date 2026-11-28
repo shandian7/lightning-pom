@@ -1328,6 +1328,16 @@ class BoundedColumnInventoryTest {
         out.put("pipeline_stage_run.error_code", "bound|64 characters, the platform's own reason code");
         out.put("pipeline_stage_run.error_message", "bound|512 characters, the readable half of the reason");
         out.put(
+                "pipeline_stage_retry_request.instance_key",
+                "bound|128 characters, the selected matrix or repeat instance; empty for a whole stage");
+        out.put(
+                "pipeline_stage_retry_request.target_key",
+                "bound|128 characters, the selected fan-out target; empty when not target-specific");
+        out.put("pipeline_stage_retry_request.idempotency_key", "bound|128 characters, the caller's retry replay key");
+        out.put(
+                "pipeline_stage_retry_request.request_sha256",
+                "bound|64 characters, the canonical stage/instance/target request digest");
+        out.put(
                 "pipeline_artifact_index.artifact_root",
                 "bound|512 characters, the artifacts/<configId>/<buildNo> root the runner wrote");
         out.put("pipeline_artifact_index.manifest_path", "bound|512 characters, the manifest.txt inside that root");
@@ -1436,6 +1446,7 @@ class BoundedColumnInventoryTest {
                 "pipeline_subrun_event",
                 List.of("tenant_id", "id", "parent_run_id", "parent_stage_run_id", "sub_run_id"));
         uuids.put("pipeline_approval_vote", List.of("tenant_id", "approval_id"));
+        uuids.put("pipeline_stage_retry_request", List.of("tenant_id", "id", "run_id", "stage_run_id"));
         uuids.put("pipeline_definition_revision", List.of("tenant_id", "definition_id"));
         uuids.put("pipeline_simulation", List.of("tenant_id", "id", "definition_id"));
         uuids.forEach((table, columns) -> columns.forEach(column ->
@@ -1461,6 +1472,9 @@ class BoundedColumnInventoryTest {
         bounded.put("pipeline_concurrency_policy", List.of("scope", "scope_key", "updated_by"));
         bounded.put("pipeline_subrun_event", List.of("claim_token", "state"));
         bounded.put("pipeline_approval_vote", List.of("approver_id", "comment", "decision"));
+        bounded.put(
+                "pipeline_stage_retry_request",
+                List.of("instance_key", "target_key", "idempotency_key", "request_sha256"));
         bounded.put("pipeline_definition_revision", List.of("change_summary", "created_by"));
         bounded.forEach((table, columns) -> columns.forEach(column ->
                 out.put(table + "." + column, "bound|the platform-owned bounded vocabulary, token or operator text")));

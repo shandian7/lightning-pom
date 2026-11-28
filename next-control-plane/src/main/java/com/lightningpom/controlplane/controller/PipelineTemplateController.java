@@ -21,6 +21,7 @@ import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
+import com.lightningpom.core.pipeline.PipelineStageViewSource;
 import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineValidator;
@@ -233,36 +234,9 @@ public class PipelineTemplateController {
                 options.runTimeoutSeconds(),
                 options.parameters().stream().map(PipelineParameterPayload::of).toList(),
                 options.concurrency(),
-                template.stages().stream()
-                        .map(PipelineTemplateController::stageView)
-                        .toList(),
+                template.stages().stream().map(PipelineTemplateStageView::from).toList(),
                 template.createdAt().toEpochMilli(),
                 template.updatedAt().toEpochMilli());
-    }
-
-    private static PipelineTemplateStageView stageView(PipelineStageSnapshot stage) {
-        return new PipelineTemplateStageView(
-                stage.stageKey(),
-                stage.kind(),
-                stage.positionIndex(),
-                stage.configVersion(),
-                stage.config(),
-                PipelineJson.writeConfig(stage.config()),
-                stage.failurePolicy(),
-                stage.runIf(),
-                stage.timeoutSeconds(),
-                stage.enabled(),
-                stage.parallelGroup(),
-                stage.dependsOn(),
-                stage.orchestration().when(),
-                stage.orchestration().join(),
-                stage.orchestration().retry(),
-                stage.orchestration().matrix(),
-                stage.orchestration().repeat(),
-                stage.orchestration().pipeline(),
-                stage.orchestration().outputs(),
-                stage.orchestration().concurrencyKey(),
-                stage.orchestration().approval());
     }
 
     public interface TemplateOptions {
@@ -384,5 +358,33 @@ public class PipelineTemplateController {
             PipelineSubPipeline pipeline,
             List<PipelineOutput> outputs,
             String concurrencyKey,
-            PipelineApprovalPolicy approval) {}
+            PipelineApprovalPolicy approval) {
+
+        // CPD-OFF: the template and definition API views intentionally expose the same stage fields.
+        public static PipelineTemplateStageView from(PipelineStageViewSource stage) {
+            return new PipelineTemplateStageView(
+                    stage.stageKey(),
+                    stage.kind(),
+                    stage.positionIndex(),
+                    stage.configVersion(),
+                    stage.config(),
+                    stage.configJson(),
+                    stage.failurePolicy(),
+                    stage.runIf(),
+                    stage.timeoutSeconds(),
+                    stage.enabled(),
+                    stage.parallelGroup(),
+                    stage.dependsOn(),
+                    stage.orchestration().when(),
+                    stage.orchestration().join(),
+                    stage.orchestration().retry(),
+                    stage.orchestration().matrix(),
+                    stage.orchestration().repeat(),
+                    stage.orchestration().pipeline(),
+                    stage.orchestration().outputs(),
+                    stage.orchestration().concurrencyKey(),
+                    stage.orchestration().approval());
+        }
+        // CPD-ON
+    }
 }

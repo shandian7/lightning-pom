@@ -73,22 +73,7 @@ public final class SimulatePipelineUseCase {
                 definition.name(),
                 definition.description(),
                 definition.enabled(),
-                definition.stages().stream()
-                        .map(stage -> new PipelineDraft.Stage(
-                                stage.stageKey(),
-                                stage.kind(),
-                                stage.positionIndex(),
-                                stage.configVersion(),
-                                stage.config(),
-                                PipelineJson.writeConfig(stage.config()),
-                                stage.failurePolicy(),
-                                stage.runIf(),
-                                stage.timeoutSeconds(),
-                                stage.enabled(),
-                                stage.parallelGroup(),
-                                stage.dependsOn(),
-                                stage.orchestration()))
-                        .toList(),
+                definition.stages().stream().map(PipelineDraft.Stage::from).toList(),
                 definition.options());
         if (definition.options().formatVersion() == 2) {
             graphValidator.validate(tenant, draft, definition.id());

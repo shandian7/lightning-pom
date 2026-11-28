@@ -41,6 +41,7 @@ import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
@@ -51,10 +52,12 @@ import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineMatrix;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineOutput;
 import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineQueueState;
+import com.lightningpom.core.pipeline.PipelineRepeat;
 import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunExecution;
@@ -267,6 +270,75 @@ class PipelineExecutorChainTest {
     }
 
     @Test
+    void v2BranchQuorumApprovalDoesNotPauseUnrelatedBranches() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, false, false, false, false, false, false, false),
+                Duration.ofMillis(100));
+        UUID firstApprover = UUID.randomUUID();
+        UUID secondApprover = UUID.randomUUID();
+        com.lightningpom.core.pipeline.PipelineApprovalPolicy policy =
+                new com.lightningpom.core.pipeline.PipelineApprovalPolicy(
+                        com.lightningpom.core.pipeline.PipelineApprovalPolicy.Scope.BRANCH, 2, "FAIL");
+        PipelineDefinition definition = definitionV2(
+                stageV2(
+                        "gate",
+                        PipelineStageKind.APPROVAL,
+                        PipelineRunIf.ON_SUCCESS,
+                        0,
+                        PipelineStageConfig.approval(List.of(firstApprover, secondApprover), 600, "FAIL"),
+                        List.of(),
+                        null,
+                        null,
+                        PipelineFailurePolicy.STOP_PIPELINE,
+                        policy),
+                stageV2("after", 1, List.of("gate"), null, null),
+                stageV2("independent", 2, List.of(), null, null));
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = stubBuilds();
+
+        executor.drive();
+        executor.drive();
+
+        assertEquals(
+                PipelineRunStatus.RUNNING,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        assertTrue(store.stages(TENANT.value(), run.id()).stream()
+                .anyMatch(row -> row.stageKey().equals("independent")
+                        && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && row.status() == PipelineStageStatus.RUNNING));
+        PipelineStageRun waiting = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("gate") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        PipelineApproval approval = approvals.find(TENANT.value(), waiting.id()).orElseThrow();
+        var decisions = new com.lightningpom.core.usecase.DecidePipelineApprovalUseCase(
+                approvals, store, audit, unitOfWork, Duration.ofSeconds(90));
+        var firstCaller = new com.lightningpom.core.security.Principal(
+                firstApprover.toString(), TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
+        var secondCaller = new com.lightningpom.core.security.Principal(
+                secondApprover.toString(), TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
+
+        assertEquals(
+                com.lightningpom.core.pipeline.PipelineApprovalStatus.PENDING,
+                decisions
+                        .decide(firstCaller, TENANT, run.id(), waiting.id(), true, "first", AT)
+                        .status());
+        assertEquals(
+                com.lightningpom.core.pipeline.PipelineApprovalStatus.APPROVED,
+                decisions
+                        .decide(secondCaller, TENANT, run.id(), waiting.id(), true, "second", AT)
+                        .status());
+        assertEquals(2, approvals.votes(TENANT.value(), approval.id()).size());
+
+        executor.drive();
+
+        assertTrue(store.stages(TENANT.value(), run.id()).stream()
+                .anyMatch(row -> row.stageKey().equals("after")
+                        && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && row.status() == PipelineStageStatus.RUNNING));
+    }
+
+    @Test
     void v2DagCreatesAggregateAndAttemptRowsAndWaitsAtTheJoin() {
         executor.configureGraph(
                 new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
@@ -276,14 +348,7 @@ class PipelineExecutorChainTest {
                 stageV2("b", 1, List.of(), null, null),
                 stageV2("c", 2, List.of("a", "b"), null, null));
         PipelineRun run = seedV2Run(definition);
-        Map<UUID, BuildRun> builds = new HashMap<>();
-        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
-            builds.put(build.id(), build);
-            return build;
-        });
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildRun> builds = stubBuilds();
 
         executor.drive();
 
@@ -315,6 +380,620 @@ class PipelineExecutorChainTest {
     }
 
     @Test
+    void v2AnyJoinStartsAtQuorumAndCancelsTheRemainingBranch() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, false, false, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineStageSnapshot join = new PipelineStageSnapshot(
+                "join",
+                PipelineStageKind.BUILD,
+                2,
+                1,
+                PipelineStageConfig.build(UUID.randomUUID()),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(new PipelineDependency("a", "SUCCESS"), new PipelineDependency("b", "SUCCESS")),
+                new PipelineStageOrchestration(
+                        null,
+                        new PipelineJoin(PipelineJoin.Mode.ANY, null, true),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        null,
+                        null));
+        PipelineDefinition definition =
+                definitionV2(stageV2("a", 0, List.of(), null, null), stageV2("b", 1, List.of(), null, null), join);
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = stubBuilds();
+
+        executor.drive();
+        executor.drive();
+        PipelineStageRun first = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("a") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        BuildRun firstBuild = builds.get(first.buildRunId());
+        builds.put(firstBuild.id(), buildRun(firstBuild.id(), firstBuild.configId(), BuildRunStatus.SUCCEEDED));
+
+        executor.drive();
+
+        PipelineStageRun remaining = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("b") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        assertNotNull(remaining.cancelRequestedAt());
+        verify(cancellations).dispatch(any());
+
+        executor.drive();
+
+        assertTrue(store.stages(TENANT.value(), run.id()).stream()
+                .anyMatch(row -> row.stageKey().equals("join")
+                        && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && row.status() == PipelineStageStatus.RUNNING));
+    }
+
+    @Test
+    void v2MatrixCreatesInstancesAggregatesOutputsAndReleasesItsDependent() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineMatrix matrix = new PipelineMatrix(
+                Map.of("os", List.of("linux", "darwin")),
+                List.of(),
+                List.of(),
+                2,
+                PipelineMatrix.FailureMode.ALL,
+                null,
+                1,
+                PipelineMatrix.Collect.MAP);
+        PipelineStageSnapshot matrixStage = stageV2Orchestrated(
+                "matrix",
+                0,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        matrix,
+                        null,
+                        null,
+                        List.of(new PipelineOutput(
+                                "payload",
+                                PipelineParameter.Type.JSON,
+                                "jsonPath(result, '$')",
+                                false,
+                                "",
+                                Map.of(),
+                                PipelineMatrix.Collect.LIST)),
+                        null,
+                        null));
+        PipelineDefinition definition = definitionV2(matrixStage, stageV2("after", 1, List.of("matrix"), null, null));
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = stubBuilds();
+
+        executor.drive();
+
+        List<PipelineStageRun> rows = store.stages(TENANT.value(), run.id());
+        assertEquals(
+                1,
+                rows.stream()
+                        .filter(row -> row.stageKey().equals("matrix")
+                                && row.rowRole() == PipelineStageRowRole.AGGREGATE
+                                && row.execution().parentStageRunId() == null)
+                        .count());
+        assertEquals(
+                2,
+                rows.stream()
+                        .filter(row -> row.stageKey().equals("matrix")
+                                && row.rowRole() == PipelineStageRowRole.AGGREGATE
+                                && row.execution().parentStageRunId() != null)
+                        .count());
+        assertEquals(
+                2,
+                rows.stream()
+                        .filter(row -> row.stageKey().equals("matrix")
+                                && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                                && row.status() == PipelineStageStatus.RUNNING)
+                        .count());
+        assertEquals(
+                2,
+                rows.stream()
+                        .filter(row -> row.stageKey().equals("matrix")
+                                && row.rowRole() == PipelineStageRowRole.AGGREGATE
+                                && row.execution().parentStageRunId() != null)
+                        .map(PipelineStageRun::execution)
+                        .map(com.lightningpom.core.pipeline.PipelineStageExecution::instanceKey)
+                        .distinct()
+                        .count());
+
+        for (PipelineStageRun attempt : rows) {
+            if (attempt.rowRole() == PipelineStageRowRole.ATTEMPT && attempt.buildRunId() != null) {
+                BuildRun build = builds.get(attempt.buildRunId());
+                builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.SUCCEEDED));
+            }
+        }
+        executor.drive();
+
+        rows = store.stages(TENANT.value(), run.id());
+        PipelineStageRun parent = rows.stream()
+                .filter(row -> row.stageKey().equals("matrix")
+                        && row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && row.execution().parentStageRunId() == null)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(PipelineStageStatus.SUCCEEDED, parent.status());
+        assertTrue(parent.execution().outputsJson().contains("\"payload\":{"));
+        assertTrue(rows.stream()
+                .anyMatch(row -> row.stageKey().equals("after")
+                        && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && row.status() == PipelineStageStatus.RUNNING));
+    }
+
+    @Test
+    void v2MatrixFailureThresholdStopsQueuedInstances() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
+        MatrixSeed seeded = seedMatrixRun(1);
+        PipelineRun run = seeded.run();
+        Map<UUID, BuildRun> builds = seeded.builds();
+
+        executor.drive();
+        List<PipelineStageRun> rows = store.stages(TENANT.value(), run.id());
+        PipelineStageRun first = rows.stream()
+                .filter(row ->
+                        row.rowRole() == PipelineStageRowRole.ATTEMPT && row.status() == PipelineStageStatus.RUNNING)
+                .findFirst()
+                .orElseThrow();
+        BuildRun build = builds.get(first.buildRunId());
+        builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.FAILED));
+
+        executor.drive();
+        executor.drive();
+
+        rows = store.stages(TENANT.value(), run.id());
+        assertEquals(
+                0,
+                rows.stream()
+                        .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT
+                                && row.status() == PipelineStageStatus.RUNNING)
+                        .count());
+        assertTrue(rows.stream()
+                .anyMatch(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && row.execution().parentStageRunId() != null
+                        && row.status() == PipelineStageStatus.CANCELLED
+                        && "INSTANCE_FAILURE_LIMIT".equals(row.reason())));
+        assertEquals(
+                PipelineRunStatus.FAILED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+    }
+
+    @Test
+    void cancellingAMatrixWaitsForEveryRunningInstanceAcknowledgement() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
+        MatrixSeed seeded = seedMatrixRun(2);
+        PipelineRun run = seeded.run();
+        Map<UUID, BuildRun> builds = seeded.builds();
+        var caller = new com.lightningpom.core.security.Principal(
+                "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
+        var runs = new RunPipelineUseCase(
+                store,
+                new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets),
+                audit,
+                unitOfWork,
+                Duration.ofSeconds(60),
+                Duration.ofSeconds(60));
+
+        executor.drive();
+        runs.cancel(caller, TENANT, run.id(), AT);
+        executor.drive();
+
+        assertEquals(
+                PipelineRunStatus.CANCELLING,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        List<PipelineStageRun> requested = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT && row.cancelRequestedAt() != null)
+                .toList();
+        assertEquals(2, requested.size());
+        for (PipelineStageRun stage : requested) {
+            assertTrue(store.acknowledgeStageCancel(
+                    TENANT.value(),
+                    run.id(),
+                    stage.id(),
+                    stage.attempt(),
+                    stage.cancelAckToken(),
+                    PipelineCancelResult.EXITED,
+                    true,
+                    false,
+                    clock.instant()));
+        }
+        executor.drive();
+
+        assertEquals(
+                PipelineRunStatus.CANCELLED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        assertTrue(store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && row.execution().parentStageRunId() != null)
+                .allMatch(PipelineStageRun::isTerminal));
+    }
+
+    @Test
+    void v2ForEachRunsIterationsSeriallyAndWhileMarksUnexecutedIterations() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineRepeat forEach = new PipelineRepeat(
+                PipelineRepeat.Mode.FOR_EACH,
+                "['a', 'b']",
+                null,
+                null,
+                2,
+                1,
+                "value",
+                PipelineMatrix.FailureMode.ALL,
+                null);
+        PipelineRepeat whileLoop = new PipelineRepeat(
+                PipelineRepeat.Mode.WHILE,
+                null,
+                "repeat.index < 2",
+                null,
+                3,
+                1,
+                null,
+                PipelineMatrix.FailureMode.ALL,
+                null);
+        PipelineDefinition definition = definitionV2(
+                stageV2Orchestrated(
+                        "each",
+                        0,
+                        List.of(),
+                        new PipelineStageOrchestration(
+                                null,
+                                PipelineJoin.all(),
+                                null,
+                                null,
+                                forEach,
+                                null,
+                                List.of(new PipelineOutput(
+                                        "value",
+                                        PipelineParameter.Type.JSON,
+                                        "jsonPath(result, '$')",
+                                        false,
+                                        "",
+                                        Map.of(),
+                                        PipelineMatrix.Collect.LIST)),
+                                null,
+                                null)),
+                stageV2Orchestrated(
+                        "while",
+                        1,
+                        List.of("each"),
+                        new PipelineStageOrchestration(
+                                null, PipelineJoin.all(), null, null, whileLoop, null, List.of(), null, null)));
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = stubBuilds();
+
+        executor.drive();
+        for (int completed = 0; completed < 2; completed++) {
+            List<PipelineStageRun> rows = store.stages(TENANT.value(), run.id());
+            assertEquals(
+                    1,
+                    rows.stream()
+                            .filter(row -> row.stageKey().equals("each")
+                                    && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                                    && row.status() == PipelineStageStatus.RUNNING)
+                            .count());
+            PipelineStageRun attempt = rows.stream()
+                    .filter(row -> row.stageKey().equals("each")
+                            && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && row.status() == PipelineStageStatus.RUNNING)
+                    .findFirst()
+                    .orElseThrow();
+            BuildRun build = builds.get(attempt.buildRunId());
+            builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.SUCCEEDED));
+            executor.drive();
+        }
+
+        for (int completed = 0; completed < 2; completed++) {
+            List<PipelineStageRun> rows = store.stages(TENANT.value(), run.id());
+            for (int tick = 0;
+                    tick < 10
+                            && rows.stream()
+                                    .noneMatch(row -> row.stageKey().equals("while")
+                                            && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                                            && row.status() == PipelineStageStatus.RUNNING);
+                    tick++) {
+                executor.drive();
+                rows = store.stages(TENANT.value(), run.id());
+            }
+            List<PipelineStageRun> diagnostic = rows;
+            PipelineStageRun attempt = rows.stream()
+                    .filter(row -> row.stageKey().equals("while")
+                            && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && row.status() == PipelineStageStatus.RUNNING)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("no running WHILE attempt: " + diagnostic));
+            BuildRun build = builds.get(attempt.buildRunId());
+            builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.SUCCEEDED));
+            executor.drive();
+        }
+        executor.drive();
+
+        List<PipelineStageRun> rows = store.stages(TENANT.value(), run.id());
+        assertEquals(
+                2,
+                rows.stream()
+                        .filter(row -> row.stageKey().equals("each") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                        .count());
+        assertTrue(rows.stream()
+                .filter(row -> row.stageKey().equals("each")
+                        && row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && row.execution().parentStageRunId() == null)
+                .findFirst()
+                .orElseThrow()
+                .execution()
+                .outputsJson()
+                .contains("\"value\":["));
+        assertEquals(
+                3,
+                rows.stream()
+                        .filter(row -> row.stageKey().equals("while")
+                                && row.rowRole() == PipelineStageRowRole.AGGREGATE
+                                && row.execution().parentStageRunId() != null)
+                        .count());
+        assertEquals(
+                2,
+                rows.stream()
+                        .filter(row -> row.stageKey().equals("while") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                        .count());
+        assertTrue(rows.stream()
+                .anyMatch(row -> row.stageKey().equals("while")
+                        && row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && row.status() == PipelineStageStatus.SKIPPED
+                        && "LOOP_NOT_RUN".equals(row.reason())));
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+    }
+
+    @Test
+    void manualStageRetryReopensTheRunAndResetsTransitiveDescendants() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineDefinition definition = definitionV2(
+                stageV2("build", 0, List.of(), null, null), stageV2("after", 1, List.of("build"), null, null));
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = new HashMap<>();
+        AtomicInteger starts = new AtomicInteger();
+        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            starts.incrementAndGet();
+            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
+            builds.put(build.id(), build);
+            return build;
+        });
+        when(buildRuns.find(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+
+        executor.drive();
+        PipelineStageRun first = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("build") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        BuildRun firstBuild = builds.get(first.buildRunId());
+        builds.put(firstBuild.id(), buildRun(firstBuild.id(), firstBuild.configId(), BuildRunStatus.FAILED));
+        executor.drive();
+        executor.drive();
+
+        assertEquals(
+                PipelineRunStatus.FAILED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        PipelineStageRun build = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("build") && row.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .findFirst()
+                .orElseThrow();
+        PipelineStageRun after = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("after") && row.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .findFirst()
+                .orElseThrow();
+        var caller = new com.lightningpom.core.security.Principal(
+                "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
+        var retries = new com.lightningpom.core.usecase.RetryPipelineStageUseCase(
+                store, audit, unitOfWork, Duration.ofSeconds(90));
+
+        var accepted = retries.retry(caller, TENANT, run.id(), build.id(), null, null, "retry-build-1", AT);
+        assertEquals(2, accepted.attempt());
+        assertEquals(accepted, retries.retry(caller, TENANT, run.id(), build.id(), null, null, "retry-build-1", AT));
+        assertEquals(
+                PipelineRunStatus.QUEUED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        assertEquals(
+                PipelineStageStatus.PENDING,
+                store.findStage(TENANT.value(), after.id()).orElseThrow().status());
+
+        executor.drive();
+        PipelineStageRun second = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("build")
+                        && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && row.currentAttempt() == 2)
+                .findFirst()
+                .orElseThrow();
+        BuildRun secondBuild = builds.get(second.buildRunId());
+        builds.put(secondBuild.id(), buildRun(secondBuild.id(), secondBuild.configId(), BuildRunStatus.SUCCEEDED));
+        executor.drive();
+
+        assertTrue(store.stages(TENANT.value(), run.id()).stream()
+                .anyMatch(row -> row.stageKey().equals("after")
+                        && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && row.status() == PipelineStageStatus.RUNNING));
+        assertEquals(3, starts.get());
+        assertEquals(
+                2,
+                store.stages(TENANT.value(), run.id()).stream()
+                        .filter(row -> row.stageKey().equals("build") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                        .count());
+    }
+
+    @Test
+    void aRetriedStageThatFailsAgainConvergesItsPendingDescendant() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineDefinition definition = definitionV2(
+                stageV2("build", 0, List.of(), null, null), stageV2("after", 1, List.of("build"), null, null));
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = stubBuilds();
+        var caller = new com.lightningpom.core.security.Principal(
+                "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
+        var retries = new com.lightningpom.core.usecase.RetryPipelineStageUseCase(
+                store, audit, unitOfWork, Duration.ofSeconds(90));
+
+        for (int failure = 0; failure < 2; failure++) {
+            executor.drive();
+            PipelineStageRun attempt = store.stages(TENANT.value(), run.id()).stream()
+                    .filter(row -> row.stageKey().equals("build")
+                            && row.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && row.status() == PipelineStageStatus.RUNNING)
+                    .findFirst()
+                    .orElseThrow();
+            BuildRun build = builds.get(attempt.buildRunId());
+            builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.FAILED));
+            executor.drive();
+            executor.drive();
+            if (failure == 0) {
+                PipelineStageRun aggregate = store.stages(TENANT.value(), run.id()).stream()
+                        .filter(row ->
+                                row.stageKey().equals("build") && row.rowRole() == PipelineStageRowRole.AGGREGATE)
+                        .findFirst()
+                        .orElseThrow();
+                retries.retry(caller, TENANT, run.id(), aggregate.id(), null, null, "retry-again", AT);
+            }
+        }
+
+        PipelineStageRun after = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("after") && row.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(PipelineStageStatus.SKIPPED, after.status());
+        assertEquals("PREVIOUS_FAILED", after.reason());
+        assertEquals(
+                PipelineRunStatus.FAILED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+    }
+
+    @Test
+    void manualRetryOfOneMatrixInstanceLeavesTheOtherInstanceUntouched() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineMatrix matrix = new PipelineMatrix(
+                Map.of("os", List.of("linux", "darwin")),
+                List.of(),
+                List.of(),
+                2,
+                PipelineMatrix.FailureMode.ANY,
+                null,
+                null,
+                PipelineMatrix.Collect.LIST);
+        PipelineDefinition definition = definitionV2(stageV2Orchestrated(
+                "matrix",
+                0,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null, PipelineJoin.all(), null, matrix, null, null, List.of(), null, null)));
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = stubBuilds();
+
+        executor.drive();
+        List<PipelineStageRun> attempts = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .toList();
+        PipelineStageRun failedAttempt = attempts.getFirst();
+        PipelineStageRun succeededAttempt = attempts.getLast();
+        BuildRun failedBuild = builds.get(failedAttempt.buildRunId());
+        BuildRun succeededBuild = builds.get(succeededAttempt.buildRunId());
+        builds.put(failedBuild.id(), buildRun(failedBuild.id(), failedBuild.configId(), BuildRunStatus.FAILED));
+        builds.put(
+                succeededBuild.id(),
+                buildRun(succeededBuild.id(), succeededBuild.configId(), BuildRunStatus.SUCCEEDED));
+        executor.drive();
+        executor.drive();
+
+        PipelineStageRun failedInstance = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && row.execution().parentStageRunId() != null
+                        && row.status() == PipelineStageStatus.FAILED)
+                .findFirst()
+                .orElseThrow();
+        PipelineStageRun succeededInstance = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE
+                        && row.execution().parentStageRunId() != null
+                        && row.status() == PipelineStageStatus.SUCCEEDED)
+                .findFirst()
+                .orElseThrow();
+        var caller = new com.lightningpom.core.security.Principal(
+                "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
+        var retries = new com.lightningpom.core.usecase.RetryPipelineStageUseCase(
+                store, audit, unitOfWork, Duration.ofSeconds(90));
+
+        retries.retry(
+                caller,
+                TENANT,
+                run.id(),
+                failedInstance.id(),
+                failedInstance.execution().instanceKey(),
+                failedInstance.targetKey(),
+                "retry-matrix-instance",
+                AT);
+        executor.drive();
+        executor.drive();
+
+        PipelineStageRun retried = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT
+                        && failedInstance
+                                .execution()
+                                .instanceKey()
+                                .equals(row.execution().instanceKey())
+                        && row.currentAttempt() == 2)
+                .findFirst()
+                .orElseThrow();
+        BuildRun retriedBuild = builds.get(retried.buildRunId());
+        builds.put(retriedBuild.id(), buildRun(retriedBuild.id(), retriedBuild.configId(), BuildRunStatus.SUCCEEDED));
+        executor.drive();
+        executor.drive();
+
+        assertEquals(
+                2,
+                store.stages(TENANT.value(), run.id()).stream()
+                        .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT
+                                && failedInstance
+                                        .execution()
+                                        .instanceKey()
+                                        .equals(row.execution().instanceKey()))
+                        .count());
+        assertEquals(
+                1,
+                store.stages(TENANT.value(), run.id()).stream()
+                        .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT
+                                && succeededInstance
+                                        .execution()
+                                        .instanceKey()
+                                        .equals(row.execution().instanceKey()))
+                        .count());
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+    }
+
+    @Test
     void syncSubPipelinePreservesLineageAndMapsOutputsAndArtifacts() {
         configureSubPipelines();
         PipelineStageSnapshot childStage = new PipelineStageSnapshot(
@@ -339,9 +1018,7 @@ class PipelineExecutorChainTest {
                         List.of(output("digest", "'child-ok'")),
                         null,
                         null));
-        PipelineDefinition child = definitionV2("sync-child", PipelineDefinitionOptions.v2Defaults(), childStage);
-        store.createDefinition(child);
-        recordRevision(child);
+        PipelineDefinition child = seedChildDefinition("sync-child", childStage);
         PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
                 "child",
                 PipelineStageKind.PIPELINE,
@@ -373,14 +1050,7 @@ class PipelineExecutorChainTest {
                         null));
         PipelineDefinition parent = definitionV2("sync-parent", PipelineDefinitionOptions.v2Defaults(), parentStage);
         PipelineRun run = seedV2Run(parent);
-        Map<UUID, BuildRun> builds = new HashMap<>();
-        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
-            builds.put(build.id(), build);
-            return build;
-        });
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildRun> builds = stubBuilds();
 
         executor.drive();
         PipelineStageRun parentAttempt = store.stages(TENANT.value(), run.id()).stream()
@@ -533,10 +1203,7 @@ class PipelineExecutorChainTest {
     @Test
     void cancellingASyncParentAlsoCancelsItsSynchronousChild() {
         configureSubPipelines();
-        PipelineDefinition child = definitionV2(
-                "cancel-child", PipelineDefinitionOptions.v2Defaults(), stageV2("build", 0, List.of(), null, null));
-        store.createDefinition(child);
-        recordRevision(child);
+        PipelineDefinition child = seedChildDefinition("cancel-child", stageV2("build", 0, List.of(), null, null));
         PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
                 "child",
                 PipelineStageKind.PIPELINE,
@@ -568,14 +1235,7 @@ class PipelineExecutorChainTest {
                         null));
         PipelineDefinition parent = definitionV2("cancel-parent", PipelineDefinitionOptions.v2Defaults(), parentStage);
         PipelineRun run = seedV2Run(parent);
-        Map<UUID, BuildRun> builds = new HashMap<>();
-        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
-            builds.put(build.id(), build);
-            return build;
-        });
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildRun> builds = stubBuilds();
         executor.drive();
         executor.drive();
         PipelineStageRun parentAttempt = store.stages(TENANT.value(), run.id()).stream()
@@ -642,14 +1302,7 @@ class PipelineExecutorChainTest {
                 asyncStage,
                 stageV2("after", 1, List.of("child"), null, null));
         PipelineRun run = seedV2Run(parent);
-        Map<UUID, BuildRun> builds = new HashMap<>();
-        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
-            builds.put(build.id(), build);
-            return build;
-        });
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildRun> builds = stubBuilds();
         executor.drive();
         executor.drive();
         PipelineStageRun attempt = store.stages(TENANT.value(), run.id()).stream()
@@ -761,14 +1414,7 @@ class PipelineExecutorChainTest {
         PipelineDefinition definition =
                 definitionV2(options, stageV2("a", 0, List.of(), null, null), stageV2("b", 1, List.of(), null, null));
         PipelineRun run = seedV2Run(definition);
-        Map<UUID, BuildRun> builds = new HashMap<>();
-        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
-            builds.put(build.id(), build);
-            return build;
-        });
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildRun> builds = stubBuilds();
 
         executor.drive();
 
@@ -801,13 +1447,7 @@ class PipelineExecutorChainTest {
 
     @Test
     void v2RetryCreatesANewAttemptAfterThePersistedBackoff() {
-        executor.configureGraph(
-                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
-                Duration.ofMillis(100));
-        PipelineRetry retry =
-                new PipelineRetry(2, PipelineRetry.Backoff.FIXED, 30, 30, List.of(PipelineRetry.On.FAILED), null);
-        PipelineDefinition definition = definitionV2(stageV2("build", 0, List.of(), null, retry));
-        PipelineRun run = seedV2Run(definition);
+        PipelineRun run = seedRetryRun();
         java.util.concurrent.atomic.AtomicInteger starts = new java.util.concurrent.atomic.AtomicInteger();
         when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
             BuildRunStatus status = starts.getAndIncrement() == 0 ? BuildRunStatus.FAILED : BuildRunStatus.SUCCEEDED;
@@ -843,13 +1483,7 @@ class PipelineExecutorChainTest {
 
     @Test
     void v2RetryExhaustionKeepsBothAttemptsAndFailsTheRun() {
-        executor.configureGraph(
-                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
-                Duration.ofMillis(100));
-        PipelineRetry retry =
-                new PipelineRetry(2, PipelineRetry.Backoff.FIXED, 30, 30, List.of(PipelineRetry.On.FAILED), null);
-        PipelineDefinition definition = definitionV2(stageV2("build", 0, List.of(), null, retry));
-        PipelineRun run = seedV2Run(definition);
+        PipelineRun run = seedRetryRun();
         AtomicInteger starts = new AtomicInteger();
         when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
             starts.incrementAndGet();
@@ -930,20 +1564,7 @@ class PipelineExecutorChainTest {
                                     build.configId(),
                                     starts.get() == 1 ? BuildRunStatus.FAILED : BuildRunStatus.SUCCEEDED));
         });
-        Map<UUID, BuildReleaseBatch> batches = new HashMap<>();
-        when(startRelease.start(any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildReleaseBatch batch =
-                    releaseBatch(UUID.randomUUID(), invocation.getArgument(2), BuildReleaseBatchStatus.RUNNING);
-            batches.put(batch.id(), batch);
-            return batch;
-        });
-        when(releases.findBatch(any(), any())).thenAnswer(invocation -> {
-            BuildReleaseBatch batch = batches.get(invocation.getArgument(1));
-            return Optional.of(
-                    batch == null
-                            ? null
-                            : releaseBatch(batch.id(), batch.configId(), BuildReleaseBatchStatus.SUCCEEDED));
-        });
+        Map<UUID, BuildReleaseBatch> batches = stubReleases();
 
         executor.drive();
         clock.advance(Duration.ofSeconds(40));
@@ -1097,19 +1718,13 @@ class PipelineExecutorChainTest {
                         PipelineFailurePolicy.STOP_PIPELINE,
                         null));
         PipelineRun run = seedV2Run(definition);
-        Script script = mock(Script.class);
-        when(script.id()).thenReturn(scriptId);
-        when(script.kind()).thenReturn(ScriptKind.SHELL);
-        when(scripts.find(any(), any())).thenReturn(Optional.of(script));
-        Map<UUID, CommandRun> commands = new HashMap<>();
+        Map<UUID, CommandRun> commands = stubScriptIdentity(scriptId);
         when(startScript.startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(invocation -> {
                     CommandRun command = scriptCommand(scriptId, CommandRunStatus.SUCCEEDED);
                     commands.put(command.id(), command);
                     return new RunScriptUseCase.AsyncScriptRun(UUID.randomUUID(), command);
                 });
-        when(commandRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(commands.get(invocation.getArgument(1))));
 
         executor.drive();
 
@@ -1166,14 +1781,7 @@ class PipelineExecutorChainTest {
                 stageV2("b", 1, List.of(), null, null),
                 stageV2("c", 2, List.of(), null, null));
         PipelineRun run = seedV2Run(definition);
-        Map<UUID, BuildRun> builds = new HashMap<>();
-        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
-            builds.put(build.id(), build);
-            return build;
-        });
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildRun> builds = stubBuilds();
 
         executor.drive();
         clock.advance(Duration.ofSeconds(61));
@@ -1308,14 +1916,7 @@ class PipelineExecutorChainTest {
                         PipelineStageConfig.build(UUID.randomUUID()),
                         PipelineRunIf.ON_SUCCESS));
         PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
-        Map<UUID, BuildRun> builds = new HashMap<>();
-        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
-            builds.put(build.id(), build);
-            return build;
-        });
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildRun> builds = stubBuilds();
 
         executor.drive();
 
@@ -1454,15 +2055,7 @@ class PipelineExecutorChainTest {
                         null,
                         null)));
 
-        for (int tick = 0;
-                tick < 12
-                        && !store.findRun(TENANT.value(), run.id())
-                                .orElseThrow()
-                                .isTerminal();
-                tick++) {
-            executor.drive();
-            clock.advance(Duration.ofSeconds(1));
-        }
+        driveUntilTerminal(run, 12);
 
         PipelineRun finished = store.findRun(TENANT.value(), run.id()).orElseThrow();
         List<PipelineStageRun> stages = store.stages(TENANT.value(), run.id());
@@ -1533,30 +2126,9 @@ class PipelineExecutorChainTest {
         });
         when(buildRuns.find(any(), any()))
                 .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
-        Map<UUID, BuildReleaseBatch> batches = new HashMap<>();
-        when(startRelease.start(any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            BuildReleaseBatch batch =
-                    releaseBatch(UUID.randomUUID(), invocation.getArgument(2), BuildReleaseBatchStatus.RUNNING);
-            batches.put(batch.id(), batch);
-            return batch;
-        });
-        when(releases.findBatch(any(), any())).thenAnswer(invocation -> {
-            BuildReleaseBatch batch = batches.get(invocation.getArgument(1));
-            return Optional.of(
-                    batch == null
-                            ? null
-                            : releaseBatch(batch.id(), batch.configId(), BuildReleaseBatchStatus.SUCCEEDED));
-        });
+        Map<UUID, BuildReleaseBatch> batches = stubReleases();
 
-        for (int tick = 0;
-                tick < 12
-                        && !store.findRun(TENANT.value(), run.id())
-                                .orElseThrow()
-                                .isTerminal();
-                tick++) {
-            executor.drive();
-            clock.advance(Duration.ofSeconds(1));
-        }
+        driveUntilTerminal(run, 12);
 
         assertEquals(
                 PipelineRunStatus.SUCCEEDED,
@@ -1579,21 +2151,84 @@ class PipelineExecutorChainTest {
     }
 
     @Test
-    void anExecutionResultEventAdvancesTheRunWithoutWaitingForTheScheduler() {
+    void aReleaseExpandsEverySuccessfulMatrixBuildInstance() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, true, true, true, true, false, false, false, false, false),
+                Duration.ofMillis(100));
         UUID buildConfig = UUID.randomUUID();
-        PipelineDefinition definition = definition(stage(
-                "build-a",
+        PipelineMatrix matrix = new PipelineMatrix(
+                Map.of("os", List.of("linux", "darwin")),
+                List.of(),
+                List.of(),
+                2,
+                PipelineMatrix.FailureMode.ALL,
+                null,
+                1,
+                PipelineMatrix.Collect.LIST);
+        PipelineStageSnapshot build = new PipelineStageSnapshot(
+                "matrix-build",
                 PipelineStageKind.BUILD,
                 0,
+                1,
                 PipelineStageConfig.build(buildConfig),
-                PipelineRunIf.ON_SUCCESS));
-        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
-        when(startBuild.start(any(), any(), any(), any(), any()))
-                .thenAnswer(
-                        invocation -> buildRun(UUID.randomUUID(), invocation.getArgument(2), BuildRunStatus.SUCCEEDED));
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null, PipelineJoin.all(), null, matrix, null, null, List.of(), null, null));
+        PipelineStageSnapshot release = new PipelineStageSnapshot(
+                "release",
+                PipelineStageKind.RELEASE,
+                1,
+                1,
+                PipelineStageConfig.release(
+                        "matrix-build",
+                        List.of(new com.lightningpom.core.pipeline.PipelineReleaseTargetConfig(
+                                RUNNER.value(), "files", "apps", false, "matrix-build")),
+                        null,
+                        null),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(new PipelineDependency("matrix-build", "SUCCESS")),
+                PipelineStageOrchestration.empty());
+        PipelineDefinition definition = definitionV2(build, release);
+        PipelineRun run = seedV2Run(definition);
+        Map<UUID, BuildRun> builds = new HashMap<>();
+        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            BuildRun buildRun = buildRun(UUID.randomUUID(), invocation.getArgument(2), BuildRunStatus.SUCCEEDED);
+            builds.put(buildRun.id(), buildRun);
+            return buildRun;
+        });
         when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation ->
-                        Optional.of(buildRun(invocation.getArgument(1), buildConfig, BuildRunStatus.SUCCEEDED)));
+                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        Map<UUID, BuildReleaseBatch> batches = stubReleases();
+
+        driveUntilTerminal(run, 12);
+
+        PipelineStageRun releaseStage = store.stages(TENANT.value(), run.id()).stream()
+                .filter(stage ->
+                        stage.stageKey().equals("release") && stage.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .findFirst()
+                .orElseThrow();
+        PipelineStageRun releaseAttempt = store.stages(TENANT.value(), run.id()).stream()
+                .filter(stage -> stage.stageKey().equals("release") && stage.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(PipelineStageStatus.SUCCEEDED, releaseStage.status());
+        assertEquals(
+                2, store.releaseBatchIds(TENANT.value(), releaseAttempt.id()).size());
+        verify(startRelease, times(2)).start(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void anExecutionResultEventAdvancesTheRunWithoutWaitingForTheScheduler() {
+        PipelineRun run = seedSuccessfulBuildRun(UUID.randomUUID());
 
         executor.advanceOnExecutionResult(new PipelineProgressEvent("BUILD:test"));
 
@@ -1607,20 +2242,7 @@ class PipelineExecutorChainTest {
 
     @Test
     void concurrentResultSweepsSerializeOneRunAndIndexOneArtifact() throws Exception {
-        UUID buildConfig = UUID.randomUUID();
-        PipelineDefinition definition = definition(stage(
-                "build-a",
-                PipelineStageKind.BUILD,
-                0,
-                PipelineStageConfig.build(buildConfig),
-                PipelineRunIf.ON_SUCCESS));
-        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
-        when(startBuild.start(any(), any(), any(), any(), any()))
-                .thenAnswer(
-                        invocation -> buildRun(UUID.randomUUID(), invocation.getArgument(2), BuildRunStatus.SUCCEEDED));
-        when(buildRuns.find(any(), any()))
-                .thenAnswer(invocation ->
-                        Optional.of(buildRun(invocation.getArgument(1), buildConfig, BuildRunStatus.SUCCEEDED)));
+        PipelineRun run = seedSuccessfulBuildRun(UUID.randomUUID());
         AtomicInteger active = new AtomicInteger();
         AtomicInteger maximum = new AtomicInteger();
         when(files.openManifest(any(), any())).thenAnswer(invocation -> {
@@ -1808,15 +2430,7 @@ class PipelineExecutorChainTest {
         when(buildRuns.find(any(), any()))
                 .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
 
-        for (int tick = 0;
-                tick < 12
-                        && !store.findRun(TENANT.value(), run.id())
-                                .orElseThrow()
-                                .isTerminal();
-                tick++) {
-            executor.drive();
-            clock.advance(Duration.ofSeconds(1));
-        }
+        driveUntilTerminal(run, 12);
 
         List<PipelineStageRun> stages = store.stages(TENANT.value(), run.id());
         assertEquals(
@@ -2190,13 +2804,7 @@ class PipelineExecutorChainTest {
     @Test
     void aKilledControlPlaneLeavesTheRunAbnormalAndStillAcceptsTheLateAnswer() {
         UUID buildConfig = UUID.randomUUID();
-        PipelineDefinition definition = definition(stage(
-                "build-a",
-                PipelineStageKind.BUILD,
-                0,
-                PipelineStageConfig.build(buildConfig),
-                PipelineRunIf.ON_SUCCESS));
-        PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+        PipelineRun run = seedBuildRun(buildConfig);
         // A build that never answers: the stage stays RUNNING, which is the only arrangement a kill -9 leaves.
         when(startBuild.start(any(), any(), any(), any(), any()))
                 .thenAnswer(
@@ -2340,11 +2948,7 @@ class PipelineExecutorChainTest {
                         scriptId, List.of(firstAgent, secondAgent), Map.of(), Map.of(), Map.of()),
                 PipelineRunIf.ON_SUCCESS));
         PipelineRun run = seedRun(PipelineDefinitionSnapshot.of(definition), definition);
-        Script script = mock(Script.class);
-        when(script.id()).thenReturn(scriptId);
-        when(script.kind()).thenReturn(ScriptKind.SHELL);
-        when(scripts.find(any(), any())).thenReturn(Optional.of(script));
-        Map<UUID, CommandRun> commands = new HashMap<>();
+        Map<UUID, CommandRun> commands = stubScriptIdentity(scriptId);
         when(startScript.startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(invocation -> {
                     CommandRun command = scriptCommand(scriptId, CommandRunStatus.SUCCEEDED);
@@ -2358,8 +2962,6 @@ class PipelineExecutorChainTest {
                             false));
                     return new RunScriptUseCase.AsyncScriptRun(UUID.randomUUID(), command);
                 });
-        when(commandRuns.find(any(), any()))
-                .thenAnswer(invocation -> Optional.ofNullable(commands.get(invocation.getArgument(1))));
 
         executor.drive();
         executor.drive();
@@ -2487,6 +3089,47 @@ class PipelineExecutorChainTest {
         verify(startScript, never()).startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
+    private Map<UUID, BuildRun> stubBuilds() {
+        Map<UUID, BuildRun> builds = new HashMap<>();
+        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
+            builds.put(build.id(), build);
+            return build;
+        });
+        when(buildRuns.find(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        return builds;
+    }
+
+    private Map<UUID, CommandRun> stubScriptIdentity(UUID scriptId) {
+        Script script = mock(Script.class);
+        when(script.id()).thenReturn(scriptId);
+        when(script.kind()).thenReturn(ScriptKind.SHELL);
+        when(scripts.find(any(), any())).thenReturn(Optional.of(script));
+        Map<UUID, CommandRun> commands = new HashMap<>();
+        when(commandRuns.find(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(commands.get(invocation.getArgument(1))));
+        return commands;
+    }
+
+    private Map<UUID, BuildReleaseBatch> stubReleases() {
+        Map<UUID, BuildReleaseBatch> batches = new HashMap<>();
+        when(startRelease.start(any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            BuildReleaseBatch batch =
+                    releaseBatch(UUID.randomUUID(), invocation.getArgument(2), BuildReleaseBatchStatus.RUNNING);
+            batches.put(batch.id(), batch);
+            return batch;
+        });
+        when(releases.findBatch(any(), any())).thenAnswer(invocation -> {
+            BuildReleaseBatch batch = batches.get(invocation.getArgument(1));
+            return Optional.of(
+                    batch == null
+                            ? null
+                            : releaseBatch(batch.id(), batch.configId(), BuildReleaseBatchStatus.SUCCEEDED));
+        });
+        return batches;
+    }
+
     private void configureSubPipelines() {
         PipelineFeatures features =
                 new PipelineFeatures(true, true, false, true, false, false, true, false, false, false, false);
@@ -2516,6 +3159,47 @@ class PipelineExecutorChainTest {
 
     private static PipelineOutput output(String name, String expression) {
         return new PipelineOutput(name, PipelineParameter.Type.STRING, expression, false, "", Map.of(), null);
+    }
+
+    private PipelineDefinition seedChildDefinition(String name, PipelineStageSnapshot childStage) {
+        PipelineDefinition child = definitionV2(name, PipelineDefinitionOptions.v2Defaults(), childStage);
+        store.createDefinition(child);
+        recordRevision(child);
+        return child;
+    }
+
+    private record MatrixSeed(PipelineRun run, Map<UUID, BuildRun> builds) {}
+
+    private MatrixSeed seedMatrixRun(int maxParallelInstances) {
+        PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                2, 8, maxParallelInstances, PipelineFailurePolicy.STOP_PIPELINE, 86400, List.of(), null);
+        PipelineMatrix matrix = new PipelineMatrix(
+                Map.of("os", List.of("linux", "darwin", "windows")),
+                List.of(),
+                List.of(),
+                3,
+                PipelineMatrix.FailureMode.ALL,
+                null,
+                1,
+                PipelineMatrix.Collect.LIST);
+        PipelineDefinition definition = definitionV2(
+                options,
+                stageV2Orchestrated(
+                        "matrix",
+                        0,
+                        List.of(),
+                        new PipelineStageOrchestration(
+                                null, PipelineJoin.all(), null, matrix, null, null, List.of(), null, null)));
+        return new MatrixSeed(seedV2Run(definition), stubBuilds());
+    }
+
+    private PipelineRun seedRetryRun() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineRetry retry =
+                new PipelineRetry(2, PipelineRetry.Backoff.FIXED, 30, 30, List.of(PipelineRetry.On.FAILED), null);
+        return seedV2Run(definitionV2(stageV2("build", 0, List.of(), null, retry)));
     }
 
     private PipelineRun seedV2Run(PipelineDefinition definition) {
@@ -2568,18 +3252,9 @@ class PipelineExecutorChainTest {
                 .run();
     }
 
-    private static PipelineDefinition definitionV2(PipelineStageSnapshot... stages) {
-        return definitionV2(PipelineDefinitionOptions.v2Defaults(), stages);
-    }
-
-    private static PipelineDefinition definitionV2(PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
-        return definitionV2("v2-graph", options, stages);
-    }
-
-    private static PipelineDefinition definitionV2(
-            String name, PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
-        UUID definitionId = UUID.randomUUID();
-        List<PipelineStageDefinition> rows = java.util.Arrays.stream(stages)
+    private static List<PipelineStageDefinition> stageDefinitions(
+            UUID definitionId, boolean v2, PipelineStageSnapshot... stages) {
+        return java.util.Arrays.stream(stages)
                 .map(stage -> new PipelineStageDefinition(
                         UUID.randomUUID(),
                         TENANT.value(),
@@ -2594,14 +3269,47 @@ class PipelineExecutorChainTest {
                         stage.runIf(),
                         stage.timeoutSeconds(),
                         true,
-                        null,
+                        v2 ? null : stage.parallelGroup(),
                         AT,
                         AT,
-                        stage.dependsOn(),
-                        stage.orchestration()))
+                        v2 ? stage.dependsOn() : List.of(),
+                        v2 ? stage.orchestration() : PipelineStageOrchestration.empty()))
                 .toList();
+    }
+
+    private static PipelineDefinition definitionV2(PipelineStageSnapshot... stages) {
+        return definitionV2(PipelineDefinitionOptions.v2Defaults(), stages);
+    }
+
+    private static PipelineDefinition definitionV2(PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
+        return definitionV2("v2-graph", options, stages);
+    }
+
+    private static PipelineDefinition definitionV2(
+            String name, PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
+        UUID definitionId = UUID.randomUUID();
+        List<PipelineStageDefinition> rows = stageDefinitions(definitionId, true, stages);
         return new PipelineDefinition(
                 definitionId, TENANT.value(), name, "", true, 1, 1, "owner", AT, "owner", AT, null, rows, options);
+    }
+
+    private static PipelineStageSnapshot stageV2Orchestrated(
+            String key, int position, List<String> dependencies, PipelineStageOrchestration orchestration) {
+        return new PipelineStageSnapshot(
+                key,
+                PipelineStageKind.BUILD,
+                position,
+                1,
+                PipelineStageConfig.build(UUID.randomUUID()),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                dependencies.stream()
+                        .map(dependency -> new PipelineDependency(dependency, "SUCCESS"))
+                        .toList(),
+                orchestration);
     }
 
     private static PipelineStageSnapshot stageV2(
@@ -2656,6 +3364,39 @@ class PipelineExecutorChainTest {
                         approval));
     }
 
+    private void driveUntilTerminal(PipelineRun run, int maxTicks) {
+        for (int tick = 0;
+                tick < maxTicks
+                        && !store.findRun(TENANT.value(), run.id())
+                                .orElseThrow()
+                                .isTerminal();
+                tick++) {
+            executor.drive();
+            clock.advance(Duration.ofSeconds(1));
+        }
+    }
+
+    private PipelineRun seedBuildRun(UUID buildConfig) {
+        PipelineDefinition definition = definition(stage(
+                "build-a",
+                PipelineStageKind.BUILD,
+                0,
+                PipelineStageConfig.build(buildConfig),
+                PipelineRunIf.ON_SUCCESS));
+        return seedRun(PipelineDefinitionSnapshot.of(definition), definition);
+    }
+
+    private PipelineRun seedSuccessfulBuildRun(UUID buildConfig) {
+        PipelineRun run = seedBuildRun(buildConfig);
+        when(startBuild.start(any(), any(), any(), any(), any()))
+                .thenAnswer(
+                        invocation -> buildRun(UUID.randomUUID(), invocation.getArgument(2), BuildRunStatus.SUCCEEDED));
+        when(buildRuns.find(any(), any()))
+                .thenAnswer(invocation ->
+                        Optional.of(buildRun(invocation.getArgument(1), buildConfig, BuildRunStatus.SUCCEEDED)));
+        return run;
+    }
+
     private PipelineRun seedRun(PipelineDefinitionSnapshot snapshot, PipelineDefinition definition) {
         store.createDefinition(definition);
         return store.createRun(
@@ -2693,25 +3434,7 @@ class PipelineExecutorChainTest {
 
     private static PipelineDefinition definition(String name, PipelineStageSnapshot... stages) {
         UUID definitionId = UUID.randomUUID();
-        List<PipelineStageDefinition> rows = java.util.Arrays.stream(stages)
-                .map(stage -> new PipelineStageDefinition(
-                        UUID.randomUUID(),
-                        TENANT.value(),
-                        definitionId,
-                        stage.stageKey(),
-                        stage.kind(),
-                        stage.positionIndex(),
-                        stage.configVersion(),
-                        stage.config(),
-                        PipelineJson.writeConfig(stage.config()),
-                        stage.failurePolicy(),
-                        stage.runIf(),
-                        stage.timeoutSeconds(),
-                        true,
-                        stage.parallelGroup(),
-                        AT,
-                        AT))
-                .toList();
+        List<PipelineStageDefinition> rows = stageDefinitions(definitionId, false, stages);
         return new PipelineDefinition(
                 definitionId, TENANT.value(), name, "", true, 1, 1, "owner", AT, "owner", AT, null, rows);
     }

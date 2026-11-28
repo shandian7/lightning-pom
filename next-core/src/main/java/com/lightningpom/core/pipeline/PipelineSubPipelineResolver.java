@@ -34,16 +34,61 @@ public final class PipelineSubPipelineResolver {
             Instant now,
             ZoneId timezone,
             Duration timeout) {
+        return parameters(
+                pipeline,
+                parent,
+                parentParameters,
+                parentRows,
+                stageOutputs,
+                allowedStages,
+                parentRunId,
+                callDepth,
+                trigger,
+                actor,
+                now,
+                timezone,
+                Map.of(),
+                Map.of(),
+                timeout);
+    }
+
+    public static Map<String, Object> parameters(
+            PipelineSubPipeline pipeline,
+            PipelineDefinitionSnapshot parent,
+            Map<String, Object> parentParameters,
+            List<PipelineStageRun> parentRows,
+            Map<String, Map<String, Object>> stageOutputs,
+            Set<String> allowedStages,
+            UUID parentRunId,
+            int callDepth,
+            PipelineTriggerSource trigger,
+            String actor,
+            Instant now,
+            ZoneId timezone,
+            Map<String, Object> matrix,
+            Map<String, Object> repeat,
+            Duration timeout) {
         Map<String, PipelineExpressionType> parameterTypes = parameterTypes(parent.options());
         Map<String, PipelineExpressionScope.Stage> stages = stages(parent, allowedStages);
         Map<String, Object> context = context(
-                parentParameters, parentRows, stageOutputs, parentRunId, callDepth, trigger, actor, now, timezone);
+                parentParameters,
+                parentRows,
+                stageOutputs,
+                parentRunId,
+                callDepth,
+                trigger,
+                actor,
+                now,
+                timezone,
+                matrix,
+                repeat);
         Map<String, Object> values = new LinkedHashMap<>();
         int total = 0;
         for (Map.Entry<String, String> mapping : pipeline.parameters().entrySet()) {
             Object value = evaluate(
                     mapping.getValue(),
-                    new PipelineExpressionScope(parameterTypes, stages, false, false),
+                    new PipelineExpressionScope(
+                            parameterTypes, stages, !matrix.isEmpty() || !repeat.isEmpty(), !repeat.isEmpty()),
                     context,
                     timeout);
             if (value == null) {
@@ -156,15 +201,7 @@ public final class PipelineSubPipelineResolver {
             }
             Map<String, PipelineExpressionType> outputs = new HashMap<>();
             for (PipelineOutput output : definition.orchestration().outputs()) {
-                outputs.put(
-                        output.name(),
-                        switch (output.type()) {
-                            case STRING -> PipelineExpressionType.STRING;
-                            case NUMBER -> PipelineExpressionType.NUMBER;
-                            case BOOLEAN -> PipelineExpressionType.BOOLEAN;
-                            case JSON -> PipelineExpressionType.JSON;
-                            case SECRET -> PipelineExpressionType.SECRET;
-                        });
+                outputs.put(output.name(), output.expressionType());
             }
             stages.put(definition.stageKey(), PipelineExpressionScope.Stage.of(outputs));
         }
@@ -180,10 +217,13 @@ public final class PipelineSubPipelineResolver {
             PipelineTriggerSource trigger,
             String actor,
             Instant now,
-            ZoneId timezone) {
+            ZoneId timezone,
+            Map<String, Object> matrix,
+            Map<String, Object> repeat) {
         Map<String, Object> stages = new HashMap<>();
         for (PipelineStageRun row : rows) {
-            if (row.rowRole() != PipelineStageRowRole.AGGREGATE) {
+            if (row.rowRole() != PipelineStageRowRole.AGGREGATE
+                    || row.execution().parentStageRunId() != null) {
                 continue;
             }
             stages.put(
@@ -204,6 +244,8 @@ public final class PipelineSubPipelineResolver {
                         "trigger", trigger.name(),
                         "chainDepth", callDepth));
         context.put("system", Map.of("now", now.toEpochMilli(), "timezone", timezone.getId()));
+        context.put("matrix", matrix);
+        context.put("repeat", repeat);
         return context;
     }
 }

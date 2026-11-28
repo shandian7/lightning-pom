@@ -41,7 +41,8 @@ public final class PipelineGraphPlanner {
             definitions.put(definition.stageKey(), definition);
         }
         for (PipelineStageRun row : aggregates) {
-            if (row.rowRole() == PipelineStageRowRole.AGGREGATE) {
+            if (row.rowRole() == PipelineStageRowRole.AGGREGATE
+                    && row.execution().parentStageRunId() == null) {
                 rows.put(row.stageKey(), row);
             }
         }
@@ -51,6 +52,8 @@ public final class PipelineGraphPlanner {
         List<Ready> ready = new ArrayList<>();
         List<Skip> skipped = new ArrayList<>();
         List<Failure> failures = new ArrayList<>();
+        List<DependencyAction> dependencyActions = new ArrayList<>();
+        Set<String> shortCircuitKeys = new HashSet<>();
         boolean waiting = false;
         Set<String> blocked = blockedKeys(definitions, rows, snapshot.options().defaultFailurePolicy());
 
@@ -59,23 +62,24 @@ public final class PipelineGraphPlanner {
                 continue;
             }
             PipelineStageRun row = rows.get(definition.stageKey());
+            ExistingAttempt existing = existingAttempt(row);
+            row = existing.row();
+            ExistingRowDecision decision = existingRowDecision(row, now);
+            if (decision.terminal()) {
+                continue;
+            }
+            if (decision.readyAttempt() != null) {
+                ready.add(new Ready(
+                        definition,
+                        row.execution().conditionResult(),
+                        row.execution().joinResult(),
+                        decision.readyAttempt()));
+                continue;
+            }
+            if (decision.waiting()) {
+                waiting = true;
+            }
             if (row != null) {
-                if (row.isTerminal()) {
-                    continue;
-                }
-                if (row.status() == PipelineStageStatus.QUEUED && row.nextRetryAt() != null) {
-                    if (now.isBefore(row.nextRetryAt())) {
-                        waiting = true;
-                    } else {
-                        ready.add(new Ready(
-                                definition,
-                                row.execution().conditionResult(),
-                                row.execution().joinResult(),
-                                row.currentAttempt() + 1));
-                    }
-                } else {
-                    waiting = true;
-                }
                 continue;
             }
             if (definition.runIf() == PipelineRunIf.ON_SUCCESS && blocked.contains(definition.stageKey())) {
@@ -115,7 +119,20 @@ public final class PipelineGraphPlanner {
                     continue;
                 }
             }
-            ready.add(new Ready(definition, "TRUE", join.result(), 1));
+            if (!join.remaining().isEmpty()) {
+                for (String dependencyKey : join.remaining()) {
+                    if (!shortCircuitKeys.add(dependencyKey)) {
+                        continue;
+                    }
+                    PipelineStageRun dependencyRow = rows.get(dependencyKey);
+                    boolean cancel = dependencyRow != null
+                            && (dependencyRow.status() == PipelineStageStatus.RUNNING
+                                    || dependencyRow.status() == PipelineStageStatus.WAITING_APPROVAL);
+                    dependencyActions.add(
+                            new DependencyAction(definitions.get(dependencyKey), cancel, "JOIN_SHORT_CIRCUIT"));
+                }
+            }
+            ready.add(new Ready(definition, "TRUE", join.result(), existing.retryAttempt()));
         }
 
         boolean nonFinalTerminal = ordered.stream()
@@ -131,19 +148,21 @@ public final class PipelineGraphPlanner {
                 continue;
             }
             PipelineStageRun row = rows.get(definition.stageKey());
+            ExistingAttempt existing = existingAttempt(row);
+            row = existing.row();
+            ExistingRowDecision decision = existingRowDecision(row, now);
+            if (decision.terminal()) {
+                continue;
+            }
+            if (decision.readyAttempt() != null) {
+                ready.add(new Ready(definition, "TRUE", "FINALIZER", decision.readyAttempt()));
+                finalizerStarted = true;
+                continue;
+            }
+            if (decision.waiting()) {
+                waiting = true;
+            }
             if (row != null) {
-                if (row.isTerminal()) {
-                    continue;
-                }
-                if (row.status() == PipelineStageStatus.QUEUED && row.nextRetryAt() != null) {
-                    if (now.isBefore(row.nextRetryAt())) {
-                        waiting = true;
-                    } else {
-                        ready.add(new Ready(definition, "TRUE", "FINALIZER", row.currentAttempt() + 1));
-                    }
-                } else {
-                    waiting = true;
-                }
                 finalizerStarted = true;
                 continue;
             }
@@ -166,16 +185,25 @@ public final class PipelineGraphPlanner {
                 waiting = true;
                 continue;
             }
-            ready.add(new Ready(definition, "TRUE", "FINALIZER", 1));
+            ready.add(new Ready(definition, "TRUE", "FINALIZER", existing.retryAttempt()));
             finalizerStarted = true;
         }
 
+        List<Ready> effectiveReady = ready.stream()
+                .filter(item -> !shortCircuitKeys.contains(item.definition().stageKey()))
+                .toList();
         boolean pending = rows.values().stream().anyMatch(row -> !row.isTerminal())
-                || ready.stream()
+                || effectiveReady.stream()
                         .anyMatch(item ->
                                 definitions.get(item.definition().stageKey()).runIf() == PipelineRunIf.ON_SUCCESS);
-        boolean stalled = pending && !waiting && ready.isEmpty() && failures.isEmpty();
-        return new Plan(List.copyOf(ready), List.copyOf(skipped), List.copyOf(failures), waiting, stalled);
+        boolean stalled = pending && !waiting && effectiveReady.isEmpty() && failures.isEmpty();
+        return new Plan(
+                List.copyOf(effectiveReady),
+                List.copyOf(skipped),
+                List.copyOf(failures),
+                List.copyOf(dependencyActions),
+                waiting,
+                stalled);
     }
 
     private static JoinResult join(
@@ -193,10 +221,12 @@ public final class PipelineGraphPlanner {
         }
         int satisfied = 0;
         int waiting = 0;
+        List<String> remaining = new ArrayList<>();
         for (PipelineDependency dependency : definition.dependsOn()) {
             PipelineStageRun row = rows.get(dependency.stageKey());
             if (row == null || !row.isTerminal()) {
                 waiting++;
+                remaining.add(dependency.stageKey());
                 continue;
             }
             try {
@@ -229,7 +259,9 @@ public final class PipelineGraphPlanner {
                 ? join.quorum()
                 : mode == PipelineJoin.Mode.ANY ? 1 : definition.dependsOn().size();
         if (satisfied >= threshold) {
-            return new JoinResult(JoinState.READY, mode.name(), null);
+            List<String> cancel =
+                    mode != PipelineJoin.Mode.ALL && join.cancelRemaining() ? List.copyOf(remaining) : List.of();
+            return new JoinResult(JoinState.READY, mode.name(), null, cancel);
         }
         if (mode == PipelineJoin.Mode.ALL) {
             return waiting > 0
@@ -293,6 +325,33 @@ public final class PipelineGraphPlanner {
         return blocked;
     }
 
+    private static ExistingAttempt existingAttempt(PipelineStageRun row) {
+        if (row != null && row.status() == PipelineStageStatus.PENDING) {
+            return new ExistingAttempt(null, row.currentAttempt() + 1);
+        }
+        return new ExistingAttempt(row, 1);
+    }
+
+    private static ExistingRowDecision existingRowDecision(PipelineStageRun row, Instant now) {
+        if (row == null) {
+            return new ExistingRowDecision(null, false, false);
+        }
+        if (row.isTerminal()) {
+            return new ExistingRowDecision(null, false, true);
+        }
+        if (row.status() == PipelineStageStatus.QUEUED && row.nextRetryAt() != null) {
+            if (now.isBefore(row.nextRetryAt())) {
+                return new ExistingRowDecision(null, true, false);
+            }
+            return new ExistingRowDecision(row.currentAttempt() + 1, false, false);
+        }
+        return new ExistingRowDecision(null, true, false);
+    }
+
+    private record ExistingRowDecision(Integer readyAttempt, boolean waiting, boolean terminal) {}
+
+    private record ExistingAttempt(PipelineStageRun row, int retryAttempt) {}
+
     private static Map<String, Set<String>> ancestors(
             Map<String, PipelineStageSnapshot> definitions, List<PipelineStageSnapshot> ordered) {
         Map<String, Set<String>> result = new HashMap<>();
@@ -336,15 +395,7 @@ public final class PipelineGraphPlanner {
         for (String key : allowedStages) {
             Map<String, PipelineExpressionType> outputs = new HashMap<>();
             for (PipelineOutput output : definitions.get(key).orchestration().outputs()) {
-                outputs.put(
-                        output.name(),
-                        switch (output.type()) {
-                            case STRING -> PipelineExpressionType.STRING;
-                            case NUMBER -> PipelineExpressionType.NUMBER;
-                            case BOOLEAN -> PipelineExpressionType.BOOLEAN;
-                            case JSON -> PipelineExpressionType.JSON;
-                            case SECRET -> PipelineExpressionType.SECRET;
-                        });
+                outputs.put(output.name(), output.expressionType());
             }
             stages.put(key, PipelineExpressionScope.Stage.of(outputs));
         }
@@ -399,8 +450,15 @@ public final class PipelineGraphPlanner {
 
     public record Failure(PipelineStageSnapshot definition, String code, String message) {}
 
+    public record DependencyAction(PipelineStageSnapshot definition, boolean cancel, String reason) {}
+
     public record Plan(
-            List<Ready> ready, List<Skip> skipped, List<Failure> failures, boolean waiting, boolean stalled) {}
+            List<Ready> ready,
+            List<Skip> skipped,
+            List<Failure> failures,
+            List<DependencyAction> dependencyActions,
+            boolean waiting,
+            boolean stalled) {}
 
     private enum JoinState {
         READY,
@@ -409,5 +467,9 @@ public final class PipelineGraphPlanner {
         FAILURE
     }
 
-    private record JoinResult(JoinState state, String result, Failure failure) {}
+    private record JoinResult(JoinState state, String result, Failure failure, List<String> remaining) {
+        private JoinResult(JoinState state, String result, Failure failure) {
+            this(state, result, failure, List.of());
+        }
+    }
 }

@@ -58,6 +58,13 @@ public final class PipelineSimulationPlanner {
                     timezone,
                     features,
                     expressionTimeout);
+            for (PipelineGraphPlanner.DependencyAction action : plan.dependencyActions()) {
+                PipelineStageStatus status =
+                        action.cancel() ? PipelineStageStatus.CANCELLED : PipelineStageStatus.SKIPPED;
+                completed.put(
+                        action.definition().stageKey(), simulatedRow(action.definition(), status, request, now, runId));
+                warnings.add(action.definition().stageKey() + ": " + action.reason());
+            }
             for (PipelineGraphPlanner.Failure failure : plan.failures()) {
                 errors.add(failure.definition().stageKey() + ": " + failure.code() + " " + failure.message());
                 completed.put(
@@ -113,6 +120,22 @@ public final class PipelineSimulationPlanner {
         int loopInstances = 0;
         for (PipelineStageSnapshot stage : ordered) {
             PipelineMatrix matrix = stage.orchestration().matrix();
+            PipelineRepeat repeat = stage.orchestration().repeat();
+            boolean fanout = stage.kind() == PipelineStageKind.SCRIPT
+                    && stage.config().agentId() == null
+                    && !stage.config().agentIds().isEmpty();
+            if (matrix != null || repeat != null || fanout) {
+                Integer instances = instanceCount(stage, snapshot, request, now, timezone, features, expressionTimeout);
+                if (instances != null) {
+                    if (matrix != null) {
+                        matrixInstances += instances;
+                    }
+                    if (repeat != null) {
+                        loopInstances += instances;
+                    }
+                    continue;
+                }
+            }
             if (matrix != null) {
                 matrixInstances +=
                         matrixInstances(matrix, snapshot, request, now, timezone, features, expressionTimeout);
@@ -120,7 +143,6 @@ public final class PipelineSimulationPlanner {
                     warnings.add("CAPABILITY_DISABLED: matrix:" + stage.stageKey());
                 }
             }
-            PipelineRepeat repeat = stage.orchestration().repeat();
             if (repeat != null) {
                 loopInstances += loopInstances(repeat, snapshot, request, now, timezone, features, expressionTimeout);
                 if (!features.loops()) {
@@ -286,6 +308,62 @@ public final class PipelineSimulationPlanner {
                 .map(Map.Entry::getKey)
                 .map(paths::get)
                 .orElseGet(List::of);
+    }
+
+    private static Integer instanceCount(
+            PipelineStageSnapshot stage,
+            PipelineDefinitionSnapshot snapshot,
+            PipelineSimulationRequest request,
+            Instant now,
+            ZoneId timezone,
+            PipelineFeatures features,
+            Duration timeout) {
+        Map<String, PipelineStageSnapshot> definitions = new LinkedHashMap<>();
+        snapshot.stages().forEach(definition -> definitions.put(definition.stageKey(), definition));
+        Map<String, PipelineParameter> parameters = new LinkedHashMap<>();
+        snapshot.options().parameters().forEach(parameter -> parameters.put(parameter.name(), parameter));
+        Map<String, Integer> attempts = new HashMap<>();
+        request.statuses().keySet().forEach(key -> attempts.put(key, 1));
+        PipelineInstancePlanner.Environment environment = new PipelineInstancePlanner.Environment(
+                parameters,
+                request.parameters(),
+                definitions,
+                ancestors(definitions, stage.stageKey()),
+                request.outputs(),
+                request.statuses(),
+                attempts,
+                UUID.randomUUID(),
+                PipelineTriggerSource.MANUAL,
+                0,
+                now,
+                timezone,
+                features,
+                timeout);
+        try {
+            return PipelineInstancePlanner.initial(stage, environment)
+                    .instances()
+                    .size();
+        } catch (PipelineDagDisabledException disabled) {
+            return null;
+        }
+    }
+
+    private static Set<String> ancestors(Map<String, PipelineStageSnapshot> definitions, String stageKey) {
+        Set<String> result = new HashSet<>();
+        java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+        pending.add(stageKey);
+        while (!pending.isEmpty()) {
+            PipelineStageSnapshot stage = definitions.get(pending.remove());
+            if (stage == null) {
+                continue;
+            }
+            for (PipelineDependency dependency : stage.dependsOn()) {
+                if (result.add(dependency.stageKey())) {
+                    pending.add(dependency.stageKey());
+                }
+            }
+        }
+        return result;
     }
 
     private static int matrixInstances(

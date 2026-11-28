@@ -395,6 +395,22 @@ public class PipelineReconciler implements ApplicationRunner {
         metrics.cancelAckTimedOut();
     }
 
+    private PipelineNotificationDelivery deadNotification(PipelineNotificationDelivery delivery, Instant now) {
+        return new PipelineNotificationDelivery(
+                delivery.id(),
+                delivery.tenantId(),
+                delivery.stageRunId(),
+                delivery.channelId(),
+                delivery.sendStartedAt(),
+                PipelineNotificationStatus.DEAD,
+                delivery.attempts(),
+                null,
+                clock.instant(),
+                "NOTIFY_DELIVERY_TIMEOUT",
+                delivery.createdAt(),
+                now);
+    }
+
     private void watchdog(PipelineRun run, PipelineStageRun stage, Instant now) {
         PipelineStageSnapshot definition = definition(run, stage);
         if (definition == null) {
@@ -418,19 +434,7 @@ public class PipelineReconciler implements ApplicationRunner {
                             now);
                     return;
                 }
-                PipelineNotificationDelivery dead = new PipelineNotificationDelivery(
-                        delivery.id(),
-                        delivery.tenantId(),
-                        delivery.stageRunId(),
-                        delivery.channelId(),
-                        delivery.sendStartedAt(),
-                        PipelineNotificationStatus.DEAD,
-                        delivery.attempts(),
-                        null,
-                        clock.instant(),
-                        "NOTIFY_DELIVERY_TIMEOUT",
-                        delivery.createdAt(),
-                        now);
+                PipelineNotificationDelivery dead = deadNotification(delivery, now);
                 unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
                 store.finishStage(
                         run.tenantId(),
@@ -483,19 +487,7 @@ public class PipelineReconciler implements ApplicationRunner {
                 return;
             }
             if (delivery.status() == PipelineNotificationStatus.PENDING) {
-                PipelineNotificationDelivery dead = new PipelineNotificationDelivery(
-                        delivery.id(),
-                        delivery.tenantId(),
-                        delivery.stageRunId(),
-                        delivery.channelId(),
-                        delivery.sendStartedAt(),
-                        PipelineNotificationStatus.DEAD,
-                        delivery.attempts(),
-                        null,
-                        clock.instant(),
-                        "NOTIFY_DELIVERY_TIMEOUT",
-                        delivery.createdAt(),
-                        now);
+                PipelineNotificationDelivery dead = deadNotification(delivery, now);
                 unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
                 store.finishStage(
                         run.tenantId(),

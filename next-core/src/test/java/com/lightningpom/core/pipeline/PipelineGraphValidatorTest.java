@@ -173,15 +173,7 @@ class PipelineGraphValidatorTest {
                 PipelineDagDisabledException.class,
                 () -> validator(features(false, false)).validate(TENANT, draft(conditional)));
 
-        PipelineMatrix matrix = new PipelineMatrix(
-                Map.of("os", List.of("linux", "darwin")),
-                List.of(),
-                List.of(),
-                2,
-                PipelineMatrix.FailureMode.ALL,
-                null,
-                1,
-                PipelineMatrix.Collect.LIST);
+        PipelineMatrix matrix = matrix();
         PipelineDraft.Stage matrixStage = stage(
                 "a",
                 0,
@@ -332,6 +324,25 @@ class PipelineGraphValidatorTest {
                         null, PipelineJoin.all(), retry, null, null, null, List.of(retryable), null, null));
         assertDoesNotThrow(() -> validator.validate(TENANT, draft(retrying)));
 
+        PipelineMatrix retryMatrix = new PipelineMatrix(
+                Map.of("os", List.of("linux")),
+                List.of(),
+                List.of(),
+                1,
+                PipelineMatrix.FailureMode.ALL,
+                null,
+                1,
+                PipelineMatrix.Collect.LIST);
+        PipelineRetry instanceRetry = new PipelineRetry(
+                2, PipelineRetry.Backoff.FIXED, 1, 30, List.of(PipelineRetry.On.FAILED), "matrix.os == 'linux'");
+        PipelineDraft.Stage retryingInstance = stage(
+                "a",
+                0,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null, PipelineJoin.all(), instanceRetry, retryMatrix, null, null, List.of(), null, null));
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(retryingInstance)));
+
         PipelineRetry invalidRetry = new PipelineRetry(11, PipelineRetry.Backoff.FIXED, 30, 10, List.of(), "1");
         PipelineDraft.Stage badRetry = stage(
                 "a",
@@ -390,17 +401,89 @@ class PipelineGraphValidatorTest {
     }
 
     @Test
-    void matrixRepeatAndSubPipelinePoliciesAreEnforced() {
+    void instanceContextAndRepeatCollectionAreValidatedAtTheirActualScope() {
         PipelineGraphValidator validator = validator(allFeatures());
         PipelineMatrix matrix = new PipelineMatrix(
-                Map.of("os", List.of("linux", "darwin")),
+                Map.of("os", List.of("linux")),
                 List.of(),
                 List.of(),
-                2,
+                1,
                 PipelineMatrix.FailureMode.ALL,
                 null,
                 1,
                 PipelineMatrix.Collect.LIST);
+        PipelineDraft.Stage invalidWhen = stage(
+                "a",
+                0,
+                List.of(),
+                new PipelineStageOrchestration(
+                        "matrix.os == 'linux'", PipelineJoin.all(), null, matrix, null, null, List.of(), null, null));
+        assertThrows(PipelineConditionInvalidException.class, () -> validator.validate(TENANT, draft(invalidWhen)));
+
+        PipelineRepeat repeat = new PipelineRepeat(
+                PipelineRepeat.Mode.FOR_EACH,
+                "[1, 2]",
+                null,
+                null,
+                2,
+                2,
+                "outputs.value",
+                PipelineMatrix.FailureMode.ALL,
+                1);
+        PipelineDraft.Stage collected = stage(
+                "a",
+                0,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        repeat,
+                        null,
+                        List.of(new PipelineOutput(
+                                "value",
+                                PipelineParameter.Type.JSON,
+                                "outputs.value",
+                                false,
+                                "",
+                                Map.of(),
+                                PipelineMatrix.Collect.LIST)),
+                        null,
+                        null));
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(collected)));
+
+        PipelineRepeat unknownCollect = new PipelineRepeat(
+                repeat.mode(),
+                repeat.items(),
+                null,
+                null,
+                repeat.maxIterations(),
+                repeat.maxParallel(),
+                "missing",
+                repeat.failureMode(),
+                repeat.maxFailures());
+        PipelineDraft.Stage invalidCollect = stage(
+                "a",
+                0,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        unknownCollect,
+                        null,
+                        collected.orchestration().outputs(),
+                        null,
+                        null));
+        assertThrows(PipelineGraphInvalidException.class, () -> validator.validate(TENANT, draft(invalidCollect)));
+    }
+
+    @Test
+    void matrixRepeatAndSubPipelinePoliciesAreEnforced() {
+        PipelineGraphValidator validator = validator(allFeatures());
+        PipelineMatrix matrix = matrix();
         PipelineDraft.Stage matrixStage = stage(
                 "a",
                 0,
@@ -476,6 +559,56 @@ class PipelineGraphValidatorTest {
                         null, PipelineJoin.all(), null, null, null, call, List.of(), null, null));
         assertDoesNotThrow(() -> subValidator.validate(TENANT, draft(subStage)));
 
+        PipelineDefinition baseTarget = targetDefinition();
+        PipelineDefinition parameterTarget = new PipelineDefinition(
+                baseTarget.id(),
+                baseTarget.tenantId(),
+                baseTarget.name(),
+                baseTarget.description(),
+                baseTarget.enabled(),
+                baseTarget.definitionVersion(),
+                baseTarget.nextRunNo(),
+                baseTarget.createdBy(),
+                baseTarget.createdAt(),
+                baseTarget.updatedBy(),
+                baseTarget.updatedAt(),
+                baseTarget.deletedAt(),
+                baseTarget.stages(),
+                new PipelineDefinitionOptions(
+                        2,
+                        1,
+                        1,
+                        PipelineFailurePolicy.STOP_PIPELINE,
+                        60,
+                        List.of(new PipelineParameter(
+                                "target", PipelineParameter.Type.STRING, false, null, List.of(), "", false)),
+                        null));
+        PipelineStore parameterStore = PipelineStore.class.cast(Proxy.newProxyInstance(
+                PipelineStore.class.getClassLoader(), new Class<?>[] {PipelineStore.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("findDefinition")) {
+                        return Optional.of(parameterTarget);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                }));
+        PipelineSubPipeline matrixCall = new PipelineSubPipeline(
+                parameterTarget.id().toString(),
+                null,
+                PipelineSubPipeline.Mode.SYNC,
+                Map.of("target", "matrix.os"),
+                Map.of(),
+                Map.of(),
+                true);
+        PipelineDraft.Stage matrixSubStage = custom(
+                "matrix-child",
+                0,
+                PipelineStageKind.PIPELINE,
+                PipelineStageConfig.empty(),
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                new PipelineStageOrchestration(
+                        null, PipelineJoin.all(), null, matrix, null, matrixCall, List.of(), null, null));
+        assertDoesNotThrow(() -> validator(allFeatures(), parameterStore).validate(TENANT, draft(matrixSubStage)));
+
         PipelineSubPipeline wrongVersion = new PipelineSubPipeline(
                 target.id().toString(), 99L, PipelineSubPipeline.Mode.SYNC, Map.of(), Map.of(), Map.of(), true);
         PipelineDraft.Stage wrongVersionStage = custom(
@@ -491,6 +624,18 @@ class PipelineGraphValidatorTest {
                 PipelineFormatUnsupportedException.class,
                 () -> subValidator.validate(TENANT, draft(wrongVersionStage)));
         assertThrows(PipelineGraphInvalidException.class, () -> validator.validate(TENANT, draft(subStage)));
+    }
+
+    private static PipelineMatrix matrix() {
+        return new PipelineMatrix(
+                Map.of("os", List.of("linux", "darwin")),
+                List.of(),
+                List.of(),
+                2,
+                PipelineMatrix.FailureMode.ALL,
+                null,
+                1,
+                PipelineMatrix.Collect.LIST);
     }
 
     private static PipelineDefinitionOptions options(int stages, int instances, int timeout) {

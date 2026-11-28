@@ -27,6 +27,7 @@ import com.lightningpom.core.pipeline.PipelineSimulationResult;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageOrchestration;
+import com.lightningpom.core.pipeline.PipelineStageViewSource;
 import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
@@ -418,7 +419,9 @@ public class PipelineController {
                 definition.nextRunNo(),
                 definition.createdAt().toEpochMilli(),
                 definition.updatedAt().toEpochMilli(),
-                definition.stages().stream().map(PipelineController::stageView).toList());
+                definition.stages().stream()
+                        .map(PipelineStageDefinitionView::from)
+                        .toList());
     }
 
     private PipelineRevisionView revisionView(PipelineDefinitionRevision revision) {
@@ -450,55 +453,7 @@ public class PipelineController {
                 options.runTimeoutSeconds(),
                 options.parameters().stream().map(PipelineParameterPayload::of).toList(),
                 options.concurrency(),
-                draft.stages().stream()
-                        .map(stage -> new PipelineStageDefinitionView(
-                                stage.stageKey(),
-                                stage.kind(),
-                                stage.positionIndex(),
-                                stage.configVersion(),
-                                stage.config(),
-                                stage.configJson(),
-                                stage.failurePolicy(),
-                                stage.runIf(),
-                                stage.timeoutSeconds(),
-                                stage.enabled(),
-                                stage.parallelGroup(),
-                                stage.dependsOn(),
-                                stage.orchestration().when(),
-                                stage.orchestration().join(),
-                                stage.orchestration().retry(),
-                                stage.orchestration().matrix(),
-                                stage.orchestration().repeat(),
-                                stage.orchestration().pipeline(),
-                                stage.orchestration().outputs(),
-                                stage.orchestration().concurrencyKey(),
-                                stage.orchestration().approval()))
-                        .toList());
-    }
-
-    private static PipelineStageDefinitionView stageView(com.lightningpom.core.pipeline.PipelineStageDefinition stage) {
-        return new PipelineStageDefinitionView(
-                stage.stageKey(),
-                stage.kind(),
-                stage.positionIndex(),
-                stage.configVersion(),
-                stage.config(),
-                stage.configJson(),
-                stage.failurePolicy(),
-                stage.runIf(),
-                stage.timeoutSeconds(),
-                stage.enabled(),
-                stage.parallelGroup(),
-                stage.dependsOn(),
-                stage.orchestration().when(),
-                stage.orchestration().join(),
-                stage.orchestration().retry(),
-                stage.orchestration().matrix(),
-                stage.orchestration().repeat(),
-                stage.orchestration().pipeline(),
-                stage.orchestration().outputs(),
-                stage.orchestration().concurrencyKey(),
-                stage.orchestration().approval());
+                draft.stages().stream().map(PipelineStageDefinitionView::from).toList());
     }
 
     public record SavePipeline(
@@ -648,7 +603,33 @@ public class PipelineController {
             PipelineSubPipeline pipeline,
             List<PipelineOutput> outputs,
             String concurrencyKey,
-            PipelineApprovalPolicy approval) {}
+            PipelineApprovalPolicy approval) {
+
+        public static PipelineStageDefinitionView from(PipelineStageViewSource stage) {
+            return new PipelineStageDefinitionView(
+                    stage.stageKey(),
+                    stage.kind(),
+                    stage.positionIndex(),
+                    stage.configVersion(),
+                    stage.config(),
+                    stage.configJson(),
+                    stage.failurePolicy(),
+                    stage.runIf(),
+                    stage.timeoutSeconds(),
+                    stage.enabled(),
+                    stage.parallelGroup(),
+                    stage.dependsOn(),
+                    stage.orchestration().when(),
+                    stage.orchestration().join(),
+                    stage.orchestration().retry(),
+                    stage.orchestration().matrix(),
+                    stage.orchestration().repeat(),
+                    stage.orchestration().pipeline(),
+                    stage.orchestration().outputs(),
+                    stage.orchestration().concurrencyKey(),
+                    stage.orchestration().approval());
+        }
+    }
 
     public record PipelineRunSummaryView(
             UUID id,

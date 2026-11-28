@@ -231,7 +231,7 @@ class PipelineReleaseRollbackTest {
     void aTargetRollbackLeavesThePipelineLedgerUntouched() throws Exception {
         MockHttpSession owner = signIn();
         String pipelineId = createPipeline(owner);
-        String runId = startRun(owner, pipelineId);
+        String runId = PipelineApiTest.startRun(mvc, owner, pipelineId);
         UUID runUuid = UUID.fromString(runId);
 
         // The stage the executor would have written: RELEASE over the seeded batch, ended PARTIAL because the
@@ -351,17 +351,6 @@ class PipelineReleaseRollbackTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         return JsonPath.read(created.getResponse().getContentAsString(), "$.id");
-    }
-
-    private String startRun(MockHttpSession session, String pipelineId) throws Exception {
-        MvcResult accepted = mvc.perform(post("/api/v1/pipelines/{id}/runs", pipelineId)
-                        .session(session)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"triggerSource\":\"MANUAL\"}"))
-                .andExpect(status().isAccepted())
-                .andReturn();
-        return JsonPath.read(accepted.getResponse().getContentAsString(), "$.id");
     }
 
     private MockHttpSession signIn() throws Exception {

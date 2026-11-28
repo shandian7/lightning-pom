@@ -223,6 +223,7 @@ export const API_ROUTES = [
   'POST /api/v1/pipeline-runs/{runId}/retry',
   'POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve',
   'POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/reject',
+  'POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry',
   'POST /api/v1/pipeline-templates',
   'POST /api/v1/pipeline-templates/{templateId}/instantiate',
   'POST /api/v1/pipelines',
@@ -381,6 +382,7 @@ export const API_ANSWER_CODES = [
   'PIPELINE_IDEMPOTENCY_CONFLICT',
   'PIPELINE_LIMIT_EXCEEDED',
   'PIPELINE_NOT_FOUND',
+  'PIPELINE_STAGE_NOT_RETRYABLE',
   'PLATFORM_ADMIN_ALREADY_EXISTS',
   'ROLE_BUILTIN_IMMUTABLE',
   'ROLE_ESCALATION',
@@ -659,6 +661,11 @@ export const API_REQUEST_FIELDS = {
   'RestorePipelineRevision': [
     'name',
     'changeSummary',
+  ],
+  'RetryStage': [
+    'instanceKey',
+    'targetKey',
+    'idempotencyKey',
   ],
   'RollbackBody': [
     'targetIds',
@@ -1611,6 +1618,13 @@ export const API_RECORD_FIELDS = {
     'decidedAtEpochMillis',
     'decidedBy',
     'comment',
+    'votes',
+  ],
+  'PipelineApprovalVoteView': [
+    'approverId',
+    'decision',
+    'comment',
+    'decidedAtEpochMillis',
   ],
   'PipelineArtifactView': [
     'id',
@@ -1861,6 +1875,9 @@ export const API_RECORD_FIELDS = {
     'rowRole',
     'instanceKey',
     'instanceIndex',
+    'matrixValuesJson',
+    'aggregateStageRunId',
+    'parentStageRunId',
     'maxAttempts',
     'currentAttempt',
     'nextRetryAtEpochMillis',
@@ -2067,6 +2084,11 @@ export const API_RECORD_FIELDS = {
   'RestoreView': [
     'id',
     'restartRequired',
+  ],
+  'RetryStage': [
+    'instanceKey',
+    'targetKey',
+    'idempotencyKey',
   ],
   'RoleDefinitionView': [
     'id',
@@ -3396,6 +3418,13 @@ export const API_RECORD_TYPES = {
     'decidedAtEpochMillis': 'number',
     'decidedBy': 'string',
     'comment': 'string',
+    'votes': 'array',
+  },
+  'PipelineApprovalVoteView': {
+    'approverId': 'string',
+    'decision': 'string',
+    'comment': 'string',
+    'decidedAtEpochMillis': 'number',
   },
   'PipelineArtifactView': {
     'id': 'string',
@@ -3646,6 +3675,9 @@ export const API_RECORD_TYPES = {
     'rowRole': 'string',
     'instanceKey': 'string',
     'instanceIndex': 'number',
+    'matrixValuesJson': 'string',
+    'aggregateStageRunId': 'string',
+    'parentStageRunId': 'string',
     'maxAttempts': 'number',
     'currentAttempt': 'number',
     'nextRetryAtEpochMillis': 'number',
@@ -3852,6 +3884,11 @@ export const API_RECORD_TYPES = {
   'RestoreView': {
     'id': 'string',
     'restartRequired': 'boolean',
+  },
+  'RetryStage': {
+    'instanceKey': 'string',
+    'targetKey': 'string',
+    'idempotencyKey': 'string',
   },
   'RoleDefinitionView': {
     'id': 'string',

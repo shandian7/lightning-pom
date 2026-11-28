@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 279 条是控制器上的全部入口，加上面那条登出。
+以下 280 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -373,11 +373,11 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 
 流水线拒绝统一使用 `{error,code}` 信封：`PIPELINE_NOT_FOUND`(404，含跨租户与软删除)、`NAME_TAKEN`(409)、`PIPELINE_CONFLICT`(409，带 `activeRunId`)、`PIPELINE_DISABLED`(409)、`RUN_NOT_CANCELLABLE`(409)、`STAGE_REF_INVALID`(400)、`LOG_CURSOR_INVALID`(400)、`ARTIFACT_EXPIRED`(410)、`APPROVAL_NOT_PENDING`(409)、`APPROVAL_DENIED`(403)、`PIPELINE_HOOK_REPLAY`(401)、`PIPELINE_HOOK_RATE_LIMITED`(429)、`INVALID_REQUEST`(400)、`UNREADABLE_BODY`(400)；权限拒绝沿用 `FORBIDDEN`(403)。`UPSTREAM_NOT_BUILT`、`REFERENCE_GONE` 与 `STAGE_CONFIG_INVALID` 是 stage `errorCode`，不是 HTTP 错误码。
 
-### 流水线（三期：3B.1 组合能力已交付，其余规划）
+### 流水线（三期：3C 高级编排已交付，3D/3E 规划）
 
-三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；3A.2 已实现 V129、ALL DAG 执行、条件、失败策略、持久重试/超时、finalizer、PIPELINE 审批、阶段并发队列、取消/恢复、运行图及暂停/恢复/整 run 重试；3B.1 已实现 V130/V131、SYNC/ASYNC 子流水线、lineage、显式参数/输出/产物映射、不可变 revision/restore、24 小时 simulate 和无副作用 dryRun。** 单阶段人工重试、BRANCH quorum、ANY/QUORUM、矩阵/循环、同租户链与跨租户授权仍按后续批次交付，未实现的控制器路由不进入机器契约基线。v1/二期继续使用上一节路由，v2 路由在本节定义。
+三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；3A.2 已实现 V129、ALL DAG 执行、条件、失败策略、持久重试/超时、finalizer、PIPELINE 审批、阶段并发队列、取消/恢复、运行图及暂停/恢复/整 run 重试；3B.1 已实现 V130/V131、SYNC/ASYNC 子流水线、lineage、显式参数/输出/产物映射、不可变 revision/restore、24 小时 simulate 和无副作用 dryRun；3B.2 已实现同租户链、事务 outbox、幂等派发与链事件；3C 已实现 ANY/QUORUM 短路、矩阵/动态扇出、FOR_EACH/WHILE、BRANCH quorum 逐人投票、V133 人工单阶段/实例重试。** 图编辑器、跨租户授权/模板、统一队列/资源锁、租户/全局配额与完整企业运维仍属 3D/3E；未实现的控制器路由不进入机器契约基线。v1/二期继续使用上一节路由，v2 路由在本节定义。
 
-`lightningpom.pipeline.orchestration.enabled` 与 `lightningpom.pipeline.dag.enabled` 默认均为 `false`；关闭时拒绝保存/触发 v2。3A.2 起在两者打开后执行 v2，条件另受 `lightningpom.pipeline.conditions.enabled` 控制；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制。`ANY/QUORUM` 仍受 `lightningpom.pipeline.joins.enabled=false` 控制。RELEASE 自动重试在目标幂等声明落地前拒绝保存。
+`lightningpom.pipeline.orchestration.enabled` 与 `lightningpom.pipeline.dag.enabled` 默认均为 `false`；关闭时拒绝保存/触发 v2。3A.2 起在两者打开后执行 v2，条件另受 `lightningpom.pipeline.conditions.enabled` 控制；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，ANY/QUORUM 与 BRANCH quorum 另受 `lightningpom.pipeline.joins.enabled=false` 控制，矩阵/循环分别受 `matrix.enabled=false` 与 `loops.enabled=false` 控制。RELEASE 自动重试在目标幂等声明落地前拒绝保存。
 
 | 方法 | 路径 | 权限 | 请求 → 响应 | 说明 |
 |---|---|---|---|---|
@@ -400,12 +400,12 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | GET | `/api/v1/pipeline-runs` | `READ_PIPELINES` | `?definitionId=&status=&from=&to=&current=&size=` → 分页 | OBSERVER 脱敏摘要 |
 | GET | `/api/v1/pipeline-runs/{runId}` | `READ_PIPELINE_DETAILS` | — → `PipelineRunView` | 含 lineage/queue/executionMode |
 | `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | 节点/边/状态/当前 attempt/输出 |
-| GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?stageKey=&includeAttempts=` → `[StageInstanceView]` | v2 默认返回聚合行与 attempt 行 |
+| GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?stageKey=&includeAttempts=` → `[StageInstanceView]` | v2 返回父/实例聚合与 attempt 行，含 `instanceKey/instanceIndex/matrixValuesJson/aggregateStageRunId/parentStageRunId` |
 | GET | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs` | `READ_PIPELINE_DETAILS` | `?attempt=&afterSeq=&limit=` → `LogPage` | 默认当前 attempt |
 | GET | `/api/v1/pipeline-runs/{runId}/artifacts` | `READ_PIPELINE_DETAILS` | `?stageRunId=&attempt=` → 产物根列表 | 跨租户需 `READ_ARTIFACT` |
 | POST | `/api/v1/pipeline-runs/{runId}/cancel` | `CANCEL_PIPELINES` | — → 202/200 | v2 显式 `CANCELLING` |
 | `POST` | `/api/v1/pipeline-runs/{runId}/retry` | `RUN_PIPELINES` | `{useCurrentDefinition?,idempotencyKey?}` → 202 `{id}` | 创建新根 run |
-| POST | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry` | `RUN_PIPELINES` | `{instanceKey?,targetKey?,idempotencyKey}` → 202 | 规划：人工重置阶段及传递后代 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry` | `MANAGE_PIPELINES` | `{instanceKey?,targetKey?,idempotencyKey}` → 202 `{runId,stageRunId,attempt}` | 人工重置终态聚合阶段/实例及传递后代；V133 幂等请求保留旧 attempt，活跃后代拒绝 |
 | `POST` | `/api/v1/pipeline-runs/{runId}/pause` | `RUN_PIPELINES` | `{reason}` → 200 `PipelineRunView` | 仅 RUNNING；人工暂停不占执行租约 |
 | `POST` | `/api/v1/pipeline-runs/{runId}/resume` | `RUN_PIPELINES` | — → 200 `PipelineRunView` | 仅人工 PAUSED；不绕过审批 |
 | `POST` | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | 校验审批人快照，重复投票幂等 |
@@ -434,7 +434,7 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 
 3B.2 的链仅限同租户：`onStatus` 默认 `SUCCEEDED`，`onBusy` 默认 `SKIP`，`queueTtlSeconds` 默认 3600；上游终态在同事务写 outbox 与 `chain_enqueued_at`，下游幂等键为 `chain:<eventId>`。忙时 `SKIP` 记 `DOWNSTREAM_ACTIVE`，`QUEUE` 创建受 TTL 约束的 v2 排队 run；每上游最多 8 条出边、每下游最多 32 条入边、每下游最多 100 个排队 run，链深最多 16。事件过期记 `CHAIN_STALE`，深度或 lineage 环命中记 `CHAIN_DEPTH_EXCEEDED/CHAIN_CYCLE`，载荷无效记 `CHAIN_PAYLOAD_INVALID`。跨租户 grant、模板共享和统一队列表仍属 3E。
 
-v2 run 状态增加 `CANCELLING`；stage 增加 `PENDING`。终态优先级为 `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`。`dryRun=true` 的完整语义仍规划到 3C：目标为 `SUCCEEDED + executionMode=DRY_RUN`，所有阶段 `SKIPPED/DRY_RUN`，不执行外部副作用、不创建子 run、不写链事件；3A.2 不接受该请求。新错误码包括 `PIPELINE_GRAPH_INVALID`(422)、`PIPELINE_FORMAT_UNSUPPORTED`(409)、`PIPELINE_DAG_DISABLED`(409)、`PIPELINE_CONDITION_INVALID`(422)、`PIPELINE_LIMIT_EXCEEDED`(422)、`PIPELINE_CHAIN_CONFLICT`(409)、`PIPELINE_CHAIN_CYCLE`(409)、`PIPELINE_CHAIN_INVALID`(422)、`PIPELINE_CHAIN_LIMIT`(409)、`PIPELINE_CHAIN_DISABLED`(409)、`PIPELINE_QUEUE_FULL`(409)、`PIPELINE_CONCURRENCY_LIMIT`(409)、`PIPELINE_GRANT_REQUIRED|EXPIRED`(403)、`PIPELINE_TEMPLATE_BINDING_INVALID`(422)、`PIPELINE_STAGE_NOT_RETRYABLE`(409)、`PIPELINE_IDEMPOTENCY_CONFLICT`(409)。完整字段与迁移见流水线需求文档 §17.9–§17.10。
+v2 run 状态增加 `CANCELLING`；stage 增加 `PENDING`。终态优先级为 `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`。`dryRun=true` 已交付：目标为 `SUCCEEDED + executionMode=DRY_RUN`，所有阶段 `SKIPPED/DRY_RUN`，不执行外部副作用、不创建子 run、不写链事件。审批视图返回逐人 `votes`；BRANCH quorum 只在 `joins.enabled=true` 时开放。新错误码包括 `PIPELINE_GRAPH_INVALID`(422)、`PIPELINE_FORMAT_UNSUPPORTED`(409)、`PIPELINE_DAG_DISABLED`(409)、`PIPELINE_CONDITION_INVALID`(422)、`PIPELINE_LIMIT_EXCEEDED`(422)、`PIPELINE_CHAIN_CONFLICT`(409)、`PIPELINE_CHAIN_CYCLE`(409)、`PIPELINE_CHAIN_INVALID`(422)、`PIPELINE_CHAIN_LIMIT`(409)、`PIPELINE_CHAIN_DISABLED`(409)、`PIPELINE_QUEUE_FULL`(409)、`PIPELINE_CONCURRENCY_LIMIT`(409)、`PIPELINE_GRANT_REQUIRED|EXPIRED`(403)、`PIPELINE_TEMPLATE_BINDING_INVALID`(422)、`PIPELINE_STAGE_NOT_RETRYABLE`(409)、`PIPELINE_IDEMPOTENCY_CONFLICT`(409)。完整字段与迁移见流水线需求文档 §17.9–§17.10。
 
 ### 构建（runner 注册，M7-2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -593,5 +593,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-27 · 三期 3A.2 执行器（不占 T 格；**路由 264 → 270、迁移 128 → 129、审计动词 150 → 152**；帧/动作/菜单/表不变）· `sha256:9d41e3b7d1aebd84d8d16b057371643ad639ff804c4a09c1e8290e7c38f2c536` · 新增 V129 run/stage 队列与 attempt 模型、ALL DAG 执行、条件/失败策略、持久重试/超时、finalizer、PIPELINE 审批、取消/恢复、运行图、暂停/恢复/整 run 重试及审批 id 路由；`CANCELLING/PENDING` 与 attempt 过滤进入契约。单阶段人工重试、BRANCH quorum、ANY/QUORUM 仍留后续批次。
 - 2026-11-28 · 三期 3B.1 组合（不占 T 格；**路由 270 → 274、迁移 129 → 131、表 87 → 98、审计动词 152 → 154**；帧/动作/菜单不变）· `sha256:8625393fee5307ab5580611fb749330b4d184e992c739aeb2c32b51ede868861` · 新增 SYNC/ASYNC 子流水线、父子/root lineage、显式参数/输出/产物映射、取消级联、不可变 revision/restore、24 小时 simulate 与 `DRY_RUN`；V130 同时提供 ASYNC 事件 CAS 与后续组合表，V131 保存 revision 和模拟结果。同租户链、跨租户授权、矩阵/循环与分支 quorum 仍留后续批次。
 - 2026-11-28 · 三期 3B.2 同租户链（不占 T 格；**路由 274 → 279、动作 51 → 52、迁移 131 → 132、审计动词 154 → 160**；帧/菜单/表不变）· `sha256:06672aa093c11e7c3700e8c4142d04cee35776d5f58579f8ee09b0d248236433` · 新增链 CRUD 与链事件读取、`MANAGE_PIPELINE_CHAINS`、终态事务 outbox、幂等派发、SKIP/QUEUE、TTL/深度/lineage/环与队列上限、审计和 `pipeline_chain_event_total`；审计动词为 `pipeline.chain.create/update/delete/dispatch/skip/fail`。V132 为链软删除与查询索引。跨租户 grant、模板共享、统一队列与 3E 配额不在本批。
+- 2026-11-28 · 三期 3C 高级编排（不占 T 格；**路由 279 → 280、迁移 132 → 133、表 98 → 99、审计动词 160 → 161**；帧/动作/菜单不变）· `sha256:4cfafd753905fa37aedde4aedf01a367f2b39cd7dc18f5d4f38a877fca596da2` · 新增 ANY/QUORUM 阈值与短路取消、矩阵/动态扇出、FOR_EACH/WHILE、父子实例聚合与输出汇总、BRANCH quorum 逐人投票/CAS、V133 人工阶段/实例重试幂等请求与 `pipeline.run.retry.stage`；运行详情支持实例折叠、审批票数和阶段重试。旧 attempt、日志与产物不覆盖，v1 路径不变。
 
 ---

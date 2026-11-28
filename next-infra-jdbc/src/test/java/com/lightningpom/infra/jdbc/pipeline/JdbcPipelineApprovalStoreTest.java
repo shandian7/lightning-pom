@@ -8,6 +8,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
+import com.lightningpom.core.pipeline.PipelineApprovalVote;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineJson;
@@ -124,6 +125,46 @@ class JdbcPipelineApprovalStoreTest {
                             .find(TENANT.value(), pending.stage.id())
                             .orElseThrow()
                             .status());
+            assertFalse(fixture.approvals.decide(
+                    TENANT.value(),
+                    pending.stage.id(),
+                    PipelineApprovalStatus.PENDING,
+                    PipelineApprovalStatus.APPROVED,
+                    "owner",
+                    null,
+                    NOW.plusSeconds(61),
+                    pending.run.fencingToken()));
+            assertFalse(fixture.approvals.decide(
+                    TENANT.value(),
+                    pending.stage.id(),
+                    PipelineApprovalStatus.PENDING,
+                    PipelineApprovalStatus.TIMED_OUT,
+                    "system:pipeline-approval",
+                    null,
+                    NOW,
+                    pending.run.fencingToken()));
+        }
+    }
+
+    @Test
+    void eachApproverCanVoteOnlyOnce(@TempDir Path dir) {
+        try (Fixture fixture = new Fixture(dir.resolve("approval-votes.db"))) {
+            UUID approver = UUID.randomUUID();
+            Pending pending = fixture.pause(approver, NOW.plusSeconds(60));
+            PipelineApproval approval =
+                    fixture.approvals.find(TENANT.value(), pending.stage.id()).orElseThrow();
+            PipelineApprovalVote vote = new PipelineApprovalVote(
+                    TENANT.value(), approval.id(), approver, PipelineApprovalVote.Decision.APPROVE, "ok", NOW);
+
+            assertTrue(fixture.approvals.castVote(vote));
+            assertFalse(fixture.approvals.castVote(vote));
+            assertEquals(
+                    1, fixture.approvals.votes(TENANT.value(), approval.id()).size());
+            assertEquals(
+                    vote,
+                    fixture.approvals
+                            .findVote(TENANT.value(), approval.id(), approver)
+                            .orElseThrow());
         }
     }
 

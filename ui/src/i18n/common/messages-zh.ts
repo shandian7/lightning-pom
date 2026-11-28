@@ -135,6 +135,7 @@ export const commonZh = {
   'failure.code.pipelineFormatUnsupported': '不支持该流水线格式版本，也不能降级',
   'failure.code.pipelineDagDisabled': '声明式流水线编排尚未启用',
   'failure.code.pipelineLimitExceeded': '流水线阶段、依赖或实例数量超过限制',
+  'failure.code.pipelineStageNotRetryable': '该阶段尚未终态、仍有活跃后代，或当前不能重试',
   'failure.code.pipelineChainConflict': '同一对流水线和状态已经存在链',
   'failure.code.pipelineChainCycle': '链配置形成环，不能保存',
   'failure.code.pipelineChainInvalid': '链参数、表达式或目标版本无效',

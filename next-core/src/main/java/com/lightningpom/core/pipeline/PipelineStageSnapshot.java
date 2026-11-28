@@ -16,7 +16,8 @@ public record PipelineStageSnapshot(
         boolean enabled,
         String parallelGroup,
         List<PipelineDependency> dependsOn,
-        PipelineStageOrchestration orchestration) {
+        PipelineStageOrchestration orchestration)
+        implements PipelineStageViewSource {
 
     public PipelineStageSnapshot {
         Objects.requireNonNull(stageKey, "stageKey");

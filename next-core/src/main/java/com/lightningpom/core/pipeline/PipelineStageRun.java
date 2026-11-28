@@ -68,6 +68,55 @@ public record PipelineStageRun(
         }
     }
 
+    public static PipelineStageRun aggregate(
+            UUID tenantId,
+            UUID runId,
+            String stageKey,
+            PipelineStageStatus status,
+            Instant now,
+            PipelineStageExecution execution) {
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                tenantId,
+                runId,
+                null,
+                stageKey,
+                0,
+                "",
+                null,
+                null,
+                status,
+                1,
+                "{}",
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                status == PipelineStageStatus.FAILED ? "FAILED" : null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                status.isTerminal() ? now : null,
+                now,
+                now,
+                execution);
+    }
+
+    // CPD-OFF: this compatibility constructor intentionally mirrors the canonical record components.
     public PipelineStageRun(
             UUID id,
             UUID tenantId,
@@ -146,6 +195,7 @@ public record PipelineStageRun(
                 updatedAt,
                 PipelineStageExecution.attemptDefaults());
     }
+    // CPD-ON
 
     public boolean isTerminal() {
         return status.isTerminal();

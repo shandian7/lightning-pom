@@ -85,8 +85,28 @@ const STAGE = {
   notificationAttempts: null,
   notificationLastError: null,
   approval: null,
+  rowRole: 'AGGREGATE',
+  instanceKey: '',
+  instanceIndex: 0,
+  matrixValuesJson: '{}',
+  aggregateStageRunId: null,
+  parentStageRunId: null,
+  maxAttempts: 1,
+  currentAttempt: 1,
+  nextRetryAtEpochMillis: null,
+  lastFailureCode: null,
+  conditionResult: null,
+  joinResult: null,
+  outputs: {},
+  concurrencyKey: null,
+  queueState: null,
+  priority: 5,
+  queuedAtEpochMillis: null,
+  queueExpiresAtEpochMillis: null,
+  claimToken: null,
+  claimExpiresAtEpochMillis: null,
 };
-const calls: { url: string; method: string }[] = [];
+const calls: { url: string; method: string; body?: string }[] = [];
 let answer: (url: string, init?: RequestInit) => Promise<Response>;
 const report: Reporter = () => vi.fn();
 
@@ -145,7 +165,11 @@ beforeEach(() => {
     'fetch',
     vi.fn((url: string | URL, init?: RequestInit) => {
       const text = String(url);
-      calls.push({ url: text, method: init?.method ?? 'GET' });
+      calls.push({
+        url: text,
+        method: init?.method ?? 'GET',
+        body: init?.body ? String(init.body) : undefined,
+      });
       return answer(text, init);
     }),
   );
@@ -238,6 +262,14 @@ describe('pipeline screens', () => {
               decidedAtEpochMillis: null,
               decidedBy: null,
               comment: null,
+              votes: [
+                {
+                  approverId: 'approver-1',
+                  decision: 'APPROVE',
+                  comment: 'looks good',
+                  decidedAtEpochMillis: 2,
+                },
+              ],
             },
           },
         ]);
@@ -248,6 +280,8 @@ describe('pipeline screens', () => {
     renderWith();
 
     expect(await screen.findByText(/审批状态/)).toBeTruthy();
+    expect(screen.getByText(/approver-1: APPROVE/)).toBeTruthy();
+    expect(screen.getByText(/审批票数/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /批\s*准/ }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(dialog.querySelector('textarea') as HTMLTextAreaElement, {
@@ -500,6 +534,57 @@ describe('pipeline screens', () => {
     expect(calls.some((call) => call.url === '/api/v1/pipelines' && call.method === 'POST')).toBe(
       false,
     );
+  });
+
+  it('collapses matrix instances and retries a selected instance with its key', async () => {
+    const user = userEvent.setup();
+    setHash('#/pipelines/runs/pipe-1/run-1');
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.endsWith('/retry')) {
+        return json({ runId: 'run-1', stageRunId: 'stage-instance', attempt: 2 }, 202);
+      }
+      if (url.endsWith('/stages')) {
+        return json([
+          {
+            ...STAGE,
+            stageRunId: 'stage-parent',
+            status: 'FAILED',
+            endedAtEpochMillis: 2,
+          },
+          {
+            ...STAGE,
+            stageRunId: 'stage-instance',
+            parentStageRunId: 'stage-parent',
+            instanceKey: 'instance-linux',
+            instanceIndex: 0,
+            matrixValuesJson: JSON.stringify({ matrix: { os: 'linux' }, repeatIndex: 1 }),
+            status: 'FAILED',
+            endedAtEpochMillis: 2,
+          },
+        ]);
+      }
+      if (url.endsWith('/artifacts')) return json([]);
+      return json({ ...RUN, status: 'FAILED' });
+    };
+    renderWith();
+
+    expect(await screen.findByText(/实例 \(1\)/)).toBeTruthy();
+    await user.click(screen.getByText(/实例 \(1\)/));
+    expect(await screen.findByText(/实例 #0 · os=linux · repeat=1/)).toBeTruthy();
+    const retryButtons = screen.getAllByRole('button', { name: '重试阶段' });
+    await user.click(retryButtons[1] as HTMLElement);
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) => call.url.endsWith('/stages/stage-instance/retry') && call.method === 'POST',
+        ),
+      ).toBe(true),
+    );
+    const retryCall = calls.find((call) => call.url.endsWith('/stages/stage-instance/retry'));
+    expect(retryCall?.url).toContain('/stages/stage-instance/retry');
+    expect(JSON.parse(retryCall?.body ?? '{}').instanceKey).toBe('instance-linux');
   });
 
   it('posts a cancellation and refreshes the run', async () => {

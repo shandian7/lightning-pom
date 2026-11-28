@@ -3,6 +3,8 @@ package com.lightningpom.infra.jdbc.pipeline;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import com.lightningpom.core.pipeline.PipelineApprovalVote;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -45,13 +47,35 @@ public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
                     + " WHERE s.tenant_id = pipeline_approval.tenant_id AND s.id = pipeline_approval.stage_run_id"
                     + " AND s.status = 'WAITING_APPROVAL' AND EXISTS (SELECT 1 FROM pipeline_run r"
                     + " WHERE r.tenant_id = s.tenant_id AND r.id = s.run_id AND r.status IN ('PAUSED','RUNNING')"
-                    + " AND r.fencing_token = ?))";
+                    + " AND r.fencing_token = ?)"
+                    + " AND ((? = 'TIMED_OUT' AND deadline_at_epoch_millis <= ?)"
+                    + " OR (? <> 'TIMED_OUT' AND deadline_at_epoch_millis >= ?)))";
+    private static final String SELECT_VOTES = "SELECT tenant_id, approval_id, approver_id, decision, comment,"
+            + " decided_at_epoch_millis FROM pipeline_approval_vote"
+            + " WHERE tenant_id = ? AND approval_id = ? ORDER BY decided_at_epoch_millis, approver_id";
+    private static final String SELECT_VOTE = "SELECT tenant_id, approval_id, approver_id, decision, comment,"
+            + " decided_at_epoch_millis FROM pipeline_approval_vote"
+            + " WHERE tenant_id = ? AND approval_id = ? AND approver_id = ?";
+    private static final String INSERT_VOTE_MYSQL = "INSERT IGNORE INTO pipeline_approval_vote"
+            + " (tenant_id, approval_id, approver_id, decision, comment, decided_at_epoch_millis)"
+            + " VALUES (?, ?, ?, ?, ?, ?)";
+    private static final String INSERT_VOTE_SQLITE = "INSERT INTO pipeline_approval_vote"
+            + " (tenant_id, approval_id, approver_id, decision, comment, decided_at_epoch_millis)"
+            + " VALUES (?, ?, ?, ?, ?, ?)"
+            + " ON CONFLICT(tenant_id, approval_id, approver_id) DO NOTHING";
+    private static final RowMapper<PipelineApprovalVote> VOTE_MAPPER = (row, index) -> mapVote(row);
     private static final RowMapper<PipelineApproval> MAPPER_ROW = (row, index) -> map(row);
 
     private final JdbcTemplate jdbc;
+    private final String insertVote;
 
     public JdbcPipelineApprovalStore(JdbcTemplate jdbc) {
+        this(jdbc, DatabaseVendor.SQLITE);
+    }
+
+    public JdbcPipelineApprovalStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
         this.jdbc = jdbc;
+        this.insertVote = vendor == DatabaseVendor.MYSQL ? INSERT_VOTE_MYSQL : INSERT_VOTE_SQLITE;
     }
 
     @Override
@@ -97,6 +121,32 @@ public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
     }
 
     @Override
+    public List<PipelineApprovalVote> votes(UUID tenantId, UUID approvalId) {
+        return jdbc.query(SELECT_VOTES, VOTE_MAPPER, tenantId.toString(), approvalId.toString());
+    }
+
+    @Override
+    public Optional<PipelineApprovalVote> findVote(UUID tenantId, UUID approvalId, UUID approverId) {
+        return jdbc
+                .query(SELECT_VOTE, VOTE_MAPPER, tenantId.toString(), approvalId.toString(), approverId.toString())
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public boolean castVote(PipelineApprovalVote vote) {
+        return jdbc.update(
+                        insertVote,
+                        vote.tenantId().toString(),
+                        vote.approvalId().toString(),
+                        vote.approverId().toString(),
+                        vote.decision().name(),
+                        vote.comment(),
+                        vote.decidedAt().toEpochMilli())
+                == 1;
+    }
+
+    @Override
     public boolean decide(
             UUID tenantId,
             UUID stageRunId,
@@ -115,8 +165,22 @@ public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
                         tenantId.toString(),
                         stageRunId.toString(),
                         expected.name(),
-                        runToken)
+                        runToken,
+                        decision.name(),
+                        now.toEpochMilli(),
+                        decision.name(),
+                        now.toEpochMilli())
                 == 1;
+    }
+
+    private static PipelineApprovalVote mapVote(ResultSet row) throws SQLException {
+        return new PipelineApprovalVote(
+                UUID.fromString(row.getString("tenant_id")),
+                UUID.fromString(row.getString("approval_id")),
+                UUID.fromString(row.getString("approver_id")),
+                PipelineApprovalVote.Decision.valueOf(row.getString("decision")),
+                row.getString("comment"),
+                Instant.ofEpochMilli(row.getLong("decided_at_epoch_millis")));
     }
 
     private static PipelineApproval map(ResultSet row) throws SQLException {

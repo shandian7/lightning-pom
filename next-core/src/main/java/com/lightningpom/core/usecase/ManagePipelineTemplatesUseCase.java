@@ -243,22 +243,7 @@ public final class ManagePipelineTemplatesUseCase {
                 name,
                 description == null ? template.description() : description,
                 enabled == null || enabled,
-                template.stages().stream()
-                        .map(stage -> new PipelineDraft.Stage(
-                                stage.stageKey(),
-                                stage.kind(),
-                                stage.positionIndex(),
-                                stage.configVersion(),
-                                stage.config(),
-                                PipelineJson.writeConfig(stage.config()),
-                                stage.failurePolicy(),
-                                stage.runIf(),
-                                stage.timeoutSeconds(),
-                                stage.enabled(),
-                                stage.parallelGroup(),
-                                stage.dependsOn(),
-                                stage.orchestration()))
-                        .toList(),
+                template.stages().stream().map(PipelineDraft.Stage::from).toList(),
                 template.options());
         return definitions.createFromTemplate(caller, tenant, draft, now);
     }

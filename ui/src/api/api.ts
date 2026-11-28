@@ -115,6 +115,7 @@ export {
   resumePipelineRun,
   restorePipelineRevision,
   retryPipeline,
+  retryPipelineStage,
   rotatePipelineHookSecret,
   savePipelineAsTemplate,
   savePipelineCron,
@@ -130,6 +131,7 @@ export {
 } from './pipeline';
 export type {
   PipelineApprovalView,
+  PipelineApprovalVoteView,
   PipelineArtifactView,
   PipelineCancelOutcome,
   PipelineCancelView,
@@ -175,6 +177,7 @@ export type {
   PipelineStageDefinitionView,
   PipelineStageKind,
   PipelineStageRowRole,
+  PipelineStageRetryAccepted,
   PipelineStageStatus,
   PipelineStageView,
   PipelineStageWrite,

@@ -21,6 +21,7 @@ import {
   listPipelines,
   restorePipelineRevision,
   rerunPipeline,
+  retryPipelineStage,
   setPipelineEnabled,
   simulatePipeline,
   startPipeline,
@@ -236,6 +237,22 @@ describe('pipeline writes', () => {
     expect(await deletePipelineChain('chain-1')).toBe(true);
     expect(await listPipelineChainEvents('run-1', 2, 5)).not.toHaveProperty('kind');
     expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-runs/run-1/chain-events?current=2&size=5');
+  });
+
+  it('retries one stage instance with a generated idempotency key', async () => {
+    answer = async (url) =>
+      url === '/api/v1/csrf'
+        ? json({ token: 'csrf', headerName: 'X-CSRF' })
+        : json({ runId: 'run-1', stageRunId: 'stage-1', attempt: 2 }, 202);
+
+    expect(
+      await retryPipelineStage('run-1', 'stage-1', 'instance-1', 'agent-1'),
+    ).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-runs/run-1/stages/stage-1/retry');
+    const body = JSON.parse(calls.at(-1)?.body ?? '{}') as Record<string, unknown>;
+    expect(body.instanceKey).toBe('instance-1');
+    expect(body.targetKey).toBe('agent-1');
+    expect(String(body.idempotencyKey)).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('streams a named artifact download without a timeout', async () => {

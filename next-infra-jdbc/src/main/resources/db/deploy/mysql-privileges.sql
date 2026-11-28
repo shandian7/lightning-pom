@@ -348,6 +348,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_definition_revision TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_simulation TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_stage_retry_request TO 'lightningpom_app'@'%';
 
 FLUSH PRIVILEGES;
 

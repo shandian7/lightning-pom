@@ -13,9 +13,12 @@ import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGraphValidator;
+import com.lightningpom.core.pipeline.PipelineSimulationStore;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
 import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.pipeline.PipelineTriggerStore;
 import com.lightningpom.core.pipeline.PipelineValidator;
@@ -27,10 +30,14 @@ import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
 import com.lightningpom.core.usecase.ReceivePipelineHookUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
+import com.lightningpom.core.usecase.SimulatePipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineApprovalStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSimulationStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSubRunEventStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineTemplateStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineTriggerStore;
 import java.time.Clock;
@@ -63,6 +70,21 @@ public class PipelineConfiguration {
     @Bean
     PipelineApprovalStore pipelineApprovalStore(JdbcTemplate jdbc) {
         return new JdbcPipelineApprovalStore(jdbc);
+    }
+
+    @Bean
+    PipelineDefinitionRevisionStore pipelineDefinitionRevisionStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        return new JdbcPipelineDefinitionRevisionStore(jdbc, vendor);
+    }
+
+    @Bean
+    PipelineSubRunEventStore pipelineSubRunEventStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineSubRunEventStore(jdbc);
+    }
+
+    @Bean
+    PipelineSimulationStore pipelineSimulationStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineSimulationStore(jdbc);
     }
 
     @Bean
@@ -147,8 +169,11 @@ public class PipelineConfiguration {
 
     @Bean
     PipelineGraphValidator pipelineGraphValidator(
-            PipelineValidator validator, PipelineStore store, PipelineFeatures features) {
-        return new PipelineGraphValidator(validator, store, features);
+            PipelineValidator validator,
+            PipelineStore store,
+            PipelineDefinitionRevisionStore revisionStore,
+            PipelineFeatures features) {
+        return new PipelineGraphValidator(validator, store, revisionStore, features);
     }
 
     @Bean
@@ -158,8 +183,9 @@ public class PipelineConfiguration {
             PipelineGraphValidator graphValidator,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
-            PipelineFeatures features) {
-        return new ManagePipelinesUseCase(store, validator, graphValidator, audit, unitOfWork, features);
+            PipelineFeatures features,
+            PipelineDefinitionRevisionStore revisionStore) {
+        return new ManagePipelinesUseCase(store, validator, graphValidator, audit, unitOfWork, features, revisionStore);
     }
 
     private static boolean enabled(Environment environment, String capability) {
@@ -180,6 +206,18 @@ public class PipelineConfiguration {
             PipelineFeatures features) {
         return new RunPipelineUseCase(
                 store, validator, audit, unitOfWork, queueLease, cancelAckTimeout, deliveryFailureAffectsRun, features);
+    }
+
+    @Bean
+    SimulatePipelineUseCase simulatePipelineUseCase(
+            PipelineStore store,
+            PipelineGraphValidator graphValidator,
+            PipelineValidator validator,
+            PipelineSimulationStore simulations,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new SimulatePipelineUseCase(store, graphValidator, validator, simulations, features, audit, unitOfWork);
     }
 
     @Bean

@@ -1,6 +1,8 @@
 package com.lightningpom.controlplane.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -42,12 +44,16 @@ import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
+import com.lightningpom.core.pipeline.PipelineOutput;
+import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRun;
@@ -62,18 +68,22 @@ import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.script.Script;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSubRunEventStore;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
 import com.lightningpom.protocol.StageExitAck;
 import com.lightningpom.protocol.StageExitResult;
@@ -133,6 +143,8 @@ class PipelineExecutorChainTest {
     private SpringUnitOfWork unitOfWork;
     private MutableClock clock;
     private PipelineExecutor executor;
+    private JdbcPipelineSubRunEventStore subRunEvents;
+    private RunPipelineUseCase subRuns;
 
     private final BuildConfigStore buildConfigs = mock(BuildConfigStore.class);
     private final GitRepositoryStore repositories = mock(GitRepositoryStore.class);
@@ -300,6 +312,443 @@ class PipelineExecutorChainTest {
                 rows.stream()
                         .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE)
                         .count());
+    }
+
+    @Test
+    void syncSubPipelinePreservesLineageAndMapsOutputsAndArtifacts() {
+        configureSubPipelines();
+        PipelineStageSnapshot childStage = new PipelineStageSnapshot(
+                "build",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                PipelineStageConfig.build(UUID.randomUUID()),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(output("digest", "'child-ok'")),
+                        null,
+                        null));
+        PipelineDefinition child = definitionV2("sync-child", PipelineDefinitionOptions.v2Defaults(), childStage);
+        store.createDefinition(child);
+        recordRevision(child);
+        PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                child.id().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of("digest", "outputs.digest"),
+                                Map.of("bundle", "artifacts.build"),
+                                true),
+                        List.of(output("digest", "'pending'")),
+                        null,
+                        null));
+        PipelineDefinition parent = definitionV2("sync-parent", PipelineDefinitionOptions.v2Defaults(), parentStage);
+        PipelineRun run = seedV2Run(parent);
+        Map<UUID, BuildRun> builds = new HashMap<>();
+        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
+            builds.put(build.id(), build);
+            return build;
+        });
+        when(buildRuns.find(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+
+        executor.drive();
+        PipelineStageRun parentAttempt = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        PipelineRun childRun = store.findRun(
+                        TENANT.value(), parentAttempt.execution().subRunId())
+                .orElseThrow();
+        assertEquals(run.id(), childRun.execution().parentRunId());
+        assertEquals(parentAttempt.id(), childRun.execution().parentStageRunId());
+        assertEquals(run.id(), childRun.execution().rootRunId());
+        assertEquals(1, childRun.execution().callDepth());
+        assertEquals(1, childRun.execution().definitionRevision());
+
+        executor.drive();
+        assertEquals(1, builds.size());
+        BuildRun build = builds.values().iterator().next();
+        builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.SUCCEEDED));
+        executor.drive();
+        executor.drive();
+
+        PipelineRun finishedChild = store.findRun(TENANT.value(), childRun.id()).orElseThrow();
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                finishedChild.status(),
+                () -> finishedChild.errorCode() + ": " + finishedChild.errorMessage() + " stages="
+                        + store.stages(TENANT.value(), childRun.id()));
+        PipelineRun finishedParent = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                finishedParent.status(),
+                () -> finishedParent.errorCode() + ": " + finishedParent.errorMessage() + " stages="
+                        + store.stages(TENANT.value(), run.id()));
+        PipelineStageRun finished = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(finished.execution().outputsJson().contains("\"digest\":\"child-ok\""));
+        assertEquals(
+                1,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_stage_upstream_artifact WHERE tenant_id = ? AND stage_run_id = ?",
+                                Integer.class,
+                                TENANT.value().toString(),
+                                parentAttempt.id().toString()));
+    }
+
+    @Test
+    void asyncSubPipelineReplaysTerminalOutputsOnceWithoutRestartingTheParent() {
+        configureSubPipelines();
+        PipelineStageSnapshot childStage = new PipelineStageSnapshot(
+                "notify",
+                PipelineStageKind.NOTIFY,
+                0,
+                1,
+                PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ALWAYS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(output("digest", "'async-ok'")),
+                        null,
+                        null));
+        PipelineDefinition child = definitionV2("async-child", PipelineDefinitionOptions.v2Defaults(), childStage);
+        store.createDefinition(child);
+        recordRevision(child);
+        PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                child.id().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.ASYNC,
+                                Map.of(),
+                                Map.of("digest", "outputs.digest"),
+                                Map.of(),
+                                false),
+                        List.of(output("digest", "'pending'")),
+                        null,
+                        null));
+        PipelineDefinition parent = definitionV2("async-parent", PipelineDefinitionOptions.v2Defaults(), parentStage);
+        PipelineRun run = seedV2Run(parent);
+
+        executor.drive();
+        PipelineStageRun attempt = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        PipelineRun childRun =
+                store.findRun(TENANT.value(), attempt.execution().subRunId()).orElseThrow();
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        assertNotNull(store.findRun(TENANT.value(), childRun.id()).orElseThrow());
+
+        for (int tick = 0; tick < 4; tick++) {
+            executor.drive();
+        }
+
+        PipelineStageRun aggregate = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(aggregate.execution().outputsJson().contains("\"digest\":\"async-ok\""));
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        assertEquals(
+                com.lightningpom.core.pipeline.PipelineSubRunEvent.State.APPLIED,
+                subRunEvents
+                        .find(TENANT.value(), run.id(), attempt.id(), childRun.id())
+                        .orElseThrow()
+                        .state());
+        assertEquals(
+                1,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_subrun_event WHERE tenant_id = ? AND parent_run_id = ?",
+                                Integer.class,
+                                TENANT.value().toString(),
+                                run.id().toString()));
+    }
+
+    @Test
+    void cancellingASyncParentAlsoCancelsItsSynchronousChild() {
+        configureSubPipelines();
+        PipelineDefinition child = definitionV2(
+                "cancel-child", PipelineDefinitionOptions.v2Defaults(), stageV2("build", 0, List.of(), null, null));
+        store.createDefinition(child);
+        recordRevision(child);
+        PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                child.id().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                true),
+                        List.of(),
+                        null,
+                        null));
+        PipelineDefinition parent = definitionV2("cancel-parent", PipelineDefinitionOptions.v2Defaults(), parentStage);
+        PipelineRun run = seedV2Run(parent);
+        Map<UUID, BuildRun> builds = new HashMap<>();
+        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
+            builds.put(build.id(), build);
+            return build;
+        });
+        when(buildRuns.find(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        executor.drive();
+        executor.drive();
+        PipelineStageRun parentAttempt = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        PipelineRun childRun = store.findRun(
+                        TENANT.value(), parentAttempt.execution().subRunId())
+                .orElseThrow();
+
+        subRuns.cancel(
+                new com.lightningpom.core.security.Principal(
+                        "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER)),
+                TENANT,
+                run.id(),
+                AT.plusSeconds(5));
+
+        assertNotNull(store.findRun(TENANT.value(), childRun.id()).orElseThrow().cancelRequestedAt());
+        assertTrue(store.stages(TENANT.value(), childRun.id()).stream()
+                .anyMatch(stage -> stage.cancelRequestedAt() != null));
+    }
+
+    @Test
+    void cancellingAParentDoesNotCancelAnAsyncChildByDefault() {
+        configureSubPipelines();
+        PipelineDefinition child = definitionV2(
+                "async-cancel-child",
+                PipelineDefinitionOptions.v2Defaults(),
+                stageV2("build", 0, List.of(), null, null));
+        store.createDefinition(child);
+        recordRevision(child);
+        PipelineStageSnapshot asyncStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                child.id().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.ASYNC,
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                false),
+                        List.of(),
+                        null,
+                        null));
+        PipelineDefinition parent = definitionV2(
+                "async-cancel-parent",
+                PipelineDefinitionOptions.v2Defaults(),
+                asyncStage,
+                stageV2("after", 1, List.of("child"), null, null));
+        PipelineRun run = seedV2Run(parent);
+        Map<UUID, BuildRun> builds = new HashMap<>();
+        when(startBuild.start(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            BuildRun build = runningBuild(UUID.randomUUID(), invocation.getArgument(2));
+            builds.put(build.id(), build);
+            return build;
+        });
+        when(buildRuns.find(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(builds.get(invocation.getArgument(1))));
+        executor.drive();
+        executor.drive();
+        PipelineStageRun attempt = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.stageKey().equals("child") && row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        PipelineRun childRun =
+                store.findRun(TENANT.value(), attempt.execution().subRunId()).orElseThrow();
+
+        subRuns.cancel(
+                new com.lightningpom.core.security.Principal(
+                        "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER)),
+                TENANT,
+                run.id(),
+                AT.plusSeconds(5));
+
+        assertNull(store.findRun(TENANT.value(), childRun.id()).orElseThrow().cancelRequestedAt());
+    }
+
+    @Test
+    void dryRunMarksEveryStageSkippedWithoutInvokingGatewaysOrCreatingChildren() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, false, true, false, false, true, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineStageSnapshot pipelineStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                2,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(new PipelineDependency("notify", "SUCCESS")),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                UUID.randomUUID().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                true),
+                        List.of(),
+                        null,
+                        null));
+        PipelineDefinition definition = definitionV2(
+                "dry-run",
+                PipelineDefinitionOptions.v2Defaults(),
+                stageV2("build", 0, List.of(), null, null),
+                new PipelineStageSnapshot(
+                        "notify",
+                        PipelineStageKind.NOTIFY,
+                        1,
+                        1,
+                        PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()),
+                        PipelineFailurePolicy.STOP_PIPELINE,
+                        PipelineRunIf.ON_SUCCESS,
+                        60,
+                        true,
+                        null,
+                        List.of(new PipelineDependency("build", "SUCCESS")),
+                        new PipelineStageOrchestration(
+                                null, PipelineJoin.all(), null, null, null, null, List.of(), null, null)),
+                pipelineStage);
+        PipelineRun run = seedV2Run(definition, false, true);
+
+        executor.drive();
+
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        assertEquals(3, store.stages(TENANT.value(), run.id()).size());
+        assertTrue(store.stages(TENANT.value(), run.id()).stream()
+                .allMatch(stage -> stage.status() == PipelineStageStatus.SKIPPED && "DRY_RUN".equals(stage.reason())));
+        verify(startBuild, never()).start(any(), any(), any(), any(), any());
+        verify(channelSender, never()).send(any(), any(), any(), any(), any());
+        assertEquals(
+                0,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_run WHERE parent_run_id = ?",
+                                Integer.class,
+                                run.id().toString()));
+        assertEquals(
+                0,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_stage_log_chunk WHERE run_id = ?",
+                                Integer.class,
+                                run.id().toString()));
+        assertEquals(0, store.artifacts(TENANT.value(), run.id()).size());
     }
 
     @Test
@@ -2038,17 +2487,57 @@ class PipelineExecutorChainTest {
         verify(startScript, never()).startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
+    private void configureSubPipelines() {
+        PipelineFeatures features =
+                new PipelineFeatures(true, true, false, true, false, false, true, false, false, false, false);
+        PipelineValidator validator =
+                new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets);
+        executor.configureGraph(features, Duration.ofMillis(100));
+        subRunEvents = new JdbcPipelineSubRunEventStore(new JdbcTemplate(dataSource));
+        subRuns = new RunPipelineUseCase(
+                store, validator, audit, unitOfWork, Duration.ofSeconds(60), Duration.ofSeconds(60), false, features);
+        executor.configureComposition(
+                new JdbcPipelineDefinitionRevisionStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE),
+                subRunEvents,
+                subRuns);
+    }
+
+    private void recordRevision(PipelineDefinition definition) {
+        new JdbcPipelineDefinitionRevisionStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE)
+                .create(new PipelineDefinitionRevision(
+                        TENANT.value(),
+                        definition.id(),
+                        1,
+                        PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.ofAll(definition)),
+                        "seed",
+                        "owner",
+                        AT));
+    }
+
+    private static PipelineOutput output(String name, String expression) {
+        return new PipelineOutput(name, PipelineParameter.Type.STRING, expression, false, "", Map.of(), null);
+    }
+
     private PipelineRun seedV2Run(PipelineDefinition definition) {
         return seedV2Run(definition, false);
     }
 
     private PipelineRun seedV2Run(PipelineDefinition definition, boolean deliveryFailureAffectsRun) {
+        return seedV2Run(definition, deliveryFailureAffectsRun, false);
+    }
+
+    private PipelineRun seedV2Run(PipelineDefinition definition, boolean deliveryFailureAffectsRun, boolean dryRun) {
         store.createDefinition(definition);
         UUID id = UUID.randomUUID();
-        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun);
+        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun)
+                .withExecutionMode(
+                        dryRun
+                                ? com.lightningpom.core.pipeline.PipelineExecutionMode.DRY_RUN
+                                : com.lightningpom.core.pipeline.PipelineExecutionMode.EXECUTE);
         PipelineRunExecution execution = PipelineRunExecution.v2(
                         "definition:" + definition.id(), "{}", PipelineQueueState.WAITING, 5, AT, AT.plusSeconds(3600))
-                .withRootRunId(id);
+                .withRootRunId(id)
+                .withExecutionMode(snapshot.executionMode());
         return store.createRun(
                         definition,
                         new PipelineRun(
@@ -2084,6 +2573,11 @@ class PipelineExecutorChainTest {
     }
 
     private static PipelineDefinition definitionV2(PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
+        return definitionV2("v2-graph", options, stages);
+    }
+
+    private static PipelineDefinition definitionV2(
+            String name, PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
         UUID definitionId = UUID.randomUUID();
         List<PipelineStageDefinition> rows = java.util.Arrays.stream(stages)
                 .map(stage -> new PipelineStageDefinition(
@@ -2107,20 +2601,7 @@ class PipelineExecutorChainTest {
                         stage.orchestration()))
                 .toList();
         return new PipelineDefinition(
-                definitionId,
-                TENANT.value(),
-                "v2-graph",
-                "",
-                true,
-                1,
-                1,
-                "owner",
-                AT,
-                "owner",
-                AT,
-                null,
-                rows,
-                options);
+                definitionId, TENANT.value(), name, "", true, 1, 1, "owner", AT, "owner", AT, null, rows, options);
     }
 
     private static PipelineStageSnapshot stageV2(

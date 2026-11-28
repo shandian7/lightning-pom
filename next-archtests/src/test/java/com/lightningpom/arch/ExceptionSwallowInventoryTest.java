@@ -69,7 +69,10 @@ class ExceptionSwallowInventoryTest {
             // 55 -> 66 on 2026-11-27: phase-three v2 adds guarded expression/output, snapshot, queue/retry,
             // stage-submit, notification/artifact and cancellation boundaries. Each catch either records a
             // named stage/run failure, fails closed, or logs the refused side effect before the next tick.
-            "next-control-plane", 66,
+            // 66 -> 69 on 2026-11-28: sub-pipeline submission, synchronous mapping and ASYNC event replay are
+            // three adapter boundaries. They must turn any child/store failure into a named stage failure or a
+            // logged event failure rather than aborting the executor sweep; JSON-only catches were narrowed.
+            "next-control-plane", 69,
             // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
             // air-gapped `file:` branch (the ceiling moves only with the reason written here).
             // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline

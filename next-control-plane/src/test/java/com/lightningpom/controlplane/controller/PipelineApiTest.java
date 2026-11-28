@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -186,6 +187,103 @@ class PipelineApiTest {
                     now,
                     ADMIN));
         }
+    }
+
+    @Test
+    void definitionRevisionsCanBeListedReadAndRestored() throws Exception {
+        MockHttpSession owner = signIn();
+        MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
+        String pipelineId = createPipeline(owner, "revision-source");
+        mvc.perform(put("/api/v1/pipelines/{id}", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(pipelineBody("revision-renamed")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.definitionVersion").value(2));
+
+        mvc.perform(get("/api/v1/pipelines/{id}/revisions", pipelineId).session(observer))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/pipelines/{id}/revisions", pipelineId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.records[0].version").value(2))
+                .andExpect(jsonPath("$.records[1].version").value(1));
+        mvc.perform(get("/api/v1/pipelines/{id}/revisions/{version}", pipelineId, 1)
+                        .session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.definitionSnapshot.name").value("revision-source"))
+                .andExpect(jsonPath("$.definitionSnapshot.stages[0].stageKey").value("build-app"));
+        mvc.perform(post("/api/v1/pipelines/{id}/revisions/{version}/restore", pipelineId, 1)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"changeSummary\":\"rollback release\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("revision-source"))
+                .andExpect(jsonPath("$.definitionVersion").value(3));
+        mvc.perform(get("/api/v1/pipelines/{id}/revisions/{version}", pipelineId, 3)
+                        .session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changeSummary").value("rollback release"));
+    }
+
+    @Test
+    void simulationPersistsAPredictionWithoutCreatingARun() throws Exception {
+        MockHttpSession owner = signIn();
+        MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
+        String pipelineId = createPipeline(owner, "simulation-api");
+        long before = pipelines
+                .runHistory(TenantId.STANDALONE.value(), UUID.fromString(pipelineId), null, 20)
+                .records()
+                .size();
+
+        mvc.perform(post("/api/v1/pipelines/{id}/simulate", pipelineId)
+                        .session(observer)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/pipelines/{id}/simulate", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"statuses\":{\"build-app\":\"FAILED\"},\"dryRun\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.simulationId").exists())
+                .andExpect(jsonPath("$.readyWaves[0][0]").value("build-app"))
+                .andExpect(jsonPath("$.dryRun").value(true))
+                .andExpect(jsonPath("$.warnings[0]").value("SIMULATED_FAILURE: build-app"));
+        assertEquals(
+                before,
+                pipelines
+                        .runHistory(TenantId.STANDALONE.value(), UUID.fromString(pipelineId), null, 20)
+                        .records()
+                        .size());
+    }
+
+    @Test
+    void dryRunCreatesAMarkedRunWithoutExecutingItInTheController() throws Exception {
+        MockHttpSession owner = signIn();
+        String pipelineId = createPipeline(owner, "dry-run-api");
+        String runId = JsonPath.read(
+                mvc.perform(post("/api/v1/pipelines/{id}/runs", pipelineId)
+                                .session(owner)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"triggerSource\":\"MANUAL\",\"dryRun\":true}"))
+                        .andExpect(status().isAccepted())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id");
+        var run = pipelines
+                .findRun(TenantId.STANDALONE.value(), UUID.fromString(runId))
+                .orElseThrow();
+        assertEquals(
+                com.lightningpom.core.pipeline.PipelineExecutionMode.DRY_RUN,
+                run.execution().executionMode());
+        assertTrue(run.definitionSnapshotJson().contains("\"executionMode\":\"DRY_RUN\""));
     }
 
     @Test
@@ -829,6 +927,23 @@ class PipelineApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"event\":\"tampered\"}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void templateStagesInheritTheDefinitionDefaultFailurePolicy() throws Exception {
+        MockHttpSession owner = signIn();
+        String body = "{\"name\":\"continue-template\",\"formatVersion\":2,"
+                + "\"defaultFailurePolicy\":\"CONTINUE\",\"stages\":[{"
+                + "\"stageKey\":\"build-app\",\"kind\":\"BUILD\",\"config\":{\"buildConfigId\":\""
+                + buildConfigId + "\"},\"timeoutSeconds\":60,\"enabled\":true}]}";
+        mvc.perform(post("/api/v1/pipeline-templates")
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.defaultFailurePolicy").value("CONTINUE"))
+                .andExpect(jsonPath("$.stages[0].failurePolicy").value("CONTINUE"));
     }
 
     @Test

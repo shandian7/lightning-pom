@@ -70,7 +70,29 @@ class TenantScopeInventoryTest {
             "pipeline_trigger_request",
             "pipeline_approval",
             "pipeline_stage_upstream_artifact",
-            "pipeline_template");
+            "pipeline_template",
+            "pipeline_chain_trigger",
+            "pipeline_chain_event",
+            "pipeline_grant",
+            "pipeline_template_share",
+            "pipeline_queue_item",
+            "pipeline_resource_lock",
+            "pipeline_concurrency_policy",
+            "pipeline_subrun_event",
+            "pipeline_approval_vote",
+            "pipeline_definition_revision",
+            "pipeline_simulation");
+
+    /** V130 tables reserved for later 3B.2/3C/3E writers; no runtime insert exists in 3B.1. */
+    private static final Set<String> UNWRITTEN_TENANT_TABLES = Set.of(
+            "pipeline_chain_trigger",
+            "pipeline_chain_event",
+            "pipeline_grant",
+            "pipeline_template_share",
+            "pipeline_queue_item",
+            "pipeline_resource_lock",
+            "pipeline_concurrency_policy",
+            "pipeline_approval_vote");
 
     /** Writes whose predicate names no tenant, and the argument each one was made on. */
     private static final Map<String, String> UNSCOPED_WRITES = unscopedWrites();
@@ -102,6 +124,10 @@ class TenantScopeInventoryTest {
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
                         + " retention window is nobody's history any more, and the rows it removes carry the"
                         + " tenant they belonged to");
+        out.put(
+                "JdbcPipelineSimulationStore.DELETE_EXPIRED_SIMULATIONS",
+                "simulation predictions expire after twenty-four hours across every tenant on purpose; the"
+                        + " deadline is the only predicate and no live run or definition is changed");
         out.put(
                 "JdbcPipelineTriggerStore.CLEANUP_REQUESTS",
                 "webhook replay rows age out after the signed timestamp window across every tenant; deleting by"
@@ -388,6 +414,10 @@ class TenantScopeInventoryTest {
                 "the v2 admission sweep is fleet-wide by design: queued runs are ordered by priority across"
                         + " tenants, and every subsequent claim or cancellation is fenced by the run's own tenant");
         out.put(
+                "JdbcPipelineSubRunEventStore.SELECT_DUE_EVENTS",
+                "the ASYNC replay sweep is fleet-wide by design: every instance must see terminal child-run"
+                        + " events, while the event id, tenant id and claim token fence the row it applies");
+        out.put(
                 "JdbcPipelineStore.SELECT_DUE_STAGES",
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
                         + " machine still has to be noticed, and the row it closes is the tenant's own stage");
@@ -666,12 +696,14 @@ class TenantScopeInventoryTest {
         assertTrue(
                 missing.isEmpty(),
                 "these inserts write a tenant-owned table without the tenant column:" + " " + missing);
+        Set<String> expected = new TreeSet<>(TENANT_BEARING);
+        expected.removeAll(UNWRITTEN_TENANT_TABLES);
         assertEquals(
-                TENANT_BEARING,
+                expected,
                 checkedTables,
                 "the scan read inserts for " + checked
-                        + ", one per tenant-bearing table expected - a table with no insert here means the scan is"
-                        + " not reading every adapter class");
+                        + ", one per written tenant-bearing table expected - a table with no insert here means"
+                        + " the scan is not reading every adapter class; later-batch tables are named above");
     }
 
     /**

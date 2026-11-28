@@ -117,6 +117,12 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put(
                 "pipeline.graph.upgrade",
                 "ManagePipelinesUseCase - an explicit v1-to-v2 definition draft was produced without persistence");
+        VOCABULARY.put(
+                "pipeline.revision.restore",
+                "ManagePipelinesUseCase - an immutable definition revision was restored as a new version");
+        VOCABULARY.put(
+                "pipeline.simulate",
+                "SimulatePipelineUseCase - a side-effect-free graph prediction was stored for twenty-four hours");
         VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");
         VOCABULARY.put("pipeline.cancel", "RunPipelineUseCase - a pipeline cancellation was requested");
         VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");

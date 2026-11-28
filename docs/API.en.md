@@ -60,7 +60,7 @@ Refusals from `AgentSessionHandler` (protocol code `UNAUTHORIZED` and friends) a
 
 ## Route directory
 
-The 270 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
+The 274 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
 
 ### Session and accounts
 | Method Path | Session body / params | Response | Notes |
@@ -376,11 +376,11 @@ Cancellation correlates `BUILD_CANCEL/COMMAND_ABORT` with a token and confirms p
 
 Pipeline refusals use one `{error,code}` envelope: `PIPELINE_NOT_FOUND` (404, including cross-tenant and soft-deleted), `NAME_TAKEN` (409), `PIPELINE_CONFLICT` (409, with `activeRunId`), `PIPELINE_DISABLED` (409), `RUN_NOT_CANCELLABLE` (409), `STAGE_REF_INVALID` (400), `LOG_CURSOR_INVALID` (400), `ARTIFACT_EXPIRED` (410), `APPROVAL_NOT_PENDING` (409), `APPROVAL_DENIED` (403), `PIPELINE_HOOK_REPLAY` (401), `PIPELINE_HOOK_RATE_LIMITED` (429), `INVALID_REQUEST` (400) and `UNREADABLE_BODY` (400); permission refusals stay `FORBIDDEN` (403). `UPSTREAM_NOT_BUILT`, `REFERENCE_GONE` and `STAGE_CONFIG_INVALID` are stage `errorCode` values, not HTTP codes.
 
-### Pipelines (phase three: 3A.2 executor delivered, remainder planned)
+### Pipelines (phase three: 3B.1 composition delivered, remainder planned)
 
-Phase three turns pipelines into a declarative orchestration engine: bounded acyclic DAGs, conditions and joins, matrices and controlled loops, sub-pipelines, same- and cross-tenant chains, durable retries, admission queues/resource locks/quotas, branch quorum approvals, a graph editor and enterprise authorization. **3A.1 delivered definition v2, graph/expression validation, JDBC, templates/copy, `validate` and `upgrade-format`. 3A.2 delivers V129, ALL-DAG execution, conditions, failure policies, durable retry/timeout, finalizers, PIPELINE approval, stage admission queues, cancellation/recovery, the run graph and pause/resume/whole-run retry. Manual single-stage retry, BRANCH quorum, ANY/QUORUM, matrices/loops, sub-pipelines and chains remain in later batches; routes without controllers stay out of the machine contract baseline.** Phase one/two keep the previous routes; v2 routes are defined here.
+Phase three turns pipelines into a declarative orchestration engine: bounded acyclic DAGs, conditions and joins, matrices and controlled loops, sub-pipelines, same- and cross-tenant chains, durable retries, admission queues/resource locks/quotas, branch quorum approvals, a graph editor and enterprise authorization. **3A.1 delivered definition v2, graph/expression validation, JDBC, templates/copy, `validate` and `upgrade-format`. 3A.2 delivered V129, ALL-DAG execution, conditions, failure policies, durable retry/timeout, finalizers, PIPELINE approval, stage admission queues, cancellation/recovery, the run graph and pause/resume/whole-run retry. 3B.1 delivers V130/V131, SYNC/ASYNC sub-pipelines, lineage, explicit parameter/output/artifact mappings, immutable revisions/restore, 24-hour simulation and side-effect-free dry runs.** Manual single-stage retry, BRANCH quorum, ANY/QUORUM, matrices/loops, same-tenant chains and cross-tenant authorization remain in later batches; routes without controllers stay out of the machine contract baseline. Phase one/two keep the previous routes; v2 routes are defined here.
 
-`lightningpom.pipeline.orchestration.enabled` and `lightningpom.pipeline.dag.enabled` both default to `false`; v2 saves/starts are refused while closed. With both open, 3A.2 executes v2 and gates expressions separately with `lightningpom.pipeline.conditions.enabled`. `ANY/QUORUM` remains gated by `lightningpom.pipeline.joins.enabled=false`. RELEASE automatic retry is refused until idempotent target declarations exist. The database CHECK for `PIPELINE` kind arrives with V130 sub-pipelines.
+`lightningpom.pipeline.orchestration.enabled` and `lightningpom.pipeline.dag.enabled` both default to `false`; v2 saves/starts are refused while closed. With both open, 3A.2 onward executes v2 and gates expressions separately with `lightningpom.pipeline.conditions.enabled`; sub-pipelines are additionally gated by `lightningpom.pipeline.subpipelines.enabled=false`. `ANY/QUORUM` remains gated by `lightningpom.pipeline.joins.enabled=false`. RELEASE automatic retry is refused until idempotent target declarations exist.
 
 | Method | Path | Permission | Request → response | Meaning |
 |---|---|---|---|---|
@@ -390,16 +390,16 @@ Phase three turns pipelines into a declarative orchestration engine: bounded acy
 | POST | `/api/v1/pipelines/{id}/validate` | `MANAGE_PIPELINES` | definition → `ValidationResult` | Validates without saving |
 | POST | `/api/v1/pipelines/{id}/upgrade-format` | `MANAGE_PIPELINES` | `{toVersion:2}` → draft | v1→v2 only; no persistence |
 | POST | `/api/v1/pipelines/{id}/copy` | `MANAGE_PIPELINES` | `{name}` → 201 definition | Copies format, dependencies, parameters and concurrency |
-| POST | `/api/v1/pipelines/{id}/simulate` | `MANAGE_PIPELINES` | `{parameters?,dryRun?}` → `SimulationResult` | Creates no run |
-| GET | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | page → revisions | Immutable versions |
-| GET | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | Full definition and changeSummary |
-| POST | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{changeSummary?}` → 201 new version | Never overwrites history |
+| `POST` | `/api/v1/pipelines/{id}/simulate` | `MANAGE_PIPELINES` | `{parameters?,statuses?,outputs?,dryRun?}` → `SimulationResult` | Returns topology, waves, critical path, concurrency and instance predictions; stores the result for 24h and creates no run |
+| `GET` | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | `?current=&size=&beforeVersion=` → revisions | Immutable versions |
+| `GET` | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | Full definition and changeSummary |
+| `POST` | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{name?,changeSummary?}` → 201 new version | Never overwrites history |
 | GET | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → file | No plaintext secrets |
 | POST | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB; disabled by default |
 | GET | `/api/v1/pipelines/{id}/triggers` | `READ_PIPELINE_DETAILS` | — → `[PipelineTriggerView]` | Never returns the hook secret |
 | POST | `/api/v1/pipelines/{id}/triggers` | `MANAGE_PIPELINE_TRIGGERS` | `{kind,cronExpression?,timezone?,enabled?}` → 201 | Resource-style v2 creation |
 | PATCH/DELETE | `/api/v1/pipeline-triggers/{triggerId}` | `MANAGE_PIPELINE_TRIGGERS` | `{enabled?,cronExpression?,timezone?}` → 200/204 | Optimistic version check |
-| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?}` → 202 `{id}` | Idempotent replay is 200; v2 QUEUED holds no active slot; dryRun is planned |
+| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?,dryRun?}` → 202 `{id}` | Idempotent replay is 200; v2 QUEUED holds no active slot; dryRun creates a `DRY_RUN` run whose stages are all `SKIPPED/DRY_RUN`, with no external side effects |
 | GET | `/api/v1/pipeline-runs` | `READ_PIPELINES` | `?definitionId=&status=&from=&to=&current=&size=` → page | Redacted OBSERVER summary |
 | GET | `/api/v1/pipeline-runs/{runId}` | `READ_PIPELINE_DETAILS` | — → `PipelineRunView` | Includes lineage/queue/executionMode |
 | `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | Nodes/edges/status/current attempt/outputs |
@@ -587,5 +587,6 @@ Input, stdin close and cancel write no audit event; only the open writes `docker
 - 2026-11-26 · Phase-two pipelines (no T cell; **routes 246 → 262, frames 86 → 87, actions 50 → 51, menus 40 → 41, migrations 122 → 127, tables 82 → 87, audit verbs 139 → 148**) · `sha256:71dbc9754fa01af875a7b083f7bb09c801a3e754019bb0d5cc8998255ff51606` · adds cron/webhook triggers, approvals, bounded parallel groups, SCRIPT fan-out with `COMMAND_OUTPUT(91)`, RELEASE v2 multi-upstream batches and a tenant-local template library; `V123`–`V127` ship in both dialects, and webhook secrets are returned once and stored only as AES-GCM envelopes.
 - 2026-11-27 · Phase-three 3A.1 domain and contract (no T cell; **routes 262 → 264, migrations 127 → 128, audit verbs 148 → 150**; frames/actions/menus/tables unchanged) · `sha256:0e25d0043057de5e6bff9f2fa8e724d9cd8b7c44acbba0c0c3a222af45a912b9` · adds definition v2, graph and expression compilation checks, JDBC persistence, templates/copy, `validate` and `upgrade-format`; `V128` backfills v1 defaults in both dialects. Phase-three switches default off and 3A.1 never starts a v2 run; `ANY/QUORUM` and the `PIPELINE` kind remain for 3C/V130.
 - 2026-11-27 · Phase-three 3A.2 executor (no T cell; **routes 264 → 270, migrations 128 → 129, audit verbs 150 → 152**; frames/actions/menus/tables unchanged) · `sha256:9d41e3b7d1aebd84d8d16b057371643ad639ff804c4a09c1e8290e7c38f2c536` · adds V129 run/stage queues and attempts, ALL-DAG execution, conditions/failure policies, durable retry/timeout, finalizers, PIPELINE approval, cancellation/recovery, run graph, pause/resume/whole-run retry and approval-id routes; `CANCELLING/PENDING` and attempt filters enter the contract. Manual single-stage retry, BRANCH quorum and ANY/QUORUM remain in later batches.
+- 2026-11-28 · Phase-three 3B.1 composition (no T cell; **routes 270 → 274, migrations 129 → 131, tables 87 → 98, audit verbs 152 → 154**; frames/actions/menus unchanged) · `sha256:8625393fee5307ab5580611fb749330b4d184e992c739aeb2c32b51ede868861` · adds SYNC/ASYNC sub-pipelines, parent/root lineage, explicit parameter/output/artifact mappings, cancellation cascades, immutable revisions/restore, 24-hour simulation and `DRY_RUN`; V130 supplies ASYNC event CAS and later composition tables, while V131 stores revisions and simulation results. Same-tenant chains, cross-tenant authorization, matrices/loops and BRANCH quorum remain in later batches.
 
 ---

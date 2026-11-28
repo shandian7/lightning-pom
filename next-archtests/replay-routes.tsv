@@ -88,6 +88,8 @@ GET	/api/v1/pipeline-templates	pipelines	fixture	pipeline_phase2.json
 GET	/api/v1/pipeline-templates/{templateId}	pipelines	fixture	pipeline_phase2.json
 GET	/api/v1/pipelines	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}	pipelines	fixture	pipelines.json
+GET	/api/v1/pipelines/{id}/revisions	pipelines	fixture	pipelines.json
+GET	/api/v1/pipelines/{id}/revisions/{version}	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}/runs	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}/triggers	pipelines	fixture	pipeline_phase2.json
 GET	/api/v1/roles	identity	fixture	identity_role.json

@@ -1,7 +1,9 @@
 package com.lightningpom.controlplane.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -25,15 +27,22 @@ import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.port.BuildGateway;
@@ -266,6 +275,126 @@ class PipelineCancellationDispatcherTest {
         assertNull(finished.errorCode());
     }
 
+    @Test
+    void aSynchronousChildIsCancelledBeforeItsParentStageFinishes() {
+        PipelineDefinition childDefinition = new PipelineDefinition(
+                UUID.randomUUID(), TENANT.value(), "child", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of());
+        store.createDefinition(childDefinition);
+        PipelineRun child = store.createRun(
+                        childDefinition,
+                        new PipelineRun(
+                                UUID.randomUUID(),
+                                TENANT.value(),
+                                childDefinition.id(),
+                                1,
+                                PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.of(childDefinition)),
+                                1,
+                                PipelineRunStatus.QUEUED,
+                                PipelineTriggerSource.PIPELINE,
+                                "owner",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                0,
+                                AT,
+                                AT))
+                .run();
+        store.claimRun(TENANT.value(), child.id(), 0, "instance-a", AT.plusSeconds(90), AT);
+        PipelineStageSnapshot stageDefinition = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                childDefinition.id().toString(),
+                                null,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                true),
+                        List.of(),
+                        null,
+                        null));
+        PipelineRun parent =
+                cancelledRun(new PipelineDefinitionSnapshot("cancel", "", true, 1, List.of(stageDefinition), false));
+        PipelineStageRun stage = new PipelineStageRun(
+                UUID.randomUUID(),
+                TENANT.value(),
+                parent.id(),
+                null,
+                "child",
+                1,
+                "",
+                null,
+                null,
+                PipelineStageStatus.QUEUED,
+                1,
+                PipelineJson.writeConfig(PipelineStageConfig.empty()),
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                null,
+                AT,
+                AT);
+        store.createStage(stage, 1);
+        store.startStage(TENANT.value(), stage.id(), 1, AT, AT.plusSeconds(600));
+        store.linkStageSubRun(TENANT.value(), stage.id(), 1, child.id(), AT);
+        store.requestStageCancel(TENANT.value(), stage.id(), "token-1", AT);
+
+        dispatcher.dispatch(parent);
+
+        assertNotNull(store.findRun(TENANT.value(), child.id()).orElseThrow().cancelRequestedAt());
+        assertEquals(
+                PipelineStageStatus.RUNNING,
+                store.findStage(TENANT.value(), stage.id()).orElseThrow().status());
+        assertTrue(store.finishRun(TENANT.value(), child.id(), 1, PipelineRunStatus.CANCELLED, null, null, AT));
+        dispatcher.dispatch(parent);
+        assertEquals(
+                PipelineStageStatus.CANCELLED,
+                store.findStage(TENANT.value(), stage.id()).orElseThrow().status());
+    }
+
     private static BuildRun runningBuild(UUID id, UUID configId, Instant cancelRequestedAt) {
         Instant cancelDeadlineAt = cancelRequestedAt == null ? null : AT.plusSeconds(60);
         String cancelAckToken = cancelRequestedAt == null ? null : "token";
@@ -293,6 +422,10 @@ class PipelineCancellationDispatcherTest {
     }
 
     private PipelineRun cancelledRun() {
+        return cancelledRun(new PipelineDefinitionSnapshot("cancel", "", true, 1, List.of(), false));
+    }
+
+    private PipelineRun cancelledRun(PipelineDefinitionSnapshot snapshot) {
         PipelineDefinition definition = new PipelineDefinition(
                 UUID.randomUUID(), TENANT.value(), "cancel", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of());
         store.createDefinition(definition);
@@ -303,9 +436,7 @@ class PipelineCancellationDispatcherTest {
                                 TENANT.value(),
                                 definition.id(),
                                 1,
-                                PipelineJson.writeSnapshot(
-                                        new com.lightningpom.core.pipeline.PipelineDefinitionSnapshot(
-                                                "cancel", "", true, 1, List.of(), false)),
+                                PipelineJson.writeSnapshot(snapshot),
                                 1,
                                 PipelineRunStatus.QUEUED,
                                 PipelineTriggerSource.MANUAL,

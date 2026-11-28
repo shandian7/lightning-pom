@@ -216,6 +216,8 @@ migration	V127	pipeline_approval_permissions
 migration	V128	pipeline_definition_v2
 migration	V129	pipeline_graph_runs
 migration	V13	command_running
+migration	V130	pipeline_composition
+migration	V131	pipeline_revisions_simulation
 migration	V14	asset
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
@@ -419,6 +421,8 @@ route	GET /api/v1/pipeline-templates
 route	GET /api/v1/pipeline-templates/{templateId}	
 route	GET /api/v1/pipelines	
 route	GET /api/v1/pipelines/{id}	
+route	GET /api/v1/pipelines/{id}/revisions	
+route	GET /api/v1/pipelines/{id}/revisions/{version}	
 route	GET /api/v1/pipelines/{id}/runs	
 route	GET /api/v1/pipelines/{id}/triggers	
 route	GET /api/v1/platform/admins	
@@ -522,7 +526,9 @@ route	POST /api/v1/pipeline-templates
 route	POST /api/v1/pipeline-templates/{templateId}/instantiate	
 route	POST /api/v1/pipelines	
 route	POST /api/v1/pipelines/{id}/copy	
+route	POST /api/v1/pipelines/{id}/revisions/{version}/restore	
 route	POST /api/v1/pipelines/{id}/runs	
+route	POST /api/v1/pipelines/{id}/simulate	
 route	POST /api/v1/pipelines/{id}/templates	
 route	POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret	
 route	POST /api/v1/pipelines/{id}/upgrade-format	
@@ -632,15 +638,26 @@ table	member_role
 table	menu_item	
 table	operator_session	
 table	pipeline_approval	
+table	pipeline_approval_vote	
 table	pipeline_artifact_index	
+table	pipeline_chain_event	
+table	pipeline_chain_trigger	
+table	pipeline_concurrency_policy	
 table	pipeline_definition	
+table	pipeline_definition_revision	
+table	pipeline_grant	
 table	pipeline_notification_delivery	
+table	pipeline_queue_item	
+table	pipeline_resource_lock	
 table	pipeline_run	
+table	pipeline_simulation	
 table	pipeline_stage_definition	
 table	pipeline_stage_log_chunk	
 table	pipeline_stage_run	
 table	pipeline_stage_upstream_artifact	
+table	pipeline_subrun_event	
 table	pipeline_template	
+table	pipeline_template_share	
 table	pipeline_trigger	
 table	pipeline_trigger_request	
 table	platform_admin	
@@ -781,7 +798,9 @@ verb	pipeline.graph.upgrade
 verb	pipeline.pause	
 verb	pipeline.rerun	
 verb	pipeline.resume	
+verb	pipeline.revision.restore	
 verb	pipeline.run	
+verb	pipeline.simulate	
 verb	pipeline.template.create	
 verb	pipeline.template.delete	
 verb	pipeline.template.instantiate	

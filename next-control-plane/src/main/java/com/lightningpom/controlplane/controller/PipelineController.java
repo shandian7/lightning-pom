@@ -7,6 +7,8 @@ import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
 import com.lightningpom.core.pipeline.PipelineConcurrency;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
@@ -20,6 +22,8 @@ import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunPage;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineSimulationRequest;
+import com.lightningpom.core.pipeline.PipelineSimulationResult;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageOrchestration;
@@ -34,6 +38,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
+import com.lightningpom.core.usecase.SimulatePipelineUseCase;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -56,6 +61,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** Reusable pipeline definitions and their OBSERVER-safe run history. */
 @RestController
@@ -66,16 +73,20 @@ public class PipelineController {
     private final ManagePipelinesUseCase definitions;
     private final ManagePipelineTemplatesUseCase templates;
     private final RunPipelineUseCase runs;
+    private final SimulatePipelineUseCase simulations;
     private final Clock clock;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     public PipelineController(
             ManagePipelinesUseCase definitions,
             ManagePipelineTemplatesUseCase templates,
             RunPipelineUseCase runs,
+            SimulatePipelineUseCase simulations,
             Clock clock) {
         this.definitions = definitions;
         this.templates = templates;
         this.runs = runs;
+        this.simulations = simulations;
         this.clock = clock;
     }
 
@@ -117,6 +128,50 @@ public class PipelineController {
         return view(definitions.view(caller, caller.tenant(), Uuids.repository(id)));
     }
 
+    @GetMapping("/{id}/revisions")
+    public PageResult<PipelineRevisionView> revisions(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestParam(name = "beforeVersion", required = false) Long beforeVersion,
+            @RequestParam(name = "current", required = false) Integer current,
+            @RequestParam(name = "size", required = false) Integer size) {
+        return definitions
+                .revisions(caller, caller.tenant(), Uuids.repository(id), beforeVersion, PageRequest.of(current, size))
+                .map(revision -> revisionView(revision));
+    }
+
+    @GetMapping("/{id}/revisions/{version}")
+    public PipelineRevisionView revision(
+            @AuthenticationPrincipal Principal caller, @PathVariable String id, @PathVariable int version) {
+        return revisionView(definitions.revision(caller, caller.tenant(), Uuids.repository(id), version));
+    }
+
+    @PostMapping("/{id}/revisions/{version}/restore")
+    public ResponseEntity<PipelineDefinitionView> restoreRevision(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @PathVariable int version,
+            @RequestBody(required = false) RestorePipelineRevision body) {
+        PipelineDefinitionRevision revision =
+                definitions.revision(caller, caller.tenant(), Uuids.repository(id), version);
+        PipelineDefinitionSnapshot snapshot;
+        try {
+            snapshot = mapper.readValue(revision.definitionJson(), PipelineDefinitionSnapshot.class);
+        } catch (JacksonException invalid) {
+            throw new IllegalStateException("stored pipeline revision is invalid", invalid);
+        }
+        PipelineDefinition restored = definitions.restore(
+                caller,
+                caller.tenant(),
+                Uuids.repository(id),
+                snapshot,
+                body == null ? null : body.name(),
+                body == null ? null : body.changeSummary(),
+                clock.instant());
+        return ResponseEntity.created(URI.create("/api/v1/pipelines/" + restored.id()))
+                .body(view(restored));
+    }
+
     @PutMapping("/{id}")
     public PipelineDefinitionView update(
             @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody SavePipeline body) {
@@ -137,6 +192,39 @@ public class PipelineController {
     public PipelineValidationResult validate(
             @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody SavePipeline body) {
         return definitions.validate(caller, caller.tenant(), Uuids.repository(id), draft(body), clock.instant());
+    }
+
+    @PostMapping("/{id}/simulate")
+    public PipelineSimulationView simulate(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestBody(required = false) SimulatePipeline body) {
+        PipelineSimulationResult result = simulations.simulate(
+                caller,
+                caller.tenant(),
+                Uuids.repository(id),
+                new PipelineSimulationRequest(
+                        body == null ? null : body.parameters(),
+                        body == null ? null : body.statuses(),
+                        body == null ? null : body.outputs(),
+                        body != null && Boolean.TRUE.equals(body.dryRun())),
+                clock.instant());
+        return new PipelineSimulationView(
+                result.simulationId(),
+                result.definitionId(),
+                result.topologicalOrder(),
+                result.readyWaves(),
+                result.criticalPath(),
+                result.conditionResults(),
+                result.joinResults(),
+                result.expectedConcurrencyPeak(),
+                result.matrixInstances(),
+                result.loopInstances(),
+                result.warnings(),
+                result.errors(),
+                result.dryRun(),
+                result.createdAt().toEpochMilli(),
+                result.expiresAt().toEpochMilli());
     }
 
     @PostMapping("/{id}/upgrade-format")
@@ -190,14 +278,24 @@ public class PipelineController {
         if (body == null || !"MANUAL".equals(body.triggerSource())) {
             throw new IllegalArgumentException("triggerSource must be MANUAL");
         }
-        PipelineStartResult result = runs.start(
-                caller,
-                caller.tenant(),
-                Uuids.repository(id),
-                body == null ? null : body.parameters(),
-                body == null || body.priority() == null ? 5 : body.priority(),
-                body == null ? null : body.idempotencyKey(),
-                clock.instant());
+        boolean dryRun = body != null && Boolean.TRUE.equals(body.dryRun());
+        PipelineStartResult result = dryRun
+                ? runs.startDryRun(
+                        caller,
+                        caller.tenant(),
+                        Uuids.repository(id),
+                        body.parameters(),
+                        body.priority() == null ? 5 : body.priority(),
+                        body.idempotencyKey(),
+                        clock.instant())
+                : runs.start(
+                        caller,
+                        caller.tenant(),
+                        Uuids.repository(id),
+                        body.parameters(),
+                        body.priority() == null ? 5 : body.priority(),
+                        body.idempotencyKey(),
+                        clock.instant());
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.ACCEPTED)
                 .location(URI.create("/api/v1/pipeline-runs/" + result.run().id()))
                 .body(new PipelineRunAccepted(result.run().id()));
@@ -323,6 +421,22 @@ public class PipelineController {
                 definition.stages().stream().map(PipelineController::stageView).toList());
     }
 
+    private PipelineRevisionView revisionView(PipelineDefinitionRevision revision) {
+        PipelineDefinitionSnapshot snapshot;
+        try {
+            snapshot = mapper.readValue(revision.definitionJson(), PipelineDefinitionSnapshot.class);
+        } catch (JacksonException invalid) {
+            throw new IllegalStateException("stored pipeline revision is invalid", invalid);
+        }
+        return new PipelineRevisionView(
+                revision.definitionId(),
+                revision.version(),
+                snapshot,
+                revision.changeSummary(),
+                revision.createdBy(),
+                revision.createdAt().toEpochMilli());
+    }
+
     private static PipelineDefinitionDraftView draftView(PipelineDraft draft) {
         PipelineDefinitionOptions options = draft.options();
         return new PipelineDefinitionDraftView(
@@ -428,8 +542,45 @@ public class PipelineController {
 
     public record UpgradePipelineFormat(Integer toVersion) {}
 
+    public record PipelineRevisionView(
+            UUID definitionId,
+            int version,
+            PipelineDefinitionSnapshot definitionSnapshot,
+            String changeSummary,
+            String createdBy,
+            long createdAtEpochMillis) {}
+
+    public record RestorePipelineRevision(String name, String changeSummary) {}
+
+    public record PipelineSimulationView(
+            UUID simulationId,
+            UUID definitionId,
+            List<String> topologicalOrder,
+            List<List<String>> readyWaves,
+            List<String> criticalPath,
+            Map<String, String> conditionResults,
+            Map<String, String> joinResults,
+            int expectedConcurrencyPeak,
+            int matrixInstances,
+            int loopInstances,
+            List<String> warnings,
+            List<String> errors,
+            boolean dryRun,
+            long createdAtEpochMillis,
+            long expiresAtEpochMillis) {}
+
+    public record SimulatePipeline(
+            Map<String, Object> parameters,
+            Map<String, String> statuses,
+            Map<String, Map<String, Object>> outputs,
+            Boolean dryRun) {}
+
     public record StartPipelineRun(
-            String triggerSource, String idempotencyKey, Map<String, Object> parameters, Integer priority) {}
+            String triggerSource,
+            String idempotencyKey,
+            Map<String, Object> parameters,
+            Integer priority,
+            Boolean dryRun) {}
 
     public record PipelineRunAccepted(UUID id) {}
 

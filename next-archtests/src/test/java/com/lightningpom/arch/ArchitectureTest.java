@@ -261,7 +261,10 @@ class ArchitectureTest {
             // cron/webhook doors verify their own credential before starting a run with a recorded actor.
             "DecidePipelineApprovalUseCase.expire",
             "ReceivePipelineHookUseCase.receive",
-            "RunPipelineUseCase.startAutomatic");
+            "RunPipelineUseCase.startAutomatic",
+            // A child run is created by the executor from an already-authorized parent run; its actor is the
+            // parent trigger's recorded actor, not a new operator session.
+            "RunPipelineUseCase.startSubPipeline");
 
     @ArchTest
     static final ArchRule operator_use_cases_name_their_caller = classes()

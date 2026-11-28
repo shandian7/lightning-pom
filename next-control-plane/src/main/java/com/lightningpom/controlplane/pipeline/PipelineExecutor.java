@@ -32,15 +32,22 @@ import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCompiledExpression;
 import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
+import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineExpressionCompiler;
 import com.lightningpom.core.pipeline.PipelineExpressionEvaluator;
 import com.lightningpom.core.pipeline.PipelineExpressionScope;
 import com.lightningpom.core.pipeline.PipelineExpressionType;
 import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
 import com.lightningpom.core.pipeline.PipelineGraphPlanner;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
+import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineOutput;
@@ -57,8 +64,13 @@ import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
+import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineSubPipeline;
+import com.lightningpom.core.pipeline.PipelineSubPipelineResolver;
+import com.lightningpom.core.pipeline.PipelineSubRunEvent;
+import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
@@ -67,6 +79,7 @@ import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
@@ -80,9 +93,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
@@ -98,6 +113,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** Persistent linear state machine: one short advancement per tick, never a thread sleeping for a whole run. */
@@ -142,6 +158,9 @@ public class PipelineExecutor implements ApplicationRunner {
     private final AlertChannelCipher channelCipher;
     private final AlertChannelSender channelSender;
     private final AuditRecorder audit;
+    private PipelineDefinitionRevisionStore revisionStore;
+    private PipelineSubRunEventStore subRunEvents;
+    private RunPipelineUseCase runPipelines;
     private PipelineFeatures features = PipelineFeatures.disabled();
     private Duration expressionTimeout = Duration.ofMillis(100);
 
@@ -154,6 +173,16 @@ public class PipelineExecutor implements ApplicationRunner {
                 expressionTimeout == null || expressionTimeout.isNegative() || expressionTimeout.isZero()
                         ? Duration.ofMillis(100)
                         : expressionTimeout;
+    }
+
+    @Autowired(required = false)
+    void configureComposition(
+            PipelineDefinitionRevisionStore revisionStore,
+            PipelineSubRunEventStore subRunEvents,
+            RunPipelineUseCase runPipelines) {
+        this.revisionStore = revisionStore;
+        this.subRunEvents = subRunEvents;
+        this.runPipelines = runPipelines;
     }
 
     public PipelineExecutor(
@@ -233,6 +262,7 @@ public class PipelineExecutor implements ApplicationRunner {
 
     private void sweep() {
         Instant now = clock.instant();
+        replaySubRunEvents(now);
         retryNotifications(now);
         for (PipelineRun candidate : store.queuedRuns(now, 1000)) {
             driveCandidate(candidate);
@@ -324,6 +354,11 @@ public class PipelineExecutor implements ApplicationRunner {
                     "unsupported pipeline formatVersion " + formatVersion);
             return;
         }
+        if (run.execution().executionMode() == PipelineExecutionMode.DRY_RUN
+                || snapshot.executionMode() == PipelineExecutionMode.DRY_RUN) {
+            driveDryRun(run, snapshot);
+            return;
+        }
         if (formatVersion == 2) {
             if (run.cancelRequestedAt() == null
                     && !now.isBefore(
@@ -390,6 +425,13 @@ public class PipelineExecutor implements ApplicationRunner {
             index = groupEnd;
         }
         finishRunSummary(run, snapshot, stageRuns);
+    }
+
+    private void driveDryRun(PipelineRun run, PipelineDefinitionSnapshot snapshot) {
+        for (PipelineStageSnapshot definition : snapshot.stages()) {
+            createGraphTerminal(run, definition, PipelineStageStatus.SKIPPED, null, null, "DRY_RUN");
+        }
+        finishRun(run, PipelineRunStatus.SUCCEEDED, null, null);
     }
 
     private void driveGraphRun(PipelineRun run, PipelineDefinitionSnapshot snapshot, Instant now) {
@@ -1368,7 +1410,7 @@ public class PipelineExecutor implements ApplicationRunner {
                                 delivery.attempts());
                     }
                 }
-                case PIPELINE -> throw new StageRefInvalidException("sub-pipelines are not enabled in this slice");
+                case PIPELINE -> startSubPipeline(run, definition, stage);
                 case APPROVAL -> {
                     Instant now = clock.instant();
                     Instant deadline = now.plusSeconds(definition.config().approvalTimeoutSeconds());
@@ -1431,21 +1473,383 @@ public class PipelineExecutor implements ApplicationRunner {
             case SCRIPT -> observeScript(run, definition, stage, tenant);
             case RELEASE -> observeRelease(run, definition, stage, tenant);
             case NOTIFY -> observeNotification(run, definition, stage);
-            case PIPELINE ->
-                finishStage(
-                        run,
-                        definition,
-                        stage,
-                        PipelineStageStatus.FAILED,
-                        "PIPELINE_DAG_DISABLED",
-                        "sub-pipelines are not enabled in this slice",
-                        null);
+            case PIPELINE -> observeSubPipeline(run, definition, stage);
             case APPROVAL -> {
                 if (approvals.find(run.tenantId(), stage.id()).isEmpty()) {
                     execute(run, definition, stage, resolve(run, definition, store.stages(run.tenantId(), run.id())));
                 }
             }
         }
+    }
+
+    private void startSubPipeline(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
+        PipelineSubPipeline call = definition.orchestration().pipeline();
+        if (call == null || runPipelines == null) {
+            finishStage(
+                    run,
+                    definition,
+                    stage,
+                    PipelineStageStatus.FAILED,
+                    "SUBPIPELINE_DISABLED",
+                    "sub-pipelines are not configured",
+                    null);
+            return;
+        }
+        if (!features.subpipelines()) {
+            finishStage(
+                    run,
+                    definition,
+                    stage,
+                    PipelineStageStatus.FAILED,
+                    "SUBPIPELINE_DISABLED",
+                    "sub-pipelines are disabled",
+                    null);
+            return;
+        }
+        try {
+            PipelineDefinitionSnapshot childSnapshot = childSnapshot(run.tenantId(), call);
+            int depth = run.execution().callDepth() + 1;
+            if (depth > 8 || ancestorDefinitions(run).contains(UUID.fromString(call.definitionId()))) {
+                throw new PipelineConditionInvalidException("sub-pipeline cycle or depth limit");
+            }
+            List<PipelineStageRun> stageRuns = store.stages(run.tenantId(), run.id());
+            List<PipelineStageRun> aggregates = stageRuns.stream()
+                    .filter(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE)
+                    .toList();
+            Map<String, Object> parameters = PipelineSubPipelineResolver.parameters(
+                    call,
+                    definitionSnapshot(run),
+                    graphParameters(run),
+                    aggregates,
+                    graphOutputs(aggregates),
+                    ancestorKeys(definitionSnapshot(run), definition.stageKey()),
+                    run.id(),
+                    run.execution().chainDepth(),
+                    run.triggerSource(),
+                    run.triggeredBy(),
+                    clock.instant(),
+                    java.time.ZoneId.systemDefault(),
+                    expressionTimeout);
+            String key = "sub:" + run.id() + ":" + stage.id() + ":" + stage.targetKey();
+            PipelineStartResult started = identity.run(
+                    run,
+                    () -> runPipelines.startSubPipeline(
+                            TenantId.parse(run.tenantId().toString()),
+                            UUID.fromString(call.definitionId()),
+                            childSnapshot,
+                            PipelineJson.writeSnapshot(childSnapshot),
+                            parameters,
+                            run.execution().priority(),
+                            key,
+                            run.triggeredBy(),
+                            run.id(),
+                            run.execution().rootRunId(),
+                            stage.id(),
+                            depth,
+                            run.execution().chainDepth(),
+                            clock.instant()));
+            if (!store.linkStageSubRun(
+                    run.tenantId(),
+                    stage.id(),
+                    run.fencingToken(),
+                    started.run().id(),
+                    clock.instant())) {
+                throw new PipelineConflictException("parent stage left its active state", null);
+            }
+            logs.write(
+                    run,
+                    stage,
+                    BuildLogStream.STDOUT,
+                    "sub-run=" + started.run().id() + " mode=" + call.mode() + "\n");
+            if (call.mode() == PipelineSubPipeline.Mode.ASYNC) {
+                ensureSubRunEvent(run, stage, started.run());
+                finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
+            }
+        } catch (RuntimeException failure) {
+            finishStage(
+                    run,
+                    definition,
+                    stage,
+                    PipelineStageStatus.FAILED,
+                    "SUBPIPELINE_SUBMIT_FAILED",
+                    bounded(failure.getMessage()),
+                    null);
+        }
+    }
+
+    private void observeSubPipeline(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
+        if (stage.execution().subRunId() == null) {
+            execute(run, definition, stage, resolve(run, definition, store.stages(run.tenantId(), run.id())));
+            return;
+        }
+        PipelineRun child =
+                store.findRun(run.tenantId(), stage.execution().subRunId()).orElse(null);
+        if (child == null) {
+            finishStage(
+                    run,
+                    definition,
+                    stage,
+                    PipelineStageStatus.FAILED,
+                    "SUBPIPELINE_RUN_MISSING",
+                    "child pipeline run no longer exists",
+                    null);
+            return;
+        }
+        PipelineSubPipeline call = definition.orchestration().pipeline();
+        if (call.mode() == PipelineSubPipeline.Mode.ASYNC) {
+            ensureSubRunEvent(run, stage, child);
+            return;
+        }
+        if (!child.isTerminal()) {
+            return;
+        }
+        if (child.status() == PipelineRunStatus.SUCCEEDED) {
+            try {
+                applyChildMappings(run, definition, stage, child);
+                stage = store.findStage(run.tenantId(), stage.id()).orElseThrow();
+            } catch (RuntimeException failure) {
+                finishStage(
+                        run,
+                        definition,
+                        stage,
+                        PipelineStageStatus.FAILED,
+                        "SUBPIPELINE_OUTPUT_INVALID",
+                        bounded(failure.getMessage()),
+                        null);
+                return;
+            }
+        }
+        PipelineStageStatus status = switch (child.status()) {
+            case SUCCEEDED -> PipelineStageStatus.SUCCEEDED;
+            case FAILED -> PipelineStageStatus.FAILED;
+            case PARTIAL -> PipelineStageStatus.PARTIAL;
+            case CANCELLED -> PipelineStageStatus.CANCELLED;
+            case ABNORMAL -> PipelineStageStatus.ABNORMAL;
+            default -> PipelineStageStatus.FAILED;
+        };
+        finishStage(
+                run,
+                definition,
+                stage,
+                status,
+                status == PipelineStageStatus.SUCCEEDED ? null : "SUBPIPELINE_" + child.status(),
+                status == PipelineStageStatus.SUCCEEDED ? null : bounded(child.errorMessage()),
+                null);
+    }
+
+    private PipelineDefinitionSnapshot childSnapshot(UUID tenantId, PipelineSubPipeline call) {
+        UUID definitionId = UUID.fromString(call.definitionId());
+        if (call.version() == null) {
+            PipelineDefinition definition = store.findDefinition(tenantId, definitionId)
+                    .orElseThrow(() -> new PipelineNotFoundException("sub-pipeline definition does not exist"));
+            if (!definition.enabled()) {
+                throw new PipelineDisabledException("sub-pipeline definition is disabled");
+            }
+            return PipelineDefinitionSnapshot.ofAll(definition);
+        }
+        if (revisionStore == null) {
+            throw new PipelineFormatUnsupportedException("sub-pipeline revisions are not configured");
+        }
+        PipelineDefinitionSnapshot snapshot = revisionStore
+                .findSnapshot(tenantId, definitionId, call.version().intValue())
+                .orElseThrow(() -> new PipelineFormatUnsupportedException("sub-pipeline revision is unavailable"));
+        if (!snapshot.enabled()) {
+            throw new PipelineDisabledException("sub-pipeline revision is disabled");
+        }
+        return snapshot;
+    }
+
+    private Set<UUID> ancestorDefinitions(PipelineRun run) {
+        Set<UUID> definitions = new HashSet<>();
+        PipelineRun current = run;
+        for (int depth = 0; current != null && depth <= 8; depth++) {
+            definitions.add(current.definitionId());
+            current = current.execution().parentRunId() == null
+                    ? null
+                    : store.findRun(current.tenantId(), current.execution().parentRunId())
+                            .orElse(null);
+        }
+        return definitions;
+    }
+
+    private Set<String> ancestorKeys(PipelineDefinitionSnapshot snapshot, String stageKey) {
+        Map<String, PipelineStageSnapshot> byKey = new HashMap<>();
+        snapshot.stages().forEach(stage -> byKey.put(stage.stageKey(), stage));
+        Set<String> ancestors = new HashSet<>();
+        java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+        PipelineStageSnapshot stage = byKey.get(stageKey);
+        if (stage != null) {
+            stage.dependsOn().forEach(dependency -> pending.add(dependency.stageKey()));
+        }
+        while (!pending.isEmpty()) {
+            String key = pending.remove();
+            if (!ancestors.add(key)) {
+                continue;
+            }
+            PipelineStageSnapshot upstream = byKey.get(key);
+            if (upstream != null) {
+                upstream.dependsOn().forEach(dependency -> pending.add(dependency.stageKey()));
+            }
+        }
+        return ancestors;
+    }
+
+    private void ensureSubRunEvent(PipelineRun parent, PipelineStageRun stage, PipelineRun child) {
+        if (subRunEvents == null
+                || subRunEvents
+                        .find(parent.tenantId(), parent.id(), stage.id(), child.id())
+                        .isPresent()) {
+            return;
+        }
+        subRunEvents.create(new PipelineSubRunEvent(
+                parent.tenantId(),
+                UUID.randomUUID(),
+                parent.id(),
+                stage.id(),
+                child.id(),
+                PipelineSubRunEvent.State.PENDING,
+                writeJson(Map.of("subRunId", child.id().toString())),
+                null,
+                null,
+                null,
+                clock.instant()));
+    }
+
+    private void replaySubRunEvents(Instant now) {
+        if (subRunEvents == null) {
+            return;
+        }
+        for (PipelineSubRunEvent event : subRunEvents.due(now, 200)) {
+            PipelineRun pendingChild =
+                    store.findRun(event.tenantId(), event.subRunId()).orElse(null);
+            if (pendingChild == null || !pendingChild.isTerminal()) {
+                continue;
+            }
+            String token = UUID.randomUUID().toString();
+            if (!subRunEvents.claim(event.tenantId(), event.id(), token, now.plusSeconds(30), now)) {
+                continue;
+            }
+            try {
+                PipelineRun child =
+                        store.findRun(event.tenantId(), event.subRunId()).orElse(null);
+                if (child == null || !child.isTerminal()) {
+                    continue;
+                }
+                PipelineRun parent =
+                        store.findRun(event.tenantId(), event.parentRunId()).orElse(null);
+                PipelineStageRun stage = parent == null
+                        ? null
+                        : store.findStage(event.tenantId(), event.parentStageRunId())
+                                .orElse(null);
+                if (parent == null || stage == null) {
+                    subRunEvents.failed(event.tenantId(), event.id(), token, now);
+                    continue;
+                }
+                PipelineStageSnapshot definition = definition(definitionSnapshot(parent), stage.stageKey());
+                if (definition == null || definition.orchestration().pipeline() == null) {
+                    subRunEvents.failed(event.tenantId(), event.id(), token, now);
+                    continue;
+                }
+                boolean applied = unitOfWork.run(() -> {
+                    if (!subRunEvents.applied(event.tenantId(), event.id(), token, now)) {
+                        return false;
+                    }
+                    String outputs = mappedOutputs(definition, stage, child);
+                    store.setStageOutputs(event.tenantId(), stage.id(), outputs, now);
+                    if (stage.aggregateStageRunId() != null) {
+                        store.setStageOutputs(event.tenantId(), stage.aggregateStageRunId(), outputs, now);
+                    }
+                    mappedArtifacts(definition, child)
+                            .forEach((upstreamStageId, artifactIds) ->
+                                    artifactIds.forEach(artifactId -> store.createMappedArtifact(
+                                            event.tenantId(),
+                                            parent.id(),
+                                            stage.id(),
+                                            upstreamStageId,
+                                            artifactId,
+                                            now)));
+                    return true;
+                });
+                if (applied) {
+                    metrics.subRunFinished(child.status());
+                }
+            } catch (RuntimeException failure) {
+                subRunEvents.failed(event.tenantId(), event.id(), token, now);
+                LOG.warn("sub-run event replay failed for {}", event.id(), failure);
+            }
+        }
+    }
+
+    private void applyChildMappings(
+            PipelineRun parent, PipelineStageSnapshot definition, PipelineStageRun stage, PipelineRun child) {
+        String outputs = mappedOutputs(definition, stage, child);
+        Map<UUID, List<UUID>> artifacts = mappedArtifacts(definition, child);
+        unitOfWork.run(() -> {
+            store.setStageOutputs(parent.tenantId(), stage.id(), outputs, clock.instant());
+            artifacts.forEach(
+                    (upstreamStageId, artifactIds) -> artifactIds.forEach(artifactId -> store.createMappedArtifact(
+                            parent.tenantId(), parent.id(), stage.id(), upstreamStageId, artifactId, clock.instant())));
+        });
+    }
+
+    private String mappedOutputs(PipelineStageSnapshot definition, PipelineStageRun stage, PipelineRun child) {
+        PipelineSubPipeline call = definition.orchestration().pipeline();
+        PipelineDefinitionSnapshot childSnapshot = definitionSnapshot(child);
+        Map<String, Object> outputs;
+        try {
+            outputs = mapper.readValue(child.execution().outputsJson(), Map.class);
+        } catch (JacksonException invalid) {
+            outputs = Map.of();
+        }
+        Map<String, Object> mapped = PipelineSubPipelineResolver.outputs(
+                call,
+                childSnapshot,
+                graphParameters(child),
+                outputs,
+                childArtifacts(child).byStage(),
+                child.id(),
+                clock.instant(),
+                java.time.ZoneId.systemDefault(),
+                expressionTimeout);
+        for (PipelineOutput output : definition.orchestration().outputs()) {
+            if (mapped.containsKey(output.name()) && !matchesOutputType(output.type(), mapped.get(output.name()))) {
+                throw new PipelineConditionInvalidException("mapped child output type is invalid: " + output.name());
+            }
+        }
+        return writeJson(mapped);
+    }
+
+    private Map<UUID, List<UUID>> mappedArtifacts(PipelineStageSnapshot definition, PipelineRun child) {
+        ChildArtifacts childArtifacts = childArtifacts(child);
+        Map<String, List<UUID>> mapped = PipelineSubPipelineResolver.artifacts(
+                definition.orchestration().pipeline(), childArtifacts.byStage(), expressionTimeout);
+        Map<UUID, List<UUID>> links = new HashMap<>();
+        for (List<UUID> ids : mapped.values()) {
+            for (UUID id : ids) {
+                PipelineArtifactIndex artifact = childArtifacts.byId().get(id);
+                if (artifact == null) {
+                    throw new PipelineConditionInvalidException("mapped artifact does not belong to the child run");
+                }
+                links.computeIfAbsent(artifact.stageRunId(), ignored -> new ArrayList<>())
+                        .add(id);
+            }
+        }
+        return links;
+    }
+
+    private ChildArtifacts childArtifacts(PipelineRun child) {
+        Map<UUID, String> stageKeys = new HashMap<>();
+        for (PipelineStageRun stage : store.stages(child.tenantId(), child.id())) {
+            stageKeys.put(stage.id(), stage.stageKey());
+        }
+        Map<String, List<String>> byStage = new HashMap<>();
+        Map<UUID, PipelineArtifactIndex> byId = new HashMap<>();
+        for (PipelineArtifactIndex artifact : store.artifacts(child.tenantId(), child.id())) {
+            byId.put(artifact.id(), artifact);
+            byStage.computeIfAbsent(stageKeys.getOrDefault(artifact.stageRunId(), ""), ignored -> new ArrayList<>())
+                    .add(artifact.id().toString());
+        }
+        return new ChildArtifacts(byStage, byId);
     }
 
     private void observeBuild(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
@@ -1933,7 +2337,13 @@ public class PipelineExecutor implements ApplicationRunner {
                 targetKind = PipelineTargetKind.CHANNEL;
                 targetId = config.channelId();
             }
-            case PIPELINE -> throw new StageRefInvalidException("sub-pipelines are not enabled in this slice");
+            case PIPELINE -> {
+                PipelineSubPipeline pipeline = definition.orchestration().pipeline();
+                resolved.put("definitionId", pipeline.definitionId());
+                resolved.put("version", pipeline.version());
+                resolved.put("mode", pipeline.mode().name());
+                resolved.put("cancelChildren", pipeline.cancelChildren());
+            }
             case APPROVAL -> {
                 resolved.put(
                         "approverIds",
@@ -2169,6 +2579,9 @@ public class PipelineExecutor implements ApplicationRunner {
     }
 
     private String evaluateGraphOutputs(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun attempt) {
+        if (definition.kind() == PipelineStageKind.PIPELINE) {
+            return attempt.execution().outputsJson();
+        }
         if (definition.orchestration().outputs().isEmpty()) {
             return attempt.execution().outputsJson();
         }
@@ -2539,9 +2952,34 @@ public class PipelineExecutor implements ApplicationRunner {
         if (!PipelineState.canRunTransition(run.status(), status)) {
             return;
         }
-        if (unitOfWork.run(() -> store.finishRun(
-                run.tenantId(), run.id(), run.fencingToken(), status, code, message, clock.instant()))) {
+        if (unitOfWork.run(() -> {
+            if (run.execution().definitionFormatVersion() == 2) {
+                store.setRunOutputs(run.tenantId(), run.id(), aggregateRunOutputs(run), clock.instant());
+            }
+            return store.finishRun(
+                    run.tenantId(), run.id(), run.fencingToken(), status, code, message, clock.instant());
+        })) {
             metrics.runFinished(status);
+        }
+    }
+
+    private String aggregateRunOutputs(PipelineRun run) {
+        Map<String, Object> outputs = new LinkedHashMap<>();
+        for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
+            if (stage.rowRole() != PipelineStageRowRole.AGGREGATE) {
+                continue;
+            }
+            for (Map.Entry<String, Object> output :
+                    graphOutputs(List.of(stage)).get(stage.stageKey()).entrySet()) {
+                if (outputs.putIfAbsent(output.getKey(), output.getValue()) != null) {
+                    LOG.warn("pipeline run {} has duplicate output name {}", run.id(), output.getKey());
+                }
+            }
+        }
+        try {
+            return mapper.writeValueAsString(outputs);
+        } catch (JacksonException invalid) {
+            throw new IllegalStateException("pipeline run outputs cannot be serialized", invalid);
         }
     }
 
@@ -2619,6 +3057,8 @@ public class PipelineExecutor implements ApplicationRunner {
             UUID buildRunId,
             UUID configId,
             List<ReleaseSource> releaseSources) {}
+
+    private record ChildArtifacts(Map<String, List<String>> byStage, Map<UUID, PipelineArtifactIndex> byId) {}
 
     private record ReleaseSource(
             String upstreamStageKey,

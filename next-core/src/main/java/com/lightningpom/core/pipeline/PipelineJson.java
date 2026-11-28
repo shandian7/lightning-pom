@@ -19,6 +19,8 @@ public final class PipelineJson {
                 .append(snapshot.enabled())
                 .append(",\"definitionVersion\":")
                 .append(snapshot.definitionVersion())
+                .append(",\"executionMode\":")
+                .append(quote(snapshot.executionMode().name()))
                 .append(",\"deliveryFailureAffectsRun\":")
                 .append(snapshot.deliveryFailureAffectsRun());
         if (snapshot.options().formatVersion() == 2) {

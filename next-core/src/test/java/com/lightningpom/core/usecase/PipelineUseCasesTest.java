@@ -20,6 +20,8 @@ import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
@@ -30,6 +32,7 @@ import com.lightningpom.core.pipeline.PipelineGraphValidator;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunCreation;
 import com.lightningpom.core.pipeline.PipelineRunIf;
@@ -53,6 +56,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -88,6 +92,105 @@ class PipelineUseCasesTest {
         assertNotEquals(
                 created.stages().getFirst().id(), copied.stages().getFirst().id());
         assertEquals("release-copy", copied.name());
+    }
+
+    @Test
+    void definitionRevisionsAreImmutableAndRestoreCreatesANewVersion() {
+        Store store = new Store();
+        RecordingAudit audit = new RecordingAudit();
+        InMemoryRevisions revisions = new InMemoryRevisions();
+        ManagePipelinesUseCase manage = new ManagePipelinesUseCase(
+                store.proxy(),
+                validator(),
+                new PipelineGraphValidator(validator(), store.proxy(), PipelineFeatures.disabled()),
+                audit,
+                NoTransactionUnitOfWork.INSTANCE,
+                PipelineFeatures.disabled(),
+                revisions);
+        PipelineDefinition created = manage.create(OWNER, TENANT, draft("revision", buildStage()), NOW);
+        manage.update(OWNER, TENANT, created.id(), draft("revision-2", buildStage()), NOW.plusSeconds(1));
+
+        assertEquals(
+                2,
+                manage.revisions(OWNER, TENANT, created.id(), null, PageRequest.of(1, 10))
+                        .total());
+        assertEquals(1, manage.revision(OWNER, TENANT, created.id(), 1).version());
+        PipelineDefinition restored = manage.restore(
+                OWNER,
+                TENANT,
+                created.id(),
+                PipelineDefinitionSnapshot.ofAll(created),
+                null,
+                "rollback",
+                NOW.plusSeconds(2));
+        assertEquals(3, restored.definitionVersion());
+        assertEquals("revision", restored.name());
+        assertEquals("rollback", manage.revision(OWNER, TENANT, created.id(), 3).changeSummary());
+        assertEquals(ManagePipelinesUseCase.RESTORE, audit.actions().getLast());
+        assertEquals(
+                2,
+                manage.revisions(OWNER, TENANT, created.id(), 3L, PageRequest.of(1, 10))
+                        .total());
+    }
+
+    @Test
+    void dryRunAndSubPipelineStartsFreezeTheirExecutionMetadata() {
+        Store store = new Store();
+        RunPipelineUseCase runs = runsV2(store);
+        PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                2,
+                8,
+                100,
+                PipelineFailurePolicy.STOP_PIPELINE,
+                86400,
+                List.of(new PipelineParameter("env", PipelineParameter.Type.STRING, true, null, List.of(), "", false)),
+                null);
+        PipelineDefinition child = manageV2(store, new RecordingAudit())
+                .create(
+                        OWNER,
+                        TENANT,
+                        new PipelineDraft("child", "", true, List.of(v2BuildStage("build", 0, List.of())), options),
+                        NOW);
+        UUID parentRun = UUID.randomUUID();
+        UUID parentStage = UUID.randomUUID();
+        PipelineRun subRun = runs.startSubPipeline(
+                        TENANT,
+                        child.id(),
+                        PipelineDefinitionSnapshot.ofAll(child),
+                        PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.ofAll(child)),
+                        Map.of("env", "prod"),
+                        5,
+                        "sub-key",
+                        "owner",
+                        parentRun,
+                        UUID.randomUUID(),
+                        parentStage,
+                        1,
+                        0,
+                        NOW)
+                .run();
+        assertEquals(parentRun, subRun.execution().parentRunId());
+        assertEquals(parentStage, subRun.execution().parentStageRunId());
+        assertEquals(1, subRun.execution().callDepth());
+        assertEquals(1, subRun.execution().definitionRevision());
+        assertTrue(subRun.execution().parametersJson().contains("\"env\":\"prod\""));
+
+        PipelineDefinition dry = manageV2(store, new RecordingAudit())
+                .create(OWNER, TENANT, v2Draft("dry", v2BuildStage("build", 0, List.of())), NOW);
+        PipelineRun dryRun = runs.startDryRun(OWNER, TENANT, dry.id(), Map.of(), 5, "dry-key", NOW)
+                .run();
+        assertEquals(
+                com.lightningpom.core.pipeline.PipelineExecutionMode.DRY_RUN,
+                dryRun.execution().executionMode());
+        assertTrue(dryRun.definitionSnapshotJson().contains("\"executionMode\":\"DRY_RUN\""));
+        PipelineDefinition automatic = manageV2(store, new RecordingAudit())
+                .create(OWNER, TENANT, v2Draft("automatic-dry", v2BuildStage("build", 0, List.of())), NOW);
+        PipelineRun automaticRun = runs.startAutomatic(
+                        TENANT, automatic.id(), PipelineTriggerSource.CRON, "cron", "cron-key", true, NOW)
+                .run();
+        assertEquals(
+                com.lightningpom.core.pipeline.PipelineExecutionMode.DRY_RUN,
+                automaticRun.execution().executionMode());
     }
 
     @Test
@@ -408,6 +511,20 @@ class PipelineUseCasesTest {
         return new ManagePipelinesUseCase(store.proxy(), validator(), audit, NoTransactionUnitOfWork.INSTANCE);
     }
 
+    private static RunPipelineUseCase runsV2(Store store) {
+        PipelineFeatures features =
+                new PipelineFeatures(true, true, false, true, false, false, true, false, false, false, false);
+        return new RunPipelineUseCase(
+                store.proxy(),
+                validator(),
+                new RecordingAudit(),
+                NoTransactionUnitOfWork.INSTANCE,
+                Duration.ofSeconds(60),
+                Duration.ofSeconds(60),
+                false,
+                features);
+    }
+
     private static RunPipelineUseCase runs(Store store) {
         return new RunPipelineUseCase(
                 store.proxy(),
@@ -511,6 +628,61 @@ class PipelineUseCasesTest {
                 timeout,
                 enabled,
                 null);
+    }
+
+    private static final class InMemoryRevisions implements PipelineDefinitionRevisionStore {
+        private final List<PipelineDefinitionRevision> rows = new ArrayList<>();
+
+        @Override
+        public Optional<PipelineDefinitionRevision> find(UUID tenantId, UUID definitionId, int version) {
+            return rows.stream()
+                    .filter(row -> row.tenantId().equals(tenantId)
+                            && row.definitionId().equals(definitionId)
+                            && row.version() == version)
+                    .findFirst();
+        }
+
+        @Override
+        public List<PipelineDefinitionRevision> revisions(
+                UUID tenantId, UUID definitionId, Long beforeVersion, int limit, long offset) {
+            return rows.stream()
+                    .filter(row -> row.tenantId().equals(tenantId)
+                            && row.definitionId().equals(definitionId)
+                            && (beforeVersion == null || row.version() < beforeVersion))
+                    .sorted(Comparator.comparingInt(PipelineDefinitionRevision::version)
+                            .reversed())
+                    .skip(offset)
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public int count(UUID tenantId, UUID definitionId, Long beforeVersion) {
+            return (int) rows.stream()
+                    .filter(row -> row.tenantId().equals(tenantId)
+                            && row.definitionId().equals(definitionId)
+                            && (beforeVersion == null || row.version() < beforeVersion))
+                    .count();
+        }
+
+        @Override
+        public void create(PipelineDefinitionRevision revision) {
+            rows.add(revision);
+        }
+
+        @Override
+        public int deleteOlderThan(UUID tenantId, UUID definitionId, Instant before) {
+            return (int) rows.stream()
+                    .filter(row -> row.tenantId().equals(tenantId)
+                            && row.definitionId().equals(definitionId)
+                            && row.createdAt().isBefore(before))
+                    .count();
+        }
+
+        @Override
+        public int deleteExcess(UUID tenantId, UUID definitionId, int keepLatest) {
+            return 0;
+        }
     }
 
     private static final class Store implements InvocationHandler {

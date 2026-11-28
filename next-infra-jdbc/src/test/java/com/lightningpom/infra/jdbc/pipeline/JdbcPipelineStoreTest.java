@@ -26,6 +26,7 @@ import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunExecution;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineSimulation;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageExecution;
@@ -34,7 +35,9 @@ import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineSubRunEvent;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
@@ -593,6 +596,122 @@ class JdbcPipelineStoreTest {
             PipelineTemplate template =
                     new JdbcPipelineTemplateStore(jdbc).find(TENANT, templateId).orElseThrow();
             assertEquals(PipelineDefinitionOptions.v1Defaults(), template.options());
+        }
+    }
+
+    @Test
+    void simulationResultsExpireAtTheirDeadline(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("simulation-expiry.db"))) {
+            PipelineStore pipelines = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = definition("simulation-owner");
+            pipelines.createDefinition(definition);
+            JdbcPipelineSimulationStore simulations = new JdbcPipelineSimulationStore(fixture.jdbc());
+            simulations.save(new PipelineSimulation(
+                    TENANT, UUID.randomUUID(), definition.id(), "{}", "{}", AT.minusSeconds(1), AT));
+            simulations.save(new PipelineSimulation(
+                    TENANT, UUID.randomUUID(), definition.id(), "{}", "{}", AT, AT.plusSeconds(1)));
+
+            assertEquals(1, simulations.deleteExpired(AT));
+            assertEquals(
+                    1,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT COUNT(*) FROM pipeline_simulation WHERE tenant_id = ?",
+                                    Integer.class,
+                                    TENANT.toString()));
+        }
+    }
+
+    @Test
+    void subRunEventsAreDeduplicatedClaimedByCasAndReclaimedAfterLeaseExpiry(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("subrun-events.db"))) {
+            PipelineStore pipelines = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition parentDefinition = definition("event-parent");
+            PipelineDefinition childDefinition = definition("event-child");
+            pipelines.createDefinition(parentDefinition);
+            pipelines.createDefinition(childDefinition);
+            PipelineRun parent = pipelines
+                    .createRun(parentDefinition, run(parentDefinition, 1))
+                    .run();
+            PipelineRun child = pipelines
+                    .createRun(childDefinition, run(childDefinition, 1))
+                    .run();
+            PipelineStageRun parentStage = stage(parent);
+            pipelines.createStage(parentStage, 0);
+            JdbcPipelineSubRunEventStore events = new JdbcPipelineSubRunEventStore(fixture.jdbc());
+            PipelineSubRunEvent event = new PipelineSubRunEvent(
+                    TENANT,
+                    UUID.randomUUID(),
+                    parent.id(),
+                    parentStage.id(),
+                    child.id(),
+                    PipelineSubRunEvent.State.PENDING,
+                    "{}",
+                    null,
+                    null,
+                    null,
+                    AT);
+
+            assertTrue(events.create(event));
+            assertFalse(events.create(event));
+            assertEquals(1, events.due(AT, 10).size());
+            assertTrue(events.claim(TENANT, event.id(), "first", AT.plusSeconds(10), AT));
+            assertFalse(events.claim(TENANT, event.id(), "second", AT.plusSeconds(20), AT));
+            assertTrue(events.due(AT, 10).isEmpty());
+            assertEquals(1, events.due(AT.plusSeconds(11), 10).size());
+            assertTrue(events.claim(TENANT, event.id(), "second", AT.plusSeconds(30), AT.plusSeconds(11)));
+            assertFalse(events.applied(TENANT, event.id(), "first", AT.plusSeconds(12)));
+            assertTrue(events.applied(TENANT, event.id(), "second", AT.plusSeconds(12)));
+            assertTrue(events.due(AT.plusSeconds(31), 10).isEmpty());
+        }
+    }
+
+    @Test
+    void v131UpgradeBackfillsExistingDefinitionsAndPreservesStages(@TempDir Path dir) {
+        HikariConfig config = new HikariConfig();
+        config.setDriverClassName("org.sqlite.JDBC");
+        config.setJdbcUrl("jdbc:sqlite:" + dir.resolve("v131.db").toAbsolutePath());
+        config.setMaximumPoolSize(1);
+        try (HikariDataSource dataSource = new HikariDataSource(config)) {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("PRAGMA foreign_keys=ON");
+            Flyway.configure()
+                    .dataSource(dataSource)
+                    .locations("classpath:db/migration/sqlite")
+                    .target("130")
+                    .load()
+                    .migrate();
+            PipelineStore store =
+                    new JdbcPipelineStore(jdbc, DatabaseVendor.SQLITE, new DataSourceTransactionManager(dataSource));
+            PipelineDefinition definition = definition();
+            store.createDefinition(definition);
+
+            new FlywayMigrator(dataSource);
+
+            assertEquals(
+                    1,
+                    jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM pipeline_definition_revision WHERE tenant_id = ? AND definition_id = ?"
+                                    + " AND version = 1",
+                            Integer.class,
+                            TENANT.toString(),
+                            definition.id().toString()));
+            assertEquals(
+                    definition.stages().getFirst().stageKey(),
+                    jdbc.queryForObject(
+                            "SELECT json_extract(definition_json, '$.stages[0].stageKey')"
+                                    + " FROM pipeline_definition_revision WHERE tenant_id = ? AND definition_id = ?",
+                            String.class,
+                            TENANT.toString(),
+                            definition.id().toString()));
+            assertEquals(
+                    1,
+                    store.findDefinition(TENANT, definition.id())
+                            .orElseThrow()
+                            .stages()
+                            .size());
         }
     }
 
@@ -1282,13 +1401,270 @@ class JdbcPipelineStoreTest {
                 id, TENANT, "v2-release", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage), options);
     }
 
+    @Test
+    void definitionFiltersDeletedRowsAndRefuseMissingOrDisabledWrites(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("definition-edges.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = definition("filter-me");
+            store.createDefinition(definition);
+            assertEquals(1, store.definitions(TENANT, "filter", true, 1, 10, 0).size());
+            assertEquals(1, store.countDefinitions(TENANT, "filter", true, 1));
+            assertEquals(0, store.countDefinitions(TENANT, "filter", false, 1));
+            assertThrows(PipelineNameTakenException.class, () -> store.createDefinition(definition));
+            assertFalse(store.updateDefinition(definition(UUID.randomUUID(), "missing")));
+            assertFalse(store.setDefinitionEnabled(TENANT, UUID.randomUUID(), false, AT));
+            assertTrue(store.setDefinitionEnabled(TENANT, definition.id(), false, AT));
+            assertThrows(
+                    com.lightningpom.core.pipeline.PipelineDisabledException.class,
+                    () -> store.createRun(definition, run(definition, 1)));
+            assertTrue(store.setDefinitionEnabled(TENANT, definition.id(), true, AT));
+            assertTrue(store.softDeleteDefinition(TENANT, definition.id(), AT));
+            assertTrue(store.findDefinition(TENANT, definition.id()).isEmpty());
+            assertTrue(store.findDefinitionIncludingDeleted(TENANT, definition.id())
+                    .isPresent());
+            assertThrows(PipelineNotFoundException.class, () -> store.createRun(definition, run(definition, 1)));
+        }
+    }
+
+    @Test
+    void runCreationReplaysIdempotencyAndRejectsAnActiveV1Run(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("run-creation-edges.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = definition("run-edges");
+            store.createDefinition(definition);
+            PipelineRun requested = withIdempotency(run(definition, 1), "same");
+            PipelineRun first = store.createRun(definition, requested).run();
+            PipelineRun replay = store.createRun(definition, requested).run();
+            assertEquals(first.id(), replay.id());
+            assertThrows(PipelineConflictException.class, () -> store.createRun(definition, run(definition, 2)));
+            assertEquals(
+                    1,
+                    store.runHistory(TENANT, definition.id(), 99L, 10).records().size());
+            assertEquals(1, store.runHistory(TENANT, definition.id(), 1L, 10).nextBeforeRunNo());
+            assertThrows(
+                    PipelineNotFoundException.class,
+                    () -> store.createRun(definition(UUID.randomUUID(), "absent"), run(definition, 1)));
+        }
+    }
+
+    @Test
+    void runAndStageLifecycleEdgesRemainFencedAndQueryable(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("lifecycle-edges.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "lifecycle"))
+                    .run();
+            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            assertTrue(store.pauseRun(TENANT, run.id(), 1, AT));
+            assertTrue(store.resumeRun(TENANT, run.id(), 1, AT.plusSeconds(90), AT));
+            assertTrue(store.heartbeatRun(TENANT, run.id(), 1, "instance-a", AT.plusSeconds(120), AT));
+            assertTrue(store.recoverRun(TENANT, run.id(), 1, "instance-b", AT.plusSeconds(210), AT.plusSeconds(130)));
+            assertTrue(store.requestRunTimeout(TENANT, run.id(), AT.plusSeconds(1), AT));
+            assertTrue(store.setRunOutputs(TENANT, run.id(), "{\"ok\":true}", AT));
+            assertEquals(
+                    "build-app",
+                    store.stageSnapshot(TENANT, run.id(), "build-app").stageKey());
+            assertNull(store.stageSnapshot(TENANT, run.id(), "missing"));
+            assertNull(store.stageSnapshot(TENANT, UUID.randomUUID(), "build-app"));
+            assertFalse(store.finishRun(TENANT, run.id(), 2, PipelineRunStatus.QUEUED, null, null, AT));
+            assertTrue(store.finishRun(TENANT, run.id(), 2, PipelineRunStatus.CANCELLED, null, null, AT));
+
+            PipelineRun stageRun = store.createRun(definition, v2Run(definition, 2, "stage-lifecycle"))
+                    .run();
+            assertTrue(store.claimRun(TENANT, stageRun.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            long stageToken = store.findRun(TENANT, stageRun.id()).orElseThrow().fencingToken();
+            PipelineStageRun aggregate = graphAggregate(stageRun, "build-app", 3);
+            PipelineStageRun attempt = graphAttempt(stageRun, aggregate, 1);
+            store.createStage(aggregate, stageToken);
+            store.createStage(attempt, stageToken);
+            assertTrue(store.queueStage(
+                    TENANT,
+                    attempt.id(),
+                    PipelineQueueState.WAITING,
+                    AT,
+                    AT.plusSeconds(60),
+                    "claim",
+                    AT.plusSeconds(30),
+                    AT));
+            assertTrue(store.setStageGraphState(TENANT, aggregate.id(), "TRUE", "ROOT", AT));
+            assertTrue(store.setStageOutputs(TENANT, attempt.id(), "{\"digest\":\"a\"}", AT));
+            assertTrue(store.startStage(TENANT, attempt.id(), stageToken, AT, AT.plusSeconds(60)));
+            assertTrue(store.requestStageTimeout(TENANT, attempt.id(), "timeout-token", AT));
+            assertTrue(
+                    store.waitStageApproval(TENANT, stageRun.id(), attempt.id(), stageToken, AT.plusSeconds(60), AT));
+            assertTrue(store.updateStageAggregate(
+                    TENANT,
+                    aggregate.id(),
+                    PipelineStageStatus.RUNNING,
+                    null,
+                    null,
+                    null,
+                    1,
+                    null,
+                    null,
+                    "{\"digest\":\"a\"}",
+                    null,
+                    AT));
+            assertTrue(store.linkStage(
+                    TENANT,
+                    attempt.id(),
+                    stageToken,
+                    UUID.randomUUID(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    UUID.randomUUID(),
+                    null,
+                    AT));
+            assertTrue(store.linkStageSubRun(TENANT, attempt.id(), stageToken, UUID.randomUUID(), AT));
+            assertTrue(store.setReleaseBatchIds(TENANT, attempt.id(), stageToken, List.of(UUID.randomUUID()), AT));
+            assertEquals(1, store.releaseBatchIds(TENANT, attempt.id()).size());
+            assertFalse(store.pauseForApproval(
+                    TENANT, stageRun.id(), UUID.randomUUID(), stageToken, AT.plusSeconds(60), AT.plusSeconds(90), AT));
+            assertFalse(store.finishStage(
+                    TENANT,
+                    stageRun.id(),
+                    attempt.id(),
+                    stageToken,
+                    PipelineStageStatus.RUNNING,
+                    null,
+                    null,
+                    null,
+                    AT));
+            assertTrue(store.finishRun(TENANT, stageRun.id(), stageToken, PipelineRunStatus.CANCELLED, null, null, AT));
+        }
+    }
+
+    @Test
+    void logsArtifactsAndNotificationsRejectStaleLeasesAndKeepMappedLinksIdempotent(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("side-effect-edges.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "side-effects"))
+                    .run();
+            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            PipelineStageRun aggregate = graphAggregate(run, "build-app", 1);
+            PipelineStageRun attempt = graphAttempt(run, aggregate, 1);
+            store.createStage(aggregate, 1);
+            store.createStage(attempt, 1);
+            assertTrue(store.startStage(TENANT, attempt.id(), 1, AT, AT.plusSeconds(60)));
+            assertThrows(
+                    PipelineConflictException.class,
+                    () -> store.appendLog(TENANT, run.id(), attempt.id(), 2, 1, 1, "x\n", 2, AT));
+            store.appendLog(TENANT, run.id(), attempt.id(), 1, 1, 1, "one\n", 4, AT);
+            assertTrue(store.updateBuildLogCursor(TENANT, attempt.id(), 1, 1, AT));
+            assertTrue(store.markLogTruncated(TENANT, attempt.id(), 1, AT));
+            assertEquals(1, store.logs(TENANT, attempt.id(), 1, 1, 10).size());
+            assertEquals(1, store.collectLogs(AT.plusSeconds(1)));
+
+            PipelineArtifactIndex artifact = artifact(run, attempt, 1);
+            assertThrows(PipelineConflictException.class, () -> store.createArtifact(artifact, 2));
+            store.createArtifact(artifact, 1);
+            assertEquals(
+                    1,
+                    store.artifactsForStage(TENANT, run.id(), attempt.id(), 1).size());
+            assertEquals(
+                    1, store.artifactsForStage(TENANT, run.id(), null, null).size());
+            store.createMappedArtifact(TENANT, run.id(), attempt.id(), attempt.id(), artifact.id(), AT);
+            store.createMappedArtifact(TENANT, run.id(), attempt.id(), attempt.id(), artifact.id(), AT);
+            assertEquals(
+                    1,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT COUNT(*) FROM pipeline_stage_upstream_artifact WHERE tenant_id = ? AND stage_run_id = ?",
+                                    Integer.class,
+                                    TENANT.toString(),
+                                    attempt.id().toString()));
+            store.createUpstreamArtifact(
+                    new PipelineStageUpstreamArtifact(
+                            UUID.randomUUID(), TENANT, run.id(), aggregate.id(), attempt.id(), artifact.id(), AT),
+                    1);
+
+            PipelineNotificationDelivery delivery = new PipelineNotificationDelivery(
+                    UUID.randomUUID(),
+                    TENANT,
+                    attempt.id(),
+                    UUID.randomUUID(),
+                    null,
+                    PipelineNotificationStatus.PENDING,
+                    0,
+                    AT,
+                    null,
+                    null,
+                    AT,
+                    AT);
+            assertThrows(PipelineConflictException.class, () -> store.createNotification(delivery, 2));
+            store.createNotification(delivery, 1);
+            assertTrue(store.claimNotification(TENANT, delivery.id(), AT, AT.plusSeconds(30), 1));
+            assertFalse(store.dueNotifications(AT.plusSeconds(31), 10).isEmpty());
+            assertTrue(store.markNotificationSendStarted(TENANT, delivery.id(), AT.plusSeconds(30), 0, AT, 1));
+            assertTrue(store.updateNotification(withStatus(delivery, PipelineNotificationStatus.SENT), 1));
+        }
+    }
+
+    @Test
+    void invalidStoredSnapshotsAndReleaseIdsFailLoudly(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("invalid-json.db"))) {
+            PipelineStore store = new JdbcPipelineStore(
+                    fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            PipelineDefinition definition = v2Definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(definition, v2Run(definition, 1, "invalid-json"))
+                    .run();
+            fixture.jdbc()
+                    .update(
+                            "UPDATE pipeline_run SET definition_snapshot_json = 'not-json' WHERE tenant_id = ? AND id = ?",
+                            TENANT.toString(),
+                            run.id().toString());
+            assertThrows(IllegalStateException.class, () -> store.stageSnapshot(TENANT, run.id(), "build-app"));
+            PipelineStageRun stage = stage(run);
+            store.createStage(stage, 0);
+            fixture.jdbc()
+                    .update(
+                            "UPDATE pipeline_stage_run SET release_batch_ids_json = 'not-json' WHERE tenant_id = ? AND id = ?",
+                            TENANT.toString(),
+                            stage.id().toString());
+            assertThrows(IllegalStateException.class, () -> store.releaseBatchIds(TENANT, stage.id()));
+        }
+    }
+
+    private static PipelineArtifactIndex artifact(PipelineRun run, PipelineStageRun stage, int attempt) {
+        return new PipelineArtifactIndex(
+                UUID.randomUUID(),
+                TENANT,
+                run.id(),
+                stage.id(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                UUID.randomUUID(),
+                "artifacts/config/1",
+                "config/1/manifest.txt",
+                "a".repeat(64),
+                1,
+                9,
+                AT.plusSeconds(3600),
+                AT,
+                attempt);
+    }
+
     private static PipelineDefinition definition() {
         return definition("release");
     }
 
     private static PipelineDefinition definition(String name) {
+        return definition(UUID.randomUUID(), name);
+    }
+
+    private static PipelineDefinition definition(UUID id, String name) {
         PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
-        UUID id = UUID.randomUUID();
         PipelineStageDefinition stage = new PipelineStageDefinition(
                 UUID.randomUUID(),
                 TENANT,
@@ -1335,6 +1711,23 @@ class JdbcPipelineStoreTest {
                 0,
                 AT,
                 AT);
+    }
+
+    private static PipelineNotificationDelivery withStatus(
+            PipelineNotificationDelivery delivery, PipelineNotificationStatus status) {
+        return new PipelineNotificationDelivery(
+                delivery.id(),
+                delivery.tenantId(),
+                delivery.stageRunId(),
+                delivery.channelId(),
+                delivery.sendStartedAt(),
+                status,
+                delivery.attempts(),
+                delivery.nextAttemptAt(),
+                delivery.lastAttemptAt(),
+                delivery.lastError(),
+                delivery.createdAt(),
+                delivery.updatedAt());
     }
 
     private static PipelineStageRun stage(PipelineRun run) {

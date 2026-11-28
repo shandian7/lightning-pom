@@ -19,6 +19,15 @@ public final class PipelineExpressionCompiler {
     private PipelineExpressionCompiler() {}
 
     public static PipelineCompiledExpression compile(String source, PipelineExpressionScope scope) {
+        return compile(source, scope, false);
+    }
+
+    public static PipelineCompiledExpression compileMapping(String source, PipelineExpressionScope scope) {
+        return compile(source, scope, true);
+    }
+
+    private static PipelineCompiledExpression compile(
+            String source, PipelineExpressionScope scope, boolean allowSecret) {
         if (source == null || source.isBlank()) {
             throw new PipelineConditionInvalidException("condition expression is required");
         }
@@ -31,7 +40,7 @@ public final class PipelineExpressionCompiler {
         TypeChecker checker =
                 new TypeChecker(scope == null ? new PipelineExpressionScope(null, null, false, false) : scope);
         PipelineExpressionType type = checker.check(root);
-        if (type == PipelineExpressionType.SECRET) {
+        if (type == PipelineExpressionType.SECRET && !allowSecret) {
             throw new PipelineConditionInvalidException("secret values may only be checked for null");
         }
         return new PipelineCompiledExpression(source, type, checker.references(), root);
@@ -606,7 +615,7 @@ public final class PipelineExpressionCompiler {
             if (root.equals("vars") && path.size() >= 2) {
                 return PipelineExpressionType.ANY;
             }
-            if (root.equals("result") && path.size() >= 2) {
+            if ((root.equals("result") || root.equals("outputs") || root.equals("artifacts")) && path.size() >= 2) {
                 return PipelineExpressionType.ANY;
             }
             if (root.equals("stages") && path.size() >= 3) {

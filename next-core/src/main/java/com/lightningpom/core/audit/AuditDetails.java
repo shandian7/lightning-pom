@@ -85,6 +85,7 @@ public final class AuditDetails {
             "stageRunId",
             "secrets",
             "sha256",
+            "simulationId",
             "signedOut",
             "size",
             "sizeBytes",

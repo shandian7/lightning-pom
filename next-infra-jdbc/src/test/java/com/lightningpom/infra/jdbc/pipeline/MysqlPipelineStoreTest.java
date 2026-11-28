@@ -12,6 +12,7 @@ import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineJson;
@@ -447,6 +448,45 @@ class MysqlPipelineStoreTest {
         assertEquals(
                 PipelineApprovalStatus.APPROVED,
                 approvals.find(tenant, stage.id()).orElseThrow().status());
+    }
+
+    @Test
+    void definitionRevisionsPageParseAndPruneOnMysql() {
+        PipelineDefinition definition = definition();
+        store().createDefinition(definition);
+        JdbcPipelineDefinitionRevisionStore revisions =
+                new JdbcPipelineDefinitionRevisionStore(jdbc, DatabaseVendor.MYSQL);
+        for (int version = 1; version <= 3; version++) {
+            revisions.create(new PipelineDefinitionRevision(
+                    definition.tenantId(),
+                    definition.id(),
+                    version,
+                    PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.ofAll(definition)),
+                    "change-" + version,
+                    "owner",
+                    AT.plusSeconds(version)));
+        }
+        assertEquals(
+                List.of(3, 2),
+                revisions.revisions(definition.tenantId(), definition.id(), null, 2, 0).stream()
+                        .map(PipelineDefinitionRevision::version)
+                        .toList());
+        assertEquals(2, revisions.count(definition.tenantId(), definition.id(), 3L));
+        assertEquals(
+                "release",
+                revisions
+                        .findSnapshot(definition.tenantId(), definition.id(), 1)
+                        .orElseThrow()
+                        .name());
+        assertEquals(1, revisions.deleteOlderThan(definition.tenantId(), definition.id(), AT.plusSeconds(2)));
+        assertEquals(1, revisions.deleteExcess(definition.tenantId(), definition.id(), 1));
+        assertEquals(1, revisions.count(definition.tenantId(), definition.id(), null));
+        assertEquals(
+                3,
+                revisions
+                        .find(definition.tenantId(), definition.id(), 3)
+                        .orElseThrow()
+                        .version());
     }
 
     private static PipelineStore store() {

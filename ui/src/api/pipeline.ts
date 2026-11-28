@@ -315,6 +315,7 @@ export interface PipelineDefinitionSnapshot {
   description: string;
   enabled: boolean;
   definitionVersion: number;
+  executionMode?: PipelineExecutionMode;
   deliveryFailureAffectsRun: boolean;
   stages: Array<{
     stageKey: string;
@@ -341,6 +342,40 @@ export interface PipelineDefinitionSnapshot {
     } | null;
   }>;
   options?: PipelineDefinitionOptions;
+}
+
+export interface PipelineRevisionView {
+  definitionId: string;
+  version: number;
+  definitionSnapshot: PipelineDefinitionSnapshot;
+  changeSummary: string | null;
+  createdBy: string;
+  createdAtEpochMillis: number;
+}
+
+export interface PipelineSimulationView {
+  simulationId: string;
+  definitionId: string;
+  topologicalOrder: string[];
+  readyWaves: string[][];
+  criticalPath: string[];
+  conditionResults: Record<string, string>;
+  joinResults: Record<string, string>;
+  expectedConcurrencyPeak: number;
+  matrixInstances: number;
+  loopInstances: number;
+  warnings: string[];
+  errors: string[];
+  dryRun: boolean;
+  createdAtEpochMillis: number;
+  expiresAtEpochMillis: number;
+}
+
+export interface PipelineSimulationRequest {
+  parameters?: Record<string, unknown>;
+  statuses?: Record<string, PipelineStageStatus>;
+  outputs?: Record<string, Record<string, unknown>>;
+  dryRun?: boolean;
 }
 
 export interface PipelineRunView {
@@ -546,6 +581,58 @@ export async function getPipeline(id: string): Promise<PipelineDefinitionView | 
   return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
 }
 
+export async function listPipelineRevisions(
+  id: string,
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+  beforeVersion?: number,
+): Promise<Page<PipelineRevisionView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  if (beforeVersion !== undefined) query.set('beforeVersion', String(beforeVersion));
+  const response = await call(`${definitionPath(id)}/revisions?${query}`);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineRevisionView> | Failure;
+}
+
+export async function getPipelineRevision(
+  id: string,
+  version: number,
+): Promise<PipelineRevisionView | Failure> {
+  const response = await call(`${definitionPath(id)}/revisions/${version}`);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineRevisionView | Failure;
+}
+
+export async function restorePipelineRevision(
+  id: string,
+  version: number,
+  name?: string,
+  changeSummary?: string,
+): Promise<PipelineDefinitionView | Failure> {
+  const response = await post(
+    `${definitionPath(id)}/revisions/${version}/restore`,
+    requestBody('RestorePipelineRevision', { name, changeSummary }),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+}
+
+export async function simulatePipeline(
+  id: string,
+  body: PipelineSimulationRequest = {},
+): Promise<PipelineSimulationView | Failure> {
+  const response = await post(
+    `${definitionPath(id)}/simulate`,
+    requestBody('SimulatePipeline', body),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineSimulationView | Failure;
+}
+
 export async function createPipeline(
   body: PipelineWrite,
 ): Promise<PipelineDefinitionView | Failure> {
@@ -624,6 +711,7 @@ export async function startPipeline(
   idempotencyKey?: string,
   parameters?: Record<string, unknown>,
   priority = 5,
+  dryRun = false,
 ): Promise<PipelineRunAccepted | Failure> {
   const response = await post(
     `${definitionPath(id)}/runs`,
@@ -632,6 +720,7 @@ export async function startPipeline(
       idempotencyKey,
       ...(parameters === undefined ? {} : { parameters }),
       ...(priority === 5 ? {} : { priority }),
+      ...(dryRun ? { dryRun } : {}),
     }),
   );
   if (isFailure(response)) return response;

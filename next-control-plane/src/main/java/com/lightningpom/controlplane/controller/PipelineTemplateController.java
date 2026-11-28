@@ -88,7 +88,7 @@ public class PipelineTemplateController {
                 caller.tenant(),
                 body.name(),
                 body.description(),
-                snapshots(body.stages(), options.formatVersion()),
+                snapshots(body.stages(), options),
                 options,
                 clock.instant());
         return ResponseEntity.created(URI.create("/api/v1/pipeline-templates/" + created.id()))
@@ -114,7 +114,7 @@ public class PipelineTemplateController {
                 body.expectedVersion(),
                 body.name(),
                 body.description(),
-                snapshots(body.stages(), options.formatVersion()),
+                snapshots(body.stages(), options),
                 options,
                 clock.instant()));
     }
@@ -163,7 +163,8 @@ public class PipelineTemplateController {
                 : parameters.stream().map(PipelineParameterPayload::toCore).toList();
     }
 
-    private static List<PipelineStageSnapshot> snapshots(List<SavePipelineTemplateStage> input, int formatVersion) {
+    private static List<PipelineStageSnapshot> snapshots(
+            List<SavePipelineTemplateStage> input, PipelineDefinitionOptions options) {
         if (input == null) {
             throw new StageRefInvalidException("template stages are required");
         }
@@ -186,9 +187,7 @@ public class PipelineTemplateController {
                     stage.positionIndex() == null ? index : stage.positionIndex(),
                     stage.configVersion() == null ? 1 : stage.configVersion(),
                     stage.config(),
-                    stage.failurePolicy() == null
-                            ? (formatVersion == 2 ? PipelineFailurePolicy.STOP_PIPELINE : PipelineFailurePolicy.STOP)
-                            : stage.failurePolicy(),
+                    stage.failurePolicy() == null ? options.defaultFailurePolicy() : stage.failurePolicy(),
                     stage.runIf() == null ? PipelineRunIf.ON_SUCCESS : stage.runIf(),
                     timeout,
                     stage.enabled() == null || stage.enabled(),

@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 270 条是控制器上的全部入口，加上面那条登出。
+以下 274 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -373,11 +373,11 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 
 流水线拒绝统一使用 `{error,code}` 信封：`PIPELINE_NOT_FOUND`(404，含跨租户与软删除)、`NAME_TAKEN`(409)、`PIPELINE_CONFLICT`(409，带 `activeRunId`)、`PIPELINE_DISABLED`(409)、`RUN_NOT_CANCELLABLE`(409)、`STAGE_REF_INVALID`(400)、`LOG_CURSOR_INVALID`(400)、`ARTIFACT_EXPIRED`(410)、`APPROVAL_NOT_PENDING`(409)、`APPROVAL_DENIED`(403)、`PIPELINE_HOOK_REPLAY`(401)、`PIPELINE_HOOK_RATE_LIMITED`(429)、`INVALID_REQUEST`(400)、`UNREADABLE_BODY`(400)；权限拒绝沿用 `FORBIDDEN`(403)。`UPSTREAM_NOT_BUILT`、`REFERENCE_GONE` 与 `STAGE_CONFIG_INVALID` 是 stage `errorCode`，不是 HTTP 错误码。
 
-### 流水线（三期：3A.2 执行器已交付，其余规划）
+### 流水线（三期：3B.1 组合能力已交付，其余规划）
 
-三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；3A.2 已实现 V129、ALL DAG 执行、条件、失败策略、持久重试/超时、finalizer、PIPELINE 审批、阶段并发队列、取消/恢复、运行图及暂停/恢复/整 run 重试。单阶段人工重试、BRANCH quorum、ANY/QUORUM、矩阵/循环、子流水线与链仍按后续批次交付，未实现的控制器路由不进入机器契约基线。** v1/二期继续使用上一节路由，v2 路由在本节定义。
+三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；3A.2 已实现 V129、ALL DAG 执行、条件、失败策略、持久重试/超时、finalizer、PIPELINE 审批、阶段并发队列、取消/恢复、运行图及暂停/恢复/整 run 重试；3B.1 已实现 V130/V131、SYNC/ASYNC 子流水线、lineage、显式参数/输出/产物映射、不可变 revision/restore、24 小时 simulate 和无副作用 dryRun。** 单阶段人工重试、BRANCH quorum、ANY/QUORUM、矩阵/循环、同租户链与跨租户授权仍按后续批次交付，未实现的控制器路由不进入机器契约基线。v1/二期继续使用上一节路由，v2 路由在本节定义。
 
-`lightningpom.pipeline.orchestration.enabled` 与 `lightningpom.pipeline.dag.enabled` 默认均为 `false`；关闭时拒绝保存/触发 v2。3A.2 在两者打开后执行 v2，条件另受 `lightningpom.pipeline.conditions.enabled` 控制；`ANY/QUORUM` 仍受 `lightningpom.pipeline.joins.enabled=false` 控制。RELEASE 自动重试在目标幂等声明落地前拒绝保存。`PIPELINE` kind 的数据库 CHECK 扩展随 V130 子流水线交付。
+`lightningpom.pipeline.orchestration.enabled` 与 `lightningpom.pipeline.dag.enabled` 默认均为 `false`；关闭时拒绝保存/触发 v2。3A.2 起在两者打开后执行 v2，条件另受 `lightningpom.pipeline.conditions.enabled` 控制；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制。`ANY/QUORUM` 仍受 `lightningpom.pipeline.joins.enabled=false` 控制。RELEASE 自动重试在目标幂等声明落地前拒绝保存。
 
 | 方法 | 路径 | 权限 | 请求 → 响应 | 说明 |
 |---|---|---|---|---|
@@ -387,16 +387,16 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | POST | `/api/v1/pipelines/{id}/validate` | `MANAGE_PIPELINES` | 定义 → `ValidationResult` | 只校验不保存 |
 | POST | `/api/v1/pipelines/{id}/upgrade-format` | `MANAGE_PIPELINES` | `{toVersion:2}` → 草稿 | 仅 v1→v2，不落库 |
 | POST | `/api/v1/pipelines/{id}/copy` | `MANAGE_PIPELINES` | `{name}` → 201 定义 | 复制格式、依赖、参数与并发配置 |
-| POST | `/api/v1/pipelines/{id}/simulate` | `MANAGE_PIPELINES` | `{parameters?,dryRun?}` → `SimulationResult` | 不创建 run |
-| GET | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | 分页 → revision 列表 | 不可变版本 |
-| GET | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | 完整定义与 changeSummary |
-| POST | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{changeSummary?}` → 201 新版本 | 不覆盖历史 |
+| `POST` | `/api/v1/pipelines/{id}/simulate` | `MANAGE_PIPELINES` | `{parameters?,statuses?,outputs?,dryRun?}` → `SimulationResult` | 返回拓扑/波次/关键路径/并发与实例预测；结果保存 24h，不创建 run |
+| `GET` | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | `?current=&size=&beforeVersion=` → revision 列表 | 不可变版本 |
+| `GET` | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | 完整定义与 changeSummary |
+| `POST` | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{name?,changeSummary?}` → 201 新版本 | 不覆盖历史 |
 | GET | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → 文件 | 不含 secret 明文 |
 | POST | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB，默认不启用 |
 | GET | `/api/v1/pipelines/{id}/triggers` | `READ_PIPELINE_DETAILS` | — → `[PipelineTriggerView]` | 不返回 hook secret |
 | POST | `/api/v1/pipelines/{id}/triggers` | `MANAGE_PIPELINE_TRIGGERS` | `{kind,cronExpression?,timezone?,enabled?}` → 201 | v2 资源式创建 |
 | PATCH/DELETE | `/api/v1/pipeline-triggers/{triggerId}` | `MANAGE_PIPELINE_TRIGGERS` | `{enabled?,cronExpression?,timezone?}` → 200/204 | 乐观版本校验 |
-| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?}` → 202 `{id}` | 幂等重放 200；v2 QUEUED 不占活跃槽；dryRun 规划中 |
+| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?,dryRun?}` → 202 `{id}` | 幂等重放 200；v2 QUEUED 不占活跃槽；dryRun 创建 `DRY_RUN` run，阶段全部 `SKIPPED/DRY_RUN`，不产生外部副作用 |
 | GET | `/api/v1/pipeline-runs` | `READ_PIPELINES` | `?definitionId=&status=&from=&to=&current=&size=` → 分页 | OBSERVER 脱敏摘要 |
 | GET | `/api/v1/pipeline-runs/{runId}` | `READ_PIPELINE_DETAILS` | — → `PipelineRunView` | 含 lineage/queue/executionMode |
 | `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | 节点/边/状态/当前 attempt/输出 |
@@ -587,5 +587,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-26 · 流水线二期（不占 T 格；**路由 246 → 262、帧 86 → 87、动作 50 → 51、菜单 40 → 41、迁移 122 → 127、表 82 → 87、审计动词 139 → 148**）· `sha256:71dbc9754fa01af875a7b083f7bb09c801a3e754019bb0d5cc8998255ff51606` · 新增 cron/webhook 触发器、审批、受限并行、SCRIPT fan-out 与 `COMMAND_OUTPUT(91)`、RELEASE v2 多上游批次、租户内模板库；`V123`–`V127` 为双方言迁移，webhook 密钥只返回一次并按 AES-GCM 信封保存。
 - 2026-11-27 · 三期 3A.1 领域与契约（不占 T 格；**路由 262 → 264、迁移 127 → 128、审计动词 148 → 150**；帧/动作/菜单/表不变）· `sha256:0e25d0043057de5e6bff9f2fa8e724d9cd8b7c44acbba0c0c3a222af45a912b9` · 新增定义 v2、图与表达式编译校验、JDBC 持久化、模板/复制、`validate` 与 `upgrade-format`；`V128` 双方言回填 v1 默认值。三期开关默认关闭，3A.1 不启动 v2 run；`ANY/QUORUM` 与 `PIPELINE` kind 分别留到 3C/V130。
 - 2026-11-27 · 三期 3A.2 执行器（不占 T 格；**路由 264 → 270、迁移 128 → 129、审计动词 150 → 152**；帧/动作/菜单/表不变）· `sha256:9d41e3b7d1aebd84d8d16b057371643ad639ff804c4a09c1e8290e7c38f2c536` · 新增 V129 run/stage 队列与 attempt 模型、ALL DAG 执行、条件/失败策略、持久重试/超时、finalizer、PIPELINE 审批、取消/恢复、运行图、暂停/恢复/整 run 重试及审批 id 路由；`CANCELLING/PENDING` 与 attempt 过滤进入契约。单阶段人工重试、BRANCH quorum、ANY/QUORUM 仍留后续批次。
+- 2026-11-28 · 三期 3B.1 组合（不占 T 格；**路由 270 → 274、迁移 129 → 131、表 87 → 98、审计动词 152 → 154**；帧/动作/菜单不变）· `sha256:8625393fee5307ab5580611fb749330b4d184e992c739aeb2c32b51ede868861` · 新增 SYNC/ASYNC 子流水线、父子/root lineage、显式参数/输出/产物映射、取消级联、不可变 revision/restore、24 小时 simulate 与 `DRY_RUN`；V130 同时提供 ASYNC 事件 CAS 与后续组合表，V131 保存 revision 和模拟结果。同租户链、跨租户授权、矩阵/循环与分支 quorum 仍留后续批次。
 
 ---

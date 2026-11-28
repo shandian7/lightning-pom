@@ -44,6 +44,7 @@ PipelineStore	dueStages	SYSTEM	the stage watchdog finds the stages whose deadlin
 PipelineStore	dueNotifications	SYSTEM	the notification retry worker drains the deliveries that are due, across tenants; no Principal reaches it
 PipelineStore	runsAwaitingCancelAck	SYSTEM	the cancellation sweep finds the runs waiting for an acknowledgement, across tenants; no Principal reaches it
 PipelineApprovalStore	due	SYSTEM	the approval reconciler scans expired gates across tenants; no Principal reaches it
+PipelineSubRunEventStore	due	SYSTEM	the executor replays terminal ASYNC child-run events across tenants; no Principal reaches it
 PipelineTriggerStore	dueCron	SYSTEM	the cron scheduler scans due triggers across tenants; no Principal reaches it
 TenantVariableStore	page	CONFIG	tenant variables are tenant-level config (T300), tenant-wide by design
 TenantVariableStore	listAll	CONFIG	tenant-level config; also read by StoredTenantVariables during resolution

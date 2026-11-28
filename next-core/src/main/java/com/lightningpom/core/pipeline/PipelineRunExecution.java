@@ -84,6 +84,48 @@ public record PipelineRunExecution(
                 PipelineExecutionMode.EXECUTE);
     }
 
+    public PipelineRunExecution withExecutionMode(PipelineExecutionMode executionMode) {
+        return new PipelineRunExecution(
+                parentRunId,
+                rootRunId,
+                parentStageRunId,
+                callDepth,
+                chainDepth,
+                chainTriggerId,
+                parametersJson,
+                outputsJson,
+                concurrencyKey,
+                queueState,
+                priority,
+                queuedAt,
+                queueExpiresAt,
+                chainEnqueuedAt,
+                definitionRevision,
+                definitionFormatVersion,
+                executionMode);
+    }
+
+    public PipelineRunExecution withDefinitionRevision(Integer definitionRevision) {
+        return new PipelineRunExecution(
+                parentRunId,
+                rootRunId,
+                parentStageRunId,
+                callDepth,
+                chainDepth,
+                chainTriggerId,
+                parametersJson,
+                outputsJson,
+                concurrencyKey,
+                queueState,
+                priority,
+                queuedAt,
+                queueExpiresAt,
+                chainEnqueuedAt,
+                definitionRevision,
+                definitionFormatVersion,
+                executionMode);
+    }
+
     public PipelineRunExecution withRootRunId(UUID rootRunId) {
         return new PipelineRunExecution(
                 parentRunId,

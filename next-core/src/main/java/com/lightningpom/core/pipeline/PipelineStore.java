@@ -79,6 +79,8 @@ public interface PipelineStore {
 
     List<PipelineStageRun> stages(UUID tenantId, UUID runId);
 
+    PipelineStageSnapshot stageSnapshot(UUID tenantId, UUID runId, String stageKey);
+
     Optional<PipelineStageRun> findStage(UUID tenantId, UUID stageRunId);
 
     /**
@@ -142,6 +144,10 @@ public interface PipelineStore {
 
     boolean setStageOutputs(UUID tenantId, UUID stageRunId, String outputsJson, Instant now);
 
+    boolean setRunOutputs(UUID tenantId, UUID runId, String outputsJson, Instant now);
+
+    boolean linkStageSubRun(UUID tenantId, UUID stageRunId, long runToken, UUID subRunId, Instant at);
+
     boolean finishStage(
             UUID tenantId,
             UUID runId,
@@ -167,6 +173,9 @@ public interface PipelineStore {
             Instant at);
 
     void createUpstreamArtifact(PipelineStageUpstreamArtifact link, long runToken);
+
+    void createMappedArtifact(
+            UUID tenantId, UUID runId, UUID stageRunId, UUID upstreamStageRunId, UUID artifactIndexId, Instant at);
 
     boolean setReleaseBatchIds(UUID tenantId, UUID stageRunId, long runToken, List<UUID> batchIds, Instant at);
 

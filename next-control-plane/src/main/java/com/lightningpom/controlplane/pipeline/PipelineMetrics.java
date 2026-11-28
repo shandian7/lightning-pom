@@ -29,6 +29,14 @@ public class PipelineMetrics {
                 .increment();
     }
 
+    public void subRunFinished(PipelineRunStatus status) {
+        Counter.builder("pipeline_subrun_total")
+                .description("terminal child pipeline runs")
+                .tag("status", status.name())
+                .register(registry)
+                .increment();
+    }
+
     public void stageFinished(PipelineStageKind kind, PipelineStageStatus status, Duration elapsed) {
         Timer.builder("pipeline_stage_duration_seconds")
                 .description("pipeline stage execution duration")

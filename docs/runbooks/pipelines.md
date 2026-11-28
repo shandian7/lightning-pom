@@ -1,7 +1,7 @@
-# Runbook：流水线取消、异常恢复与租约（二期 + 三期 3A.2）
+# Runbook：流水线取消、异常恢复与租约（二期 + 三期 3B.1）
 
 **适用**：OWNER / OPERATOR；平台管理员不参与租户业务操作。
-HTTP 形状见 `docs/API.md`；v2 执行器已交付至 3A.2，其余三期能力按该文标注为规划。
+HTTP 形状见 `docs/API.md`；v2 执行器已交付至 3B.1，其余三期能力按该文标注为规划。
 
 ## 1. 运行与排障入口
 
@@ -136,12 +136,16 @@ WHERE tenant_id = ? AND run_id = ?;
 - `READ_ARTIFACT/READ_LOG` 是显式 scope；默认只共享状态/原因，不共享日志、产物或密钥。
 - 跨租户模板只共享可移植视图。实例化必须绑定接收方本租户资源；撤销共享不影响已实例化定义。
 
-## 11. 三期矩阵、循环、子流水线与干跑（规划）
+## 11. 三期矩阵、循环、子流水线与干跑（3B.1 子流水线/模拟已交付）
 
-- 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。
+- 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。矩阵/循环执行仍规划到后续批次。
 - 父聚合行不执行用户动作；每个实例/attempt 独立日志与产物。矩阵/循环取消时停止创建新实例，在途实例全部 ACK。
-- SYNC 子流水线等待子 run 终态；ASYNC 子流水线通过 `pipeline_subrun_event` 回续输出，不重新启动父阶段。
-- `dryRun=true` 只做参数、权限、图和链配置校验；不执行阶段、不创建子 run、不写链事件、不申请资源锁、不发通知。结果必须标记“未执行”。
+- SYNC 子流水线等待子 run 终态并映射状态；ASYNC 派发后父阶段立即成功，子 run 终态通过 `pipeline_subrun_event` 的 claim/CAS 回续输出与产物引用，不重新启动父阶段，也不改变已终态父 run。
+- 子 run 写入 `parent_run_id/parent_stage_run_id/root_run_id/call_depth`；显式 revision 使用不可变快照。保存时静态检查调用环与深度 ≤8，运行期再沿 lineage 防御。
+- SYNC 默认级联取消；ASYNC 默认不级联，只有显式 `cancelChildren=true` 才取消子 run。级联开启时须等子 run 取消 ACK/终态。
+- `POST /pipelines/{id}/simulate` 只做预测并保存 24h，不创建 run；`POST /pipelines/{id}/runs` 的 `dryRun=true` 创建 `DRY_RUN` run，所有阶段为 `SKIPPED/DRY_RUN`，不调用阶段网关、不创建子 run、不写日志/产物/链事件、不申请资源锁、不发通知。
+- ASYNC 输出未回续时先查子 run 是否终态、`pipeline_subrun_event` 是否 `PENDING/CLAIMED/FAILED`，再查 claim 是否过期；不要手工把事件改成 `APPLIED`，输出与产物引用必须在同一事务应用。
+- revision 恢复生成新版本，不覆盖历史；保留策略为最近 100 个且不超过 365 天。
 
 ## 12. 指标与告警
 
@@ -152,6 +156,7 @@ WHERE tenant_id = ? AND run_id = ?;
 - `pipeline_queue_wait_seconds`
 - `pipeline_lease_recovered_total`
 - `pipeline_cancel_ack_timeout_total`
+- `pipeline_subrun_total{status}`
 - 三期规划：`pipeline_graph_ready_stages`、`pipeline_graph_blocked_total{reason}`、`pipeline_queue_depth{tenant}`、`pipeline_retry_total{kind,result}`、`pipeline_chain_event_total{state,reason}`、`pipeline_expression_error_total`
 
 `pipeline_lease_recovered_total` 持续增长时检查实例时钟、数据库锁等待和 agent 心跳；`pipeline_cancel_ack_timeout_total` 增长时检查 agent 版本、网络与进程树 ACK。
@@ -159,7 +164,7 @@ WHERE tenant_id = ? AND run_id = ?;
 ## 13. 特性开关
 
 - `lightningpom.pipeline.enabled=false`：关闭 pipeline 控制器与执行组件，权限快照过滤 `pipelines` 页面和按钮，API 返回 404。
-- V118–V129 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；V130–V131 在后续批次实现后执行。
+- V118–V131 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制。
 - 关闭开关不会取消已经存在的 run 数据库事实，但控制面不再推进它们；重新打开后由 reconciler 按租约规则收敛。
 
 ## 14. 明确不做

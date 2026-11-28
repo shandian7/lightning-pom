@@ -11,13 +11,34 @@ public record PipelineDefinitionSnapshot(
         int definitionVersion,
         List<PipelineStageSnapshot> stages,
         boolean deliveryFailureAffectsRun,
-        PipelineDefinitionOptions options) {
+        PipelineDefinitionOptions options,
+        PipelineExecutionMode executionMode) {
 
     public PipelineDefinitionSnapshot {
         Objects.requireNonNull(name, "name");
         description = description == null ? "" : description;
         stages = stages == null ? List.of() : List.copyOf(stages);
         options = options == null ? PipelineDefinitionOptions.v1Defaults() : options;
+        executionMode = executionMode == null ? PipelineExecutionMode.EXECUTE : executionMode;
+    }
+
+    public PipelineDefinitionSnapshot(
+            String name,
+            String description,
+            boolean enabled,
+            int definitionVersion,
+            List<PipelineStageSnapshot> stages,
+            boolean deliveryFailureAffectsRun,
+            PipelineDefinitionOptions options) {
+        this(
+                name,
+                description,
+                enabled,
+                definitionVersion,
+                stages,
+                deliveryFailureAffectsRun,
+                options,
+                PipelineExecutionMode.EXECUTE);
     }
 
     public PipelineDefinitionSnapshot(
@@ -46,18 +67,39 @@ public record PipelineDefinitionSnapshot(
         this(name, description, enabled, definitionVersion, stages, false);
     }
 
+    public PipelineDefinitionSnapshot withExecutionMode(PipelineExecutionMode executionMode) {
+        return new PipelineDefinitionSnapshot(
+                name,
+                description,
+                enabled,
+                definitionVersion,
+                stages,
+                deliveryFailureAffectsRun,
+                options,
+                executionMode);
+    }
+
     public static PipelineDefinitionSnapshot of(PipelineDefinition definition) {
         return of(definition, false);
     }
 
     public static PipelineDefinitionSnapshot of(PipelineDefinition definition, boolean deliveryFailureAffectsRun) {
+        return of(definition, deliveryFailureAffectsRun, true);
+    }
+
+    public static PipelineDefinitionSnapshot ofAll(PipelineDefinition definition) {
+        return of(definition, false, false);
+    }
+
+    private static PipelineDefinitionSnapshot of(
+            PipelineDefinition definition, boolean deliveryFailureAffectsRun, boolean enabledOnly) {
         return new PipelineDefinitionSnapshot(
                 definition.name(),
                 definition.description(),
                 definition.enabled(),
                 definition.definitionVersion(),
                 definition.stages().stream()
-                        .filter(PipelineStageDefinition::enabled)
+                        .filter(stage -> !enabledOnly || stage.enabled())
                         .map(stage -> new PipelineStageSnapshot(
                                 stage.stageKey(),
                                 stage.kind(),

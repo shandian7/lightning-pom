@@ -8,13 +8,17 @@ import {
   getPipeline,
   getPipelineLogs,
   getPipelineManifest,
+  getPipelineRevision,
   getPipelineRun,
   listPipelineArtifacts,
+  listPipelineRevisions,
   listPipelineRuns,
   listPipelineStages,
   listPipelines,
+  restorePipelineRevision,
   rerunPipeline,
   setPipelineEnabled,
+  simulatePipeline,
   startPipeline,
   updatePipeline,
 } from './pipeline';
@@ -153,6 +157,36 @@ describe('pipeline writes', () => {
     expect(writes.find((call) => call.url.endsWith('/rerun'))?.body).toBe(
       '{"useCurrentDefinition":true,"idempotencyKey":"idem-2"}',
     );
+  });
+
+  it('calls revision, simulation and dry-run routes with generated request fields', async () => {
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.includes('/revisions?'))
+        return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
+      if (url.endsWith('/revisions/2'))
+        return json({ definitionId: 'pipe-1', version: 2, definitionSnapshot: {} });
+      if (url.endsWith('/simulate'))
+        return json({ simulationId: 'sim-1', readyWaves: [], warnings: [], errors: [] });
+      return json(DEFINITION);
+    };
+
+    expect(await listPipelineRevisions('pipe-1', 2, 10, 3)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe(
+      '/api/v1/pipelines/pipe-1/revisions?current=2&size=10&beforeVersion=3',
+    );
+    expect(await getPipelineRevision('pipe-1', 2)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipelines/pipe-1/revisions/2');
+    expect(await restorePipelineRevision('pipe-1', 2, undefined, 'rollback')).not.toHaveProperty(
+      'kind',
+    );
+    expect(calls.at(-1)?.body).toBe('{"changeSummary":"rollback"}');
+    expect(
+      await simulatePipeline('pipe-1', { statuses: { build: 'FAILED' }, dryRun: true }),
+    ).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.body).toBe('{"statuses":{"build":"FAILED"},"dryRun":true}');
+    expect(await startPipeline('pipe-1', undefined, undefined, 5, true)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.body).toBe('{"triggerSource":"MANUAL","dryRun":true}');
   });
 
   it('streams a named artifact download without a timeout', async () => {

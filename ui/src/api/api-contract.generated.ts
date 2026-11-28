@@ -118,6 +118,8 @@ export const API_ROUTES = [
   'GET /api/v1/pipeline-templates/{templateId}',
   'GET /api/v1/pipelines',
   'GET /api/v1/pipelines/{id}',
+  'GET /api/v1/pipelines/{id}/revisions',
+  'GET /api/v1/pipelines/{id}/revisions/{version}',
   'GET /api/v1/pipelines/{id}/runs',
   'GET /api/v1/pipelines/{id}/triggers',
   'GET /api/v1/platform/admins',
@@ -221,7 +223,9 @@ export const API_ROUTES = [
   'POST /api/v1/pipeline-templates/{templateId}/instantiate',
   'POST /api/v1/pipelines',
   'POST /api/v1/pipelines/{id}/copy',
+  'POST /api/v1/pipelines/{id}/revisions/{version}/restore',
   'POST /api/v1/pipelines/{id}/runs',
+  'POST /api/v1/pipelines/{id}/simulate',
   'POST /api/v1/pipelines/{id}/templates',
   'POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret',
   'POST /api/v1/pipelines/{id}/upgrade-format',
@@ -642,6 +646,10 @@ export const API_REQUEST_FIELDS = {
     'useCurrentDefinition',
     'idempotencyKey',
   ],
+  'RestorePipelineRevision': [
+    'name',
+    'changeSummary',
+  ],
   'RollbackBody': [
     'targetIds',
     'confirm',
@@ -774,11 +782,18 @@ export const API_REQUEST_FIELDS = {
   'SilenceBody': [
     'silentUntilEpochMillis',
   ],
+  'SimulatePipeline': [
+    'parameters',
+    'statuses',
+    'outputs',
+    'dryRun',
+  ],
   'StartPipelineRun': [
     'triggerSource',
     'idempotencyKey',
     'parameters',
     'priority',
+    'dryRun',
   ],
   'StartRelease': [
     'targets',
@@ -1667,6 +1682,14 @@ export const API_RECORD_FIELDS = {
   'PipelineRerunAccepted': [
     'id',
   ],
+  'PipelineRevisionView': [
+    'definitionId',
+    'version',
+    'definitionSnapshot',
+    'changeSummary',
+    'createdBy',
+    'createdAtEpochMillis',
+  ],
   'PipelineRunAccepted': [
     'id',
   ],
@@ -1712,6 +1735,23 @@ export const API_RECORD_FIELDS = {
     'chainDepth',
     'parameters',
     'outputs',
+  ],
+  'PipelineSimulationView': [
+    'simulationId',
+    'definitionId',
+    'topologicalOrder',
+    'readyWaves',
+    'criticalPath',
+    'conditionResults',
+    'joinResults',
+    'expectedConcurrencyPeak',
+    'matrixInstances',
+    'loopInstances',
+    'warnings',
+    'errors',
+    'dryRun',
+    'createdAtEpochMillis',
+    'expiresAtEpochMillis',
   ],
   'PipelineStageDefinitionView': [
     'stageKey',
@@ -1969,6 +2009,10 @@ export const API_RECORD_FIELDS = {
   'RerunPipeline': [
     'useCurrentDefinition',
     'idempotencyKey',
+  ],
+  'RestorePipelineRevision': [
+    'name',
+    'changeSummary',
   ],
   'RestoreView': [
     'id',
@@ -2340,11 +2384,18 @@ export const API_RECORD_FIELDS = {
   'SilenceBody': [
     'silentUntilEpochMillis',
   ],
+  'SimulatePipeline': [
+    'parameters',
+    'statuses',
+    'outputs',
+    'dryRun',
+  ],
   'StartPipelineRun': [
     'triggerSource',
     'idempotencyKey',
     'parameters',
     'priority',
+    'dryRun',
   ],
   'StartRelease': [
     'targets',
@@ -3376,6 +3427,14 @@ export const API_RECORD_TYPES = {
   'PipelineRerunAccepted': {
     'id': 'string',
   },
+  'PipelineRevisionView': {
+    'definitionId': 'string',
+    'version': 'number',
+    'definitionSnapshot': 'object',
+    'changeSummary': 'string',
+    'createdBy': 'string',
+    'createdAtEpochMillis': 'number',
+  },
   'PipelineRunAccepted': {
     'id': 'string',
   },
@@ -3421,6 +3480,23 @@ export const API_RECORD_TYPES = {
     'chainDepth': 'number',
     'parameters': 'unknown',
     'outputs': 'unknown',
+  },
+  'PipelineSimulationView': {
+    'simulationId': 'string',
+    'definitionId': 'string',
+    'topologicalOrder': 'array',
+    'readyWaves': 'array',
+    'criticalPath': 'array',
+    'conditionResults': 'unknown',
+    'joinResults': 'unknown',
+    'expectedConcurrencyPeak': 'number',
+    'matrixInstances': 'number',
+    'loopInstances': 'number',
+    'warnings': 'array',
+    'errors': 'array',
+    'dryRun': 'boolean',
+    'createdAtEpochMillis': 'number',
+    'expiresAtEpochMillis': 'number',
   },
   'PipelineStageDefinitionView': {
     'stageKey': 'string',
@@ -3678,6 +3754,10 @@ export const API_RECORD_TYPES = {
   'RerunPipeline': {
     'useCurrentDefinition': 'boolean',
     'idempotencyKey': 'string',
+  },
+  'RestorePipelineRevision': {
+    'name': 'string',
+    'changeSummary': 'string',
   },
   'RestoreView': {
     'id': 'string',
@@ -4049,11 +4129,18 @@ export const API_RECORD_TYPES = {
   'SilenceBody': {
     'silentUntilEpochMillis': 'number',
   },
+  'SimulatePipeline': {
+    'parameters': 'unknown',
+    'statuses': 'unknown',
+    'outputs': 'unknown',
+    'dryRun': 'boolean',
+  },
   'StartPipelineRun': {
     'triggerSource': 'string',
     'idempotencyKey': 'string',
     'parameters': 'unknown',
     'priority': 'number',
+    'dryRun': 'boolean',
   },
   'StartRelease': {
     'targets': 'array',

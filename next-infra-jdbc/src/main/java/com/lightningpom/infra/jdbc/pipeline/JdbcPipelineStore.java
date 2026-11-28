@@ -4,6 +4,7 @@ import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineJson;
@@ -20,6 +21,7 @@ import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageLogChunk;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
 import com.lightningpom.core.pipeline.PipelineState;
@@ -185,6 +187,12 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " notification_delivery_id = COALESCE(notification_delivery_id, ?),"
                     + " runner_id = COALESCE(runner_id, ?), upstream_stage_run_id = COALESCE(upstream_stage_run_id, ?),"
                     + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND EXISTS ("
+                    + " SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
+                    + " AND r.id = pipeline_stage_run.run_id AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
+    private static final String LINK_STAGE_SUBRUN =
+            "UPDATE pipeline_stage_run SET sub_run_id = COALESCE(sub_run_id, ?), updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND EXISTS ("
                     + " SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
                     + " AND r.id = pipeline_stage_run.run_id AND r.fencing_token = ?"
                     + " AND r.status IN ('QUEUED', 'RUNNING', 'PAUSED'))";
@@ -392,6 +400,15 @@ public class JdbcPipelineStore implements PipelineStore {
     private static final String SET_STAGE_OUTPUTS =
             "UPDATE pipeline_stage_run SET outputs_json = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ?";
+    private static final String SELECT_STAGE_SNAPSHOT =
+            "SELECT definition_snapshot_json FROM pipeline_run WHERE tenant_id = ? AND id = ?";
+    private static final String INSERT_MAPPED_ARTIFACT =
+            "INSERT INTO pipeline_stage_upstream_artifact (tenant_id, id, run_id, stage_run_id,"
+                    + " upstream_stage_run_id, artifact_index_id, created_at_epoch_millis)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?)";
+    private static final String SET_RUN_OUTPUTS =
+            "UPDATE pipeline_run SET outputs_json = ?, updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND status IN ('QUEUED','RUNNING','PAUSED','CANCELLING')";
     private static final String INCREMENT_RUN_NO =
             "UPDATE pipeline_definition SET next_run_no = ? WHERE tenant_id = ? AND id = ?"
                     + " AND deleted_at_epoch_millis IS NULL AND enabled = ?";
@@ -884,6 +901,25 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public PipelineStageSnapshot stageSnapshot(UUID tenantId, UUID runId, String stageKey) {
+        List<String> snapshots =
+                jdbc.queryForList(SELECT_STAGE_SNAPSHOT, String.class, tenantId.toString(), runId.toString());
+        if (snapshots.isEmpty()) {
+            return null;
+        }
+        try {
+            PipelineDefinitionSnapshot snapshot =
+                    MAPPER.readValue(snapshots.getFirst(), PipelineDefinitionSnapshot.class);
+            return snapshot.stages().stream()
+                    .filter(stage -> stage.stageKey().equals(stageKey))
+                    .findFirst()
+                    .orElse(null);
+        } catch (JacksonException invalid) {
+            throw new IllegalStateException("pipeline definition snapshot is invalid", invalid);
+        }
+    }
+
+    @Override
     public Optional<PipelineStageRun> findStage(UUID tenantId, UUID stageRunId) {
         return jdbc.query(SELECT_STAGE_BY_ID, STAGE_RUN_MAPPER, tenantId.toString(), stageRunId.toString()).stream()
                 .findFirst();
@@ -1104,6 +1140,12 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public boolean setRunOutputs(UUID tenantId, UUID runId, String outputsJson, Instant now) {
+        return jdbc.update(SET_RUN_OUTPUTS, outputsJson, now.toEpochMilli(), tenantId.toString(), runId.toString())
+                == 1;
+    }
+
+    @Override
     public boolean finishStage(
             UUID tenantId,
             UUID runId,
@@ -1193,6 +1235,18 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public boolean linkStageSubRun(UUID tenantId, UUID stageRunId, long runToken, UUID subRunId, Instant at) {
+        return jdbc.update(
+                        LINK_STAGE_SUBRUN,
+                        uuid(subRunId),
+                        at.toEpochMilli(),
+                        tenantId.toString(),
+                        stageRunId.toString(),
+                        runToken)
+                == 1;
+    }
+
+    @Override
     public void createUpstreamArtifact(PipelineStageUpstreamArtifact link, long runToken) {
         jdbc.update(
                 INSERT_UPSTREAM_ARTIFACT,
@@ -1207,6 +1261,26 @@ public class JdbcPipelineStore implements PipelineStore {
                 link.runId().toString(),
                 runToken,
                 link.stageRunId().toString());
+    }
+
+    @Override
+    public void createMappedArtifact(
+            UUID tenantId, UUID runId, UUID stageRunId, UUID upstreamStageRunId, UUID artifactIndexId, Instant at) {
+        try {
+            jdbc.update(
+                    INSERT_MAPPED_ARTIFACT,
+                    tenantId.toString(),
+                    UUID.randomUUID().toString(),
+                    runId.toString(),
+                    stageRunId.toString(),
+                    upstreamStageRunId.toString(),
+                    artifactIndexId.toString(),
+                    at.toEpochMilli());
+        } catch (DataAccessException conflict) {
+            if (!ConstraintViolations.isUniqueViolation(conflict)) {
+                throw conflict;
+            }
+        }
     }
 
     @Override

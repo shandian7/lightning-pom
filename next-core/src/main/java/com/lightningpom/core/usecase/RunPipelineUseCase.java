@@ -12,7 +12,9 @@ import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
 import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
@@ -22,7 +24,9 @@ import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunCreation;
 import com.lightningpom.core.pipeline.PipelineRunExecution;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.pipeline.PipelineStore;
@@ -35,8 +39,10 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Manual trigger, idempotent rerun and the persisted cancellation request. */
@@ -143,6 +149,31 @@ public final class RunPipelineUseCase {
                 now);
     }
 
+    public PipelineStartResult startDryRun(
+            Principal caller,
+            TenantId tenant,
+            UUID definitionId,
+            Map<String, Object> parameters,
+            int priority,
+            String idempotencyKey,
+            Instant now) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        PipelineDefinition definition = requireDefinition(tenant, definitionId);
+        PipelineDefinitionSnapshot snapshot =
+                PipelineDefinitionSnapshot.ofAll(definition).withExecutionMode(PipelineExecutionMode.DRY_RUN);
+        return start(
+                caller.id(),
+                tenant,
+                definition,
+                snapshot,
+                PipelineJson.writeSnapshot(snapshot),
+                PipelineTriggerSource.MANUAL,
+                null,
+                executionFor(definition, parameters, priority, PipelineExecutionMode.DRY_RUN, now),
+                idempotencyKey,
+                now);
+    }
+
     public PipelineStartResult startAutomatic(
             TenantId tenant,
             UUID definitionId,
@@ -150,11 +181,24 @@ public final class RunPipelineUseCase {
             String actor,
             String idempotencyKey,
             Instant now) {
+        return startAutomatic(tenant, definitionId, source, actor, idempotencyKey, false, now);
+    }
+
+    public PipelineStartResult startAutomatic(
+            TenantId tenant,
+            UUID definitionId,
+            PipelineTriggerSource source,
+            String actor,
+            String idempotencyKey,
+            boolean dryRun,
+            Instant now) {
         if (source != PipelineTriggerSource.CRON && source != PipelineTriggerSource.HOOK) {
             throw new IllegalArgumentException("automatic starts require CRON or HOOK");
         }
         PipelineDefinition definition = requireDefinition(tenant, definitionId);
-        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun);
+        PipelineDefinitionSnapshot snapshot = dryRun
+                ? PipelineDefinitionSnapshot.ofAll(definition).withExecutionMode(PipelineExecutionMode.DRY_RUN)
+                : PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun);
         return start(
                 actor,
                 tenant,
@@ -163,7 +207,71 @@ public final class RunPipelineUseCase {
                 PipelineJson.writeSnapshot(snapshot),
                 source,
                 null,
-                executionFor(definition, null, 5, now),
+                executionFor(
+                        definition,
+                        null,
+                        5,
+                        dryRun ? PipelineExecutionMode.DRY_RUN : PipelineExecutionMode.EXECUTE,
+                        now),
+                idempotencyKey,
+                now);
+    }
+
+    public PipelineStartResult startSubPipeline(
+            TenantId tenant,
+            UUID definitionId,
+            PipelineDefinitionSnapshot snapshot,
+            String snapshotJson,
+            Map<String, Object> parameters,
+            int priority,
+            String idempotencyKey,
+            String actor,
+            UUID parentRunId,
+            UUID rootRunId,
+            UUID parentStageRunId,
+            int callDepth,
+            int chainDepth,
+            Instant now) {
+        if (priority < 0 || priority > 9) {
+            throw new com.lightningpom.core.pipeline.PipelineLimitExceededException(
+                    "pipeline priority must be between 0 and 9");
+        }
+        if (snapshot == null) {
+            throw new PipelineFormatUnsupportedException("sub-pipeline definition snapshot is required");
+        }
+        PipelineDefinition definition = requireDefinition(tenant, definitionId);
+        PipelineParameterResolver.Resolved resolved =
+                PipelineParameterResolver.resolve(snapshot.options(), definitionId, parameters);
+        int queueTtl = snapshot.options().concurrency() == null
+                ? 3600
+                : snapshot.options().concurrency().queueTtlSeconds();
+        PipelineRunExecution execution = new PipelineRunExecution(
+                parentRunId,
+                rootRunId,
+                parentStageRunId,
+                callDepth,
+                chainDepth,
+                null,
+                resolved.json(),
+                "{}",
+                snapshot.options().formatVersion() == 2 ? resolved.concurrencyKey() : null,
+                PipelineQueueState.WAITING,
+                priority,
+                now,
+                now.plusSeconds(queueTtl),
+                null,
+                snapshot.definitionVersion(),
+                snapshot.options().formatVersion(),
+                com.lightningpom.core.pipeline.PipelineExecutionMode.EXECUTE);
+        return start(
+                actor == null || actor.isBlank() ? "system" : actor,
+                tenant,
+                definition,
+                snapshot,
+                snapshotJson,
+                PipelineTriggerSource.PIPELINE,
+                null,
+                execution,
                 idempotencyKey,
                 now);
     }
@@ -251,8 +359,8 @@ public final class RunPipelineUseCase {
         }
         UUID runId = UUID.randomUUID();
         PipelineRunExecution runExecution = snapshot.options().formatVersion() == 2
-                ? execution.withRootRunId(runId)
-                : PipelineRunExecution.v1Defaults();
+                ? execution.withRootRunId(execution.rootRunId() == null ? runId : execution.rootRunId())
+                : execution;
         PipelineRun requested = new PipelineRun(
                 runId,
                 tenant.value(),
@@ -340,15 +448,24 @@ public final class RunPipelineUseCase {
                 now,
                 now.plusSeconds(queueTtl),
                 null,
-                null,
+                snapshot.definitionVersion(),
                 2,
                 com.lightningpom.core.pipeline.PipelineExecutionMode.EXECUTE);
     }
 
     private PipelineRunExecution executionFor(
             PipelineDefinition definition, Map<String, Object> parameters, int priority, Instant now) {
+        return executionFor(definition, parameters, priority, PipelineExecutionMode.EXECUTE, now);
+    }
+
+    private PipelineRunExecution executionFor(
+            PipelineDefinition definition,
+            Map<String, Object> parameters,
+            int priority,
+            PipelineExecutionMode executionMode,
+            Instant now) {
         if (definition.options().formatVersion() != 2) {
-            return PipelineRunExecution.v1Defaults();
+            return PipelineRunExecution.v1Defaults().withExecutionMode(executionMode);
         }
         features.requireDefinition(2);
         PipelineParameterResolver.Resolved resolved =
@@ -357,12 +474,14 @@ public final class RunPipelineUseCase {
                 ? 3600
                 : definition.options().concurrency().queueTtlSeconds();
         return PipelineRunExecution.v2(
-                resolved.concurrencyKey(),
-                resolved.json(),
-                PipelineQueueState.WAITING,
-                priority,
-                now,
-                now.plusSeconds(queueTtl));
+                        resolved.concurrencyKey(),
+                        resolved.json(),
+                        PipelineQueueState.WAITING,
+                        priority,
+                        now,
+                        now.plusSeconds(queueTtl))
+                .withDefinitionRevision(definition.definitionVersion())
+                .withExecutionMode(executionMode);
     }
 
     public PipelineRun pause(Principal caller, TenantId tenant, UUID runId, String reason, Instant now) {
@@ -441,34 +560,10 @@ public final class RunPipelineUseCase {
             if (!store.requestRunCancel(tenant.value(), runId, now.plus(cancelAckTimeout), now)) {
                 throw new PipelineConflictException("run already left an active state", null);
             }
+            Set<UUID> visited = new HashSet<>();
+            visited.add(runId);
+            requestCancellationTree(tenant.value(), run, now, visited);
             List<PipelineStageRun> stages = store.stages(tenant.value(), runId);
-            for (PipelineStageRun stage : stages) {
-                if (stage.status() == PipelineStageStatus.RUNNING
-                        && (stage.buildRunId() != null
-                                || stage.commandRunId() != null
-                                || stage.releaseBatchId() != null
-                                || stage.targetKind() == com.lightningpom.core.pipeline.PipelineTargetKind.RUNNER
-                                || stage.targetKind() == com.lightningpom.core.pipeline.PipelineTargetKind.CHANNEL)) {
-                    store.requestStageCancel(
-                            tenant.value(), stage.id(), UUID.randomUUID().toString(), now);
-                } else if (stage.status() == PipelineStageStatus.QUEUED
-                        || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
-                    // A stage created but not started has no process to stop, so it is finished here rather
-                    // than left for a dispatcher that only speaks to RUNNING work. Without this branch the
-                    // cancellation can never converge: the executor only writes CANCELLED for stages it has
-                    // not created yet, and an existing QUEUED row is neither created nor running.
-                    store.finishStage(
-                            tenant.value(),
-                            runId,
-                            stage.id(),
-                            run.fencingToken(),
-                            PipelineStageStatus.CANCELLED,
-                            null,
-                            null,
-                            "CANCELLED_BEFORE_START",
-                            now);
-                }
-            }
             PipelineStageRun activeStage = stages.stream()
                     .filter(stage -> stage.status() == PipelineStageStatus.RUNNING)
                     .findFirst()
@@ -485,6 +580,51 @@ public final class RunPipelineUseCase {
         PipelineRun current = requireRun(tenant, runId);
         return new PipelineCancelResultView(
                 PipelineCancelOutcome.ACCEPTED, current.id(), current.status(), current.cancelRequestedAt());
+    }
+
+    private void requestCancellationTree(UUID tenantId, PipelineRun run, Instant now, Set<UUID> visited) {
+        if (run.execution().callDepth() > 8) {
+            return;
+        }
+        for (PipelineStageRun stage : store.stages(tenantId, run.id())) {
+            if (stage.status() == PipelineStageStatus.RUNNING
+                    && (stage.buildRunId() != null
+                            || stage.commandRunId() != null
+                            || stage.releaseBatchId() != null
+                            || stage.targetKind() == com.lightningpom.core.pipeline.PipelineTargetKind.RUNNER
+                            || stage.targetKind() == com.lightningpom.core.pipeline.PipelineTargetKind.CHANNEL)) {
+                store.requestStageCancel(tenantId, stage.id(), UUID.randomUUID().toString(), now);
+            } else if (stage.status() == PipelineStageStatus.QUEUED
+                    || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
+                store.finishStage(
+                        tenantId,
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.CANCELLED,
+                        null,
+                        null,
+                        "CANCELLED_BEFORE_START",
+                        now);
+            }
+            if (stage.execution().subRunId() == null
+                    || !visited.add(stage.execution().subRunId())) {
+                continue;
+            }
+            PipelineStageSnapshot definition = store.stageSnapshot(tenantId, run.id(), stage.stageKey());
+            if (definition == null
+                    || definition.kind() != PipelineStageKind.PIPELINE
+                    || definition.orchestration().pipeline() == null
+                    || !definition.orchestration().pipeline().cancelChildren()) {
+                continue;
+            }
+            PipelineRun child =
+                    store.findRun(tenantId, stage.execution().subRunId()).orElse(null);
+            if (child != null && child.cancelRequestedAt() == null) {
+                store.requestRunCancel(tenantId, child.id(), now.plus(cancelAckTimeout), now);
+                requestCancellationTree(tenantId, child, now, visited);
+            }
+        }
     }
 
     private static String cancelAuditDetail(PipelineRun run, PipelineStageRun activeStage) {

@@ -36,11 +36,21 @@ public final class PipelineGraphValidator {
 
     private final PipelineValidator references;
     private final PipelineStore definitions;
+    private final PipelineDefinitionRevisionStore revisions;
     private final PipelineFeatures features;
 
     public PipelineGraphValidator(PipelineValidator references, PipelineStore definitions, PipelineFeatures features) {
+        this(references, definitions, null, features);
+    }
+
+    public PipelineGraphValidator(
+            PipelineValidator references,
+            PipelineStore definitions,
+            PipelineDefinitionRevisionStore revisions,
+            PipelineFeatures features) {
         this.references = references;
         this.definitions = definitions;
+        this.revisions = revisions;
         this.features = features == null ? PipelineFeatures.disabled() : features;
     }
 
@@ -70,6 +80,7 @@ public final class PipelineGraphValidator {
         Map<String, PipelineExpressionType> parameterTypes = parameterTypes(draft.options());
         int edgeCount = 0;
         int snapshotBytes = 256;
+        Set<String> runOutputNames = new HashSet<>();
         for (PipelineDraft.Stage stage : stages) {
             edgeCount += stage.dependsOn().size();
             snapshotBytes +=
@@ -78,6 +89,11 @@ public final class PipelineGraphValidator {
             snapshotBytes +=
                     PipelineJson.writeStageOrchestration(stage.orchestration()).getBytes(StandardCharsets.UTF_8).length;
             validateStage(tenant, stage, byKey, ancestors, parameterTypes, currentDefinitionId);
+            for (PipelineOutput output : stage.orchestration().outputs()) {
+                if (!runOutputNames.add(output.name())) {
+                    throw new PipelineGraphInvalidException("run output names must be unique: " + output.name());
+                }
+            }
         }
         if (edgeCount > MAX_EDGES) {
             throw new PipelineLimitExceededException("a v2 pipeline has at most " + MAX_EDGES + " dependency edges");
@@ -350,7 +366,8 @@ public final class PipelineGraphValidator {
         validateExpressions(stage, byKey, ancestors, parameterTypes);
         validateMatrix(stage, orchestration.matrix(), byKey, ancestors, parameterTypes);
         validateRepeat(stage, orchestration.repeat(), byKey, ancestors, parameterTypes);
-        validateSubPipeline(tenant, stage, orchestration.pipeline(), currentDefinitionId);
+        validateSubPipeline(
+                tenant, stage, orchestration.pipeline(), currentDefinitionId, byKey, ancestors, parameterTypes);
         validateOutputs(stage, orchestration.outputs());
         if (orchestration.concurrencyKey() != null
                 && (orchestration.concurrencyKey().isBlank()
@@ -593,7 +610,13 @@ public final class PipelineGraphValidator {
     }
 
     private void validateSubPipeline(
-            TenantId tenant, PipelineDraft.Stage stage, PipelineSubPipeline pipeline, UUID currentDefinitionId) {
+            TenantId tenant,
+            PipelineDraft.Stage stage,
+            PipelineSubPipeline pipeline,
+            UUID currentDefinitionId,
+            Map<String, PipelineDraft.Stage> byKey,
+            Map<String, Set<String>> ancestors,
+            Map<String, PipelineExpressionType> parameterTypes) {
         if (pipeline == null) {
             return;
         }
@@ -613,10 +636,12 @@ public final class PipelineGraphValidator {
         if (currentDefinitionId != null) {
             path.add(currentDefinitionId);
         }
-        validateSubPipelineGraph(tenant, targetId, pipeline.version(), path, 1);
+        PipelineDefinitionSnapshot target = validateSubPipelineGraph(tenant, targetId, pipeline.version(), path, 1);
+        validateSubPipelineMappings(stage, pipeline, target, byKey, ancestors.get(stage.stageKey()), parameterTypes);
     }
 
-    private void validateSubPipelineGraph(TenantId tenant, UUID targetId, Long version, Set<UUID> path, int depth) {
+    private PipelineDefinitionSnapshot validateSubPipelineGraph(
+            TenantId tenant, UUID targetId, Long version, Set<UUID> path, int depth) {
         if (depth > 8) {
             throw new PipelineLimitExceededException("sub-pipeline call depth exceeds 8");
         }
@@ -624,13 +649,28 @@ public final class PipelineGraphValidator {
             throw new PipelineGraphInvalidException("sub-pipeline call graph contains a cycle");
         }
         try {
-            PipelineDefinition target = definitions
+            PipelineDefinition current = definitions
                     .findDefinition(tenant.value(), targetId)
                     .orElseThrow(() -> new PipelineGraphInvalidException("sub-pipeline definition does not exist"));
-            if (version != null && version != target.definitionVersion()) {
-                throw new PipelineFormatUnsupportedException("requested sub-pipeline version is unavailable");
+            if (!current.enabled()) {
+                throw new PipelineGraphInvalidException("sub-pipeline definition is disabled");
             }
-            for (PipelineStageDefinition stage : target.stages()) {
+            PipelineDefinitionSnapshot target;
+            if (version != null) {
+                if (version < 1 || revisions == null) {
+                    throw new PipelineFormatUnsupportedException("requested sub-pipeline version is unavailable");
+                }
+                target = revisions
+                        .findSnapshot(tenant.value(), targetId, version.intValue())
+                        .orElseThrow(() -> new PipelineFormatUnsupportedException(
+                                "requested sub-pipeline version is unavailable"));
+            } else {
+                target = PipelineDefinitionSnapshot.ofAll(current);
+            }
+            if (!target.enabled()) {
+                throw new PipelineGraphInvalidException("sub-pipeline revision is disabled");
+            }
+            for (PipelineStageSnapshot stage : target.stages()) {
                 PipelineSubPipeline child = stage.orchestration().pipeline();
                 if (child != null) {
                     UUID childId;
@@ -642,8 +682,56 @@ public final class PipelineGraphValidator {
                     validateSubPipelineGraph(tenant, childId, child.version(), path, depth + 1);
                 }
             }
+            return target;
         } finally {
             path.remove(targetId);
+        }
+    }
+
+    private void validateSubPipelineMappings(
+            PipelineDraft.Stage stage,
+            PipelineSubPipeline pipeline,
+            PipelineDefinitionSnapshot target,
+            Map<String, PipelineDraft.Stage> byKey,
+            Set<String> ancestors,
+            Map<String, PipelineExpressionType> parentParameterTypes) {
+        if (!features.conditions()) {
+            throw new PipelineDagDisabledException("pipeline conditions are disabled");
+        }
+        if (pipeline.parameters().size() > MAX_PARAMETERS
+                || pipeline.outputMapping().size() > MAX_OUTPUTS
+                || pipeline.artifactMapping().size() > MAX_OUTPUTS) {
+            throw new PipelineLimitExceededException("sub-pipeline mapping exceeds its entry limit");
+        }
+        Map<String, PipelineExpressionType> childParameterTypes = parameterTypes(target.options());
+        PipelineExpressionScope parentScope = expressionScope(byKey, ancestors, parentParameterTypes, false, false);
+        for (Map.Entry<String, String> mapping : pipeline.parameters().entrySet()) {
+            if (!childParameterTypes.containsKey(mapping.getKey())) {
+                throw new PipelineGraphInvalidException(
+                        "sub-pipeline mapping names an unknown parameter: " + mapping.getKey());
+            }
+            PipelineExpressionCompiler.compileMapping(mapping.getValue(), parentScope);
+        }
+        for (PipelineParameter parameter : target.options().parameters()) {
+            if (parameter.required()
+                    && parameter.defaultValue() == null
+                    && !pipeline.parameters().containsKey(parameter.name())) {
+                throw new PipelineGraphInvalidException("sub-pipeline parameter is required: " + parameter.name());
+            }
+        }
+        Set<String> parentOutputs = stage.orchestration().outputs().stream()
+                .map(PipelineOutput::name)
+                .collect(java.util.stream.Collectors.toSet());
+        PipelineExpressionScope childScope = new PipelineExpressionScope(childParameterTypes, Map.of(), false, false);
+        for (Map.Entry<String, String> mapping : pipeline.outputMapping().entrySet()) {
+            if (!parentOutputs.contains(mapping.getKey())) {
+                throw new PipelineGraphInvalidException(
+                        "sub-pipeline output mapping names an undeclared output: " + mapping.getKey());
+            }
+            PipelineExpressionCompiler.compileMapping(mapping.getValue(), childScope);
+        }
+        for (String expression : pipeline.artifactMapping().values()) {
+            PipelineExpressionCompiler.compileMapping(expression, childScope);
         }
     }
 
@@ -680,6 +768,17 @@ public final class PipelineGraphValidator {
         if (!features.conditions()) {
             throw new PipelineDagDisabledException("pipeline conditions are disabled");
         }
+        return PipelineExpressionCompiler.compile(
+                        expression, expressionScope(byKey, allowedStages, parameterTypes, matrixContext, repeatContext))
+                .type();
+    }
+
+    private PipelineExpressionScope expressionScope(
+            Map<String, PipelineDraft.Stage> byKey,
+            Set<String> allowedStages,
+            Map<String, PipelineExpressionType> parameterTypes,
+            boolean matrixContext,
+            boolean repeatContext) {
         Map<String, PipelineExpressionScope.Stage> stages = new HashMap<>();
         for (String key : allowedStages) {
             Map<String, PipelineExpressionType> outputs = new HashMap<>();
@@ -696,9 +795,7 @@ public final class PipelineGraphValidator {
             }
             stages.put(key, PipelineExpressionScope.Stage.of(outputs));
         }
-        return PipelineExpressionCompiler.compile(
-                        expression, new PipelineExpressionScope(parameterTypes, stages, matrixContext, repeatContext))
-                .type();
+        return new PipelineExpressionScope(parameterTypes, stages, matrixContext, repeatContext);
     }
 
     private void requireBoolean(String expression, PipelineExpressionType type) {

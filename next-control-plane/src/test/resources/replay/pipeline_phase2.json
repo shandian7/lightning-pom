@@ -39,6 +39,7 @@
         "$.description:string",
         "$.enabled:boolean",
         "$.formatVersion:number",
+        "$.graphEditorEnabled:boolean",
         "$.id:string",
         "$.maxParallelInstances:number",
         "$.maxParallelStages:number",

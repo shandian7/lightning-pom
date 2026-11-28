@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 280 条是控制器上的全部入口，加上面那条登出。
+以下 282 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -382,7 +382,7 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | 方法 | 路径 | 权限 | 请求 → 响应 | 说明 |
 |---|---|---|---|---|
 | POST | `/api/v1/pipelines` | `MANAGE_PIPELINES` | `PipelineDefinitionV2` → 201 定义 | `formatVersion=2` 显式启用； stages 1–100 |
-| GET | `/api/v1/pipelines/{id}` | `READ_PIPELINE_DETAILS` | — → 定义 | 含 parameters/concurrency/stages/revision |
+| GET | `/api/v1/pipelines/{id}` | `READ_PIPELINE_DETAILS` | — → 定义 | 含 parameters/concurrency/stages/revision/graphEditorEnabled |
 | PUT | `/api/v1/pipelines/{id}` | `MANAGE_PIPELINES` | `PipelineDefinitionV2` → 200 | v2 全量保存；活跃 run 仅名称/描述 |
 | POST | `/api/v1/pipelines/{id}/validate` | `MANAGE_PIPELINES` | 定义 → `ValidationResult` | 只校验不保存 |
 | POST | `/api/v1/pipelines/{id}/upgrade-format` | `MANAGE_PIPELINES` | `{toVersion:2}` → 草稿 | 仅 v1→v2，不落库 |
@@ -391,15 +391,15 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | `GET` | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | `?current=&size=&beforeVersion=` → revision 列表 | 不可变版本 |
 | `GET` | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | 完整定义与 changeSummary |
 | `POST` | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{name?,changeSummary?}` → 201 新版本 | 不覆盖历史 |
-| GET | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → 文件 | 不含 secret 明文 |
-| POST | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB，默认不启用 |
+| `GET` | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → 文件 | 不含 secret 明文 |
+| `POST` | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB，默认不启用 |
 | GET | `/api/v1/pipelines/{id}/triggers` | `READ_PIPELINE_DETAILS` | — → `[PipelineTriggerView]` | 不返回 hook secret |
 | POST | `/api/v1/pipelines/{id}/triggers` | `MANAGE_PIPELINE_TRIGGERS` | `{kind,cronExpression?,timezone?,enabled?}` → 201 | v2 资源式创建 |
 | PATCH/DELETE | `/api/v1/pipeline-triggers/{triggerId}` | `MANAGE_PIPELINE_TRIGGERS` | `{enabled?,cronExpression?,timezone?}` → 200/204 | 乐观版本校验 |
 | POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?,dryRun?}` → 202 `{id}` | 幂等重放 200；v2 QUEUED 不占活跃槽；dryRun 创建 `DRY_RUN` run，阶段全部 `SKIPPED/DRY_RUN`，不产生外部副作用 |
 | GET | `/api/v1/pipeline-runs` | `READ_PIPELINES` | `?definitionId=&status=&from=&to=&current=&size=` → 分页 | OBSERVER 脱敏摘要 |
 | GET | `/api/v1/pipeline-runs/{runId}` | `READ_PIPELINE_DETAILS` | — → `PipelineRunView` | 含 lineage/queue/executionMode |
-| `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | 节点/边/状态/当前 attempt/输出 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | 节点/边/实例/attempt/耗时/条件与 join 结果/队列/子 run/阻塞原因/输出 |
 | GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?stageKey=&includeAttempts=` → `[StageInstanceView]` | v2 返回父/实例聚合与 attempt 行，含 `instanceKey/instanceIndex/matrixValuesJson/aggregateStageRunId/parentStageRunId` |
 | GET | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs` | `READ_PIPELINE_DETAILS` | `?attempt=&afterSeq=&limit=` → `LogPage` | 默认当前 attempt |
 | GET | `/api/v1/pipeline-runs/{runId}/artifacts` | `READ_PIPELINE_DETAILS` | `?stageRunId=&attempt=` → 产物根列表 | 跨租户需 `READ_ARTIFACT` |
@@ -594,5 +594,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-28 · 三期 3B.1 组合（不占 T 格；**路由 270 → 274、迁移 129 → 131、表 87 → 98、审计动词 152 → 154**；帧/动作/菜单不变）· `sha256:8625393fee5307ab5580611fb749330b4d184e992c739aeb2c32b51ede868861` · 新增 SYNC/ASYNC 子流水线、父子/root lineage、显式参数/输出/产物映射、取消级联、不可变 revision/restore、24 小时 simulate 与 `DRY_RUN`；V130 同时提供 ASYNC 事件 CAS 与后续组合表，V131 保存 revision 和模拟结果。同租户链、跨租户授权、矩阵/循环与分支 quorum 仍留后续批次。
 - 2026-11-28 · 三期 3B.2 同租户链（不占 T 格；**路由 274 → 279、动作 51 → 52、迁移 131 → 132、审计动词 154 → 160**；帧/菜单/表不变）· `sha256:06672aa093c11e7c3700e8c4142d04cee35776d5f58579f8ee09b0d248236433` · 新增链 CRUD 与链事件读取、`MANAGE_PIPELINE_CHAINS`、终态事务 outbox、幂等派发、SKIP/QUEUE、TTL/深度/lineage/环与队列上限、审计和 `pipeline_chain_event_total`；审计动词为 `pipeline.chain.create/update/delete/dispatch/skip/fail`。V132 为链软删除与查询索引。跨租户 grant、模板共享、统一队列与 3E 配额不在本批。
 - 2026-11-28 · 三期 3C 高级编排（不占 T 格；**路由 279 → 280、迁移 132 → 133、表 98 → 99、审计动词 160 → 161**；帧/动作/菜单不变）· `sha256:4cfafd753905fa37aedde4aedf01a367f2b39cd7dc18f5d4f38a877fca596da2` · 新增 ANY/QUORUM 阈值与短路取消、矩阵/动态扇出、FOR_EACH/WHILE、父子实例聚合与输出汇总、BRANCH quorum 逐人投票/CAS、V133 人工阶段/实例重试幂等请求与 `pipeline.run.retry.stage`；运行详情支持实例折叠、审批票数和阶段重试。旧 attempt、日志与产物不覆盖，v1 路径不变。
+- 2026-11-28 · 三期 3D 工作台契约（不占 T 格；**路由 280 → 282、迁移 133 → 134、审计动词 161 → 163**；帧/动作/菜单/表不变）· `sha256:315ac17141a55066df5be07ab14e08bcf5f1f5f52d5807ce1b596bcf43e28613` · 新增 JSON/YAML 导入导出、`graphEditorEnabled` 能力字段与扩展运行图 DTO（实例、attempt、耗时、条件/join、队列、子 run、阻塞原因）；V134 补齐 `pipeline.import/export` 审计动词。导入默认禁用且限制 4 MiB，导出不含 secret 明文。
 
 ---

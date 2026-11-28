@@ -9,9 +9,11 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -56,6 +58,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -89,7 +92,8 @@ import org.springframework.test.web.servlet.MvcResult;
             "lightningpom.pipeline.joins.enabled=true",
             "lightningpom.pipeline.matrix.enabled=true",
             "lightningpom.pipeline.loops.enabled=true",
-            "lightningpom.pipeline.chains.enabled=true"
+            "lightningpom.pipeline.chains.enabled=true",
+            "lightningpom.pipeline.graph-editor.enabled=true"
         })
 class PipelineApiTest {
 
@@ -192,6 +196,57 @@ class PipelineApiTest {
                     now,
                     ADMIN));
         }
+    }
+
+    @Test
+    void definitionsExportAndImportPortableJsonAndYaml() throws Exception {
+        MockHttpSession owner = signIn();
+        MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
+        String pipelineId = createPipeline(owner, "portable-source");
+
+        mvc.perform(get("/api/v1/pipelines/{id}/export", pipelineId)
+                        .param("format", "json")
+                        .session(owner))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.name").value("portable-source"))
+                .andExpect(jsonPath("$.id").doesNotExist());
+        MvcResult yamlExport = mvc.perform(get("/api/v1/pipelines/{id}/export", pipelineId)
+                        .param("format", "yaml")
+                        .session(owner))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/yaml"))
+                .andReturn();
+        assertTrue(yamlExport.getResponse().getContentAsString().contains("name: portable-source"));
+
+        String yaml = """
+                name: yaml-import
+                description: imported draft
+                enabled: true
+                formatVersion: 1
+                stages:
+                  - stageKey: build-app
+                    kind: BUILD
+                    config:
+                      buildConfigId: %s
+                """.formatted(buildConfigId);
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "pipeline.yaml", "application/yaml", yaml.getBytes(StandardCharsets.UTF_8));
+        mvc.perform(multipart("/api/v1/pipelines/import")
+                        .file(file)
+                        .session(owner)
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("yaml-import"))
+                .andExpect(jsonPath("$.enabled").value(false))
+                .andExpect(jsonPath("$.graphEditorEnabled").value(true));
+        mvc.perform(multipart("/api/v1/pipelines/import")
+                        .file(file)
+                        .session(observer)
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/pipelines/{id}/export", pipelineId).session(observer))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -1259,11 +1314,15 @@ class PipelineApiTest {
                 .andExpect(jsonPath("$.parameters.env").value("prod"));
         mvc.perform(get("/api/v1/pipeline-runs/{runId}/graph", runId).session(owner))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nodes[0].id").isNotEmpty())
                 .andExpect(jsonPath("$.nodes[0].stageKey").value("build-app"))
                 .andExpect(jsonPath("$.nodes[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.nodes[0].blockingReason").value("WAITING_DEPENDENCIES"))
                 .andExpect(jsonPath("$.nodes[1].status").value("PENDING"))
-                .andExpect(jsonPath("$.edges[0].from").value("build-app"))
-                .andExpect(jsonPath("$.edges[0].to").value("package"))
+                .andExpect(jsonPath("$.edges[0].from").isNotEmpty())
+                .andExpect(jsonPath("$.edges[0].to").isNotEmpty())
+                .andExpect(jsonPath("$.edges[0].fromStageKey").value("build-app"))
+                .andExpect(jsonPath("$.edges[0].toStageKey").value("package"))
                 .andExpect(jsonPath("$.edges[0].state").value("WAITING"));
 
         mvc.perform(post("/api/v1/pipelines/{id}/runs", definitionId)

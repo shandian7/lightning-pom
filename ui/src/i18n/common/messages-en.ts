@@ -31,6 +31,8 @@ export const commonEn = {
   'common.save': 'Save',
   'common.edit': 'Edit',
   'common.delete': 'Delete',
+  'common.undo': 'Undo',
+  'common.redo': 'Redo',
   'common.readAt': 'Read at {at}',
   'common.readStale': 'May be stale: read at {at}',
   'common.name': 'Name',

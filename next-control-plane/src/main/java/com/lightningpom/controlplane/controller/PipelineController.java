@@ -12,8 +12,10 @@ import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineMatrix;
 import com.lightningpom.core.pipeline.PipelineOutput;
 import com.lightningpom.core.pipeline.PipelineParameter;
@@ -40,7 +42,11 @@ import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.SimulatePipelineUseCase;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -48,7 +54,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -62,6 +71,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.error.YAMLException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -71,10 +85,13 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
 public class PipelineController {
 
+    private static final int MAX_IMPORT_BYTES = 4 * 1024 * 1024;
+
     private final ManagePipelinesUseCase definitions;
     private final ManagePipelineTemplatesUseCase templates;
     private final RunPipelineUseCase runs;
     private final SimulatePipelineUseCase simulations;
+    private final PipelineFeatures features;
     private final Clock clock;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -83,11 +100,13 @@ public class PipelineController {
             ManagePipelineTemplatesUseCase templates,
             RunPipelineUseCase runs,
             SimulatePipelineUseCase simulations,
+            PipelineFeatures features,
             Clock clock) {
         this.definitions = definitions;
         this.templates = templates;
         this.runs = runs;
         this.simulations = simulations;
+        this.features = features;
         this.clock = clock;
     }
 
@@ -97,6 +116,36 @@ public class PipelineController {
         PipelineDefinition created = definitions.create(caller, caller.tenant(), draft(body), clock.instant());
         return ResponseEntity.created(URI.create("/api/v1/pipelines/" + created.id()))
                 .body(view(created));
+    }
+
+    @PostMapping("/import")
+    public ResponseEntity<PipelineDefinitionView> importPipeline(
+            @AuthenticationPrincipal Principal caller, @RequestParam("file") MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new StageRefInvalidException("pipeline import file is required");
+        }
+        if (file.getSize() > MAX_IMPORT_BYTES) {
+            throw new PipelineLimitExceededException("pipeline import exceeds 4 MiB");
+        }
+        String text = readImport(file);
+        String filename = file.getOriginalFilename() == null
+                ? ""
+                : file.getOriginalFilename().toLowerCase();
+        SavePipeline body;
+        try {
+            if (filename.endsWith(".yaml") || filename.endsWith(".yml")) {
+                Object loaded = new Yaml(new SafeConstructor(new LoaderOptions())).load(text);
+                body = mapper.convertValue(loaded, SavePipeline.class);
+            } else {
+                body = mapper.readValue(text, SavePipeline.class);
+            }
+        } catch (JacksonException | IllegalArgumentException | YAMLException invalid) {
+            throw new StageRefInvalidException("pipeline import is not valid JSON or YAML");
+        }
+        PipelineDefinition imported =
+                definitions.importDefinition(caller, caller.tenant(), draft(body), clock.instant());
+        return ResponseEntity.created(URI.create("/api/v1/pipelines/" + imported.id()))
+                .body(view(imported));
     }
 
     @GetMapping
@@ -118,6 +167,7 @@ public class PipelineController {
                         details ? summary.definitionVersion() : 0,
                         summary.formatVersion(),
                         summary.maxParallelStages(),
+                        features.graphEditor(),
                         summary.lastRunStatus(),
                         details ? summary.activeRunId() : null,
                         millis(summary.lastRunAt()),
@@ -127,6 +177,31 @@ public class PipelineController {
     @GetMapping("/{id}")
     public PipelineDefinitionView view(@AuthenticationPrincipal Principal caller, @PathVariable String id) {
         return view(definitions.view(caller, caller.tenant(), Uuids.repository(id)));
+    }
+
+    @GetMapping("/{id}/export")
+    public ResponseEntity<byte[]> export(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestParam(name = "format", defaultValue = "json") String format) {
+        PipelineDefinition definition =
+                definitions.exportDefinition(caller, caller.tenant(), Uuids.repository(id), clock.instant());
+        PipelineDefinitionDraftView portable = draftView(draft(definition));
+        boolean yaml = "yaml".equalsIgnoreCase(format) || "yml".equalsIgnoreCase(format);
+        if (!yaml && !"json".equalsIgnoreCase(format)) {
+            throw new StageRefInvalidException("pipeline export format must be json or yaml");
+        }
+        byte[] content = yaml
+                ? new Yaml(new SafeConstructor(new LoaderOptions()))
+                        .dump(mapper.convertValue(portable, Map.class))
+                        .getBytes(StandardCharsets.UTF_8)
+                : mapper.writeValueAsBytes(portable);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(yaml ? "application/yaml" : MediaType.APPLICATION_JSON_VALUE));
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename(definition.name() + (yaml ? ".yaml" : ".json"))
+                .build());
+        return new ResponseEntity<>(content, headers, HttpStatus.OK);
     }
 
     @GetMapping("/{id}/revisions")
@@ -327,6 +402,30 @@ public class PipelineController {
         return at == null ? null : at.toEpochMilli();
     }
 
+    private static String readImport(MultipartFile file) throws IOException {
+        try (InputStream input = file.getInputStream();
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                if (output.size() + read > MAX_IMPORT_BYTES) {
+                    throw new PipelineLimitExceededException("pipeline import exceeds 4 MiB");
+                }
+                output.write(buffer, 0, read);
+            }
+            return output.toString(StandardCharsets.UTF_8);
+        }
+    }
+
+    private static PipelineDraft draft(PipelineDefinition definition) {
+        return new PipelineDraft(
+                definition.name(),
+                definition.description(),
+                definition.enabled(),
+                definition.stages().stream().map(PipelineDraft.Stage::from).toList(),
+                definition.options());
+    }
+
     private static PipelineDraft draft(SavePipeline body) {
         if (body == null || body.stages() == null) {
             throw new StageRefInvalidException("pipeline stages are required");
@@ -401,7 +500,7 @@ public class PipelineController {
         };
     }
 
-    private static PipelineDefinitionView view(PipelineDefinition definition) {
+    private PipelineDefinitionView view(PipelineDefinition definition) {
         PipelineDefinitionOptions options = definition.options();
         return new PipelineDefinitionView(
                 definition.id(),
@@ -412,6 +511,7 @@ public class PipelineController {
                 options.formatVersion(),
                 options.maxParallelStages(),
                 options.maxParallelInstances(),
+                features.graphEditor(),
                 options.defaultFailurePolicy(),
                 options.runTimeoutSeconds(),
                 options.parameters().stream().map(PipelineParameterPayload::of).toList(),
@@ -546,6 +646,7 @@ public class PipelineController {
             int definitionVersion,
             int formatVersion,
             int maxParallelStages,
+            boolean graphEditorEnabled,
             PipelineRunStatus lastRunStatus,
             UUID activeRunId,
             Long lastRunAtEpochMillis,
@@ -560,6 +661,7 @@ public class PipelineController {
             int formatVersion,
             int maxParallelStages,
             int maxParallelInstances,
+            boolean graphEditorEnabled,
             PipelineFailurePolicy defaultFailurePolicy,
             int runTimeoutSeconds,
             List<PipelineParameterPayload> parameters,

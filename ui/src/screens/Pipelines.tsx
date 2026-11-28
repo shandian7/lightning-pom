@@ -1,10 +1,14 @@
 import {
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RedoOutlined,
+  UndoOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
@@ -29,13 +33,17 @@ import {
   copyPipeline,
   createPipeline,
   deletePipeline,
+  exportPipelineDefinition,
   getPipeline,
+  getPipelineTemplate,
+  importPipelineDefinition,
   isFailure,
   listAgents,
   listAlertChannels,
   listBuildConfigs,
   listPipelines,
   listPipelineRuns,
+  listPipelineTemplates,
   listScripts,
   savePipelineAsTemplate,
   setPipelineEnabled,
@@ -54,6 +62,7 @@ import {
   type PipelineStageConfig,
   type PipelineStageKind,
   type PipelineStageWrite,
+  type PipelineTemplateSummaryView,
   type PipelineWrite,
   type ScriptView,
 } from '../api/api';
@@ -63,10 +72,14 @@ import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { Can } from '../permissions/PermissionProvider';
 import { PipelineChains } from './pipeline/PipelineChains';
+import { PipelineGraphEditor } from './pipeline/PipelineGraphEditor';
+import { PipelineRevisionPanel } from './pipeline/PipelineRevisionPanel';
 import { PipelineRunDetail } from './pipeline/PipelineRunDetail';
 import { PipelineStatusTag } from './pipeline/PipelineStatusTag';
 import { PipelineTemplates } from './pipeline/PipelineTemplates';
 import { PipelineTriggers } from './pipeline/PipelineTriggers';
+import { cloneStagesForInsertion } from './pipeline/graphModel';
+import { useHistoryState } from './pipeline/useHistoryState';
 
 const KIND_OPTIONS = [
   { value: 'BUILD', label: 'BUILD' },
@@ -107,6 +120,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
         id={definitionId}
         report={props.report}
         onBack={() => navigate('')}
+        onOpen={(id) => navigate(id)}
         onRun={(id) => navigate(`runs/${definitionId}/${id}`)}
       />
     );
@@ -340,6 +354,7 @@ function PipelineDefinitionDetail(props: {
   id: string;
   report: Reporter;
   onBack: () => void;
+  onOpen: (id: string) => void;
   onRun: (id: string) => void;
 }) {
   const onReadFailure = props.report('pipeline-detail');
@@ -395,6 +410,29 @@ function PipelineDefinitionDetail(props: {
     setTemplateName('');
   };
 
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    const answer = await importPipelineDefinition(file);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    props.onOpen(answer.id);
+  };
+
+  const exportDefinition = async (format: 'json' | 'yaml') => {
+    setBusy(true);
+    const answer = await exportPipelineDefinition(props.id, format);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    const url = URL.createObjectURL(answer.blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = answer.filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (!definition && !loading) {
     return (
       <Alert
@@ -411,7 +449,38 @@ function PipelineDefinitionDetail(props: {
         <Space wrap>
           <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
           <Typography.Title level={3}>{definition?.name ?? props.id}</Typography.Title>
+          <Button
+            icon={<DownloadOutlined />}
+            loading={busy}
+            onClick={() => void exportDefinition('json')}
+          >
+            {t('pipelines.exportJson')}
+          </Button>
+          <Button
+            icon={<DownloadOutlined />}
+            loading={busy}
+            onClick={() => void exportDefinition('yaml')}
+          >
+            {t('pipelines.exportYaml')}
+          </Button>
           <Can action="MANAGE_PIPELINES">
+            <Button
+              icon={<UploadOutlined />}
+              loading={busy}
+              onClick={() => document.getElementById(`pipeline-import-${props.id}`)?.click()}
+            >
+              {t('pipelines.import')}
+            </Button>
+            <input
+              id={`pipeline-import-${props.id}`}
+              type="file"
+              accept=".json,.yaml,.yml,application/json,application/yaml"
+              hidden
+              onChange={(event) => {
+                void importFile(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
             <Button icon={<EditOutlined />} onClick={() => setEditor(true)}>
               {t('pipelines.edit')}
             </Button>
@@ -456,7 +525,16 @@ function PipelineDefinitionDetail(props: {
           />
         ) : null}
         {definition ? (
-          <PipelineTriggers definitionId={definition.id} report={props.report} />
+          <>
+            <PipelineTriggers definitionId={definition.id} report={props.report} />
+            <PipelineRevisionPanel
+              key={definition.definitionVersion}
+              definitionId={definition.id}
+              definitionVersion={definition.definitionVersion}
+              report={props.report}
+              onRestored={() => void refresh()}
+            />
+          </>
         ) : null}
         {definition ? <PipelineChains definitionId={definition.id} report={props.report} /> : null}
         {definition?.stages.map((stage) => (
@@ -544,15 +622,20 @@ function PipelineEditor(props: {
   report: Reporter;
 }) {
   const onWriteFailure = props.report('pipeline-write');
-  const [name, setName] = useState(props.initial?.name ?? '');
-  const [description, setDescription] = useState(props.initial?.description ?? '');
-  const [enabled, setEnabled] = useState(props.initial?.enabled ?? true);
-  const [stages, setStages] = useState<PipelineStageWrite[]>(
-    () =>
-      props.initial?.stages.map((stage) => ({ ...stage, config: { ...stage.config } })) ?? [
-        newStage(),
-      ],
-  );
+  const initialDraft = {
+    name: props.initial?.name ?? '',
+    description: props.initial?.description ?? '',
+    enabled: props.initial?.enabled ?? true,
+    stages: props.initial?.stages.map((stage) => ({ ...stage, config: { ...stage.config } })) ?? [
+      newStage(),
+    ],
+  };
+  const history = useHistoryState(initialDraft);
+  const draft = history.value;
+  const { name, description, enabled, stages } = draft;
+  const [selectedStageKey, setSelectedStageKey] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<PipelineTemplateSummaryView[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [references, setReferences] = useState<References>({
     builds: [],
     scripts: [],
@@ -580,14 +663,74 @@ function PipelineEditor(props: {
     });
   }, []);
 
+  useEffect(() => {
+    void listPipelineTemplates(1, 200).then((answer) => {
+      if (!isFailure(answer) && answer && Array.isArray(answer.records))
+        setTemplates(answer.records);
+    });
+  }, []);
+
   const updateStage = (index: number, patch: Partial<PipelineStageWrite>) => {
-    setStages((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    const previous = stages[index];
+    const renamed = patch.stageKey && previous && patch.stageKey !== previous.stageKey;
+    history.update((current) => ({
+      ...current,
+      stages: current.stages.map((row, i) => {
+        if (i === index) return { ...row, ...patch };
+        if (
+          renamed &&
+          (row.dependsOn ?? []).some((dependency) => dependency.stageKey === previous?.stageKey)
+        ) {
+          return {
+            ...row,
+            dependsOn: (row.dependsOn ?? []).map((dependency) =>
+              dependency.stageKey === previous?.stageKey
+                ? { ...dependency, stageKey: patch.stageKey ?? dependency.stageKey }
+                : dependency,
+            ),
+          };
+        }
+        return row;
+      }),
+    }));
+    if (renamed && selectedStageKey === previous?.stageKey) {
+      setSelectedStageKey(patch.stageKey ?? null);
+    }
   };
 
   const updateConfig = (index: number, patch: Partial<PipelineStageConfig>) => {
-    setStages((rows) =>
-      rows.map((row, i) => (i === index ? { ...row, config: { ...row.config, ...patch } } : row)),
-    );
+    history.update((current) => ({
+      ...current,
+      stages: current.stages.map((row, i) =>
+        i === index ? { ...row, config: { ...row.config, ...patch } } : row,
+      ),
+    }));
+  };
+
+  const setStages = (
+    next: PipelineStageWrite[] | ((rows: PipelineStageWrite[]) => PipelineStageWrite[]),
+  ) => {
+    history.update((current) => ({
+      ...current,
+      stages: typeof next === 'function' ? next(current.stages) : next,
+    }));
+  };
+
+  const patchDraft = (patch: Partial<typeof draft>) => {
+    history.update((current) => ({ ...current, ...patch }));
+  };
+
+  const insertTemplate = async () => {
+    if (!selectedTemplateId) return;
+    const answer = await getPipelineTemplate(selectedTemplateId);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    const reserved = new Set(stages.map((stage) => stage.stageKey));
+    const inserted = cloneStagesForInsertion(answer.stages, reserved);
+    setStages((rows) => [
+      ...rows,
+      ...inserted.map((stage, index) => ({ ...stage, positionIndex: rows.length + index })),
+    ]);
+    setSelectedTemplateId(null);
   };
 
   const save = async () => {
@@ -622,36 +765,63 @@ function PipelineEditor(props: {
     }
   };
 
+  const visibleStages = stages
+    .map((stage, index) => ({ stage, index }))
+    .filter(({ stage }) => !selectedStageKey || stage.stageKey === selectedStageKey);
+
   return (
     <Modal
       title={props.initial ? t('pipelines.edit') : t('pipelines.create')}
       open
-      width={900}
+      width={1440}
       onCancel={props.onCancel}
       onOk={() => void save()}
       confirmLoading={saving}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         {error ? <Alert type="error" title={error} /> : null}
+        <Space wrap>
+          <Button icon={<UndoOutlined />} disabled={!history.canUndo} onClick={history.undo}>
+            {t('common.undo')}
+          </Button>
+          <Button icon={<RedoOutlined />} disabled={!history.canRedo} onClick={history.redo}>
+            {t('common.redo')}
+          </Button>
+          <Select
+            aria-label={t('pipelines.templates.title')}
+            placeholder={t('pipelines.templates.title')}
+            value={selectedTemplateId}
+            onChange={setSelectedTemplateId}
+            options={templates.map((template) => ({ value: template.id, label: template.name }))}
+            style={{ minWidth: 240 }}
+          />
+          <Button disabled={!selectedTemplateId} onClick={() => void insertTemplate()}>
+            {t('pipelines.templates.instantiate')}
+          </Button>
+        </Space>
         <Space.Compact block>
           <Space.Addon>{t('common.name')}</Space.Addon>
           <Input
             aria-label={t('common.name')}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => patchDraft({ name: event.target.value })}
           />
         </Space.Compact>
         <Typography.Text>{t('pipelines.description')}</Typography.Text>
         <Input.TextArea
           aria-label={t('pipelines.description')}
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(event) => patchDraft({ description: event.target.value })}
         />
         <Space>
           {t('pipelines.enabled')}
-          <Switch checked={enabled} onChange={setEnabled} />
+          <Switch checked={enabled} onChange={(value) => patchDraft({ enabled: value })} />
         </Space>
-        {stages.map((stage, index) => (
+        <PipelineGraphEditor stages={stages} onChange={setStages} onInspect={setSelectedStageKey} />
+        {selectedStageKey ? (
+          <Button onClick={() => setSelectedStageKey(null)}>{t('pipelines.stages')}</Button>
+        ) : null}
+        {visibleStages.map(({ stage, index }) => (
           <Card
             key={`${stage.stageKey}-${stage.kind}`}
             size="small"

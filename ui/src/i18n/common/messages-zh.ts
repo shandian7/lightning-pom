@@ -32,6 +32,8 @@ export const commonZh = {
   'common.save': '保存',
   'common.edit': '编辑',
   'common.delete': '删除',
+  'common.undo': '撤销',
+  'common.redo': '重做',
   'common.readAt': '读到于 {at}',
   'common.readStale': '可能已旧：读到于 {at}',
   'common.name': '名称',

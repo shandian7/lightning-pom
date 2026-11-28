@@ -1,0 +1,414 @@
+import { MinusOutlined, PlusOutlined } from '@ant-design/icons';
+import { Button, Space, Tooltip } from 'antd';
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
+import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, type GraphPoint } from './graphModel';
+
+export type CanvasNode = GraphPoint & {
+  id: string;
+  title: string;
+  subtitle?: string;
+  status?: string;
+  parentId?: string | null;
+};
+
+export type CanvasEdge = {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  state?: string;
+};
+
+type DragState = {
+  start: GraphPoint;
+  origins: Map<string, GraphPoint>;
+  positions: Map<string, GraphPoint>;
+};
+
+type BoxState = {
+  start: GraphPoint;
+  current: GraphPoint;
+};
+
+type PanState = {
+  start: GraphPoint;
+  origin: GraphPoint;
+};
+
+const WIDTH = 960;
+const HEIGHT = 520;
+
+export function PipelineGraphCanvas(props: {
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+  selectedIds?: string[];
+  onSelect?: (ids: string[]) => void;
+  onMove?: (positions: Record<string, GraphPoint>) => void;
+  onConnect?: (from: string, to: string) => void;
+  readOnly?: boolean;
+  criticalPathIds?: string[];
+  label?: string;
+}) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const panRef = useRef<PanState | null>(null);
+  const [preview, setPreview] = useState<Record<string, GraphPoint>>({});
+  const [selectionBox, setSelectionBox] = useState<BoxState | null>(null);
+  const [connectFrom, setConnectFrom] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<GraphPoint>({ x: 0, y: 0 });
+  const selected = new Set(props.selectedIds ?? []);
+  const critical = new Set(props.criticalPathIds ?? []);
+  const displayNodes = props.nodes.map((node) => ({ ...node, ...(preview[node.id] ?? {}) }));
+  const displayById = new Map(displayNodes.map((node) => [node.id, node]));
+
+  const toGraph = (clientX: number, clientY: number): GraphPoint => {
+    const svg = svgRef.current;
+    if (!svg || typeof svg.getScreenCTM !== 'function') return { x: 0, y: 0 };
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return { x: 0, y: 0 };
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const transformed = point.matrixTransform(matrix.inverse());
+    return { x: transformed.x, y: transformed.y };
+  };
+
+  const selectNode = (id: string, additive: boolean) => {
+    if (!props.onSelect) return;
+    if (!additive) return props.onSelect([id]);
+    props.onSelect(
+      selected.has(id) ? [...selected].filter((key) => key !== id) : [...selected, id],
+    );
+  };
+
+  const beginNodeDrag = (event: ReactPointerEvent<SVGGElement>, id: string) => {
+    event.stopPropagation();
+    if (props.readOnly) return selectNode(id, event.shiftKey);
+    if (connectFrom) {
+      if (connectFrom !== id) props.onConnect?.(connectFrom, id);
+      setConnectFrom(null);
+      return;
+    }
+    const ids = event.shiftKey
+      ? [...new Set([...selected, id])]
+      : selected.has(id)
+        ? [...selected]
+        : [id];
+    props.onSelect?.(ids);
+    const origins = new Map<string, GraphPoint>();
+    for (const key of ids) {
+      const node = displayById.get(key);
+      if (node) origins.set(key, { x: node.x, y: node.y });
+    }
+    dragRef.current = {
+      start: toGraph(event.clientX, event.clientY),
+      origins,
+      positions: new Map(origins),
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const beginBackground = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.button === 1) {
+      panRef.current = { start: { x: event.clientX, y: event.clientY }, origin: pan };
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      return;
+    }
+    if (event.button !== 0 || props.readOnly) return;
+    const start = toGraph(event.clientX, event.clientY);
+    setSelectionBox({ start, current: start });
+    if (!event.shiftKey) props.onSelect?.([]);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const move = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (panRef.current) {
+      const scale = WIDTH / (svgRef.current?.clientWidth || WIDTH);
+      setPan({
+        x: panRef.current.origin.x - (event.clientX - panRef.current.start.x) * scale,
+        y: panRef.current.origin.y - (event.clientY - panRef.current.start.y) * scale,
+      });
+      return;
+    }
+    const point = toGraph(event.clientX, event.clientY);
+    if (dragRef.current) {
+      const dx = point.x - dragRef.current.start.x;
+      const dy = point.y - dragRef.current.start.y;
+      const positions = new Map<string, GraphPoint>();
+      for (const [id, origin] of dragRef.current.origins) {
+        positions.set(id, { x: Math.max(0, origin.x + dx), y: Math.max(0, origin.y + dy) });
+      }
+      dragRef.current.positions = positions;
+      setPreview(Object.fromEntries(positions));
+      return;
+    }
+    if (selectionBox) setSelectionBox({ ...selectionBox, current: point });
+  };
+
+  const end = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (dragRef.current) {
+      props.onMove?.(Object.fromEntries(dragRef.current.positions));
+      dragRef.current = null;
+      setPreview({});
+    }
+    if (selectionBox) {
+      const x = Math.min(selectionBox.start.x, selectionBox.current.x);
+      const y = Math.min(selectionBox.start.y, selectionBox.current.y);
+      const right = Math.max(selectionBox.start.x, selectionBox.current.x);
+      const bottom = Math.max(selectionBox.start.y, selectionBox.current.y);
+      const ids = displayNodes
+        .filter(
+          (node) =>
+            node.x < right &&
+            node.x + GRAPH_NODE_WIDTH > x &&
+            node.y < bottom &&
+            node.y + GRAPH_NODE_HEIGHT > y,
+        )
+        .map((node) => node.id);
+      props.onSelect?.(event.shiftKey ? [...new Set([...selected, ...ids])] : ids);
+      setSelectionBox(null);
+    }
+    panRef.current = null;
+  };
+
+  const wheel = (event: WheelEvent<SVGSVGElement>) => {
+    event.preventDefault();
+    const next = Math.min(2, Math.max(0.35, zoom - event.deltaY * 0.001));
+    setZoom(next);
+  };
+
+  const edgePath = (edge: CanvasEdge) => {
+    const from = displayById.get(edge.from);
+    const to = displayById.get(edge.to);
+    if (!from || !to) return '';
+    const startX = from.x + GRAPH_NODE_WIDTH;
+    const startY = from.y + GRAPH_NODE_HEIGHT / 2;
+    const endX = to.x;
+    const endY = to.y + GRAPH_NODE_HEIGHT / 2;
+    const bend = Math.max(36, Math.abs(endX - startX) / 2);
+    return `M ${startX} ${startY} C ${startX + bend} ${startY}, ${endX - bend} ${endY}, ${endX} ${endY}`;
+  };
+
+  const minimapWidth = 180;
+  const minimapHeight = 96;
+  const bounds = displayNodes.reduce(
+    (acc, node) => ({
+      maxX: Math.max(acc.maxX, node.x + GRAPH_NODE_WIDTH),
+      maxY: Math.max(acc.maxY, node.y + GRAPH_NODE_HEIGHT),
+    }),
+    { maxX: WIDTH, maxY: HEIGHT },
+  );
+  const miniScale = Math.min(minimapWidth / bounds.maxX, minimapHeight / bounds.maxY);
+
+  const nodePaint = (node: CanvasNode) => {
+    const failed = node.status === 'FAILED' || node.status === 'ABNORMAL';
+    const waiting = node.status === 'WAITING_APPROVAL' || node.status === 'QUEUED';
+    const active = node.status === 'RUNNING' || node.status === 'SUCCEEDED';
+    const emphasized = selected.has(node.id) || critical.has(node.id) || failed || active;
+    return {
+      stroke: failed
+        ? 'var(--lp-danger)'
+        : waiting
+          ? 'var(--lp-warning)'
+          : emphasized
+            ? 'var(--lp-accent)'
+            : 'var(--lp-card-line)',
+      strokeWidth: emphasized ? 2 : 1,
+    };
+  };
+
+  return (
+    <div className="pipeline-graph-canvas">
+      <div className="pipeline-graph-toolbar">
+        <Space>
+          <Tooltip title="Zoom out">
+            <Button
+              size="small"
+              icon={<MinusOutlined />}
+              onClick={() => setZoom((value) => Math.max(0.35, value - 0.15))}
+            />
+          </Tooltip>
+          <span className="pipeline-graph-zoom">{Math.round(zoom * 100)}%</span>
+          <Tooltip title="Zoom in">
+            <Button
+              size="small"
+              icon={<PlusOutlined />}
+              onClick={() => setZoom((value) => Math.min(2, value + 0.15))}
+            />
+          </Tooltip>
+          <Button
+            size="small"
+            onClick={() => {
+              setZoom(1);
+              setPan({ x: 0, y: 0 });
+            }}
+          >
+            Reset
+          </Button>
+        </Space>
+        {!props.readOnly ? (
+          <span className="pipeline-graph-hint">
+            Drag to move · Box to select · Ports to connect
+          </span>
+        ) : null}
+      </div>
+      <svg
+        ref={svgRef}
+        className="pipeline-graph-svg"
+        viewBox={`${pan.x} ${pan.y} ${WIDTH / zoom} ${HEIGHT / zoom}`}
+        role="img"
+        aria-label={props.label ?? 'Pipeline graph'}
+        onPointerDown={beginBackground}
+        onPointerMove={move}
+        onPointerUp={end}
+        onPointerCancel={end}
+        onWheel={wheel}
+      >
+        <defs>
+          <marker
+            id="pipeline-arrow"
+            markerWidth="8"
+            markerHeight="8"
+            refX="7"
+            refY="4"
+            orient="auto"
+          >
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--lp-line-strong)" />
+          </marker>
+          <pattern id="pipeline-dots" width="20" height="20" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="1" fill="var(--lp-line)" />
+          </pattern>
+        </defs>
+        <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#pipeline-dots)" />
+        {props.edges.map((edge) => (
+          <path
+            key={edge.id}
+            d={edgePath(edge)}
+            fill="none"
+            stroke={
+              critical.has(edge.from) && critical.has(edge.to)
+                ? 'var(--lp-accent)'
+                : 'var(--lp-line-strong)'
+            }
+            strokeWidth={critical.has(edge.from) && critical.has(edge.to) ? 2.5 : 1.5}
+            markerEnd="url(#pipeline-arrow)"
+          />
+        ))}
+        {displayNodes.map((node) => (
+          // biome-ignore lint/a11y/useSemanticElements: SVG graph nodes cannot be HTML buttons.
+          <g
+            key={node.id}
+            className={`pipeline-graph-node ${selected.has(node.id) ? 'is-selected' : ''} ${critical.has(node.id) ? 'is-critical' : ''}`}
+            transform={`translate(${node.x} ${node.y})`}
+            role="button"
+            tabIndex={0}
+            data-status={node.status ?? ''}
+            aria-label={`${node.title}${node.subtitle ? `, ${node.subtitle}` : ''}`}
+            onPointerDown={(event) => beginNodeDrag(event, node.id)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                selectNode(node.id, event.shiftKey);
+              }
+            }}
+          >
+            <rect
+              width={GRAPH_NODE_WIDTH}
+              height={GRAPH_NODE_HEIGHT}
+              rx={8}
+              fill="var(--lp-card)"
+              {...nodePaint(node)}
+            />
+            <text
+              x={12}
+              y={25}
+              fill="var(--lp-ink)"
+              fontSize={13}
+              fontWeight={600}
+              pointerEvents="none"
+            >
+              {node.title}
+            </text>
+            <text x={12} y={45} fill="var(--lp-ink-3)" fontSize={11} pointerEvents="none">
+              {node.subtitle ?? node.status ?? ''}
+            </text>
+            {!props.readOnly ? (
+              <>
+                <circle
+                  cx={0}
+                  cy={GRAPH_NODE_HEIGHT / 2}
+                  r={5}
+                  fill="var(--lp-panel)"
+                  stroke="var(--lp-accent)"
+                  strokeWidth={2}
+                  cursor="crosshair"
+                  data-graph-port
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    if (connectFrom && connectFrom !== node.id)
+                      props.onConnect?.(connectFrom, node.id);
+                    setConnectFrom(null);
+                  }}
+                />
+                <circle
+                  cx={GRAPH_NODE_WIDTH}
+                  cy={GRAPH_NODE_HEIGHT / 2}
+                  r={5}
+                  fill="var(--lp-panel)"
+                  stroke="var(--lp-accent)"
+                  strokeWidth={2}
+                  cursor="crosshair"
+                  data-graph-port
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    setConnectFrom(node.id);
+                  }}
+                />
+              </>
+            ) : null}
+          </g>
+        ))}
+        {selectionBox ? (
+          <rect
+            x={Math.min(selectionBox.start.x, selectionBox.current.x)}
+            y={Math.min(selectionBox.start.y, selectionBox.current.y)}
+            width={Math.abs(selectionBox.current.x - selectionBox.start.x)}
+            height={Math.abs(selectionBox.current.y - selectionBox.start.y)}
+            fill="var(--lp-accent-soft-strong)"
+            stroke="var(--lp-accent)"
+            strokeDasharray="4 3"
+          />
+        ) : null}
+      </svg>
+      <svg
+        className="pipeline-graph-minimap"
+        width={minimapWidth}
+        height={minimapHeight}
+        viewBox={`0 0 ${minimapWidth} ${minimapHeight}`}
+        aria-label="Pipeline graph minimap"
+      >
+        <rect width={minimapWidth} height={minimapHeight} fill="var(--lp-panel-2)" />
+        {displayNodes.map((node) => (
+          <rect
+            key={node.id}
+            x={node.x * miniScale}
+            y={node.y * miniScale}
+            width={GRAPH_NODE_WIDTH * miniScale}
+            height={GRAPH_NODE_HEIGHT * miniScale}
+            fill={selected.has(node.id) ? 'var(--lp-accent)' : 'var(--lp-line-strong)'}
+          />
+        ))}
+        <rect
+          x={-pan.x * zoom * miniScale}
+          y={-pan.y * zoom * miniScale}
+          width={WIDTH * miniScale}
+          height={HEIGHT * miniScale}
+          fill="none"
+          stroke="var(--lp-accent)"
+        />
+      </svg>
+      {connectFrom ? <div className="pipeline-graph-connect">Select a target stage</div> : null}
+    </div>
+  );
+}

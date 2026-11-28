@@ -273,8 +273,10 @@ class RestSurfaceInventoryTest {
             "POST /api/v1/updates/platform/jobs",
             // The pipeline surface: definitions, their runs, and the run detail the console reads.
             "POST /api/v1/pipelines",
+            "POST /api/v1/pipelines/import",
             "GET /api/v1/pipelines",
             "GET /api/v1/pipelines/{id}",
+            "GET /api/v1/pipelines/{id}/export",
             "PUT /api/v1/pipelines/{id}",
             "PATCH /api/v1/pipelines/{id}",
             "GET /api/v1/pipelines/{id}/revisions",

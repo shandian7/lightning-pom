@@ -90,6 +90,7 @@ GET	/api/v1/pipeline-templates/{templateId}	pipelines	fixture	pipeline_phase2.js
 GET	/api/v1/pipelines	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}/chains	pipelines	fixture	pipelines.json
+GET	/api/v1/pipelines/{id}/export	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}/revisions	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}/revisions/{version}	pipelines	fixture	pipelines.json
 GET	/api/v1/pipelines/{id}/runs	pipelines	fixture	pipelines.json

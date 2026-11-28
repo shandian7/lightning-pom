@@ -60,7 +60,7 @@ Refusals from `AgentSessionHandler` (protocol code `UNAUTHORIZED` and friends) a
 
 ## Route directory
 
-The 280 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
+The 282 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
 
 ### Session and accounts
 | Method Path | Session body / params | Response | Notes |
@@ -385,7 +385,7 @@ Phase three turns pipelines into a declarative orchestration engine: bounded acy
 | Method | Path | Permission | Request → response | Meaning |
 |---|---|---|---|---|
 | POST | `/api/v1/pipelines` | `MANAGE_PIPELINES` | `PipelineDefinitionV2` → 201 definition | Explicit `formatVersion=2`; 1–100 stages |
-| GET | `/api/v1/pipelines/{id}` | `READ_PIPELINE_DETAILS` | — → definition | Includes parameters/concurrency/stages/revision |
+| GET | `/api/v1/pipelines/{id}` | `READ_PIPELINE_DETAILS` | — → definition | Includes parameters/concurrency/stages/revision/graphEditorEnabled |
 | PUT | `/api/v1/pipelines/{id}` | `MANAGE_PIPELINES` | `PipelineDefinitionV2` → 200 | Full v2 save; active runs allow name/description only |
 | POST | `/api/v1/pipelines/{id}/validate` | `MANAGE_PIPELINES` | definition → `ValidationResult` | Validates without saving |
 | POST | `/api/v1/pipelines/{id}/upgrade-format` | `MANAGE_PIPELINES` | `{toVersion:2}` → draft | v1→v2 only; no persistence |
@@ -394,15 +394,15 @@ Phase three turns pipelines into a declarative orchestration engine: bounded acy
 | `GET` | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | `?current=&size=&beforeVersion=` → revisions | Immutable versions |
 | `GET` | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | Full definition and changeSummary |
 | `POST` | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{name?,changeSummary?}` → 201 new version | Never overwrites history |
-| GET | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → file | No plaintext secrets |
-| POST | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB; disabled by default |
+| `GET` | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → file | No plaintext secrets |
+| `POST` | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB; disabled by default |
 | GET | `/api/v1/pipelines/{id}/triggers` | `READ_PIPELINE_DETAILS` | — → `[PipelineTriggerView]` | Never returns the hook secret |
 | POST | `/api/v1/pipelines/{id}/triggers` | `MANAGE_PIPELINE_TRIGGERS` | `{kind,cronExpression?,timezone?,enabled?}` → 201 | Resource-style v2 creation |
 | PATCH/DELETE | `/api/v1/pipeline-triggers/{triggerId}` | `MANAGE_PIPELINE_TRIGGERS` | `{enabled?,cronExpression?,timezone?}` → 200/204 | Optimistic version check |
 | POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?,dryRun?}` → 202 `{id}` | Idempotent replay is 200; v2 QUEUED holds no active slot; dryRun creates a `DRY_RUN` run whose stages are all `SKIPPED/DRY_RUN`, with no external side effects |
 | GET | `/api/v1/pipeline-runs` | `READ_PIPELINES` | `?definitionId=&status=&from=&to=&current=&size=` → page | Redacted OBSERVER summary |
 | GET | `/api/v1/pipeline-runs/{runId}` | `READ_PIPELINE_DETAILS` | — → `PipelineRunView` | Includes lineage/queue/executionMode |
-| `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | Nodes/edges/status/current attempt/outputs |
+| `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | Nodes/edges/instances/attempts/duration/condition and join results/queue/sub-run/blocking reason/outputs |
 | GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?stageKey=&includeAttempts=` → `[StageInstanceView]` | v2 returns parent/instance aggregates and attempts with `instanceKey/instanceIndex/matrixValuesJson/aggregateStageRunId/parentStageRunId` |
 | GET | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs` | `READ_PIPELINE_DETAILS` | `?attempt=&afterSeq=&limit=` → `LogPage` | Defaults to the current attempt |
 | GET | `/api/v1/pipeline-runs/{runId}/artifacts` | `READ_PIPELINE_DETAILS` | `?stageRunId=&attempt=` → artifact roots | Cross-tenant requires `READ_ARTIFACT` |
@@ -594,5 +594,6 @@ Input, stdin close and cancel write no audit event; only the open writes `docker
 - 2026-11-28 · Phase-three 3B.1 composition (no T cell; **routes 270 → 274, migrations 129 → 131, tables 87 → 98, audit verbs 152 → 154**; frames/actions/menus unchanged) · `sha256:8625393fee5307ab5580611fb749330b4d184e992c739aeb2c32b51ede868861` · adds SYNC/ASYNC sub-pipelines, parent/root lineage, explicit parameter/output/artifact mappings, cancellation cascades, immutable revisions/restore, 24-hour simulation and `DRY_RUN`; V130 supplies ASYNC event CAS and later composition tables, while V131 stores revisions and simulation results. Same-tenant chains, cross-tenant authorization, matrices/loops and BRANCH quorum remain in later batches.
 - 2026-11-28 · Phase-three 3B.2 same-tenant chains (no T cell; **routes 274 → 279, actions 51 → 52, migrations 131 → 132, audit verbs 154 → 160**; frames/menus/tables unchanged) · `sha256:06672aa093c11e7c3700e8c4142d04cee35776d5f58579f8ee09b0d248236433` · adds chain CRUD and event reads, `MANAGE_PIPELINE_CHAINS`, terminal-transaction outbox, idempotent dispatch, SKIP/QUEUE, TTL/depth/lineage/cycle/queue guards, audit and `pipeline_chain_event_total`; audit verbs are `pipeline.chain.create/update/delete/dispatch/skip/fail`. V132 adds chain soft deletion and query indexes. Cross-tenant grants, template sharing, the unified queue and 3E quotas are outside this batch.
 - 2026-11-28 · Phase-three 3C advanced orchestration (no T cell; **routes 279 → 280, migrations 132 → 133, tables 98 → 99, audit verbs 160 → 161**; frames/actions/menus unchanged) · `sha256:4cfafd753905fa37aedde4aedf01a367f2b39cd7dc18f5d4f38a877fca596da2` · adds ANY/QUORUM thresholds and short-circuit cancellation, matrices/dynamic fan-out, FOR_EACH/WHILE, parent/instance aggregation and output collection, BRANCH quorum per-approver votes/CAS, and V133 idempotent stage/instance retry requests with `pipeline.run.retry.stage`. Run details collapse instances, show approval votes and retry stages. Old attempts, logs and artifacts are preserved; the v1 path is unchanged.
+- 2026-11-28 · Phase-three 3D workbench contracts (no T cell; **routes 280 → 282, migrations 133 → 134, audit verbs 161 → 163**; frames/actions/menus/tables unchanged) · `sha256:315ac17141a55066df5be07ab14e08bcf5f1f5f52d5807ce1b596bcf43e28613` · adds JSON/YAML import/export, the `graphEditorEnabled` capability and an expanded run-graph DTO covering instances, attempts, duration, condition/join results, queue, sub-runs and blocking reasons. V134 registers the `pipeline.import/export` audit verbs. Imports are disabled drafts limited to 4 MiB; exports contain no plaintext secrets.
 
 ---

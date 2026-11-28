@@ -8,6 +8,11 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ### Added
 
+- Phase-three 3D pipeline workbench: SVG graph editing with drag/connect,
+  auto-layout, zoom/minimap, multi-select copy/paste and undo/redo; node
+  inspection and graph validation; revision diff/restore; template subgraph
+  insertion; JSON/YAML import/export; and a live run graph with attempts,
+  instances, critical path, blocking reasons, outputs, logs and artifacts.
 - Phase-three 3C advanced orchestration: ANY/QUORUM short-circuiting,
   matrices/dynamic fan-out, FOR_EACH/WHILE loops, BRANCH quorum votes,
   instance-aware run details and idempotent manual stage/instance retry.

@@ -221,6 +221,7 @@ migration	V130	pipeline_composition
 migration	V131	pipeline_revisions_simulation
 migration	V132	pipeline_chain_operations
 migration	V133	pipeline_stage_retry
+migration	V134	pipeline_workbench_audit
 migration	V14	asset
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
@@ -427,6 +428,7 @@ route	GET /api/v1/pipeline-templates/{templateId}
 route	GET /api/v1/pipelines	
 route	GET /api/v1/pipelines/{id}	
 route	GET /api/v1/pipelines/{id}/chains	
+route	GET /api/v1/pipelines/{id}/export	
 route	GET /api/v1/pipelines/{id}/revisions	
 route	GET /api/v1/pipelines/{id}/revisions/{version}	
 route	GET /api/v1/pipelines/{id}/runs	
@@ -533,6 +535,7 @@ route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry
 route	POST /api/v1/pipeline-templates	
 route	POST /api/v1/pipeline-templates/{templateId}/instantiate	
 route	POST /api/v1/pipelines	
+route	POST /api/v1/pipelines/import	
 route	POST /api/v1/pipelines/{id}/chains	
 route	POST /api/v1/pipelines/{id}/copy	
 route	POST /api/v1/pipelines/{id}/revisions/{version}/restore	
@@ -810,7 +813,9 @@ verb	pipeline.chain.update
 verb	pipeline.copy	
 verb	pipeline.create	
 verb	pipeline.delete	
+verb	pipeline.export	
 verb	pipeline.graph.upgrade	
+verb	pipeline.import	
 verb	pipeline.pause	
 verb	pipeline.rerun	
 verb	pipeline.resume	

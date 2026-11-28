@@ -56,6 +56,8 @@ public final class ManagePipelinesUseCase {
     public static final String VALIDATE = "pipeline.validate";
     public static final String UPGRADE = "pipeline.graph.upgrade";
     public static final String RESTORE = "pipeline.revision.restore";
+    public static final String IMPORT = "pipeline.import";
+    public static final String EXPORT = "pipeline.export";
 
     private final PipelineStore store;
     private final PipelineValidator validator;
@@ -143,6 +145,12 @@ public final class ManagePipelinesUseCase {
             return null;
         });
         return definition;
+    }
+
+    public PipelineDefinition importDefinition(Principal caller, TenantId tenant, PipelineDraft draft, Instant now) {
+        PipelineDraft disabledDraft =
+                new PipelineDraft(draft.name(), draft.description(), false, draft.stages(), draft.options());
+        return create(caller, tenant, disabledDraft, IMPORT, now);
     }
 
     public PipelineDefinition update(Principal caller, TenantId tenant, UUID id, PipelineDraft draft, Instant now) {
@@ -323,6 +331,26 @@ public final class ManagePipelinesUseCase {
     public PipelineDefinition view(Principal caller, TenantId tenant, UUID id) {
         RoleBasedAuthorizer.require(caller, Action.READ_PIPELINE_DETAILS, tenant);
         return requireDefinition(tenant, id);
+    }
+
+    public PipelineDefinition exportDefinition(Principal caller, TenantId tenant, UUID id, Instant now) {
+        RoleBasedAuthorizer.require(caller, Action.READ_PIPELINE_DETAILS, tenant);
+        PipelineDefinition definition = requireDefinition(tenant, id);
+        unitOfWork.run(() -> {
+            audit.append(AuditEvent.of(
+                    tenant,
+                    caller.id(),
+                    EXPORT,
+                    AuditTargets.PIPELINE + id,
+                    AuditDetails.of(
+                            "definitionId",
+                            id.toString(),
+                            "format",
+                            definition.options().formatVersion()),
+                    now));
+            return null;
+        });
+        return definition;
     }
 
     public PipelineValidationResult validate(

@@ -122,6 +122,11 @@ beforeEach(() => {
   answer = async (url) => {
     if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
     if (url.endsWith('/triggers')) return json([]);
+    if (url.includes('/revisions?'))
+      return json({ records: [], total: 0, size: 50, current: 1, pages: 0 });
+    if (url.endsWith('/graph')) return json({ nodes: [], edges: [] });
+    if (url.startsWith('/api/v1/pipeline-templates?'))
+      return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
     if (url.includes('/chains?'))
       return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
     if (url.includes('/chain-events?'))

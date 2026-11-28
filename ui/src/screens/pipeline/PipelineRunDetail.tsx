@@ -40,6 +40,7 @@ import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { Can } from '../../permissions/PermissionProvider';
 import { PipelineChainEvents } from './PipelineChainEvents';
+import { PipelineRunGraph } from './PipelineRunGraph';
 import { PipelineStatusTag } from './PipelineStatusTag';
 
 const ACTIVE: PipelineRunStatus[] = ['QUEUED', 'RUNNING', 'PAUSED'];
@@ -120,7 +121,15 @@ export function PipelineRunDetail(props: {
     return good;
   }, [props.runId, onReadFailure]);
 
-  const { refresh } = useLiveRefresh(reload);
+  const { refresh } = useLiveRefresh(reload, {
+    active: run !== null && ACTIVE.includes(run.status),
+    subject: props.runId,
+  });
+
+  const inspectStage = (stageKey: string) => {
+    const stage = stages.find((row) => row.stageKey === stageKey && row.rowRole === 'AGGREGATE');
+    if (stage) setLogStage(stage);
+  };
 
   const cancel = async () => {
     setBusy(true);
@@ -485,10 +494,21 @@ export function PipelineRunDetail(props: {
             ]}
           />
         ) : null}
+        {run ? (
+          <PipelineRunGraph
+            runId={run.id}
+            active={ACTIVE.includes(run.status)}
+            snapshot={run.definitionSnapshot}
+            report={props.report}
+            onInspectStage={inspectStage}
+          />
+        ) : null}
         {run ? <PipelineChainEvents runId={run.id} report={props.report} /> : null}
         <Typography.Title level={4}>{t('pipelines.timeline')}</Typography.Title>
         {timeline.length ? <Timeline items={timeline} /> : <Empty />}
-        <Typography.Title level={4}>{t('pipelines.artifacts')}</Typography.Title>
+        <Typography.Title level={4} id="pipeline-artifacts">
+          {t('pipelines.artifacts')}
+        </Typography.Title>
         <Table
           rowKey="id"
           dataSource={artifacts}

@@ -1,7 +1,7 @@
-# Runbook：流水线取消、异常恢复与租约（二期 + 三期 3C）
+# Runbook：流水线取消、异常恢复与租约（二期 + 三期 3D）
 
 **适用**：OWNER / OPERATOR；平台管理员不参与租户业务操作。
-HTTP 形状见 `docs/API.md`；v2 执行器已交付至 3C，其余三期能力按该文标注为规划。
+HTTP 形状见 `docs/API.md`；v2 执行器与可视化工作台已交付至 3D，其余三期能力按该文标注为规划。
 
 ## 1. 运行与排障入口
 
@@ -152,7 +152,17 @@ WHERE tenant_id = ? AND run_id = ?;
 - ASYNC 输出未回续时先查子 run 是否终态、`pipeline_subrun_event` 是否 `PENDING/CLAIMED/FAILED`，再查 claim 是否过期；不要手工把事件改成 `APPLIED`，输出与产物引用必须在同一事务应用。
 - revision 恢复生成新版本，不覆盖历史；保留策略为最近 100 个且不超过 365 天。
 
-## 12. 指标与告警
+## 12. 三期可视化工作台（3D 已交付）
+
+- 定义编辑器的图位置仅用于当前浏览会话，保存时以 `positionIndex` 与 `dependsOn` 为准；拖动节点不会改变执行语义。
+- 拖拽阶段端口建立依赖；框选或 Shift 多选后可复制/粘贴子图，粘贴会重命名阶段并重映射子图内部依赖。撤销/重做覆盖当前编辑草稿。
+- 图校验会拒绝重复阶段键、缺失/自依赖和环；服务端保存时仍再次校验，前端校验不是授权边界。
+- 版本面板比较两个不可变 revision 的 JSON 快照；恢复会创建新版本，不覆盖历史。
+- JSON/YAML 导入创建禁用草稿（4 MiB 上限），导出只包含可移植定义，不包含 secret 明文。模板插入会复制阶段并重新绑定内部依赖。
+- 运行图每 5 秒刷新活跃运行；关键路径来自运行快照。节点检查器展示 attempt、实例、耗时、队列/阻塞原因、子 run 与输出；日志和产物继续使用原有权限与游标接口。
+- `lightningpom.pipeline.graph-editor.enabled=false` 时定义响应不宣告工作台能力；已有运行图仍可用于排障。
+
+## 13. 指标与告警
 
 至少关注：
 
@@ -167,13 +177,13 @@ WHERE tenant_id = ? AND run_id = ?;
 
 `pipeline_lease_recovered_total` 持续增长时检查实例时钟、数据库锁等待和 agent 心跳；`pipeline_cancel_ack_timeout_total` 增长时检查 agent 版本、网络与进程树 ACK。
 
-## 13. 特性开关
+## 14. 特性开关
 
 - `lightningpom.pipeline.enabled=false`：关闭 pipeline 控制器与执行组件，权限快照过滤 `pipelines` 页面和按钮，API 返回 404。
-- V118–V133 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，链另受 `lightningpom.pipeline.chains.enabled=false` 控制，矩阵/循环/高级 join 分别受 `matrix/loops/joins.enabled=false` 控制。
+- V118–V134 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，链另受 `lightningpom.pipeline.chains.enabled=false` 控制，矩阵/循环/高级 join 分别受 `matrix/loops/joins.enabled=false` 控制，图编辑器受 `lightningpom.pipeline.graph-editor.enabled=false` 控制。
 - 关闭开关不会取消已经存在的 run 数据库事实，但控制面不再推进它们；重新打开后由 reconciler 按租约规则收敛。
 
-## 14. 明确不做
+## 15. 明确不做
 
 - 不自动续跑、不把 `ABNORMAL` 显示为已取消；自动重试只按 v2 显式策略执行。
 - 不做有环图、跨集群调度、无界扇出/循环或运行期任意改图。

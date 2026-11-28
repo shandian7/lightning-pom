@@ -121,6 +121,12 @@ class AuditActionVocabularyInventoryTest {
                 "pipeline.revision.restore",
                 "ManagePipelinesUseCase - an immutable definition revision was restored as a new version");
         VOCABULARY.put(
+                "pipeline.import",
+                "ManagePipelinesUseCase - a portable JSON or YAML definition was imported as a disabled draft");
+        VOCABULARY.put(
+                "pipeline.export",
+                "ManagePipelinesUseCase - a portable definition view was exported without plaintext secrets");
+        VOCABULARY.put(
                 "pipeline.simulate",
                 "SimulatePipelineUseCase - a side-effect-free graph prediction was stored for twenty-four hours");
         VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");

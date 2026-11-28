@@ -358,6 +358,20 @@ test('the pipeline page lists a definition created through the API', async (t) =
     await page.waitForURL(new RegExp(`#/pipelines/${pipelineId}$`));
     await content.getByText('自动触发').waitFor({ timeout: 15_000 });
     assert.match(await content.textContent(), /0 0 \* \* \*/);
+    await content.getByText('定义版本').waitFor({ timeout: 15_000 });
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      content.getByRole('button', { name: /导出 JSON/ }).click(),
+    ]);
+    assert.match(download.suggestedFilename(), /\.json$/);
+
+    await content.getByRole('button', { name: /编\s*辑/ }).click();
+    const graph = page.locator('.pipeline-graph-canvas');
+    await graph.waitFor({ timeout: 15_000 });
+    await graph.getByRole('button', { name: 'build-app, BUILD' }).waitFor();
+    await page.getByText(/图结构有效|Graph is valid/).waitFor();
+    await page.locator('.ant-modal-footer .ant-btn:not(.ant-btn-primary)').click();
 
     await content.getByRole('button', { name: /←\s*流水线/ }).click();
     await page.waitForURL(/#\/pipelines$/);
@@ -529,6 +543,46 @@ test('the run detail expands a matrix instance and retries only that instance', 
         });
         return;
       }
+      if (path.endsWith('/graph')) {
+        const graphNode = (id, parentId, instanceIndex, instanceKey) => ({
+          id,
+          parentId,
+          stageKey: 'build-app',
+          kind: 'BUILD',
+          positionIndex: 0,
+          status: 'RUNNING',
+          reason: null,
+          errorCode: null,
+          currentAttempt: 1,
+          maxAttempts: 2,
+          instanceKey,
+          instanceIndex,
+          targetKey: '',
+          matrixValuesJson: '{}',
+          startedAtEpochMillis: 1,
+          endedAtEpochMillis: null,
+          durationMillis: 10,
+          conditionResult: null,
+          joinResult: null,
+          queueState: null,
+          concurrencyKey: null,
+          subRunId: null,
+          blockingReason: null,
+          outputs: {},
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            nodes: [
+              graphNode('stage-parent', null, 0, ''),
+              graphNode('stage-instance', 'stage-parent', 0, 'instance-linux'),
+            ],
+            edges: [],
+          }),
+        });
+        return;
+      }
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -540,6 +594,11 @@ test('the run detail expands a matrix instance and retries only that instance', 
       waitUntil: 'domcontentloaded',
     });
     const content = page.locator('.ant-layout-content');
+    const runGraph = content.locator('.pipeline-graph-canvas');
+    await runGraph.waitFor({ timeout: 15_000 });
+    assert.equal(await runGraph.locator('.pipeline-graph-node').count(), 2);
+    await runGraph.getByRole('button', { name: /build-app, 实例 0 · RUNNING/ }).click();
+    await content.getByText('attempt 1/2').waitFor();
     await content.getByText(/实例\s*\(1\)/).click();
     const label = content.getByText(/实例 #0 · os=linux · repeat=1/);
     await label.waitFor();

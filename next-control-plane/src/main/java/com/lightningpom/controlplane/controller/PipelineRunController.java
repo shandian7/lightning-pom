@@ -22,6 +22,7 @@ import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageRetryAccepted;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
@@ -154,27 +155,55 @@ public class PipelineRunController {
     public PipelineGraphView graph(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
         PipelineRun run = view.run(caller, caller.tenant(), Uuids.repository(runId));
         List<PipelineStageRun> rows = view.stages(caller, caller.tenant(), run.id());
-        Map<String, PipelineStageRun> aggregates = new LinkedHashMap<>();
-        rows.stream()
-                .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                        && stage.execution().parentStageRunId() == null)
-                .forEach(stage -> aggregates.put(stage.stageKey(), stage));
+        PipelineDefinitionSnapshot snapshot = snapshot(run);
+        Map<String, PipelineStageSnapshot> definitions = new LinkedHashMap<>();
+        for (var definition : snapshot.stages()) {
+            definitions.put(definition.stageKey(), definition);
+        }
+        boolean instanceGraph = rows.stream().anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE);
+        Map<String, PipelineStageRun> topLevel = new LinkedHashMap<>();
+        Map<UUID, PipelineStageRun> instances = new LinkedHashMap<>();
+        for (PipelineStageRun row : rows) {
+            if (row.execution().parentStageRunId() == null) {
+                if (!instanceGraph || row.rowRole() == PipelineStageRowRole.AGGREGATE) {
+                    topLevel.putIfAbsent(row.stageKey(), row);
+                }
+            } else if (row.rowRole() == PipelineStageRowRole.AGGREGATE) {
+                instances.put(row.id(), row);
+            }
+        }
+        Instant now = clock.instant();
+        Map<String, String> nodeIds = new LinkedHashMap<>();
         List<PipelineGraphNodeView> nodes = new ArrayList<>();
+        for (var definition : snapshot.stages()) {
+            PipelineStageRun stage = topLevel.get(definition.stageKey());
+            String nodeId = stage == null
+                    ? "stage:" + definition.stageKey()
+                    : stage.id().toString();
+            nodeIds.put(definition.stageKey(), nodeId);
+            nodes.add(graphNode(nodeId, null, definition, stage, now));
+        }
+        for (PipelineStageRun instance : instances.values()) {
+            PipelineStageSnapshot definition = definitions.get(instance.stageKey());
+            if (definition != null) {
+                nodes.add(graphNode(
+                        instance.id().toString(),
+                        instance.execution().parentStageRunId().toString(),
+                        definition,
+                        instance,
+                        now));
+            }
+        }
         List<PipelineGraphEdgeView> edges = new ArrayList<>();
-        for (var definition : snapshot(run).stages()) {
-            PipelineStageRun stage = aggregates.get(definition.stageKey());
-            nodes.add(new PipelineGraphNodeView(
-                    definition.stageKey(),
-                    definition.kind(),
-                    definition.positionIndex(),
-                    stage == null ? PipelineStageStatus.PENDING : stage.status(),
-                    stage == null ? null : stage.reason(),
-                    stage == null ? 0 : stage.currentAttempt(),
-                    stage == null ? "" : stage.execution().instanceKey(),
-                    stage == null ? Map.of() : readMap(stage.execution().outputsJson())));
+        for (var definition : snapshot.stages()) {
+            String toId = nodeIds.get(definition.stageKey());
             for (var dependency : definition.dependsOn()) {
-                PipelineStageRun upstream = aggregates.get(dependency.stageKey());
+                String fromId = nodeIds.get(dependency.stageKey());
+                PipelineStageRun upstream = topLevel.get(dependency.stageKey());
                 edges.add(new PipelineGraphEdgeView(
+                        fromId + "->" + toId,
+                        fromId,
+                        toId,
                         dependency.stageKey(),
                         definition.stageKey(),
                         dependency.when(),
@@ -182,6 +211,56 @@ public class PipelineRunController {
             }
         }
         return new PipelineGraphView(nodes, edges);
+    }
+
+    private PipelineGraphNodeView graphNode(
+            String id, String parentId, PipelineStageSnapshot definition, PipelineStageRun stage, Instant now) {
+        PipelineStageStatus status = stage == null ? PipelineStageStatus.PENDING : stage.status();
+        Long startedAt = millis(stage == null ? null : stage.startedAt());
+        Long endedAt = millis(stage == null ? null : stage.endedAt());
+        Long durationMillis = startedAt == null ? null : (endedAt == null ? now.toEpochMilli() : endedAt) - startedAt;
+        String conditionResult = stage == null ? null : stage.execution().conditionResult();
+        String joinResult = stage == null ? null : stage.execution().joinResult();
+        String blockingReason = stage == null
+                ? "WAITING_DEPENDENCIES"
+                : stage.reason() != null
+                        ? stage.reason()
+                        : stage.errorCode() != null
+                                ? stage.errorCode()
+                                : "FALSE".equals(conditionResult)
+                                        ? "CONDITION_FALSE"
+                                        : joinResult != null
+                                                ? joinResult
+                                                : stage.execution().queueState() != null
+                                                        ? stage.execution()
+                                                                .queueState()
+                                                                .name()
+                                                        : null;
+        return new PipelineGraphNodeView(
+                id,
+                parentId,
+                definition.stageKey(),
+                definition.kind(),
+                definition.positionIndex(),
+                status,
+                stage == null ? null : stage.reason(),
+                stage == null ? null : stage.errorCode(),
+                stage == null ? 0 : stage.currentAttempt(),
+                stage == null ? 1 : stage.execution().maxAttempts(),
+                stage == null ? "" : stage.execution().instanceKey(),
+                stage == null ? 0 : stage.execution().instanceIndex(),
+                stage == null ? "" : stage.targetKey(),
+                stage == null ? "{}" : stage.execution().matrixValuesJson(),
+                startedAt,
+                endedAt,
+                durationMillis,
+                conditionResult,
+                joinResult,
+                stage == null ? null : stage.execution().queueState(),
+                stage == null ? null : stage.execution().concurrencyKey(),
+                stage == null ? null : stage.execution().subRunId(),
+                blockingReason,
+                stage == null ? Map.of() : readMap(stage.execution().outputsJson()));
     }
 
     @GetMapping("/{runId}/stages/{stageRunId}/logs")
@@ -557,16 +636,33 @@ public class PipelineRunController {
     public record PipelineGraphView(List<PipelineGraphNodeView> nodes, List<PipelineGraphEdgeView> edges) {}
 
     public record PipelineGraphNodeView(
+            String id,
+            String parentId,
             String stageKey,
             com.lightningpom.core.pipeline.PipelineStageKind kind,
             int positionIndex,
             PipelineStageStatus status,
             String reason,
+            String errorCode,
             int currentAttempt,
+            int maxAttempts,
             String instanceKey,
+            int instanceIndex,
+            String targetKey,
+            String matrixValuesJson,
+            Long startedAtEpochMillis,
+            Long endedAtEpochMillis,
+            Long durationMillis,
+            String conditionResult,
+            String joinResult,
+            PipelineQueueState queueState,
+            String concurrencyKey,
+            UUID subRunId,
+            String blockingReason,
             Map<String, Object> outputs) {}
 
-    public record PipelineGraphEdgeView(String from, String to, String when, String state) {}
+    public record PipelineGraphEdgeView(
+            String id, String from, String to, String fromStageKey, String toStageKey, String when, String state) {}
 
     public record PipelineRunView(
             UUID id,

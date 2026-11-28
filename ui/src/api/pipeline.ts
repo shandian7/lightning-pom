@@ -8,6 +8,7 @@ import {
   jsonOrFail,
   noContent,
   post,
+  takeCsrfKey,
   write,
   type Failure,
   type Page,
@@ -235,6 +236,7 @@ export interface PipelineDefinitionView {
   formatVersion: number;
   maxParallelStages: number;
   maxParallelInstances: number;
+  graphEditorEnabled: boolean;
   defaultFailurePolicy: PipelineFailurePolicy;
   runTimeoutSeconds: number;
   parameters: PipelineParameter[];
@@ -252,6 +254,7 @@ export interface PipelineDefinitionSummaryView {
   definitionVersion: number;
   formatVersion: number;
   maxParallelStages: number;
+  graphEditorEnabled: boolean;
   lastRunStatus: PipelineRunStatus | null;
   activeRunId: string | null;
   lastRunAtEpochMillis: number | null;
@@ -431,19 +434,38 @@ export interface PipelineGraphView {
 }
 
 export interface PipelineGraphNode {
+  id: string;
+  parentId: string | null;
   stageKey: string;
   kind: PipelineStageKind;
   positionIndex: number;
   status: PipelineStageStatus;
   reason: string | null;
+  errorCode: string | null;
   currentAttempt: number;
+  maxAttempts: number;
   instanceKey: string;
+  instanceIndex: number;
+  targetKey: string;
+  matrixValuesJson: string;
+  startedAtEpochMillis: number | null;
+  endedAtEpochMillis: number | null;
+  durationMillis: number | null;
+  conditionResult: string | null;
+  joinResult: string | null;
+  queueState: PipelineQueueState | null;
+  concurrencyKey: string | null;
+  subRunId: string | null;
+  blockingReason: string | null;
   outputs: Record<string, unknown>;
 }
 
 export interface PipelineGraphEdge {
+  id: string;
   from: string;
   to: string;
+  fromStageKey: string;
+  toStageKey: string;
   when: string;
   state: string;
 }
@@ -828,6 +850,40 @@ export async function getPipelineGraph(id: string): Promise<PipelineGraphView | 
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineGraphView | Failure;
+}
+
+export interface PipelineExportFile {
+  blob: Blob;
+  filename: string;
+}
+
+export async function exportPipelineDefinition(
+  id: string,
+  format: 'json' | 'yaml' = 'json',
+): Promise<PipelineExportFile | Failure> {
+  const response = await call(`${definitionPath(id)}/export?format=${format}`);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `${id}.${format}`;
+  return { blob: await response.blob(), filename };
+}
+
+export async function importPipelineDefinition(
+  file: File,
+): Promise<PipelineDefinitionView | Failure> {
+  const key = await takeCsrfKey();
+  if (isFailure(key)) return key;
+  const body = new FormData();
+  body.append('file', file);
+  const response = await call('/api/v1/pipelines/import', {
+    method: 'POST',
+    headers: { [key.headerName]: key.token },
+    body,
+  });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
 }
 
 export async function listPipelineStages(

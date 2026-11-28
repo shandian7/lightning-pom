@@ -53,6 +53,21 @@ export type PipelineQueueState = 'WAITING' | 'ADMITTED' | 'EXPIRED' | 'CANCELLED
 export type PipelineExecutionMode = 'EXECUTE' | 'DRY_RUN';
 export type PipelineStageRowRole = 'AGGREGATE' | 'ATTEMPT';
 export type PipelineTriggerKind = 'CRON' | 'HOOK';
+export type PipelineChainOnStatus =
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'PARTIAL'
+  | 'ABNORMAL'
+  | 'CANCELLED'
+  | 'ANY';
+export type PipelineChainOnBusy = 'SKIP' | 'QUEUE';
+export type PipelineChainEventState =
+  | 'PENDING'
+  | 'CLAIMED'
+  | 'STARTED'
+  | 'SKIPPED'
+  | 'FAILED'
+  | 'EXPIRED';
 export type PipelineCancelOutcome =
   | 'ACCEPTED'
   | 'CANCELLING'
@@ -543,6 +558,49 @@ export interface PipelineCancelView {
   runId: string;
   status: PipelineRunStatus;
   cancelRequestedAtEpochMillis: number | null;
+}
+
+export interface PipelineChainView {
+  id: string;
+  upstreamDefinitionId: string;
+  downstreamDefinitionId: string;
+  downstreamDefinitionVersion: number | null;
+  parameterMapping: Record<string, string>;
+  onStatus: PipelineChainOnStatus;
+  whenExpression: string | null;
+  onBusy: PipelineChainOnBusy;
+  queueTtlSeconds: number;
+  enabled: boolean;
+  createdAtEpochMillis: number;
+  updatedAtEpochMillis: number;
+}
+
+export interface PipelineChainWrite {
+  downstreamDefinitionId?: string;
+  downstreamDefinitionVersion?: number | null;
+  parameterMapping?: Record<string, string>;
+  onStatus?: PipelineChainOnStatus;
+  whenExpression?: string | null;
+  onBusy?: PipelineChainOnBusy;
+  queueTtlSeconds?: number;
+  enabled?: boolean;
+}
+
+export interface PipelineChainEventView {
+  id: string;
+  chainTriggerId: string;
+  upstreamRunId: string;
+  upstreamDefinitionId: string;
+  downstreamDefinitionId: string;
+  upstreamStatus: PipelineRunStatus;
+  onStatus: PipelineChainOnStatus;
+  state: PipelineChainEventState;
+  reason: string | null;
+  downstreamRunId: string | null;
+  attempts: number;
+  nextAttemptAtEpochMillis: number | null;
+  createdAtEpochMillis: number;
+  updatedAtEpochMillis: number;
 }
 
 export interface PipelineRunAccepted {
@@ -1114,4 +1172,60 @@ export async function deletePipelineHook(definitionId: string): Promise<true | F
   return noContent(
     await write('DELETE', `${definitionPath(definitionId)}/triggers/hook` as ApiCallPath),
   );
+}
+
+export async function listPipelineChains(
+  definitionId: string,
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+): Promise<Page<PipelineChainView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  const response = await call(`${definitionPath(definitionId)}/chains?${query}`);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineChainView> | Failure;
+}
+
+export async function createPipelineChain(
+  definitionId: string,
+  body: PipelineChainWrite,
+): Promise<PipelineChainView | Failure> {
+  const response = await write(
+    'POST',
+    `${definitionPath(definitionId)}/chains`,
+    requestBody('SaveChain', body),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineChainView | Failure;
+}
+
+export async function updatePipelineChain(
+  chainId: string,
+  body: PipelineChainWrite,
+): Promise<PipelineChainView | Failure> {
+  const response = await write(
+    'PATCH',
+    `/api/v1/pipeline-chains/${chainId}`,
+    requestBody('SaveChain', body),
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineChainView | Failure;
+}
+
+export async function deletePipelineChain(chainId: string): Promise<true | Failure> {
+  return noContent(await write('DELETE', `/api/v1/pipeline-chains/${chainId}`));
+}
+
+export async function listPipelineChainEvents(
+  runId: string,
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+): Promise<Page<PipelineChainEventView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  const response = await call(`${runPath(runId)}/chain-events?${query}`);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineChainEventView> | Failure;
 }

@@ -262,6 +262,9 @@ class ArchitectureTest {
             "DecidePipelineApprovalUseCase.expire",
             "ReceivePipelineHookUseCase.receive",
             "RunPipelineUseCase.startAutomatic",
+            // A chain event is the durable authorization record: the dispatcher rechecks the tenant-local
+            // edge, downstream definition and lineage before this caller-less start records the chain as actor.
+            "RunPipelineUseCase.startChain",
             // A child run is created by the executor from an already-authorized parent run; its actor is the
             // parent trigger's recorded actor, not a new operator session.
             "RunPipelineUseCase.startSubPipeline");

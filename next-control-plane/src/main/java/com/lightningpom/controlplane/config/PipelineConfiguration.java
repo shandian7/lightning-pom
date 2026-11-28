@@ -13,6 +13,8 @@ import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import com.lightningpom.core.pipeline.PipelineChainEnqueuer;
+import com.lightningpom.core.pipeline.PipelineChainStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGraphValidator;
@@ -25,6 +27,7 @@ import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
+import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
@@ -34,6 +37,7 @@ import com.lightningpom.core.usecase.SimulatePipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineApprovalStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineChainStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSimulationStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
@@ -78,6 +82,22 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    PipelineChainStore pipelineChainStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        return new JdbcPipelineChainStore(jdbc, vendor);
+    }
+
+    @Bean
+    ManagePipelineChainsUseCase managePipelineChainsUseCase(
+            PipelineChainStore chains,
+            PipelineStore definitions,
+            PipelineDefinitionRevisionStore revisions,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ManagePipelineChainsUseCase(chains, definitions, revisions, features, audit, unitOfWork);
+    }
+
+    @Bean
     PipelineSubRunEventStore pipelineSubRunEventStore(JdbcTemplate jdbc) {
         return new JdbcPipelineSubRunEventStore(jdbc);
     }
@@ -93,8 +113,9 @@ public class PipelineConfiguration {
             PipelineStore runs,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
-            @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease) {
-        return new DecidePipelineApprovalUseCase(approvals, runs, audit, unitOfWork, lease);
+            @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease,
+            PipelineChainEnqueuer chainEnqueuer) {
+        return new DecidePipelineApprovalUseCase(approvals, runs, audit, unitOfWork, lease, chainEnqueuer);
     }
 
     @Bean

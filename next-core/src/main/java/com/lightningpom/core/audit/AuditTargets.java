@@ -80,6 +80,12 @@ public final class AuditTargets {
     /** One pipeline run, followed by its id. */
     public static final String PIPELINE_RUN = "pipeline-run/";
 
+    /** One same-tenant pipeline chain edge, followed by its id. */
+    public static final String PIPELINE_CHAIN = "pipeline-chain/";
+
+    /** One durable pipeline chain dispatch event, followed by its id. */
+    public static final String PIPELINE_CHAIN_EVENT = "pipeline-chain-event/";
+
     /** One tenant-local pipeline template, followed by its id. */
     public static final String PIPELINE_TEMPLATE = "pipeline-template/";
 

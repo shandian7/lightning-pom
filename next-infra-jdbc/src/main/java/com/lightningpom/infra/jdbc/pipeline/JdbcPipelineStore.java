@@ -57,7 +57,7 @@ public class JdbcPipelineStore implements PipelineStore {
             "tenant_id, id, definition_id, stage_key, kind, position_index, config_version, config_json,"
                     + " failure_policy, run_if, timeout_seconds, enabled, parallel_group, created_at_epoch_millis,"
                     + " updated_at_epoch_millis, depends_on_json, orchestration_json";
-    private static final String RUN_COLUMNS =
+    static final String RUN_COLUMNS =
             "tenant_id, id, definition_id, definition_version, definition_snapshot_json, run_no, status,"
                     + " trigger_source, triggered_by, idempotency_key, rerun_of, cancel_requested_at_epoch_millis,"
                     + " cancel_deadline_at_epoch_millis, started_at_epoch_millis, ended_at_epoch_millis, error_code,"

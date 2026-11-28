@@ -161,6 +161,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private PipelineDefinitionRevisionStore revisionStore;
     private PipelineSubRunEventStore subRunEvents;
     private RunPipelineUseCase runPipelines;
+    private PipelineChainOutbox chainOutbox;
     private PipelineFeatures features = PipelineFeatures.disabled();
     private Duration expressionTimeout = Duration.ofMillis(100);
 
@@ -183,6 +184,11 @@ public class PipelineExecutor implements ApplicationRunner {
         this.revisionStore = revisionStore;
         this.subRunEvents = subRunEvents;
         this.runPipelines = runPipelines;
+    }
+
+    @Autowired(required = false)
+    void configureChains(PipelineChainOutbox chainOutbox) {
+        this.chainOutbox = chainOutbox;
     }
 
     public PipelineExecutor(
@@ -2952,13 +2958,18 @@ public class PipelineExecutor implements ApplicationRunner {
         if (!PipelineState.canRunTransition(run.status(), status)) {
             return;
         }
-        if (unitOfWork.run(() -> {
+        Instant now = clock.instant();
+        boolean finished = unitOfWork.run(() -> {
             if (run.execution().definitionFormatVersion() == 2) {
-                store.setRunOutputs(run.tenantId(), run.id(), aggregateRunOutputs(run), clock.instant());
+                store.setRunOutputs(run.tenantId(), run.id(), aggregateRunOutputs(run), now);
             }
-            return store.finishRun(
-                    run.tenantId(), run.id(), run.fencingToken(), status, code, message, clock.instant());
-        })) {
+            boolean updated = store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, code, message, now);
+            if (updated && chainOutbox != null) {
+                chainOutbox.enqueue(run.tenantId(), run.id(), now);
+            }
+            return updated;
+        });
+        if (finished) {
             metrics.runFinished(status);
         }
     }

@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.pipeline;
 
+import com.lightningpom.core.pipeline.PipelineChainEvent;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
@@ -56,6 +57,15 @@ public class PipelineMetrics {
     public void leaseRecovered() {
         Counter.builder("pipeline_lease_recovered_total")
                 .description("stale pipeline leases converged to abnormal")
+                .register(registry)
+                .increment();
+    }
+
+    public void chainEvent(PipelineChainEvent.State state, String reason) {
+        Counter.builder("pipeline_chain_event_total")
+                .description("pipeline chain dispatch events")
+                .tag("state", state.name())
+                .tag("reason", reason == null ? "-" : reason)
                 .register(registry)
                 .increment();
     }

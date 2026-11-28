@@ -83,10 +83,8 @@ class TenantScopeInventoryTest {
             "pipeline_definition_revision",
             "pipeline_simulation");
 
-    /** V130 tables reserved for later 3B.2/3C/3E writers; no runtime insert exists in 3B.1. */
+    /** V130 tables reserved for later 3C/3E writers; no runtime insert exists in 3B.2. */
     private static final Set<String> UNWRITTEN_TENANT_TABLES = Set.of(
-            "pipeline_chain_trigger",
-            "pipeline_chain_event",
             "pipeline_grant",
             "pipeline_template_share",
             "pipeline_queue_item",
@@ -124,6 +122,10 @@ class TenantScopeInventoryTest {
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
                         + " retention window is nobody's history any more, and the rows it removes carry the"
                         + " tenant they belonged to");
+        out.put(
+                "JdbcPipelineChainStore.DELETE_EVENTS",
+                "terminal chain events age out after thirty days across every tenant on purpose; pending and"
+                        + " claimed events are never deleted, and audit remains independent of this retention");
         out.put(
                 "JdbcPipelineSimulationStore.DELETE_EXPIRED_SIMULATIONS",
                 "simulation predictions expire after twenty-four hours across every tenant on purpose; the"
@@ -626,6 +628,14 @@ class TenantScopeInventoryTest {
                 "JdbcPipelineApprovalStore.SELECT_DUE",
                 "the approval watchdog scans expired pending gates across tenants; each decision rechecks the"
                         + " stage, run and fencing token before writing");
+        out.put(
+                "JdbcPipelineChainStore.SELECT_DUE_EVENTS",
+                "the chain dispatcher scans due outbox events across tenants, then claims one event with a"
+                        + " conditional token before its tenant is used for any definition or run write");
+        out.put(
+                "JdbcPipelineChainStore.SELECT_TERMINAL_RUNS",
+                "the chain outbox repair scan is fleet-wide and keyset-paged; each run is re-read with its tenant"
+                        + " before the enqueue marker or any chain event is written");
         out.put(
                 "JdbcPipelineTriggerStore.SELECT_HOOK",
                 "the public webhook route is keyed by a globally unique random hook id; the row it resolves carries"

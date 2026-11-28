@@ -3,7 +3,9 @@ import {
   cancelPipelineRun,
   copyPipeline,
   createPipeline,
+  createPipelineChain,
   deletePipeline,
+  deletePipelineChain,
   downloadPipelineArtifact,
   getPipeline,
   getPipelineLogs,
@@ -11,6 +13,8 @@ import {
   getPipelineRevision,
   getPipelineRun,
   listPipelineArtifacts,
+  listPipelineChainEvents,
+  listPipelineChains,
   listPipelineRevisions,
   listPipelineRuns,
   listPipelineStages,
@@ -21,6 +25,7 @@ import {
   simulatePipeline,
   startPipeline,
   updatePipeline,
+  updatePipelineChain,
 } from './pipeline';
 import { isFailure } from './core';
 
@@ -187,6 +192,50 @@ describe('pipeline writes', () => {
     expect(calls.at(-1)?.body).toBe('{"statuses":{"build":"FAILED"},"dryRun":true}');
     expect(await startPipeline('pipe-1', undefined, undefined, 5, true)).not.toHaveProperty('kind');
     expect(calls.at(-1)?.body).toBe('{"triggerSource":"MANUAL","dryRun":true}');
+  });
+
+  it('uses the generated chain routes and request fields', async () => {
+    const chain = {
+      id: 'chain-1',
+      upstreamDefinitionId: 'pipe-1',
+      downstreamDefinitionId: 'pipe-2',
+      downstreamDefinitionVersion: null,
+      parameterMapping: { env: 'params.env' },
+      onStatus: 'SUCCEEDED',
+      whenExpression: null,
+      onBusy: 'QUEUE',
+      queueTtlSeconds: 120,
+      enabled: true,
+      createdAtEpochMillis: 1,
+      updatedAtEpochMillis: 2,
+    };
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.endsWith('/chain-events?current=2&size=5'))
+        return json({ records: [], total: 0, current: 2, size: 5, pages: 0 });
+      if (url.endsWith('/chains?current=2&size=5'))
+        return json({ records: [chain], total: 1, current: 2, size: 5, pages: 1 });
+      return json(chain);
+    };
+
+    expect(await listPipelineChains('pipe-1', 2, 5)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipelines/pipe-1/chains?current=2&size=5');
+    expect(
+      await createPipelineChain('pipe-1', {
+        downstreamDefinitionId: 'pipe-2',
+        parameterMapping: { env: 'params.env' },
+        onBusy: 'QUEUE',
+      }),
+    ).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.body).toBe(
+      '{"downstreamDefinitionId":"pipe-2","parameterMapping":{"env":"params.env"},"onBusy":"QUEUE"}',
+    );
+    expect(await updatePipelineChain('chain-1', { enabled: false })).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-chains/chain-1');
+    expect(calls.at(-1)?.body).toBe('{"enabled":false}');
+    expect(await deletePipelineChain('chain-1')).toBe(true);
+    expect(await listPipelineChainEvents('run-1', 2, 5)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-runs/run-1/chain-events?current=2&size=5');
   });
 
   it('streams a named artifact download without a timeout', async () => {

@@ -129,6 +129,12 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.pause", "RunPipelineUseCase - an operator manually paused a running pipeline");
         VOCABULARY.put("pipeline.resume", "RunPipelineUseCase - an operator resumed a manually paused pipeline");
         VOCABULARY.put("pipeline.approve", "DecidePipelineApprovalUseCase - a pending approval was decided");
+        VOCABULARY.put("pipeline.chain.create", "ManagePipelineChainsUseCase - a same-tenant chain edge was created");
+        VOCABULARY.put("pipeline.chain.update", "ManagePipelineChainsUseCase - a chain edge was edited or enabled");
+        VOCABULARY.put("pipeline.chain.delete", "ManagePipelineChainsUseCase - a chain edge was soft-deleted");
+        VOCABULARY.put("pipeline.chain.dispatch", "PipelineChainReconciler - a chain event started one downstream run");
+        VOCABULARY.put("pipeline.chain.skip", "PipelineChainReconciler - a chain event was skipped with a reason");
+        VOCABULARY.put("pipeline.chain.fail", "PipelineChainReconciler - a chain event exhausted its dispatch retries");
         VOCABULARY.put(
                 "pipeline.trigger.create", "ManagePipelineTriggersUseCase - a cron or webhook trigger was created");
         VOCABULARY.put(

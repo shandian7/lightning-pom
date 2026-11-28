@@ -84,7 +84,8 @@ import org.springframework.test.web.servlet.MvcResult;
             "lightningpom.pipeline.poll-interval=1h",
             "lightningpom.pipeline.orchestration.enabled=true",
             "lightningpom.pipeline.dag.enabled=true",
-            "lightningpom.pipeline.conditions.enabled=true"
+            "lightningpom.pipeline.conditions.enabled=true",
+            "lightningpom.pipeline.chains.enabled=true"
         })
 class PipelineApiTest {
 
@@ -1308,6 +1309,89 @@ class PipelineApiTest {
         mvc.perform(get("/api/v1/pipelines/{id}", id).session(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.formatVersion").value(1));
+    }
+
+    @Test
+    void sameTenantChainsCanBeConfiguredListedPatchedDeletedAndReadAsEvents() throws Exception {
+        MockHttpSession owner = signIn();
+        MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
+        String upstream = createV2Pipeline(owner, "chain-upstream");
+        String downstream = createV2Pipeline(owner, "chain-downstream");
+        String body = "{\"downstreamDefinitionId\":\"" + downstream
+                + "\",\"parameterMapping\":{\"env\":\"params.env\"},\"onStatus\":\"SUCCEEDED\","
+                + "\"onBusy\":\"QUEUE\",\"queueTtlSeconds\":120,\"enabled\":true}";
+        MvcResult created = mvc.perform(post("/api/v1/pipelines/{id}/chains", upstream)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.onBusy").value("QUEUE"))
+                .andExpect(jsonPath("$.parameterMapping.env").value("params.env"))
+                .andReturn();
+        String chainId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        mvc.perform(get("/api/v1/pipelines/{id}/chains", upstream).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].id").value(chainId));
+        mvc.perform(get("/api/v1/pipelines/{id}/chains", upstream).session(observer))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/v1/pipeline-chains/{chainId}", chainId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+        mvc.perform(delete("/api/v1/pipeline-chains/{chainId}", chainId)
+                        .session(owner)
+                        .with(csrf()))
+                .andExpect(status().isNoContent());
+
+        String runPipeline = createPipeline(owner, "chain-events-run");
+        String runId = startRun(owner, runPipeline);
+        mvc.perform(get("/api/v1/pipeline-runs/{runId}/chain-events", runId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records").isArray());
+    }
+
+    @Test
+    void chainCyclesAndInvalidMappingsUseStableErrorCodes() throws Exception {
+        MockHttpSession owner = signIn();
+        String first = createV2Pipeline(owner, "cycle-first");
+        String second = createV2Pipeline(owner, "cycle-second");
+        mvc.perform(post("/api/v1/pipelines/{id}/chains", first)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"downstreamDefinitionId\":\"" + second + "\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/pipelines/{id}/chains", second)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"downstreamDefinitionId\":\"" + first + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PIPELINE_CHAIN_CYCLE"));
+        mvc.perform(post("/api/v1/pipelines/{id}/chains", first)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"downstreamDefinitionId\":\"" + second
+                                + "\",\"onStatus\":\"FAILED\",\"parameterMapping\":{\"missing\":\"params.env\"}}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PIPELINE_CHAIN_INVALID"));
+    }
+
+    private String createV2Pipeline(MockHttpSession session, String name) throws Exception {
+        MvcResult created = mvc.perform(post("/api/v1/pipelines")
+                        .session(session)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(v2PipelineBody(name)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(created.getResponse().getContentAsString(), "$.id");
     }
 
     private static String v2PipelineBody(String name) {

@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -69,6 +70,7 @@ public class PipelineReconciler implements ApplicationRunner {
     private final Duration lease;
     private final int retentionDays;
     private final ObjectMapper mapper = new ObjectMapper();
+    private PipelineChainOutbox chainOutbox;
 
     public PipelineReconciler(
             PipelineStore store,
@@ -99,6 +101,11 @@ public class PipelineReconciler implements ApplicationRunner {
         this.instanceId = instanceId;
         this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;
         this.retentionDays = retentionDays <= 0 ? 30 : retentionDays;
+    }
+
+    @Autowired(required = false)
+    void configureChains(PipelineChainOutbox chainOutbox) {
+        this.chainOutbox = chainOutbox;
     }
 
     @Override
@@ -303,6 +310,9 @@ public class PipelineReconciler implements ApplicationRunner {
                     now)) {
                 throw new IllegalStateException("recovered pipeline run could not be closed");
             }
+            if (chainOutbox != null) {
+                chainOutbox.enqueue(run.tenantId(), run.id(), now);
+            }
             audit.append(AuditEvent.of(
                     TenantId.parse(run.tenantId().toString()),
                     run.triggeredBy(),
@@ -364,6 +374,9 @@ public class PipelineReconciler implements ApplicationRunner {
                     : null;
             if (!store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, errorCode, errorMessage, now)) {
                 throw new IllegalStateException("timed-out pipeline run could not be closed");
+            }
+            if (chainOutbox != null) {
+                chainOutbox.enqueue(run.tenantId(), run.id(), now);
             }
             audit.append(AuditEvent.of(
                     TenantId.parse(run.tenantId().toString()),

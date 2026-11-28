@@ -26,4 +26,10 @@ public record PipelineFeatures(
             throw new PipelineDagDisabledException("pipeline DAG orchestration is disabled");
         }
     }
+
+    public void requireChains() {
+        if (!chains) {
+            throw new PipelineChainsDisabledException("pipeline chains are disabled");
+        }
+    }
 }

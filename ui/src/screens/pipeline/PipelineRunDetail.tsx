@@ -38,6 +38,7 @@ import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { Can } from '../../permissions/PermissionProvider';
+import { PipelineChainEvents } from './PipelineChainEvents';
 import { PipelineStatusTag } from './PipelineStatusTag';
 
 const ACTIVE: PipelineRunStatus[] = ['QUEUED', 'RUNNING', 'PAUSED'];
@@ -363,6 +364,7 @@ export function PipelineRunDetail(props: {
             ]}
           />
         ) : null}
+        {run ? <PipelineChainEvents runId={run.id} report={props.report} /> : null}
         <Typography.Title level={4}>{t('pipelines.timeline')}</Typography.Title>
         {timeline.length ? <Timeline items={timeline} /> : <Empty />}
         <Typography.Title level={4}>{t('pipelines.artifacts')}</Typography.Title>

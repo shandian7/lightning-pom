@@ -98,6 +98,9 @@ public enum Action {
 
     /** Deciding a pending pipeline approval gate. */
     APPROVE_PIPELINES,
+
+    /** Pipeline chain edges: same-tenant and granted cross-tenant definition-to-definition triggers. */
+    MANAGE_PIPELINE_CHAINS,
     /**
      * Taking a release's files back: putting the old content where the release overwrote it, and removing
      * the files the release created.

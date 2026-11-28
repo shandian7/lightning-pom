@@ -163,6 +163,12 @@ export const commonEn = {
   'failure.code.pipelineDagDisabled': 'Declarative pipeline orchestration is not enabled',
   'failure.code.pipelineLimitExceeded':
     'The pipeline exceeds its stage, dependency or instance limit',
+  'failure.code.pipelineChainConflict': 'A chain already exists for this pipeline pair and status',
+  'failure.code.pipelineChainCycle': 'The chain configuration contains a cycle and cannot be saved',
+  'failure.code.pipelineChainInvalid':
+    'The chain parameters, expression or target revision are invalid',
+  'failure.code.pipelineChainLimit': 'The chain exceeds its fan-out, fan-in or queue limit',
+  'failure.code.pipelineChainDisabled': 'Pipeline chains are not enabled',
   'failure.code.approvalDenied': 'You are not allowed to decide this pipeline approval',
   'failure.code.approvalNotPending': 'This approval is no longer waiting for a decision',
   'failure.code.runNotCancellable': 'This run cannot be cancelled in its current state',

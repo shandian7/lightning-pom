@@ -80,6 +80,9 @@ public final class RoleBasedAuthorizer {
         GRANTS.put(Action.READ_PIPELINE_DETAILS, Set.of(Role.OWNER, Role.OPERATOR));
         GRANTS.put(Action.MANAGE_PIPELINES, Set.of(Role.OWNER, Role.OPERATOR));
         GRANTS.put(Action.APPROVE_PIPELINES, Set.of(Role.OWNER, Role.OPERATOR));
+        // Chaining one pipeline to another rewrites what fires automatically after a run, so it sits with the
+        // same pair as the definitions themselves.
+        GRANTS.put(Action.MANAGE_PIPELINE_CHAINS, Set.of(Role.OWNER, Role.OPERATOR));
         // Taking a release back is a write to a customer's machine that undoes an earlier write to the
         // same machine, so it sits with the daily operations role rather than with the observer's reads -
         // but it is its own action, because undoing a release is not the same power as starting one.

@@ -33,7 +33,7 @@ class JdbcRbacBootstrapStoreTest {
             assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
             // 48 actions for the owner, including V127's pipeline approval action.
             assertEquals(
-                    48,
+                    49,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"

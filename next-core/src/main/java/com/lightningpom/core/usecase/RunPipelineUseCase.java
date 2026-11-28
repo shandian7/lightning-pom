@@ -17,6 +17,7 @@ import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
 import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
 import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineParameterResolver;
 import com.lightningpom.core.pipeline.PipelineQueueState;
@@ -213,6 +214,80 @@ public final class RunPipelineUseCase {
                         5,
                         dryRun ? PipelineExecutionMode.DRY_RUN : PipelineExecutionMode.EXECUTE,
                         now),
+                idempotencyKey,
+                now);
+    }
+
+    public PipelineStartResult startChain(
+            TenantId tenant,
+            UUID definitionId,
+            PipelineDefinitionSnapshot snapshot,
+            String snapshotJson,
+            Map<String, Object> parameters,
+            int priority,
+            String idempotencyKey,
+            UUID chainTriggerId,
+            UUID upstreamRunId,
+            UUID upstreamRootRunId,
+            int upstreamChainDepth,
+            int queueTtlSeconds,
+            Instant now) {
+        features.requireChains();
+        if (snapshot == null) {
+            throw new PipelineFormatUnsupportedException("chain definition snapshot is required");
+        }
+        if (priority < 0 || priority > 9) {
+            throw new PipelineLimitExceededException("pipeline priority must be between 0 and 9");
+        }
+        PipelineDefinition definition = requireDefinition(tenant, definitionId);
+        PipelineParameterResolver.Resolved resolved =
+                PipelineParameterResolver.resolve(snapshot.options(), definitionId, parameters);
+        PipelineRunExecution execution = snapshot.options().formatVersion() == 2
+                ? new PipelineRunExecution(
+                        upstreamRunId,
+                        upstreamRootRunId == null ? upstreamRunId : upstreamRootRunId,
+                        null,
+                        0,
+                        upstreamChainDepth + 1,
+                        chainTriggerId,
+                        resolved.json(),
+                        "{}",
+                        resolved.concurrencyKey(),
+                        PipelineQueueState.WAITING,
+                        priority,
+                        now,
+                        now.plusSeconds(queueTtlSeconds),
+                        null,
+                        snapshot.definitionVersion(),
+                        2,
+                        PipelineExecutionMode.EXECUTE)
+                : new PipelineRunExecution(
+                        upstreamRunId,
+                        upstreamRootRunId == null ? upstreamRunId : upstreamRootRunId,
+                        null,
+                        0,
+                        upstreamChainDepth + 1,
+                        chainTriggerId,
+                        resolved.json(),
+                        "{}",
+                        null,
+                        PipelineQueueState.WAITING,
+                        priority,
+                        null,
+                        null,
+                        null,
+                        snapshot.definitionVersion(),
+                        1,
+                        PipelineExecutionMode.EXECUTE);
+        return start(
+                "pipeline-chain:" + chainTriggerId,
+                tenant,
+                definition,
+                snapshot,
+                snapshotJson,
+                PipelineTriggerSource.CHAIN,
+                null,
+                execution,
                 idempotencyKey,
                 now);
     }
@@ -438,7 +513,7 @@ public final class RunPipelineUseCase {
                 null,
                 null,
                 0,
-                prior.chainDepth(),
+                0,
                 null,
                 prior.parametersJson(),
                 "{}",

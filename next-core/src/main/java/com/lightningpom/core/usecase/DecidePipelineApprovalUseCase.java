@@ -10,6 +10,7 @@ import com.lightningpom.core.pipeline.ApprovalNotPendingException;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
+import com.lightningpom.core.pipeline.PipelineChainEnqueuer;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageRun;
@@ -34,6 +35,7 @@ public final class DecidePipelineApprovalUseCase {
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final Duration lease;
+    private final PipelineChainEnqueuer chainEnqueuer;
 
     public DecidePipelineApprovalUseCase(
             PipelineApprovalStore approvals,
@@ -41,11 +43,22 @@ public final class DecidePipelineApprovalUseCase {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             Duration lease) {
+        this(approvals, runs, audit, unitOfWork, lease, null);
+    }
+
+    public DecidePipelineApprovalUseCase(
+            PipelineApprovalStore approvals,
+            PipelineStore runs,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Duration lease,
+            PipelineChainEnqueuer chainEnqueuer) {
         this.approvals = approvals;
         this.runs = runs;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;
+        this.chainEnqueuer = chainEnqueuer;
     }
 
     public PipelineApproval decide(
@@ -168,6 +181,7 @@ public final class DecidePipelineApprovalUseCase {
             }
             boolean pipelineBarrier = run.status() == PipelineRunStatus.PAUSED;
             boolean advanced;
+            boolean terminal = false;
             if (run.execution().definitionFormatVersion() == 2) {
                 advanced = !pipelineBarrier
                         || runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now);
@@ -175,17 +189,20 @@ public final class DecidePipelineApprovalUseCase {
                 advanced = !pipelineBarrier
                         || (approved
                                 ? runs.resumeRun(run.tenantId(), run.id(), run.fencingToken(), now.plus(lease), now)
-                                : runs.finishRun(
+                                : (terminal = runs.finishRun(
                                         run.tenantId(),
                                         run.id(),
                                         run.fencingToken(),
                                         PipelineRunStatus.FAILED,
                                         reason,
                                         reason,
-                                        now));
+                                        now)));
             }
             if (!advanced) {
                 throw new ApprovalNotPendingException("approval run left its paused state");
+            }
+            if (terminal && chainEnqueuer != null) {
+                chainEnqueuer.enqueue(run.tenantId(), run.id(), now);
             }
             audit.append(AuditEvent.of(
                     TenantId.parse(run.tenantId().toString()),

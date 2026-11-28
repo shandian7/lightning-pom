@@ -6,6 +6,11 @@ import com.lightningpom.core.pipeline.ApprovalNotPendingException;
 import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
+import com.lightningpom.core.pipeline.PipelineChainConflictException;
+import com.lightningpom.core.pipeline.PipelineChainCycleException;
+import com.lightningpom.core.pipeline.PipelineChainInvalidException;
+import com.lightningpom.core.pipeline.PipelineChainLimitExceededException;
+import com.lightningpom.core.pipeline.PipelineChainsDisabledException;
 import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDagDisabledException;
@@ -94,6 +99,33 @@ public class PipelineExceptionHandler {
     ResponseEntity<ErrorView> idempotencyConflict(PipelineIdempotencyConflictException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorView(e.getMessage(), "PIPELINE_IDEMPOTENCY_CONFLICT"));
+    }
+
+    @ExceptionHandler(PipelineChainConflictException.class)
+    ResponseEntity<ErrorView> chainConflict(PipelineChainConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_CONFLICT"));
+    }
+
+    @ExceptionHandler(PipelineChainCycleException.class)
+    ResponseEntity<ErrorView> chainCycle(PipelineChainCycleException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_CYCLE"));
+    }
+
+    @ExceptionHandler(PipelineChainInvalidException.class)
+    ResponseEntity<ErrorView> invalidChain(PipelineChainInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineChainLimitExceededException.class)
+    ResponseEntity<ErrorView> chainLimit(PipelineChainLimitExceededException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_LIMIT"));
+    }
+
+    @ExceptionHandler(PipelineChainsDisabledException.class)
+    ResponseEntity<ErrorView> chainsDisabled(PipelineChainsDisabledException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_DISABLED"));
     }
 
     @ExceptionHandler(ApprovalDeniedException.class)

@@ -62,6 +62,7 @@ import { t } from '../i18n/i18n';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { Can } from '../permissions/PermissionProvider';
+import { PipelineChains } from './pipeline/PipelineChains';
 import { PipelineRunDetail } from './pipeline/PipelineRunDetail';
 import { PipelineStatusTag } from './pipeline/PipelineStatusTag';
 import { PipelineTemplates } from './pipeline/PipelineTemplates';
@@ -457,6 +458,7 @@ function PipelineDefinitionDetail(props: {
         {definition ? (
           <PipelineTriggers definitionId={definition.id} report={props.report} />
         ) : null}
+        {definition ? <PipelineChains definitionId={definition.id} report={props.report} /> : null}
         {definition?.stages.map((stage) => (
           <Card
             key={stage.stageKey}

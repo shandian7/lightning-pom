@@ -6,6 +6,12 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+### Added
+
+- Phase-three 3B.2 same-tenant pipeline chains: validated chain configuration,
+  durable terminal-run outbox, idempotent dispatch, SKIP/QUEUE handling, lineage
+  and TTL guards, chain-event history in the console, and audit/metrics support.
+
 ### Changed
 
 - MFA is now optional by default. Only accounts that explicitly enable and confirm an

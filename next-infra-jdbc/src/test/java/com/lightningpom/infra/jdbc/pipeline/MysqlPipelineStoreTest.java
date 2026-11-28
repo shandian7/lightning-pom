@@ -10,6 +10,9 @@ import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineChainEvent;
+import com.lightningpom.core.pipeline.PipelineChainStore;
+import com.lightningpom.core.pipeline.PipelineChainTrigger;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
@@ -84,6 +87,63 @@ class MysqlPipelineStoreTest {
         if (dataSource != null) {
             dataSource.close();
         }
+    }
+
+    @Test
+    void chainEdgesAndEventClaimsRoundTripOnMysql() {
+        PipelineDefinition upstream = definition();
+        PipelineDefinition downstream = definition(upstream.tenantId(), "chain-downstream");
+        PipelineStore pipelines = store();
+        pipelines.createDefinition(upstream);
+        pipelines.createDefinition(downstream);
+        PipelineRun run = pipelines.createRun(upstream, run(upstream, 1)).run();
+        PipelineChainStore chains = new JdbcPipelineChainStore(jdbc, DatabaseVendor.MYSQL);
+        PipelineChainTrigger chain = new PipelineChainTrigger(
+                UUID.randomUUID(),
+                upstream.tenantId(),
+                upstream.id(),
+                downstream.id(),
+                null,
+                java.util.Map.of(),
+                PipelineChainTrigger.OnStatus.SUCCEEDED,
+                null,
+                PipelineChainTrigger.OnBusy.SKIP,
+                3600,
+                null,
+                true,
+                "owner",
+                AT,
+                "owner",
+                AT,
+                null);
+        chains.create(chain);
+        assertTrue(chains.delete(upstream.tenantId(), chain.id(), AT.plusSeconds(1)));
+        assertTrue(chains.find(upstream.tenantId(), chain.id()).isEmpty());
+        chains.create(chain);
+        assertTrue(chains.lockDownstream(upstream.tenantId(), downstream.id()));
+
+        PipelineChainEvent event = new PipelineChainEvent(
+                upstream.tenantId(),
+                UUID.randomUUID(),
+                chain.id(),
+                upstream.id(),
+                downstream.id(),
+                run.id(),
+                PipelineRunStatus.SUCCEEDED,
+                chain.onStatus(),
+                PipelineChainEvent.State.PENDING,
+                null,
+                null,
+                0,
+                AT,
+                null,
+                null,
+                AT,
+                AT);
+        assertTrue(chains.createEvent(event));
+        assertFalse(chains.createEvent(event));
+        assertTrue(chains.claimEvent(upstream.tenantId(), event.id(), "mysql-token", AT.plusSeconds(30), AT));
+        assertFalse(chains.claimEvent(upstream.tenantId(), event.id(), "other-token", AT.plusSeconds(30), AT));
     }
 
     @Test
@@ -494,7 +554,10 @@ class MysqlPipelineStoreTest {
     }
 
     private static PipelineDefinition definition() {
-        UUID tenant = UUID.randomUUID();
+        return definition(UUID.randomUUID(), "release");
+    }
+
+    private static PipelineDefinition definition(UUID tenant, String name) {
         UUID id = UUID.randomUUID();
         PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
         PipelineStageDefinition stage = new PipelineStageDefinition(
@@ -514,8 +577,7 @@ class MysqlPipelineStoreTest {
                 null,
                 AT,
                 AT);
-        return new PipelineDefinition(
-                id, tenant, "release", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage));
+        return new PipelineDefinition(id, tenant, name, "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage));
     }
 
     private static PipelineRun run(PipelineDefinition definition, long runNo) {

@@ -24,6 +24,7 @@ action	MANAGE_IDENTITIES	tenant
 action	MANAGE_INVITATIONS	tenant
 action	MANAGE_MEMBERSHIP	tenant
 action	MANAGE_PIPELINES	tenant
+action	MANAGE_PIPELINE_CHAINS	tenant
 action	MANAGE_PLATFORM_ADMINS	platform
 action	MANAGE_RELEASE_ROLLBACK	tenant
 action	MANAGE_SCRIPTS	tenant
@@ -218,6 +219,7 @@ migration	V129	pipeline_graph_runs
 migration	V13	command_running
 migration	V130	pipeline_composition
 migration	V131	pipeline_revisions_simulation
+migration	V132	pipeline_chain_operations
 migration	V14	asset
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
@@ -328,6 +330,7 @@ route	DELETE /api/v1/build-configs/{id}
 route	DELETE /api/v1/docker-registries/{id}	
 route	DELETE /api/v1/git-repositories/{id}	
 route	DELETE /api/v1/invitations/{invitationId}	
+route	DELETE /api/v1/pipeline-chains/{chainId}	
 route	DELETE /api/v1/pipeline-templates/{templateId}	
 route	DELETE /api/v1/pipelines/{id}	
 route	DELETE /api/v1/pipelines/{id}/triggers/cron	
@@ -414,6 +417,7 @@ route	GET /api/v1/pipeline-runs/{runId}
 route	GET /api/v1/pipeline-runs/{runId}/artifacts	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest	
+route	GET /api/v1/pipeline-runs/{runId}/chain-events	
 route	GET /api/v1/pipeline-runs/{runId}/graph	
 route	GET /api/v1/pipeline-runs/{runId}/stages	
 route	GET /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs	
@@ -421,6 +425,7 @@ route	GET /api/v1/pipeline-templates
 route	GET /api/v1/pipeline-templates/{templateId}	
 route	GET /api/v1/pipelines	
 route	GET /api/v1/pipelines/{id}	
+route	GET /api/v1/pipelines/{id}/chains	
 route	GET /api/v1/pipelines/{id}/revisions	
 route	GET /api/v1/pipelines/{id}/revisions/{version}	
 route	GET /api/v1/pipelines/{id}/runs	
@@ -451,6 +456,7 @@ route	GET /api/v1/tenants/members/former
 route	GET /api/v1/updates/check	
 route	GET /api/v1/updates/jobs	
 route	GET /api/v1/updates/jobs/{id}	
+route	PATCH /api/v1/pipeline-chains/{chainId}	
 route	PATCH /api/v1/pipelines/{id}	
 route	POST /api/v1/agent/enrollment	
 route	POST /api/v1/agents/{agentId}/commands	
@@ -525,6 +531,7 @@ route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/reject
 route	POST /api/v1/pipeline-templates	
 route	POST /api/v1/pipeline-templates/{templateId}/instantiate	
 route	POST /api/v1/pipelines	
+route	POST /api/v1/pipelines/{id}/chains	
 route	POST /api/v1/pipelines/{id}/copy	
 route	POST /api/v1/pipelines/{id}/revisions/{version}/restore	
 route	POST /api/v1/pipelines/{id}/runs	
@@ -791,6 +798,12 @@ verb	identity.user.enable
 verb	pipeline.agent.unreported	
 verb	pipeline.approve	
 verb	pipeline.cancel	
+verb	pipeline.chain.create	
+verb	pipeline.chain.delete	
+verb	pipeline.chain.dispatch	
+verb	pipeline.chain.fail	
+verb	pipeline.chain.skip	
+verb	pipeline.chain.update	
 verb	pipeline.copy	
 verb	pipeline.create	
 verb	pipeline.delete	

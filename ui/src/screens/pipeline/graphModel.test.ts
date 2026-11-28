@@ -5,7 +5,12 @@ import {
   criticalPath,
   diffStageKeys,
   findCycle,
+  isTerminalEdgeWhen,
   layoutGraph,
+  removeDependency,
+  setDependencyWhen,
+  stageBadges,
+  stageSummary,
   validateGraph,
 } from './graphModel';
 
@@ -80,5 +85,95 @@ describe('pipeline graph model', () => {
   it('reports added removed and changed stage keys', () => {
     expect(diffStageKeys([stage('a'), stage('b')], [stage('b'), stage('c')])).toEqual(['a', 'c']);
     expect(diffStageKeys([stage('a')], [stage('a', [{ stageKey: 'b' }])])).toEqual(['a']);
+  });
+
+  it('rewrites and removes a single dependency edge without touching others', () => {
+    const stages = [
+      stage('build'),
+      stage('lint', [{ stageKey: 'build', when: 'SUCCESS' }]),
+      stage('deploy', [
+        { stageKey: 'build', when: 'SUCCESS' },
+        { stageKey: 'lint', when: 'ALWAYS' },
+      ]),
+    ];
+    expect(
+      setDependencyWhen(stages, 'build', 'deploy', 'FAILURE').find(
+        (row) => row.stageKey === 'deploy',
+      )?.dependsOn,
+    ).toEqual([
+      { stageKey: 'build', when: 'FAILURE' },
+      { stageKey: 'lint', when: 'ALWAYS' },
+    ]);
+    expect(
+      setDependencyWhen(stages, 'build', 'deploy', 'PARTIAL').find((row) => row.stageKey === 'lint')
+        ?.dependsOn,
+    ).toEqual([{ stageKey: 'build', when: 'SUCCESS' }]);
+    const removed = removeDependency(stages, 'build', 'deploy');
+    expect(removed.find((row) => row.stageKey === 'deploy')?.dependsOn).toEqual([
+      { stageKey: 'lint', when: 'ALWAYS' },
+    ]);
+    expect(removed.find((row) => row.stageKey === 'lint')?.dependsOn).toEqual([
+      { stageKey: 'build', when: 'SUCCESS' },
+    ]);
+  });
+
+  it('classifies terminal edge conditions', () => {
+    for (const when of ['SUCCESS', 'FAILURE', 'PARTIAL', 'ANY_TERMINAL', 'ALWAYS']) {
+      expect(isTerminalEdgeWhen(when)).toBe(true);
+    }
+    expect(isTerminalEdgeWhen('ON_SUCCESS')).toBe(false);
+    expect(isTerminalEdgeWhen(null)).toBe(false);
+    expect(isTerminalEdgeWhen(`\${build.status} == "SUCCEEDED"`)).toBe(false);
+  });
+
+  it('derives orchestration badges from a stage', () => {
+    expect(stageBadges(stage('plain'))).toEqual([]);
+    expect(
+      stageBadges({
+        ...stage('busy'),
+        kind: 'APPROVAL',
+        matrix: { axes: { os: ['linux'] }, maxInstances: 4, failureMode: 'ALL', collect: 'LIST' },
+        retry: {
+          maxAttempts: 3,
+          backoff: 'FIXED',
+          initialDelaySeconds: 5,
+          maxDelaySeconds: 60,
+          retryOn: ['FAILED'],
+        },
+        join: { mode: 'QUORUM', quorum: 2, cancelRemaining: true },
+        concurrencyKey: 'deploy-lock',
+        when: `\${params.canary}`,
+      }),
+    ).toEqual(['MATRIX', 'APPROVAL', 'RETRY', 'JOIN_QUORUM', 'LOCK', 'CONDITION']);
+    expect(
+      stageBadges({
+        ...stage('looped'),
+        repeat: { mode: 'WHILE', maxIterations: 8, maxParallel: 1, failureMode: 'ALL' },
+      }),
+    ).toEqual(['WHILE']);
+  });
+
+  it('summarises stage configuration for the canvas subtitle', () => {
+    expect(stageSummary(stage('build', []))).toBe('');
+    expect(stageSummary({ ...stage('build'), config: { buildConfigId: '1234567890abcd' } })).toBe(
+      '12345678…',
+    );
+    expect(
+      stageSummary({
+        ...stage('release'),
+        kind: 'RELEASE',
+        config: {
+          upstreamStageKeys: ['build-app', 'build-web'],
+          targets: [{ agentId: 'a', rootId: 'r', path: '/p', replaceExisting: false }],
+        },
+      }),
+    ).toBe('↑ build-app, build-web · 1 target');
+    expect(
+      stageSummary({
+        ...stage('approve'),
+        kind: 'APPROVAL',
+        config: { approverIds: ['x', 'y'] },
+      }),
+    ).toBe('2 approvers');
   });
 });

@@ -1,6 +1,7 @@
 import { MinusOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Space, Tooltip } from 'antd';
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, type GraphPoint } from './graphModel';
 
 export type CanvasNode = GraphPoint & {
@@ -9,6 +10,9 @@ export type CanvasNode = GraphPoint & {
   subtitle?: string;
   status?: string;
   parentId?: string | null;
+  badges?: string[];
+  blocked?: boolean;
+  tooltip?: string;
 };
 
 export type CanvasEdge = {
@@ -38,6 +42,28 @@ type PanState = {
 const WIDTH = 960;
 const HEIGHT = 520;
 
+const BADGE_LETTERS: Record<string, string> = {
+  MATRIX: 'M',
+  FOR_EACH: 'E',
+  WHILE: 'W',
+  SUB: 'S',
+  APPROVAL: 'A',
+  RETRY: 'R',
+  JOIN_ANY: 'J',
+  JOIN_QUORUM: 'Q',
+  LOCK: 'L',
+  CONDITION: 'C',
+  INSTANCES: 'N',
+};
+
+function badgeLetter(badge: string): string {
+  return BADGE_LETTERS[badge] ?? badge.slice(0, 1).toUpperCase();
+}
+
+function badgeTitle(badge: string): string {
+  return t(`pipelines.graph.badge.${badge}` as MessageKey);
+}
+
 export function PipelineGraphCanvas(props: {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
@@ -45,6 +71,8 @@ export function PipelineGraphCanvas(props: {
   onSelect?: (ids: string[]) => void;
   onMove?: (positions: Record<string, GraphPoint>) => void;
   onConnect?: (from: string, to: string) => void;
+  onEdgeSelect?: (edgeId: string | null) => void;
+  selectedEdgeId?: string | null;
   readOnly?: boolean;
   criticalPathIds?: string[];
   label?: string;
@@ -222,7 +250,7 @@ export function PipelineGraphCanvas(props: {
     <div className="pipeline-graph-canvas">
       <div className="pipeline-graph-toolbar">
         <Space>
-          <Tooltip title="Zoom out">
+          <Tooltip title={t('pipelines.graph.zoomOut')}>
             <Button
               size="small"
               icon={<MinusOutlined />}
@@ -230,7 +258,7 @@ export function PipelineGraphCanvas(props: {
             />
           </Tooltip>
           <span className="pipeline-graph-zoom">{Math.round(zoom * 100)}%</span>
-          <Tooltip title="Zoom in">
+          <Tooltip title={t('pipelines.graph.zoomIn')}>
             <Button
               size="small"
               icon={<PlusOutlined />}
@@ -244,13 +272,11 @@ export function PipelineGraphCanvas(props: {
               setPan({ x: 0, y: 0 });
             }}
           >
-            Reset
+            {t('pipelines.graph.reset')}
           </Button>
         </Space>
         {!props.readOnly ? (
-          <span className="pipeline-graph-hint">
-            Drag to move · Box to select · Ports to connect
-          </span>
+          <span className="pipeline-graph-hint">{t('pipelines.graph.hint')}</span>
         ) : null}
       </div>
       <svg
@@ -281,20 +307,65 @@ export function PipelineGraphCanvas(props: {
           </pattern>
         </defs>
         <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#pipeline-dots)" />
-        {props.edges.map((edge) => (
-          <path
-            key={edge.id}
-            d={edgePath(edge)}
-            fill="none"
-            stroke={
-              critical.has(edge.from) && critical.has(edge.to)
-                ? 'var(--lp-accent)'
-                : 'var(--lp-line-strong)'
-            }
-            strokeWidth={critical.has(edge.from) && critical.has(edge.to) ? 2.5 : 1.5}
-            markerEnd="url(#pipeline-arrow)"
-          />
-        ))}
+        {props.edges.map((edge) => {
+          const from = displayById.get(edge.from);
+          const to = displayById.get(edge.to);
+          const onPath =
+            critical.has(edge.from) && critical.has(edge.to) ? 'var(--lp-accent)' : null;
+          const isSelected = props.selectedEdgeId === edge.id;
+          const stroke = isSelected ? 'var(--lp-accent)' : (onPath ?? 'var(--lp-line-strong)');
+          const waiting = edge.state === 'WAITING';
+          const startX = (from?.x ?? 0) + GRAPH_NODE_WIDTH;
+          const startY = (from?.y ?? 0) + GRAPH_NODE_HEIGHT / 2;
+          const endX = to?.x ?? 0;
+          const endY = (to?.y ?? 0) + GRAPH_NODE_HEIGHT / 2;
+          return (
+            <g key={edge.id}>
+              {/* biome-ignore lint/a11y/useSemanticElements: SVG graph edges cannot be HTML buttons. */}
+              <path
+                d={edgePath(edge)}
+                fill="none"
+                stroke={stroke}
+                strokeWidth={isSelected || onPath ? (onPath ? 2.5 : 3) : 1.5}
+                strokeDasharray={waiting ? '6 4' : undefined}
+                markerEnd="url(#pipeline-arrow)"
+                role="button"
+                tabIndex={isSelected ? 0 : -1}
+                aria-label={edge.label ? `${edge.from}->${edge.to} ${edge.label}` : undefined}
+                style={{ cursor: props.onEdgeSelect ? 'pointer' : undefined }}
+                onPointerDown={(event) => {
+                  if (!props.onEdgeSelect) return;
+                  event.stopPropagation();
+                  props.onEdgeSelect(edge.id);
+                }}
+              />
+              {edge.label ? (
+                <>
+                  <rect
+                    x={(startX + endX) / 2 - 34}
+                    y={(startY + endY) / 2 - 9}
+                    width={68}
+                    height={16}
+                    rx={8}
+                    fill="var(--lp-panel)"
+                    stroke="var(--lp-line)"
+                    pointerEvents="none"
+                  />
+                  <text
+                    x={(startX + endX) / 2}
+                    y={(startY + endY) / 2 + 3}
+                    textAnchor="middle"
+                    fontSize={10}
+                    fill="var(--lp-ink-3)"
+                    pointerEvents="none"
+                  >
+                    {edge.label}
+                  </text>
+                </>
+              ) : null}
+            </g>
+          );
+        })}
         {displayNodes.map((node) => (
           // biome-ignore lint/a11y/useSemanticElements: SVG graph nodes cannot be HTML buttons.
           <g
@@ -313,6 +384,7 @@ export function PipelineGraphCanvas(props: {
               }
             }}
           >
+            <title>{node.tooltip ?? node.subtitle ?? node.title}</title>
             <rect
               width={GRAPH_NODE_WIDTH}
               height={GRAPH_NODE_HEIGHT}
@@ -320,6 +392,25 @@ export function PipelineGraphCanvas(props: {
               fill="var(--lp-card)"
               {...nodePaint(node)}
             />
+            {node.blocked ? (
+              <circle cx={16} cy={9} r={4} fill="var(--lp-warning)" data-graph-blocked />
+            ) : null}
+            {(node.badges ?? []).slice(0, 3).map((badge, badgeIndex) => (
+              <g key={badge} transform={`translate(${GRAPH_NODE_WIDTH - 16 - badgeIndex * 20} 9)`}>
+                <circle r={8} fill="var(--lp-panel-2)" stroke="var(--lp-line-strong)" />
+                <text
+                  textAnchor="middle"
+                  y={3}
+                  fontSize={9}
+                  fontWeight={600}
+                  fill="var(--lp-ink-3)"
+                  pointerEvents="none"
+                >
+                  {badgeLetter(badge)}
+                </text>
+                <title>{badgeTitle(badge)}</title>
+              </g>
+            ))}
             <text
               x={12}
               y={25}

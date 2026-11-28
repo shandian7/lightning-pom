@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PipelineStageWrite } from '../../api/api';
-import { PipelineGraphEditor } from './PipelineGraphEditor';
+import { PipelineGraphEditor, type EditorTemplateOption } from './PipelineGraphEditor';
 
 afterEach(cleanup);
 
@@ -22,7 +22,7 @@ function Harness() {
 }
 
 describe('pipeline graph editor', () => {
-  it('connects stages through graph ports', () => {
+  it('connects stages through graph ports with a SUCCESS condition', () => {
     const onChange = vi.fn();
     const { container } = render(
       <PipelineGraphEditor
@@ -39,8 +39,45 @@ describe('pipeline graph editor', () => {
     fireEvent.pointerDown(input);
     expect(onChange).toHaveBeenCalledWith([
       stage('build'),
-      stage('test', [{ stageKey: 'build', when: 'ON_SUCCESS' }]),
+      stage('test', [{ stageKey: 'build', when: 'SUCCESS' }]),
     ]);
+  });
+
+  it('edits the condition of a selected edge', () => {
+    const stages = [stage('build'), stage('test', [{ stageKey: 'build', when: 'SUCCESS' }])];
+    const onChange = vi.fn();
+    render(<PipelineGraphEditor stages={stages} onChange={onChange} onInspect={() => {}} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'build->test SUCCESS' }));
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByText('任意终态'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const updated = onChange.mock.calls[0]?.[0] as PipelineStageWrite[];
+    expect(updated[1]?.dependsOn).toEqual([{ stageKey: 'build', when: 'ANY_TERMINAL' }]);
+  });
+
+  it('edits a custom edge condition expression', () => {
+    const stages = [
+      stage('build'),
+      stage('test', [{ stageKey: 'build', when: `\${build.outputs.ok}` }]),
+    ];
+    const onChange = vi.fn();
+    render(<PipelineGraphEditor stages={stages} onChange={onChange} onInspect={() => {}} />);
+    const marker = `build->test \${build.outputs.ok}`;
+    fireEvent.pointerDown(screen.getByRole('button', { name: marker }));
+    const input = screen.getByPlaceholderText(`\${upstream.outputs.ok}`);
+    fireEvent.change(input, { target: { value: `\${build.outputs.ready}` } });
+    const updated = onChange.mock.calls[0]?.[0] as PipelineStageWrite[];
+    expect(updated[1]?.dependsOn).toEqual([{ stageKey: 'build', when: `\${build.outputs.ready}` }]);
+  });
+
+  it('deletes the selected edge', () => {
+    const stages = [stage('build'), stage('test', [{ stageKey: 'build', when: 'SUCCESS' }])];
+    const onChange = vi.fn();
+    render(<PipelineGraphEditor stages={stages} onChange={onChange} onInspect={() => {}} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'build->test SUCCESS' }));
+    fireEvent.click(screen.getByRole('button', { name: /删\s*除\s*连\s*线/ }));
+    const updated = onChange.mock.calls[0]?.[0] as PipelineStageWrite[];
+    expect(updated[1]?.dependsOn).toEqual([]);
   });
 
   it('copies and pastes a selected subgraph with fresh keys', () => {
@@ -62,5 +99,31 @@ describe('pipeline graph editor', () => {
       />,
     );
     expect(screen.getByText('test depends on missing stage missing')).toBeTruthy();
+  });
+
+  it('inserts a template subgraph with fresh keys', async () => {
+    const onChange = vi.fn();
+    const templates: EditorTemplateOption[] = [{ id: 'tpl-1', name: '构建+通知' }];
+    render(
+      <PipelineGraphEditor
+        stages={[stage('build')]}
+        onChange={onChange}
+        onInspect={() => {}}
+        templates={templates}
+        onLoadTemplateStages={async () => [
+          stage('tpl-build'),
+          stage('tpl-notify', [{ stageKey: 'tpl-build' }]),
+        ]}
+      />,
+    );
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByText('构建+通知'));
+    fireEvent.click(screen.getByRole('button', { name: /插入/ }));
+    await vi.waitFor(() => {
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+    const inserted = onChange.mock.calls[0]?.[0] as PipelineStageWrite[];
+    expect(inserted.map((row) => row.stageKey)).toEqual(['build', 'tpl-build-2', 'tpl-notify-2']);
+    expect(inserted[2]?.dependsOn).toEqual([{ stageKey: 'tpl-build-2' }]);
   });
 });

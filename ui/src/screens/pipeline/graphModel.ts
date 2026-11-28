@@ -240,3 +240,116 @@ export function diffStageKeys(before: PipelineStageWrite[], after: PipelineStage
     .filter((key) => oldStages.get(key) !== newStages.get(key))
     .sort();
 }
+
+export const EDGE_WHEN_OPTIONS = [
+  'SUCCESS',
+  'FAILURE',
+  'PARTIAL',
+  'ANY_TERMINAL',
+  'ALWAYS',
+] as const;
+
+export type EdgeWhen = (typeof EDGE_WHEN_OPTIONS)[number];
+
+export function isTerminalEdgeWhen(when: string | null | undefined): boolean {
+  return when != null && (EDGE_WHEN_OPTIONS as readonly string[]).includes(when);
+}
+
+export function setDependencyWhen(
+  stages: PipelineStageWrite[],
+  from: string,
+  to: string,
+  when: string,
+): PipelineStageWrite[] {
+  return stages.map((stage) =>
+    stage.stageKey === to
+      ? {
+          ...stage,
+          dependsOn: (stage.dependsOn ?? []).map((dependency) =>
+            dependency.stageKey === from ? { ...dependency, when } : dependency,
+          ),
+        }
+      : stage,
+  );
+}
+
+export function removeDependency(
+  stages: PipelineStageWrite[],
+  from: string,
+  to: string,
+): PipelineStageWrite[] {
+  return stages.map((stage) =>
+    stage.stageKey === to
+      ? {
+          ...stage,
+          dependsOn: (stage.dependsOn ?? []).filter((dependency) => dependency.stageKey !== from),
+        }
+      : stage,
+  );
+}
+
+export type StageBadge =
+  | 'MATRIX'
+  | 'FOR_EACH'
+  | 'WHILE'
+  | 'SUB'
+  | 'APPROVAL'
+  | 'RETRY'
+  | 'JOIN_ANY'
+  | 'JOIN_QUORUM'
+  | 'LOCK'
+  | 'CONDITION';
+
+export function stageBadges(stage: PipelineStageWrite): StageBadge[] {
+  const badges: StageBadge[] = [];
+  if (stage.matrix) badges.push('MATRIX');
+  if (stage.repeat?.mode === 'FOR_EACH') badges.push('FOR_EACH');
+  else if (stage.repeat?.mode === 'WHILE') badges.push('WHILE');
+  if (stage.pipeline) badges.push('SUB');
+  if (stage.kind === 'APPROVAL' || stage.approval) badges.push('APPROVAL');
+  if ((stage.retry?.maxAttempts ?? 1) > 1) badges.push('RETRY');
+  if (stage.join?.mode === 'ANY') badges.push('JOIN_ANY');
+  if (stage.join?.mode === 'QUORUM') badges.push('JOIN_QUORUM');
+  if (stage.concurrencyKey) badges.push('LOCK');
+  if (stage.when) badges.push('CONDITION');
+  return badges;
+}
+
+function shortId(id: string | null | undefined): string {
+  return id ? `${id.slice(0, 8)}…` : '';
+}
+
+export function stageSummary(stage: PipelineStageWrite): string {
+  const config = stage.config;
+  switch (stage.kind) {
+    case 'BUILD':
+      return shortId(config.buildConfigId);
+    case 'SCRIPT': {
+      const agents = config.agentIds?.length ?? (config.agentId ? 1 : 0);
+      return `${config.scriptId ? `script ${shortId(config.scriptId)}` : ''}${
+        agents ? `${config.scriptId ? ' · ' : ''}${agents} agent${agents > 1 ? 's' : ''}` : ''
+      }`.trim();
+    }
+    case 'RELEASE': {
+      const upstream = config.upstreamStageKeys?.length
+        ? `↑ ${config.upstreamStageKeys.join(', ')}`
+        : config.upstreamStageKey
+          ? `↑ ${config.upstreamStageKey}`
+          : '';
+      const targets = config.targets?.length ?? 0;
+      return `${upstream}${upstream && targets ? ' · ' : ''}${targets} target${targets === 1 ? '' : 's'}`;
+    }
+    case 'NOTIFY':
+      return `channel ${shortId(config.channelId)}${
+        config.templateId ? ` · ${config.templateId}` : ''
+      }`;
+    case 'APPROVAL':
+      return `${config.approverIds?.length ?? 0} approver${
+        (config.approverIds?.length ?? 0) === 1 ? '' : 's'
+      }`;
+    case 'PIPELINE':
+      return stage.pipeline ? `sub ${shortId(stage.pipeline.definitionId)}` : '';
+    default:
+      return '';
+  }
+}

@@ -13,6 +13,16 @@ All notable user-visible changes to LightningPom are documented here. The format
   inspection and graph validation; revision diff/restore; template subgraph
   insertion; JSON/YAML import/export; and a live run graph with attempts,
   instances, critical path, blocking reasons, outputs, logs and artifacts.
+  Edge conditions are now editable on the canvas (SUCCESS/FAILURE/PARTIAL/
+  ANY_TERMINAL/ALWAYS or a boolean expression); canvas nodes carry
+  orchestration badges (matrix, loops, sub-pipeline, approval, retry, join
+  mode, concurrency key, condition) with a configuration summary; the stage
+  inspector edits every v2 orchestration field (dependencies, conditions,
+  join, retry, matrix, repeat, sub-pipeline, outputs, concurrency key);
+  new definitions can opt into v2 authoring and existing drafts support a
+  dry-run simulation panel; the run graph collapses matrix/loop instances,
+  explains why a stage has not run, shows approval quorum and translated
+  blocking reasons, and a 100-node/512-edge render budget is tested.
 - Phase-three 3C advanced orchestration: ANY/QUORUM short-circuiting,
   matrices/dynamic fan-out, FOR_EACH/WHILE loops, BRANCH quorum votes,
   instance-aware run details and idempotent manual stage/instance retry.

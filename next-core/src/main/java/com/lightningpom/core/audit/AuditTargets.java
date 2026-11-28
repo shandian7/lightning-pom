@@ -86,6 +86,9 @@ public final class AuditTargets {
     /** One durable pipeline chain dispatch event, followed by its id. */
     public static final String PIPELINE_CHAIN_EVENT = "pipeline-chain-event/";
 
+    /** Cross-tenant pipeline grant mirror rows; both tenants audit the same grant id. */
+    public static final String PIPELINE_GRANT = "pipeline-grant/";
+
     /** One tenant-local pipeline template, followed by its id. */
     public static final String PIPELINE_TEMPLATE = "pipeline-template/";
 

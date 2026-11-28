@@ -101,6 +101,13 @@ public enum Action {
 
     /** Pipeline chain edges: same-tenant and granted cross-tenant definition-to-definition triggers. */
     MANAGE_PIPELINE_CHAINS,
+
+    /**
+     * Cross-tenant pipeline grants: filing the INBOUND application, approving the counterparty's
+     * mirror, and revoking either side. Owners only: an authorization between tenants widens who can
+     * start work in this tenant, which is not an operator's day-to-day decision.
+     */
+    MANAGE_PIPELINE_GRANTS,
     /**
      * Taking a release's files back: putting the old content where the release overwrote it, and removing
      * the files the release created.

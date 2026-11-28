@@ -18,6 +18,7 @@ import com.lightningpom.core.pipeline.PipelineChainStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGraphValidator;
+import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineSimulationStore;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
@@ -28,6 +29,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
 import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
+import com.lightningpom.core.usecase.ManagePipelineGrantsUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
@@ -39,6 +41,7 @@ import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineApprovalStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineChainStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineGrantStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSimulationStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
@@ -88,14 +91,31 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    PipelineGrantStore pipelineGrantStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        return new JdbcPipelineGrantStore(jdbc, vendor);
+    }
+
+    @Bean
     ManagePipelineChainsUseCase managePipelineChainsUseCase(
             PipelineChainStore chains,
             PipelineStore definitions,
             PipelineDefinitionRevisionStore revisions,
+            PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
-        return new ManagePipelineChainsUseCase(chains, definitions, revisions, features, audit, unitOfWork);
+        return new ManagePipelineChainsUseCase(chains, definitions, revisions, grants, features, audit, unitOfWork);
+    }
+
+    @Bean
+    ManagePipelineGrantsUseCase managePipelineGrantsUseCase(
+            PipelineGrantStore grants,
+            PipelineStore definitions,
+            TenantStore tenants,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ManagePipelineGrantsUseCase(grants, definitions, tenants, features, audit, unitOfWork);
     }
 
     @Bean

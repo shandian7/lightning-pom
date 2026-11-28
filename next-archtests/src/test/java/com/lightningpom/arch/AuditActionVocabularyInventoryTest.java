@@ -145,6 +145,15 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.chain.skip", "PipelineChainReconciler - a chain event was skipped with a reason");
         VOCABULARY.put("pipeline.chain.fail", "PipelineChainReconciler - a chain event exhausted its dispatch retries");
         VOCABULARY.put(
+                "pipeline.grant.create",
+                "ManagePipelineGrantsUseCase - a cross-tenant grant application or authorization was filed");
+        VOCABULARY.put(
+                "pipeline.grant.approve",
+                "ManagePipelineGrantsUseCase - the counterparty approved a grant and both mirrors now exist");
+        VOCABULARY.put(
+                "pipeline.grant.revoke",
+                "ManagePipelineGrantsUseCase - a grant was revoked and both sides stopped future triggers");
+        VOCABULARY.put(
                 "pipeline.trigger.create", "ManagePipelineTriggersUseCase - a cron or webhook trigger was created");
         VOCABULARY.put(
                 "pipeline.trigger.update", "ManagePipelineTriggersUseCase - a trigger or its secret was updated");

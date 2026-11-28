@@ -40,6 +40,7 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineChainStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineGrantStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
 import com.zaxxer.hikari.HikariConfig;
@@ -428,6 +429,7 @@ class PipelineChainReconcilerTest {
                     chains,
                     runs,
                     revisions,
+                    new JdbcPipelineGrantStore(jdbc, DatabaseVendor.SQLITE),
                     starts,
                     features,
                     audit,

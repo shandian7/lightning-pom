@@ -60,7 +60,7 @@ Refusals from `AgentSessionHandler` (protocol code `UNAUTHORIZED` and friends) a
 
 ## Route directory
 
-The 282 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
+The 286 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
 
 ### Session and accounts
 | Method Path | Session body / params | Response | Notes |
@@ -418,9 +418,10 @@ Phase three turns pipelines into a declarative orchestration engine: bounded acy
 | `PATCH` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | `SaveChain` → 200 | Revalidates cycles/limits/payload; `whenExpression=""` clears the condition |
 | `DELETE` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | — → 204 | Soft deletion preserves event history |
 | `GET` | `/api/v1/pipeline-runs/{runId}/chain-events` | `READ_PIPELINE_DETAILS` | page → `ChainEventView` | Includes reason/downstreamRunId |
-| GET/POST | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | Bidirectional authorization request |
-| POST | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 | Counterparty tenant approves |
-| POST | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 | Blocks future triggers |
+| `GET` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `?direction=&counterpartyTenantId=` → page `GrantView` | Returns only this tenant's mirror; the counterparty stays opaque |
+| `POST` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | INBOUND application or OUTBOUND authorization; scopes are the fixed six-value enum |
+| `POST` | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 `GrantView` | The counterparty approves and the mirror is filed; both tenants audit; idempotent on replay |
+| `POST` | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 `GrantView` | Disables both mirrors, stopping future triggers; runs already created are untouched |
 | GET/POST | `/api/v1/pipeline-templates` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | page / `TemplateDefinition` → 200/201 | Includes approved shares |
 | GET/PUT/DELETE | `/api/v1/pipeline-templates/{id}` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | — / `{expectedVersion,...}` → 200/204 | Cross-tenant sees only the portable view |
 | POST | `/api/v1/pipeline-templates/{id}/shares` | `MANAGE_PIPELINE_TEMPLATES` | `{granteeTenantId,scopes,expiresAtEpochMillis?}` → 201 | Disabled by default |
@@ -595,5 +596,6 @@ Input, stdin close and cancel write no audit event; only the open writes `docker
 - 2026-11-28 · Phase-three 3B.2 same-tenant chains (no T cell; **routes 274 → 279, actions 51 → 52, migrations 131 → 132, audit verbs 154 → 160**; frames/menus/tables unchanged) · `sha256:06672aa093c11e7c3700e8c4142d04cee35776d5f58579f8ee09b0d248236433` · adds chain CRUD and event reads, `MANAGE_PIPELINE_CHAINS`, terminal-transaction outbox, idempotent dispatch, SKIP/QUEUE, TTL/depth/lineage/cycle/queue guards, audit and `pipeline_chain_event_total`; audit verbs are `pipeline.chain.create/update/delete/dispatch/skip/fail`. V132 adds chain soft deletion and query indexes. Cross-tenant grants, template sharing, the unified queue and 3E quotas are outside this batch.
 - 2026-11-28 · Phase-three 3C advanced orchestration (no T cell; **routes 279 → 280, migrations 132 → 133, tables 98 → 99, audit verbs 160 → 161**; frames/actions/menus unchanged) · `sha256:4cfafd753905fa37aedde4aedf01a367f2b39cd7dc18f5d4f38a877fca596da2` · adds ANY/QUORUM thresholds and short-circuit cancellation, matrices/dynamic fan-out, FOR_EACH/WHILE, parent/instance aggregation and output collection, BRANCH quorum per-approver votes/CAS, and V133 idempotent stage/instance retry requests with `pipeline.run.retry.stage`. Run details collapse instances, show approval votes and retry stages. Old attempts, logs and artifacts are preserved; the v1 path is unchanged.
 - 2026-11-28 · Phase-three 3D workbench contracts (no T cell; **routes 280 → 282, migrations 133 → 134, audit verbs 161 → 163**; frames/actions/menus/tables unchanged) · `sha256:315ac17141a55066df5be07ab14e08bcf5f1f5f52d5807ce1b596bcf43e28613` · adds JSON/YAML import/export, the `graphEditorEnabled` capability and an expanded run-graph DTO covering instances, attempts, duration, condition/join results, queue, sub-runs and blocking reasons. V134 registers the `pipeline.import/export` audit verbs. Imports are disabled drafts limited to 4 MiB; exports contain no plaintext secrets.
+- 2026-11-29 · Phase-three 3E.1 cross-tenant grants (no T cell; **routes 282 → 286, actions 52 → 53, migrations 134 → 135, audit verbs 163 → 166**; frames/menus/tables unchanged) · `sha256:4fe8150d8f7b7d6ddccc71dc774474647ce12c9ff76dc26a3a0cb4af527c018b` · adds `GET/POST /api/v1/pipeline-grants`, `POST /api/v1/pipeline-grants/{grantId}/approve|revoke` and `MANAGE_PIPELINE_GRANTS` (owners only); grants are mirror rows under one grant id (INBOUND/OUTBOUND), approval files the counterparty mirror, and a revoke disables both sides; a granted chain must reference its tenant's OUTBOUND mirror with both sides approved, enabled and unexpired, dispatch re-validates both sides and records `SKIPPED/GRANT_REQUIRED|GRANT_EXPIRED`; error codes `PIPELINE_GRANT_INVALID` (422) / `PIPELINE_GRANT_REQUIRED` (403) / `PIPELINE_GRANT_EXPIRED` (403); V135 registers `pipeline.grant.create/approve/revoke`; both tenants audit every write. Scopes are the fixed six-value enum; no write scopes exist.
 
 ---

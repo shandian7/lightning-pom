@@ -113,7 +113,8 @@ public class PipelineChainController {
                 body.whenExpression(),
                 body.onBusy(),
                 body.queueTtlSeconds(),
-                body.enabled());
+                body.enabled(),
+                body.grantId() == null ? null : Uuids.repository(body.grantId()));
     }
 
     private static ChainView view(PipelineChainTrigger chain) {
@@ -127,6 +128,7 @@ public class PipelineChainController {
                 chain.whenExpression(),
                 chain.onBusy(),
                 chain.queueTtlSeconds(),
+                chain.grantId(),
                 chain.enabled(),
                 chain.createdAt().toEpochMilli(),
                 chain.updatedAt().toEpochMilli());
@@ -158,7 +160,8 @@ public class PipelineChainController {
             String whenExpression,
             PipelineChainTrigger.OnBusy onBusy,
             Integer queueTtlSeconds,
-            Boolean enabled) {}
+            Boolean enabled,
+            String grantId) {}
 
     public record ChainView(
             UUID id,
@@ -170,6 +173,7 @@ public class PipelineChainController {
             String whenExpression,
             PipelineChainTrigger.OnBusy onBusy,
             int queueTtlSeconds,
+            UUID grantId,
             boolean enabled,
             long createdAtEpochMillis,
             long updatedAtEpochMillis) {}

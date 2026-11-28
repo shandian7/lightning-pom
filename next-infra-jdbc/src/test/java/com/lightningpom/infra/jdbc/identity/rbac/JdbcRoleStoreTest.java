@@ -38,7 +38,7 @@ class JdbcRoleStoreTest {
 
             RoleDefinition owner = roles.get(2);
             // 48 actions and 41 menus, including V127's pipeline approval action and button.
-            assertEquals(49, owner.actions().size());
+            assertEquals(50, owner.actions().size());
             assertTrue(owner.actions().contains(Action.MANAGE_MEMBERSHIP));
             assertEquals(41, owner.menus().size());
             assertEquals(14, owner.scopes().size());

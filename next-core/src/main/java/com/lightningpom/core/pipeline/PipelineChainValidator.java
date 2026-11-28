@@ -31,13 +31,13 @@ public final class PipelineChainValidator {
             PipelineDefinition downstream,
             PipelineDefinitionOptions downstreamOptions,
             PipelineChainTrigger chain) {
-        if (chain.grantId() != null) {
-            throw new PipelineChainInvalidException("cross-tenant pipeline chains are not enabled");
-        }
-        if (!upstream.tenantId().equals(chain.tenantId())
-                || !downstream.tenantId().equals(chain.tenantId())) {
+        if (chain.grantId() == null
+                && (!upstream.tenantId().equals(chain.tenantId())
+                        || !downstream.tenantId().equals(chain.tenantId()))) {
             throw new PipelineChainInvalidException("pipeline chains must stay within one tenant");
         }
+        // A grant-backed edge crosses tenants by design; the grant itself is validated by the use case
+        // and re-validated at dispatch, so only the shape checks below apply here.
         if (!upstream.id().equals(chain.upstreamDefinitionId())
                 || !downstream.id().equals(chain.downstreamDefinitionId())) {
             throw new PipelineChainInvalidException("pipeline chain definitions do not match");

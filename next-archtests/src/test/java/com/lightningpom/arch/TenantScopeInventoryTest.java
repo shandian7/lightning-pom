@@ -86,7 +86,6 @@ class TenantScopeInventoryTest {
 
     /** V130 tables reserved for later 3E writers; no runtime insert exists yet. */
     private static final Set<String> UNWRITTEN_TENANT_TABLES = Set.of(
-            "pipeline_grant",
             "pipeline_template_share",
             "pipeline_queue_item",
             "pipeline_resource_lock",

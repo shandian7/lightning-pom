@@ -173,6 +173,10 @@ export const commonEn = {
     'The chain parameters, expression or target revision are invalid',
   'failure.code.pipelineChainLimit': 'The chain exceeds its fan-out, fan-in or queue limit',
   'failure.code.pipelineChainDisabled': 'Pipeline chains are not enabled',
+  'failure.code.pipelineGrantInvalid':
+    'The cross-tenant grant shape, references, expiry or counterparty tenant is invalid',
+  'failure.code.pipelineGrantRequired': 'No approved cross-tenant grant covers this trigger',
+  'failure.code.pipelineGrantExpired': 'The cross-tenant grant covering this trigger has expired',
   'failure.code.approvalDenied': 'You are not allowed to decide this pipeline approval',
   'failure.code.approvalNotPending': 'This approval is no longer waiting for a decision',
   'failure.code.runNotCancellable': 'This run cannot be cancelled in its current state',

@@ -8,6 +8,11 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ### Added
 
+- Phase-three 3E.1 cross-tenant pipeline grants: INBOUND applications, counterparty
+  approval into an OUTBOUND mirror under the same grant id, revocation on either
+  side disabling both, OWNER-only `MANAGE_PIPELINE_GRANTS`, granted cross-tenant
+  chain edges re-validated on both sides at dispatch with GRANT_REQUIRED and
+  GRANT_EXPIRED skip reasons, and dual-tenant audit with V135 verbs.
 - Phase-three 3D pipeline workbench: SVG graph editing with drag/connect,
   auto-layout, zoom/minimap, multi-select copy/paste and undo/redo; node
   inspection and graph validation; revision diff/restore; template subgraph

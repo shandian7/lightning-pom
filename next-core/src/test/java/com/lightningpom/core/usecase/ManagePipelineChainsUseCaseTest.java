@@ -22,7 +22,11 @@ import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineGrant;
+import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineMatrix;
 import com.lightningpom.core.pipeline.PipelineOutput;
@@ -137,7 +141,7 @@ class ManagePipelineChainsUseCaseTest {
                         TENANT,
                         upstream.id(),
                         new ManagePipelineChainsUseCase.ChainRequest(
-                                downstream.id(), 99, Map.of(), null, null, null, null, null),
+                                downstream.id(), 99, Map.of(), null, null, null, null, null, null),
                         NOW));
         fixture.revisions.snapshot = new PipelineDefinitionSnapshot(
                 "old-downstream",
@@ -154,7 +158,7 @@ class ManagePipelineChainsUseCaseTest {
                         TENANT,
                         upstream.id(),
                         new ManagePipelineChainsUseCase.ChainRequest(
-                                downstream.id(), 1, Map.of("env", "'prod'"), null, null, null, null, null),
+                                downstream.id(), 1, Map.of("env", "'prod'"), null, null, null, null, null, null),
                         NOW.plusSeconds(1)));
         PipelineOutput secret = new PipelineOutput(
                 "token",
@@ -258,7 +262,7 @@ class ManagePipelineChainsUseCaseTest {
 
     private static ManagePipelineChainsUseCase.ChainRequest request(
             UUID downstream, Map<String, String> mapping, String when) {
-        return new ManagePipelineChainsUseCase.ChainRequest(downstream, null, mapping, null, when, null, null, null);
+        return new ManagePipelineChainsUseCase.ChainRequest(downstream, null, mapping, null, when, null, null, null, null);
     }
 
     private static PipelineChainTrigger chain(PipelineDefinition upstream, UUID downstream, boolean enabled) {
@@ -286,9 +290,16 @@ class ManagePipelineChainsUseCaseTest {
         private final Definitions definitions = new Definitions();
         private final Chains chains = new Chains();
         private final Revisions revisions = new Revisions();
+        private final Grants grants = new Grants();
         private final RecordingAudit audit = new RecordingAudit();
         private final ManagePipelineChainsUseCase useCase = new ManagePipelineChainsUseCase(
-                chains.proxy, definitions.proxy, revisions.proxy, features(), audit, NoTransactionUnitOfWork.INSTANCE);
+                chains.proxy,
+                definitions.proxy,
+                revisions.proxy,
+                grants.proxy,
+                features(),
+                audit,
+                NoTransactionUnitOfWork.INSTANCE);
 
         private void addDefinitions(PipelineDefinition... definitions) {
             for (PipelineDefinition definition : definitions) {
@@ -354,6 +365,46 @@ class ManagePipelineChainsUseCaseTest {
                 case "find" ->
                     Optional.ofNullable(rows.get(args[1]))
                             .filter(row -> row.tenantId().equals(args[0]));
+                default -> throw new UnsupportedOperationException(method.getName());
+            };
+        }
+    }
+
+    private static final class Grants implements InvocationHandler {
+        private final PipelineGrantStore proxy = proxy(PipelineGrantStore.class, this);
+        private final Map<UUID, PipelineGrant> rows = new HashMap<>();
+
+        void put(PipelineGrant grant) {
+            rows.put(grant.id(), grant);
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) {
+            return switch (method.getName()) {
+                case "find" -> Optional.ofNullable(rows.get(args[1])).filter(g -> g.tenantId().equals(args[0]));
+                case "findByCounterparty" ->
+                    Optional.ofNullable(rows.get(args[1])).filter(g -> g.counterpartyTenantId().equals(args[0]));
+                case "findByScope" -> rows.values().stream()
+                        .filter(g -> g.tenantId().equals(args[0])
+                                && g.direction() == args[1]
+                                && g.counterpartyTenantId().equals(args[2])
+                                && g.upstreamDefinitionId().equals(args[3])
+                                && g.downstreamDefinitionId().equals(args[4]))
+                        .findFirst();
+                case "liveTowards" -> rows.values().stream()
+                        .filter(g -> g.tenantId().equals(args[0]) && g.counterpartyTenantId().equals(args[1]))
+                        .toList();
+                case "create" -> {
+                    PipelineGrant grant = (PipelineGrant) args[0];
+                    rows.put(grant.id(), grant);
+                    yield grant;
+                }
+                case "update" -> {
+                    PipelineGrant grant = (PipelineGrant) args[0];
+                    rows.put(grant.id(), grant);
+                    yield true;
+                }
+                case "grants" -> PageResult.of(List.of(), 0, (PageRequest) args[3]);
                 default -> throw new UnsupportedOperationException(method.getName());
             };
         }

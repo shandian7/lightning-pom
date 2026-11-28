@@ -17,6 +17,9 @@ import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
 import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
 import com.lightningpom.core.pipeline.PipelineGraphInvalidException;
+import com.lightningpom.core.pipeline.PipelineGrantExpiredException;
+import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
+import com.lightningpom.core.pipeline.PipelineGrantRequiredException;
 import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
 import com.lightningpom.core.pipeline.PipelineHookReplayException;
 import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
@@ -133,6 +136,23 @@ public class PipelineExceptionHandler {
     ResponseEntity<ErrorView> chainsDisabled(PipelineChainsDisabledException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_DISABLED"));
+    }
+
+    @ExceptionHandler(PipelineGrantInvalidException.class)
+    ResponseEntity<ErrorView> invalidGrant(PipelineGrantInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineGrantRequiredException.class)
+    ResponseEntity<ErrorView> grantRequired(PipelineGrantRequiredException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_REQUIRED"));
+    }
+
+    @ExceptionHandler(PipelineGrantExpiredException.class)
+    ResponseEntity<ErrorView> grantExpired(PipelineGrantExpiredException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_EXPIRED"));
     }
 
     @ExceptionHandler(ApprovalDeniedException.class)

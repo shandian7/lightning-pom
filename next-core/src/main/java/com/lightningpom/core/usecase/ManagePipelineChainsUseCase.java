@@ -18,6 +18,11 @@ import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineGrant;
+import com.lightningpom.core.pipeline.PipelineGrantExpiredException;
+import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
+import com.lightningpom.core.pipeline.PipelineGrantStore;
+import com.lightningpom.core.pipeline.PipelineGrantValidator;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
@@ -41,6 +46,7 @@ public final class ManagePipelineChainsUseCase {
     private final PipelineChainStore chains;
     private final PipelineStore definitions;
     private final PipelineDefinitionRevisionStore revisions;
+    private final PipelineGrantStore grants;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
@@ -49,12 +55,14 @@ public final class ManagePipelineChainsUseCase {
             PipelineChainStore chains,
             PipelineStore definitions,
             PipelineDefinitionRevisionStore revisions,
+            PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
         this.chains = chains;
         this.definitions = definitions;
         this.revisions = revisions;
+        this.grants = grants;
         this.features = features;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
@@ -73,8 +81,11 @@ public final class ManagePipelineChainsUseCase {
         if (request == null || request.downstreamDefinitionId() == null) {
             throw new PipelineChainInvalidException("downstreamDefinitionId is required");
         }
+        PipelineGrant grant = requireGrant(tenant, request.grantId(), now);
+        TenantId downstreamTenant =
+                grant == null ? tenant : new TenantId(grant.counterpartyTenantId());
         PipelineDefinition upstream = requireDefinition(tenant, upstreamDefinitionId);
-        PipelineDefinition downstream = requireDefinition(tenant, request.downstreamDefinitionId());
+        PipelineDefinition downstream = requireDefinition(downstreamTenant, request.downstreamDefinitionId());
         PipelineChainTrigger existing = chains.findByEdge(
                         tenant.value(),
                         upstreamDefinitionId,
@@ -97,7 +108,7 @@ public final class ManagePipelineChainsUseCase {
                         : request.whenExpression().trim(),
                 request.onBusy() == null ? PipelineChainTrigger.OnBusy.SKIP : request.onBusy(),
                 request.queueTtlSeconds() == null ? 3600 : request.queueTtlSeconds(),
-                null,
+                grant == null ? null : grant.id(),
                 request.enabled() == null || request.enabled(),
                 caller.id(),
                 existing == null ? now : existing.createdAt(),
@@ -122,8 +133,11 @@ public final class ManagePipelineChainsUseCase {
             throw new PipelineChainInvalidException("pipeline chain body is required");
         }
         PipelineChainTrigger current = require(tenant, chainId);
+        PipelineGrant grant = requireGrant(tenant, current.grantId(), now);
+        TenantId downstreamTenant =
+                grant == null ? tenant : new TenantId(grant.counterpartyTenantId());
         PipelineDefinition downstream = requireDefinition(
-                tenant,
+                downstreamTenant,
                 request.downstreamDefinitionId() == null
                         ? current.downstreamDefinitionId()
                         : request.downstreamDefinitionId());
@@ -144,7 +158,7 @@ public final class ManagePipelineChainsUseCase {
                                 : request.whenExpression().trim(),
                 request.onBusy() == null ? current.onBusy() : request.onBusy(),
                 request.queueTtlSeconds() == null ? current.queueTtlSeconds() : request.queueTtlSeconds(),
-                null,
+                grant == null ? null : grant.id(),
                 request.enabled() == null ? current.enabled() : request.enabled(),
                 current.createdBy(),
                 current.createdAt(),
@@ -199,7 +213,7 @@ public final class ManagePipelineChainsUseCase {
         PipelineDefinitionOptions downstreamOptions = downstream.options();
         if (chain.downstreamDefinitionVersion() != null) {
             PipelineDefinitionSnapshot revision = revisions
-                    .findSnapshot(chain.tenantId(), downstream.id(), chain.downstreamDefinitionVersion())
+                    .findSnapshot(downstream.tenantId(), downstream.id(), chain.downstreamDefinitionVersion())
                     .orElseThrow(
                             () -> new PipelineChainInvalidException("downstream definition revision does not exist"));
             features.requireDefinition(revision.options().formatVersion());
@@ -207,6 +221,11 @@ public final class ManagePipelineChainsUseCase {
         }
         PipelineChainValidator.validate(upstream, downstream, downstreamOptions, chain);
         List<PipelineChainTrigger> graph = new ArrayList<>(chains.graph(chain.tenantId()));
+        if (chain.grantId() != null) {
+            // §17.8.2: save-time cycle detection runs over both authorized definition sets, so a granted
+            // edge cannot close a loop that the counterparty's own edges complete.
+            graph.addAll(chains.graph(downstream.tenantId()));
+        }
         graph.removeIf(item -> item.id().equals(chain.id()));
         graph.add(chain);
         PipelineChainValidator.validateGraph(graph);
@@ -225,6 +244,44 @@ public final class ManagePipelineChainsUseCase {
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline chain not found"));
     }
 
+    /**
+     * Resolves the grant a cross-tenant chain references, or null for a same-tenant edge. §17.8.2: the
+     * chain must reference this tenant's OUTBOUND mirror, both mirrors must be approved, enabled and
+     * unexpired, and the edge must be exactly the granted pair.
+     */
+    private PipelineGrant requireGrant(TenantId tenant, UUID grantId, Instant now) {
+        if (grantId == null) {
+            return null;
+        }
+        if (!features.crossTenant()) {
+            throw new PipelineChainInvalidException("cross-tenant pipeline chains are disabled");
+        }
+        PipelineGrant outbound = grants
+                .find(tenant.value(), grantId)
+                .orElseThrow(() -> new PipelineGrantInvalidException("pipeline grant does not exist in this tenant"));
+        if (outbound.direction() != PipelineGrant.Direction.OUTBOUND) {
+            throw new PipelineGrantInvalidException("a chain references its own tenant's OUTBOUND grant mirror");
+        }
+        if (!outbound.triggerableAt(now)) {
+            throw new PipelineGrantInvalidException("pipeline grant is not approved or not enabled");
+        }
+        PipelineGrant inbound = grants.find(outbound.counterpartyTenantId(), grantId).orElse(null);
+        var blocker = PipelineGrantValidator.triggerBlocker(
+                outbound,
+                inbound,
+                tenant.value(),
+                outbound.upstreamDefinitionId(),
+                outbound.downstreamDefinitionId(),
+                now);
+        if (blocker.isPresent()) {
+            if ("GRANT_EXPIRED".equals(blocker.get())) {
+                throw new PipelineGrantExpiredException("pipeline grant has expired");
+            }
+            throw new PipelineGrantInvalidException("pipeline grant does not cover this chain");
+        }
+        return outbound;
+    }
+
     private PipelineDefinition requireDefinition(TenantId tenant, UUID definitionId) {
         return definitions
                 .findDefinition(tenant.value(), definitionId)
@@ -232,13 +289,22 @@ public final class ManagePipelineChainsUseCase {
     }
 
     private static String details(PipelineChainTrigger chain) {
-        return AuditDetails.of(
-                "chainId", chain.id().toString(),
-                "upstreamDefinitionId", chain.upstreamDefinitionId().toString(),
-                "downstreamDefinitionId", chain.downstreamDefinitionId().toString(),
-                "onStatus", chain.onStatus().name(),
-                "onBusy", chain.onBusy().name(),
-                "enabled", chain.enabled());
+        return chain.grantId() == null
+                ? AuditDetails.of(
+                        "chainId", chain.id().toString(),
+                        "upstreamDefinitionId", chain.upstreamDefinitionId().toString(),
+                        "downstreamDefinitionId", chain.downstreamDefinitionId().toString(),
+                        "onStatus", chain.onStatus().name(),
+                        "onBusy", chain.onBusy().name(),
+                        "enabled", chain.enabled())
+                : AuditDetails.of(
+                        "chainId", chain.id().toString(),
+                        "grantId", chain.grantId().toString(),
+                        "upstreamDefinitionId", chain.upstreamDefinitionId().toString(),
+                        "downstreamDefinitionId", chain.downstreamDefinitionId().toString(),
+                        "onStatus", chain.onStatus().name(),
+                        "onBusy", chain.onBusy().name(),
+                        "enabled", chain.enabled());
     }
 
     public record ChainRequest(
@@ -249,5 +315,6 @@ public final class ManagePipelineChainsUseCase {
             String whenExpression,
             PipelineChainTrigger.OnBusy onBusy,
             Integer queueTtlSeconds,
-            Boolean enabled) {}
+            Boolean enabled,
+            UUID grantId) {}
 }

@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 282 条是控制器上的全部入口，加上面那条登出。
+以下 286 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -415,9 +415,10 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | `PATCH` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | `SaveChain` → 200 | 重跑环/上下限/载荷校验；`whenExpression=""` 清除条件 |
 | `DELETE` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | — → 204 | 软删除保留事件历史 |
 | `GET` | `/api/v1/pipeline-runs/{runId}/chain-events` | `READ_PIPELINE_DETAILS` | 分页 → `ChainEventView` | 含 reason/downstreamRunId |
-| GET/POST | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | 双向授权申请 |
-| POST | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 | 对方租户批准 |
-| POST | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 | 阻止未来触发 |
+| `GET` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `?direction=&counterpartyTenantId=` → 分页 `GrantView` | 只返回当前租户镜像；对端不暴露详情 |
+| `POST` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | INBOUND 申请或 OUTBOUND 授权；scope 固定 6 枚举 |
+| `POST` | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 `GrantView` | 对方租户批准并生成镜像；双方各写审计；重复批准幂等 |
+| `POST` | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 `GrantView` | 双边停用镜像，阻止未来触发；已创建 run 不受影响 |
 | GET/POST | `/api/v1/pipeline-templates` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | 分页 / `TemplateDefinition` → 200/201 | 含已批准共享 |
 | GET/PUT/DELETE | `/api/v1/pipeline-templates/{id}` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | — / `{expectedVersion,...}` → 200/204 | 跨租户只返回可移植视图 |
 | POST | `/api/v1/pipeline-templates/{id}/shares` | `MANAGE_PIPELINE_TEMPLATES` | `{granteeTenantId,scopes,expiresAtEpochMillis?}` → 201 | 默认关闭 |
@@ -595,5 +596,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-28 · 三期 3B.2 同租户链（不占 T 格；**路由 274 → 279、动作 51 → 52、迁移 131 → 132、审计动词 154 → 160**；帧/菜单/表不变）· `sha256:06672aa093c11e7c3700e8c4142d04cee35776d5f58579f8ee09b0d248236433` · 新增链 CRUD 与链事件读取、`MANAGE_PIPELINE_CHAINS`、终态事务 outbox、幂等派发、SKIP/QUEUE、TTL/深度/lineage/环与队列上限、审计和 `pipeline_chain_event_total`；审计动词为 `pipeline.chain.create/update/delete/dispatch/skip/fail`。V132 为链软删除与查询索引。跨租户 grant、模板共享、统一队列与 3E 配额不在本批。
 - 2026-11-28 · 三期 3C 高级编排（不占 T 格；**路由 279 → 280、迁移 132 → 133、表 98 → 99、审计动词 160 → 161**；帧/动作/菜单不变）· `sha256:4cfafd753905fa37aedde4aedf01a367f2b39cd7dc18f5d4f38a877fca596da2` · 新增 ANY/QUORUM 阈值与短路取消、矩阵/动态扇出、FOR_EACH/WHILE、父子实例聚合与输出汇总、BRANCH quorum 逐人投票/CAS、V133 人工阶段/实例重试幂等请求与 `pipeline.run.retry.stage`；运行详情支持实例折叠、审批票数和阶段重试。旧 attempt、日志与产物不覆盖，v1 路径不变。
 - 2026-11-28 · 三期 3D 工作台契约（不占 T 格；**路由 280 → 282、迁移 133 → 134、审计动词 161 → 163**；帧/动作/菜单/表不变）· `sha256:315ac17141a55066df5be07ab14e08bcf5f1f5f52d5807ce1b596bcf43e28613` · 新增 JSON/YAML 导入导出、`graphEditorEnabled` 能力字段与扩展运行图 DTO（实例、attempt、耗时、条件/join、队列、子 run、阻塞原因）；V134 补齐 `pipeline.import/export` 审计动词。导入默认禁用且限制 4 MiB，导出不含 secret 明文。
+- 2026-11-29 · 三期 3E.1 跨租户授权（不占 T 格；**路由 282 → 286、动作 52 → 53、迁移 134 → 135、审计动词 163 → 166**；帧/菜单/表不变）· `sha256:4fe8150d8f7b7d6ddccc71dc774474647ce12c9ff76dc26a3a0cb4af527c018b` · 新增 `GET/POST /api/v1/pipeline-grants`、`POST /api/v1/pipeline-grants/{grantId}/approve|revoke` 与 `MANAGE_PIPELINE_GRANTS`（仅 OWNER）；grant 双边镜像（同 grantId、INBOUND/OUTBOUND）、批准生成对端镜像、撤销双边停触发；跨租户链必须引用 OUTBOUND 镜像且双边 approved/enabled/未过期，派发前双边重校验，`SKIPPED/GRANT_REQUIRED|GRANT_EXPIRED`，错误码 `PIPELINE_GRANT_INVALID`(422)/`PIPELINE_GRANT_REQUIRED`(403)/`PIPELINE_GRANT_EXPIRED`(403)；V135 种入 `pipeline.grant.create/approve/revoke`；双方租户各写审计。scope 固定 6 枚举，无写权限。
 
 ---

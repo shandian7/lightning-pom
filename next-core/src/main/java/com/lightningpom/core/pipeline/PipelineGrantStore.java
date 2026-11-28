@@ -1,0 +1,40 @@
+package com.lightningpom.core.pipeline;
+
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Tenant-scoped mirror rows of cross-tenant pipeline grants. Each side of an authorization keeps its
+ * own row under a shared grant id; dispatch reads both sides, so neither tenant can widen the other's
+ * grant by editing its own row.
+ */
+public interface PipelineGrantStore {
+
+    PipelineGrant create(PipelineGrant grant);
+
+    Optional<PipelineGrant> find(UUID tenantId, UUID grantId);
+
+    /** The mirror row a counterparty already filed for the same pair and direction. */
+    Optional<PipelineGrant> findByScope(
+            UUID tenantId,
+            PipelineGrant.Direction direction,
+            UUID counterpartyTenantId,
+            UUID upstreamDefinitionId,
+            UUID downstreamDefinitionId);
+
+    /**
+     * The originating half of a grant, found from the counterparty's side: the approver knows only the
+     * grant id and their own tenant, never which tenant filed it.
+     */
+    Optional<PipelineGrant> findByCounterparty(UUID counterpartyTenantId, UUID grantId);
+
+    PageResult<PipelineGrant> grants(
+            UUID tenantId,
+            PipelineGrant.Direction direction,
+            UUID counterpartyTenantId,
+            PageRequest page);
+
+    boolean update(PipelineGrant grant);
+}

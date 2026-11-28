@@ -167,6 +167,7 @@ public final class ActionCatalog {
                             "pipeline_definition", "pipeline_run", "pipeline_stage_run", "pipeline_approval")),
             Map.entry(
                     Action.MANAGE_PIPELINE_CHAINS, Entry.actionLevel("pipeline_chain_trigger", "pipeline_chain_event")),
+            Map.entry(Action.MANAGE_PIPELINE_GRANTS, Entry.actionLevel("pipeline_grant")),
             Map.entry(
                     Action.READ_ALERTS,
                     Entry.actionLevel("alert_rule", "alert_event", "alert_delivery", "alert_state")),

@@ -25,6 +25,7 @@ action	MANAGE_INVITATIONS	tenant
 action	MANAGE_MEMBERSHIP	tenant
 action	MANAGE_PIPELINES	tenant
 action	MANAGE_PIPELINE_CHAINS	tenant
+action	MANAGE_PIPELINE_GRANTS	tenant
 action	MANAGE_PLATFORM_ADMINS	platform
 action	MANAGE_RELEASE_ROLLBACK	tenant
 action	MANAGE_SCRIPTS	tenant
@@ -222,6 +223,7 @@ migration	V131	pipeline_revisions_simulation
 migration	V132	pipeline_chain_operations
 migration	V133	pipeline_stage_retry
 migration	V134	pipeline_workbench_audit
+migration	V135	pipeline_grant_audit
 migration	V14	asset
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
@@ -415,6 +417,7 @@ route	GET /api/v1/ops/upgrades
 route	GET /api/v1/ops/upgrades/page	
 route	GET /api/v1/ops/usage	
 route	GET /api/v1/ops/watch	
+route	GET /api/v1/pipeline-grants	
 route	GET /api/v1/pipeline-runs/{runId}	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	
@@ -521,6 +524,9 @@ route	POST /api/v1/invitations
 route	POST /api/v1/invitations/accept	
 route	POST /api/v1/login	
 route	POST /api/v1/me/oidc-bind	
+route	POST /api/v1/pipeline-grants	
+route	POST /api/v1/pipeline-grants/{grantId}/approve	
+route	POST /api/v1/pipeline-grants/{grantId}/revoke	
 route	POST /api/v1/pipeline-hooks/{hookId}	
 route	POST /api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve	
 route	POST /api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject	
@@ -814,6 +820,9 @@ verb	pipeline.copy
 verb	pipeline.create	
 verb	pipeline.delete	
 verb	pipeline.export	
+verb	pipeline.grant.approve	
+verb	pipeline.grant.create	
+verb	pipeline.grant.revoke	
 verb	pipeline.graph.upgrade	
 verb	pipeline.import	
 verb	pipeline.pause	

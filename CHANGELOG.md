@@ -6,6 +6,8 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - Phase-three 3E.2 cross-tenant pipeline template sharing: approved portable

@@ -6,7 +6,7 @@
 
     <groupId>com.lightningpom</groupId>
     <artifactId>lightningpom-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <packaging>pom</packaging>
     <name>LightningPom parent</name>
     <description>Self-hosted operations platform: control plane, agent, runner and console.</description>

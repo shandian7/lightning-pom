@@ -72,11 +72,11 @@ public final class LocalReleaseChannel implements ReleaseChannel {
                             file.toUri().toString(),
                             "",
                             Files.getLastModifiedTime(file).toInstant()));
-                } catch (IOException unreadable) {
+                } catch (IOException _) {
                     // A package that cannot be read is not a release this channel can offer.
                 }
             }
-        } catch (IOException unreadable) {
+        } catch (IOException _) {
             return List.of();
         }
         return found;
@@ -108,7 +108,7 @@ public final class LocalReleaseChannel implements ReleaseChannel {
     private static int numeric(String part) {
         try {
             return Integer.parseInt(part);
-        } catch (NumberFormatException notANumber) {
+        } catch (NumberFormatException _) {
             return Integer.MAX_VALUE;
         }
     }

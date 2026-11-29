@@ -57,8 +57,7 @@ public class JdbcScriptRunStore implements ScriptRunStore {
 
     @Override
     public List<ScriptRun> list(TenantId tenant, UUID scriptId, int limit) {
-        return jdbc.query(
-                SELECT, (rows, rowNumber) -> map(rows, tenant), tenant.toString(), scriptId.toString(), limit);
+        return jdbc.query(SELECT, (rows, _) -> map(rows, tenant), tenant.toString(), scriptId.toString(), limit);
     }
 
     @Override
@@ -72,7 +71,7 @@ public class JdbcScriptRunStore implements ScriptRunStore {
                 "SELECT COUNT(*)" + predicate,
                 "SELECT id, script_id, agent_id, command_id, actor, started_at_epoch_millis, exit_code, status"
                         + predicate + " ORDER BY started_at_epoch_millis DESC, id DESC LIMIT ? OFFSET ?",
-                (rows, rowNumber) -> map(rows, tenant),
+                (rows, _) -> map(rows, tenant),
                 request,
                 args);
     }

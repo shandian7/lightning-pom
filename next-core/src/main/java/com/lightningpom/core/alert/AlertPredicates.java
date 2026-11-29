@@ -1,12 +1,10 @@
 package com.lightningpom.core.alert;
 
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.port.TransferLedger;
-import com.lightningpom.core.service.ServiceRuntime;
 import com.lightningpom.protocol.ServiceActualState;
 import com.lightningpom.protocol.ServiceHealth;
 import java.time.Duration;
@@ -53,56 +51,48 @@ public final class AlertPredicates {
 
     private static List<Candidate> agentStale(AlertRule rule, AlertSnapshot snapshot) {
         int minutes = ((AlertRuleParams.AgentStale) rule.params()).staleMinutes();
-        List<Candidate> out = new ArrayList<>();
-        for (AgentRecord agent : snapshot.agents()) {
-            if (agent.isRevoked()) {
-                continue;
-            }
-            long age = minutesBetween(agent.lastSeenAt(), snapshot.now());
-            out.add(new Candidate(
-                    agent.id().value().toString(),
-                    Long.toString(age),
-                    Integer.toString(minutes),
-                    age > minutes ? Verdict.TRUE : Verdict.FALSE));
-        }
-        return out;
+        return snapshot.agents().stream()
+                .filter(agent -> !agent.isRevoked())
+                .map(agent -> {
+                    long age = minutesBetween(agent.lastSeenAt(), snapshot.now());
+                    return new Candidate(
+                            agent.id().value().toString(),
+                            Long.toString(age),
+                            Integer.toString(minutes),
+                            age > minutes ? Verdict.TRUE : Verdict.FALSE);
+                })
+                .toList();
     }
 
     private static List<Candidate> transferStalled(AlertRule rule, AlertSnapshot snapshot) {
         int minutes = ((AlertRuleParams.TransferStalled) rule.params()).stalledMinutes();
-        List<Candidate> out = new ArrayList<>();
-        for (TransferLedger.RecentTransfer recent : snapshot.transfers()) {
-            TransferLedger.Transfer transfer = recent.transfer();
-            if (transfer.state() != TransferLedger.State.IN_FLIGHT) {
-                continue;
-            }
-            long age = minutesBetween(transfer.progressAt(), snapshot.now());
-            Verdict verdict;
-            if (age > minutes) {
-                verdict = Verdict.TRUE;
-            } else if (!snapshot.transfersComplete()) {
-                verdict = Verdict.UNKNOWN;
-            } else {
-                verdict = Verdict.FALSE;
-            }
-            out.add(new Candidate(transfer.transferId(), Long.toString(age), Integer.toString(minutes), verdict));
-        }
-        return out;
+        return snapshot.transfers().stream()
+                .map(TransferLedger.RecentTransfer::transfer)
+                .filter(transfer -> transfer.state() == TransferLedger.State.IN_FLIGHT)
+                .map(transfer -> {
+                    long age = minutesBetween(transfer.progressAt(), snapshot.now());
+                    Verdict verdict;
+                    if (age > minutes) {
+                        verdict = Verdict.TRUE;
+                    } else if (!snapshot.transfersComplete()) {
+                        verdict = Verdict.UNKNOWN;
+                    } else {
+                        verdict = Verdict.FALSE;
+                    }
+                    return new Candidate(transfer.transferId(), Long.toString(age), Integer.toString(minutes), verdict);
+                })
+                .toList();
     }
 
     private static List<Candidate> transferFailed(AlertRule rule, AlertSnapshot snapshot) {
         int window = ((AlertRuleParams.TransferFailed) rule.params()).windowMinutes();
         Instant floor = snapshot.now().minus(Duration.ofMinutes(window));
-        List<Candidate> out = new ArrayList<>();
-        for (TransferLedger.RecentTransfer recent : snapshot.transfers()) {
-            TransferLedger.Transfer transfer = recent.transfer();
-            if (transfer.state() != TransferLedger.State.FAILED
-                    || transfer.updatedAt().isBefore(floor)) {
-                continue;
-            }
-            out.add(new Candidate(transfer.transferId(), "1", "window=" + window + "m", Verdict.TRUE));
-        }
-        return out;
+        return snapshot.transfers().stream()
+                .map(TransferLedger.RecentTransfer::transfer)
+                .filter(transfer -> transfer.state() == TransferLedger.State.FAILED
+                        && !transfer.updatedAt().isBefore(floor))
+                .map(transfer -> new Candidate(transfer.transferId(), "1", "window=" + window + "m", Verdict.TRUE))
+                .toList();
     }
 
     private static List<Candidate> buildFailed(AlertRule rule, AlertSnapshot snapshot) {
@@ -189,16 +179,13 @@ public final class AlertPredicates {
      * service that is gone is simply absent and the evaluator's complete-snapshot path resolves its old state.
      */
     private static List<Candidate> serviceFailed(AlertSnapshot snapshot) {
-        List<Candidate> out = new ArrayList<>();
-        for (ServiceRuntime runtime : snapshot.services()) {
-            boolean failed = runtime.actualState() == ServiceActualState.FAILED;
-            out.add(new Candidate(
-                    runtime.serviceId().toString(),
-                    runtime.actualState().name(),
-                    "FAILED",
-                    failed ? Verdict.TRUE : Verdict.FALSE));
-        }
-        return out;
+        return snapshot.services().stream()
+                .map(runtime -> new Candidate(
+                        runtime.serviceId().toString(),
+                        runtime.actualState().name(),
+                        "FAILED",
+                        runtime.actualState() == ServiceActualState.FAILED ? Verdict.TRUE : Verdict.FALSE))
+                .toList();
     }
 
     /**
@@ -207,31 +194,25 @@ public final class AlertPredicates {
      * a rule that guessed would page on every restart.
      */
     private static List<Candidate> serviceUnhealthy(AlertSnapshot snapshot) {
-        List<Candidate> out = new ArrayList<>();
-        for (ServiceRuntime runtime : snapshot.services()) {
-            boolean unhealthy = runtime.health() == ServiceHealth.UNHEALTHY;
-            out.add(new Candidate(
-                    runtime.serviceId().toString(),
-                    runtime.health().name(),
-                    "UNHEALTHY",
-                    unhealthy ? Verdict.TRUE : Verdict.FALSE));
-        }
-        return out;
+        return snapshot.services().stream()
+                .map(runtime -> new Candidate(
+                        runtime.serviceId().toString(),
+                        runtime.health().name(),
+                        "UNHEALTHY",
+                        runtime.health() == ServiceHealth.UNHEALTHY ? Verdict.TRUE : Verdict.FALSE))
+                .toList();
     }
 
     private static List<Candidate> releaseFailed(AlertRule rule, AlertSnapshot snapshot) {
         int window = ((AlertRuleParams.ReleaseFailed) rule.params()).windowMinutes();
         Instant floor = snapshot.now().minus(Duration.ofMinutes(window));
-        List<Candidate> out = new ArrayList<>();
-        for (BuildReleaseBatch batch : snapshot.releases()) {
-            if (batch.requestedAt().isBefore(floor)) {
-                continue;
-            }
-            if (batch.status() == BuildReleaseBatchStatus.FAILED || batch.status() == BuildReleaseBatchStatus.PARTIAL) {
-                out.add(new Candidate(batch.id().toString(), batch.status().name(), "1", Verdict.TRUE));
-            }
-        }
-        return out;
+        return snapshot.releases().stream()
+                .filter(batch -> !batch.requestedAt().isBefore(floor))
+                .filter(batch -> batch.status() == BuildReleaseBatchStatus.FAILED
+                        || batch.status() == BuildReleaseBatchStatus.PARTIAL)
+                .map(batch ->
+                        new Candidate(batch.id().toString(), batch.status().name(), "1", Verdict.TRUE))
+                .toList();
     }
 
     private static long minutesBetween(Instant from, Instant now) {

@@ -98,7 +98,7 @@ class DockerExecProtocolTest {
                 "ok".length() + "😀".length(),
                 new DockerExecOpen("r1", "web-1", List.of("ok😀"), null)
                         .command()
-                        .get(0)
+                        .getFirst()
                         .length(),
                 "a surrogate pair is well-formed text, not two unpaired halves");
 

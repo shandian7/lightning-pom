@@ -238,7 +238,7 @@ public final class JdbcAgentSessionRegistry implements AgentSessionRegistry {
                 now));
     }
 
-    private static final RowMapper<Route> MAPPER = (rs, rowNum) -> {
+    private static final RowMapper<Route> MAPPER = (rs, _) -> {
         String state = rs.getString("active_session_state");
         long lease = rs.getLong("active_session_lease_until_epoch_millis");
         boolean leaseNull = rs.wasNull();

@@ -89,7 +89,7 @@ public class BuildHookReceiverController {
     private static Optional<UUID> uuid(String value) {
         try {
             return Optional.of(UUID.fromString(value));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return Optional.empty();
         }
     }

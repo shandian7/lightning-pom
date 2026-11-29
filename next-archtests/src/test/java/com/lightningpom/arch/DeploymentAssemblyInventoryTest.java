@@ -7,7 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -67,13 +67,11 @@ class DeploymentAssemblyInventoryTest {
                 imports.find(),
                 "ControlPlaneConfiguration no longer declares an @Import({...}) block, so the"
                         + " single assembly entry point this test is about has no list to read");
-        List<String> imported = new ArrayList<>();
-        for (String token : imports.group(1).split(",")) {
-            String name = token.trim();
-            if (!name.isEmpty()) {
-                imported.add(name.replace(".class", ""));
-            }
-        }
+        List<String> imported = Arrays.stream(imports.group(1).split(","))
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .map(name -> name.replace(".class", ""))
+                .toList();
         TreeSet<String> importedOnce = new TreeSet<>(imported);
         assertTrue(
                 configurations.size() >= 15,
@@ -97,12 +95,9 @@ class DeploymentAssemblyInventoryTest {
         String yaml = Files.readString(
                 root().resolve("next-control-plane/src/main/resources/application.yml"), StandardCharsets.UTF_8);
         String server = serverBlock(yaml);
-        List<String> missing = new ArrayList<>();
-        for (String property : EXPECTED_SERVER_PROPERTIES) {
-            if (!server.contains(property)) {
-                missing.add(property);
-            }
-        }
+        List<String> missing = EXPECTED_SERVER_PROPERTIES.stream()
+                .filter(property -> !server.contains(property))
+                .toList();
         assertTrue(
                 missing.isEmpty(),
                 "the server block no longer ships these deployment defaults (or lost the"

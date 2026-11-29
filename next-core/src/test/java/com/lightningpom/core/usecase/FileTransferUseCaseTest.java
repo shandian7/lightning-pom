@@ -101,9 +101,9 @@ class FileTransferUseCaseTest {
         assertTrue(
                 audit.appended.stream().allMatch(e -> e.target().equals("file/" + TRANSFER_ID)),
                 "both events must be findable by the transfer id alone");
-        assertEquals("alice", audit.appended.get(0).actor());
+        assertEquals("alice", audit.appended.getFirst().actor());
 
-        String start = audit.appended.get(0).detail();
+        String start = audit.appended.getFirst().detail();
         assertTrue(start.contains("root=apps") && start.contains("path=deploy/app.jar"), start);
 
         String finish = audit.appended.get(1).detail();
@@ -126,15 +126,15 @@ class FileTransferUseCaseTest {
 
         assertEquals(
                 0L,
-                ledger.opened.get(0).sizeBytes(),
+                ledger.opened.getFirst().sizeBytes(),
                 "a pull cannot know the size before the bytes arrive, and its row must not invent one");
-        assertEquals("", ledger.opened.get(0).sha256());
+        assertEquals("", ledger.opened.getFirst().sha256());
         assertEquals(
                 8_192,
-                ledger.closures.get(0).sizeBytes(),
+                ledger.closures.getFirst().sizeBytes(),
                 "and the close is where the numbers the agent declared, verified here, land on that row");
         assertEquals(
-                OpaqueBytes.of(new byte[32]).toHex(), ledger.closures.get(0).sha256());
+                OpaqueBytes.of(new byte[32]).toHex(), ledger.closures.getFirst().sha256());
     }
 
     /**
@@ -151,7 +151,7 @@ class FileTransferUseCaseTest {
         String hex = OpaqueBytes.fromHex("b".repeat(64)).toHex();
         assertEquals(
                 "root=apps path=deploy/app.jar replace=false outcome=started sizeBytes=4096 sha256=" + hex,
-                audit.appended.get(0).detail());
+                audit.appended.getFirst().detail());
         assertEquals(
                 "root=apps path=deploy/app.jar replace=false outcome=ok sizeBytes=4096 sha256=" + hex,
                 audit.appended.get(1).detail());
@@ -168,7 +168,7 @@ class FileTransferUseCaseTest {
         assertEquals(
                 "root=apps path=deploy/app.jar replace=false outcome=started resumed=" + TRANSFER_ID
                         + " sizeBytes=4096 sha256=" + hex,
-                audit.appended.get(0).detail());
+                audit.appended.getFirst().detail());
     }
 
     @Test
@@ -179,7 +179,7 @@ class FileTransferUseCaseTest {
 
         assertEquals(
                 "root=apps path=logs/app.log outcome=started sizeBytes=undeclared",
-                audit.appended.get(0).detail(),
+                audit.appended.getFirst().detail(),
                 "a pull has no size or digest to declare at the start, and it says so rather than inventing zeroes");
         assertEquals(
                 "root=apps path=logs/app.log outcome=ok sizeBytes=8192 sha256="
@@ -393,10 +393,10 @@ class FileTransferUseCaseTest {
         assertEquals(1, pushGateway.calls);
         assertEquals(2, audit.appended.size(), "start and finish, as for any push");
         assertTrue(
-                audit.appended.get(0).detail().contains("resumed=" + TRANSFER_ID),
-                audit.appended.get(0).detail());
-        assertEquals(TRANSFER_ID, ledger.opened.get(0).transferId());
-        assertEquals(State.COMPLETED, ledger.states.get(ledger.states.size() - 1));
+                audit.appended.getFirst().detail().contains("resumed=" + TRANSFER_ID),
+                audit.appended.getFirst().detail());
+        assertEquals(TRANSFER_ID, ledger.opened.getFirst().transferId());
+        assertEquals(State.COMPLETED, ledger.states.getLast());
     }
 
     private Transfer resumableRow(State state, long sizeBytes, String rootId, String relativePath) {
@@ -619,15 +619,15 @@ class FileTransferUseCaseTest {
 
         assertEquals(1, ledger.opened.size(), "one row when the transfer begins");
         assertEquals(1, ledger.states.size(), "and one close, whichever way it went");
-        assertEquals(State.IN_FLIGHT, ledger.opened.get(0).state());
-        assertEquals(4_096, ledger.opened.get(0).sizeBytes(), "declared before the first byte moved");
-        assertEquals("b".repeat(64), ledger.opened.get(0).sha256());
-        assertEquals(State.COMPLETED, ledger.states.get(0));
+        assertEquals(State.IN_FLIGHT, ledger.opened.getFirst().state());
+        assertEquals(4_096, ledger.opened.getFirst().sizeBytes(), "declared before the first byte moved");
+        assertEquals("b".repeat(64), ledger.opened.getFirst().sha256());
+        assertEquals(State.COMPLETED, ledger.states.getFirst());
         assertEquals(
                 "b".repeat(64),
-                ledger.closures.get(0).sha256(),
+                ledger.closures.getFirst().sha256(),
                 "the close repeats the pair the receipt carried, so the row never contradicts the event");
-        assertEquals(4_096, ledger.closures.get(0).sizeBytes());
+        assertEquals(4_096, ledger.closures.getFirst().sizeBytes());
     }
 
     /**
@@ -646,7 +646,7 @@ class FileTransferUseCaseTest {
         assertEquals(1, ledger.collections.size(), "one ask when a transfer begins");
         assertEquals(
                 NOW,
-                ledger.collections.get(0),
+                ledger.collections.getFirst(),
                 "against the moment the transfer began, not a clock read somewhere else");
         assertEquals(
                 KEEP,
@@ -673,9 +673,9 @@ class FileTransferUseCaseTest {
         assertThrows(FileTransferRejectedException.class, () -> pushFile.push(owner(), tenant, id, pushRequest(), NOW));
 
         assertEquals(1, ledger.opened.size());
-        assertEquals(State.FAILED, ledger.states.get(0));
-        assertTrue(ledger.finished.get(0).contains("NOT_SUPPORTED"), ledger.finished.get(0));
-        assertNull(ledger.closures.get(0), "a refusal has nothing measured to report");
+        assertEquals(State.FAILED, ledger.states.getFirst());
+        assertTrue(ledger.finished.getFirst().contains("NOT_SUPPORTED"), ledger.finished.getFirst());
+        assertNull(ledger.closures.getFirst(), "a refusal has nothing measured to report");
     }
 
     @Test

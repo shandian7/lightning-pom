@@ -348,7 +348,7 @@ public final class PartialTransfer implements AutoCloseable {
         }
         try {
             Files.move(partial, target, options.toArray(new StandardCopyOption[0]));
-        } catch (AtomicMoveNotSupportedException crossingVolumes) {
+        } catch (AtomicMoveNotSupportedException _) {
             throw new FileRejectedException("an atomic publish needs the partial and the target on one volume:" + " "
                     + partial + " -> " + target);
         }
@@ -507,12 +507,12 @@ public final class PartialTransfer implements AutoCloseable {
                         Files.deleteIfExists(workspace.resolve(state.transferId() + ".meta.writing"));
                         discarded++;
                     }
-                } catch (IOException | RuntimeException e) {
+                } catch (IOException | RuntimeException _) {
                     // A sidecar we cannot read is not something to delete on a hunch; leave it and let the
                     // next run report it.
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException _) {
             return discarded;
         }
         Instant cutoff = now.minus(ORPHAN_GRACE);
@@ -536,12 +536,12 @@ public final class PartialTransfer implements AutoCloseable {
                         Files.deleteIfExists(entry);
                         discarded++;
                     }
-                } catch (IOException raced) {
+                } catch (IOException _) {
                     // Somebody else got there first, or the filesystem disagreed; a stale leftover is not a
                     // reason to fail the transfer that asked for this sweep.
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException _) {
             return discarded;
         }
         return discarded;
@@ -568,12 +568,12 @@ public final class PartialTransfer implements AutoCloseable {
                     if (state.expiresAt().isBefore(now)) {
                         expired.add(state.transferId());
                     }
-                } catch (IOException | RuntimeException e) {
+                } catch (IOException | RuntimeException _) {
                     // An unreadable sidecar is not evidence either way; collect leaves it for a human, and so
                     // does this reader.
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException _) {
             return expired;
         }
         return expired;
@@ -606,7 +606,7 @@ public final class PartialTransfer implements AutoCloseable {
 
         static Sidecar read(Path sidecar) throws IOException {
             List<String> lines = Files.readAllLines(sidecar, StandardCharsets.UTF_8);
-            if (lines.size() != 9 || !STATE_VERSION.equals(lines.get(0))) {
+            if (lines.size() != 9 || !STATE_VERSION.equals(lines.getFirst())) {
                 throw new IOException("sidecar " + sidecar + " is not a " + STATE_VERSION + " record");
             }
             return new Sidecar(

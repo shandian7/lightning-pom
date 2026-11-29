@@ -383,8 +383,8 @@ class ClusterTransferOnMysqlTest {
         assertEquals(CONTENT.length, row.sizeBytes(), "and not the zero its row opened with");
         assertEquals(List.of(PullFileUseCase.START_ACTION, PullFileUseCase.FINISH_ACTION), actionsFor(transferId));
         assertTrue(
-                eventsFor(transferId).get(0).event().detail().contains("sizeBytes=undeclared"),
-                eventsFor(transferId).get(0).event().detail());
+                eventsFor(transferId).getFirst().event().detail().contains("sizeBytes=undeclared"),
+                eventsFor(transferId).getFirst().event().detail());
         assertTrue(
                 eventsFor(transferId).get(1).event().detail().contains("sha256=" + sha256Hex(CONTENT)),
                 eventsFor(transferId).get(1).event().detail());

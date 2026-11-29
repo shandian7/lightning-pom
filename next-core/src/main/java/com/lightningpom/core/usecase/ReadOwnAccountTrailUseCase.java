@@ -155,7 +155,7 @@ public final class ReadOwnAccountTrailUseCase {
         final UUID callerId;
         try {
             callerId = caller.userId();
-        } catch (IllegalArgumentException notAnId) {
+        } catch (IllegalArgumentException _) {
             // A principal whose id is not an id: the login-name address stays unset.
             return null;
         }
@@ -191,7 +191,7 @@ public final class ReadOwnAccountTrailUseCase {
         final UUID id;
         try {
             id = UUID.fromString(actor);
-        } catch (IllegalArgumentException notAnId) {
+        } catch (IllegalArgumentException _) {
             names.put(actor, null);
             return null;
         }

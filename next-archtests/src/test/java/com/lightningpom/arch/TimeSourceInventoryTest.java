@@ -3,7 +3,6 @@ package com.lightningpom.arch;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -87,7 +86,7 @@ class TimeSourceInventoryTest {
         try (Stream<Path> files = Files.walk(root)) {
             for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".java"))
                     .toList()) {
-                String source = stripComments(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+                String source = stripComments(Files.readString(file));
                 int index = 0;
                 while ((index = source.indexOf("Instant.now()", index)) >= 0) {
                     count++;

@@ -5,7 +5,6 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.port.RunningCommandStore;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +37,7 @@ public final class InMemoryRunningCommandStore implements RunningCommandStore {
             // concurrent reports for the same command both see the old row and race to overwrite it.
             rows.compute(
                     key(tenant, commandId),
-                    (ignored, existing) -> existing == null
+                    (_, existing) -> existing == null
                             ? new Running(tenant, agent, commandId, at, at)
                             : new Running(tenant, agent, commandId, existing.firstReportedAt(), at));
         }
@@ -46,10 +45,10 @@ public final class InMemoryRunningCommandStore implements RunningCommandStore {
 
     @Override
     public List<Running> list(TenantId tenant, AgentId agent, int limit) {
-        List<Running> page = new ArrayList<>(rows.values().stream()
+        List<Running> page = rows.values().stream()
                 .filter(row -> row.tenant().equals(tenant) && row.agent().equals(agent))
                 .sorted(Comparator.comparing(Running::firstReportedAt).thenComparing(Running::commandId))
-                .toList());
+                .toList();
         return List.copyOf(page.subList(0, Math.min(limit, page.size())));
     }
 

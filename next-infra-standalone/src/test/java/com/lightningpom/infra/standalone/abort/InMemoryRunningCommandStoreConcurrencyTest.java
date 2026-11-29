@@ -41,7 +41,8 @@ class InMemoryRunningCommandStoreConcurrencyTest {
         Set<Instant> timestamps =
                 IntStream.range(0, threads).mapToObj(i -> base.plusSeconds(i)).collect(Collectors.toSet());
 
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                threads, Thread.ofPlatform().name("running-command-report-", 0).factory());
         CyclicBarrier barrier = new CyclicBarrier(threads);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         try {
@@ -99,7 +100,9 @@ class InMemoryRunningCommandStoreConcurrencyTest {
             union.add("c-" + i);
         }
 
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                threads,
+                Thread.ofPlatform().name("running-command-diff-report-", 0).factory());
         AtomicReference<Throwable> failure = new AtomicReference<>();
         try {
             for (int round = 0; round < rounds; round++) {
@@ -135,6 +138,6 @@ class InMemoryRunningCommandStoreConcurrencyTest {
         store.report(TENANT, AGENT, List.of("c-final"), base.plusSeconds(60));
         List<RunningCommandStore.Running> after = store.list(TENANT, AGENT, 100);
         assertEquals(1, after.size(), "a report removes what it no longer names, got " + after);
-        assertEquals("c-final", after.get(0).commandId());
+        assertEquals("c-final", after.getFirst().commandId());
     }
 }

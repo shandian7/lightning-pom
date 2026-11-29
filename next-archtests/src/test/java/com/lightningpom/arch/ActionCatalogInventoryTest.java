@@ -7,7 +7,6 @@ import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.ActionCatalog;
 import com.lightningpom.core.security.ResourceType;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -122,7 +121,7 @@ class ActionCatalogInventoryTest {
         try (Stream<Path> files = Files.walk(core)) {
             for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".java"))
                     .toList()) {
-                String source = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+                String source = Files.readString(file);
                 Matcher call = PAIRED_CALL.matcher(source);
                 while (call.find()) {
                     String arguments = balancedArguments(source, call.end());
@@ -131,7 +130,7 @@ class ActionCatalogInventoryTest {
                     }
                     Matcher pair = PAIR.matcher(arguments);
                     while (pair.find()) {
-                        pairs.computeIfAbsent(pair.group(1), ignored -> new HashSet<>())
+                        pairs.computeIfAbsent(pair.group(1), _ -> new HashSet<>())
                                 .add(pair.group(2));
                     }
                 }
@@ -167,7 +166,7 @@ class ActionCatalogInventoryTest {
         try (Stream<Path> files = Files.walk(migrations)) {
             for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".sql"))
                     .toList()) {
-                Matcher matcher = CREATE_TABLE.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+                Matcher matcher = CREATE_TABLE.matcher(Files.readString(file));
                 while (matcher.find()) {
                     tables.add(matcher.group(1));
                 }

@@ -1,6 +1,5 @@
 package com.lightningpom.controlplane.application;
 
-import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
@@ -11,7 +10,6 @@ import com.lightningpom.core.system.ReleaseChannelException;
 import com.lightningpom.core.system.ReleaseInfo;
 import com.lightningpom.core.usecase.ListFleetAgentsUseCase;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -78,20 +76,24 @@ public final class UpdateCheckService {
         Optional<ReleaseInfo> latest;
         try {
             latest = channel.latest("agent");
-        } catch (ReleaseChannelException refused) {
+        } catch (ReleaseChannelException _) {
             return List.of();
         }
         if (latest.isEmpty() || !AgentVersions.isValid(latest.get().version())) {
             return List.of();
         }
         String target = latest.get().version();
-        List<AgentUpdate> rows = new ArrayList<>();
-        for (AgentRecord agent : fleet.fleet(caller, 500)) {
-            String current = agent.agentVersion() == null ? "" : agent.agentVersion();
-            boolean behind = AgentVersions.isValid(current) && AgentVersions.compare(target, current) > 0;
-            rows.add(new AgentUpdate(agent.id().value().toString(), agent.name(), current, target, behind));
-        }
-        return rows;
+        return fleet.fleet(caller, 500).stream()
+                .map(agent -> {
+                    String current = agent.agentVersion() == null ? "" : agent.agentVersion();
+                    return new AgentUpdate(
+                            agent.id().value().toString(),
+                            agent.name(),
+                            current,
+                            target,
+                            AgentVersions.isValid(current) && AgentVersions.compare(target, current) > 0);
+                })
+                .toList();
     }
 
     public enum Status {

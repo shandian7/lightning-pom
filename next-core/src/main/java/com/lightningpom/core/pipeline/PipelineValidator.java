@@ -117,7 +117,7 @@ public final class PipelineValidator {
             if (stage.failurePolicy() == null || stage.runIf() == null) {
                 throw new StageRefInvalidException("failurePolicy and runIf are required");
             }
-            if (stage == ordered.get(0) && stage.runIf() != PipelineRunIf.ON_SUCCESS) {
+            if (stage == ordered.getFirst() && stage.runIf() != PipelineRunIf.ON_SUCCESS) {
                 throw new StageRefInvalidException("the first stage must use ON_SUCCESS");
             }
             if (stage.runIf() != PipelineRunIf.ON_SUCCESS
@@ -342,7 +342,7 @@ public final class PipelineValidator {
                         || upstreams.size() > 4
                         || new HashSet<>(upstreams).size() != upstreams.size()
                         || (config.upstreamStageKey() != null
-                                && !config.upstreamStageKey().equals(upstreams.get(0)))) {
+                                && !config.upstreamStageKey().equals(upstreams.getFirst()))) {
                     throw new StageRefInvalidException("RELEASE v2 needs 1 to 4 distinct upstreamStageKeys");
                 }
                 for (String upstreamKey : upstreams) {
@@ -362,7 +362,7 @@ public final class PipelineValidator {
                         throw new StageRefInvalidException("RELEASE v1 targets cannot override upstreamStageKey");
                     }
                     String upstreamKey = target.upstreamStageKey() == null
-                            ? upstreams.size() == 1 ? upstreams.get(0) : null
+                            ? upstreams.size() == 1 ? upstreams.getFirst() : null
                             : target.upstreamStageKey();
                     if (upstreamKey == null || !upstreams.contains(upstreamKey)) {
                         throw new StageRefInvalidException("release target must name one of the upstream BUILD stages");
@@ -385,7 +385,7 @@ public final class PipelineValidator {
                     boolean hasTarget = config.targets().stream()
                             .anyMatch(target -> upstreamKey.equals(
                                     target.upstreamStageKey() == null
-                                            ? upstreams.size() == 1 ? upstreams.get(0) : null
+                                            ? upstreams.size() == 1 ? upstreams.getFirst() : null
                                             : target.upstreamStageKey()));
                     if (!hasTarget) {
                         throw new StageRefInvalidException("each release upstream needs at least one target");
@@ -468,7 +468,7 @@ public final class PipelineValidator {
             UUID assetId;
             try {
                 assetId = UUID.fromString(ref.getValue());
-            } catch (IllegalArgumentException invalid) {
+            } catch (IllegalArgumentException _) {
                 throw new StageRefInvalidException("SCRIPT secretRef is missing or invalid");
             }
             if (assets.find(tenant, assetId).isEmpty()) {

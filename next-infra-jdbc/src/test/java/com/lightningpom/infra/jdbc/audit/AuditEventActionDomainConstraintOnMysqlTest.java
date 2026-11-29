@@ -86,10 +86,10 @@ class AuditEventActionDomainConstraintOnMysqlTest {
                 "the server reports " + keys + " keys from audit_event to audit_action -"
                         + " a missing one is the engine accepting the clause without registering it, which is exactly"
                         + " the pre-8.0.16 CHECK failure mode this class exists for");
-        assertEquals("action", keys.get(0).get("COLUMN_NAME"), "the key is not over audit_event.action: " + keys);
+        assertEquals("action", keys.getFirst().get("COLUMN_NAME"), "the key is not over audit_event.action: " + keys);
         assertEquals(
                 "code",
-                keys.get(0).get("REFERENCED_COLUMN_NAME"),
+                keys.getFirst().get("REFERENCED_COLUMN_NAME"),
                 "the key does not point at audit_action.code: " + keys);
 
         Integer seeded = jdbc().queryForObject("SELECT COUNT(*) FROM audit_action", Integer.class);

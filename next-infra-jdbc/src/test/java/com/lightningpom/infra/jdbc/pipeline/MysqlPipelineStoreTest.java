@@ -136,7 +136,8 @@ class MysqlPipelineStoreTest {
         CountDownLatch start = new CountDownLatch(1);
         AtomicInteger acquired = new AtomicInteger();
         TransactionTemplate transaction = new TransactionTemplate(transactions);
-        ExecutorService workers = Executors.newFixedThreadPool(2);
+        ExecutorService workers = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("mysql-pipeline-store-", 0).factory());
         try {
             Future<Boolean> first = workers.submit(() -> {
                 start.await();
@@ -185,7 +186,8 @@ class MysqlPipelineStoreTest {
         CountDownLatch updated = new CountDownLatch(1);
         CountDownLatch secondSnapshot = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        ExecutorService workers = Executors.newFixedThreadPool(2);
+        ExecutorService workers = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("mysql-pipeline-store-", 0).factory());
         try {
             Future<Boolean> first = workers.submit(() -> transaction.execute(status -> {
                 admission.lockAdmission(tenant);
@@ -335,7 +337,8 @@ class MysqlPipelineStoreTest {
         CountDownLatch firstLocked = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
         CountDownLatch secondLocked = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("mysql-pipeline-store-", 0).factory());
         try {
             Future<Long> first = pool.submit(() -> firstTx.execute(status -> {
                 Long next = jdbc.queryForObject(
@@ -380,7 +383,8 @@ class MysqlPipelineStoreTest {
         TransactionTemplate tx = new TransactionTemplate(transactions);
         AtomicInteger created = new AtomicInteger();
         AtomicInteger conflicts = new AtomicInteger();
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("mysql-pipeline-store-", 0).factory());
         try {
             Future<?> first = pool.submit(() -> {
                 try {
@@ -389,7 +393,7 @@ class MysqlPipelineStoreTest {
                             created.incrementAndGet();
                         }
                     });
-                } catch (PipelineConflictException expected) {
+                } catch (PipelineConflictException _) {
                     conflicts.incrementAndGet();
                 }
             });
@@ -400,7 +404,7 @@ class MysqlPipelineStoreTest {
                             created.incrementAndGet();
                         }
                     });
-                } catch (PipelineConflictException expected) {
+                } catch (PipelineConflictException _) {
                     conflicts.incrementAndGet();
                 }
             });
@@ -464,7 +468,8 @@ class MysqlPipelineStoreTest {
         TransactionTemplate tx = new TransactionTemplate(transactions);
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("mysql-pipeline-store-", 0).factory());
         try {
             Future<PipelineRun> created = pool.submit(() -> tx.execute(status -> {
                 jdbc.queryForObject(

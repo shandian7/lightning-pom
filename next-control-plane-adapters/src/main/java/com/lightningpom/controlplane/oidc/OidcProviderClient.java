@@ -22,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -231,7 +232,7 @@ public final class OidcProviderClient {
                 }
                 String kid = key.get("kid") == null ? null : key.get("kid").asString();
                 out.add(new SigningKey(kid, publicKey));
-            } catch (IllegalArgumentException | GeneralSecurityException unusable) {
+            } catch (IllegalArgumentException | GeneralSecurityException _) {
                 // swallow: a malformed key is skipped rather than failing the whole set: one bad entry must not make a
                 // provider's rotation a denial of service for every valid key beside it.
             }
@@ -285,14 +286,9 @@ public final class OidcProviderClient {
     }
 
     private static String formBody(List<String[]> form) {
-        StringBuilder out = new StringBuilder();
-        for (String[] pair : form) {
-            if (!out.isEmpty()) {
-                out.append('&');
-            }
-            out.append(encode(pair[0])).append('=').append(encode(pair[1]));
-        }
-        return out.toString();
+        return form.stream()
+                .map(pair -> encode(pair[0]) + "=" + encode(pair[1]))
+                .collect(Collectors.joining("&"));
     }
 
     private static String encode(String value) {

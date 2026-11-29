@@ -52,7 +52,8 @@ class ChangePasswordUseCaseTest {
         assertEquals(
                 List.of(ChangePasswordUseCase.ACTION),
                 audit.events.stream().map(AuditEvent::action).toList());
-        String chain = audit.events.get(0).target() + audit.events.get(0).detail();
+        String chain =
+                audit.events.getFirst().target() + audit.events.getFirst().detail();
         assertTrue(chain.contains("user/" + person), "the event names whose credential moved: " + chain);
         assertFalse(
                 chain.contains(OLD) || chain.contains(NEW) || chain.contains("argon2-mock"),
@@ -150,7 +151,7 @@ class ChangePasswordUseCaseTest {
 
         assertEquals(
                 elsewhere,
-                audit.events.get(0).tenant(),
+                audit.events.getFirst().tenant(),
                 "the credential is global, the chain is not: the event goes where the caller was standing");
     }
 
@@ -170,12 +171,12 @@ class ChangePasswordUseCaseTest {
         assertTrue(sessions.hasRow("this-browser"), "the browser making the change is not signed out");
         assertFalse(sessions.hasRow("the-other-one"), "every other session of the account ends");
         assertTrue(
-                audit.events.get(0).detail().contains("count=1"),
-                "and the chain says how many ended: " + audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("count=1"),
+                "and the chain says how many ended: " + audit.events.getFirst().detail());
         assertTrue(
-                audit.events.get(0).detail().contains("signedOut=true"),
+                audit.events.getFirst().detail().contains("signedOut=true"),
                 "not the constant false it used to carry: "
-                        + audit.events.get(0).detail());
+                        + audit.events.getFirst().detail());
     }
 
     @Test

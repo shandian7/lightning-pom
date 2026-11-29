@@ -390,7 +390,7 @@ class AgentSessionAbortDeliveryTest {
                         Ed25519.encode(pair.getPublic()),
                         "1.0.0",
                         capabilities));
-        DecodedFrame challenge = CODEC.decode(frames.get(frames.size() - 1));
+        DecodedFrame challenge = CODEC.decode(frames.getLast());
         Challenge asked = CODEC.body(challenge, Challenge.class);
         pump(
                 handler,

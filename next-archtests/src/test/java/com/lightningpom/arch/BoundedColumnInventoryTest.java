@@ -1554,7 +1554,7 @@ class BoundedColumnInventoryTest {
                         + " widths; a second one means an engine now answers the same write two ways: " + diverging);
         assertEquals(
                 REGISTERED_WIDTH_DIVERGENCE + "{mysql=512, sqlite=TEXT}",
-                diverging.get(0),
+                diverging.getFirst(),
                 "the registered divergence is SQLite leaving the cancel column widthless - if this moved, the"
                         + " reason registered for " + REGISTERED_WIDTH_DIVERGENCE + " moved with it");
     }
@@ -2113,7 +2113,7 @@ class BoundedColumnInventoryTest {
         assertNotNull(declared, column + " is registered here but the scan did not find it");
         try {
             return Integer.parseInt(declared);
-        } catch (NumberFormatException widthless) {
+        } catch (NumberFormatException _) {
             throw new AssertionError(column + " declares no width (" + declared + ") but a family check"
                     + " assumed one - register it as the divergence it is instead");
         }

@@ -178,7 +178,7 @@ public class JdbcPipelineTemplateShareStore implements PipelineTemplateShareStor
                         "a template share row without scopes is unreadable");
             }
             return scopes;
-        } catch (JacksonException malformed) {
+        } catch (JacksonException _) {
             throw new com.lightningpom.core.pipeline.PipelineTemplateBindingInvalidException(
                     "template share scopes_json is not a scope array");
         }

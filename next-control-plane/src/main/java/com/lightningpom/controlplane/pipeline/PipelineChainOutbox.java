@@ -98,7 +98,7 @@ public class PipelineChainOutbox implements PipelineChainEnqueuer {
             try {
                 matchesExpression = PipelineChainValidator.whenMatches(
                         chain, snapshot.options().parameters(), outputs, context);
-            } catch (PipelineConditionInvalidException | PipelineChainInvalidException invalid) {
+            } catch (PipelineConditionInvalidException | PipelineChainInvalidException _) {
                 skip(run, chain, now);
                 continue;
             }

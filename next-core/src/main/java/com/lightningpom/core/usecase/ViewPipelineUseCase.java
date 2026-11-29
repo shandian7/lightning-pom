@@ -136,7 +136,7 @@ public final class ViewPipelineUseCase {
                 limit + 1);
         boolean more = chunks.size() > limit;
         List<PipelineStageLogChunk> page = more ? chunks.subList(0, limit) : chunks;
-        long next = page.isEmpty() ? afterSeq : page.get(page.size() - 1).seqEnd() + 1;
+        long next = page.isEmpty() ? afterSeq : page.getLast().seqEnd() + 1;
         return new LogRead(page, next, logStage.isTerminal() && !more, logStage.logTruncated(), crossTenant);
     }
 

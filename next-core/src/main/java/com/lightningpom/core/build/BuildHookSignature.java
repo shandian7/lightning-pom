@@ -39,7 +39,7 @@ public final class BuildHookSignature {
         long timestamp;
         try {
             timestamp = Long.parseLong(timestampHeader == null ? "" : timestampHeader.trim());
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             throw new IllegalArgumentException("the delivery carries no readable timestamp");
         }
         if (Math.abs(now.getEpochSecond() - timestamp) > WINDOW_SECONDS) {
@@ -52,7 +52,7 @@ public final class BuildHookSignature {
         try {
             offered = HexFormat.of()
                     .parseHex(signatureHeader.substring(PREFIX.length()).trim());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("the delivery's signature is not hexadecimal");
         }
         byte[] expected = hmac(secret, timestamp, body);

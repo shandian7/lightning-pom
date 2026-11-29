@@ -201,34 +201,31 @@ public class JdbcServiceDefinitionStore implements ServiceDefinitionStore {
                 rs.getInt("probe_failure_threshold"));
     }
 
-    private static final RowMapper<ServiceDefinition> MAPPER = new RowMapper<>() {
-        @Override
-        public ServiceDefinition mapRow(ResultSet rs, int rowNum) throws SQLException {
-            String ciphertext = rs.getString("environment_ciphertext");
-            String scriptId = rs.getString("script_id");
-            return new ServiceDefinition(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    UUID.fromString(rs.getString("agent_id")),
-                    rs.getString("name"),
-                    ServiceRunMode.valueOf(rs.getString("run_mode")),
-                    rs.getString("main_class"),
-                    rs.getString("jvm_args"),
-                    rs.getString("args"),
-                    rs.getString("command"),
-                    scriptId == null ? null : UUID.fromString(scriptId),
-                    rs.getString("working_directory"),
-                    ciphertext == null ? null : new SealedSecret(ciphertext, rs.getInt("environment_key_version")),
-                    ServiceRestartPolicy.valueOf(rs.getString("restart_policy")),
-                    rs.getBoolean("auto_start"),
-                    rs.getLong("log_max_bytes"),
-                    rs.getInt("log_keep_files"),
-                    probe(rs),
-                    rs.getLong("version"),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getString("updated_by"),
-                    Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
-        }
+    private static final RowMapper<ServiceDefinition> MAPPER = (rs, _) -> {
+        String ciphertext = rs.getString("environment_ciphertext");
+        String scriptId = rs.getString("script_id");
+        return new ServiceDefinition(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                UUID.fromString(rs.getString("agent_id")),
+                rs.getString("name"),
+                ServiceRunMode.valueOf(rs.getString("run_mode")),
+                rs.getString("main_class"),
+                rs.getString("jvm_args"),
+                rs.getString("args"),
+                rs.getString("command"),
+                scriptId == null ? null : UUID.fromString(scriptId),
+                rs.getString("working_directory"),
+                ciphertext == null ? null : new SealedSecret(ciphertext, rs.getInt("environment_key_version")),
+                ServiceRestartPolicy.valueOf(rs.getString("restart_policy")),
+                rs.getBoolean("auto_start"),
+                rs.getLong("log_max_bytes"),
+                rs.getInt("log_keep_files"),
+                probe(rs),
+                rs.getLong("version"),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getString("updated_by"),
+                Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
     };
 }

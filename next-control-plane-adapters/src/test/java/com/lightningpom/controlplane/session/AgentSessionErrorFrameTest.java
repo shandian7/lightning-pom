@@ -82,7 +82,7 @@ class AgentSessionErrorFrameTest {
                 new Heartbeat(1_000L, ProtocolVersion.CURRENT, List.of(), List.of()));
         assertEquals(
                 MsgType.HEARTBEAT,
-                CODEC.decode(sent.get(sent.size() - 1)).type(),
+                CODEC.decode(sent.getLast()).type(),
                 "the fleet must still be able to beat after the refusal");
     }
 
@@ -96,7 +96,7 @@ class AgentSessionErrorFrameTest {
 
         pump(handler, transport, MsgType.ERROR, new ErrorFrame(ErrorCode.INVALID_REQUEST, "I cannot hello", null));
 
-        DecodedFrame refusal = CODEC.decode(sent.get(sent.size() - 1));
+        DecodedFrame refusal = CODEC.decode(sent.getLast());
         assertEquals(MsgType.ERROR, refusal.type());
         assertEquals(
                 ErrorCode.INVALID_REQUEST, CODEC.body(refusal, ErrorFrame.class).code());
@@ -120,7 +120,7 @@ class AgentSessionErrorFrameTest {
                         Ed25519.encode(pair.getPublic()),
                         "1.0.0",
                         List.of("exec", "heartbeat")));
-        DecodedFrame challengeFrame = CODEC.decode(sent.get(sent.size() - 1));
+        DecodedFrame challengeFrame = CODEC.decode(sent.getLast());
         Challenge asked = CODEC.body(challengeFrame, Challenge.class);
         pump(
                 handler,

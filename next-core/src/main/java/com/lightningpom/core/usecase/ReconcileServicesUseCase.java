@@ -73,7 +73,7 @@ public final class ReconcileServicesUseCase {
                 gateway.deliverDefinition(agent, payload);
             } catch (AgentUnreachableException gone) {
                 return;
-            } catch (ServiceRejectedException refused) {
+            } catch (ServiceRejectedException _) {
                 // One stale row must not stop the rest of the snapshot reaching the agent.
             }
         }

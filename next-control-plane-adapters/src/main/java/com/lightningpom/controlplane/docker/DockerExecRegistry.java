@@ -424,7 +424,7 @@ public final class DockerExecRegistry {
         }
         try {
             handle.close();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             // swallow: close() is documented never to throw; this only keeps the caller's thread alive if an adapter
             // breaks that promise. There is no caller that could act on a second failure here.
         }

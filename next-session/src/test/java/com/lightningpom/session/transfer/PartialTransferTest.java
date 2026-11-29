@@ -492,7 +492,7 @@ class PartialTransferTest {
         FileStore homeStore;
         try {
             homeStore = Files.getFileStore(home);
-        } catch (IOException unreadable) {
+        } catch (IOException _) {
             return null;
         }
         for (File candidate : File.listRoots()) {
@@ -505,7 +505,7 @@ class PartialTransferTest {
                     continue;
                 }
                 return Files.createTempDirectory(root, "lightningpom-cross-volume");
-            } catch (IOException | SecurityException notWritable) {
+            } catch (IOException | SecurityException _) {
                 // An empty card slot or a protected drive is not a candidate, and not a failure either.
             }
         }

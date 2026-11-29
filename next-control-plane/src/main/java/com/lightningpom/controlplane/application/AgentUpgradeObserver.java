@@ -188,7 +188,7 @@ public final class AgentUpgradeObserver implements AgentUpgradeReports {
                         now));
                 return null;
             });
-        } catch (RuntimeException failed) {
+        } catch (RuntimeException _) {
             // swallow: the state is already in the ledger; a chain that could not take the line is a gap the
             // platform's own metrics count, not a reason to undo the state.
         }

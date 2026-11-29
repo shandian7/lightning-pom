@@ -48,7 +48,7 @@ class AbortCommandUseCaseTest {
 
         assertEquals(CommandGateway.AbortOutcome.SENT, outcome);
         assertEquals(1, audit.events.size());
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals("command.abort", event.action());
         assertEquals("agent/" + AGENT, event.target());
         assertTrue(
@@ -67,8 +67,8 @@ class AbortCommandUseCaseTest {
         useCase.abort(operator(), TENANT, AGENT, COMMAND_ID, "  ", NOW);
 
         assertTrue(
-                audit.events.get(0).detail().endsWith("reason=no reason given"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().endsWith("reason=no reason given"),
+                audit.events.getFirst().detail());
     }
 
     @Test

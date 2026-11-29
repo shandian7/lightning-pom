@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -367,7 +366,7 @@ class ConstraintIndexInventoryTest {
     private static Map<String, Shape> scanFor(String dialect) throws IOException {
         Map<String, Shape> out = new TreeMap<>();
         for (Path migration : migrationFiles(dialect)) {
-            String sql = new String(Files.readAllBytes(migration), StandardCharsets.UTF_8);
+            String sql = Files.readString(migration);
             Matcher found = INDEX.matcher(sql);
             while (found.find()) {
                 out.put(
@@ -438,7 +437,7 @@ class ConstraintIndexInventoryTest {
         for (Path candidate : List.of(here.resolve(relative), here.getParent().resolve(relative))) {
             if (Files.isRegularFile(candidate)) {
                 try {
-                    return new String(Files.readAllBytes(candidate), StandardCharsets.UTF_8);
+                    return Files.readString(candidate);
                 } catch (IOException unreadable) {
                     throw new UncheckedIOException("cannot read " + candidate, unreadable);
                 }

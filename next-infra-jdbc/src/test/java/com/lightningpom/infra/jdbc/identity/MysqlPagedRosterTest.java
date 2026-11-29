@@ -95,12 +95,12 @@ class MysqlPagedRosterTest {
                 List.of("alice-" + suffix),
                 first.records().stream().map(UserStore.TenantMember::loginName).toList());
         assertEquals(
-                Set.of(Role.OPERATOR, Role.OBSERVER), first.records().get(0).roles());
+                Set.of(Role.OPERATOR, Role.OBSERVER), first.records().getFirst().roles());
 
         PageResult<UserStore.Membership> memberships = store.pageMembershipsOf(alice, new PageRequest(1, 20));
         assertEquals(1, memberships.total(), "alice belongs to exactly the tenant this test created");
         assertEquals(
                 Set.of(Role.OPERATOR, Role.OBSERVER),
-                memberships.records().get(0).roles());
+                memberships.records().getFirst().roles());
     }
 }

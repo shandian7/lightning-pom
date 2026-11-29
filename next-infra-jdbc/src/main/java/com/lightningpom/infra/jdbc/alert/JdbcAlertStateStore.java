@@ -9,8 +9,6 @@ import com.lightningpom.core.alert.AlertStateValue;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.infra.jdbc.PagedQuery;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -157,38 +155,32 @@ public class JdbcAlertStateStore implements AlertStateStore {
                 args);
     }
 
-    private static final RowMapper<AlertState> STATE_MAPPER = new RowMapper<>() {
-        @Override
-        public AlertState mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new AlertState(
-                    TenantId.parse(rs.getString("tenant_id")),
-                    UUID.fromString(rs.getString("rule_id")),
-                    rs.getString("target_key"),
-                    AlertStateValue.valueOf(rs.getString("state")),
-                    Instant.ofEpochMilli(rs.getLong("since_epoch_millis")),
-                    rs.getString("last_value"),
-                    rs.getString("last_threshold"),
-                    rs.getBoolean("data_untrusted"),
-                    Instant.ofEpochMilli(rs.getLong("last_evaluated_at_epoch_millis")),
-                    rs.getString("last_evaluator"),
-                    rs.getInt("consecutive_clean"));
-        }
+    private static final RowMapper<AlertState> STATE_MAPPER = (rs, _) -> {
+        return new AlertState(
+                TenantId.parse(rs.getString("tenant_id")),
+                UUID.fromString(rs.getString("rule_id")),
+                rs.getString("target_key"),
+                AlertStateValue.valueOf(rs.getString("state")),
+                Instant.ofEpochMilli(rs.getLong("since_epoch_millis")),
+                rs.getString("last_value"),
+                rs.getString("last_threshold"),
+                rs.getBoolean("data_untrusted"),
+                Instant.ofEpochMilli(rs.getLong("last_evaluated_at_epoch_millis")),
+                rs.getString("last_evaluator"),
+                rs.getInt("consecutive_clean"));
     };
 
-    private static final RowMapper<AlertEvent> EVENT_MAPPER = new RowMapper<>() {
-        @Override
-        public AlertEvent mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new AlertEvent(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    UUID.fromString(rs.getString("rule_id")),
-                    rs.getString("target_key"),
-                    AlertEventState.valueOf(rs.getString("state")),
-                    rs.getString("value"),
-                    rs.getString("threshold"),
-                    rs.getBoolean("data_untrusted"),
-                    Instant.ofEpochMilli(rs.getLong("evaluated_at_epoch_millis")),
-                    rs.getString("evaluator_instance"));
-        }
+    private static final RowMapper<AlertEvent> EVENT_MAPPER = (rs, _) -> {
+        return new AlertEvent(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                UUID.fromString(rs.getString("rule_id")),
+                rs.getString("target_key"),
+                AlertEventState.valueOf(rs.getString("state")),
+                rs.getString("value"),
+                rs.getString("threshold"),
+                rs.getBoolean("data_untrusted"),
+                Instant.ofEpochMilli(rs.getLong("evaluated_at_epoch_millis")),
+                rs.getString("evaluator_instance"));
     };
 }

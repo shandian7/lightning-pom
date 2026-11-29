@@ -88,7 +88,7 @@ class AgentSessionSendBufferTest {
         List<Integer> delivered = delegate.payloadLengths();
         assertEquals(4, delivered.size(), "every frame reached the peer");
         assertTrue(
-                delivered.get(0) > delivered.get(1)
+                delivered.getFirst() > delivered.get(1)
                         && delivered.get(1) > delivered.get(2)
                         && delivered.get(2) > delivered.get(3),
                 "the queued frames arrived in the order they were sent, not scrambled: " + delivered);
@@ -125,7 +125,7 @@ class AgentSessionSendBufferTest {
                 delegate.payloadLengths().size(),
                 "after the limit tripped the session is marked and further sends are silently dropped");
         assertTrue(
-                delegate.payloadLengths().get(0) > FRAME_FILLERS[1],
+                delegate.payloadLengths().getFirst() > FRAME_FILLERS[1],
                 "only the frame that was already in flight reached the peer");
     }
 

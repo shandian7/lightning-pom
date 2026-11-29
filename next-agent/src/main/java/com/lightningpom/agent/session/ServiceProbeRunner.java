@@ -1,7 +1,6 @@
 package com.lightningpom.agent.session;
 
 import com.lightningpom.protocol.ServiceProbe;
-import com.lightningpom.protocol.ServiceProbeKind;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -35,11 +34,12 @@ final class ServiceProbeRunner {
     record Outcome(boolean healthy, String detail) {}
 
     static Outcome probe(ServiceProbe probe) {
-        if (!probe.enabled()) {
-            return new Outcome(true, null);
-        }
         try {
-            return probe.kind() == ServiceProbeKind.TCP ? tcp(probe.port()) : http(probe.port(), probe.path());
+            return switch (probe.kind()) {
+                case NONE -> new Outcome(true, null);
+                case TCP -> tcp(probe.port());
+                case HTTP -> http(probe.port(), probe.path());
+            };
         } catch (RuntimeException failure) {
             return new Outcome(false, bounded(failure));
         }
@@ -65,7 +65,7 @@ final class ServiceProbeRunner {
                     .statusCode();
             // A redirect is an answer from the service, not a failure of it; 4xx/5xx are the service saying no.
             return status < 400 ? new Outcome(true, null) : new Outcome(false, "http " + status);
-        } catch (TimeoutException slow) {
+        } catch (TimeoutException _) {
             answer.cancel(true);
             return new Outcome(false, "http probe timed out");
         } catch (InterruptedException interrupted) {

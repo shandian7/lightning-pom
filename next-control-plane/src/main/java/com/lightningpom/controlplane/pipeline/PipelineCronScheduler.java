@@ -93,7 +93,7 @@ public final class PipelineCronScheduler {
                         "pipeline-cron:" + trigger.id(),
                         "cron:" + trigger.nextFireAt().toEpochMilli(),
                         now);
-            } catch (PipelineDisabledException | PipelineNotFoundException disabled) {
+            } catch (PipelineDisabledException | PipelineNotFoundException _) {
                 reason = "PIPELINE_DISABLED";
             } catch (PipelineConflictException | StageRefInvalidException | DataAccessException failed) {
                 LOG.log(

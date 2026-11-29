@@ -70,7 +70,7 @@ class CoverageFloorInventoryTest {
                     if (!Files.isRegularFile(pom) || !hasSources(module)) {
                         continue;
                     }
-                    String text = new String(Files.readAllBytes(pom), StandardCharsets.UTF_8);
+                    String text = Files.readString(pom);
                     String name = root.relativize(module).toString().replace('\\', '/');
                     Matcher floor = FLOOR.matcher(text);
                     boolean declared = DECLARED.matcher(text).find();
@@ -139,19 +139,17 @@ class CoverageFloorInventoryTest {
                     if (!Files.isRegularFile(pom)) {
                         continue;
                     }
-                    String text = new String(Files.readAllBytes(pom), StandardCharsets.UTF_8);
+                    String text = Files.readString(pom);
                     String name = root.relativize(module).toString().replace('\\', '/');
-                    List<Reading> recorded = new ArrayList<>();
-                    Matcher found = READING.matcher(text);
-                    while (found.find()) {
-                        recorded.add(new Reading(new BigDecimal(found.group(1)), found.end(), found.group(2)));
-                    }
+                    List<Reading> recorded = READING.matcher(text)
+                            .results()
+                            .map(found -> new Reading(new BigDecimal(found.group(1)), found.end(), found.group(2)))
+                            .toList();
                     readings += recorded.size();
-                    List<FloorSpot> spots = new ArrayList<>();
-                    Matcher floor = FLOOR.matcher(text);
-                    while (floor.find()) {
-                        spots.add(new FloorSpot(floor.start(), floor.group(1)));
-                    }
+                    List<FloorSpot> spots = FLOOR.matcher(text)
+                            .results()
+                            .map(floor -> new FloorSpot(floor.start(), floor.group(1)))
+                            .toList();
                     floors += spots.size();
                     for (FloorSpot spot : spots) {
                         Reading basis = null;
@@ -265,7 +263,7 @@ class CoverageFloorInventoryTest {
         if (rows.isEmpty()) {
             return 0.0;
         }
-        List<String> header = List.of(rows.get(0).split(",", -1));
+        List<String> header = List.of(rows.getFirst().split(",", -1));
         int covered = header.indexOf("LINE_COVERED");
         int missed = header.indexOf("LINE_MISSED");
         if (covered < 0 || missed < 0) {

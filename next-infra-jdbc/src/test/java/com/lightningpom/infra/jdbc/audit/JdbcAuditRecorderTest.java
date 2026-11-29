@@ -35,10 +35,10 @@ class JdbcAuditRecorderTest {
 
             List<AuditChainEntry> chain = recorder.chainAfter(tenant, 0, 100);
             assertEquals(3, chain.size());
-            assertEquals(1L, chain.get(0).seq());
+            assertEquals(1L, chain.getFirst().seq());
             assertEquals(3L, chain.get(2).seq());
-            assertEquals(AuditChain.GENESIS, chain.get(0).prevHash());
-            assertEquals(chain.get(0).hash(), chain.get(1).prevHash());
+            assertEquals(AuditChain.GENESIS, chain.getFirst().prevHash());
+            assertEquals(chain.getFirst().hash(), chain.get(1).prevHash());
             assertTrue(AuditChain.firstViolation(chain).isEmpty());
         }
     }
@@ -56,7 +56,7 @@ class JdbcAuditRecorderTest {
             assertEquals(1, recorder.chainAfter(other, 0, 100).size());
             assertEquals(
                     "identity.login",
-                    recorder.chainAfter(tenant, 0, 100).get(0).event().action());
+                    recorder.chainAfter(tenant, 0, 100).getFirst().event().action());
         }
     }
 
@@ -101,7 +101,7 @@ class JdbcAuditRecorderTest {
             Collections.reverse(ascendingTail);
             assertEquals(
                     whole.get(2).hash(),
-                    ascendingTail.get(0).prevHash(),
+                    ascendingTail.getFirst().prevHash(),
                     "the row sitting just below a back-to-front page is exactly the anchor a caller needs to "
                             + "verify it, and the store hands it back rather than making the caller fetch it");
             assertTrue(

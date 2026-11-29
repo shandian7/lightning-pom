@@ -100,7 +100,8 @@ class SnapshotOrderProbeTest {
         }
 
         CountDownLatch holderHasTheHead = new CountDownLatch(1);
-        ExecutorService writers = Executors.newFixedThreadPool(2);
+        ExecutorService writers = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("snapshot-order-probe-", 0).factory());
         Outcome holder;
         Outcome waiter;
         try {
@@ -225,7 +226,8 @@ class SnapshotOrderProbeTest {
         }
 
         CountDownLatch bothReady = new CountDownLatch(2);
-        ExecutorService racers = Executors.newFixedThreadPool(2);
+        ExecutorService racers = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("snapshot-order-probe-", 0).factory());
         List<Boolean> applied;
         try {
             List<Future<Boolean>> futures = new ArrayList<>();
@@ -234,7 +236,7 @@ class SnapshotOrderProbeTest {
             }
             bothReady.await(10, TimeUnit.SECONDS);
             applied = List.of(
-                    futures.get(0).get(30, TimeUnit.SECONDS), futures.get(1).get(30, TimeUnit.SECONDS));
+                    futures.getFirst().get(30, TimeUnit.SECONDS), futures.get(1).get(30, TimeUnit.SECONDS));
         } finally {
             racers.shutdownNow();
         }
@@ -294,7 +296,8 @@ class SnapshotOrderProbeTest {
         }
 
         CountDownLatch bothReady = new CountDownLatch(2);
-        ExecutorService racers = Executors.newFixedThreadPool(2);
+        ExecutorService racers = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("snapshot-order-probe-", 0).factory());
         List<Boolean> deleted;
         try {
             List<Future<Boolean>> futures = new ArrayList<>();
@@ -303,7 +306,7 @@ class SnapshotOrderProbeTest {
             }
             bothReady.await(10, TimeUnit.SECONDS);
             deleted = List.of(
-                    futures.get(0).get(30, TimeUnit.SECONDS), futures.get(1).get(30, TimeUnit.SECONDS));
+                    futures.getFirst().get(30, TimeUnit.SECONDS), futures.get(1).get(30, TimeUnit.SECONDS));
         } finally {
             racers.shutdownNow();
         }

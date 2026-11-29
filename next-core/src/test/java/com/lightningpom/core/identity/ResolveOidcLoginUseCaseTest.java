@@ -69,14 +69,14 @@ class ResolveOidcLoginUseCaseTest {
         assertTrue(result.newlyBound(), "the first sign-in is the one that writes the binding");
         assertEquals(alice, identities.findUserId(ISSUER, "subject-alice").orElseThrow());
         assertEquals(1, audit.events.size(), "one binding, one chain row");
-        assertEquals(AuditActions.OIDC_BIND, audit.events.get(0).action());
-        assertEquals(AuditTargets.USER + alice, audit.events.get(0).target());
+        assertEquals(AuditActions.OIDC_BIND, audit.events.getFirst().action());
+        assertEquals(AuditTargets.USER + alice, audit.events.getFirst().target());
         assertTrue(
-                audit.events.get(0).detail().contains("issuer=" + ISSUER),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("issuer=" + ISSUER),
+                audit.events.getFirst().detail());
         assertTrue(
-                audit.events.get(0).detail().contains("subject=subject-alice"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("subject=subject-alice"),
+                audit.events.getFirst().detail());
     }
 
     /**

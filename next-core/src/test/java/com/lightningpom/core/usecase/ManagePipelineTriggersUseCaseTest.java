@@ -161,7 +161,7 @@ class ManagePipelineTriggersUseCaseTest {
         private final Map<UUID, List<PipelineTrigger>> rows = new HashMap<>();
 
         private List<PipelineTrigger> mutableTriggers(UUID tenantId, UUID definitionId) {
-            return rows.computeIfAbsent(definitionId, ignored -> new ArrayList<>());
+            return rows.computeIfAbsent(definitionId, _ -> new ArrayList<>());
         }
 
         @Override

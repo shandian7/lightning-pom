@@ -217,7 +217,7 @@ final class SftpFileWriter {
     private static void removeQuietly(SftpClient sftp, String path) {
         try {
             sftp.remove(path);
-        } catch (IOException leftBehind) {
+        } catch (IOException _) {
             // The rename should have consumed it; if it did not, the failure that follows is the one to report.
         }
     }

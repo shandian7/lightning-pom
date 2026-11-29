@@ -59,17 +59,17 @@ class CancelTransferUseCaseTest {
         useCase.cancel(owner(), tenant, agent, TRANSFER_ID, "wrong host", T0);
 
         assertEquals(1, control.cancelled.size());
-        assertEquals(TRANSFER_ID, control.cancelled.get(0));
+        assertEquals(TRANSFER_ID, control.cancelled.getFirst());
         assertEquals("wrong host", control.reason);
         assertEquals(1, audit.appended.size());
-        assertEquals(CancelTransferUseCase.ACTION, audit.appended.get(0).action());
-        assertEquals("file/" + TRANSFER_ID, audit.appended.get(0).target());
+        assertEquals(CancelTransferUseCase.ACTION, audit.appended.getFirst().action());
+        assertEquals("file/" + TRANSFER_ID, audit.appended.getFirst().target());
         assertTrue(
-                audit.appended.get(0).detail().contains("reason=wrong host"),
-                audit.appended.get(0).detail());
+                audit.appended.getFirst().detail().contains("reason=wrong host"),
+                audit.appended.getFirst().detail());
         assertTrue(
-                audit.appended.get(0).detail().contains("actor=alice"),
-                audit.appended.get(0).detail());
+                audit.appended.getFirst().detail().contains("actor=alice"),
+                audit.appended.getFirst().detail());
         // The row carries the instruction too, or a driver on another instance would never learn.
         assertEquals(List.of(TRANSFER_ID + "=wrong host"), ledger.instructions);
     }

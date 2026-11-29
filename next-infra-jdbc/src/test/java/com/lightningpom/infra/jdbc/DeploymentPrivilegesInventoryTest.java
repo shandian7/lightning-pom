@@ -165,7 +165,7 @@ class DeploymentPrivilegesInventoryTest {
                 "the deployment script no longer provisions exactly the one role this test reads grants for, so "
                         + "which grantee is the application is no longer a fact of the file - the assertions above "
                         + "would be checking a role the application does not connect as");
-        return roles.get(0);
+        return roles.getFirst();
     }
 
     private Map<String, Set<String>> tableGrants() throws IOException {

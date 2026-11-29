@@ -45,7 +45,7 @@ public final class DockerPullService {
         registry.start(pullId, tenant, agentId, image, now);
         try {
             executor.submit(() -> run(caller, prepared, pullId));
-        } catch (RuntimeException rejected) {
+        } catch (RuntimeException _) {
             // The entry exists before the worker does, so a refusal has to close it. Leaving it RUNNING was the
             // permanent row: nothing was ever going to move it.
             registry.fail(pullId, "FAILED", Instant.now());

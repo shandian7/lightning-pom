@@ -69,7 +69,7 @@ final class CommandBackupHook implements BackupHook {
                     output.write(buffer, 0, kept);
                 }
             }
-        } catch (IOException ignored) {
+        } catch (IOException _) {
             // The exit code or timeout is the answer when the pipe closes early.
         }
     }
@@ -77,7 +77,7 @@ final class CommandBackupHook implements BackupHook {
     private static void awaitDrain(Thread drain) {
         try {
             drain.join(2000);
-        } catch (InterruptedException interrupted) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
             drain.interrupt();

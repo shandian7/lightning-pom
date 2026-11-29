@@ -63,7 +63,7 @@ public class JdbcPermissionResolver implements PermissionResolver {
         String tenantText = tenant.toString();
         List<RoleRef> roles = jdbc.query(
                 ROLES,
-                (rs, rowNum) -> new RoleRef(
+                (rs, _) -> new RoleRef(
                         UUID.fromString(rs.getString("id")), rs.getString("slug"), rs.getString("name_key")),
                 tenantText,
                 userId);

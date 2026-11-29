@@ -13,8 +13,6 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import com.lightningpom.infra.jdbc.ScopeSql;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -196,27 +194,24 @@ public class JdbcBuildConfigStore implements BuildConfigStore {
         }
     }
 
-    private static final RowMapper<BuildConfig> MAPPER = new RowMapper<>() {
-        @Override
-        public BuildConfig mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new BuildConfig(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("name"),
-                    UUID.fromString(rs.getString("repository_id")),
-                    rs.getString("branch"),
-                    rs.getString("build_command"),
-                    BuildType.valueOf(rs.getString("build_type")),
-                    rs.getString("dockerfile"),
-                    rs.getString("image_tag"),
-                    List.of(rs.getString("artifact_paths").split("\n", -1)),
-                    rs.getInt("retention_days"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")),
-                    rs.getString("updated_by"),
-                    rs.getString("schedule_cron"),
-                    rs.getBoolean("new_commit_only"));
-        }
+    private static final RowMapper<BuildConfig> MAPPER = (rs, _) -> {
+        return new BuildConfig(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("name"),
+                UUID.fromString(rs.getString("repository_id")),
+                rs.getString("branch"),
+                rs.getString("build_command"),
+                BuildType.valueOf(rs.getString("build_type")),
+                rs.getString("dockerfile"),
+                rs.getString("image_tag"),
+                List.of(rs.getString("artifact_paths").split("\n", -1)),
+                rs.getInt("retention_days"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")),
+                rs.getString("updated_by"),
+                rs.getString("schedule_cron"),
+                rs.getBoolean("new_commit_only"));
     };
 }

@@ -147,7 +147,7 @@ public class AlertRuleController {
         AlertRuleType type;
         try {
             type = AlertRuleType.valueOf(typeText.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("a rule type is not one this build knows");
         }
         if (params == null) {

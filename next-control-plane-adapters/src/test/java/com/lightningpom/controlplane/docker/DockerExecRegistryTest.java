@@ -48,13 +48,13 @@ class DockerExecRegistryTest {
         assertEquals(
                 List.of(1L, 2L),
                 all.chunks().stream().map(DockerExecRegistry.Chunk::seq).toList());
-        assertEquals(DockerExecStream.STDOUT, all.chunks().get(0).stream());
+        assertEquals(DockerExecStream.STDOUT, all.chunks().getFirst().stream());
         assertEquals("two", all.chunks().get(1).text());
 
         DockerExecRegistry.ExecView afterFirst = registry.view(TENANT, AGENT, CONTAINER, id, 1, T0.plusSeconds(4))
                 .orElseThrow();
         assertEquals(1, afterFirst.chunks().size());
-        assertEquals(2, afterFirst.chunks().get(0).seq());
+        assertEquals(2, afterFirst.chunks().getFirst().seq());
 
         DockerExecRegistry.ExecView afterAll = registry.view(TENANT, AGENT, CONTAINER, id, 2, T0.plusSeconds(5))
                 .orElseThrow();

@@ -95,7 +95,7 @@ public final class OperatorSessionFilter extends OncePerRequestFilter {
         SecurityContextHolder.clearContext();
         try {
             session.invalidate();
-        } catch (IllegalStateException alreadyInvalid) {
+        } catch (IllegalStateException _) {
             // Two concurrent requests both noticed the eviction; the second one has nothing left to invalidate.
         }
     }

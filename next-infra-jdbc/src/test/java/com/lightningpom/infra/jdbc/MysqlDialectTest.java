@@ -139,7 +139,8 @@ class MysqlDialectTest {
                 new RetryingUnitOfWork(new SpringUnitOfWork(new DataSourceTransactionManager(dataSource)));
         JdbcAuditRecorder audit = new JdbcAuditRecorder(jdbc, DatabaseVendor.MYSQL);
 
-        ExecutorService pool = Executors.newFixedThreadPool(writers);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                writers, Thread.ofPlatform().name("mysql-audit-writers-", 0).factory());
         List<Future<?>> futures = new ArrayList<>();
         try {
             for (int writer = 0; writer < writers; writer++) {
@@ -450,7 +451,7 @@ class MysqlDialectTest {
         assertEquals(3, chain.size());
         assertEquals(
                 List.of(1L, 2L, 3L), chain.stream().map(AuditChainEntry::seq).toList());
-        assertEquals(AuditChain.GENESIS, chain.get(0).prevHash());
+        assertEquals(AuditChain.GENESIS, chain.getFirst().prevHash());
         assertTrue(AuditChain.firstViolation(chain).isEmpty(), "the chain verifies on MySQL");
     }
 

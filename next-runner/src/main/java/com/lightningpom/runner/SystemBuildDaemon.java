@@ -292,7 +292,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
                         output.line(BuildLogStream.STDOUT, new String(buffer, 0, read));
                     }
                 }
-            } catch (IOException e) {
+            } catch (IOException _) {
                 // The process died mid-read; the exit code below is the answer.
             }
         });
@@ -367,7 +367,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try (OutputStream stdin = process.getOutputStream()) {
             stdin.write((password + "\n").getBytes(StandardCharsets.UTF_8));
             stdin.flush();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // The process closed its end first; the exit code below decides.
         }
     }
@@ -425,7 +425,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
                             capture.append(buffer, 0, read);
                         }
                     }
-                } catch (IOException e) {
+                } catch (IOException _) {
                     // The process died mid-read; the exit code below is the answer.
                 }
             });
@@ -449,7 +449,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
             return answer;
         } catch (IOException e) {
             throw new BuildFailedException("WORKSPACE_ERROR", "the svn poll workspace could not be prepared", e);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             throw new BuildFailedException("CANCELLED", "interrupted while polling svn");
         } finally {
@@ -564,7 +564,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
                         output.line(BuildLogStream.STDOUT, new String(buffer, 0, read));
                     }
                 }
-            } catch (IOException e) {
+            } catch (IOException _) {
                 // The clone died mid-read; its exit code below is the answer.
             }
         });
@@ -638,14 +638,13 @@ public final class SystemBuildDaemon implements BuildDaemon {
     private static Path writeAskpass(Path buildDir, List<Path> helpers) throws IOException {
         Path script = Files.createTempFile(buildDir, "askpass-", ".sh");
         helpers.add(script);
-        Files.writeString(
-                script,
-                "#!/bin/sh\n"
-                        + "case \"$1\" in\n"
-                        + "  *Username*) printf '%s' \"$LIGHTNINGPOM_GIT_USERNAME\" ;;\n"
-                        + "  *) printf '%s' \"$LIGHTNINGPOM_GIT_PASSWORD\" ;;\n"
-                        + "esac\n",
-                StandardCharsets.UTF_8);
+        Files.writeString(script, """
+                #!/bin/sh
+                case "$1" in
+                  *Username*) printf '%s' "$LIGHTNINGPOM_GIT_USERNAME" ;;
+                  *) printf '%s' "$LIGHTNINGPOM_GIT_PASSWORD" ;;
+                esac
+                """, StandardCharsets.UTF_8);
         try {
             Files.setPosixFilePermissions(
                     script,
@@ -653,7 +652,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
                             PosixFilePermission.OWNER_READ,
                             PosixFilePermission.OWNER_WRITE,
                             PosixFilePermission.OWNER_EXECUTE));
-        } catch (UnsupportedOperationException e) {
+        } catch (UnsupportedOperationException _) {
             // A filesystem without POSIX permissions still runs the script; the secret is in the environment.
         }
         return script;
@@ -669,7 +668,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             Files.setPosixFilePermissions(
                     anchor, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException e) {
+        } catch (UnsupportedOperationException _) {
             // Owner-only is the POSIX shape; elsewhere the file is still in the build's own directory.
         }
         Files.writeString(anchor, pem.endsWith("\n") ? pem : pem + "\n", StandardCharsets.UTF_8);
@@ -682,7 +681,7 @@ public final class SystemBuildDaemon implements BuildDaemon {
         try {
             Files.setPosixFilePermissions(
                     identity, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException e) {
+        } catch (UnsupportedOperationException _) {
             // Owner-only is the POSIX shape; elsewhere the file lives in the build's own directory and is
             // removed when the build ends.
         }

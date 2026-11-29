@@ -689,7 +689,7 @@ class AuditActionVocabularyInventoryTest {
                     actions.size() == 1,
                     declaringClass + " maps to " + actions + " on the vocabulary - the"
                             + " binding's constant cannot be resolved to exactly one action");
-            named.add(actions.get(0));
+            named.add(actions.getFirst());
         }
         return named;
     }
@@ -741,7 +741,7 @@ class AuditActionVocabularyInventoryTest {
                             continue;
                         }
                         String className = file.getFileName().toString().replace(".java", "");
-                        matches.computeIfAbsent(className, key -> new ArrayList<>())
+                        matches.computeIfAbsent(className, _ -> new ArrayList<>())
                                 .add(expression.group(1).trim());
                     }
                 }
@@ -756,14 +756,14 @@ class AuditActionVocabularyInventoryTest {
         Map<String, List<String>> actionByClass = new TreeMap<>();
         writtenActions()
                 .forEach((action, owners) -> owners.forEach(owner -> actionByClass
-                        .computeIfAbsent(owner, key -> new ArrayList<>())
+                        .computeIfAbsent(owner, _ -> new ArrayList<>())
                         .add(action)));
         List<String> undeclared = new ArrayList<>();
         matches.forEach((className, windows) -> {
             for (String action : actionByClass.getOrDefault(className, List.of())) {
                 if (!namedByTheRead.contains(action)) {
                     undeclared.add(className + " writes " + action + " with a login-name-shaped expression ("
-                            + windows.get(0) + ") that the own-trail binding does not name");
+                            + windows.getFirst() + ") that the own-trail binding does not name");
                 }
             }
         });
@@ -901,7 +901,7 @@ class AuditActionVocabularyInventoryTest {
                     // collected, a verb written as Identity.Login would leave the scan entirely and the shape
                     // claim would have nothing to look at (measured 2026-11-04, T33's own M3).
                     if (value.indexOf('.') > 0 && !value.contains(" ") && !value.contains("/")) {
-                        out.computeIfAbsent(value, k -> new ArrayList<>()).add(writer.getSimpleName());
+                        out.computeIfAbsent(value, _ -> new ArrayList<>()).add(writer.getSimpleName());
                     }
                 } catch (IllegalAccessException unreadable) {
                     throw new IllegalStateException(
@@ -936,7 +936,7 @@ class AuditActionVocabularyInventoryTest {
             try {
                 candidates.add(Class.forName(
                         clazz.getName(), false, AuditActionVocabularyInventoryTest.class.getClassLoader()));
-            } catch (ClassNotFoundException | LinkageError absent) {
+            } catch (ClassNotFoundException | LinkageError _) {
                 // Not on this module's classpath, so this scan cannot read it either way.
             }
         }

@@ -8,8 +8,6 @@ import com.lightningpom.core.alert.AlertDeliveryStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.infra.jdbc.PagedQuery;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -103,25 +101,22 @@ public class JdbcAlertDeliveryStore implements AlertDeliveryStore {
                 List.of(tenant.toString()));
     }
 
-    private static final RowMapper<AlertDelivery> MAPPER = new RowMapper<>() {
-        @Override
-        public AlertDelivery mapRow(ResultSet rs, int rowNum) throws SQLException {
-            String eventId = rs.getString("event_id");
-            long lastAttempt = rs.getLong("last_attempt_at_epoch_millis");
-            boolean lastAttemptNull = rs.wasNull();
-            return new AlertDelivery(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    eventId == null ? null : UUID.fromString(eventId),
-                    UUID.fromString(rs.getString("channel_id")),
-                    AlertDeliveryKind.valueOf(rs.getString("kind")),
-                    AlertDeliveryStatus.valueOf(rs.getString("status")),
-                    rs.getInt("attempts"),
-                    rs.getInt("resend_count"),
-                    Instant.ofEpochMilli(rs.getLong("next_attempt_at_epoch_millis")),
-                    lastAttemptNull ? null : Instant.ofEpochMilli(lastAttempt),
-                    rs.getString("last_error"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
-        }
+    private static final RowMapper<AlertDelivery> MAPPER = (rs, _) -> {
+        String eventId = rs.getString("event_id");
+        long lastAttempt = rs.getLong("last_attempt_at_epoch_millis");
+        boolean lastAttemptNull = rs.wasNull();
+        return new AlertDelivery(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                eventId == null ? null : UUID.fromString(eventId),
+                UUID.fromString(rs.getString("channel_id")),
+                AlertDeliveryKind.valueOf(rs.getString("kind")),
+                AlertDeliveryStatus.valueOf(rs.getString("status")),
+                rs.getInt("attempts"),
+                rs.getInt("resend_count"),
+                Instant.ofEpochMilli(rs.getLong("next_attempt_at_epoch_millis")),
+                lastAttemptNull ? null : Instant.ofEpochMilli(lastAttempt),
+                rs.getString("last_error"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
     };
 }

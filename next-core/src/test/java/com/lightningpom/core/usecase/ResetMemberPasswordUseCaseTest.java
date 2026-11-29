@@ -76,7 +76,7 @@ class ResetMemberPasswordUseCaseTest {
                 audit.events.stream().map(AuditEvent::action).toList(),
                 "a reset is its own action: an operator reading the chain has to tell 'they changed it' from "
                         + "'I changed it for them'");
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         String text = event.target() + event.detail();
         assertTrue(text.contains("user/" + person), "the event names whose credential moved: " + text);
         assertFalse(
@@ -102,7 +102,7 @@ class ResetMemberPasswordUseCaseTest {
 
         assertEquals(
                 elsewhere,
-                audit.events.get(0).tenant(),
+                audit.events.getFirst().tenant(),
                 "the credential is global, the chain is not: the record goes where the caller was standing");
     }
 
@@ -236,13 +236,13 @@ class ResetMemberPasswordUseCaseTest {
                         .toList(),
                 "a reset hands out a secret a third party knows; no old browser may stay signed in as that account");
         assertTrue(
-                audit.events.get(0).detail().contains("count=2"),
+                audit.events.getFirst().detail().contains("count=2"),
                 "the chain records how many sessions ended: "
-                        + audit.events.get(0).detail());
+                        + audit.events.getFirst().detail());
         assertTrue(
-                audit.events.get(0).detail().contains("signedOut=true"),
+                audit.events.getFirst().detail().contains("signedOut=true"),
                 "and no longer reports the constant false: "
-                        + audit.events.get(0).detail());
+                        + audit.events.getFirst().detail());
     }
 
     @Test

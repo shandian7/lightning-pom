@@ -2,8 +2,6 @@ package com.lightningpom.infra.jdbc.system;
 
 import com.lightningpom.core.system.SystemCertificate;
 import com.lightningpom.core.system.SystemCertificateStore;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -64,23 +62,20 @@ public class JdbcSystemCertificateStore implements SystemCertificateStore {
         jdbc.update(DELETE, id.toString());
     }
 
-    private static final RowMapper<SystemCertificate> MAPPER = new RowMapper<>() {
-        @Override
-        public SystemCertificate mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new SystemCertificate(
-                    UUID.fromString(rs.getString("id")),
-                    rs.getString("name"),
-                    rs.getString("purpose"),
-                    Instant.ofEpochMilli(rs.getLong("not_before_epoch_millis")),
-                    Instant.ofEpochMilli(rs.getLong("not_after_epoch_millis")),
-                    rs.getString("fingerprint"),
-                    rs.getString("sealed_certificate"),
-                    rs.getString("sealed_private_key"),
-                    rs.getBoolean("enabled"),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getString("updated_by"),
-                    Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
-        }
+    private static final RowMapper<SystemCertificate> MAPPER = (rs, _) -> {
+        return new SystemCertificate(
+                UUID.fromString(rs.getString("id")),
+                rs.getString("name"),
+                rs.getString("purpose"),
+                Instant.ofEpochMilli(rs.getLong("not_before_epoch_millis")),
+                Instant.ofEpochMilli(rs.getLong("not_after_epoch_millis")),
+                rs.getString("fingerprint"),
+                rs.getString("sealed_certificate"),
+                rs.getString("sealed_private_key"),
+                rs.getBoolean("enabled"),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getString("updated_by"),
+                Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
     };
 }

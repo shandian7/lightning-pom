@@ -11,8 +11,6 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import com.lightningpom.infra.jdbc.ScopeSql;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -111,17 +109,14 @@ public class JdbcDockerRegistryStore implements DockerRegistryStore {
         return jdbc.update(DELETE, tenant.toString(), id.toString()) > 0;
     }
 
-    private static final RowMapper<DockerRegistry> MAPPER = new RowMapper<>() {
-        @Override
-        public DockerRegistry mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new DockerRegistry(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("host"),
-                    rs.getString("username"),
-                    new SealedSecret(rs.getString("secret_ciphertext"), rs.getInt("key_version")),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
-        }
+    private static final RowMapper<DockerRegistry> MAPPER = (rs, _) -> {
+        return new DockerRegistry(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("host"),
+                rs.getString("username"),
+                new SealedSecret(rs.getString("secret_ciphertext"), rs.getInt("key_version")),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
     };
 }

@@ -93,8 +93,9 @@ class PushFileOrphanedDriverTest {
                 audit.actions(),
                 "the chain is left with the opening and nothing after it — the pairing it never promised");
         assertTrue(
-                audit.events.get(0).detail().contains("outcome=started"),
-                "and the start says what it promised: " + audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("outcome=started"),
+                "and the start says what it promised: "
+                        + audit.events.getFirst().detail());
 
         Transfer row = ledger.find(TENANT, ORPHAN_1).orElseThrow();
         assertEquals(State.IN_FLIGHT, row.state(), "nobody reached the ledger to say it ended");

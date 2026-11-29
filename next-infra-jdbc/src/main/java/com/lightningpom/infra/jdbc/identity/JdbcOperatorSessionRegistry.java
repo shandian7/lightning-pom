@@ -7,8 +7,6 @@ import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import com.lightningpom.infra.jdbc.ScopeSql;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -161,16 +159,13 @@ public class JdbcOperatorSessionRegistry implements SessionRegistry {
         return jdbc.update(DELETE_STALE, before.toEpochMilli());
     }
 
-    private static final RowMapper<Session> MAPPER = new RowMapper<>() {
-        @Override
-        public Session mapRow(ResultSet resultSet, int rowNum) throws SQLException {
-            return new Session(
-                    UUID.fromString(resultSet.getString("id")),
-                    UUID.fromString(resultSet.getString("user_id")),
-                    resultSet.getString("login_name"),
-                    resultSet.getString("display_name"),
-                    Instant.ofEpochMilli(resultSet.getLong("created_at_epoch_millis")),
-                    Instant.ofEpochMilli(resultSet.getLong("last_seen_at_epoch_millis")));
-        }
+    private static final RowMapper<Session> MAPPER = (resultSet, _) -> {
+        return new Session(
+                UUID.fromString(resultSet.getString("id")),
+                UUID.fromString(resultSet.getString("user_id")),
+                resultSet.getString("login_name"),
+                resultSet.getString("display_name"),
+                Instant.ofEpochMilli(resultSet.getLong("created_at_epoch_millis")),
+                Instant.ofEpochMilli(resultSet.getLong("last_seen_at_epoch_millis")));
     };
 }

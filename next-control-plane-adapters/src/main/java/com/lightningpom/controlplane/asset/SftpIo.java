@@ -64,7 +64,7 @@ final class SftpIo {
         }
         try {
             Files.deleteIfExists(file);
-        } catch (IOException ignored) {
+        } catch (IOException _) {
             // A temp file that cannot be removed is the JVM's cleanup's problem, not this request's answer.
         }
     }
@@ -77,11 +77,11 @@ final class SftpIo {
             walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
-                } catch (IOException ignored) {
+                } catch (IOException _) {
                     // Same as above: swallow the cleanup, keep the request's own answer.
                 }
             });
-        } catch (IOException ignored) {
+        } catch (IOException _) {
             // Same as above.
         }
     }

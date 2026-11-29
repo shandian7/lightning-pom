@@ -53,7 +53,7 @@ class TransferRecorderTest {
                 () -> assertEquals(1, audit.appended.size(), "the event is appended before the bookkeeping runs"));
 
         assertEquals(1, audit.appended.size());
-        AuditEvent event = audit.appended.get(0);
+        AuditEvent event = audit.appended.getFirst();
         assertEquals(TENANT, event.tenant());
         assertEquals("alice", event.actor());
         assertEquals(PushFileUseCase.START_ACTION, event.action());
@@ -181,7 +181,7 @@ class TransferRecorderTest {
                 NOW,
                 () -> {});
 
-        String detail = audit.appended.get(0).detail();
+        String detail = audit.appended.getFirst().detail();
         assertTrue(detail.length() <= AuditEvent.MAX_DETAIL_CHARS, "got " + detail.length() + " characters");
         assertTrue(detail.startsWith("root=apps path=a replace=false outcome=failed"), detail.substring(0, 40));
     }

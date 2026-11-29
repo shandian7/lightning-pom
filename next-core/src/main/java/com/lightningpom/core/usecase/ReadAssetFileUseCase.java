@@ -131,9 +131,9 @@ public final class ReadAssetFileUseCase {
      */
     private static String reasonOf(RuntimeException failure) {
         return switch (failure) {
-            case AssetFileNotFoundException ignored -> "not_found";
-            case AssetFileAccessDeniedException ignored -> "denied";
-            case IllegalArgumentException ignored -> "invalid";
+            case AssetFileNotFoundException _ -> "not_found";
+            case AssetFileAccessDeniedException _ -> "denied";
+            case IllegalArgumentException _ -> "invalid";
             default -> "unreachable";
         };
     }

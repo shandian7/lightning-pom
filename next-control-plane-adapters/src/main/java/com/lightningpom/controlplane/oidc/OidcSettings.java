@@ -2,11 +2,10 @@ package com.lightningpom.controlplane.oidc;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * What a deployment has to say before this control plane can act as an OIDC client.
@@ -45,14 +44,10 @@ public record OidcSettings(
 
     /** The scope list, with {@code openid} forced first: an OIDC request without it is not an OIDC request. */
     public List<String> scopeList() {
-        Set<String> out = new LinkedHashSet<>();
-        out.add("openid");
-        for (String scope : scopes.split("\\s+")) {
-            if (!scope.isBlank()) {
-                out.add(scope);
-            }
-        }
-        return List.copyOf(out);
+        return Stream.concat(Stream.of("openid"), Arrays.stream(scopes.split("\\s+")))
+                .filter(scope -> !scope.isBlank())
+                .distinct()
+                .toList();
     }
 
     public URI issuerUri() {
@@ -87,7 +82,7 @@ public record OidcSettings(
                 return true;
             }
             return "http".equals(scheme) && isLoopback(uri.getHost());
-        } catch (URISyntaxException invalid) {
+        } catch (URISyntaxException _) {
             return false;
         }
     }
@@ -114,12 +109,11 @@ public record OidcSettings(
 
     /** Every value a log or a test may need, without the client secret. */
     public List<String> describe() {
-        List<String> out = new ArrayList<>();
-        out.add("issuer=" + issuer);
-        out.add("clientId=" + clientId);
-        out.add("redirectUri=" + redirectUri);
-        out.add("secret=" + (clientSecret == null ? "none" : "set"));
-        out.add("scopes=" + String.join(" ", scopeList()));
-        return out;
+        return List.of(
+                "issuer=" + issuer,
+                "clientId=" + clientId,
+                "redirectUri=" + redirectUri,
+                "secret=" + (clientSecret == null ? "none" : "set"),
+                "scopes=" + String.join(" ", scopeList()));
     }
 }

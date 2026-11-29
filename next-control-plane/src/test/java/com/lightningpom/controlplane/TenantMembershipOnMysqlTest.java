@@ -212,8 +212,7 @@ class TenantMembershipOnMysqlTest {
         assertTrue(forward.size() >= 3, "this fixture needs three events to have a row below its own tail");
 
         List<AuditChainEntry> tail = audit.chainBefore(tenant, Long.MAX_VALUE, 2);
-        assertEquals(
-                forward.get(forward.size() - 1).seq(), tail.get(0).seq(), "InnoDB hands back the newest row first");
+        assertEquals(forward.getLast().seq(), tail.getFirst().seq(), "InnoDB hands back the newest row first");
         assertEquals(forward.get(forward.size() - 2).seq(), tail.get(1).seq(), "and the one under it, in that order");
         assertEquals(
                 forward.get(forward.size() - 3).hash(),
@@ -665,14 +664,14 @@ class TenantMembershipOnMysqlTest {
         ready.countDown();
         try {
             start.await(10, TimeUnit.SECONDS);
-        } catch (InterruptedException stalled) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return true;
         }
         try {
             setAccountStatus.disable(caller, target, Instant.now());
             return false;
-        } catch (IllegalArgumentException refusedByTheGuard) {
+        } catch (IllegalArgumentException _) {
             return true;
         }
     }
@@ -683,14 +682,14 @@ class TenantMembershipOnMysqlTest {
         ready.countDown();
         try {
             start.await(10, TimeUnit.SECONDS);
-        } catch (InterruptedException stalled) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return true;
         }
         try {
             revokeMembership.revoke(caller, userId, Set.of(Role.OWNER), Instant.now());
             return false;
-        } catch (IllegalArgumentException refused) {
+        } catch (IllegalArgumentException _) {
             return true;
         }
     }
@@ -766,6 +765,6 @@ class TenantMembershipOnMysqlTest {
         assertFalse(flags.isEmpty(), "the member is not in the roster at all: " + roster);
         // Read out of a List, not char[]-cast: JsonPath.read is generic and its result has to be bound
         // before it is stringified.
-        return Boolean.parseBoolean(String.valueOf(flags.get(0)));
+        return Boolean.parseBoolean(String.valueOf(flags.getFirst()));
     }
 }

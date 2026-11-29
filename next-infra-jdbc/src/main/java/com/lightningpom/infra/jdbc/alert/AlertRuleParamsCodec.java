@@ -25,8 +25,8 @@ final class AlertRuleParamsCodec {
             case AlertRuleParams.AgentResource resource ->
                 "cpuPercent=" + resource.cpuPercent() + ";memoryPercent=" + resource.memoryPercent() + ";diskPercent="
                         + resource.diskPercent() + ";load1=" + resource.load1();
-            case AlertRuleParams.ServiceFailed ignored -> "";
-            case AlertRuleParams.ServiceUnhealthy ignored -> "";
+            case AlertRuleParams.ServiceFailed _ -> "";
+            case AlertRuleParams.ServiceUnhealthy _ -> "";
         };
     }
 

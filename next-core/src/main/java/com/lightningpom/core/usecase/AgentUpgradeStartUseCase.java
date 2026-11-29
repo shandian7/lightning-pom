@@ -227,7 +227,7 @@ public final class AgentUpgradeStartUseCase {
             Instant now) {
         try {
             upgrades.transition(tenant, upgradeId, record.status(), AgentUpgradeStatus.FAILED, reason, null, null, now);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             // swallow: the ledger is already in a state this attempt cannot move it out of; the audit line was
             // written when the attempt started, so the attempt is still on record.
         }

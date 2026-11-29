@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -226,7 +225,7 @@ class TestClassCoverageInventoryTest {
     @Test
     void theScanReachesEveryModuleAndTheWholeSet() {
         Analysis analysis = analyse();
-        Gate standalone = analysis.gates().get(0);
+        Gate standalone = analysis.gates().getFirst();
         Gate cluster = analysis.gates().get(1);
         long inStandalone = analysis.candidates().stream()
                 .filter(source -> standalone.modules().contains(source.module()))
@@ -291,8 +290,7 @@ class TestClassCoverageInventoryTest {
         Scan scan = scanSources(root);
         Map<String, List<Source>> byName = new TreeMap<>();
         for (Source source : scan.sources()) {
-            byName.computeIfAbsent(source.className(), name -> new ArrayList<>())
-                    .add(source);
+            byName.computeIfAbsent(source.className(), _ -> new ArrayList<>()).add(source);
         }
         List<Source> testTree = scan.sources().stream().filter(Source::testTree).toList();
         List<Source> candidates = new ArrayList<>();
@@ -377,7 +375,7 @@ class TestClassCoverageInventoryTest {
         return matches.stream()
                 .filter(source -> source.module().equals(module))
                 .findFirst()
-                .orElse(matches.isEmpty() ? null : matches.get(0));
+                .orElse(matches.isEmpty() ? null : matches.getFirst());
     }
 
     private static String baseName(String extendsName) {
@@ -804,13 +802,14 @@ class TestClassCoverageInventoryTest {
             }
         }
 
-        int[] outer = spans.get(0);
+        int[] outer = spans.getFirst();
         String outerDeclaration = noStrings.substring(outer[0], outer[1]);
         boolean abstractClass = Pattern.compile("\\babstract\\s+class\\b")
                 .matcher(outerDeclaration)
                 .find();
         String extendsName = null;
-        Matcher inheritance = Pattern.compile("class\\s+" + Pattern.quote(names.get(0)) + "\\s+extends\\s+([\\w.]+)")
+        Matcher inheritance = Pattern.compile(
+                        "class\\s+" + Pattern.quote(names.getFirst()) + "\\s+extends\\s+([\\w.]+)")
                 .matcher(code);
         if (inheritance.find()) {
             extendsName = inheritance.group(1);
@@ -820,7 +819,7 @@ class TestClassCoverageInventoryTest {
                 path,
                 path.getFileName().toString(),
                 relativePath,
-                names.get(0),
+                names.getFirst(),
                 abstractClass,
                 directTest,
                 archTest,
@@ -894,7 +893,7 @@ class TestClassCoverageInventoryTest {
 
     private static String read(Path path) {
         try {
-            return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+            return Files.readString(path);
         } catch (IOException unreadable) {
             throw new UncheckedIOException("cannot read " + path, unreadable);
         }

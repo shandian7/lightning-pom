@@ -81,7 +81,7 @@ public final class PipelineChainValidator {
         Map<UUID, List<PipelineChainTrigger>> outgoing = new HashMap<>();
         Map<UUID, Integer> incoming = new HashMap<>();
         for (PipelineChainTrigger chain : chains) {
-            outgoing.computeIfAbsent(chain.upstreamDefinitionId(), ignored -> new ArrayList<>())
+            outgoing.computeIfAbsent(chain.upstreamDefinitionId(), _ -> new ArrayList<>())
                     .add(chain);
             incoming.merge(chain.downstreamDefinitionId(), 1, Integer::sum);
         }

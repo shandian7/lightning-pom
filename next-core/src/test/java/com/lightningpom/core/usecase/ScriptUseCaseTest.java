@@ -64,10 +64,11 @@ class ScriptUseCaseTest {
         assertEquals("deploy", created.name());
         assertEquals("echo hi", store.rows.get(created.id()).body());
         assertEquals(1, chain.events.size(), "the row and its event are one decision, not two");
-        assertEquals("script.create", chain.events.get(0).action());
-        assertEquals("script/" + created.id(), chain.events.get(0).target());
+        assertEquals("script.create", chain.events.getFirst().action());
+        assertEquals("script/" + created.id(), chain.events.getFirst().target());
         assertFalse(
-                chain.events.get(0).detail().contains("echo hi"), "the chain records the body's length, not its text");
+                chain.events.getFirst().detail().contains("echo hi"),
+                "the chain records the body's length, not its text");
     }
 
     @Test
@@ -189,7 +190,7 @@ class ScriptUseCaseTest {
         assertEquals(T0, next.createdAt(), "the creation instant is not the edit instant");
         assertEquals("operator-1", next.createdBy());
         assertEquals(T0.plusSeconds(5), next.updatedAt());
-        assertEquals("script.update", chain.events.get(chain.events.size() - 1).action());
+        assertEquals("script.update", chain.events.getLast().action());
     }
 
     @Test
@@ -202,7 +203,7 @@ class ScriptUseCaseTest {
 
         assertTrue(delete.delete(principal(Role.OWNER), created.id(), T0.plusSeconds(1)));
         assertFalse(store.rows.containsKey(created.id()));
-        assertEquals("script.delete", chain.events.get(chain.events.size() - 1).action());
+        assertEquals("script.delete", chain.events.getLast().action());
         assertFalse(
                 delete.delete(principal(Role.OWNER), created.id(), T0.plusSeconds(2)),
                 "a second delete reports that there was nothing to delete");

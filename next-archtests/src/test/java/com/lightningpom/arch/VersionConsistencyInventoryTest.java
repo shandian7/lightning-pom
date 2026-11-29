@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
@@ -89,14 +90,12 @@ class VersionConsistencyInventoryTest {
 
     private static List<String> moduleNames(Document rootDocument) {
         NodeList modules = rootDocument.getElementsByTagName("module");
-        List<String> names = new ArrayList<>();
-        for (int index = 0; index < modules.getLength(); index++) {
-            String name = modules.item(index).getTextContent().trim();
-            if (!name.isEmpty()) {
-                names.add(name);
-            }
-        }
-        return names;
+        return IntStream.range(0, modules.getLength())
+                .mapToObj(modules::item)
+                .map(Node::getTextContent)
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .toList();
     }
 
     /** The text of a direct element child; a nested {@code <version>} is not this element's version. */

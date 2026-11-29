@@ -76,7 +76,7 @@ public final class UpgradePackage {
         }
         try {
             return verifyWith(packageBytes, Base64.getMimeDecoder().decode(signature), trust);
-        } catch (IllegalArgumentException notBase64) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }
@@ -87,7 +87,7 @@ public final class UpgradePackage {
             verifier.initVerify(trust);
             verifier.update(packageBytes);
             return verifier.verify(signature);
-        } catch (GeneralSecurityException refused) {
+        } catch (GeneralSecurityException _) {
             return false;
         }
     }
@@ -106,7 +106,7 @@ public final class UpgradePackage {
         }
         try {
             return verifyWith(packageFile, Base64.getMimeDecoder().decode(signature), trust);
-        } catch (IllegalArgumentException notBase64) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }
@@ -123,7 +123,7 @@ public final class UpgradePackage {
                 }
             }
             return verifier.verify(signature);
-        } catch (GeneralSecurityException refused) {
+        } catch (GeneralSecurityException _) {
             return false;
         }
     }

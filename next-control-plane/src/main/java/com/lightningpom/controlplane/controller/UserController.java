@@ -187,7 +187,7 @@ public class UserController {
             }
             try {
                 UUID.fromString(userId);
-            } catch (IllegalArgumentException malformed) {
+            } catch (IllegalArgumentException _) {
                 throw new IllegalArgumentException("userId must be the account id the roster shows");
             }
         }

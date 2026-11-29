@@ -50,14 +50,14 @@ public final class HostMetricsSampler {
                 diskTotal = nonNegative(store.getTotalSpace());
                 diskUsed = Math.max(0, diskTotal - nonNegative(store.getUsableSpace()));
             }
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException _) {
             // The numbers are advisory; a machine with an unreadable data directory still has a session.
         }
         int processes = 0;
         try {
             long count = ProcessHandle.allProcesses().count();
             processes = count > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) count;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             // swallow: same advisory stance as the block above - a machine whose process list cannot be
             // read still has a session, and the sampler tries again on its next tick.
         }

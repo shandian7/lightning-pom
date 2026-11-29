@@ -44,8 +44,8 @@ class DeploymentWarningsConfigurationTest {
         List<ILoggingEvent> events = run("jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false");
 
         assertEquals(1, events.size(), "a plaintext cluster URL must be warned about once");
-        assertEquals(Level.WARN, events.get(0).getLevel());
-        assertTrue(events.get(0).getFormattedMessage().contains("sslMode=VERIFY_IDENTITY"));
+        assertEquals(Level.WARN, events.getFirst().getLevel());
+        assertTrue(events.getFirst().getFormattedMessage().contains("sslMode=VERIFY_IDENTITY"));
     }
 
     @Test

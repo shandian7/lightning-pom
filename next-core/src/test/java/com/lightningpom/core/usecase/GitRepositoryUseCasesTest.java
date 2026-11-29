@@ -60,7 +60,7 @@ class GitRepositoryUseCasesTest {
         assertEquals("sealed:ops:hunter2:", created.secret().ciphertext());
         assertEquals(1, repositories.rows.size());
         assertEquals(1, audit.events.size());
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals("build.repository.create", event.action());
         assertEquals("repository/https://git.example.com/acme/widget.git", event.target());
         assertEquals("kind=GIT url=https://git.example.com/acme/widget.git username=ops", event.detail());

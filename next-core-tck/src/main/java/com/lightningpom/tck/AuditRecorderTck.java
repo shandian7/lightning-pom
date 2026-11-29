@@ -42,7 +42,7 @@ public abstract class AuditRecorderTck {
         List<AuditChainEntry> chain = store.chainAfter(TENANT, 0, 10);
         assertEquals(
                 List.of(1L, 2L, 3L), chain.stream().map(AuditChainEntry::seq).toList());
-        assertEquals("agent.register", chain.get(0).event().action());
+        assertEquals("agent.register", chain.getFirst().event().action());
         assertEquals("command.batch.dispatch", chain.get(2).event().action());
     }
 
@@ -99,6 +99,6 @@ public abstract class AuditRecorderTck {
         AuditChainEntry second = chain.get(1);
         assertEquals("agent.revoke", second.event().action());
         assertEquals("agent/x", second.event().target());
-        assertEquals(chain.get(0).hash(), second.prevHash(), "the second link names the first hash");
+        assertEquals(chain.getFirst().hash(), second.prevHash(), "the second link names the first hash");
     }
 }

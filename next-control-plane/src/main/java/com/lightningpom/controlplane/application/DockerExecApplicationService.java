@@ -164,7 +164,7 @@ public final class DockerExecApplicationService {
         }
         try {
             return UUID.fromString(text);
-        } catch (IllegalArgumentException malformed) {
+        } catch (IllegalArgumentException _) {
             throw notFound();
         }
     }

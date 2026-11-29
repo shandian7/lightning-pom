@@ -60,7 +60,7 @@ class IssueTerminalTicketUseCaseTest {
 
         assertFalse(issued.ticket().isBlank());
         assertEquals(NOW.plus(TTL), issued.expiresAt());
-        TerminalTicket stored = tickets.created.get(0);
+        TerminalTicket stored = tickets.created.getFirst();
         assertEquals(TerminalToken.digest(issued.ticket()), stored.tokenDigest());
         assertFalse(stored.tokenDigest().equals(issued.ticket()), "the store must not keep the token itself");
         assertEquals(TENANT, stored.tenant());

@@ -124,7 +124,8 @@ class AcceptInvitationUseCaseTest {
     void twoAcceptorsRacingTheSameSecretCreateOneAccount() throws Exception {
         Fixture fixture = new Fixture();
         InvitationCode code = fixture.invite("alice", Set.of(Role.OPERATOR), NOW.plus(Duration.ofHours(72)));
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("invitation-acceptance-test-", 0).factory());
         CountDownLatch start = new CountDownLatch(1);
         try {
             Callable<Boolean> attempt = () -> {
@@ -132,7 +133,7 @@ class AcceptInvitationUseCaseTest {
                 try {
                     fixture.accept.accept(code.secret(), SECRET.toCharArray(), NOW);
                     return true;
-                } catch (InvitationRejectedException | LoginNameAlreadyTakenException refused) {
+                } catch (InvitationRejectedException | LoginNameAlreadyTakenException _) {
                     // The loser's answer depends on where it lost: first to the transaction hears "another
                     // acceptance claimed the invitation"; a step slower hears the name check, whose sentence
                     // is the honest one for an account that already exists. Both are refusals, not successes.
@@ -205,7 +206,7 @@ class AcceptInvitationUseCaseTest {
 
         fixture.accept.accept(code.secret(), SECRET.toCharArray(), NOW);
 
-        AuditEvent event = fixture.audit.events.get(0);
+        AuditEvent event = fixture.audit.events.getFirst();
         String text = event.target() + event.detail();
         assertTrue(text.contains("alice"), text);
         assertTrue(text.contains("roles=OPERATOR"), text);

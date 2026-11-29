@@ -2,8 +2,6 @@ package com.lightningpom.infra.jdbc.system;
 
 import com.lightningpom.core.system.SystemBackup;
 import com.lightningpom.core.system.SystemBackupStore;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -66,20 +64,17 @@ public class JdbcSystemBackupStore implements SystemBackupStore {
         jdbc.update(DELETE, id.toString());
     }
 
-    private static final RowMapper<SystemBackup> MAPPER = new RowMapper<>() {
-        @Override
-        public SystemBackup mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new SystemBackup(
-                    UUID.fromString(rs.getString("id")),
-                    rs.getInt("format_version"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getLong("size_bytes"),
-                    rs.getString("sha256"),
-                    rs.getString("storage_path"),
-                    rs.getString("remote_key"),
-                    SystemBackup.Status.valueOf(rs.getString("status")),
-                    rs.getString("created_by"),
-                    rs.getString("note"));
-        }
+    private static final RowMapper<SystemBackup> MAPPER = (rs, _) -> {
+        return new SystemBackup(
+                UUID.fromString(rs.getString("id")),
+                rs.getInt("format_version"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getLong("size_bytes"),
+                rs.getString("sha256"),
+                rs.getString("storage_path"),
+                rs.getString("remote_key"),
+                SystemBackup.Status.valueOf(rs.getString("status")),
+                rs.getString("created_by"),
+                rs.getString("note"));
     };
 }

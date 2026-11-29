@@ -162,7 +162,7 @@ final class DockerClientPool implements AutoCloseable {
             if (client != null) {
                 try {
                     client.close();
-                } catch (IOException | RuntimeException ignored) {
+                } catch (IOException | RuntimeException _) {
                     // Closing a client whose socket is already gone is not a failure worth reporting: the
                     // process is on its way out and every route through here has already been answered.
                 }

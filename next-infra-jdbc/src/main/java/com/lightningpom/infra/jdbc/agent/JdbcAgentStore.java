@@ -13,8 +13,6 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import com.lightningpom.infra.jdbc.ScopeSql;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -214,22 +212,19 @@ public class JdbcAgentStore implements AgentStore {
         return instant == null ? null : instant.toEpochMilli();
     }
 
-    private static final RowMapper<AgentRecord> MAPPER = new RowMapper<>() {
-        @Override
-        public AgentRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
-            long lastSeen = rs.getLong("last_seen_at_epoch_millis");
-            long revoked = rs.getLong("revoked_at_epoch_millis");
-            boolean revokedNull = rs.wasNull();
-            return new AgentRecord(
-                    new AgentId(UUID.fromString(rs.getString("id"))),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("name"),
-                    rs.getString("public_key"),
-                    rs.getString("agent_version"),
-                    Instant.ofEpochMilli(rs.getLong("enrolled_at_epoch_millis")),
-                    Instant.ofEpochMilli(lastSeen),
-                    revokedNull ? null : Instant.ofEpochMilli(revoked),
-                    SubjectKind.valueOf(rs.getString("kind")));
-        }
+    private static final RowMapper<AgentRecord> MAPPER = (rs, _) -> {
+        long lastSeen = rs.getLong("last_seen_at_epoch_millis");
+        long revoked = rs.getLong("revoked_at_epoch_millis");
+        boolean revokedNull = rs.wasNull();
+        return new AgentRecord(
+                new AgentId(UUID.fromString(rs.getString("id"))),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("name"),
+                rs.getString("public_key"),
+                rs.getString("agent_version"),
+                Instant.ofEpochMilli(rs.getLong("enrolled_at_epoch_millis")),
+                Instant.ofEpochMilli(lastSeen),
+                revokedNull ? null : Instant.ofEpochMilli(revoked),
+                SubjectKind.valueOf(rs.getString("kind")));
     };
 }

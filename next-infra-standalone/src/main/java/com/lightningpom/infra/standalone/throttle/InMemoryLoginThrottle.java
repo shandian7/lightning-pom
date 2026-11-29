@@ -56,7 +56,7 @@ public final class InMemoryLoginThrottle implements LoginThrottle {
     @Override
     public AttemptReservation tryAcquire(String key, Instant at, int maxFailures, Duration window) {
         AttemptReservation[] reserved = new AttemptReservation[1];
-        failures.compute(key, (ignored, history) -> {
+        failures.compute(key, (_, history) -> {
             Instant windowStart = at.minus(window);
             List<Failure> merged = new ArrayList<>(history == null ? List.of() : history);
             merged.removeIf(failure -> failure.at().isBefore(windowStart));
@@ -76,21 +76,21 @@ public final class InMemoryLoginThrottle implements LoginThrottle {
 
     @Override
     public void release(AttemptReservation reservation) {
-        failures.computeIfPresent(reservation.key(), (ignored, history) -> {
+        failures.computeIfPresent(reservation.key(), (_, history) -> {
             List<Failure> kept = history.stream()
                     .filter(failure -> failure.sequence() != reservation.sequence())
                     .toList();
-            return kept.isEmpty() ? null : List.copyOf(kept);
+            return kept.isEmpty() ? null : kept;
         });
     }
 
     @Override
     public void clearOnSuccess(AttemptReservation reservation) {
-        failures.computeIfPresent(reservation.key(), (ignored, history) -> {
+        failures.computeIfPresent(reservation.key(), (_, history) -> {
             List<Failure> kept = history.stream()
                     .filter(failure -> failure.sequence() > reservation.sequence())
                     .toList();
-            return kept.isEmpty() ? null : List.copyOf(kept);
+            return kept.isEmpty() ? null : kept;
         });
     }
 

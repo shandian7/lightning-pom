@@ -54,7 +54,7 @@ class ViewBuildReleaseStepsUseCaseTest {
                 fixture.useCase.steps(OPERATOR, TENANT, CONFIG, RUN, fixture.batch.id(), null, 0, 200);
 
         assertEquals(2, entries.size());
-        assertNull(entries.get(0).target(), "a pull belongs to the batch");
+        assertNull(entries.getFirst().target(), "a pull belongs to the batch");
         assertEquals("apps/widget", entries.get(1).target().targetPath());
         assertEquals(200, fixture.steps.lastLimit);
     }
@@ -78,7 +78,7 @@ class ViewBuildReleaseStepsUseCaseTest {
         List<BuildReleaseStepEntry> afterFirst =
                 fixture.useCase.steps(OPERATOR, TENANT, CONFIG, RUN, fixture.batch.id(), null, one.sequence(), 200);
         assertEquals(1, afterFirst.size());
-        assertEquals(two.sequence(), afterFirst.get(0).step().sequence());
+        assertEquals(two.sequence(), afterFirst.getFirst().step().sequence());
     }
 
     @Test

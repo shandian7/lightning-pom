@@ -12,9 +12,9 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.StreamSupport;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -76,15 +76,12 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
     @Override
     public Optional<ReleaseInfo> latest(String component) {
         List<JsonNode> tags = getArray("/tags?per_page=" + perPage);
-        List<String> versions = new ArrayList<>();
-        for (JsonNode tag : tags) {
-            String name = tag.path("name").asText("");
-            String version = name.startsWith("v") ? name.substring(1) : name;
-            if (AgentVersions.isValid(version)) {
-                versions.add(version);
-            }
-        }
-        versions.sort((left, right) -> AgentVersions.compare(right, left));
+        List<String> versions = tags.stream()
+                .map(tag -> tag.path("name").asText(""))
+                .map(name -> name.startsWith("v") ? name.substring(1) : name)
+                .filter(AgentVersions::isValid)
+                .sorted((left, right) -> AgentVersions.compare(right, left))
+                .toList();
         for (String version : versions) {
             Optional<ReleaseInfo> info = byVersion(component, version);
             // A tag with no uploaded package is not installable; the newest installable one is the answer.
@@ -173,7 +170,7 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
         }
         try {
             return Instant.parse(value);
-        } catch (DateTimeParseException notInstant) {
+        } catch (DateTimeParseException _) {
             return Instant.EPOCH;
         }
     }
@@ -183,11 +180,7 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
         if (!node.isArray()) {
             throw new ReleaseChannelException("the release source answered something other than a list");
         }
-        List<JsonNode> out = new ArrayList<>();
-        for (JsonNode item : node) {
-            out.add(item);
-        }
-        return out;
+        return StreamSupport.stream(node.spliterator(), false).toList();
     }
 
     private JsonNode get(String url) {

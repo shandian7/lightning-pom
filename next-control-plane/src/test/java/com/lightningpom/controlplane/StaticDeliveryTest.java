@@ -154,7 +154,7 @@ class StaticDeliveryTest {
 
     private static String header(HttpResponse<?> response, String name) {
         List<String> values = response.headers().allValues(name);
-        return values.isEmpty() ? null : values.get(0);
+        return values.isEmpty() ? null : values.getFirst();
     }
 
     private static String body(HttpResponse<byte[]> response) {

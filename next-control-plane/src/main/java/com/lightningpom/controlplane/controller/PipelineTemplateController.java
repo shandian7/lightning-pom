@@ -143,7 +143,7 @@ public class PipelineTemplateController {
         java.util.UUID id = Uuids.repository(templateId);
         try {
             return ResponseEntity.ok(view(templates.view(caller, caller.tenant(), id)));
-        } catch (com.lightningpom.core.pipeline.PipelineNotFoundException notMine) {
+        } catch (com.lightningpom.core.pipeline.PipelineNotFoundException _) {
             return ResponseEntity.ok(shares.portableForTemplate(caller, caller.tenant(), id, clock.instant()));
         }
     }
@@ -190,7 +190,7 @@ public class PipelineTemplateController {
                     body.enabled(),
                     body.parameterValues(),
                     clock.instant());
-        } catch (com.lightningpom.core.pipeline.PipelineNotFoundException notMine) {
+        } catch (com.lightningpom.core.pipeline.PipelineNotFoundException _) {
             List<com.lightningpom.core.pipeline.PipelineTemplatePortability.Binding> bindings = body.resourceBindings()
                             == null
                     ? List.of()

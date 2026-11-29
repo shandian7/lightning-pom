@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -169,9 +170,12 @@ class FileTransferContractTest {
 
     @Test
     void aChunkCarriesTheDigestOfItsOwnBytesAndNothingElse() {
-        byte[] block = "0123456789".getBytes();
-        FileChunk wrong =
-                new FileChunk(TRANSFER, 3, FileChunk.digestOf("something else".getBytes()), Base64Bytes.of(block));
+        byte[] block = "0123456789".getBytes(StandardCharsets.UTF_8);
+        FileChunk wrong = new FileChunk(
+                TRANSFER,
+                3,
+                FileChunk.digestOf("something else".getBytes(StandardCharsets.UTF_8)),
+                Base64Bytes.of(block));
         FileChunk right = new FileChunk(TRANSFER, 3, FileChunk.digestOf(block), Base64Bytes.of(block));
 
         assertFalse(wrong.digestMatches(block), "a claimed digest that is not the block's is not a match");
@@ -185,7 +189,7 @@ class FileTransferContractTest {
                 IllegalArgumentException.class, () -> new FileChunk(TRANSFER, 0, DIGEST, Base64Bytes.of(new byte[0])));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new FileChunk(TRANSFER, -1, DIGEST, Base64Bytes.of("a".getBytes())));
+                () -> new FileChunk(TRANSFER, -1, DIGEST, Base64Bytes.of("a".getBytes(StandardCharsets.UTF_8))));
     }
 
     /**
@@ -195,9 +199,12 @@ class FileTransferContractTest {
     @Test
     void payloadTypesReportLengthRatherThanContent() {
         String text = "top-secret-bytes";
-        assertTrue(Base64Bytes.of(text.getBytes()).toString().contains(text.length() + " bytes"));
-        assertFalse(Base64Bytes.of(text.getBytes()).toString().contains("top-secret"));
-        assertFalse(OpaqueBytes.of(text.getBytes()).toString().contains("top"));
+        assertTrue(
+                Base64Bytes.of(text.getBytes(StandardCharsets.UTF_8)).toString().contains(text.length() + " bytes"));
+        assertFalse(
+                Base64Bytes.of(text.getBytes(StandardCharsets.UTF_8)).toString().contains("top-secret"));
+        assertFalse(
+                OpaqueBytes.of(text.getBytes(StandardCharsets.UTF_8)).toString().contains("top"));
     }
 
     @Test

@@ -68,7 +68,7 @@ class PullImageAndRemoveUseCaseTest {
         assertEquals(List.of("nginx:1.27"), docker.pulled);
         assertEquals(2, seen.size(), "every tick the engine emitted reached the caller's sink");
         assertEquals(1, audit.events.size());
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals("docker.image.pull", event.action());
         assertEquals("agent/" + AGENT, event.target());
         assertTrue(event.detail().startsWith("image=nginx:1.27 result=ok millis="), event.detail());
@@ -86,8 +86,8 @@ class PullImageAndRemoveUseCaseTest {
         assertThrows(DockerRejectedException.class, () -> useCase.pull(OWNER, prepared, tick -> {}, NOW));
         assertEquals(1, audit.events.size(), "a pull that failed after ten minutes is what the chain is for");
         assertTrue(
-                audit.events.get(0).detail().contains("result=failed reason=TIMED_OUT"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("result=failed reason=TIMED_OUT"),
+                audit.events.getFirst().detail());
     }
 
     @Test
@@ -182,8 +182,8 @@ class PullImageAndRemoveUseCaseTest {
         useCase.pull(OWNER, prepared, tick -> {}, NOW);
 
         assertEquals("hunter2", docker.credentialSecret);
-        assertTrue(audit.events.get(0).detail().contains("registry=registry.example.com"));
-        assertTrue(!audit.events.get(0).detail().contains("hunter2"), "the secret never enters the chain");
+        assertTrue(audit.events.getFirst().detail().contains("registry=registry.example.com"));
+        assertTrue(!audit.events.getFirst().detail().contains("hunter2"), "the secret never enters the chain");
     }
 
     @Test
@@ -196,8 +196,8 @@ class PullImageAndRemoveUseCaseTest {
         useCase.remove(OWNER, TENANT, AGENT, "nginx:1.27", true, NOW);
 
         assertEquals(List.of("nginx:1.27:true"), docker.removed);
-        assertEquals("docker.image.remove", audit.events.get(0).action());
-        assertEquals("image=nginx:1.27 force=true", audit.events.get(0).detail());
+        assertEquals("docker.image.remove", audit.events.getFirst().action());
+        assertEquals("image=nginx:1.27 force=true", audit.events.getFirst().detail());
     }
 
     /** A rolled-back append cannot un-pull the layers: the loss is one tick of the gap counter. */

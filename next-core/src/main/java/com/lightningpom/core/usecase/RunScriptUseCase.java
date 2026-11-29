@@ -611,7 +611,7 @@ public final class RunScriptUseCase {
             UUID id;
             try {
                 id = UUID.fromString(assetId);
-            } catch (IllegalArgumentException | NullPointerException malformed) {
+            } catch (IllegalArgumentException | NullPointerException _) {
                 throw new IllegalArgumentException("secretRefs." + placeholder + " is not an asset id");
             }
             Asset asset = assets.find(tenant, id).orElseThrow(AssetNotFoundException::new);

@@ -33,12 +33,11 @@ import com.lightningpom.core.usecase.AbortCommandUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * One script template fanned out to a bounded set of machines. The service is the thin orchestration layer:
@@ -157,10 +156,9 @@ public final class CommandBatchService {
                     now,
                     batchVariables,
                     batchSecrets);
-            List<CommandBatchTarget> rows = new ArrayList<>();
-            for (AgentId target : targets) {
-                rows.add(CommandBatchTarget.pending(batchId, target, now));
-            }
+            List<CommandBatchTarget> rows = targets.stream()
+                    .map(target -> CommandBatchTarget.pending(batchId, target, now))
+                    .toList();
             batches.create(batch, rows);
             audit.append(AuditEvent.of(
                     caller.tenant(),
@@ -198,11 +196,8 @@ public final class CommandBatchService {
             List<UUID> batchIds = page.records().stream().map(CommandBatch::id).toList();
             List<CommandBatchTarget> allTargets = batches.targetsFor(batchIds);
             Map<UUID, CommandRun> runIndex = runIndex(caller.tenant(), allTargets);
-            Map<UUID, List<CommandBatchTarget>> byBatch = new HashMap<>();
-            for (CommandBatchTarget target : allTargets) {
-                byBatch.computeIfAbsent(target.batchId(), k -> new ArrayList<>())
-                        .add(target);
-            }
+            Map<UUID, List<CommandBatchTarget>> byBatch =
+                    allTargets.stream().collect(Collectors.groupingBy(CommandBatchTarget::batchId));
             return page.map(batch -> assemble(batch, byBatch.getOrDefault(batch.id(), List.of()), runIndex));
         });
     }
@@ -232,12 +227,9 @@ public final class CommandBatchService {
                 return false;
             }
             List<CommandBatchTarget> targets = batches.targets(batchId);
-            int undispatched = 0;
-            for (CommandBatchTarget target : targets) {
-                if (target.runId() == null && target.error() == null) {
-                    undispatched++;
-                }
-            }
+            int undispatched = (int) targets.stream()
+                    .filter(target -> target.runId() == null && target.error() == null)
+                    .count();
             audit.append(AuditEvent.of(
                     caller.tenant(),
                     caller.id(),
@@ -280,20 +272,16 @@ public final class CommandBatchService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        Map<UUID, CommandRun> index = new HashMap<>();
-        for (CommandRun run : runs.findMany(tenant, runIds)) {
-            index.put(run.id(), run);
-        }
-        return index;
+        return runs.findMany(tenant, runIds).stream()
+                .collect(Collectors.toMap(CommandRun::id, run -> run, (left, right) -> right));
     }
 
     private static CommandBatchView assemble(
             CommandBatch batch, List<CommandBatchTarget> targets, Map<UUID, CommandRun> runIndex) {
-        List<CommandBatchTargetView> views = new ArrayList<>();
-        for (CommandBatchTarget target : targets) {
-            CommandRun run = target.runId() == null ? null : runIndex.get(target.runId());
-            views.add(CommandBatchTargetView.of(target, run, batch.cancelRequested()));
-        }
+        List<CommandBatchTargetView> views = targets.stream()
+                .map(target -> CommandBatchTargetView.of(
+                        target, target.runId() == null ? null : runIndex.get(target.runId()), batch.cancelRequested()))
+                .toList();
         return CommandBatchView.of(batch, views);
     }
 }

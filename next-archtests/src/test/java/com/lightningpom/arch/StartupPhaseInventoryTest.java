@@ -3,7 +3,6 @@ package com.lightningpom.arch;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,7 +45,7 @@ class StartupPhaseInventoryTest {
         try (Stream<Path> files = Files.walk(main)) {
             for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".java"))
                     .toList()) {
-                String source = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+                String source = Files.readString(file);
                 Matcher matcher = RUNNER.matcher(source);
                 while (matcher.find()) {
                     runners.add(file.getFileName().toString());
@@ -77,7 +76,7 @@ class StartupPhaseInventoryTest {
             boolean orderedAtConstruction = false;
             Pattern built = construction(className);
             for (Path file : sources) {
-                String[] lines = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).split("\\R", -1);
+                String[] lines = Files.readString(file).split("\\R", -1);
                 for (int i = 0; i < lines.length; i++) {
                     if (!built.matcher(lines[i]).find()) {
                         continue;
@@ -123,8 +122,7 @@ class StartupPhaseInventoryTest {
         if (file == null) {
             return false;
         }
-        return ORDER.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8))
-                .find();
+        return ORDER.matcher(Files.readString(file)).find();
     }
 
     private static Path find(Path root, String name) throws IOException {

@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -741,7 +740,7 @@ class TenantScopeInventoryTest {
         Map<String, String> statements = statements();
         for (String source : adapterSources()) {
             Matcher calls = Pattern.compile("jdbc\\.(update|query|queryForObject)\\s*\\(\\s*\"")
-                    .matcher(new String(Files.readAllBytes(Path.of(source)), StandardCharsets.UTF_8));
+                    .matcher(Files.readString(Path.of(source)));
             while (calls.find()) {
                 inline.add(source + " passes a literal straight to the driver");
             }

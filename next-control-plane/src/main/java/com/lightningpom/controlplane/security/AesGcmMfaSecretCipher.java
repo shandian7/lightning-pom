@@ -45,7 +45,7 @@ public final class AesGcmMfaSecretCipher implements MfaSecretCipher {
         byte[] decoded;
         try {
             decoded = Base64.getDecoder().decode(base64Key.trim());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             this.box = null;
             this.problem = "LIGHTNINGPOM_MFA_KEY is not valid Base64";
             return;

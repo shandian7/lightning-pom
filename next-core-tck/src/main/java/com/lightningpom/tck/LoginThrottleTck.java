@@ -16,6 +16,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -184,10 +185,11 @@ public abstract class LoginThrottleTck {
         LoginThrottle throttle = freshThrottle();
         int ceiling = 8;
         int callers = 32;
-        ExecutorService executor = Executors.newFixedThreadPool(callers);
+        ExecutorService executor = Executors.newFixedThreadPool(
+                callers, Thread.ofPlatform().name("login-throttle-tck-", 0).factory());
         try {
-            List<Callable<Boolean>> attempts = java.util.stream.IntStream.range(0, callers)
-                    .mapToObj(index -> (Callable<Boolean>)
+            List<Callable<Boolean>> attempts = IntStream.range(0, callers)
+                    .mapToObj(_ -> (Callable<Boolean>)
                             () -> throttle.tryAcquire(KEY, T0, ceiling, LoginThrottle.WINDOW) != null)
                     .toList();
             int admitted = 0;

@@ -59,7 +59,7 @@ class JdbcBuildReleaseStoreTest {
             assertFalse(releases.requestCancel(TENANT, batchId, AT.plusSeconds(1)), "the first cancel wins");
             assertTrue(releases.cancelRequested(TENANT, batchId));
 
-            UUID targetId = releases.targets(TENANT, batchId).get(0).id();
+            UUID targetId = releases.targets(TENANT, batchId).getFirst().id();
             assertTrue(releases.finishTarget(
                     TENANT, targetId, BuildReleaseStatus.CANCELLED, 0, 0L, null, null, AT.plusSeconds(2)));
             assertTrue(releases.finishBatch(
@@ -69,7 +69,7 @@ class JdbcBuildReleaseStoreTest {
             assertEquals(BuildReleaseBatchStatus.CANCELLED, finished.status());
             assertEquals(
                     BuildReleaseStatus.CANCELLED,
-                    releases.targets(TENANT, batchId).get(0).status());
+                    releases.targets(TENANT, batchId).getFirst().status());
             assertFalse(releases.cancelRequested(TENANT, batchId) == false, "the intent survives the terminal");
         }
     }
@@ -99,7 +99,7 @@ class JdbcBuildReleaseStoreTest {
             assertEquals(AT, found.requestedAt());
             assertNull(found.finishedAt());
 
-            BuildRelease foundTarget = releases.targets(TENANT, batchId).get(0);
+            BuildRelease foundTarget = releases.targets(TENANT, batchId).getFirst();
             assertEquals(BuildReleaseStatus.RUNNING, foundTarget.status());
             assertEquals(batchId, foundTarget.batchId());
             assertEquals(TARGET, foundTarget.targetAgentId());

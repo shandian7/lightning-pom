@@ -105,11 +105,11 @@ class StartBuildReleaseUseCaseTest {
         assertEquals("apps/widget", target.targetPath());
         assertTrue(target.replaceExisting());
         assertEquals(1, fixture.driver.dispatched.size());
-        assertEquals(batch.id(), fixture.driver.dispatched.get(0).id());
-        assertEquals(1, fixture.driver.targets.get(0).size());
-        assertEquals(OPERATOR, fixture.driver.callers.get(0));
+        assertEquals(batch.id(), fixture.driver.dispatched.getFirst().id());
+        assertEquals(1, fixture.driver.targets.getFirst().size());
+        assertEquals(OPERATOR, fixture.driver.callers.getFirst());
         assertEquals(1, fixture.audit.events.size());
-        AuditEvent event = fixture.audit.events.get(0);
+        AuditEvent event = fixture.audit.events.getFirst();
         assertEquals("build.release.start", event.action());
         assertEquals(OPERATOR.id(), event.actor());
         assertEquals("release/" + batch.id(), event.target());
@@ -140,7 +140,7 @@ class StartBuildReleaseUseCaseTest {
                 fixture.releases.targets.values().stream()
                         .map(BuildRelease::targetAgentId)
                         .collect(Collectors.toSet()));
-        assertEquals(2, fixture.driver.targets.get(0).size());
+        assertEquals(2, fixture.driver.targets.getFirst().size());
     }
 
     @Test
@@ -343,7 +343,7 @@ class StartBuildReleaseUseCaseTest {
 
         assertEquals(1, fixture.gaps.count(), "the chain cannot see a row that was never appended");
         assertEquals(1, fixture.driver.dispatched.size());
-        assertEquals(batch.id(), fixture.driver.dispatched.get(0).id());
+        assertEquals(batch.id(), fixture.driver.dispatched.getFirst().id());
     }
 
     /** One case's world: the stores, the recorder, the driver and the use case wired as production does. */

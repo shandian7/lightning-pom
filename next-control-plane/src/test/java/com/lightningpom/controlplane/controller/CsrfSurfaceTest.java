@@ -111,7 +111,7 @@ class CsrfSurfaceTest {
     void theScanSeesTheWholeWriteSurface() throws Exception {
         List<String> guarded = guardedWrites();
         System.out.println("[T15-csrf] writes=" + allWrites().size() + " guarded=" + guarded.size() + " exempt="
-                + EXEMPT.size() + " firstGuardedSample=" + guarded.get(0));
+                + EXEMPT.size() + " firstGuardedSample=" + guarded.getFirst());
         assertTrue(
                 guarded.size() >= GUARDED_WRITES_FLOOR,
                 "this scan found only " + guarded.size()

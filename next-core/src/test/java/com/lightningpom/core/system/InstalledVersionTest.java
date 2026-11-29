@@ -37,7 +37,7 @@ class InstalledVersionTest {
         Path current = dir.resolve("current");
         try {
             Files.createSymbolicLink(current, release.getParent().getParent());
-        } catch (UnsupportedOperationException | IOException noSymlinks) {
+        } catch (UnsupportedOperationException | IOException _) {
             return; // a filesystem without symlinks cannot show this shape
         }
 

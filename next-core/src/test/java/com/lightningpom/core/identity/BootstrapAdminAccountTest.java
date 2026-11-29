@@ -43,7 +43,7 @@ class BootstrapAdminAccountTest {
 
         assertEquals(BootstrapAdminAccount.Outcome.CREATED, outcome);
         assertEquals(1, users.saved.size());
-        SavedAdmin admin = users.saved.get(0);
+        SavedAdmin admin = users.saved.getFirst();
         assertEquals("admin", admin.account().loginName());
         assertEquals(TenantId.STANDALONE, admin.tenant());
         assertEquals(Set.of(Role.OWNER), admin.roles());
@@ -52,9 +52,9 @@ class BootstrapAdminAccountTest {
         assertEquals(1, hasher.calls);
 
         assertEquals(1, audit.events.size());
-        assertEquals(BootstrapAdminAccount.ACTION, audit.events.get(0).action());
-        assertEquals("system", audit.events.get(0).actor());
-        assertEquals(TenantId.STANDALONE, audit.events.get(0).tenant());
+        assertEquals(BootstrapAdminAccount.ACTION, audit.events.getFirst().action());
+        assertEquals("system", audit.events.getFirst().actor());
+        assertEquals(TenantId.STANDALONE, audit.events.getFirst().tenant());
     }
 
     /**

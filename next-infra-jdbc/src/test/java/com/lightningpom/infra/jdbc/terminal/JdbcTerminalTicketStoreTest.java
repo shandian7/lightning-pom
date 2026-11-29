@@ -82,7 +82,8 @@ class JdbcTerminalTicketStoreTest {
             JdbcTerminalTicketStore store = new JdbcTerminalTicketStore(fixture.jdbc());
             store.create(ticket("race", UUID.randomUUID(), NOW.plusSeconds(30), NOW));
 
-            ExecutorService pool = Executors.newFixedThreadPool(2);
+            ExecutorService pool = Executors.newFixedThreadPool(
+                    2, Thread.ofPlatform().name("terminal-ticket-race-", 0).factory());
             try {
                 CyclicBarrier barrier = new CyclicBarrier(2);
                 Callable<Optional<TerminalTicket>> consume = () -> {

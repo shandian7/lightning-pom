@@ -771,7 +771,7 @@ public class JdbcPipelineStore implements PipelineStore {
         List<PipelineRun> rows = jdbc.query(sql, RUN_MAPPER, args.toArray());
         long next = rows.isEmpty()
                 ? (beforeRunNo == null ? 0 : beforeRunNo)
-                : rows.get(rows.size() - 1).runNo();
+                : rows.getLast().runNo();
         return new PipelineRunPage(rows, next);
     }
 

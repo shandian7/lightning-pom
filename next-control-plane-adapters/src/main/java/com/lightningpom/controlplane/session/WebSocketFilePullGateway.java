@@ -216,7 +216,6 @@ public class WebSocketFilePullGateway implements FilePullGateway {
      * operator's request landed on a control plane that holds no socket — has no way to reach this thread
      * except through the ledger row it left behind. Somebody has to look.
      */
-    @SuppressWarnings("unchecked")
     private <T> T await(
             AgentSession session,
             TenantId tenant,
@@ -261,7 +260,7 @@ public class WebSocketFilePullGateway implements FilePullGateway {
                 throw new FileTransferRejectedException(finished.code(), finished.detail());
             }
             if (expected.isInstance(frame)) {
-                return (T) frame;
+                return expected.cast(frame);
             }
         }
     }
@@ -274,7 +273,7 @@ public class WebSocketFilePullGateway implements FilePullGateway {
         try {
             session.send(
                     MsgType.FILE_FINISHED, FileFinished.failed(transferId, code, String.valueOf(refusal.getMessage())));
-        } catch (RuntimeException gone) {
+        } catch (RuntimeException _) {
             // swallow: the reason already reached the caller; the agent finds out by noticing the transfer never
             // finished, and its own expiry collects whatever it had written down.
         }
@@ -286,7 +285,7 @@ public class WebSocketFilePullGateway implements FilePullGateway {
         }
         try {
             held.abort();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // The partial is left for the collector; failing inside a failure path would bury the reason.
         }
     }

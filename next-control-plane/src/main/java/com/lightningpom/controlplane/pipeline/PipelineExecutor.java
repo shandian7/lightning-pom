@@ -2593,7 +2593,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 outputs.put(
                         aggregate.stageKey(),
                         mapper.readValue(aggregate.execution().outputsJson(), Map.class));
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException _) {
                 outputs.put(aggregate.stageKey(), Map.of());
             }
         }
@@ -3464,7 +3464,7 @@ public class PipelineExecutor implements ApplicationRunner {
         Map<String, Object> outputs;
         try {
             outputs = mapper.readValue(child.execution().outputsJson(), Map.class);
-        } catch (JacksonException invalid) {
+        } catch (JacksonException _) {
             outputs = Map.of();
         }
         Map<String, Object> mapped = PipelineSubPipelineResolver.outputs(
@@ -3496,7 +3496,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 if (artifact == null) {
                     throw new PipelineConditionInvalidException("mapped artifact does not belong to the child run");
                 }
-                links.computeIfAbsent(artifact.stageRunId(), ignored -> new ArrayList<>())
+                links.computeIfAbsent(artifact.stageRunId(), _ -> new ArrayList<>())
                         .add(id);
             }
         }
@@ -3512,7 +3512,7 @@ public class PipelineExecutor implements ApplicationRunner {
         Map<UUID, PipelineArtifactIndex> byId = new HashMap<>();
         for (PipelineArtifactIndex artifact : store.artifacts(child.tenantId(), child.id())) {
             byId.put(artifact.id(), artifact);
-            byStage.computeIfAbsent(stageKeys.getOrDefault(artifact.stageRunId(), ""), ignored -> new ArrayList<>())
+            byStage.computeIfAbsent(stageKeys.getOrDefault(artifact.stageRunId(), ""), _ -> new ArrayList<>())
                     .add(artifact.id().toString());
         }
         return new ChildArtifacts(byStage, byId);
@@ -3828,7 +3828,7 @@ public class PipelineExecutor implements ApplicationRunner {
         try {
             return mapper.readValue(run.definitionSnapshotJson(), PipelineDefinitionSnapshot.class)
                     .name();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return run.id().toString();
         }
     }
@@ -4482,7 +4482,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private Map<String, Object> readJsonMap(String json) {
         try {
             return mapper.readValue(json, Map.class);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException _) {
             return Map.of();
         }
     }
@@ -4548,7 +4548,7 @@ public class PipelineExecutor implements ApplicationRunner {
         PipelineDefinitionSnapshot snapshot;
         try {
             snapshot = definitionSnapshot(run);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException _) {
             finishRun(run, PipelineRunStatus.ABNORMAL, "SNAPSHOT_INVALID", "definition snapshot cannot be read");
             return;
         }
@@ -4681,7 +4681,7 @@ public class PipelineExecutor implements ApplicationRunner {
         PipelineDefinitionSnapshot snapshot;
         try {
             snapshot = definitionSnapshot(run);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             finishRun(run, PipelineRunStatus.ABNORMAL, "SNAPSHOT_INVALID", "definition snapshot cannot be read");
             return;
         }

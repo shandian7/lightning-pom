@@ -89,7 +89,7 @@ public final class ServiceStateStore {
             restrict(temp, false);
             try {
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException noAtomicMove) {
+            } catch (IOException _) {
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
             }
             restrict(file, false);
@@ -110,7 +110,7 @@ public final class ServiceStateStore {
                             PosixFilePermission.OWNER_EXECUTE)
                     : Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
             Files.setPosixFilePermissions(path, permissions);
-        } catch (UnsupportedOperationException | IOException ignored) {
+        } catch (UnsupportedOperationException | IOException _) {
             // A filesystem without POSIX permissions cannot express the 0600 rule; the location is still private.
         }
     }

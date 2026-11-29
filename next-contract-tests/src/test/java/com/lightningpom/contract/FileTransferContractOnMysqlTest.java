@@ -289,11 +289,11 @@ class FileTransferContractOnMysqlTest {
             sender.join(Duration.ofSeconds(60));
 
             assertFalse(reportedSuccess.get(), "the push reported success after it was cancelled");
-            assertInstanceOf(
+            FileTransferRejectedException rejected = assertInstanceOf(
                     FileTransferRejectedException.class,
                     failure.get(),
                     "a cancel is an answer, not a lost session: " + failure.get());
-            assertEquals(ErrorCode.CANCELLED, ((FileTransferRejectedException) failure.get()).code());
+            assertEquals(ErrorCode.CANCELLED, rejected.code());
 
             Transfer row = readBack(transferId);
             assertEquals(State.CANCELLED, row.state(), "the cancelled row is closed in MySQL: " + row.detail());

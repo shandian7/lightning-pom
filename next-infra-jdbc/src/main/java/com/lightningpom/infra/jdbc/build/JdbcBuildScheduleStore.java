@@ -31,7 +31,7 @@ public class JdbcBuildScheduleStore implements BuildScheduleStore {
             + " WHERE tenant_id = ? AND config_id = ? AND next_fire_at_epoch_millis <= ?"
             + " AND (lease_owner IS NULL OR leased_until_epoch_millis <= ?)";
 
-    private static final RowMapper<DueSchedule> MAPPER = (rs, rowNum) -> new DueSchedule(
+    private static final RowMapper<DueSchedule> MAPPER = (rs, _) -> new DueSchedule(
             TenantId.parse(rs.getString("tenant_id")),
             UUID.fromString(rs.getString("config_id")),
             Instant.ofEpochMilli(rs.getLong("next_fire_at_epoch_millis")));
@@ -53,7 +53,7 @@ public class JdbcBuildScheduleStore implements BuildScheduleStore {
         }
         try {
             jdbc.update(INSERT, tenant.toString(), configId.toString(), nextFireAt.toEpochMilli());
-        } catch (DuplicateKeyException raced) {
+        } catch (DuplicateKeyException _) {
             jdbc.update(UPDATE_NEXT, nextFireAt.toEpochMilli(), tenant.toString(), configId.toString());
         }
     }

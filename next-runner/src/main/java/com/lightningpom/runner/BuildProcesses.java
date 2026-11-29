@@ -31,7 +31,7 @@ final class BuildProcesses {
     static void awaitDrain(Thread drain) {
         try {
             drain.join(2_000);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
         drain.interrupt();
@@ -47,7 +47,7 @@ final class BuildProcesses {
                         output.line(tag, new String(buffer, 0, read));
                     }
                 }
-            } catch (IOException e) {
+            } catch (IOException _) {
                 // A killed process closes its pipes mid-read; whatever was streamed stays valid.
             }
         });
@@ -80,17 +80,17 @@ final class BuildProcesses {
     static void closePipes(Process process) {
         try {
             process.getInputStream().close();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // already closed by the kill
         }
         try {
             process.getErrorStream().close();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // same
         }
         try {
             process.getOutputStream().close();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // same
         }
     }

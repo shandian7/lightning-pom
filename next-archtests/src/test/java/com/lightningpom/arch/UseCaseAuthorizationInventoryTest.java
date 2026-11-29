@@ -235,7 +235,7 @@ class UseCaseAuthorizationInventoryTest {
 
     private static boolean firstParameterIsPrincipal(JavaMethod method) {
         List<JavaClass> parameters = method.getRawParameterTypes();
-        return !parameters.isEmpty() && PRINCIPAL.equals(parameters.get(0).getName());
+        return !parameters.isEmpty() && PRINCIPAL.equals(parameters.getFirst().getName());
     }
 
     /** True when the class itself calls require on the authorizer type - a private wrapper still lands here. */

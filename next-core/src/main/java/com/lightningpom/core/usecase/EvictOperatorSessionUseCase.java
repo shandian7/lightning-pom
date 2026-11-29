@@ -73,7 +73,7 @@ public final class EvictOperatorSessionUseCase {
         }
         try {
             return UUID.fromString(sessionId);
-        } catch (IllegalArgumentException notAnId) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("sessionId must be the id the session list shows");
         }
     }

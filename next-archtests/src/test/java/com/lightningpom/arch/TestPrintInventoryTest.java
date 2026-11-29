@@ -4,14 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -224,18 +222,15 @@ class TestPrintInventoryTest {
         Path repoRoot = roots.stream()
                 .filter(root -> Files.isDirectory(root.resolve("next-archtests")))
                 .findFirst()
-                .orElse(roots.get(0));
+                .orElse(roots.getFirst());
         for (Path root : roots) {
             for (Path source : testSources(root)) {
                 if (printed.containsKey(source.toAbsolutePath().normalize())) {
                     continue;
                 }
-                Matcher matcher =
-                        PRINT.matcher(stripComments(new String(Files.readAllBytes(source), StandardCharsets.UTF_8)));
-                int count = 0;
-                while (matcher.find()) {
-                    count++;
-                }
+                int count = (int) PRINT.matcher(stripComments(Files.readString(source)))
+                        .results()
+                        .count();
                 if (count > 0) {
                     printed.put(source.toAbsolutePath().normalize(), count);
                 }
@@ -246,19 +241,17 @@ class TestPrintInventoryTest {
         printed.forEach((source, count) ->
                 byRepoPath.put(repoRoot.relativize(source).toString().replace('\\', '/'), count));
 
-        List<String> accidents = new ArrayList<>(byRepoPath.keySet());
-        accidents.removeAll(ALLOWED.keySet());
+        List<String> accidents = byRepoPath.keySet().stream()
+                .filter(path -> !ALLOWED.containsKey(path))
+                .toList();
         assertTrue(
                 accidents.isEmpty(),
                 "test files printing outside the named instruments (add a reason here, or stop printing): "
                         + accidents);
 
-        List<String> emptyReservations = new ArrayList<>();
-        for (String allowed : ALLOWED.keySet()) {
-            if (!byRepoPath.containsKey(allowed)) {
-                emptyReservations.add(allowed);
-            }
-        }
+        List<String> emptyReservations = ALLOWED.keySet().stream()
+                .filter(allowed -> !byRepoPath.containsKey(allowed))
+                .toList();
         assertTrue(
                 emptyReservations.isEmpty(),
                 "files reserved as instruments that no longer print anything (drop the reservation): "

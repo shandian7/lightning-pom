@@ -84,7 +84,7 @@ final class BuildWorkspace {
                 long number;
                 try {
                     number = Long.parseLong(name);
-                } catch (NumberFormatException overflow) {
+                } catch (NumberFormatException _) {
                     continue;
                 }
                 if (number == currentBuildNo) {
@@ -190,7 +190,7 @@ final class BuildWorkspace {
                         refusal.append(buffer, 0, read);
                     }
                 }
-            } catch (IOException e) {
+            } catch (IOException _) {
                 // The process is gone; its exit code is the answer.
             }
         });

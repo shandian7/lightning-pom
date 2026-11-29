@@ -89,8 +89,8 @@ class CreateUserUseCaseTest {
                 created.displayName(),
                 "no display name given means the login name, so the person is never shown as blank");
         assertEquals(List.of(CreateUserUseCase.ACTION), audit.actions(), "one event for one creation");
-        assertEquals("user/ops.second", audit.events.get(0).target());
-        assertEquals("role=OPERATOR", audit.events.get(0).detail());
+        assertEquals("user/ops.second", audit.events.getFirst().target());
+        assertEquals("role=OPERATOR", audit.events.getFirst().detail());
     }
 
     @Test

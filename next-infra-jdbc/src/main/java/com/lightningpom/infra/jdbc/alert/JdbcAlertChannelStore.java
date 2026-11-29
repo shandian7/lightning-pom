@@ -11,8 +11,6 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -122,23 +120,20 @@ public class JdbcAlertChannelStore implements AlertChannelStore {
         return jdbc.update(DELETE, tenant.toString(), id.toString()) > 0;
     }
 
-    private static final RowMapper<AlertChannel> MAPPER = new RowMapper<>() {
-        @Override
-        public AlertChannel mapRow(ResultSet rs, int rowNum) throws SQLException {
-            String provider = rs.getString("provider");
-            return new AlertChannel(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("name"),
-                    AlertChannelKind.valueOf(rs.getString("kind")),
-                    provider == null ? null : AlertChannelProvider.valueOf(provider),
-                    rs.getString("endpoint_hint"),
-                    new SealedSecret(rs.getString("config_ciphertext"), rs.getInt("key_version")),
-                    rs.getBoolean("enabled"),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getString("updated_by"),
-                    Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
-        }
+    private static final RowMapper<AlertChannel> MAPPER = (rs, _) -> {
+        String provider = rs.getString("provider");
+        return new AlertChannel(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("name"),
+                AlertChannelKind.valueOf(rs.getString("kind")),
+                provider == null ? null : AlertChannelProvider.valueOf(provider),
+                rs.getString("endpoint_hint"),
+                new SealedSecret(rs.getString("config_ciphertext"), rs.getInt("key_version")),
+                rs.getBoolean("enabled"),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getString("updated_by"),
+                Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
     };
 }

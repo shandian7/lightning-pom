@@ -43,7 +43,7 @@ class RevokeInvitationUseCaseTest {
         assertEquals(
                 List.of(RevokeInvitationUseCase.ACTION),
                 fixture.audit.events.stream().map(AuditEvent::action).toList());
-        assertTrue(fixture.audit.events.get(0).target().contains("alice"));
+        assertTrue(fixture.audit.events.getFirst().target().contains("alice"));
     }
 
     @Test

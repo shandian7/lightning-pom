@@ -54,7 +54,7 @@ class PullSpoolReconcilerTest {
         assertEquals(4_096, row.sizeBytes(), "the size the receiver measured, not the zero a pull opens with");
         assertEquals(SHA, row.sha256());
         assertEquals(1, audit.events.size());
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals(PullSpoolReconciler.ACTION, event.action());
         assertEquals("spool", event.actor());
         assertTrue(event.detail().contains("outcome=reconciled"), event.detail());
@@ -72,8 +72,8 @@ class PullSpoolReconcilerTest {
         assertEquals(0, row.sizeBytes(), "nothing was ever whole, so no size is invented");
         assertEquals(1, audit.events.size());
         assertTrue(
-                audit.events.get(0).detail().contains("never finished"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("never finished"),
+                audit.events.getFirst().detail());
     }
 
     @Test

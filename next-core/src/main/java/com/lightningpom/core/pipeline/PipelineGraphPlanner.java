@@ -292,7 +292,7 @@ public final class PipelineGraphPlanner {
         for (PipelineStageSnapshot definition : definitions.values()) {
             for (PipelineDependency dependency : definition.dependsOn()) {
                 dependents
-                        .computeIfAbsent(dependency.stageKey(), ignored -> new ArrayList<>())
+                        .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
                         .add(definition.stageKey());
             }
         }

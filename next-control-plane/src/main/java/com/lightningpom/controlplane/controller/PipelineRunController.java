@@ -644,7 +644,7 @@ public class PipelineRunController {
     private Map<String, Object> readMap(String json) {
         try {
             return mapper.readValue(json, Map.class);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException _) {
             return Map.of();
         }
     }

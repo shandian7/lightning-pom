@@ -40,11 +40,12 @@ final class SwarmSpecMapping {
      * carries no values is left off the engine spec so the engine keeps its own default.
      */
     static ServiceSpec toEngineSpec(SwarmServiceSpec spec) {
-        var mode = new ServiceModeConfig();
-        switch (spec.mode()) {
-            case REPLICATED -> mode.withReplicated(new ServiceReplicatedModeOptions().withReplicas(spec.replicas()));
-            case GLOBAL -> mode.withGlobal(new ServiceGlobalModeOptions());
-        }
+        var mode = switch (spec.mode()) {
+            case REPLICATED ->
+                new ServiceModeConfig()
+                        .withReplicated(new ServiceReplicatedModeOptions().withReplicas(spec.replicas()));
+            case GLOBAL -> new ServiceModeConfig().withGlobal(new ServiceGlobalModeOptions());
+        };
 
         var container = new ContainerSpec()
                 .withImage(spec.image())

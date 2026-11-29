@@ -76,7 +76,7 @@ class OperatorSessionUseCaseTest {
                 .evict(owner(HOME), sessionId.toString(), NOW);
 
         assertFalse(sessions.hasRow(digest), "the next request carrying the token finds no row");
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals(EvictOperatorSessionUseCase.ACTION, event.action());
         assertEquals(AuditTargets.SESSION_ID + sessionId, event.target());
         assertTrue(event.detail().contains("signedOut=true"), event.detail());
@@ -151,7 +151,7 @@ class OperatorSessionUseCaseTest {
         assertTrue(
                 sessions.calls.contains("deleteStale"),
                 "the collector rides the one write every deployment makes often enough to keep the table bounded");
-        assertEquals(RecordOperatorLoginUseCase.ACTION, audit.events.get(0).action());
+        assertEquals(RecordOperatorLoginUseCase.ACTION, audit.events.getFirst().action());
     }
 
     @Test

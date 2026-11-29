@@ -93,19 +93,13 @@ class UiE2eGateTest {
 
         Process process = builder.start();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        Thread pump = new Thread(
-                () -> {
-                    try (InputStream in = process.getInputStream()) {
-                        in.transferTo(output);
-                    } catch (IOException unreadable) {
-                        // The exit code and the output collected so far are what the failure message uses.
-                    }
-                },
-                "ui-e2e-output");
-        // Daemon: the browser inherits this pipe, so a killed node can leave the pump waiting for an EOF that
-        // never comes. A non-daemon pump would then outlive the test inside surefire's reused fork.
-        pump.setDaemon(true);
-        pump.start();
+        Thread pump = Thread.ofPlatform().name("ui-e2e-output").daemon().start(() -> {
+            try (InputStream in = process.getInputStream()) {
+                in.transferTo(output);
+            } catch (IOException _) {
+                // The exit code and the output collected so far are what the failure message uses.
+            }
+        });
 
         boolean finished = process.waitFor(NODE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         if (!finished) {
@@ -144,7 +138,7 @@ class UiE2eGateTest {
             walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
-                } catch (IOException ignored) {
+                } catch (IOException _) {
                     // A leftover temporary file is not a test failure; the directory is under java.io.tmpdir,
                     // so `mvn clean` does not reach it and this walk is the only cleanup there is.
                 }

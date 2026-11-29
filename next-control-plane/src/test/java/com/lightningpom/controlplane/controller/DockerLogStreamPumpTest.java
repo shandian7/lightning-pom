@@ -123,7 +123,7 @@ class DockerLogStreamPumpTest {
                     // The client that never reads: this write parks longer than the deadline, the way a
                     // full servlet buffer parks the emitter's send.
                     new CountDownLatch(1).await();
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
             }

@@ -52,11 +52,12 @@ class BindOidcIdentityUseCaseTest {
         assertTrue(written);
         assertEquals(alice, identities.findUserId(ISSUER, "subject-alice").orElseThrow());
         assertEquals(1, audit.events.size());
-        assertEquals(BindOidcIdentityUseCase.BIND_ACTION, audit.events.get(0).action());
-        assertEquals("user/" + alice, audit.events.get(0).target());
+        assertEquals(
+                BindOidcIdentityUseCase.BIND_ACTION, audit.events.getFirst().action());
+        assertEquals("user/" + alice, audit.events.getFirst().target());
         assertTrue(
-                audit.events.get(0).detail().contains("via=explicit"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("via=explicit"),
+                audit.events.getFirst().detail());
         assertTrue(sessions.calls.isEmpty(), "binding oneself changes no other session");
     }
 
@@ -123,10 +124,11 @@ class BindOidcIdentityUseCaseTest {
 
         assertTrue(identities.findUserId(ISSUER, "subject-alice").isEmpty());
         assertEquals(1, audit.events.size());
-        assertEquals(BindOidcIdentityUseCase.UNBIND_ACTION, audit.events.get(0).action());
+        assertEquals(
+                BindOidcIdentityUseCase.UNBIND_ACTION, audit.events.getFirst().action());
         assertTrue(
-                audit.events.get(0).detail().contains("issuer=" + ISSUER),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("issuer=" + ISSUER),
+                audit.events.getFirst().detail());
         assertTrue(
                 sessions.calls.contains("revokeAll " + alice),
                 "a binding that was wrong was also a way in; what it opened has to end");

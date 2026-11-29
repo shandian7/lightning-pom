@@ -160,7 +160,7 @@ public final class SystemCertificateService {
                 try {
                     privateKey = KeyFactory.getInstance(algorithm).generatePrivate(new PKCS8EncodedKeySpec(der));
                     break;
-                } catch (GeneralSecurityException ignored) {
+                } catch (GeneralSecurityException _) {
                     // try the next family
                 }
             }
@@ -198,7 +198,7 @@ public final class SystemCertificateService {
             verifier.initVerify(certificate.getPublicKey());
             verifier.update(challenge);
             return verifier.verify(signed);
-        } catch (GeneralSecurityException e) {
+        } catch (GeneralSecurityException _) {
             return false;
         }
     }

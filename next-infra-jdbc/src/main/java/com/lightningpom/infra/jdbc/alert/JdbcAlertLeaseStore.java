@@ -49,7 +49,7 @@ public class JdbcAlertLeaseStore implements AlertLeaseStore {
         try {
             jdbc.update(INSERT, tenant.toString(), owner, until.toEpochMilli(), 0L);
             return true;
-        } catch (DataAccessException raced) {
+        } catch (DataAccessException _) {
             return false;
         }
     }

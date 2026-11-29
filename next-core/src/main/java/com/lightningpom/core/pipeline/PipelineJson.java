@@ -1,5 +1,6 @@
 package com.lightningpom.core.pipeline;
 
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -484,7 +485,7 @@ public final class PipelineJson {
                 case '\t' -> out.append("\\t");
                 default -> {
                     if (current < 0x20) {
-                        out.append(String.format("\\u%04x", (int) current));
+                        out.append("\\u").append(HexFormat.of().toHexDigits(current));
                     } else {
                         out.append(current);
                     }

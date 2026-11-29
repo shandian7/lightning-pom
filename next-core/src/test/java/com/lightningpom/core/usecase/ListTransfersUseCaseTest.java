@@ -144,8 +144,9 @@ class ListTransfersUseCaseTest {
                 T0,
                 T0));
 
-        String reported =
-                useCase.list(principal(Role.OBSERVER), tenant, agent, 10).get(0).pathDigest();
+        String reported = useCase.list(principal(Role.OBSERVER), tenant, agent, 10)
+                .getFirst()
+                .pathDigest();
         assertTrue(reported.matches("[0-9a-f]{64}"), reported);
         assertTrue(!reported.contains("app.jar"), reported);
     }

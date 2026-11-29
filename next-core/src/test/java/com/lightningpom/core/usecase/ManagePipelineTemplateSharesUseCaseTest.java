@@ -237,9 +237,9 @@ class ManagePipelineTemplateSharesUseCaseTest {
                 NOW.plusSeconds(1));
         assertNotNull(created);
         assertEquals(1, fixture.drafts.size());
-        PipelineDraft.Stage boundBuild = fixture.drafts.get(0).stages().get(0);
+        PipelineDraft.Stage boundBuild = fixture.drafts.getFirst().stages().getFirst();
         assertEquals(build, boundBuild.config().buildConfigId());
-        assertEquals(channel, fixture.drafts.get(0).stages().get(1).config().channelId());
+        assertEquals(channel, fixture.drafts.getFirst().stages().get(1).config().channelId());
         assertEquals(
                 2,
                 fixture.audit.actions.stream()
@@ -400,8 +400,11 @@ class ManagePipelineTemplateSharesUseCaseTest {
                 NOW.plusSeconds(1));
 
         assertNotNull(created);
-        assertEquals("prod", fixture.drafts.get(0).options().parameters().get(0).defaultValue());
-        assertEquals(build, fixture.drafts.get(0).stages().get(0).config().buildConfigId());
+        assertEquals(
+                "prod",
+                fixture.drafts.getFirst().options().parameters().getFirst().defaultValue());
+        assertEquals(
+                build, fixture.drafts.getFirst().stages().getFirst().config().buildConfigId());
     }
 
     @Test
@@ -415,11 +418,11 @@ class ManagePipelineTemplateSharesUseCaseTest {
         var visible = fixture.useCase.visibleTemplates(GRANTEE_PRINCIPAL, GRANTEE, null, NOW.plusSeconds(1));
 
         assertEquals(1, visible.size());
-        assertEquals(share.id(), visible.get(0).shareId());
-        assertEquals(template.id(), visible.get(0).template().id());
+        assertEquals(share.id(), visible.getFirst().shareId());
+        assertEquals(template.id(), visible.getFirst().template().id());
         assertEquals(
                 PipelineTemplatePortability.resource("build", "buildConfigId"),
-                visible.get(0).portable().stages().get(0).config().buildConfigId());
+                visible.getFirst().portable().stages().getFirst().config().buildConfigId());
     }
 
     @Test
@@ -435,7 +438,7 @@ class ManagePipelineTemplateSharesUseCaseTest {
         var page = fixture.useCase.list(
                 OWNER_PRINCIPAL, OWNER, Direction.OUTBOUND, State.PENDING, PageRequest.of(1, 10), NOW.plusSeconds(3));
         assertEquals(1, page.total());
-        assertEquals(pending.id(), page.records().get(0).id());
+        assertEquals(pending.id(), page.records().getFirst().id());
         var approvedPage = fixture.useCase.list(
                 GRANTEE_PRINCIPAL,
                 GRANTEE,
@@ -444,7 +447,7 @@ class ManagePipelineTemplateSharesUseCaseTest {
                 PageRequest.of(1, 10),
                 NOW.plusSeconds(3));
         assertEquals(1, approvedPage.total());
-        assertEquals(approved.id(), approvedPage.records().get(0).id());
+        assertEquals(approved.id(), approvedPage.records().getFirst().id());
         var all = fixture.useCase.list(
                 OWNER_PRINCIPAL, OWNER, Direction.OUTBOUND, null, PageRequest.of(2, 1), NOW.plusSeconds(3));
         assertEquals(2, all.total());

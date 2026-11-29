@@ -155,7 +155,7 @@ public final class JdbcAgentSessionTaskStore implements AgentSessionTaskStore {
         return rs.wasNull() ? null : Instant.ofEpochMilli(value);
     }
 
-    private static final RowMapper<Task> MAPPER = (rs, rowNum) -> {
+    private static final RowMapper<Task> MAPPER = (rs, _) -> {
         String resultCiphertext = rs.getString("result_ciphertext");
         SealedSecret result =
                 resultCiphertext == null ? null : new SealedSecret(resultCiphertext, rs.getInt("result_key_version"));

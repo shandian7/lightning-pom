@@ -127,7 +127,7 @@ public final class FileBrowseServing {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(visible))
                     .toString();
-        } catch (CharacterCodingException notText) {
+        } catch (CharacterCodingException _) {
             return FileManageResult.accepted(request.requestId(), List.of(), null, size, truncated, true);
         }
         return FileManageResult.accepted(request.requestId(), List.of(), text, size, truncated, false);

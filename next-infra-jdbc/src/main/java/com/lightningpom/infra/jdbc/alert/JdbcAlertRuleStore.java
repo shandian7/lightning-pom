@@ -10,8 +10,6 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -219,30 +217,27 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
                 rule.updatedAt());
     }
 
-    private static final RowMapper<AlertRule> MAPPER = new RowMapper<>() {
-        @Override
-        public AlertRule mapRow(ResultSet rs, int rowNum) throws SQLException {
-            AlertRuleType type = AlertRuleType.valueOf(rs.getString("rule_type"));
-            long silent = rs.getLong("silent_until_epoch_millis");
-            boolean silentNull = rs.wasNull();
-            return new AlertRule(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("name"),
-                    type,
-                    AlertSeverity.valueOf(rs.getString("severity")),
-                    rs.getBoolean("enabled"),
-                    AlertRuleParamsCodec.decode(type, rs.getString("params_json")),
-                    rs.getInt("repeat_minutes"),
-                    rs.getInt("resolve_after_clean"),
-                    rs.getBoolean("notify_on_resolve"),
-                    silentNull ? null : Instant.ofEpochMilli(silent),
-                    new ArrayList<>(),
-                    new ArrayList<>(),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getString("updated_by"),
-                    Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
-        }
+    private static final RowMapper<AlertRule> MAPPER = (rs, _) -> {
+        AlertRuleType type = AlertRuleType.valueOf(rs.getString("rule_type"));
+        long silent = rs.getLong("silent_until_epoch_millis");
+        boolean silentNull = rs.wasNull();
+        return new AlertRule(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("name"),
+                type,
+                AlertSeverity.valueOf(rs.getString("severity")),
+                rs.getBoolean("enabled"),
+                AlertRuleParamsCodec.decode(type, rs.getString("params_json")),
+                rs.getInt("repeat_minutes"),
+                rs.getInt("resolve_after_clean"),
+                rs.getBoolean("notify_on_resolve"),
+                silentNull ? null : Instant.ofEpochMilli(silent),
+                new ArrayList<>(),
+                new ArrayList<>(),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getString("updated_by"),
+                Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")));
     };
 }

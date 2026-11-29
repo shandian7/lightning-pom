@@ -37,8 +37,8 @@ class SwarmProtocolTest {
         rows.clear();
 
         assertEquals(1, result.nodes().size(), "the result owns its list, not the caller's array");
-        assertEquals("edge-1", result.nodes().get(0).name());
-        assertEquals("MANAGER", result.nodes().get(0).role());
+        assertEquals("edge-1", result.nodes().getFirst().name());
+        assertEquals("MANAGER", result.nodes().getFirst().role());
     }
 
     @Test

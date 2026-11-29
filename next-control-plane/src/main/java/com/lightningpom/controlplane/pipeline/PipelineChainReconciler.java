@@ -179,15 +179,13 @@ public class PipelineChainReconciler {
             } else if (decision.shouldRetry()) {
                 retry(event, token, now);
             }
-        } catch (PipelineDisabledException
-                | PipelineDagDisabledException
-                | PipelineFormatUnsupportedException disabled) {
+        } catch (PipelineDisabledException | PipelineDagDisabledException | PipelineFormatUnsupportedException _) {
             skip(event, token, "CHAIN_DISABLED", now);
-        } catch (PipelineNotFoundException missing) {
+        } catch (PipelineNotFoundException _) {
             skip(event, token, "PIPELINE_NOT_FOUND", now);
-        } catch (PipelineConditionInvalidException | StageRefInvalidException invalid) {
+        } catch (PipelineConditionInvalidException | StageRefInvalidException _) {
             skip(event, token, "CHAIN_PAYLOAD_INVALID", now);
-        } catch (PipelineConflictException conflict) {
+        } catch (PipelineConflictException _) {
             skip(event, token, "DOWNSTREAM_ACTIVE", now);
         } catch (DataAccessException | IllegalStateException failure) {
             LOG.warn("pipeline chain dispatch failed event={} attempt={}", event.id(), event.attempts() + 1, failure);
@@ -317,12 +315,12 @@ public class PipelineChainReconciler {
             if (downstreamSnapshot == null) {
                 return Decision.skip("PIPELINE_NOT_FOUND");
             }
-        } catch (IllegalStateException invalid) {
+        } catch (IllegalStateException _) {
             return Decision.skip("PIPELINE_NOT_FOUND");
         }
         try {
             features.requireDefinition(downstreamSnapshot.options().formatVersion());
-        } catch (PipelineDagDisabledException | PipelineFormatUnsupportedException disabled) {
+        } catch (PipelineDagDisabledException | PipelineFormatUnsupportedException _) {
             return Decision.skip("CHAIN_DISABLED");
         }
         try {
@@ -336,9 +334,7 @@ public class PipelineChainReconciler {
                     downstreamSnapshot.options(),
                     downstream.id(),
                     context);
-        } catch (PipelineConditionInvalidException
-                | PipelineChainInvalidException
-                | PipelineLimitExceededException invalid) {
+        } catch (PipelineConditionInvalidException | PipelineChainInvalidException | PipelineLimitExceededException _) {
             return Decision.skip("CHAIN_PAYLOAD_INVALID");
         }
         boolean busy =
@@ -376,7 +372,7 @@ public class PipelineChainReconciler {
                     now);
             metrics.chainDispatched(upstream.execution().chainDepth() + 1, Duration.between(event.createdAt(), now));
             return markStarted(event, token, started.run().id(), now);
-        } catch (PipelineConflictException conflict) {
+        } catch (PipelineConflictException _) {
             PipelineRun replayed = runs.findRunByIdempotency(edge.downstreamTenantId(), downstream.id(), idempotencyKey)
                     .orElse(null);
             if (replayed != null) {
@@ -395,7 +391,7 @@ public class PipelineChainReconciler {
                 | PipelineChainInvalidException
                 | PipelineLimitExceededException
                 | PipelineIdempotencyConflictException
-                | StageRefInvalidException invalid) {
+                | StageRefInvalidException _) {
             metrics.expressionError();
             return Decision.skip("CHAIN_PAYLOAD_INVALID");
         }

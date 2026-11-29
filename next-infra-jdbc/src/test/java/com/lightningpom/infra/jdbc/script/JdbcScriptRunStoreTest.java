@@ -96,7 +96,7 @@ class JdbcScriptRunStoreTest {
             List<ScriptRun> page = store.list(TENANT, SCRIPT, 2);
 
             assertEquals(2, page.size());
-            assertEquals(T0.plusSeconds(2), page.get(0).startedAt());
+            assertEquals(T0.plusSeconds(2), page.getFirst().startedAt());
             assertEquals(T0.plusSeconds(1), page.get(1).startedAt());
             assertEquals(3, store.list(TENANT, SCRIPT, 10).size(), "another script's run is not in this page");
         }

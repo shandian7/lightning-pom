@@ -363,7 +363,7 @@ class TransferSpoolTest {
         SpoolLeftovers leftovers = spool.leftovers(Instant.now(), transferId -> true);
 
         assertEquals(1, leftovers.delivered().size());
-        SpoolLeftovers.Delivered delivered = leftovers.delivered().get(0);
+        SpoolLeftovers.Delivered delivered = leftovers.delivered().getFirst();
         assertEquals(id, delivered.transferId());
         assertEquals(CONTENT.length, delivered.sizeBytes());
         assertEquals(ContentDigest.hex(CONTENT), delivered.sha256());

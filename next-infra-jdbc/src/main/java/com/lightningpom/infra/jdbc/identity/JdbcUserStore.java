@@ -12,7 +12,6 @@ import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.ScopeSql;
 import com.lightningpom.infra.jdbc.identity.rbac.TenantRbacLock;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -257,7 +256,7 @@ public class JdbcUserStore implements UserStore {
     public Set<Role> rolesOf(UUID userId, TenantId tenant) {
         Set<Role> roles = new HashSet<>(jdbc.query(
                 SELECT_ROLES,
-                (ResultSet rs, int rowNum) -> Role.valueOf(rs.getString("role")),
+                (ResultSet rs, int _) -> Role.valueOf(rs.getString("role")),
                 userId.toString(),
                 tenant.toString()));
         return Set.copyOf(roles);
@@ -307,7 +306,7 @@ public class JdbcUserStore implements UserStore {
         Set<UUID> members = new LinkedHashSet<>();
         jdbc.query(
                 SELECT_MEMBERS_AMONG.replace("?users?", placeholders(userIds.size())),
-                (ResultSet rs, int rowNum) -> {
+                (ResultSet rs, int _) -> {
                     members.add(UUID.fromString(rs.getString("user_id")));
                     return null;
                 },
@@ -486,7 +485,7 @@ public class JdbcUserStore implements UserStore {
         List<String> ids = jdbc.query(
                 SELECT_TENANT_MEMBER_IDS + " AND " + scoped.sql()
                         + " GROUP BY m.user_id ORDER BY MIN(u.login_name) LIMIT ? OFFSET ?",
-                (rs, rowNum) -> rs.getString(1),
+                (rs, _) -> rs.getString(1),
                 pageArgs.toArray());
         if (ids.isEmpty()) {
             return PageResult.of(List.of(), total == null ? 0 : total, request);
@@ -508,7 +507,7 @@ public class JdbcUserStore implements UserStore {
         Map<String, List<Object[]>> byMember = new LinkedHashMap<>();
         jdbc.query(
                 sql,
-                (ResultSet rs, int rowNum) -> {
+                (ResultSet rs, int _) -> {
                     String id = rs.getString("user_id");
                     byMember.computeIfAbsent(id, key -> new ArrayList<>()).add(new Object[] {
                         rs.getString("login_name"),
@@ -528,7 +527,7 @@ public class JdbcUserStore implements UserStore {
             for (Object[] row : member.getValue()) {
                 roles.add(Role.valueOf((String) row[5]));
             }
-            Object[] first = member.getValue().get(0);
+            Object[] first = member.getValue().getFirst();
             members.add(new UserStore.TenantMember(
                     UUID.fromString(member.getKey()),
                     (String) first[0],
@@ -549,9 +548,9 @@ public class JdbcUserStore implements UserStore {
         Map<TenantId, Set<Role>> byTenant = new LinkedHashMap<>();
         jdbc.query(
                 SELECT_MEMBERSHIPS,
-                (ResultSet rs, int rowNum) -> {
+                (ResultSet rs, int _) -> {
                     TenantId tenant = new TenantId(UUID.fromString(rs.getString("tenant_id")));
-                    byTenant.computeIfAbsent(tenant, ignored -> new LinkedHashSet<>())
+                    byTenant.computeIfAbsent(tenant, _ -> new LinkedHashSet<>())
                             .add(Role.valueOf(rs.getString("role")));
                     return null;
                 },
@@ -567,7 +566,7 @@ public class JdbcUserStore implements UserStore {
         Integer total = jdbc.queryForObject(COUNT_MEMBERSHIPS_OF, Integer.class, userId.toString());
         List<String> tenantIds = jdbc.query(
                 SELECT_MEMBERSHIP_TENANTS,
-                (rs, rowNum) -> rs.getString(1),
+                (rs, _) -> rs.getString(1),
                 userId.toString(),
                 request.size(),
                 request.offset());
@@ -581,9 +580,9 @@ public class JdbcUserStore implements UserStore {
         Map<TenantId, Set<Role>> byTenant = new LinkedHashMap<>();
         jdbc.query(
                 SELECT_MEMBERSHIP_ROLES + in + ") ORDER BY tenant_id, role",
-                (ResultSet rs, int rowNum) -> {
+                (ResultSet rs, int _) -> {
                     TenantId tenant = new TenantId(UUID.fromString(rs.getString("tenant_id")));
-                    byTenant.computeIfAbsent(tenant, ignored -> new LinkedHashSet<>())
+                    byTenant.computeIfAbsent(tenant, _ -> new LinkedHashSet<>())
                             .add(Role.valueOf(rs.getString("role")));
                     return null;
                 },
@@ -602,18 +601,15 @@ public class JdbcUserStore implements UserStore {
         return counted != null && counted > 0;
     }
 
-    private static final RowMapper<UserAccount> MAPPER = new RowMapper<>() {
-        @Override
-        public UserAccount mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new UserAccount(
-                    UUID.fromString(rs.getString("id")),
-                    rs.getString("login_name"),
-                    rs.getString("display_name"),
-                    rs.getString("password_hash"),
-                    UserAccount.Origin.valueOf(rs.getString("identity_source")),
-                    UserAccount.Status.valueOf(rs.getString("status")),
-                    rs.getBoolean("password_change_required"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
-        }
+    private static final RowMapper<UserAccount> MAPPER = (rs, _) -> {
+        return new UserAccount(
+                UUID.fromString(rs.getString("id")),
+                rs.getString("login_name"),
+                rs.getString("display_name"),
+                rs.getString("password_hash"),
+                UserAccount.Origin.valueOf(rs.getString("identity_source")),
+                UserAccount.Status.valueOf(rs.getString("status")),
+                rs.getBoolean("password_change_required"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
     };
 }

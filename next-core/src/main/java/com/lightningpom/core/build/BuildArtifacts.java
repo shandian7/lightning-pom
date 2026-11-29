@@ -137,13 +137,12 @@ public final class BuildArtifacts {
         }
         String kind = line.substring(0, space);
         String rest = line.substring(space + 1).trim();
-        boolean directory;
-        switch (kind) {
-            case "file" -> directory = false;
-            case "dir" -> directory = true;
+        boolean directory = switch (kind) {
+            case "file" -> false;
+            case "dir" -> true;
             default ->
                 throw new IllegalArgumentException("artifact manifest line " + index + " has an unknown kind: " + kind);
-        }
+        };
         String name;
         long size = BuildArtifact.UNKNOWN_SIZE;
         if (sized) {

@@ -40,7 +40,7 @@ public class JdbcUpgradeJobStore implements UpgradeJobStore {
     @Override
     public UpgradeJob find(UUID id) {
         List<UpgradeJob> found = jdbc.query(SELECT + " WHERE id = ?", MAPPER, id.toString());
-        return found.isEmpty() ? null : found.get(0);
+        return found.isEmpty() ? null : found.getFirst();
     }
 
     @Override

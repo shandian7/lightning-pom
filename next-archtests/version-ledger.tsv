@@ -5,3 +5,4 @@ version	changed_paths_summary	ticket
 0.0.1-SNAPSHOT	初始导入（当前树）	-
 0.0.2	首个正式发布：控制面/agent/runner 三份交付 + 升级中心（检查更新、平台升级执行与进度、agent 升级预检与启动、集群零停机纪律与备份闸）+ M1–M16 全量功能面；同批落下 release-keygen/release-sign 两个发布工具	-
 0.1.0	首个公开版本：Apache-2.0 许可与社区文件、公开 docs 最小集、SHA-256 gitleaks 白名单、前端对比度与格式修复、单提交干净历史；控制面/agent/runner 三份交付包	-
+0.2.0	流水线一至三阶段全量:定义/执行/触发器/模板/审批,同租户链与高级编排(ANY/QUORUM 短路、矩阵扇出、FOR_EACH/WHILE 循环、BRANCH 法定投票、幂等实例重试),3D SVG 工作台(画布边条件、阶段检查器、修订 diff/恢复、JSON/YAML 导入导出、实时运行图),3E 跨租户授权/可移植模板共享/企业准入(持久化队列、token CAS、优先级/租户权重/老化排序、资源锁、三级配额、SLO 计时、平台管理控制台);平台加固:集群化 agent 会话(真 MySQL 集群门禁)、RBAC 与登录加固、MFA 改为可选、供应链门禁修复;版本升 0.2.0;控制面/agent/runner 三份交付包	-

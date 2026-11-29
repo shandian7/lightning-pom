@@ -102,9 +102,9 @@ class ForeignKeyIntegrityTest {
                         "SELECT \"table\", \"from\", \"to\" FROM pragma_foreign_key_list('" + table + "')");
                 assertEquals(
                         1, keys.size(), table + " declares " + keys + " foreign keys, expected user_id -> app_user.id");
-                assertEquals("app_user", keys.get(0).get("table"), table + "'s key names the wrong parent");
-                assertEquals("user_id", keys.get(0).get("from"), table + "'s key is on the wrong column");
-                assertEquals("id", keys.get(0).get("to"), table + "'s key names the wrong parent column");
+                assertEquals("app_user", keys.getFirst().get("table"), table + "'s key names the wrong parent");
+                assertEquals("user_id", keys.getFirst().get("from"), table + "'s key is on the wrong column");
+                assertEquals("id", keys.getFirst().get("to"), table + "'s key names the wrong parent column");
                 assertEquals(
                         List.of("trg_" + table + "_user_insert", "trg_" + table + "_user_update"),
                         jdbc.queryForList(

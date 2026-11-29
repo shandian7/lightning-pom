@@ -48,7 +48,7 @@ class JdbcUserStoreTest {
                     store.findByLogin("frank").orElseThrow().passwordChangeRequired(),
                     "created by somebody else, so it still owes the change");
             assertTrue(
-                    store.membersIn(TenantId.STANDALONE).get(0).passwordChangeRequired(),
+                    store.membersIn(TenantId.STANDALONE).getFirst().passwordChangeRequired(),
                     "and the roster says so — an enforcement nobody can observe is only discoverable by"
                             + " watching someone get refused");
 
@@ -57,7 +57,7 @@ class JdbcUserStoreTest {
             UserAccount after = store.findByLogin("frank").orElseThrow();
             assertFalse(after.passwordChangeRequired(), "the rotation is what settles it");
             assertFalse(
-                    store.membersIn(TenantId.STANDALONE).get(0).passwordChangeRequired(),
+                    store.membersIn(TenantId.STANDALONE).getFirst().passwordChangeRequired(),
                     "and the roster stops saying it, without anybody having to re-read the account row");
             assertEquals("second-secret-hash", after.passwordHash());
             assertEquals(UserAccount.Status.ACTIVE, after.status(), "and it changes nothing else about them");
@@ -125,7 +125,7 @@ class JdbcUserStoreTest {
                     "a secret somebody else typed is not an answered question, and the write that stores it "
                             + "has to ask it again");
             assertTrue(
-                    store.membersIn(TenantId.STANDALONE).get(0).passwordChangeRequired(),
+                    store.membersIn(TenantId.STANDALONE).getFirst().passwordChangeRequired(),
                     "and the roster says so, on the same read the owner uses to decide who to reset");
             assertEquals(UserAccount.Status.ACTIVE, after.status(), "it moves the credential and nothing else");
             assertEquals(Set.of(Role.OPERATOR), store.rolesOf(id, TenantId.STANDALONE), "or the roles");
@@ -486,7 +486,7 @@ class JdbcUserStoreTest {
                     "two roles on one person are still one member of the tenant");
             assertEquals(
                     Set.of(Role.OWNER, Role.OPERATOR),
-                    store.membersIn(TenantId.STANDALONE).get(0).roles(),
+                    store.membersIn(TenantId.STANDALONE).getFirst().roles(),
                     "and the roster says which roles that one member holds, folded into one row");
             assertEquals(
                     2,
@@ -706,7 +706,7 @@ class JdbcUserStoreTest {
                             .toList());
             assertEquals(
                     Set.of(Role.OPERATOR, Role.OBSERVER),
-                    first.records().get(0).roles(),
+                    first.records().getFirst().roles(),
                     "a person's roles are never split across pages");
 
             PageResult<UserStore.TenantMember> second =
@@ -740,7 +740,7 @@ class JdbcUserStoreTest {
                     TenantId.STANDALONE, ResolvedScope.empty().withSelf(), alice.toString(), new PageRequest(1, 20));
 
             assertEquals(1, page.total(), "SELF is the caller's own row, not the whole roster");
-            assertEquals(alice, page.records().get(0).userId());
+            assertEquals(alice, page.records().getFirst().userId());
         }
     }
 
@@ -758,9 +758,9 @@ class JdbcUserStoreTest {
             PageResult<UserStore.Membership> page = store.pageMembershipsOf(alice, new PageRequest(1, 1));
 
             assertEquals(2, page.total(), "one row per tenant, not per role");
-            assertEquals(first, page.records().get(0).tenant());
+            assertEquals(first, page.records().getFirst().tenant());
             assertEquals(
-                    Set.of(Role.OPERATOR, Role.OWNER), page.records().get(0).roles());
+                    Set.of(Role.OPERATOR, Role.OWNER), page.records().getFirst().roles());
         }
     }
 }

@@ -61,7 +61,7 @@ public final class CancelWatch {
         if (reason.isPresent()) {
             try {
                 session.send(MsgType.FILE_CANCEL, new FileCancel(transferId, reason.get()));
-            } catch (RuntimeException transport) {
+            } catch (RuntimeException _) {
                 // swallow: the instruction stands regardless: the peer is unreachable, and the driver is stopping.
             }
         }

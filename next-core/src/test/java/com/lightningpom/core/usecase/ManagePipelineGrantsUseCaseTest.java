@@ -304,8 +304,7 @@ class ManagePipelineGrantsUseCaseTest {
                             .toList();
                 case "create" -> {
                     PipelineGrant grant = (PipelineGrant) args[0];
-                    rows.computeIfAbsent(grant.id(), ignored -> new ArrayList<>())
-                            .add(grant);
+                    rows.computeIfAbsent(grant.id(), _ -> new ArrayList<>()).add(grant);
                     yield grant;
                 }
                 case "update" -> {

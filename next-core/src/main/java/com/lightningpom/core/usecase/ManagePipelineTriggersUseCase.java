@@ -74,7 +74,7 @@ public final class ManagePipelineTriggersUseCase {
         ZoneId zone;
         try {
             zone = ZoneId.of(timezone);
-        } catch (DateTimeException invalid) {
+        } catch (DateTimeException _) {
             throw new StageRefInvalidException("timezone must be a valid IANA zone");
         }
         Instant next;

@@ -236,12 +236,12 @@ class FileTamperedBlockContractTest {
                                 + " a block the receiver has not seen");
                 frames.chunk(index, declaredDigest, bytes);
                 TransferFrame reply = frames.awaitAnyReply();
-                assertInstanceOf(
+                FileFinished finished = assertInstanceOf(
                         FileFinished.class,
                         reply,
                         "an acknowledgement arrived for a block that does not match its digest — the check did"
                                 + " not run on the bytes that arrived: " + reply);
-                return new Refusal((FileFinished) reply);
+                return new Refusal(finished);
             } finally {
                 frames.release();
             }

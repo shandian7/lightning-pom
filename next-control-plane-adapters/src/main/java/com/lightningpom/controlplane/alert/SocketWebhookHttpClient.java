@@ -112,7 +112,7 @@ public final class SocketWebhookHttpClient implements WebhookHttpClient {
             if (name.equals("content-length")) {
                 try {
                     length = Long.parseLong(value);
-                } catch (NumberFormatException ignored) {
+                } catch (NumberFormatException _) {
                     length = -1;
                 }
             }

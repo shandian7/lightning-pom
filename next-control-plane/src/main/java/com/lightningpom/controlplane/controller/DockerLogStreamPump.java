@@ -222,7 +222,7 @@ final class DockerLogStreamPump implements DockerLogListener {
     private static void fail(Sink sink, Throwable cause) {
         try {
             sink.failed(cause);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             // swallow: the emitter may already be complete; the handle still closes in the finally block, which is
             // the part the machine can observe.
         }
@@ -283,7 +283,7 @@ final class DockerLogStreamPump implements DockerLogListener {
         }
         try {
             opened.close();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             // swallow: close() is documented never to throw; this only keeps a transport thread alive if an adapter
             // breaks that promise. There is no caller that could act on a second failure here.
         }

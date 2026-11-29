@@ -100,9 +100,8 @@ class AgentDaemonReconnectTest {
                 null,
                 null,
                 null);
-        Thread daemon = new Thread(() -> new AgentDaemon(settings).run(), "daemon-under-test");
-        daemon.setDaemon(true);
-        daemon.start();
+        Thread daemon =
+                Thread.ofPlatform().name("daemon-under-test").daemon().start(() -> new AgentDaemon(settings).run());
 
         try {
             dispatchUntil("web-daemon", tenant, agentId);
@@ -151,9 +150,7 @@ class AgentDaemonReconnectTest {
                 null,
                 null,
                 null);
-        Thread daemon = new Thread(() -> new AgentDaemon(settings).run(), "idle-daemon");
-        daemon.setDaemon(true);
-        daemon.start();
+        Thread daemon = Thread.ofPlatform().name("idle-daemon").daemon().start(() -> new AgentDaemon(settings).run());
 
         try {
             dispatchUntil("web-idle", tenant, agentId);
@@ -201,7 +198,7 @@ class AgentDaemonReconnectTest {
                                 Instant.now());
                         assertEquals(0, result.exitCode(), label);
                         return true;
-                    } catch (AgentUnreachableException noSessionYet) {
+                    } catch (AgentUnreachableException _) {
                         // the daemon owns the only session for this key; until it reconnects there is nothing
                         // to dispatch to, and that is the condition this poll is for
                         return false;

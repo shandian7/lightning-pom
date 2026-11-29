@@ -2,8 +2,6 @@ package com.lightningpom.infra.jdbc.identity;
 
 import com.lightningpom.core.identity.SessionAccountState;
 import com.lightningpom.core.identity.SessionAccountStateStore;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,22 +47,19 @@ public class JdbcSessionAccountStateStore implements SessionAccountStateStore {
                 .findFirst();
     }
 
-    private static final RowMapper<SessionAccountState> MAPPER = new RowMapper<>() {
-        @Override
-        public SessionAccountState mapRow(ResultSet resultSet, int rowNum) throws SQLException {
-            String accountId = resultSet.getString("account_id");
-            boolean accountPresent = accountId != null;
-            String mfaUserId = resultSet.getString("mfa_user_id");
-            long confirmedAt = resultSet.getLong("confirmed_at_epoch_millis");
-            boolean confirmed = !resultSet.wasNull();
-            boolean mfaPresent = accountPresent && mfaUserId != null;
-            return new SessionAccountState(
-                    UUID.fromString(resultSet.getString("user_id")),
-                    accountPresent,
-                    accountPresent && resultSet.getBoolean("password_change_required"),
-                    mfaPresent && confirmed,
-                    mfaPresent && !confirmed,
-                    Instant.ofEpochMilli(resultSet.getLong("last_seen_at_epoch_millis")));
-        }
+    private static final RowMapper<SessionAccountState> MAPPER = (resultSet, _) -> {
+        String accountId = resultSet.getString("account_id");
+        boolean accountPresent = accountId != null;
+        String mfaUserId = resultSet.getString("mfa_user_id");
+        long confirmedAt = resultSet.getLong("confirmed_at_epoch_millis");
+        boolean confirmed = !resultSet.wasNull();
+        boolean mfaPresent = accountPresent && mfaUserId != null;
+        return new SessionAccountState(
+                UUID.fromString(resultSet.getString("user_id")),
+                accountPresent,
+                accountPresent && resultSet.getBoolean("password_change_required"),
+                mfaPresent && confirmed,
+                mfaPresent && !confirmed,
+                Instant.ofEpochMilli(resultSet.getLong("last_seen_at_epoch_millis")));
     };
 }

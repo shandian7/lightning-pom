@@ -265,7 +265,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
         send(session, Map.of("type", "error", "code", code, "error", message == null ? "" : message));
         try {
             session.close(CloseStatus.NORMAL);
-        } catch (IOException ignored) {
+        } catch (IOException _) {
             // the socket is already gone
         }
     }
@@ -273,7 +273,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
     private void send(WebSocketSession session, Map<String, ?> frame) {
         try {
             session.sendMessage(new TextMessage(mapper.writeValueAsString(frame)));
-        } catch (IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException _) {
             // a failed send is a closed socket; the state's close path still runs from afterConnectionClosed
         }
     }
@@ -414,7 +414,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
                 if (!rest.isEmpty()) {
                     send(outbound, Map.of("type", "output", "data", rest));
                 }
-            } catch (IOException ignored) {
+            } catch (IOException _) {
                 // the channel closed underneath the reader; the wait loop reports the exit
             }
         }
@@ -428,7 +428,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
                 OutputStream input = open.input();
                 input.write(data.getBytes(StandardCharsets.UTF_8));
                 input.flush();
-            } catch (IOException e) {
+            } catch (IOException _) {
                 fail("ASSET_UNREACHABLE", "the SSH channel is gone");
             }
         }
@@ -440,7 +440,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
             }
             try {
                 open.resize(columns, rows);
-            } catch (IOException e) {
+            } catch (IOException _) {
                 fail("ASSET_UNREACHABLE", "the SSH channel is gone");
             }
         }
@@ -509,7 +509,7 @@ public final class TerminalWebSocketHandler extends TextWebSocketHandler impleme
                         if (outbound.isOpen()) {
                             outbound.close(CloseStatus.NORMAL);
                         }
-                    } catch (IOException ignored) {
+                    } catch (IOException _) {
                         // already closed
                     }
                 }

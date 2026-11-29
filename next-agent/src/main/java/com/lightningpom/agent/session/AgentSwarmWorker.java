@@ -90,7 +90,7 @@ final class AgentSwarmWorker {
             }
         } catch (DockerSwarmException e) {
             sender.send(MsgType.DOCKER_FAILED, new DockerFailure(request.requestId(), reasonOf(e)));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             // Anything the daemon did not classify is still one fact to the caller: this machine cannot answer.
             sender.send(
                     MsgType.DOCKER_FAILED,
@@ -129,7 +129,7 @@ final class AgentSwarmWorker {
             }
         } catch (DockerSwarmException e) {
             sender.send(MsgType.DOCKER_FAILED, new DockerFailure(request.requestId(), reasonOf(e)));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             sender.send(
                     MsgType.DOCKER_FAILED,
                     new DockerFailure(request.requestId(), SwarmFailureReason.SWARM_UNAVAILABLE.name()));
@@ -156,7 +156,7 @@ final class AgentSwarmWorker {
                     new SwarmServiceUpsertResult(request.requestId(), id, request.isCreate()));
         } catch (DockerSwarmException e) {
             sender.send(MsgType.DOCKER_FAILED, new DockerFailure(request.requestId(), reasonOf(e)));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             sender.send(
                     MsgType.DOCKER_FAILED,
                     new DockerFailure(request.requestId(), SwarmFailureReason.SWARM_UNAVAILABLE.name()));
@@ -227,7 +227,7 @@ final class AgentSwarmWorker {
             } else if (!stream.sendFailed && !stream.ended) {
                 failure(open.requestId(), reasonOf(e));
             }
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             if (stream.cancelled.get() || closing) {
                 endLog(open.requestId(), stream, true);
             } else if (!stream.sendFailed && !stream.ended) {
@@ -258,7 +258,7 @@ final class AgentSwarmWorker {
                     MsgType.SWARM_LOG_CLOSE,
                     new DockerLogClose(
                             requestId, cancelled ? DockerLogCloseReason.CANCELLED : DockerLogCloseReason.COMPLETED));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             LOG.log(System.Logger.Level.DEBUG, () -> "could not send the close of swarm log " + requestId);
         }
     }

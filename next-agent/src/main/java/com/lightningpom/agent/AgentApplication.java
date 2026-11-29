@@ -22,7 +22,8 @@ public final class AgentApplication {
         }
 
         Thread runner = Thread.currentThread();
-        Runtime.getRuntime().addShutdownHook(new Thread(runner::interrupt, "agent-shutdown"));
+        Runtime.getRuntime()
+                .addShutdownHook(Thread.ofPlatform().name("agent-shutdown").unstarted(runner::interrupt));
 
         new AgentDaemon(settings).run();
     }

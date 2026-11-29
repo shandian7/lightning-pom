@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.lightningpom.protocol.OpaqueBytes;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
+import java.util.Arrays;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,7 @@ class Ed25519Test {
     void signatureVerifies() {
         KeyPair pair = Ed25519.generate();
         OpaqueBytes publicKey = Ed25519.encode(pair.getPublic());
-        byte[] input = "payload".getBytes();
+        byte[] input = "payload".getBytes(StandardCharsets.UTF_8);
         OpaqueBytes signature = Ed25519.sign(pair.getPrivate(), input);
 
         assertTrue(Ed25519.verify(publicKey, signature, input));
@@ -29,11 +31,11 @@ class Ed25519Test {
     void tamperedInputOrKeyFails() {
         KeyPair pair = Ed25519.generate();
         KeyPair other = Ed25519.generate();
-        byte[] input = "payload".getBytes();
+        byte[] input = "payload".getBytes(StandardCharsets.UTF_8);
         OpaqueBytes signature = Ed25519.sign(pair.getPrivate(), input);
         OpaqueBytes publicKey = Ed25519.encode(pair.getPublic());
 
-        assertFalse(Ed25519.verify(publicKey, signature, "payload!".getBytes()));
+        assertFalse(Ed25519.verify(publicKey, signature, "payload!".getBytes(StandardCharsets.UTF_8)));
         assertFalse(Ed25519.verify(Ed25519.encode(other.getPublic()), signature, input));
     }
 
@@ -44,9 +46,9 @@ class Ed25519Test {
      */
     static Stream<Arguments> brokenKeysAndSignatures() {
         OpaqueBytes real = Ed25519.encode(Ed25519.generate().getPublic());
-        OpaqueBytes signature = Ed25519.sign(Ed25519.generate().getPrivate(), "payload".getBytes());
-        byte[] truncated = new byte[real.length() - 6];
-        System.arraycopy(real.bytes(), 0, truncated, 0, truncated.length);
+        OpaqueBytes signature =
+                Ed25519.sign(Ed25519.generate().getPrivate(), "payload".getBytes(StandardCharsets.UTF_8));
+        byte[] truncated = Arrays.copyOfRange(real.bytes(), 0, real.length() - 6);
         return Stream.of(
                 arguments(OpaqueBytes.of(truncated), signature),
                 arguments(OpaqueBytes.fromHex("00112233445566"), signature),
@@ -57,7 +59,7 @@ class Ed25519Test {
     @ParameterizedTest
     @MethodSource("brokenKeysAndSignatures")
     void garbageOnTheWireIsAFailureNotACrash(OpaqueBytes key, OpaqueBytes signature) {
-        assertFalse(Ed25519.verify(key, signature, "payload".getBytes()));
+        assertFalse(Ed25519.verify(key, signature, "payload".getBytes(StandardCharsets.UTF_8)));
     }
 
     /**
@@ -74,7 +76,7 @@ class Ed25519Test {
     void flippingAnySingleBitOfTheSignatureBreaksIt(int position) {
         KeyPair pair = Ed25519.generate();
         OpaqueBytes publicKey = Ed25519.encode(pair.getPublic());
-        byte[] input = "payload".getBytes();
+        byte[] input = "payload".getBytes(StandardCharsets.UTF_8);
         OpaqueBytes signature = Ed25519.sign(pair.getPrivate(), input);
 
         byte[] flipped = signature.bytes();

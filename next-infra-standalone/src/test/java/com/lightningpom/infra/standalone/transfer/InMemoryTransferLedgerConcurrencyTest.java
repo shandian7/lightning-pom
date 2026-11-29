@@ -34,7 +34,8 @@ class InMemoryTransferLedgerConcurrencyTest {
     void concurrentClosesHaveExactlyOneWinner() throws InterruptedException {
         int threads = 8;
         int rounds = 10_000;
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                threads, Thread.ofPlatform().name("transfer-close-race-", 0).factory());
         try {
             for (int round = 0; round < rounds; round++) {
                 String id = "race-" + round;
@@ -75,7 +76,8 @@ class InMemoryTransferLedgerConcurrencyTest {
     @Test
     void aLateProgressReportCannotReopenAClosedRow() throws InterruptedException {
         int rounds = 30_000;
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("transfer-progress-race-", 0).factory());
         try {
             for (int round = 0; round < rounds; round++) {
                 String id = "progress-" + round;
@@ -94,7 +96,8 @@ class InMemoryTransferLedgerConcurrencyTest {
     @Test
     void aLateCancelCannotReopenAClosedRow() throws InterruptedException {
         int rounds = 30_000;
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("transfer-cancel-race-", 0).factory());
         try {
             for (int round = 0; round < rounds; round++) {
                 String id = "cancel-" + round;

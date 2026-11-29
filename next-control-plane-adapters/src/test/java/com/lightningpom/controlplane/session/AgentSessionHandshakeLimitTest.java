@@ -66,11 +66,11 @@ class AgentSessionHandshakeLimitTest {
         pump(handler, transport, MsgType.HELLO, hello(pair, "double-hello"));
         assertEquals(
                 MsgType.CHALLENGE,
-                CODEC.decode(sent.get(sent.size() - 1)).type(),
+                CODEC.decode(sent.getLast()).type(),
                 "the first hello is the ordinary path and must still be answered");
 
         pump(handler, transport, MsgType.HELLO, hello(pair, "double-hello"));
-        DecodedFrame refusal = CODEC.decode(sent.get(sent.size() - 1));
+        DecodedFrame refusal = CODEC.decode(sent.getLast());
         assertEquals(MsgType.ERROR, refusal.type());
         assertEquals(
                 ErrorCode.INVALID_REQUEST, CODEC.body(refusal, ErrorFrame.class).code());
@@ -94,7 +94,7 @@ class AgentSessionHandshakeLimitTest {
 
         pump(handler, transport, MsgType.HELLO, hello(pair, "saturated"));
 
-        DecodedFrame refusal = CODEC.decode(sent.get(sent.size() - 1));
+        DecodedFrame refusal = CODEC.decode(sent.getLast());
         assertEquals(MsgType.ERROR, refusal.type());
         assertEquals(
                 ErrorCode.RATE_LIMITED, CODEC.body(refusal, ErrorFrame.class).code());
@@ -112,7 +112,7 @@ class AgentSessionHandshakeLimitTest {
             pump(handler, filler, MsgType.HELLO, hello(pair, "capped"));
             assertEquals(
                     MsgType.CHALLENGE,
-                    CODEC.decode(fillerSent.get(fillerSent.size() - 1)).type(),
+                    CODEC.decode(fillerSent.getLast()).type(),
                     "filler " + i + " never got its challenge, so the cap fired early");
         }
 
@@ -120,7 +120,7 @@ class AgentSessionHandshakeLimitTest {
         WebSocketSession transport = sendingTransport(sent);
         pump(handler, transport, MsgType.HELLO, hello(pair, "capped"));
 
-        DecodedFrame refusal = CODEC.decode(sent.get(sent.size() - 1));
+        DecodedFrame refusal = CODEC.decode(sent.getLast());
         assertEquals(MsgType.ERROR, refusal.type());
         assertEquals(
                 ErrorCode.RATE_LIMITED, CODEC.body(refusal, ErrorFrame.class).code());
@@ -146,7 +146,7 @@ class AgentSessionHandshakeLimitTest {
         handler.afterConnectionEstablished(overCap);
         verify(overCap).close(CloseStatus.NOT_ACCEPTABLE);
 
-        handler.afterConnectionClosed(admitted.get(0), CloseStatus.NORMAL);
+        handler.afterConnectionClosed(admitted.getFirst(), CloseStatus.NORMAL);
         WebSocketSession replacement = mock(WebSocketSession.class);
         handler.afterConnectionEstablished(replacement);
         verify(replacement, never()).close(any(CloseStatus.class));
@@ -179,14 +179,14 @@ class AgentSessionHandshakeLimitTest {
         verify(nativeSession).setMaxIdleTimeout(AgentSessionHandler.PRE_AUTH_IDLE_TIMEOUT_MILLIS);
 
         pump(handler, transport, MsgType.HELLO, hello(pair, "idle-window"));
-        Challenge challenge = CODEC.body(CODEC.decode(sent.get(sent.size() - 1)), Challenge.class);
+        Challenge challenge = CODEC.body(CODEC.decode(sent.getLast()), Challenge.class);
         OpaqueBytes signature =
                 Ed25519.sign(pair.getPrivate(), Ed25519.signingInput(challenge.sessionId(), challenge.nonce()));
         pump(handler, transport, MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(challenge.sessionId(), signature));
 
         assertEquals(
                 MsgType.HELLO_ACK,
-                CODEC.decode(sent.get(sent.size() - 1)).type(),
+                CODEC.decode(sent.getLast()).type(),
                 "the handshake still completes with the idle timeout in play");
         // The handler under this test advertises a 15 s heartbeat: three intervals is 45 s, above the 30 s floor,
         // so a healthy beat every interval resets the clock long before the container would close the socket.

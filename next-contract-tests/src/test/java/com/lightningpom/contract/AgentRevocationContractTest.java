@@ -106,7 +106,8 @@ class AgentRevocationContractTest {
 
         AgentRecord revoked = revoke.revoke(owner, tenant, agentId, Instant.now());
 
-        ExecutorService waiter = Executors.newSingleThreadExecutor();
+        ExecutorService waiter = Executors.newSingleThreadExecutor(
+                Thread.ofPlatform().name("revocation-waiter").factory());
         try {
             waiter.submit(agent::awaitSessionEnd).get(5, TimeUnit.SECONDS);
         } finally {

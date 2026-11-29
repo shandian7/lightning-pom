@@ -160,7 +160,7 @@ public record PipelineStageConfig(
                 Map.of(),
                 Map.of(),
                 Map.of(),
-                upstreamStageKeys.size() == 1 ? upstreamStageKeys.get(0) : null,
+                upstreamStageKeys.size() == 1 ? upstreamStageKeys.getFirst() : null,
                 upstreamStageKeys,
                 targets,
                 preScriptId,

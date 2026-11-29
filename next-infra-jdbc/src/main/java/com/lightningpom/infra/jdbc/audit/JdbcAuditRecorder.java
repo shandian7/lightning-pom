@@ -6,8 +6,6 @@ import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -116,20 +114,17 @@ public class JdbcAuditRecorder implements AuditRecorder {
     private record Head(long seq, String hash) {}
 
     private static final RowMapper<Head> MAPPER_HEAD =
-            (rs, rowNum) -> new Head(rs.getLong("seq"), rs.getString("last_hash"));
+            (rs, _) -> new Head(rs.getLong("seq"), rs.getString("last_hash"));
 
-    private static final RowMapper<AuditChainEntry> MAPPER = new RowMapper<>() {
-        @Override
-        public AuditChainEntry mapRow(ResultSet rs, int rowNum) throws SQLException {
-            AuditEvent event = new AuditEvent(
-                    UUID.fromString(rs.getString("event_id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("actor"),
-                    rs.getString("action"),
-                    rs.getString("target"),
-                    rs.getString("detail"),
-                    Instant.ofEpochMilli(rs.getLong("occurred_at_epoch_millis")));
-            return new AuditChainEntry(rs.getLong("seq"), event, rs.getString("hash"), rs.getString("prev_hash"));
-        }
+    private static final RowMapper<AuditChainEntry> MAPPER = (rs, _) -> {
+        AuditEvent event = new AuditEvent(
+                UUID.fromString(rs.getString("event_id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("actor"),
+                rs.getString("action"),
+                rs.getString("target"),
+                rs.getString("detail"),
+                Instant.ofEpochMilli(rs.getLong("occurred_at_epoch_millis")));
+        return new AuditChainEntry(rs.getLong("seq"), event, rs.getString("hash"), rs.getString("prev_hash"));
     };
 }

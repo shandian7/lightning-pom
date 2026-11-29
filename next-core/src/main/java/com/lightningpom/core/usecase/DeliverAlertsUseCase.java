@@ -77,14 +77,22 @@ public final class DeliverAlertsUseCase {
                 }
                 subject = "[LightningPom] " + rule.get().name() + " "
                         + event.get().state();
-                body = "规则：" + rule.get().name() + "\n对象：" + event.get().targetKey()
-                        + "\n当前值：" + event.get().value() + "\n阈值：" + event.get().threshold()
-                        + "\n时间：" + event.get().evaluatedAt();
+                body = """
+                        规则：%s
+                        对象：%s
+                        当前值：%s
+                        阈值：%s
+                        时间：%s""".formatted(
+                                rule.get().name(),
+                                event.get().targetKey(),
+                                event.get().value(),
+                                event.get().threshold(),
+                                event.get().evaluatedAt());
             }
             AlertChannelConfig config;
             try {
                 config = cipher.open(channel.config());
-            } catch (RuntimeException cannotOpen) {
+            } catch (RuntimeException _) {
                 dead(delivery, "the stored config cannot be opened", now);
                 attempted++;
                 continue;

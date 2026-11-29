@@ -56,7 +56,7 @@ public final class FullRoleInvariant {
         jdbc.query(
                 ACTIONS,
                 rs -> {
-                    actions.computeIfAbsent(rs.getString("role_id"), ignored -> new LinkedHashSet<>())
+                    actions.computeIfAbsent(rs.getString("role_id"), _ -> new LinkedHashSet<>())
                             .add(Action.valueOf(rs.getString("action")));
                 },
                 tenantId);
@@ -64,7 +64,7 @@ public final class FullRoleInvariant {
         jdbc.query(
                 SCOPES,
                 rs -> {
-                    scopes.computeIfAbsent(rs.getString("role_id"), ignored -> new EnumMap<>(ResourceType.class))
+                    scopes.computeIfAbsent(rs.getString("role_id"), _ -> new EnumMap<>(ResourceType.class))
                             .put(
                                     ResourceType.valueOf(rs.getString("resource_type")),
                                     ScopeKind.valueOf(rs.getString("kind")));

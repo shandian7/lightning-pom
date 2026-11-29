@@ -66,7 +66,9 @@ class MysqlRepositoryReferenceRaceTest {
     void aRepositoryAndItsReferringConfigCannotBothLand(@TempDir Path unused) throws Exception {
         JdbcGitRepositoryStore store = new JdbcGitRepositoryStore(jdbc);
         JdbcBuildConfigStore configs = new JdbcBuildConfigStore(jdbc);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2,
+                Thread.ofPlatform().name("mysql-repository-reference-race-", 0).factory());
         try {
             for (int round = 0; round < 12; round++) {
                 jdbc.update("DELETE FROM build_config");
@@ -81,7 +83,7 @@ class MysqlRepositoryReferenceRaceTest {
                     barrier.await(5, TimeUnit.SECONDS);
                     try {
                         store.delete(TENANT, repositoryId);
-                    } catch (BuildRepositoryInUseException ignored) {
+                    } catch (BuildRepositoryInUseException _) {
                         // The configuration landed first; the key held the reference.
                     }
                     return null;
@@ -90,7 +92,7 @@ class MysqlRepositoryReferenceRaceTest {
                     barrier.await(5, TimeUnit.SECONDS);
                     try {
                         configs.create(config(repositoryId, roundName));
-                    } catch (GitRepositoryNotFoundException ignored) {
+                    } catch (GitRepositoryNotFoundException _) {
                         // The delete landed first; the key refused the orphaned reference.
                     }
                     return null;

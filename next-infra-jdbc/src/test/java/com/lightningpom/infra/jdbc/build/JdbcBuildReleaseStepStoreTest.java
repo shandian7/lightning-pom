@@ -73,13 +73,13 @@ class JdbcBuildReleaseStepStoreTest {
 
             List<BuildReleaseStep> all = steps.read(TENANT, seeded.batch.id(), null, 0, 100);
             assertEquals(3, all.size());
-            assertTrue(all.get(0).sequence() < all.get(1).sequence(), "the cursor is monotonic");
-            assertEquals(BuildReleaseStepKind.PULL, all.get(0).kind());
-            assertEquals(null, all.get(0).targetId(), "a shared pull names no target");
+            assertTrue(all.getFirst().sequence() < all.get(1).sequence(), "the cursor is monotonic");
+            assertEquals(BuildReleaseStepKind.PULL, all.getFirst().kind());
+            assertEquals(null, all.getFirst().targetId(), "a shared pull names no target");
             assertEquals(seeded.target.id(), all.get(1).targetId());
 
             List<BuildReleaseStep> afterFirst =
-                    steps.read(TENANT, seeded.batch.id(), null, all.get(0).sequence(), 100);
+                    steps.read(TENANT, seeded.batch.id(), null, all.getFirst().sequence(), 100);
             assertEquals(2, afterFirst.size(), "the cursor excludes the row it names");
 
             List<BuildReleaseStep> onlyTarget = steps.read(TENANT, seeded.batch.id(), seeded.target.id(), 0, 100);

@@ -28,7 +28,8 @@ public final class RunnerApplication {
         }
 
         Thread current = Thread.currentThread();
-        Runtime.getRuntime().addShutdownHook(new Thread(current::interrupt, "runner-shutdown"));
+        Runtime.getRuntime()
+                .addShutdownHook(Thread.ofPlatform().name("runner-shutdown").unstarted(current::interrupt));
 
         new RunnerDaemon(settings).run();
     }

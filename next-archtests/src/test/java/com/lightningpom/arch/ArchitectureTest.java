@@ -296,7 +296,7 @@ class ArchitectureTest {
                         boolean namesCaller = !method.getRawParameterTypes().isEmpty()
                                 && "com.lightningpom.core.security.Principal"
                                         .equals(method.getRawParameterTypes()
-                                                .get(0)
+                                                .getFirst()
                                                 .getName());
                         if (!namesCaller) {
                             events.add(SimpleConditionEvent.violated(

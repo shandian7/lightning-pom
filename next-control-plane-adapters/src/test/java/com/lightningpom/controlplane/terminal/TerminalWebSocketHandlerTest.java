@@ -177,7 +177,7 @@ class TerminalWebSocketHandlerTest {
                 entered.countDown();
                 try {
                     release.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
                 return AssetCredentials.password("secret");
@@ -507,13 +507,13 @@ class TerminalWebSocketHandlerTest {
             try {
                 output.write("shell-ready\n".getBytes(StandardCharsets.UTF_8));
                 output.flush();
-            } catch (IOException ignored) {
+            } catch (IOException _) {
                 // the channel was already gone
             }
             Thread.ofVirtual().start(() -> {
                 try {
                     stopped.await();
-                } catch (InterruptedException ignored) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
                 callback.onExit(0);

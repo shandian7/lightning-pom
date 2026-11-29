@@ -78,7 +78,7 @@ public final class SystemSettingsService {
         try {
             int parsed = Integer.parseInt(value.trim());
             return parsed >= min && parsed <= max ? parsed : fallback;
-        } catch (NumberFormatException notANumber) {
+        } catch (NumberFormatException _) {
             return fallback;
         }
     }
@@ -90,7 +90,7 @@ public final class SystemSettingsService {
                 throw new IllegalArgumentException(message);
             }
             return Integer.toString(parsed);
-        } catch (NumberFormatException notANumber) {
+        } catch (NumberFormatException _) {
             throw new IllegalArgumentException(message);
         }
     }

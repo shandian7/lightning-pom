@@ -185,7 +185,11 @@ class JdbcGitRepositoryStoreTest {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("repositories.db"))) {
             JdbcGitRepositoryStore store = new JdbcGitRepositoryStore(fixture.jdbc());
             JdbcBuildConfigStore configs = new JdbcBuildConfigStore(fixture.jdbc());
-            ExecutorService pool = Executors.newFixedThreadPool(2);
+            ExecutorService pool = Executors.newFixedThreadPool(
+                    2,
+                    Thread.ofPlatform()
+                            .name("jdbc-repository-reference-race-", 0)
+                            .factory());
             try {
                 for (int round = 0; round < 8; round++) {
                     GitRepository repository = repository(
@@ -199,7 +203,7 @@ class JdbcGitRepositoryStoreTest {
                         barrier.await(5, TimeUnit.SECONDS);
                         try {
                             store.delete(TENANT, repositoryId);
-                        } catch (BuildRepositoryInUseException ignored) {
+                        } catch (BuildRepositoryInUseException _) {
                             // The configuration landed first; the key held the reference.
                         }
                         return null;
@@ -208,7 +212,7 @@ class JdbcGitRepositoryStoreTest {
                         barrier.await(5, TimeUnit.SECONDS);
                         try {
                             configs.create(config(repositoryId, roundName));
-                        } catch (GitRepositoryNotFoundException ignored) {
+                        } catch (GitRepositoryNotFoundException _) {
                             // The delete landed first; the key refused the orphaned reference.
                         }
                         return null;

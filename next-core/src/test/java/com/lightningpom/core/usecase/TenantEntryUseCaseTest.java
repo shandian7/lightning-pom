@@ -72,10 +72,10 @@ class TenantEntryUseCaseTest {
                 "the roles come from the tenant entered, so a switch cannot smuggle the home tenant's power");
         assertEquals(person.toString(), moved.id(), "the person is never re-read from the request");
         assertEquals(1, audit.events.size());
-        assertEquals(Users.ABROAD, audit.events.get(0).tenant(), "the switch is evidence in the tenant entered");
+        assertEquals(Users.ABROAD, audit.events.getFirst().tenant(), "the switch is evidence in the tenant entered");
         assertTrue(
-                audit.events.get(0).detail().contains("from=" + HOME),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("from=" + HOME),
+                audit.events.getFirst().detail());
     }
 
     @Test
@@ -131,8 +131,8 @@ class TenantEntryUseCaseTest {
                 Set.of(Role.OPERATOR, Role.OBSERVER),
                 users.rolesOf(person, HOME),
                 "roles are added, never replaced — this endpoint cannot take anything away");
-        assertEquals(GrantMembershipUseCase.ACTION, audit.events.get(0).action());
-        assertEquals(AuditTargets.USER + person, audit.events.get(0).target());
+        assertEquals(GrantMembershipUseCase.ACTION, audit.events.getFirst().action());
+        assertEquals(AuditTargets.USER + person, audit.events.getFirst().target());
 
         // Standing in another tenant, the same call adds to *that* tenant and not the one left behind: the
         // tenant a grant applies to is the session's current one, which is why the endpoint has no tenant in
@@ -207,8 +207,8 @@ class TenantEntryUseCaseTest {
                 sessions.hasRow(digest),
                 "a session that kept the old role set would make the grant true only at the next login");
         assertTrue(
-                audit.events.get(0).detail().contains("signedOut=true"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("signedOut=true"),
+                audit.events.getFirst().detail());
     }
 
     @Test
@@ -238,8 +238,8 @@ class TenantEntryUseCaseTest {
                 sessions.hasRow(abroadDigest),
                 "another tenant's session never held this role, so it is not collateral");
         assertTrue(
-                audit.events.get(0).detail().contains("count=1"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("count=1"),
+                audit.events.getFirst().detail());
     }
 
     @Test
@@ -391,20 +391,20 @@ class TenantEntryUseCaseTest {
                 Set.of(Role.OPERATOR),
                 users.rolesOf(person, HOME),
                 "the roles nobody named stay exactly where they were");
-        assertEquals(RevokeMembershipUseCase.ACTION, audit.events.get(0).action());
-        assertEquals(AuditTargets.USER + person, audit.events.get(0).target());
+        assertEquals(RevokeMembershipUseCase.ACTION, audit.events.getFirst().action());
+        assertEquals(AuditTargets.USER + person, audit.events.getFirst().target());
         // The former-members read finds a removed person by stripping this exact prefix off this exact
         // target and parsing what is left as an id. Nothing else in the build ties those two halves together:
         // a writer that reworded its prefix would not fail anything - it would quietly lose people from a list
         // whose whole purpose is to be reversible. So the claim is spelled here, on the revoke write.
         assertEquals(
                 person,
-                UUID.fromString(audit.events.get(0).target().substring(AuditTargets.USER.length())),
+                UUID.fromString(audit.events.getFirst().target().substring(AuditTargets.USER.length())),
                 "the list of people who left is keyed by what this write put in the target, so the two halves"
                         + " have to agree by construction rather than by somebody remembering");
         assertTrue(
-                audit.events.get(0).detail().contains("still_holds=[OPERATOR]"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("still_holds=[OPERATOR]"),
+                audit.events.getFirst().detail());
     }
 
     /**
@@ -521,7 +521,7 @@ class TenantEntryUseCaseTest {
                 users.rolesOf(admin, created),
                 "the founder is the only member, and holds the one role that makes the tenant reachable");
         assertEquals(1, audit.events.size());
-        AuditEvent founded = audit.events.get(0);
+        AuditEvent founded = audit.events.getFirst();
         assertEquals(created, founded.tenant(), "the founding event is the first link of its own chain");
         assertEquals(CreateTenantUseCase.ACTION, founded.action());
         assertTrue(founded.detail().contains("name=plant one"), founded.detail());

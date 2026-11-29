@@ -132,7 +132,7 @@ class MsgTypeReaderInventoryTest {
         Map<String, Set<String>> out = new LinkedHashMap<>();
         for (String read : discriminatorReads()) {
             int split = read.indexOf('#');
-            out.computeIfAbsent(read.substring(split + 1), k -> new LinkedHashSet<>())
+            out.computeIfAbsent(read.substring(split + 1), _ -> new LinkedHashSet<>())
                     .add(read.substring(0, split));
         }
         return out;

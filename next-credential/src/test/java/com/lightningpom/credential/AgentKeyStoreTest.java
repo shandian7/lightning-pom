@@ -132,7 +132,11 @@ class AgentKeyStoreTest {
      * identity must never be silently re-minted over a half-readable one.
      */
     static Stream<String> brokenPrivateFiles() {
-        return Stream.of("", "not a pem", "-----BEGIN PRIVATE KEY-----\nZ2FyYmFnZQ==\n-----END PRIVATE KEY-----\n");
+        return Stream.of("", "not a pem", """
+                -----BEGIN PRIVATE KEY-----
+                Z2FyYmFnZQ==
+                -----END PRIVATE KEY-----
+                """);
     }
 
     @ParameterizedTest

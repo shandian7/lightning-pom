@@ -168,7 +168,7 @@ class AgentUpgradeObserverTest {
         observer().report(agent(), new AgentUpgradeReport("up-1", AgentUpgradePhase.ROLLED_BACK, "not alive"));
 
         assertEquals(2, audited.size(), "the machine's chain and the platform's chain");
-        AuditEvent tenantLine = audited.get(0);
+        AuditEvent tenantLine = audited.getFirst();
         AuditEvent platformLine = audited.get(1);
         assertEquals(TENANT, tenantLine.tenant(), "the first line is on the machine's tenant");
         assertEquals(AuditTargets.AGENT + agentId, tenantLine.target(), "the tenant chain names the machine");

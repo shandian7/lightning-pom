@@ -7,8 +7,6 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.protocol.ServiceActualState;
 import com.lightningpom.protocol.ServiceDesiredState;
 import com.lightningpom.protocol.ServiceHealth;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,28 +123,25 @@ public class JdbcServiceRuntimeStore implements ServiceRuntimeStore {
         return out;
     }
 
-    private static final RowMapper<ServiceRuntime> MAPPER = new RowMapper<>() {
-        @Override
-        public ServiceRuntime mapRow(ResultSet rs, int rowNum) throws SQLException {
-            long pid = rs.getLong("pid");
-            boolean pidNull = rs.wasNull();
-            int exitCode = rs.getInt("exit_code");
-            boolean exitNull = rs.wasNull();
-            return new ServiceRuntime(
-                    TenantId.parse(rs.getString("tenant_id")),
-                    UUID.fromString(rs.getString("service_id")),
-                    UUID.fromString(rs.getString("agent_id")),
-                    ServiceDesiredState.valueOf(rs.getString("desired_state")),
-                    ServiceActualState.valueOf(rs.getString("actual_state")),
-                    pidNull ? null : pid,
-                    exitNull ? null : exitCode,
-                    rs.getInt("restart_count"),
-                    parseCrashes(rs.getString("crash_timestamps")),
-                    rs.getString("last_error"),
-                    Instant.ofEpochMilli(rs.getLong("reported_at_epoch_millis")),
-                    rs.getLong("definition_version"),
-                    ServiceHealth.valueOf(rs.getString("health")),
-                    rs.getString("probe_error"));
-        }
+    private static final RowMapper<ServiceRuntime> MAPPER = (rs, _) -> {
+        long pid = rs.getLong("pid");
+        boolean pidNull = rs.wasNull();
+        int exitCode = rs.getInt("exit_code");
+        boolean exitNull = rs.wasNull();
+        return new ServiceRuntime(
+                TenantId.parse(rs.getString("tenant_id")),
+                UUID.fromString(rs.getString("service_id")),
+                UUID.fromString(rs.getString("agent_id")),
+                ServiceDesiredState.valueOf(rs.getString("desired_state")),
+                ServiceActualState.valueOf(rs.getString("actual_state")),
+                pidNull ? null : pid,
+                exitNull ? null : exitCode,
+                rs.getInt("restart_count"),
+                parseCrashes(rs.getString("crash_timestamps")),
+                rs.getString("last_error"),
+                Instant.ofEpochMilli(rs.getLong("reported_at_epoch_millis")),
+                rs.getLong("definition_version"),
+                ServiceHealth.valueOf(rs.getString("health")),
+                rs.getString("probe_error"));
     };
 }

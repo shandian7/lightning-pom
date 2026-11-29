@@ -251,7 +251,7 @@ class PipelineInstancePlannerTest {
                 plan,
                 existing,
                 Map.of(
-                        existing.get(0).instanceKey(), Map.of("value", 1),
+                        existing.getFirst().instanceKey(), Map.of("value", 1),
                         existing.get(1).instanceKey(), Map.of("value", 2)),
                 2,
                 environment);
@@ -270,7 +270,7 @@ class PipelineInstancePlannerTest {
         PipelineInstancePlan plan = PipelineInstancePlanner.initial(stage, environment(stage, Map.of()));
 
         assertEquals(100, plan.instances().size());
-        assertEquals(Map.of("z", 0, "a", 0), plan.instances().get(0).matrixValues());
+        assertEquals(Map.of("z", 0, "a", 0), plan.instances().getFirst().matrixValues());
         assertEquals(Map.of("z", 0, "a", 1), plan.instances().get(1).matrixValues());
         assertEquals(
                 100,

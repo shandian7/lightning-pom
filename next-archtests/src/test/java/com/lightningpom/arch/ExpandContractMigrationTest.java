@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,7 +139,7 @@ class ExpandContractMigrationTest {
                             + " that carried the expansion, and next-archtests/version-ledger.tsv has no such"
                             + " row: a contract half may only follow a release, not a branch. Ledger: " + released);
             assertFalse(
-                    row.expandedInVersion().equals(released.get(released.size() - 1)),
+                    row.expandedInVersion().equals(released.getLast()),
                     "the contract half " + name + " names " + row.expandedInVersion() + ", the newest ledger"
                             + " row - that is the release being assembled, and the expansion has to have shipped"
                             + " before the removal does");
@@ -164,11 +165,7 @@ class ExpandContractMigrationTest {
     private static Map<String, List<String>> namesByDialect() throws IOException {
         Map<String, List<String>> out = new LinkedHashMap<>();
         for (String dialect : List.of("sqlite", "mysql")) {
-            List<String> names = new ArrayList<>();
-            for (Migration migration : scan(dialect)) {
-                names.add(migration.name());
-            }
-            out.put(dialect, names);
+            out.put(dialect, scan(dialect).stream().map(Migration::name).toList());
         }
         return out;
     }
@@ -196,17 +193,13 @@ class ExpandContractMigrationTest {
 
     /** The destructive statements in one migration, with comments and quoted literals removed first. */
     private static List<String> destructiveStatements(String sql) {
-        List<String> found = new ArrayList<>();
-        for (String statement : withoutCommentsAndLiterals(sql).split(";")) {
-            Matcher matcher = DESTRUCTIVE.matcher(statement);
-            if (matcher.find()) {
-                found.add(statement
+        return Arrays.stream(withoutCommentsAndLiterals(sql).split(";"))
+                .filter(statement -> DESTRUCTIVE.matcher(statement).find())
+                .map(statement -> statement
                         .trim()
                         .replaceAll("\\s+", " ")
-                        .substring(0, Math.min(90, statement.trim().length())));
-            }
-        }
-        return found;
+                        .substring(0, Math.min(90, statement.trim().length())))
+                .toList();
     }
 
     private static String withoutCommentsAndLiterals(String sql) {

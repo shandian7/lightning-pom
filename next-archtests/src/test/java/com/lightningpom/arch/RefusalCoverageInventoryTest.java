@@ -263,7 +263,7 @@ class RefusalCoverageInventoryTest {
     private static Class<?> load(String name) {
         try {
             return Class.forName(name);
-        } catch (ClassNotFoundException | NoClassDefFoundError absent) {
+        } catch (ClassNotFoundException | NoClassDefFoundError _) {
             return null;
         }
     }

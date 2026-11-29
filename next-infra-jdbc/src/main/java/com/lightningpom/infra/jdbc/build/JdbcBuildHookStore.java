@@ -40,7 +40,7 @@ public class JdbcBuildHookStore implements BuildHookStore {
         return jdbc
                 .query(
                         SELECT,
-                        (rs, rowNum) -> new BuildHook(
+                        (rs, _) -> new BuildHook(
                                 tenant,
                                 configId,
                                 new SealedSecret(rs.getString("secret_ciphertext"), rs.getInt("key_version")),
@@ -74,7 +74,7 @@ public class JdbcBuildHookStore implements BuildHookStore {
                     hook.secret().keyVersion(),
                     hook.updatedAt().toEpochMilli(),
                     hook.updatedBy());
-        } catch (DuplicateKeyException raced) {
+        } catch (DuplicateKeyException _) {
             // Two setters on one configuration: the loser's row is the same fact written twice, and the last
             // write wins exactly as it would have if the update had found the row.
             jdbc.update(

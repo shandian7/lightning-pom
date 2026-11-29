@@ -560,7 +560,7 @@ class OperatorApiTest {
                 .as("a failed attempt has no verified caller to attribute")
                 .hasSize(before.size() + 1);
 
-        AuditChainEntry entry = afterSuccess.get(afterSuccess.size() - 1);
+        AuditChainEntry entry = afterSuccess.getLast();
         assertThat(entry.event().action()).isEqualTo(RecordOperatorLoginUseCase.ACTION);
         assertThat(entry.event().detail()).contains("source=127.0.0.1");
         assertThat(AuditChain.firstViolation(audit.chainAfter(TenantId.STANDALONE, 0, 500)))
@@ -633,7 +633,9 @@ class OperatorApiTest {
         assertThat(rosterBody).as("the raw public key is still on the wire").doesNotContain(publicKey);
         List<Map<String, Object>> rows = JsonPath.read(rosterBody, "$.records[?(@.name == 'web-fingerprint')]");
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)).containsEntry("publicKeyFingerprint", expected).doesNotContainKey("publicKey");
+        assertThat(rows.getFirst())
+                .containsEntry("publicKeyFingerprint", expected)
+                .doesNotContainKey("publicKey");
 
         MvcResult revoked = mvc.perform(
                         delete("/api/v1/agents/" + id).session(owner).with(csrf()))
@@ -686,7 +688,7 @@ class OperatorApiTest {
         mvc.perform(delete("/api/v1/agents/" + id).session(owner).with(csrf())).andExpect(status().isOk());
 
         List<AuditChainEntry> whole = audit.chainAfter(TenantId.STANDALONE, 0, 500);
-        int newest = (int) whole.get(whole.size() - 1).seq();
+        int newest = (int) whole.getLast().seq();
         int thirdFromTop = (int) whole.get(whole.size() - 3).seq();
 
         mvc.perform(get("/api/v1/audit/tail").session(owner).param("limit", "3"))
@@ -809,7 +811,7 @@ class OperatorApiTest {
 
     private long newestChainSeq() {
         List<AuditChainEntry> whole = audit.chainAfter(TenantId.STANDALONE, 0, 500);
-        return whole.get(whole.size() - 1).seq();
+        return whole.getLast().seq();
     }
 
     private AgentId enrollAgent(String name) {
@@ -943,7 +945,7 @@ class OperatorApiTest {
         List<Object> ids = JsonPath.read(listing, "$.records[?(@.loginName == '" + login + "')].id");
         assertThat(ids).hasSize(1);
 
-        mvc.perform(delete("/api/v1/sessions/" + ids.get(0)).session(admin).with(csrf()))
+        mvc.perform(delete("/api/v1/sessions/" + ids.getFirst()).session(admin).with(csrf()))
                 .andExpect(status().isNoContent());
 
         mvc.perform(get("/api/v1/session").session(target)).andExpect(status().isUnauthorized());
@@ -974,7 +976,7 @@ class OperatorApiTest {
                 .getResponse()
                 .getContentAsString();
         List<Object> ids = JsonPath.read(listing, "$.records[?(@.loginName == '" + login + "')].id");
-        mvc.perform(delete("/api/v1/sessions/" + ids.get(0)).session(admin).with(csrf()))
+        mvc.perform(delete("/api/v1/sessions/" + ids.getFirst()).session(admin).with(csrf()))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/session").session(browser)).andExpect(status().isUnauthorized());
 

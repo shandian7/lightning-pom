@@ -144,7 +144,7 @@ public class PipelineController {
             } else {
                 body = mapper.readValue(text, SavePipeline.class);
             }
-        } catch (JacksonException | IllegalArgumentException | YAMLException invalid) {
+        } catch (JacksonException | IllegalArgumentException | YAMLException _) {
             throw new StageRefInvalidException("pipeline import is not valid JSON or YAML");
         }
         PipelineDefinition imported =

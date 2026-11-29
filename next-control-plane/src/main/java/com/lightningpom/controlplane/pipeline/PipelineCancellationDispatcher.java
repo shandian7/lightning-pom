@@ -184,7 +184,7 @@ public class PipelineCancellationDispatcher {
                 }
             }
             return token;
-        } catch (CommandAbortRefusedException | AgentUnreachableException alreadyGone) {
+        } catch (CommandAbortRefusedException | AgentUnreachableException _) {
             // The command is not running on that machine any more (or the machine is already gone): the report
             // was stale, and a stop that was already carried out needs no second frame.
             return null;
@@ -254,7 +254,7 @@ public class PipelineCancellationDispatcher {
                     stage.attempt(),
                     stage.cancelAckToken(),
                     true);
-        } catch (CommandAbortRefusedException e) {
+        } catch (CommandAbortRefusedException _) {
             acknowledge(run, stage, PipelineCancelResult.ALREADY_EXITED, true, false);
         }
     }
@@ -273,7 +273,7 @@ public class PipelineCancellationDispatcher {
             if (!batch.status().isTerminal()) {
                 try {
                     cancelRelease.cancel(identity.principal(run), tenant, batchId, clock.instant());
-                } catch (BuildReleaseRefusedException alreadyFinished) {
+                } catch (BuildReleaseRefusedException _) {
                     LOG.debug("release {} finished before pipeline cancellation dispatch", batchId);
                 }
                 batch = releases.findBatch(tenant, batchId).orElse(batch);
@@ -385,7 +385,7 @@ public class PipelineCancellationDispatcher {
             return snapshot.stages().stream()
                     .filter(definition -> definition.stageKey().equals(stage.stageKey()))
                     .findFirst();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return Optional.empty();
         }
     }

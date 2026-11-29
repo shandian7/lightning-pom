@@ -100,7 +100,8 @@ class RowTextWidthInventoryTest {
                 1, distinct, "one constant bounds both ledger columns, but the declarations differ:" + " " + declared);
         assertEquals(
                 TransferLedger.MAX_ROW_TEXT_CHARS,
-                Integer.parseInt(declared.get(0).substring(declared.get(0).indexOf('=') + 1)),
+                Integer.parseInt(
+                        declared.getFirst().substring(declared.getFirst().indexOf('=') + 1)),
                 "the bound is " + TransferLedger.MAX_ROW_TEXT_CHARS
                         + " while the columns are declared as " + declared + " - the clip and the column have to move"
                         + " together, and the unbounded ones (" + unbounded + ") are why the clip belongs in the code"

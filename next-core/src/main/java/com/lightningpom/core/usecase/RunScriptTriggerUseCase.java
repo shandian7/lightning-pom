@@ -182,7 +182,7 @@ public final class RunScriptTriggerUseCase {
         }
         try {
             return ScriptTriggerTokens.digest(token);
-        } catch (IllegalArgumentException malformed) {
+        } catch (IllegalArgumentException _) {
             LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=malformed-token");
             throw rejected();
         }

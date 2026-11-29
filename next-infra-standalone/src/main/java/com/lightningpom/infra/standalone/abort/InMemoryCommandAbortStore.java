@@ -80,7 +80,7 @@ public final class InMemoryCommandAbortStore implements CommandAbortStore {
         AtomicBoolean consumed = new AtomicBoolean();
         // One compute, so the state test and the write cannot be split by a concurrent filing: the same
         // reason the transfer ledger's finished is a compute rather than a read-then-put.
-        rows.computeIfPresent(commandId, (ignored, row) -> {
+        rows.computeIfPresent(commandId, (_, row) -> {
             if (!row.tenant().equals(tenant) || row.state() != InstructionState.PENDING) {
                 return row;
             }
@@ -95,7 +95,7 @@ public final class InMemoryCommandAbortStore implements CommandAbortStore {
         Instant cutoff = now.minus(keep);
         AtomicInteger expired = new AtomicInteger();
         for (String key : rows.keySet()) {
-            rows.computeIfPresent(key, (ignored, row) -> {
+            rows.computeIfPresent(key, (_, row) -> {
                 if (row.state() == InstructionState.PENDING) {
                     if (!row.requestedAt().isBefore(cutoff)) {
                         return row;

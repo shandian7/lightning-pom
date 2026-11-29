@@ -12,8 +12,6 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import com.lightningpom.infra.jdbc.ScopeSql;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -115,7 +113,7 @@ public class JdbcAssetStore implements AssetStore {
         long expectedMillis = expectedUpdatedAt.toEpochMilli();
         List<Long> revisions = jdbc.query(
                 SELECT_REVISION,
-                (resultSet, rowNumber) -> resultSet.getLong(1),
+                (resultSet, _) -> resultSet.getLong(1),
                 asset.tenant().toString(),
                 asset.id().toString(),
                 expectedMillis);
@@ -158,24 +156,21 @@ public class JdbcAssetStore implements AssetStore {
         return jdbc.update(DELETE, tenant.toString(), id.toString()) > 0;
     }
 
-    private static final RowMapper<Asset> MAPPER = new RowMapper<>() {
-        @Override
-        public Asset mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new Asset(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("name"),
-                    rs.getString("host"),
-                    rs.getInt("port"),
-                    rs.getString("username"),
-                    AssetAuthType.valueOf(rs.getString("auth_type")),
-                    new SealedSecret(rs.getString("secret_ciphertext"), rs.getInt("key_version")),
-                    rs.getString("host_key_fingerprint"),
-                    rs.getString("remark"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")),
-                    rs.getString("updated_by"));
-        }
+    private static final RowMapper<Asset> MAPPER = (rs, _) -> {
+        return new Asset(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("name"),
+                rs.getString("host"),
+                rs.getInt("port"),
+                rs.getString("username"),
+                AssetAuthType.valueOf(rs.getString("auth_type")),
+                new SealedSecret(rs.getString("secret_ciphertext"), rs.getInt("key_version")),
+                rs.getString("host_key_fingerprint"),
+                rs.getString("remark"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("updated_at_epoch_millis")),
+                rs.getString("updated_by"));
     };
 }

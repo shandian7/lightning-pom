@@ -297,7 +297,7 @@ class AgentSessionFrameRoutingTest {
                 MsgType.CHALLENGE_ANSWER,
                 new ChallengeAnswer("somebody-elses-session", OpaqueBytes.of(new byte[64])));
 
-        DecodedFrame refusal = CODEC.decode(rig.sent.get(rig.sent.size() - 1));
+        DecodedFrame refusal = CODEC.decode(rig.sent.getLast());
         assertEquals(MsgType.ERROR, refusal.type());
         assertEquals(
                 ErrorCode.INVALID_REQUEST,
@@ -424,7 +424,7 @@ class AgentSessionFrameRoutingTest {
         assertTrue(rig.session.isAuthenticated(), "the runner's handshake completes like an agent's");
 
         pump(rig, MsgType.HEARTBEAT, new Heartbeat(1_000, ProtocolVersion.CURRENT, List.of(), List.of()));
-        Heartbeat echo = CODEC.body(CODEC.decode(rig.sent.get(rig.sent.size() - 1)), Heartbeat.class);
+        Heartbeat echo = CODEC.body(CODEC.decode(rig.sent.getLast()), Heartbeat.class);
         assertEquals(1_000, echo.uptimeMillis(), "the heartbeat echo still proves the session is served");
 
         String before = Integer.toString(rig.sent.size());
@@ -441,9 +441,8 @@ class AgentSessionFrameRoutingTest {
                         false,
                         false,
                         false));
-        ErrorFrame refused = CODEC.body(CODEC.decode(rig.sent.get(rig.sent.size() - 1)), ErrorFrame.class);
-        assertEquals(
-                MsgType.ERROR, CODEC.decode(rig.sent.get(rig.sent.size() - 1)).type());
+        ErrorFrame refused = CODEC.body(CODEC.decode(rig.sent.getLast()), ErrorFrame.class);
+        assertEquals(MsgType.ERROR, CODEC.decode(rig.sent.getLast()).type());
         assertEquals(ErrorCode.NOT_SUPPORTED, refused.code());
         assertTrue(refused.message().contains("and its build answers only"));
         assertEquals(before, Integer.toString(rig.sent.size() - 1), "one refusal frame, nothing else");
@@ -530,7 +529,7 @@ class AgentSessionFrameRoutingTest {
                             Ed25519.encode(pair.getPublic()),
                             "1.0.0",
                             List.of("exec", "heartbeat", "docker", "files")));
-            Challenge asked = CODEC.body(CODEC.decode(sent.get(sent.size() - 1)), Challenge.class);
+            Challenge asked = CODEC.body(CODEC.decode(sent.getLast()), Challenge.class);
             pump(
                     this,
                     MsgType.CHALLENGE_ANSWER,

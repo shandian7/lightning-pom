@@ -83,13 +83,11 @@ class HotPathInventoryTest {
         List<Row> rows = rows();
         Set<String> registered = new LinkedHashSet<>();
         rows.forEach(row -> registered.addAll(row.benchmarks()));
-        List<String> unregistered = new ArrayList<>();
-        for (String benchmark : benchmarks().keySet()) {
-            if (!registered.contains(benchmark)) {
-                unregistered.add(benchmark + " (" + benchmarks().get(benchmark) + ")"
-                        + " is a benchmark but no hot path names it");
-            }
-        }
+        List<String> unregistered = benchmarks().entrySet().stream()
+                .filter(entry -> !registered.contains(entry.getKey()))
+                .map(entry ->
+                        entry.getKey() + " (" + entry.getValue() + ")" + " is a benchmark but no hot path names it")
+                .toList();
         assertTrue(unregistered.isEmpty(), "unregistered benchmarks: " + unregistered);
     }
 

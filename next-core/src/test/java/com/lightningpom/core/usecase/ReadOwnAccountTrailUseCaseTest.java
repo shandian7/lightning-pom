@@ -65,7 +65,7 @@ class ReadOwnAccountTrailUseCaseTest {
 
         assertEquals(
                 ResetMemberPasswordUseCase.ACTION,
-                events.get(0).action(),
+                events.getFirst().action(),
                 "an operator scanning for what just happened reads the top of the list");
         assertEquals(2, events.size());
     }
@@ -82,7 +82,7 @@ class ReadOwnAccountTrailUseCaseTest {
         ReadOwnAccountTrailUseCase.Named event = useCase(audit, users, 50, 500)
                 .read(new Principal(me.toString(), HOME, Set.of(Role.OPERATOR)))
                 .events()
-                .get(0);
+                .getFirst();
 
         assertEquals(admin.toString(), event.actor(), "the id stays in the answer whatever the name resolves to");
         assertEquals("Ann Admin", event.actorDisplayName());
@@ -98,7 +98,7 @@ class ReadOwnAccountTrailUseCaseTest {
         ReadOwnAccountTrailUseCase.Named event = useCase(audit, new Users(), 50, 500)
                 .read(new Principal(me.toString(), HOME, Set.of(Role.OPERATOR)))
                 .events()
-                .get(0);
+                .getFirst();
 
         assertEquals(gone.toString(), event.actor());
         assertNull(
@@ -118,7 +118,7 @@ class ReadOwnAccountTrailUseCaseTest {
                 .events();
 
         assertEquals(1, events.size());
-        assertNull(events.get(0).actorDisplayName());
+        assertNull(events.getFirst().actorDisplayName());
     }
 
     /**
@@ -140,7 +140,7 @@ class ReadOwnAccountTrailUseCaseTest {
         ReadOwnAccountTrailUseCase.Named event = useCase(audit, users, 50, 500)
                 .read(new Principal(me.toString(), HOME, Set.of(Role.OPERATOR)))
                 .events()
-                .get(0);
+                .getFirst();
 
         assertEquals(CreateUserUseCase.ACTION, event.action());
         assertEquals(
@@ -171,7 +171,7 @@ class ReadOwnAccountTrailUseCaseTest {
                 reading.events().size(),
                 "creation rows are matched by exact login name, so a colleague's first-password row cannot"
                         + " ride in under the same prefix: " + reading.events());
-        assertEquals(CreateUserUseCase.ACTION, reading.events().get(0).action());
+        assertEquals(CreateUserUseCase.ACTION, reading.events().getFirst().action());
     }
 
     /** The second target is derived from the roster; an account the roster has lost keeps its id rows only. */
@@ -221,7 +221,7 @@ class ReadOwnAccountTrailUseCaseTest {
                 "the shadow account's creation row spells its target with the victim's id string - the very"
                         + " address the victim's read matches on - and must stay out of the victim's trail: "
                         + reading.events());
-        assertEquals(2, reading.events().get(0).seq(), "the row that comes back is the victim's own creation row");
+        assertEquals(2, reading.events().getFirst().seq(), "the row that comes back is the victim's own creation row");
     }
 
     /** A principal whose id is not an id gets an empty answer, not an error - the walk is still safe. */
@@ -271,7 +271,7 @@ class ReadOwnAccountTrailUseCaseTest {
                         + " string but is not a lifecycle row: " + reading.events());
         assertEquals(
                 CreateUserUseCase.ACTION,
-                reading.events().get(0).action(),
+                reading.events().getFirst().action(),
                 "newest first: the caller's own creation row");
         assertEquals(ResetMemberPasswordUseCase.ACTION, reading.events().get(1).action(), "and its own reset row");
     }

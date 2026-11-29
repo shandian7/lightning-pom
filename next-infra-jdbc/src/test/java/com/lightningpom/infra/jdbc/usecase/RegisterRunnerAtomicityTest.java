@@ -61,7 +61,7 @@ class RegisterRunnerAtomicityTest {
 
             List<AuditChainEntry> chain = ports.audit.chainAfter(TenantId.STANDALONE, 0, 10);
             assertEquals(1, chain.size());
-            assertEquals(RegisterRunnerUseCase.ACTION, chain.get(0).event().action());
+            assertEquals(RegisterRunnerUseCase.ACTION, chain.getFirst().event().action());
             assertTrue(AuditChain.firstViolation(chain).isEmpty());
 
             // The code is spent once, whichever endpoint the second presenter chooses.

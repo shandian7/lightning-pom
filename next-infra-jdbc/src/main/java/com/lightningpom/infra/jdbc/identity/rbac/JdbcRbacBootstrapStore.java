@@ -113,10 +113,9 @@ public class JdbcRbacBootstrapStore implements RbacBootstrapStore {
     }
 
     private UUID ensureRole(TenantId tenant, RoleSeed role, Instant now) {
-        String existing =
-                jdbc.query(SELECT_ROLE, (rs, rowNum) -> rs.getString(1), tenant.toString(), role.slug()).stream()
-                        .findFirst()
-                        .orElse(null);
+        String existing = jdbc.query(SELECT_ROLE, (rs, _) -> rs.getString(1), tenant.toString(), role.slug()).stream()
+                .findFirst()
+                .orElse(null);
         if (existing != null) {
             return UUID.fromString(existing);
         }

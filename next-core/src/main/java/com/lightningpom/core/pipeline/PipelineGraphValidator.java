@@ -236,7 +236,7 @@ public final class PipelineGraphValidator {
             indegree.put(stage.stageKey(), stage.dependsOn().size());
             for (PipelineDependency dependency : stage.dependsOn()) {
                 dependents
-                        .computeIfAbsent(dependency.stageKey(), ignored -> new ArrayList<>())
+                        .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
                         .add(stage.stageKey());
             }
         }
@@ -289,7 +289,7 @@ public final class PipelineGraphValidator {
         for (PipelineDraft.Stage stage : byKey.values()) {
             for (PipelineDependency dependency : stage.dependsOn()) {
                 dependents
-                        .computeIfAbsent(dependency.stageKey(), ignored -> new ArrayList<>())
+                        .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
                         .add(stage.stageKey());
             }
         }
@@ -636,7 +636,7 @@ public final class PipelineGraphValidator {
         UUID targetId;
         try {
             targetId = UUID.fromString(pipeline.definitionId());
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException _) {
             throw new PipelineGraphInvalidException("sub-pipeline definitionId must be a UUID");
         }
         if (currentDefinitionId != null && currentDefinitionId.equals(targetId)) {
@@ -686,7 +686,7 @@ public final class PipelineGraphValidator {
                     UUID childId;
                     try {
                         childId = UUID.fromString(child.definitionId());
-                    } catch (IllegalArgumentException invalid) {
+                    } catch (IllegalArgumentException _) {
                         throw new PipelineGraphInvalidException("sub-pipeline definitionId must be a UUID");
                     }
                     validateSubPipelineGraph(tenant, childId, child.version(), path, depth + 1);

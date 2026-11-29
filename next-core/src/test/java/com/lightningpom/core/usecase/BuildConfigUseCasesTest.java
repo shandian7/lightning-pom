@@ -67,7 +67,7 @@ class BuildConfigUseCasesTest {
         assertEquals("widget-main", created.name());
         assertEquals(1, configs.rows.size());
         assertEquals(1, audit.events.size());
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals("build.config.create", event.action());
         assertEquals("config/" + created.id(), event.target());
         assertEquals("name=widget-main repository=" + REPOSITORY + " branch=main", event.detail());
@@ -169,7 +169,7 @@ class BuildConfigUseCasesTest {
 
         // This file's audit records only what the delete wrote - the create ran on its own recorder above.
         assertEquals(1, audit.events.size());
-        assertEquals("build.config.delete", audit.events.get(0).action());
+        assertEquals("build.config.delete", audit.events.getFirst().action());
         assertThrows(BuildConfigNotFoundException.class, () -> delete.delete(OWNER, TENANT, created.id(), NOW));
     }
 

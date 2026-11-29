@@ -124,7 +124,7 @@ public class JdbcScriptStore implements ScriptStore {
         long expectedMillis = expectedUpdatedAt.toEpochMilli();
         List<Long> revisions = jdbc.query(
                 SELECT_REVISION,
-                (resultSet, rowNumber) -> resultSet.getLong(1),
+                (resultSet, _) -> resultSet.getLong(1),
                 script.tenant().toString(),
                 script.id().toString(),
                 expectedMillis);

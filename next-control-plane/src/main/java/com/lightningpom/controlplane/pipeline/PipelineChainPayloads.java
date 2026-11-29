@@ -19,7 +19,7 @@ final class PipelineChainPayloads {
     static PipelineDefinitionSnapshot snapshot(PipelineRun run) {
         try {
             return MAPPER.readValue(run.definitionSnapshotJson(), PipelineDefinitionSnapshot.class);
-        } catch (JacksonException | IllegalArgumentException invalid) {
+        } catch (JacksonException | IllegalArgumentException _) {
             return null;
         }
     }
@@ -43,7 +43,7 @@ final class PipelineChainPayloads {
                             "timezone",
                             ZoneId.systemDefault().getId()));
             return context;
-        } catch (JacksonException | IllegalArgumentException invalid) {
+        } catch (JacksonException | IllegalArgumentException _) {
             return null;
         }
     }

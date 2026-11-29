@@ -59,7 +59,7 @@ class TransferReconcilerTest {
         assertEquals(State.COMPLETED, row.state(), "the delivered file stops being counted as in flight");
         assertEquals(4096L, row.bytesTransferred(), "the whole file arrived, even if the last progress report did not");
         assertEquals(1, audit.events.size(), "the chain records that the machine confirmed the file, once");
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals(TransferReconciler.ACTION, event.action());
         assertEquals("agent:" + AGENT, event.actor(), "no operator was present; the confirming machine is the actor");
         assertEquals(AuditTargets.FILE + DELIVERED, event.target());

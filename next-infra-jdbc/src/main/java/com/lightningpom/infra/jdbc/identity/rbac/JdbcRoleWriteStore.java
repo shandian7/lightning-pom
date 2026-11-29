@@ -213,7 +213,7 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
     private RoleRow row(TenantId tenant, UUID roleId) {
         List<RoleRow> rows = jdbc.query(
                 SELECT_ROLE,
-                (rs, rowNum) -> new RoleRow(
+                (rs, _) -> new RoleRow(
                         rs.getString("slug"),
                         rs.getString("name_key"),
                         rs.getBoolean("builtin"),

@@ -42,11 +42,11 @@ class CreateEnrollmentCodeUseCaseTest {
         EnrollmentCode code = useCase.create(owner, "web-01", Duration.ofMinutes(5), now);
 
         assertEquals(1, codes.saved.size());
-        assertEquals(code.digest(), codes.saved.get(0).digest());
-        assertFalse(codes.saved.get(0).digest().contains(code.secret()), "the secret must never be persisted");
-        assertEquals("alice", codes.saved.get(0).createdBy());
+        assertEquals(code.digest(), codes.saved.getFirst().digest());
+        assertFalse(codes.saved.getFirst().digest().contains(code.secret()), "the secret must never be persisted");
+        assertEquals("alice", codes.saved.getFirst().createdBy());
         assertEquals(1, audit.events.size());
-        assertEquals(CreateEnrollmentCodeUseCase.ACTION, audit.events.get(0).action());
+        assertEquals(CreateEnrollmentCodeUseCase.ACTION, audit.events.getFirst().action());
     }
 
     @Test

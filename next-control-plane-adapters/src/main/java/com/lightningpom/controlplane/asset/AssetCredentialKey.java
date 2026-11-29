@@ -58,7 +58,7 @@ public final class AssetCredentialKey {
                             + " credentials cannot be opened without it.",
                     path.toAbsolutePath());
             return key;
-        } catch (FileAlreadyExistsException raced) {
+        } catch (FileAlreadyExistsException _) {
             return readExisting(path);
         } catch (IOException e) {
             throw new IllegalStateException("cannot read or create the asset credential key at " + path, e);
@@ -99,7 +99,7 @@ public final class AssetCredentialKey {
                 StandardOpenOption.WRITE);
         try {
             Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"));
-        } catch (UnsupportedOperationException notPosix) {
+        } catch (UnsupportedOperationException _) {
             log.warn("This filesystem cannot express owner-only permissions; keep {} out of shared paths.", path);
         }
     }

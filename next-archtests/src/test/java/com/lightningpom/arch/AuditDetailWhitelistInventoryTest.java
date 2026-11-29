@@ -88,7 +88,7 @@ class AuditDetailWhitelistInventoryTest {
             }
             // A pass-through wrapper (a clip, say) is only as safe as what it wraps.
             List<String> inner = arguments(detail, detail.indexOf('('));
-            return !inner.isEmpty() && admitted(inner.get(0).trim(), file);
+            return !inner.isEmpty() && admitted(inner.getFirst().trim(), file);
         }
         return false;
     }

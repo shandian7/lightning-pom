@@ -49,7 +49,7 @@ public final class Ed25519 {
             verifier.initVerify(publicKey);
             verifier.update(input);
             return verifier.verify(signature.bytes());
-        } catch (GeneralSecurityException e) {
+        } catch (GeneralSecurityException _) {
             // A malformed key or signature is a verification failure, not a crash: an agent must
             // not be able to make the control plane throw with garbage on the wire.
             return false;

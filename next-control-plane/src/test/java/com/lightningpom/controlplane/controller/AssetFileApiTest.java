@@ -146,7 +146,7 @@ class AssetFileApiTest {
         List<String> names = JsonPath.read(listing, "$.entries[*].name");
         assertTrue(names.contains("hello.txt"), names.toString());
         assertTrue(names.contains("dir"), names.toString());
-        assertEquals("dir", names.get(0), "directories are listed first");
+        assertEquals("dir", names.getFirst(), "directories are listed first");
 
         String text = mvc.perform(
                         get("/api/v1/assets/{id}/files/text", id).session(admin).param("path", "/hello.txt"))
@@ -262,7 +262,9 @@ class AssetFileApiTest {
                 String.class,
                 "asset/" + id);
         assertEquals(2, details.size(), details.toString());
-        assertTrue(details.get(0).contains("outcome=ok") && details.get(0).contains("bytes=7"), details.toString());
+        assertTrue(
+                details.getFirst().contains("outcome=ok") && details.getFirst().contains("bytes=7"),
+                details.toString());
         assertTrue(details.get(1).contains("outcome=failed reason=conflict"), details.toString());
         assertTrue(details.stream().noneMatch(detail -> detail.contains("edited")), details.toString());
     }
@@ -310,7 +312,8 @@ class AssetFileApiTest {
                 "asset/" + id);
         assertEquals(3, details.size(), details.toString());
         assertTrue(
-                details.get(0).contains("outcome=ok") && details.get(0).contains("replace=false"), details.toString());
+                details.getFirst().contains("outcome=ok") && details.getFirst().contains("replace=false"),
+                details.toString());
         assertTrue(details.get(1).contains("outcome=failed reason=conflict"), details.toString());
         assertTrue(
                 details.get(2).contains("outcome=ok") && details.get(2).contains("replace=true"), details.toString());
@@ -506,9 +509,9 @@ class AssetFileApiTest {
                 "asset/" + id);
         assertEquals(4, details.size(), details.toString());
         assertTrue(
-                details.get(0).contains("path=/mode.txt")
-                        && details.get(0).contains("outcome=ok")
-                        && details.get(0).contains("mode=0600"),
+                details.getFirst().contains("path=/mode.txt")
+                        && details.getFirst().contains("outcome=ok")
+                        && details.getFirst().contains("mode=0600"),
                 details.toString());
         assertTrue(details.get(1).contains("outcome=failed reason=invalid"), details.toString());
         assertTrue(details.get(2).contains("outcome=failed reason=invalid"), details.toString());

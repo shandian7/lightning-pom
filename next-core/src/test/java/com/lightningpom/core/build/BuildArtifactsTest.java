@@ -44,7 +44,7 @@ class BuildArtifactsTest {
         List<BuildArtifact> parsed = BuildArtifacts.parse(BuildArtifacts.render(artifacts));
 
         assertEquals(artifacts, parsed);
-        assertFalse(parsed.get(0).directory());
+        assertFalse(parsed.getFirst().directory());
         assertTrue(parsed.get(1).directory());
     }
 
@@ -79,8 +79,8 @@ class BuildArtifactsTest {
         List<BuildArtifact> parsed = BuildArtifacts.parse("v1\nfile artifact-0-app.jar\n");
 
         assertEquals(1, parsed.size());
-        assertEquals(BuildArtifact.UNKNOWN_SIZE, parsed.get(0).sizeBytes());
-        assertFalse(parsed.get(0).sizeKnown(), "an older manifest cannot say how big the artifact is");
+        assertEquals(BuildArtifact.UNKNOWN_SIZE, parsed.getFirst().sizeBytes());
+        assertFalse(parsed.getFirst().sizeKnown(), "an older manifest cannot say how big the artifact is");
     }
 
     @Test

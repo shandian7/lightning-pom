@@ -117,7 +117,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
                         permits.release();
                     }
                 });
-            } catch (DataAccessException | RejectedExecutionException schedulingFailed) {
+            } catch (DataAccessException | RejectedExecutionException _) {
                 permits.release();
                 tasks.fail(task.id(), instanceId, FailureKind.ERROR, clock.instant());
             }
@@ -170,13 +170,13 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
             CommandResult result = local.dispatch(agent.get(), prepared.command());
             String plaintext = mapper.writeValueAsString(result);
             tasks.succeed(task.id(), instanceId, cipher.seal(task.metadata(), plaintext), clock.instant());
-        } catch (CommandTimedOutException timedOut) {
+        } catch (CommandTimedOutException _) {
             tasks.fail(task.id(), instanceId, FailureKind.COMMAND_TIMED_OUT, clock.instant());
-        } catch (CommandResultLostException lost) {
+        } catch (CommandResultLostException _) {
             tasks.fail(task.id(), instanceId, FailureKind.RESULT_LOST, clock.instant());
-        } catch (AgentUnreachableException unreachable) {
+        } catch (AgentUnreachableException _) {
             tasks.fail(task.id(), instanceId, FailureKind.AGENT_UNREACHABLE, clock.instant());
-        } catch (JacksonException | DataAccessException | IllegalStateException | IllegalArgumentException failed) {
+        } catch (JacksonException | DataAccessException | IllegalStateException | IllegalArgumentException _) {
             tasks.fail(task.id(), instanceId, FailureKind.ERROR, clock.instant());
         }
     }

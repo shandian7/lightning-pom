@@ -318,10 +318,10 @@ public final class WriteAssetFileUseCase {
 
     private static String reasonOf(RuntimeException failure) {
         return switch (failure) {
-            case AssetFileConflictException ignored -> "conflict";
-            case AssetFileNotFoundException ignored -> "not_found";
-            case AssetFileAccessDeniedException ignored -> "denied";
-            case IllegalArgumentException ignored -> "invalid";
+            case AssetFileConflictException _ -> "conflict";
+            case AssetFileNotFoundException _ -> "not_found";
+            case AssetFileAccessDeniedException _ -> "denied";
+            case IllegalArgumentException _ -> "invalid";
             default -> "unreachable";
         };
     }

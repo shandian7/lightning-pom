@@ -308,7 +308,7 @@ class BuildReleaseRunnerTest {
                         BuildReleaseStepKind.FINISH),
                 rows.stream().map(BuildReleaseStep::kind).toList(),
                 "one target and two artifacts give a deterministic order");
-        assertNull(rows.get(0).targetId(), "the manifest pull belongs to the batch");
+        assertNull(rows.getFirst().targetId(), "the manifest pull belongs to the batch");
         BuildRelease target = release.targets().getFirst();
         assertEquals(target.id(), rows.get(1).targetId());
         assertEquals(
@@ -323,8 +323,8 @@ class BuildReleaseRunnerTest {
                         .count());
         assertTrue(rows.get(9).detail().contains("2 artifacts"), rows.get(9).detail());
         assertTrue(
-                rows.get(0).detail().contains("manifest.txt"),
-                "the shared pull names the file it read: " + rows.get(0).detail());
+                rows.getFirst().detail().contains("manifest.txt"),
+                "the shared pull names the file it read: " + rows.getFirst().detail());
     }
 
     @Test
@@ -620,7 +620,7 @@ class BuildReleaseRunnerTest {
         List<BuildReleaseFile> captured =
                 world.captured.forBatch(TENANT, release.batch().id());
         assertEquals(1, captured.size(), "one file was touched, so one file was captured");
-        BuildReleaseFile file = captured.get(0);
+        BuildReleaseFile file = captured.getFirst();
         assertEquals(BuildReleaseFileAction.REPLACED, file.action(), "the file was there, so it was replaced");
         assertEquals("apps/widget/artifact-0-app.jar", file.relativePath());
         assertEquals(3L, file.oldSizeBytes(), "the old content is three bytes");
@@ -641,7 +641,7 @@ class BuildReleaseRunnerTest {
         List<BuildReleaseFile> captured =
                 world.captured.forBatch(TENANT, release.batch().id());
         assertEquals(1, captured.size());
-        BuildReleaseFile file = captured.get(0);
+        BuildReleaseFile file = captured.getFirst();
         assertEquals(BuildReleaseFileAction.CREATED, file.action(), "the target had no such file");
         assertNull(file.oldSha256(), "there was no old content to keep");
         assertNull(file.backupPath());

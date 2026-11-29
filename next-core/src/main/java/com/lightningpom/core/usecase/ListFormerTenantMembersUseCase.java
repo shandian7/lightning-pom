@@ -11,7 +11,6 @@ import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -109,27 +108,25 @@ public final class ListFormerTenantMembersUseCase {
         // changes nothing.
         Map<UUID, UserAccount> accounts = users.findByIds(removedIds);
         Set<UUID> stillMembers = users.membersAmong(tenant, removedIds);
-        List<FormerMember> members = new ArrayList<>();
-        for (Removal removal : latest.values()) {
-            if (stillMembers.contains(removal.userId())) {
-                continue;
-            }
-            UserAccount existing = accounts.get(removal.userId());
-            members.add(
-                    existing == null
+        List<FormerMember> members = latest.values().stream()
+                .filter(removal -> !stillMembers.contains(removal.userId()))
+                .map(removal -> {
+                    UserAccount existing = accounts.get(removal.userId());
+                    return existing == null
                             ? new FormerMember(removal.userId(), null, null, removal.seq(), removal.occurredAt())
                             : new FormerMember(
                                     removal.userId(),
                                     existing.loginName(),
                                     existing.displayName(),
                                     removal.seq(),
-                                    removal.occurredAt()));
-        }
-        members.sort(Comparator.comparingLong(FormerMember::removedAtSeq)
-                .reversed()
-                .thenComparing(
-                        member -> member.loginName() == null ? member.userId().toString() : member.loginName()));
-        return new FormerReading(List.copyOf(members), complete, events);
+                                    removal.occurredAt());
+                })
+                .sorted(Comparator.comparingLong(FormerMember::removedAtSeq)
+                        .reversed()
+                        .thenComparing(member ->
+                                member.loginName() == null ? member.userId().toString() : member.loginName()))
+                .toList();
+        return new FormerReading(members, complete, events);
     }
 
     /**
@@ -146,7 +143,7 @@ public final class ListFormerTenantMembersUseCase {
         }
         try {
             return new Removal(UUID.fromString(target.substring(USER_TARGET_PREFIX.length())), seq, event.occurredAt());
-        } catch (IllegalArgumentException notAnId) {
+        } catch (IllegalArgumentException _) {
             // Events are written by this delivery, so a target that is not an id is either a future shape this
             // code has not been told about or a tampered row. Neither is a person to offer to re-add; skipping
             // keeps one odd event from failing the whole read for an operator who wants the other eleven.

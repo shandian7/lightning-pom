@@ -267,11 +267,11 @@ class FileInterruptedTransferContractTest {
             long noticed = Duration.ofNanos(System.nanoTime() - beforeCancel).toMillis();
 
             assertFalse(reportedSuccess.get(), "the push reported success after it was cancelled");
-            assertInstanceOf(
+            FileTransferRejectedException rejected = assertInstanceOf(
                     FileTransferRejectedException.class,
                     failure.get(),
                     "a cancel is an answer, not a lost session: " + failure.get());
-            assertEquals(ErrorCode.CANCELLED, ((FileTransferRejectedException) failure.get()).code());
+            assertEquals(ErrorCode.CANCELLED, rejected.code());
             assertTrue(
                     noticed < NOTICEABLE_MILLIS, "the driver took " + noticed + "ms to wake on a cancel it asked for");
 
@@ -409,8 +409,9 @@ class FileInterruptedTransferContractTest {
             sender.join(Duration.ofSeconds(30));
 
             assertFalse(reportedSuccess.get(), "the driver shipped a transfer somebody had given up on");
-            assertInstanceOf(FileTransferRejectedException.class, failure.get(), String.valueOf(failure.get()));
-            assertEquals(ErrorCode.CANCELLED, ((FileTransferRejectedException) failure.get()).code());
+            FileTransferRejectedException rejected =
+                    assertInstanceOf(FileTransferRejectedException.class, failure.get(), String.valueOf(failure.get()));
+            assertEquals(ErrorCode.CANCELLED, rejected.code());
             assertEquals(
                     "another control plane was asked",
                     failure.get().getMessage(),
@@ -467,8 +468,9 @@ class FileInterruptedTransferContractTest {
             long noticed = Duration.ofNanos(System.nanoTime() - beforeCancel).toMillis();
 
             assertFalse(reportedSuccess.get(), "the pull reported success after it was cancelled");
-            assertInstanceOf(FileTransferRejectedException.class, failure.get(), String.valueOf(failure.get()));
-            assertEquals(ErrorCode.CANCELLED, ((FileTransferRejectedException) failure.get()).code());
+            FileTransferRejectedException rejected =
+                    assertInstanceOf(FileTransferRejectedException.class, failure.get(), String.valueOf(failure.get()));
+            assertEquals(ErrorCode.CANCELLED, rejected.code());
             assertTrue(
                     noticed < NOTICEABLE_MILLIS,
                     "the receiver took " + noticed + "ms to wake on a cancel it asked for");

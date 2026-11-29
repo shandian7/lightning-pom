@@ -170,7 +170,7 @@ public final class CommandBatchDispatcher {
             initiator = UUID.fromString(batch.requestedBy());
             snapshot = permissions.resolve(batch.tenant(), batch.requestedBy());
             roles = users.rolesOf(initiator, batch.tenant());
-        } catch (RuntimeException refused) {
+        } catch (RuntimeException _) {
             failAll(batch, pending, "initiator cannot be resolved");
             return;
         }

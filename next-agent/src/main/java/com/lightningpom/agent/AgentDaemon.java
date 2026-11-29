@@ -184,11 +184,8 @@ public final class AgentDaemon {
     }
 
     private static ScheduledExecutorService beatScheduler() {
-        return Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "lightningpom-heartbeat");
-            thread.setDaemon(true);
-            return thread;
-        });
+        return Executors.newSingleThreadScheduledExecutor(
+                Thread.ofPlatform().name("lightningpom-heartbeat").daemon().factory());
     }
 
     /** @return false when the wait was interrupted and the daemon should stop. */

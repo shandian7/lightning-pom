@@ -199,11 +199,11 @@ public final class TransferSpool implements SpoolLeftoverSource {
                     try {
                         delivered.add(new SpoolLeftovers.Delivered(
                                 transferId, Files.size(file), ContentDigest.hexOfEntireFile(file)));
-                    } catch (IOException unreadable) {
+                    } catch (IOException _) {
                         // A file we cannot read is not evidence; the age sweep will take it eventually.
                     }
                 }
-            } catch (IOException e) {
+            } catch (IOException _) {
                 return new SpoolLeftovers(delivered, List.of());
             }
         }
@@ -268,12 +268,12 @@ public final class TransferSpool implements SpoolLeftoverSource {
                         Files.deleteIfExists(file);
                         dropped++;
                     }
-                } catch (IOException raced) {
+                } catch (IOException _) {
                     // Somebody else got to it first, or the filesystem disagreed; a stale temp file is not a
                     // reason to fail the download that was asked for.
                 }
             }
-        } catch (IOException unreadable) {
+        } catch (IOException _) {
             return dropped;
         }
         return dropped;
@@ -286,7 +286,7 @@ public final class TransferSpool implements SpoolLeftoverSource {
     public void discard(Path file) {
         try {
             Files.deleteIfExists(file);
-        } catch (IOException leftBehind) {
+        } catch (IOException _) {
             // The collector and the operator's own cleanup have the file's path; nothing useful is left to do
             // from here, and throwing would replace the real failure with this one.
         }
@@ -356,13 +356,13 @@ public final class TransferSpool implements SpoolLeftoverSource {
                 if (Files.isRegularFile(path)) {
                     try {
                         total += Files.size(path);
-                    } catch (IOException unreadable) {
+                    } catch (IOException _) {
                         // A file this process cannot measure is a file it does not count; the next check
                         // walks the ground again and may measure it then.
                     }
                 }
             }
-        } catch (IOException unreadable) {
+        } catch (IOException _) {
             return total;
         }
         return total;
@@ -409,7 +409,7 @@ public final class TransferSpool implements SpoolLeftoverSource {
             for (Path path : tree.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(path);
             }
-        } catch (IOException leftBehind) {
+        } catch (IOException _) {
             // The collector and the retention sweep will find it again; failing here would replace the
             // reason the sweep was running with a second one.
         }

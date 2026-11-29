@@ -177,7 +177,7 @@ class JdbcOperatorSessionRegistryTest {
                     List.of("bob", "alice"),
                     all.stream().map(SessionRegistry.Session::loginName).toList(),
                     "newest activity first, and the name comes from the account row rather than a second query");
-            assertEquals("Bob", all.get(0).displayName());
+            assertEquals("Bob", all.getFirst().displayName());
 
             assertTrue(
                     registry.listInTenant(TenantId.STANDALONE, AT.plusSeconds(11))

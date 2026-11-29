@@ -16,6 +16,7 @@ import com.lightningpom.protocol.FileOpenAck;
 import com.lightningpom.protocol.MsgType;
 import com.lightningpom.protocol.OpaqueBytes;
 import com.lightningpom.protocol.ProtocolVersion;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -47,7 +48,7 @@ class FileTransferFramesTest {
                 List.of(1, 3),
                 roundTrip(MsgType.FILE_OPEN_ACK, ack, FileOpenAck.class).missingBlocks());
 
-        byte[] block = "01234567".getBytes();
+        byte[] block = "01234567".getBytes(StandardCharsets.UTF_8);
         FileChunk chunk = new FileChunk(TRANSFER, 0, FileChunk.digestOf(block), Base64Bytes.of(block));
         FileChunk decoded = roundTrip(MsgType.FILE_CHUNK, chunk, FileChunk.class);
         assertTrue(decoded.digestMatches(block), "the block digest still describes the same bytes");

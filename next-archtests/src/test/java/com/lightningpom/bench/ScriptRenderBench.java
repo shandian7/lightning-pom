@@ -30,11 +30,14 @@ public class ScriptRenderBench {
     private static final Map<String, String> VARIABLES = Map.of("name", "web-01", "env", "prod", "region", "cn-east");
     private static final Map<String, String> SECRETS = Map.of("token", "s3cr3t-value");
 
-    private final String body =
-            "set -e\necho \"deploy {name} {env}\"\ncurl -H 'Authorization: Bearer ${token}' http://127.0.0.1:8080/health\n";
+    private static final String BODY = """
+            set -e
+            echo "deploy {name} {env}"
+            curl -H 'Authorization: Bearer ${token}' http://127.0.0.1:8080/health
+            """;
 
     @Benchmark
     public String render() {
-        return ScriptTemplate.render(body, VARIABLES, SECRETS);
+        return ScriptTemplate.render(BODY, VARIABLES, SECRETS);
     }
 }

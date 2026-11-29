@@ -52,7 +52,7 @@ class ListFormerTenantMembersUseCaseTest {
                 new ListFormerTenantMembersUseCase(users, chains, 500, 50_000).list(owner(admin));
 
         assertEquals(1, reading.members().size(), "one person left, one row out: " + reading.members());
-        ListFormerTenantMembersUseCase.FormerMember member = reading.members().get(0);
+        ListFormerTenantMembersUseCase.FormerMember member = reading.members().getFirst();
         assertEquals(gone, member.userId(), "the id is the one /tenants/members takes");
         assertEquals("former.gone", member.loginName(), "with a name an operator can recognise");
         assertEquals(NOW, member.removedAt());
@@ -100,7 +100,7 @@ class ListFormerTenantMembersUseCaseTest {
                 1, reading.members().size(), "left, came back, left again is one person, not two rows to grant twice");
         assertEquals(
                 NOW.plusSeconds(600),
-                reading.members().get(0).removedAt(),
+                reading.members().getFirst().removedAt(),
                 "and the removal on show is the one still in effect");
     }
 
@@ -187,8 +187,8 @@ class ListFormerTenantMembersUseCaseTest {
                 1,
                 reading.members().size(),
                 "a removal this tenant performed does not disappear because the account row went away");
-        assertEquals(ghost, reading.members().get(0).userId());
-        assertNull(reading.members().get(0).loginName(), "the name is absent, the id is not");
+        assertEquals(ghost, reading.members().getFirst().userId());
+        assertNull(reading.members().getFirst().loginName(), "the name is absent, the id is not");
     }
 
     @Test
@@ -210,7 +210,7 @@ class ListFormerTenantMembersUseCaseTest {
                 reading.members().size(),
                 "a create and a suspension are not departures, and one unparseable target does not fail the "
                         + "read for the person who really left");
-        assertEquals(other, reading.members().get(0).userId());
+        assertEquals(other, reading.members().getFirst().userId());
     }
 
     @Test

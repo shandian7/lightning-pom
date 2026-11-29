@@ -190,7 +190,7 @@ public final class PipelineSimulationPlanner {
                 throw new IllegalArgumentException("status is not terminal");
             }
             return status;
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException _) {
             errors.add(definition.stageKey() + ": invalid simulated status " + requested);
             return PipelineStageStatus.SUCCEEDED;
         }
@@ -251,7 +251,7 @@ public final class PipelineSimulationPlanner {
             indegree.put(stage.stageKey(), stage.dependsOn().size());
             stage.dependsOn()
                     .forEach(dependency -> dependents
-                            .computeIfAbsent(dependency.stageKey(), ignored -> new ArrayList<>())
+                            .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
                             .add(stage.stageKey()));
         });
         java.util.PriorityQueue<String> ready =

@@ -59,7 +59,7 @@ public final class AgentVersions {
         try {
             parse(value);
             return true;
-        } catch (IllegalArgumentException refused) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }
@@ -100,7 +100,7 @@ public final class AgentVersions {
             }
             try {
                 numbers[index] = Integer.parseInt(part);
-            } catch (NumberFormatException tooLarge) {
+            } catch (NumberFormatException _) {
                 throw new IllegalArgumentException("not a version: " + value);
             }
         }

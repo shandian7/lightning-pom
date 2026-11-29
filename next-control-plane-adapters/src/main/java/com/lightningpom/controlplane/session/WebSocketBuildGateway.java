@@ -89,7 +89,7 @@ public class WebSocketBuildGateway implements BuildGateway {
             AgentId id;
             try {
                 id = AgentId.parse(requestedRunnerId);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException _) {
                 throw new BuildRunnerUnavailableException(
                         BuildRunnerUnavailableException.Reason.UNKNOWN,
                         "no runner " + requestedRunnerId + " in this tenant");
@@ -120,7 +120,7 @@ public class WebSocketBuildGateway implements BuildGateway {
                     BuildRunnerUnavailableException.Reason.AMBIGUOUS,
                     connected.size() + " runners are connected; name the one this build should use");
         }
-        return connected.get(0);
+        return connected.getFirst();
     }
 
     @Override
@@ -253,7 +253,7 @@ public class WebSocketBuildGateway implements BuildGateway {
 
     private Transcript transcript(String requestId) {
         synchronized (transcripts) {
-            return transcripts.computeIfAbsent(requestId, key -> new Transcript());
+            return transcripts.computeIfAbsent(requestId, _ -> new Transcript());
         }
     }
 
@@ -309,7 +309,7 @@ public class WebSocketBuildGateway implements BuildGateway {
             chunks.add(chunk);
             chars += chunk.text().length();
             while (chars > MAX_TRANSCRIPT_CHARS && chunks.size() > 1) {
-                BuildLogChunk dropped = chunks.remove(0);
+                BuildLogChunk dropped = chunks.removeFirst();
                 chars -= dropped.text().length();
             }
         }

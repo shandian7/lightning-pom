@@ -401,12 +401,12 @@ class FileApiTest {
                 .andExpect(jsonPath("$.sizeBytes").value(CONTENT.length))
                 .andReturn();
 
-        FilePush request = pushGateway.requests.get(0);
+        FilePush request = pushGateway.requests.getFirst();
         // The spool builds this path with the platform's own separators; a literal "/" here only passes on
         // the machine whose filesystem happens to use them.
         assertThat(String.valueOf(request.source()).replace(File.separatorChar, '/'))
                 .startsWith("target/file-api-spool/uploads/");
-        assertThat(pushGateway.delivered.get(0))
+        assertThat(pushGateway.delivered.getFirst())
                 .as("the bytes the agent was promised, read at that moment")
                 .isEqualTo(CONTENT);
 
@@ -430,7 +430,7 @@ class FileApiTest {
         assertThat(events).allMatch(entry -> entry.event().target().equals("file/" + transferId));
         // The declaration has to be on the record before any byte moved, not only in the summary afterwards:
         // that is what lets a reader tell "the file the operator meant" from "the file that arrived".
-        assertThat(events.get(0).event().detail())
+        assertThat(events.getFirst().event().detail())
                 .contains("outcome=started", "sizeBytes=" + CONTENT.length, "sha256=" + sha256Hex(CONTENT));
         assertThat(events.get(1).event().detail())
                 .contains("outcome=ok", "sizeBytes=" + CONTENT.length, "sha256=" + sha256Hex(CONTENT));
@@ -496,7 +496,7 @@ class FileApiTest {
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"app.log\""))
                 .andExpect(header().string("X-File-Sha256", sha256Hex(CONTENT)));
 
-        assertThat(pullGateway.requests.get(0).destination()).doesNotExist();
+        assertThat(pullGateway.requests.getFirst().destination()).doesNotExist();
         assertThat(transfers().subList(mark, transfers().size()))
                 .extracting(entry -> entry.event().action())
                 .containsExactly(PullFileUseCase.START_ACTION, PullFileUseCase.FINISH_ACTION);
@@ -593,7 +593,7 @@ class FileApiTest {
 
         List<AuditChainEntry> events = transfers().subList(mark, transfers().size());
         assertThat(events).hasSize(2);
-        assertThat(events.get(0).event().action()).isEqualTo(PushFileUseCase.START_ACTION);
+        assertThat(events.getFirst().event().action()).isEqualTo(PushFileUseCase.START_ACTION);
         assertThat(events.get(1).event().detail()).contains("outcome=failed", "code=NOT_SUPPORTED");
         assertUploadSpoolIsEmpty();
     }
@@ -728,7 +728,7 @@ class FileApiTest {
         List<TransferLedger.Transfer> rows = ledger.recent(TenantId.STANDALONE, id, 10);
         assertThat(rows).as("the push registered the transfer before it failed").isNotEmpty();
         assertThat(rows).allMatch(row -> row.state() != TransferLedger.State.IN_FLIGHT);
-        assertThat(rows.get(0).state()).isEqualTo(TransferLedger.State.FAILED);
+        assertThat(rows.getFirst().state()).isEqualTo(TransferLedger.State.FAILED);
     }
 
     /**
@@ -927,8 +927,8 @@ class FileApiTest {
         assertThat(control.requests).containsExactly(new CancelCall(id, transferId, "wrong host"));
         List<AuditChainEntry> events = transfers().subList(mark, transfers().size());
         assertThat(events).extracting(entry -> entry.event().action()).containsExactly(CancelTransferUseCase.ACTION);
-        assertThat(events.get(0).event().target()).isEqualTo("file/" + transferId);
-        assertThat(events.get(0).event().detail()).contains("agent=" + id, "reason=wrong host");
+        assertThat(events.getFirst().event().target()).isEqualTo("file/" + transferId);
+        assertThat(events.getFirst().event().detail()).contains("agent=" + id, "reason=wrong host");
         assertThat(ledger.find(TenantId.STANDALONE, transferId).orElseThrow().state())
                 .isEqualTo(TransferLedger.State.IN_FLIGHT);
     }

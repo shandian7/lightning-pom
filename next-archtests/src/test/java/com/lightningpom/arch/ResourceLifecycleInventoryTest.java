@@ -260,7 +260,7 @@ class ResourceLifecycleInventoryTest {
         for (Map.Entry<String, String> sample : samples.entrySet()) {
             Map<String, List<Hit>> scan = scan(Map.of("sample/Shape.java", sample.getValue()));
             List<Hit> hits = scan.values().stream().flatMap(List::stream).toList();
-            if (hits.size() != 1 || !hits.get(0).kind().equals(sample.getKey())) {
+            if (hits.size() != 1 || !hits.getFirst().kind().equals(sample.getKey())) {
                 missed.add(sample.getKey() + " sample produced " + hits);
             }
         }
@@ -336,7 +336,7 @@ class ResourceLifecycleInventoryTest {
     private static Map<String, List<String>> claimedShapes(List<Row> rows) {
         Map<String, List<String>> out = new TreeMap<>();
         for (Row row : rows) {
-            out.computeIfAbsent(row.key(), key -> new ArrayList<>()).addAll(row.shapes());
+            out.computeIfAbsent(row.key(), _ -> new ArrayList<>()).addAll(row.shapes());
         }
         for (Map.Entry<String, List<String>> entry : out.entrySet()) {
             entry.setValue(entry.getValue().stream().sorted().toList());
@@ -443,7 +443,7 @@ class ResourceLifecycleInventoryTest {
                 for (Map.Entry<String, Pattern> entry : GRAMMAR.entrySet()) {
                     Matcher matcher = entry.getValue().matcher(line);
                     while (matcher.find()) {
-                        out.computeIfAbsent(entry.getKey() + "\t" + source.getKey(), key -> new ArrayList<>())
+                        out.computeIfAbsent(entry.getKey() + "\t" + source.getKey(), _ -> new ArrayList<>())
                                 .add(new Hit(entry.getKey(), source.getKey(), number + 1, matcher.group()));
                     }
                 }

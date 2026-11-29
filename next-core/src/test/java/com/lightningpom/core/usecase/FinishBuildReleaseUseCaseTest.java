@@ -58,8 +58,8 @@ class FinishBuildReleaseUseCaseTest {
         assertEquals(2, finished.artifactCount());
         assertEquals(100L, finished.artifactBytes());
         assertEquals(1, fixture.audit.events.size());
-        assertEquals("build.release.finish", fixture.audit.events.get(0).action());
-        assertEquals("release/" + target.id(), fixture.audit.events.get(0).target());
+        assertEquals("build.release.finish", fixture.audit.events.getFirst().action());
+        assertEquals("release/" + target.id(), fixture.audit.events.getFirst().target());
     }
 
     @Test
@@ -76,8 +76,8 @@ class FinishBuildReleaseUseCaseTest {
         assertEquals(1, finished.failedCount());
         assertEquals(2, finished.artifactCount());
         assertEquals(1, fixture.audit.events.size());
-        assertEquals("release/" + batch.id(), fixture.audit.events.get(0).target());
-        assertTrue(fixture.audit.events.get(0).detail().contains("count=1"));
+        assertEquals("release/" + batch.id(), fixture.audit.events.getFirst().target());
+        assertTrue(fixture.audit.events.getFirst().detail().contains("count=1"));
     }
 
     @Test

@@ -324,7 +324,7 @@ class FileTransferContractTest {
                     reports.stream().sorted().toList().equals(reports),
                     "a report never walks the bytes backwards: " + reports);
             assertTrue(
-                    reports.get(reports.size() - 1) >= ProgressWatch.MIN_BYTES,
+                    reports.getLast() >= ProgressWatch.MIN_BYTES,
                     "and at least one megabyte was named, which is the floor the row is written on: " + reports);
             assertTrue(
                     reports.stream().allMatch(bytes -> bytes <= data.length),
@@ -488,10 +488,10 @@ class FileTransferContractTest {
 
         List<AuditChainEntry> events = eventsOf(transferId);
         assertEquals(2, events.size(), "one start and one finish");
-        assertEquals(PushFileUseCase.START_ACTION, events.get(0).event().action());
+        assertEquals(PushFileUseCase.START_ACTION, events.getFirst().event().action());
         assertEquals(PushFileUseCase.FINISH_ACTION, events.get(1).event().action());
-        assertEquals(events.get(0).seq() + 1, events.get(1).seq(), "nothing was chained between the pair");
-        assertEquals(events.get(0).hash(), events.get(1).prevHash());
+        assertEquals(events.getFirst().seq() + 1, events.get(1).seq(), "nothing was chained between the pair");
+        assertEquals(events.getFirst().hash(), events.get(1).prevHash());
         assertTrue(
                 events.get(1).event().detail().contains("outcome=ok"),
                 events.get(1).event().detail());

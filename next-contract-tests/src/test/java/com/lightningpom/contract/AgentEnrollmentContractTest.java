@@ -198,10 +198,7 @@ class AgentEnrollmentContractTest {
     }
 
     private Thread startDaemon(AgentSettings settings, String threadName) {
-        Thread daemon = new Thread(() -> new AgentDaemon(settings).run(), threadName);
-        daemon.setDaemon(true);
-        daemon.start();
-        return daemon;
+        return Thread.ofPlatform().name(threadName).daemon().start(() -> new AgentDaemon(settings).run());
     }
 
     private AgentRecord awaitAgent(TenantId tenant) {
@@ -227,7 +224,7 @@ class AgentEnrollmentContractTest {
                 .until(() -> {
                     try {
                         return !Files.readString(marker).trim().isEmpty();
-                    } catch (IOException notYetWritten) {
+                    } catch (IOException _) {
                         // the machine's own thread creates this file a moment after the row appears
                         return false;
                     }

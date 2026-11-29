@@ -175,7 +175,7 @@ public final class OidcTokenVerifier {
 
     private static OidcProviderClient.SigningKey select(List<OidcProviderClient.SigningKey> keys, String kid) {
         if (kid == null) {
-            return keys.size() == 1 ? keys.get(0) : null;
+            return keys.size() == 1 ? keys.getFirst() : null;
         }
         for (OidcProviderClient.SigningKey key : keys) {
             if (kid.equals(key.kid())) {

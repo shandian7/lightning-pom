@@ -8,7 +8,6 @@ import com.lightningpom.core.system.UsageStatsStore;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,11 +41,10 @@ public final class UsageStatsService {
         bucket(timeline, store.buildsRequestedSince(tenant, from), 0);
         bucket(timeline, store.transfersOpenedSince(tenant, from), 1);
         bucket(timeline, store.alertsEvaluatedSince(tenant, from), 2);
-        List<DayView> daysOut = new ArrayList<>();
-        for (Map.Entry<LocalDate, long[]> entry : timeline.entrySet()) {
-            daysOut.add(new DayView(
-                    entry.getKey().toString(), entry.getValue()[0], entry.getValue()[1], entry.getValue()[2]));
-        }
+        List<DayView> daysOut = timeline.entrySet().stream()
+                .map(entry -> new DayView(
+                        entry.getKey().toString(), entry.getValue()[0], entry.getValue()[1], entry.getValue()[2]))
+                .toList();
         UsageStatsStore.UsageCounts counts = store.counts(tenant);
         return new UsageView(
                 new CurrentView(

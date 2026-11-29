@@ -145,35 +145,31 @@ public class JdbcGitRepositoryStore implements GitRepositoryStore {
         return secret == null ? null : secret.keyVersion();
     }
 
-    private static final RowMapper<GitRepository> MAPPER = new RowMapper<>() {
-        @Override
-        public GitRepository mapRow(ResultSet rs, int rowNum) throws SQLException {
-            RepositoryKind kind = RepositoryKind.valueOf(rs.getString("kind"));
-            SealedSecret secret = sealed(rs, "secret_ciphertext", "key_version");
-            SealedSecret svnSecret = sealed(rs, "svn_secret_ciphertext", "svn_key_version");
-            return new GitRepository(
-                    UUID.fromString(rs.getString("id")),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    kind,
-                    rs.getString("url"),
-                    rs.getString("username"),
-                    secret,
-                    rs.getString("svn_url"),
-                    rs.getString("svn_username"),
-                    svnSecret,
-                    rs.getString("svn_trust_anchor"),
-                    rs.getString("svn_depth"),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
+    private static SealedSecret sealed(ResultSet rs, String cipherColumn, String versionColumn) throws SQLException {
+        String ciphertext = rs.getString(cipherColumn);
+        if (ciphertext == null) {
+            return null;
         }
+        return new SealedSecret(ciphertext, rs.getInt(versionColumn));
+    }
 
-        private static SealedSecret sealed(ResultSet rs, String cipherColumn, String versionColumn)
-                throws SQLException {
-            String ciphertext = rs.getString(cipherColumn);
-            if (ciphertext == null) {
-                return null;
-            }
-            return new SealedSecret(ciphertext, rs.getInt(versionColumn));
-        }
+    private static final RowMapper<GitRepository> MAPPER = (rs, _) -> {
+        RepositoryKind kind = RepositoryKind.valueOf(rs.getString("kind"));
+        SealedSecret secret = sealed(rs, "secret_ciphertext", "key_version");
+        SealedSecret svnSecret = sealed(rs, "svn_secret_ciphertext", "svn_key_version");
+        return new GitRepository(
+                UUID.fromString(rs.getString("id")),
+                TenantId.parse(rs.getString("tenant_id")),
+                kind,
+                rs.getString("url"),
+                rs.getString("username"),
+                secret,
+                rs.getString("svn_url"),
+                rs.getString("svn_username"),
+                svnSecret,
+                rs.getString("svn_trust_anchor"),
+                rs.getString("svn_depth"),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")));
     };
 }

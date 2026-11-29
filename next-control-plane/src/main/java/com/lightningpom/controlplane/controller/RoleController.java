@@ -120,7 +120,7 @@ public class RoleController {
             try {
                 type = ResourceType.valueOf(body.resourceType());
                 kind = ScopeKind.valueOf(body.kind());
-            } catch (RuntimeException bad) {
+            } catch (RuntimeException _) {
                 throw new RoleValidationException(
                         "INVALID_RESOURCE_TYPE", "resourceType/kind is not a known scope value");
             }
@@ -129,7 +129,7 @@ public class RoleController {
             for (String id : raw) {
                 try {
                     ids.add(UUID.fromString(id));
-                } catch (RuntimeException bad) {
+                } catch (RuntimeException _) {
                     throw new RoleValidationException("INVALID_RESOURCE_ID", "a scope id is not a UUID");
                 }
             }

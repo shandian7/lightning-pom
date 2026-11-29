@@ -60,7 +60,7 @@ class CancelBuildReleaseUseCaseTest {
         assertTrue(fixture.store.cancelRequested(TENANT, batch.id()));
         assertEquals(3, view.targets().size());
         assertEquals(1, fixture.audit.events.size());
-        AuditEvent event = fixture.audit.events.get(0);
+        AuditEvent event = fixture.audit.events.getFirst();
         assertEquals("build.release.cancel", event.action());
         assertEquals("release/" + batch.id(), event.target());
         assertEquals("operator-1", event.actor());

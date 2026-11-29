@@ -133,7 +133,7 @@ class ListTenantMembersUseCaseTest {
 
         assertEquals(
                 UserAccount.Status.DISABLED,
-                members.get(0).status(),
+                members.getFirst().status(),
                 "a member who cannot sign in is still a member, and the list is where that becomes visible");
         assertFalse(
                 members.toString().contains("$argon2id"),

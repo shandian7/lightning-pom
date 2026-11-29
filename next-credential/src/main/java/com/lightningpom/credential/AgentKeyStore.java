@@ -59,7 +59,7 @@ public final class AgentKeyStore {
             return Files.readString(directory.resolve(ENROLLED_FILE))
                     .trim()
                     .equals(identity.publicKey().toHex());
-        } catch (IOException never) {
+        } catch (IOException _) {
             return false;
         }
     }
@@ -84,7 +84,7 @@ public final class AgentKeyStore {
             Files.writeString(staging, identity.publicKey().toHex());
             try {
                 Files.move(staging, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
+            } catch (AtomicMoveNotSupportedException _) {
                 // Some filesystems cannot promise the rename is atomic; the move is still all-or-nothing
                 // from a reader's point of view, unlike truncating the marker in place.
                 Files.move(staging, marker, StandardCopyOption.REPLACE_EXISTING);
@@ -164,7 +164,7 @@ public final class AgentKeyStore {
             ensureOwnerOnly(staging);
             try {
                 Files.move(staging, file, StandardCopyOption.ATOMIC_MOVE);
-            } catch (FileAlreadyExistsException existing) {
+            } catch (FileAlreadyExistsException _) {
                 return false;
             } catch (AtomicMoveNotSupportedException unsupported) {
                 throw new IOException("the private key directory does not support atomic moves", unsupported);
@@ -217,7 +217,7 @@ public final class AgentKeyStore {
             signer.update(INTEGRATION_PROBE);
             byte[] signature = signer.sign();
             return Ed25519.verify(encodedPublicKey, OpaqueBytes.of(signature), INTEGRATION_PROBE);
-        } catch (GeneralSecurityException e) {
+        } catch (GeneralSecurityException _) {
             return false;
         }
     }

@@ -96,21 +96,20 @@ public final class ChangeSwarmClusterUseCase {
 
         gateways.changeCluster(DockerReadScope.resolve(agents, tenant, agentId), action, args);
 
-        String detail;
-        switch (action) {
-            case INIT -> detail = AuditDetails.of("force", Boolean.TRUE.equals(args.force()));
-            case JOIN -> detail = AuditDetails.of("count", args.remoteAddrs().size());
-            case LEAVE -> detail = AuditDetails.of("force", args.force());
-            case REMOVE_NODE -> detail = AuditDetails.of("node", args.nodeId());
+        String detail = switch (action) {
+            case INIT -> AuditDetails.of("force", Boolean.TRUE.equals(args.force()));
+            case JOIN -> AuditDetails.of("count", args.remoteAddrs().size());
+            case LEAVE -> AuditDetails.of("force", args.force());
+            case REMOVE_NODE -> AuditDetails.of("node", args.nodeId());
             case UPDATE_NODE ->
-                detail = args.availability() != null && args.role() != null
+                args.availability() != null && args.role() != null
                         ? AuditDetails.of(
                                 "node", args.nodeId(), "availability", args.availability(), "role", args.role())
                         : args.availability() != null
                                 ? AuditDetails.of("node", args.nodeId(), "availability", args.availability())
                                 : AuditDetails.of("node", args.nodeId(), "role", args.role());
             default -> throw new IllegalArgumentException(action + " is not a cluster action");
-        }
+        };
         try {
             unitOfWork.run(() -> {
                 audit.append(

@@ -114,7 +114,7 @@ class PackagedDeliveryConformanceTest {
                         + " next-control-plane jar has no Main-Class, so a second entry is a file that starts"
                         + " with an error and looks like a packaging mistake; anything else in here is a"
                         + " dependency that the executable jar already carries in its own BOOT-INF/lib");
-        String jar = app.get(0);
+        String jar = app.getFirst();
         assertTrue(
                 jar.equals("next-control-plane.jar"),
                 "the one jar in app/ is " + jar + ", which is not the executable artifact this"
@@ -136,7 +136,7 @@ class PackagedDeliveryConformanceTest {
     void thePackagedControlPlaneCarriesTheLibrariesItNeedsToStart() throws IOException {
         Path jar = explodedRoot("control-plane")
                 .resolve("app")
-                .resolve(children(explodedRoot("control-plane").resolve("app")).get(0));
+                .resolve(children(explodedRoot("control-plane").resolve("app")).getFirst());
         List<String> libs;
         try (JarFile packed = new JarFile(jar.toFile())) {
             libs = packed.stream()
@@ -161,7 +161,7 @@ class PackagedDeliveryConformanceTest {
     void theOperatorInterfaceShipsInsideThePackagedJar() throws IOException {
         Path jar = explodedRoot("control-plane")
                 .resolve("app")
-                .resolve(children(explodedRoot("control-plane").resolve("app")).get(0));
+                .resolve(children(explodedRoot("control-plane").resolve("app")).getFirst());
         try (JarFile packed = new JarFile(jar.toFile())) {
             JarEntry shell = packed.getJarEntry("BOOT-INF/classes/static/index.html");
             assertNotNull(
@@ -191,7 +191,7 @@ class PackagedDeliveryConformanceTest {
     void thePackagedSlotCarriesNoStaleBundle() throws IOException {
         Path jar = explodedRoot("control-plane")
                 .resolve("app")
-                .resolve(children(explodedRoot("control-plane").resolve("app")).get(0));
+                .resolve(children(explodedRoot("control-plane").resolve("app")).getFirst());
         try (JarFile packed = new JarFile(jar.toFile())) {
             String prefix = "BOOT-INF/classes/static/";
             Map<String, String> assets = new TreeMap<>();
@@ -249,7 +249,7 @@ class PackagedDeliveryConformanceTest {
         List<String> app = children(agentHome);
         List<String> heads = app.stream().filter(name -> !name.equals("lib")).toList();
         assertEquals(1, heads.size(), "app/ holds " + heads + " besides lib/ - one agent jar belongs here");
-        String jarName = heads.get(0);
+        String jarName = heads.getFirst();
         assertTrue(
                 jarName.startsWith("next-agent") && jarName.endsWith(".jar"),
                 "the agent jar in app/ is named " + jarName);
@@ -622,11 +622,11 @@ class PackagedDeliveryConformanceTest {
 
             List<Element> logs = children(root, "log");
             assertEquals(1, logs.size(), "the WinSW definition does not carry exactly one <log>: " + definition);
-            assertEquals("roll", logs.get(0).getAttribute("mode"), "the WinSW log would grow without bound");
+            assertEquals("roll", logs.getFirst().getAttribute("mode"), "the WinSW log would grow without bound");
             List<Element> onfailure = children(root, "onfailure");
             assertEquals(1, onfailure.size(), "the WinSW definition does not say what to do on failure");
-            assertEquals("restart", onfailure.get(0).getAttribute("action"), "the WinSW service would not restart");
-            assertFalse(onfailure.get(0).getAttribute("delay").isEmpty(), "the WinSW restart delay is missing");
+            assertEquals("restart", onfailure.getFirst().getAttribute("action"), "the WinSW service would not restart");
+            assertFalse(onfailure.getFirst().getAttribute("delay").isEmpty(), "the WinSW restart delay is missing");
         }
     }
 
@@ -646,7 +646,7 @@ class PackagedDeliveryConformanceTest {
                         "bin/" + script + " in the " + component + " archive is not valid POSIX shell: " + output);
                 assertEquals(
                         "#!/bin/sh",
-                        Files.readAllLines(file).get(0),
+                        Files.readAllLines(file).getFirst(),
                         "bin/" + script + " no longer starts with a POSIX shell shebang");
             }
         }
@@ -710,7 +710,7 @@ class PackagedDeliveryConformanceTest {
     private static String textOf(Element parent, String tag) {
         List<Element> matches = children(parent, tag);
         assertFalse(matches.isEmpty(), "no <" + tag + "> under <" + parent.getTagName() + ">");
-        return matches.get(0).getTextContent().strip();
+        return matches.getFirst().getTextContent().strip();
     }
 
     private static List<Element> children(Element parent, String tag) {
@@ -965,7 +965,7 @@ class PackagedDeliveryConformanceTest {
                 1,
                 candidates.size(),
                 "expected exactly one " + component + " archive in " + matrixTarget() + ", found " + candidates);
-        return candidates.get(0).substring(0, candidates.get(0).length() - ".tar.gz".length());
+        return candidates.getFirst().substring(0, candidates.getFirst().length() - ".tar.gz".length());
     }
 
     private static Path archiveTop(String component) throws IOException {
@@ -985,7 +985,7 @@ class PackagedDeliveryConformanceTest {
                 List<Path> dirs = versions.filter(Files::isDirectory).toList();
                 assertTrue(
                         dirs.size() == 1, "each archive must hold exactly one release under releases/, found " + dirs);
-                return dirs.get(0);
+                return dirs.getFirst();
             }
         }
         return inner;

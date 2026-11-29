@@ -30,6 +30,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -100,13 +101,11 @@ public final class RetryPipelineStageUseCase {
         List<PipelineStageRun> rows = store.stages(tenant.value(), runId);
         List<PipelineStageSnapshot> definitions = store.runStageSnapshots(tenant.value(), runId);
         Set<String> descendants = descendants(definitions, stage.stageKey());
-        for (PipelineStageRun row : rows) {
-            if (!descendants.contains(row.stageKey())) {
-                continue;
-            }
-            if (row.rowRole() == PipelineStageRowRole.AGGREGATE && !row.isTerminal()) {
-                throw new PipelineStageNotRetryableException("a transitive descendant is still active");
-            }
+        boolean activeDescendant = rows.stream()
+                .filter(row -> descendants.contains(row.stageKey()))
+                .anyMatch(row -> row.rowRole() == PipelineStageRowRole.AGGREGATE && !row.isTerminal());
+        if (activeDescendant) {
+            throw new PipelineStageNotRetryableException("a transitive descendant is still active");
         }
         if (stage.execution().parentStageRunId() == null) {
             boolean activeInstance = rows.stream()
@@ -221,7 +220,7 @@ public final class RetryPipelineStageUseCase {
         for (PipelineStageSnapshot definition : definitions) {
             for (var dependency : definition.dependsOn()) {
                 dependents
-                        .computeIfAbsent(dependency.stageKey(), ignored -> new ArrayList<>())
+                        .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
                         .add(definition.stageKey());
             }
         }
@@ -242,11 +241,7 @@ public final class RetryPipelineStageUseCase {
         String value = stageRunId + "\n" + instanceKey + "\n" + targetKey;
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder out = new StringBuilder(64);
-            for (byte item : digest) {
-                out.append(String.format("%02x", item));
-            }
-            return out.toString();
+            return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);
         }

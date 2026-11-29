@@ -199,12 +199,12 @@ class TenantApiTest {
         assertEquals(2, founded.size(), "its first link is the founding, its second the switch into it");
         assertEquals(
                 CreateTenantUseCase.ACTION,
-                founded.get(0).event().action(),
+                founded.getFirst().event().action(),
                 "a brand-new tenant's chain starts at one, on its own head");
         assertEquals(SelectTenantUseCase.ACTION, founded.get(1).event().action());
         assertTrue(
-                founded.get(0).event().detail().contains("name=plant two"),
-                founded.get(0).event().detail());
+                founded.getFirst().event().detail().contains("name=plant two"),
+                founded.getFirst().event().detail());
     }
 
     /**

@@ -140,10 +140,10 @@ class FleetViewsUseCasesTest {
         assertEquals(1, first.records().size(), "the page holds one machine");
         assertEquals(2, first.total(), "the fleet holds both");
         assertEquals(2, first.pages(), "the fleet is two pages long");
-        assertEquals("edge-1", first.records().get(0).name(), "the first page");
+        assertEquals("edge-1", first.records().getFirst().name(), "the first page");
         assertEquals(
                 "edge-2",
-                second.records().get(0).name(),
+                second.records().getFirst().name(),
                 "the second page holds the next machine - a page that always answered with the first row"
                         + " would never reach the rest of the fleet");
     }
@@ -160,8 +160,8 @@ class FleetViewsUseCasesTest {
 
         assertEquals(1, first.records().size());
         assertEquals(2, first.total());
-        assertEquals("u-2", first.records().get(0).id(), "the newest first");
-        assertEquals("u-1", second.records().get(0).id(), "the second page holds the older attempt");
+        assertEquals("u-2", first.records().getFirst().id(), "the newest first");
+        assertEquals("u-1", second.records().getFirst().id(), "the second page holds the older attempt");
     }
 
     private static final class InMemoryAgents implements AgentStore {

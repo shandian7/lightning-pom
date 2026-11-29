@@ -72,7 +72,7 @@ abstract class StreamCallback implements ResultCallback<Frame> {
     static void closeQuietly(Closeable closeable) {
         try {
             closeable.close();
-        } catch (IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException _) {
             // The engine already closed it, or the transport died first; either way nothing is reading.
         }
     }

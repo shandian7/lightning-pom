@@ -269,7 +269,7 @@ class SchemaParityTest {
                 }
                 Matcher droppedColumn = ALTER_DROP_COLUMN.matcher(statement);
                 if (droppedColumn.find()) {
-                    out.computeIfAbsent(droppedColumn.group(1), ignored -> new LinkedHashSet<>())
+                    out.computeIfAbsent(droppedColumn.group(1), _ -> new LinkedHashSet<>())
                             .remove(droppedColumn.group(2));
                     continue;
                 }
@@ -289,8 +289,8 @@ class SchemaParityTest {
     @Test
     void theScanSeesTheWholeMigrationSet() throws IOException {
         List<String> found = migrations(SQLITE);
-        System.out.println("[T13-schema] migrations=" + found.size() + " first=" + found.get(0) + " last="
-                + found.get(found.size() - 1));
+        System.out.println(
+                "[T13-schema] migrations=" + found.size() + " first=" + found.getFirst() + " last=" + found.getLast());
         assertTrue(
                 found.size() >= MIGRATIONS_FLOOR,
                 "the listing found " + found.size()

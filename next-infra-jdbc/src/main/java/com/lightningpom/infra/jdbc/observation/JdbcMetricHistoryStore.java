@@ -173,7 +173,7 @@ public class JdbcMetricHistoryStore implements MetricHistoryStore {
                 SELECT_ROLLUPS,
                 rs -> {
                     long bucket = rs.getLong("bucket_start_epoch_millis");
-                    buckets.computeIfAbsent(bucket, ignored -> new ArrayList<>(7))
+                    buckets.computeIfAbsent(bucket, _ -> new ArrayList<>(7))
                             .add(new MetricPoint.MetricValue(
                                     AgentMetricKind.valueOf(rs.getString("metric")),
                                     rs.getDouble("avg_value"),

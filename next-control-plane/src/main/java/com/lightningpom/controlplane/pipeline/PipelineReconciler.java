@@ -252,7 +252,7 @@ public class PipelineReconciler implements ApplicationRunner {
             UUID buildRunId;
             try {
                 buildRunId = UUID.fromString(entry.targetId());
-            } catch (IllegalArgumentException notAnId) {
+            } catch (IllegalArgumentException _) {
                 return null;
             }
             return store.findStageByBuildRun(tenantId, buildRunId).orElse(null);

@@ -110,7 +110,7 @@ class UpdateCheckServiceTest {
             if (fail) {
                 throw new ReleaseChannelException("gitee is unreachable");
             }
-            return releases.isEmpty() ? Optional.empty() : Optional.of(releases.get(0));
+            return releases.isEmpty() ? Optional.empty() : Optional.of(releases.getFirst());
         }
 
         @Override

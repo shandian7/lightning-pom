@@ -50,7 +50,7 @@ class ListBuildReleasesUseCaseTest {
         List<BuildReleaseSnapshot> snapshots = fixture.useCase.listForRun(OPERATOR, TENANT, CONFIG, RUN, 20);
 
         assertEquals(1, snapshots.size());
-        assertEquals(1, snapshots.get(0).targets().size());
+        assertEquals(1, snapshots.getFirst().targets().size());
         assertEquals(20, fixture.releases.lastLimit);
     }
 
@@ -74,7 +74,7 @@ class ListBuildReleasesUseCaseTest {
         List<BuildReleaseSnapshot> snapshots = fixture.useCase.listForConfig(OPERATOR, TENANT, CONFIG, 5);
 
         assertEquals(1, snapshots.size());
-        assertEquals(2, snapshots.get(0).targets().size());
+        assertEquals(2, snapshots.getFirst().targets().size());
         assertEquals(5, fixture.releases.lastLimit);
     }
 

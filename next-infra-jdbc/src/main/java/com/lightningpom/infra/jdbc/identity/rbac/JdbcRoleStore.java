@@ -50,7 +50,7 @@ public class JdbcRoleStore implements RoleStore {
         String tenantId = tenant.toString();
         List<RoleRow> rows = jdbc.query(
                 ROLES,
-                (rs, rowNum) -> new RoleRow(
+                (rs, _) -> new RoleRow(
                         rs.getString("id"),
                         rs.getString("slug"),
                         rs.getString("name_key"),
@@ -65,7 +65,7 @@ public class JdbcRoleStore implements RoleStore {
         jdbc.query(
                 ACTIONS,
                 rs -> {
-                    actions.computeIfAbsent(rs.getString("role_id"), ignored -> new LinkedHashSet<>())
+                    actions.computeIfAbsent(rs.getString("role_id"), _ -> new LinkedHashSet<>())
                             .add(Action.valueOf(rs.getString("action")));
                 },
                 tenantId);
@@ -73,7 +73,7 @@ public class JdbcRoleStore implements RoleStore {
         jdbc.query(
                 MENUS,
                 rs -> {
-                    menus.computeIfAbsent(rs.getString("role_id"), ignored -> new LinkedHashSet<>())
+                    menus.computeIfAbsent(rs.getString("role_id"), _ -> new LinkedHashSet<>())
                             .add(rs.getString("menu_code"));
                 },
                 tenantId);
@@ -82,7 +82,7 @@ public class JdbcRoleStore implements RoleStore {
                 SCOPES,
                 rs -> {
                     scopeKinds
-                            .computeIfAbsent(rs.getString("role_id"), ignored -> new EnumMap<>(ResourceType.class))
+                            .computeIfAbsent(rs.getString("role_id"), _ -> new EnumMap<>(ResourceType.class))
                             .put(
                                     ResourceType.valueOf(rs.getString("resource_type")),
                                     ScopeKind.valueOf(rs.getString("kind")));
@@ -93,10 +93,9 @@ public class JdbcRoleStore implements RoleStore {
                 CUSTOM_IDS,
                 rs -> {
                     customIds
-                            .computeIfAbsent(rs.getString("role_id"), ignored -> new HashMap<>())
+                            .computeIfAbsent(rs.getString("role_id"), _ -> new HashMap<>())
                             .computeIfAbsent(
-                                    ResourceType.valueOf(rs.getString("resource_type")),
-                                    ignored -> new LinkedHashSet<>())
+                                    ResourceType.valueOf(rs.getString("resource_type")), _ -> new LinkedHashSet<>())
                             .add(UUID.fromString(rs.getString("resource_id")));
                 },
                 tenantId);

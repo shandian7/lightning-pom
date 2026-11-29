@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -212,17 +213,8 @@ public final class ServiceLogStore {
         }
         String normal = text.replace("\r\n", "\n").replace('\r', '\n');
         String[] raw = normal.split("\n", -1);
-        List<String> lines = new ArrayList<>();
-        for (int index = 0; index < raw.length; index++) {
-            if (index == 0 && dropFirstPartial) {
-                continue;
-            }
-            lines.add(raw[index]);
-        }
-        if (!lines.isEmpty() && lines.getLast().isEmpty()) {
-            lines.removeLast();
-        }
-        return lines;
+        int end = raw[raw.length - 1].isEmpty() ? raw.length - 1 : raw.length;
+        return Arrays.stream(raw, dropFirstPartial ? 1 : 0, end).toList();
     }
 
     private static int deleteTree(Path directory) {

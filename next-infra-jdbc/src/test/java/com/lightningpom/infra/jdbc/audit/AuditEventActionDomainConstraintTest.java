@@ -204,9 +204,9 @@ class AuditEventActionDomainConstraintTest {
                     keys.size(),
                     "audit_event declares " + keys + " foreign keys; action references"
                             + " audit_action.code exactly once");
-            assertEquals("audit_action", keys.get(0).get("table"));
-            assertEquals("action", keys.get(0).get("from"));
-            assertEquals("code", keys.get(0).get("to"));
+            assertEquals("audit_action", keys.getFirst().get("table"));
+            assertEquals("action", keys.getFirst().get("from"));
+            assertEquals("code", keys.getFirst().get("to"));
             List<String> triggers = jdbc.queryForList(
                     "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'audit_event'"
                             + " ORDER BY name",

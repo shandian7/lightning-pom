@@ -57,8 +57,7 @@ public final class PipelineExpressionCompiler {
             }
             if (Character.isLetter(current) || current == '_') {
                 int start = index++;
-                boolean propertyName =
-                        !out.isEmpty() && out.get(out.size() - 1).text().equals(".");
+                boolean propertyName = !out.isEmpty() && out.getLast().text().equals(".");
                 while (index < source.length()
                         && (Character.isLetterOrDigit(source.charAt(index))
                                 || source.charAt(index) == '_'
@@ -199,7 +198,7 @@ public final class PipelineExpressionCompiler {
                     if (openEnded || maximum > minimum) {
                         variable++;
                     }
-                } catch (NumberFormatException invalid) {
+                } catch (NumberFormatException _) {
                     throw new PipelineConditionInvalidException("matches repetition is invalid");
                 }
                 index = end;
@@ -540,7 +539,11 @@ public final class PipelineExpressionCompiler {
             }
             if (Set.of("contains", "startsWith", "endsWith", "matches").contains(name)) {
                 arity(name, count, 2);
-                require(args.get(0), check(args.get(0)), PipelineExpressionType.STRING, name + " needs strings");
+                require(
+                        args.getFirst(),
+                        check(args.getFirst()),
+                        PipelineExpressionType.STRING,
+                        name + " needs strings");
                 require(args.get(1), check(args.get(1)), PipelineExpressionType.STRING, name + " needs strings");
                 if (name.equals("matches")
                         && args.get(1) instanceof PipelineCompiledExpression.Literal literal
@@ -551,7 +554,7 @@ public final class PipelineExpressionCompiler {
             }
             if (name.equals("size") || name.equals("isEmpty")) {
                 arity(name, count, 1);
-                PipelineExpressionType type = check(args.get(0));
+                PipelineExpressionType type = check(args.getFirst());
                 if (!Set.of(
                                 PipelineExpressionType.STRING,
                                 PipelineExpressionType.LIST,
@@ -564,7 +567,7 @@ public final class PipelineExpressionCompiler {
             }
             if (name.equals("toNumber")) {
                 arity(name, count, 1);
-                PipelineExpressionType type = check(args.get(0));
+                PipelineExpressionType type = check(args.getFirst());
                 if (!Set.of(
                                 PipelineExpressionType.STRING,
                                 PipelineExpressionType.NUMBER,
@@ -577,7 +580,7 @@ public final class PipelineExpressionCompiler {
             }
             if (name.equals("toString")) {
                 arity(name, count, 1);
-                PipelineExpressionType type = check(args.get(0));
+                PipelineExpressionType type = check(args.getFirst());
                 if (type == PipelineExpressionType.SECRET) {
                     throw new PipelineConditionInvalidException("toString cannot expose a secret");
                 }
@@ -585,7 +588,7 @@ public final class PipelineExpressionCompiler {
             }
             if (name.equals("jsonPath")) {
                 arity(name, count, 2);
-                PipelineExpressionType source = check(args.get(0));
+                PipelineExpressionType source = check(args.getFirst());
                 if (!Set.of(PipelineExpressionType.JSON, PipelineExpressionType.STRING, PipelineExpressionType.ANY)
                         .contains(source)) {
                     throw new PipelineConditionInvalidException("jsonPath needs JSON or text");
@@ -595,7 +598,11 @@ public final class PipelineExpressionCompiler {
             }
             if (name.equals("sha256")) {
                 arity(name, count, 1);
-                require(args.get(0), check(args.get(0)), PipelineExpressionType.STRING, "sha256 needs a string");
+                require(
+                        args.getFirst(),
+                        check(args.getFirst()),
+                        PipelineExpressionType.STRING,
+                        "sha256 needs a string");
                 return PipelineExpressionType.STRING;
             }
             throw new PipelineConditionInvalidException("unknown condition function '" + name + "'");

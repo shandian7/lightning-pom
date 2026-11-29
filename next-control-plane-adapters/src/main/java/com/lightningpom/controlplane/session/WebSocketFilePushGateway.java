@@ -203,8 +203,8 @@ public class WebSocketFilePushGateway implements FilePushGateway {
         // So the window opens there, not at -1 — seeding at -1 makes a resumed transfer wait for an ack
         // before it has sent a single block, and the peer has nothing to acknowledge. That is a deadlock,
         // and it only appears once something actually resumes, which is why nothing caught it earlier.
-        int firstHole = missingBlocks.isEmpty() ? 0 : missingBlocks.get(0);
-        int lastSent = missingBlocks.isEmpty() ? blockCount - 1 : missingBlocks.get(missingBlocks.size() - 1);
+        int firstHole = missingBlocks.isEmpty() ? 0 : missingBlocks.getFirst();
+        int lastSent = missingBlocks.isEmpty() ? blockCount - 1 : missingBlocks.getLast();
         int ackedThrough = firstHole - 1;
 
         try (FileChannel channel = FileChannel.open(source, StandardOpenOption.READ)) {
@@ -276,7 +276,6 @@ public class WebSocketFilePushGateway implements FilePushGateway {
      * so the instruction sits on the ledger row until somebody looks. Parking for the whole reply deadline
      * would make that somebody wait thirty seconds to notice a decision already made.
      */
-    @SuppressWarnings("unchecked")
     private <T> T await(
             AgentSession session,
             TenantId tenant,
@@ -317,7 +316,7 @@ public class WebSocketFilePushGateway implements FilePushGateway {
                 throw new FileTransferRejectedException(finished.code(), finished.detail());
             }
             if (expected.isInstance(reply)) {
-                return (T) reply;
+                return expected.cast(reply);
             }
         }
     }

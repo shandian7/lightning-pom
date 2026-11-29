@@ -100,8 +100,13 @@ public final class SystemBackupService {
             try {
                 Path dump = databaseDump(temp);
                 Path manifest = temp.resolve("manifest.txt");
-                String manifestText = "format=" + FORMAT + "\ncreatedAt=" + now + "\ndatabase=" + databaseName()
-                        + "\nfile=" + dump.getFileName() + "\nsha256=" + sha256(dump) + "\n";
+                String manifestText = """
+                        format=%s
+                        createdAt=%s
+                        database=%s
+                        file=%s
+                        sha256=%s
+                        """.formatted(FORMAT, now, databaseName(), dump.getFileName(), sha256(dump));
                 Files.writeString(manifest, manifestText, StandardCharsets.UTF_8);
                 byte[] archive = zip(List.of(dump, manifest));
                 byte[] sealed = encrypt(archive, key);
@@ -348,11 +353,11 @@ public final class SystemBackupService {
             stream.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
-                } catch (IOException ignored) {
+                } catch (IOException _) {
                     // best effort on the temporary tree
                 }
             });
-        } catch (IOException ignored) {
+        } catch (IOException _) {
             // same
         }
     }

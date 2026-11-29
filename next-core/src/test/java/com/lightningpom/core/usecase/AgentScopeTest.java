@@ -134,8 +134,8 @@ class AgentScopeTest {
         assertEquals(1, gateway.disconnected.size());
         assertEquals(1, audit.appended.size());
         assertTrue(
-                audit.appended.get(0).detail().contains("alreadyRevoked=true"),
-                audit.appended.get(0).detail());
+                audit.appended.getFirst().detail().contains("alreadyRevoked=true"),
+                audit.appended.getFirst().detail());
     }
 
     private Principal owner() {

@@ -95,7 +95,7 @@ class ProtocolWireInventoryTest {
         Map<String, Set<String>> users = new LinkedHashMap<>();
         for (JavaClass clazz : CLASSES) {
             for (Dependency dependency : clazz.getDirectDependenciesFromSelf()) {
-                users.computeIfAbsent(dependency.getTargetClass().getFullName(), k -> new HashSet<>())
+                users.computeIfAbsent(dependency.getTargetClass().getFullName(), _ -> new HashSet<>())
                         .add(clazz.getFullName());
             }
         }

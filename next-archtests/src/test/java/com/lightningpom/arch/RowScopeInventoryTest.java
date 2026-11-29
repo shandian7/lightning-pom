@@ -186,7 +186,7 @@ class RowScopeInventoryTest {
      * comma, and a constructor call breaks it because no name precedes the paren.
      */
     private static List<Declaration> declarations(Path file) throws IOException {
-        String source = stripComments(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+        String source = stripComments(Files.readString(file));
         String store = file.getFileName().toString().replace(".java", "");
         List<Declaration> found = new ArrayList<>();
         Matcher start = RETURN_TYPE.matcher(source);

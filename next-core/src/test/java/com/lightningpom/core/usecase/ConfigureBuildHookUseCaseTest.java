@@ -52,13 +52,14 @@ class ConfigureBuildHookUseCaseTest {
     void settingSealsTheSecretAndAuditsTheConfigurationOnly() {
         useCase.set(OWNER, TENANT, CONFIG, "0123456789abcdef", NOW);
 
-        BuildHook row = hooks.rows.get(0);
+        BuildHook row = hooks.rows.getFirst();
         assertEquals("sealed:0123456789abcdef", row.secret().ciphertext(), "what is stored is the envelope");
         assertEquals(OWNER.id(), row.updatedBy());
-        assertEquals(ConfigureBuildHookUseCase.SET_VERB, audit.events.get(0).action());
+        assertEquals(ConfigureBuildHookUseCase.SET_VERB, audit.events.getFirst().action());
         assertFalse(
-                audit.events.get(0).detail().contains("0123456789abcdef"), "the secret must not travel into the chain");
-        assertTrue(audit.events.get(0).detail().contains("widget-main"), "the detail names the configuration");
+                audit.events.getFirst().detail().contains("0123456789abcdef"),
+                "the secret must not travel into the chain");
+        assertTrue(audit.events.getFirst().detail().contains("widget-main"), "the detail names the configuration");
     }
 
     @Test
@@ -67,7 +68,8 @@ class ConfigureBuildHookUseCaseTest {
         useCase.set(OWNER, TENANT, CONFIG, "second-secret-00000", NOW);
 
         assertEquals(1, hooks.rows.size());
-        assertEquals("sealed:second-secret-00000", hooks.rows.get(0).secret().ciphertext());
+        assertEquals(
+                "sealed:second-secret-00000", hooks.rows.getFirst().secret().ciphertext());
     }
 
     @Test

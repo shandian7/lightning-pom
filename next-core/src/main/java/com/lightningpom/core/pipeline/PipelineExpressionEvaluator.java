@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -88,23 +89,22 @@ public final class PipelineExpressionEvaluator {
 
     private static Object function(
             PipelineCompiledExpression.Function function, Map<String, Object> context, long deadline) {
-        List<Object> args = new ArrayList<>();
-        for (PipelineCompiledExpression.Node argument : function.arguments()) {
-            args.add(evaluate(argument, context, deadline));
-        }
+        List<Object> args = function.arguments().stream()
+                .map(argument -> evaluate(argument, context, deadline))
+                .toList();
         String name = function.name();
         return switch (name) {
-            case "contains" -> ((String) args.get(0)).contains((String) args.get(1));
-            case "startsWith" -> ((String) args.get(0)).startsWith((String) args.get(1));
-            case "endsWith" -> ((String) args.get(0)).endsWith((String) args.get(1));
-            case "matches" -> matches((String) args.get(0), (String) args.get(1), deadline);
-            case "size" -> size(args.get(0));
-            case "isEmpty" -> size(args.get(0)) == 0;
+            case "contains" -> ((String) args.getFirst()).contains((String) args.get(1));
+            case "startsWith" -> ((String) args.getFirst()).startsWith((String) args.get(1));
+            case "endsWith" -> ((String) args.getFirst()).endsWith((String) args.get(1));
+            case "matches" -> matches((String) args.getFirst(), (String) args.get(1), deadline);
+            case "size" -> size(args.getFirst());
+            case "isEmpty" -> size(args.getFirst()) == 0;
             case "coalesce" -> coalesce(args);
-            case "toNumber" -> number(args.get(0));
-            case "toString" -> String.valueOf(args.get(0));
-            case "jsonPath" -> jsonPath(args.get(0), (String) args.get(1));
-            case "sha256" -> sha256((String) args.get(0));
+            case "toNumber" -> number(args.getFirst());
+            case "toString" -> String.valueOf(args.getFirst());
+            case "jsonPath" -> jsonPath(args.getFirst(), (String) args.get(1));
+            case "sha256" -> sha256((String) args.getFirst());
             default -> throw new PipelineConditionInvalidException("unknown condition function " + name);
         };
     }
@@ -138,8 +138,8 @@ public final class PipelineExpressionEvaluator {
         if (left instanceof Number && right instanceof Number) {
             return Double.compare(number(left), number(right));
         }
-        if (left instanceof String && right instanceof String) {
-            return ((String) left).compareTo((String) right);
+        if (left instanceof String leftText && right instanceof String rightText) {
+            return leftText.compareTo(rightText);
         }
         throw new PipelineConditionInvalidException("values are not comparable");
     }
@@ -151,7 +151,7 @@ public final class PipelineExpressionEvaluator {
         if (value instanceof String text) {
             try {
                 return new BigDecimal(text).doubleValue();
-            } catch (NumberFormatException invalid) {
+            } catch (NumberFormatException _) {
                 throw new PipelineConditionInvalidException("value is not numeric");
             }
         }
@@ -227,11 +227,7 @@ public final class PipelineExpressionEvaluator {
     private static String sha256(String value) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder out = new StringBuilder(64);
-            for (byte item : digest) {
-                out.append(String.format("%02x", item));
-            }
-            return out.toString();
+            return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);
         }

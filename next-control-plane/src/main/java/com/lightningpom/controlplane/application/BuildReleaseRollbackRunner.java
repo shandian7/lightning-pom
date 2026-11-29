@@ -110,7 +110,7 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
         }
         try {
             executor.execute(() -> undo(rollback, caller));
-        } catch (RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException _) {
             // The row was written before the caller heard 202; a driver that will never run must not leave
             // it RUNNING. The terminal says the platform refused to start, the same answer the release
             // driver gives when its own executor is gone.
@@ -166,8 +166,7 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
             if (!wanted.contains(file.targetId()) || file.rollbackState() != BuildReleaseFileRollbackState.PENDING) {
                 continue;
             }
-            pending.computeIfAbsent(file.targetId(), ignored -> new ArrayList<>())
-                    .add(file);
+            pending.computeIfAbsent(file.targetId(), _ -> new ArrayList<>()).add(file);
         }
 
         int succeeded = 0;

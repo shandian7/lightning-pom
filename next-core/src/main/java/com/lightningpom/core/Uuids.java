@@ -107,7 +107,7 @@ public final class Uuids {
         }
         try {
             return UUID.fromString(text);
-        } catch (IllegalArgumentException malformed) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException(subject + " has to be a UUID");
         }
     }

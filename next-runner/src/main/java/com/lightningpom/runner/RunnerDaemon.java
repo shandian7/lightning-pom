@@ -155,9 +155,9 @@ public final class RunnerDaemon {
                 return false;
             }
             return probe.exitValue() == 0;
-        } catch (IOException e) {
+        } catch (IOException _) {
             return false;
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return false;
         }
@@ -172,11 +172,10 @@ public final class RunnerDaemon {
     }
 
     private static ScheduledExecutorService beatScheduler() {
-        return Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "lightningpom-runner-heartbeat");
-            thread.setDaemon(true);
-            return thread;
-        });
+        return Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform()
+                .name("lightningpom-runner-heartbeat")
+                .daemon(true)
+                .factory());
     }
 
     /** @return false when the wait was interrupted and the daemon should stop. */
@@ -184,7 +183,7 @@ public final class RunnerDaemon {
         try {
             Thread.sleep(delay);
             return true;
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return false;
         }

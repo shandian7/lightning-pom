@@ -3,7 +3,6 @@ package com.lightningpom.arch;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -163,7 +162,7 @@ class ExceptionSwallowInventoryTest {
     private static int countCatches(Path root) throws IOException {
         int count = 0;
         for (Path file : javaFiles(root)) {
-            count += occurrences(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+            count += occurrences(Files.readString(file));
         }
         return count;
     }
@@ -172,7 +171,7 @@ class ExceptionSwallowInventoryTest {
     private static List<String> silentSites(Path root) throws IOException {
         List<String> silent = new ArrayList<>();
         for (Path file : javaFiles(root)) {
-            String source = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+            String source = Files.readString(file);
             String name = file.getFileName().toString();
             Matcher finder = CATCH.matcher(source);
             while (finder.find()) {

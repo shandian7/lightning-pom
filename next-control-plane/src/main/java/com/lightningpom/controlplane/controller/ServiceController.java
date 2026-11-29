@@ -269,7 +269,7 @@ public class ServiceController {
         }
         try {
             return ServiceProbeKind.valueOf(text);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("probeKind must be one of NONE, TCP, HTTP");
         }
     }
@@ -280,7 +280,7 @@ public class ServiceController {
         }
         try {
             return ServiceRunMode.valueOf(text);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("runMode must be one of JAR, FILE, SCRIPT");
         }
     }
@@ -291,7 +291,7 @@ public class ServiceController {
         }
         try {
             return ServiceRestartPolicy.valueOf(text);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("restartPolicy must be one of ON_FAILURE, ALWAYS, NEVER");
         }
     }

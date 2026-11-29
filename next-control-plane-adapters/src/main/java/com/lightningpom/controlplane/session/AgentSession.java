@@ -319,7 +319,7 @@ public final class AgentSession {
     void sendError(ErrorCode code, String message) {
         try {
             send(MsgType.ERROR, new ErrorFrame(code, message, null));
-        } catch (InvalidFrameException | UncheckedIOException e) {
+        } catch (InvalidFrameException | UncheckedIOException _) {
             // Nothing left to report to; the caller closes the transport.
         }
     }
@@ -803,7 +803,7 @@ public final class AgentSession {
      * drop frames before a driver could ever mistake silence for slowness.
      */
     BlockingQueue<TransferFrame> transfersFor(String transferId) {
-        return transfers.computeIfAbsent(transferId, ignored -> new ArrayBlockingQueue<>(64));
+        return transfers.computeIfAbsent(transferId, _ -> new ArrayBlockingQueue<>(64));
     }
 
     /**
@@ -904,7 +904,7 @@ public final class AgentSession {
         shutdown();
         try {
             transport.close();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // Already gone.
         }
     }

@@ -61,7 +61,7 @@ class BuildReleaseCancelControllerTest {
         assertEquals(1, view.targets().size());
         assertEquals("RUNNING", view.status(), "the flag is an intent; only the driver writes a terminal");
         assertEquals(1, fixture.audit.events.size());
-        assertEquals("build.release.cancel", fixture.audit.events.get(0).action());
+        assertEquals("build.release.cancel", fixture.audit.events.getFirst().action());
     }
 
     @Test

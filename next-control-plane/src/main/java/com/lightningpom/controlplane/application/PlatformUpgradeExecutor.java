@@ -119,7 +119,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
         }
         try {
             executor.execute(() -> drive(job, release));
-        } catch (RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException _) {
             // The job was opened before the caller heard the answer; a worker that will never run must not
             // leave it in flight.
             inFlight.set(false);
@@ -250,7 +250,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             }
             try {
                 Thread.sleep(500);
-            } catch (InterruptedException interrupted) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 break;
             }
@@ -333,7 +333,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
         try {
             Path pointer = installRoot.resolve(CURRENT);
             return Files.isRegularFile(pointer) ? Files.readString(pointer).trim() : "";
-        } catch (IOException unreadable) {
+        } catch (IOException _) {
             return "";
         }
     }
@@ -373,7 +373,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             Matcher matcher =
                     Pattern.compile("\"previous\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
             return matcher.find() ? matcher.group(1) : null;
-        } catch (IOException unreadable) {
+        } catch (IOException _) {
             return null;
         }
     }

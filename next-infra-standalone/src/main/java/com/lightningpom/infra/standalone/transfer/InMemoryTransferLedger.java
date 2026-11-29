@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 /**
  * The standalone delivery's idea of what is transferring: a map, bounded, with a collector.
@@ -54,7 +55,7 @@ public final class InMemoryTransferLedger implements TransferLedger {
         // The tenant check and the write are one step: two tenants racing to open the same id must not
         // both read "nobody holds it" and then overwrite each other. Throwing from the mapping function
         // leaves the map unchanged, which is exactly the refusal.
-        rows.compute(transfer.transferId(), (id, held) -> {
+        rows.compute(transfer.transferId(), (_, held) -> {
             if (held != null && !held.tenant().equals(transfer.tenant())) {
                 throw new FileTransferRejectedException(
                         ErrorCode.CONFLICT, "transfer " + transfer.transferId() + " already belongs to another tenant");
@@ -79,7 +80,7 @@ public final class InMemoryTransferLedger implements TransferLedger {
         // "read IN_FLIGHT, then put" lets both win. The same condition the JDBC adapter carries in its
         // WHERE lives here in the mapping function, so the two deliveries answer the race alike.
         AtomicBoolean closed = new AtomicBoolean();
-        rows.compute(transferId, (id, row) -> {
+        rows.compute(transferId, (_, row) -> {
             boolean writable = row != null && row.tenant().equals(tenant) && row.state() == State.IN_FLIGHT;
             closed.set(writable);
             if (!writable) {
@@ -129,7 +130,7 @@ public final class InMemoryTransferLedger implements TransferLedger {
         // one behind on a record something already closed.
         cancelRequests.put(transferId, clipped);
         AtomicBoolean touched = new AtomicBoolean();
-        rows.compute(transferId, (id, row) -> {
+        rows.compute(transferId, (_, row) -> {
             boolean writable = row != null && row.tenant().equals(tenant) && row.state() == State.IN_FLIGHT;
             touched.set(writable);
             if (!writable) {
@@ -168,7 +169,7 @@ public final class InMemoryTransferLedger implements TransferLedger {
         // the reason the port's javadoc gives — "a late report is impossible rather than merely unlikely" —
         // so a report that races the terminal cannot put an IN_FLIGHT row back over it.
         AtomicBoolean updated = new AtomicBoolean();
-        rows.compute(transferId, (id, row) -> {
+        rows.compute(transferId, (_, row) -> {
             boolean writable = row != null && row.tenant().equals(tenant) && row.state() == State.IN_FLIGHT;
             updated.set(writable);
             if (!writable) {
@@ -203,13 +204,10 @@ public final class InMemoryTransferLedger implements TransferLedger {
 
     @Override
     public List<Transfer> recent(TenantId tenant, AgentId agent, int limit) {
-        List<Transfer> matches = new ArrayList<>();
-        for (Transfer row : rows.values()) {
-            if (row.tenant().equals(tenant) && row.agent().equals(agent)) {
-                matches.add(row);
-            }
-        }
-        matches.sort(NEWEST_FIRST);
+        List<Transfer> matches = rows.values().stream()
+                .filter(row -> row.tenant().equals(tenant) && row.agent().equals(agent))
+                .sorted(NEWEST_FIRST)
+                .collect(Collectors.toCollection(ArrayList::new));
         return matches.size() <= limit ? matches : List.copyOf(matches.subList(0, limit));
     }
 
@@ -246,7 +244,7 @@ public final class InMemoryTransferLedger implements TransferLedger {
         // progress report that lands mid-walk moves the row out of the window, and the removal has to see it.
         for (String transferId : rows.keySet()) {
             AtomicBoolean removed = new AtomicBoolean();
-            rows.computeIfPresent(transferId, (id, row) -> {
+            rows.computeIfPresent(transferId, (_, row) -> {
                 removed.set(row.updatedAt().isBefore(cutoff));
                 return removed.get() ? null : row;
             });
@@ -267,13 +265,10 @@ public final class InMemoryTransferLedger implements TransferLedger {
             .reversed();
 
     private void evictOldestFinished(int howMany) {
-        List<Transfer> closable = new ArrayList<>();
-        for (Transfer row : rows.values()) {
-            if (row.state() != State.IN_FLIGHT) {
-                closable.add(row);
-            }
-        }
-        closable.sort(Comparator.comparing(Transfer::updatedAt));
+        List<Transfer> closable = rows.values().stream()
+                .filter(row -> row.state() != State.IN_FLIGHT)
+                .sorted(Comparator.comparing(Transfer::updatedAt))
+                .collect(Collectors.toCollection(ArrayList::new));
         int evicted = 0;
         for (Transfer row : closable) {
             if (evicted >= howMany) {
@@ -282,7 +277,7 @@ public final class InMemoryTransferLedger implements TransferLedger {
             AtomicBoolean removed = new AtomicBoolean();
             // A resume can turn the snapshot's finished row back into an in-flight one; losing that row
             // would lose the transfer, so the removal re-checks the state it is deleting.
-            rows.computeIfPresent(row.transferId(), (id, current) -> {
+            rows.computeIfPresent(row.transferId(), (_, current) -> {
                 removed.set(current.state() != State.IN_FLIGHT);
                 return removed.get() ? null : current;
             });

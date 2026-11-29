@@ -12,6 +12,7 @@ import java.security.Signature;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -294,9 +295,7 @@ public final class OidcTestProvider implements AutoCloseable {
 
     private static byte[] unsigned(byte[] value) {
         if (value.length > 1 && value[0] == 0) {
-            byte[] trimmed = new byte[value.length - 1];
-            System.arraycopy(value, 1, trimmed, 0, trimmed.length);
-            return trimmed;
+            return Arrays.copyOfRange(value, 1, value.length);
         }
         return value;
     }

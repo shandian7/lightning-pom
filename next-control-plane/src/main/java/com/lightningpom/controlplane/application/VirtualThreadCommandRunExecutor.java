@@ -54,7 +54,7 @@ public final class VirtualThreadCommandRunExecutor implements CommandRunExecutor
                 } finally {
                     running.release();
                 }
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             } finally {
                 MDC.clear();

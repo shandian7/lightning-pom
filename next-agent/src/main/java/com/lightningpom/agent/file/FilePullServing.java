@@ -193,7 +193,7 @@ public final class FilePullServing implements AutoCloseable {
                             transfer.transferId,
                             transfer.source.sizeBytes(),
                             OpaqueBytes.fromHex(transfer.source.fileSha256())));
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException _) {
             // The peer is gone or the disk failed. It will notice the transfer never finished; there is
             // nothing left to say on a session that cannot carry it.
         } finally {
@@ -291,7 +291,7 @@ public final class FilePullServing implements AutoCloseable {
         void closeSource() {
             try {
                 source.close();
-            } catch (IOException e) {
+            } catch (IOException _) {
                 // Nothing to report to; the file handle is going away either way.
             }
         }

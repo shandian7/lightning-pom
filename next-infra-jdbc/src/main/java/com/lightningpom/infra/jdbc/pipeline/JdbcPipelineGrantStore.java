@@ -228,7 +228,7 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
                 throw new PipelineGrantInvalidException("a grant row without scopes is unreadable");
             }
             return scopes;
-        } catch (JacksonException malformed) {
+        } catch (JacksonException _) {
             throw new PipelineGrantInvalidException("grant scopes_json is not a scope array");
         }
     }

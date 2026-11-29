@@ -49,7 +49,7 @@ class VersionLedgerInventoryTest {
                     AgentVersions.compare(versions.get(index), versions.get(index - 1)) > 0,
                     "the ledger does not ascend at " + versions.get(index));
         }
-        assertEquals(rootVersion(), versions.get(versions.size() - 1), "the ledger is behind the root pom");
+        assertEquals(rootVersion(), versions.getLast(), "the ledger is behind the root pom");
     }
 
     private static String rootVersion() throws IOException {

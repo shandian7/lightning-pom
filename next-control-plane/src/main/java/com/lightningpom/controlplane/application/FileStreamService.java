@@ -154,24 +154,12 @@ public final class FileStreamService {
 
     /** Land an upload and report what landed; the file is held until the returned object is closed. */
     private Upload receive(InputStream content) {
-        return new Upload(spool, spool.receive(content));
+        TransferSpool.Spooled landed = spool.receive(content);
+        return new Upload(spool, landed.file(), landed.sizeBytes(), landed.sha256());
     }
 
     /** One upload as it sits on the spool, with the two numbers that were measured while it was copied. */
-    private static final class Upload implements AutoCloseable {
-
-        private final TransferSpool spool;
-        private final Path file;
-        private final long sizeBytes;
-        private final OpaqueBytes sha256;
-
-        private Upload(TransferSpool spool, TransferSpool.Spooled landed) {
-            this.spool = spool;
-            this.file = landed.file();
-            this.sizeBytes = landed.sizeBytes();
-            this.sha256 = landed.sha256();
-        }
-
+    private record Upload(TransferSpool spool, Path file, long sizeBytes, OpaqueBytes sha256) implements AutoCloseable {
         @Override
         public void close() {
             spool.discard(file);

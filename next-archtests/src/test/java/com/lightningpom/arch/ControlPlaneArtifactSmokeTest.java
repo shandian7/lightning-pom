@@ -160,7 +160,7 @@ class ControlPlaneArtifactSmokeTest {
         }
         Assumptions.assumeTrue(
                 candidates.size() == 1, "expected one control-plane tar.gz under " + target + ", found " + candidates);
-        return candidates.get(0);
+        return candidates.getFirst();
     }
 
     private static void unpack(Path tarball, Path root) throws IOException {
@@ -215,7 +215,7 @@ class ControlPlaneArtifactSmokeTest {
         try {
             String pid = Files.readString(pidFile).trim();
             ProcessHandle.of(Long.parseLong(pid)).ifPresent(ProcessHandle::destroyForcibly);
-        } catch (IOException | NumberFormatException alreadyGoneOrUnreadable) {
+        } catch (IOException | NumberFormatException _) {
             // stop.sh already removed it, or the package never wrote one; nothing left to kill.
         }
     }
@@ -224,7 +224,7 @@ class ControlPlaneArtifactSmokeTest {
         try {
             List<String> lines = Files.readAllLines(log);
             return String.join("\n", lines.subList(Math.max(0, lines.size() - 40), lines.size()));
-        } catch (IOException unreadable) {
+        } catch (IOException _) {
             return "no readable log at " + log;
         }
     }

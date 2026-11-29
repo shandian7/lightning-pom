@@ -95,7 +95,7 @@ class ListAgentsUseCaseTest {
             List<AgentRecord> fleet = useCase.page(principal(home, role), home, PageRequest.of(1, 20))
                     .records();
             assertEquals(1, fleet.size(), role.name());
-            assertEquals("edge-home", fleet.get(0).name(), role.name());
+            assertEquals("edge-home", fleet.getFirst().name(), role.name());
         }
     }
 

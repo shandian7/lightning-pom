@@ -107,7 +107,7 @@ class MinaTerminalSessionTest {
                         }
                         return collected.toString(StandardCharsets.UTF_8).contains(needle);
                     });
-        } catch (ConditionTimeoutException e) {
+        } catch (ConditionTimeoutException _) {
             fail("did not see " + needle + " within " + timeout + "; output so far: "
                     + collected.toString(StandardCharsets.UTF_8));
         }

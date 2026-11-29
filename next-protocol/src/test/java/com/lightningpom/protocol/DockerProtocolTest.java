@@ -39,7 +39,7 @@ class DockerProtocolTest {
         rows.clear();
 
         assertEquals(1, result.containers().size(), "the result owns its list, not the caller's array");
-        assertEquals("web", result.containers().get(0).name());
+        assertEquals("web", result.containers().getFirst().name());
     }
 
     @Test

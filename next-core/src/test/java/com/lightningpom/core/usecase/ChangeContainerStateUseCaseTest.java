@@ -77,7 +77,7 @@ class ChangeContainerStateUseCaseTest {
 
             assertEquals(List.of("web-1"), docker.acted, "the engine got the container the caller named");
             assertEquals(1, audit.events.size(), "one action is one event: " + action);
-            AuditEvent event = audit.events.get(0);
+            AuditEvent event = audit.events.getFirst();
             assertEquals(EXPECTED_VERBS.get(action), event.action(), "one verb per transition");
             assertEquals("agent/" + AGENT, event.target(), "the event names the machine, as command events do");
             assertTrue(event.detail().contains("container=web-1"), "the detail names the container: " + event.detail());

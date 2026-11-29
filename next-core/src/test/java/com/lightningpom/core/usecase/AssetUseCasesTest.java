@@ -93,7 +93,7 @@ class AssetUseCasesTest {
         assertEquals("sealed-1", asset.secret().ciphertext());
         assertTrue(asset.hostKeyFingerprint() == null, "first contact has no pin yet");
         assertEquals(1, audit.events.size());
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals("asset.create", event.action());
         assertFalse(event.detail().contains("hunter2"), event.detail());
         assertFalse(event.detail().contains("sealed-1"), event.detail());
@@ -307,7 +307,7 @@ class AssetUseCasesTest {
         delete.delete(OWNER, created.id(), NOW);
 
         assertTrue(store.find(TENANT, created.id()).isEmpty());
-        assertEquals("asset.delete", audit.events.get(audit.events.size() - 1).action());
+        assertEquals("asset.delete", audit.events.getLast().action());
     }
 
     @Test
@@ -325,7 +325,7 @@ class AssetUseCasesTest {
                 audit.events.stream()
                         .filter(e -> e.action().equals("file.download"))
                         .count());
-        AuditEvent event = audit.events.get(audit.events.size() - 1);
+        AuditEvent event = audit.events.getLast();
         assertEquals("asset/" + created.id(), event.target());
         assertTrue(event.detail().contains("path=/a.txt") && event.detail().contains("bytes=6"), event.detail());
         assertFalse(event.detail().contains("hello"), event.detail());
@@ -354,7 +354,7 @@ class AssetUseCasesTest {
         assertTrue(
                 actions.containsAll(List.of("file.write", "file.upload", "file.mkdir", "file.rename", "file.delete")),
                 actions.toString());
-        AuditEvent refused = audit.events.get(audit.events.size() - 1);
+        AuditEvent refused = audit.events.getLast();
         assertEquals("file.write", refused.action());
         assertTrue(refused.detail().contains("outcome=failed reason=conflict"), refused.detail());
         assertFalse(refused.detail().contains("again"), refused.detail());
@@ -371,7 +371,7 @@ class AssetUseCasesTest {
 
         writeFileUseCase.chmod(OWNER, created.id(), "/a.txt", "0640", NOW);
         assertEquals(0640, files.chmodMode);
-        AuditEvent recorded = audit.events.get(audit.events.size() - 1);
+        AuditEvent recorded = audit.events.getLast();
         assertEquals("file.chmod", recorded.action());
         assertTrue(
                 recorded.detail().contains("path=/a.txt")
@@ -396,7 +396,7 @@ class AssetUseCasesTest {
         assertThrows(
                 AssetFileConflictException.class,
                 () -> writeFileUseCase.chmod(OWNER, created.id(), "/a.txt", "0644", NOW));
-        AuditEvent refused = audit.events.get(audit.events.size() - 1);
+        AuditEvent refused = audit.events.getLast();
         assertEquals("file.chmod", refused.action());
         assertTrue(refused.detail().contains("outcome=failed reason=conflict"), refused.detail());
 
@@ -414,7 +414,7 @@ class AssetUseCasesTest {
         ExtractReport extracted = writeFileUseCase.extract(OWNER, created.id(), "/bundle.zip", "/srv", false, NOW);
         assertEquals(2, extracted.files());
         assertEquals(7, extracted.bytes());
-        AuditEvent extractedEvent = audit.events.get(audit.events.size() - 1);
+        AuditEvent extractedEvent = audit.events.getLast();
         assertEquals("file.extract", extractedEvent.action());
         assertTrue(
                 extractedEvent.detail().contains("path=/bundle.zip")
@@ -424,7 +424,7 @@ class AssetUseCasesTest {
                 extractedEvent.detail());
 
         writeFileUseCase.compress(OWNER, created.id(), List.of("/a.txt", "/dir"), "/bundle.zip", true, NOW);
-        AuditEvent compressed = audit.events.get(audit.events.size() - 1);
+        AuditEvent compressed = audit.events.getLast();
         assertEquals("file.compress", compressed.action());
         assertTrue(
                 compressed.detail().contains("path=/bundle.zip")
@@ -437,7 +437,7 @@ class AssetUseCasesTest {
         assertThrows(
                 AssetFilePartialOperationException.class,
                 () -> writeFileUseCase.extract(OWNER, created.id(), "/bundle.zip", "/srv", true, NOW));
-        AuditEvent partial = audit.events.get(audit.events.size() - 1);
+        AuditEvent partial = audit.events.getLast();
         assertEquals("file.extract", partial.action());
         assertTrue(partial.detail().contains("outcome=failed reason=partial files=1"), partial.detail());
 

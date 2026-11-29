@@ -174,12 +174,10 @@ public final class AgentUpgradeWorker {
     }
 
     private AgentUpgradeOffer offerFor(String transferId) {
-        for (AgentUpgradeOffer offer : offers.values()) {
-            if (offer.transferId().equals(transferId)) {
-                return offer;
-            }
-        }
-        return null;
+        return offers.values().stream()
+                .filter(offer -> offer.transferId().equals(transferId))
+                .findFirst()
+                .orElse(null);
     }
 
     private void onTransferFinished(AgentUpgradeOffer offer, FileFinished finished) {
@@ -375,13 +373,7 @@ public final class AgentUpgradeWorker {
             // The budget is two releases: the newest one and the one before it, so a rollback always has
             // somewhere to go. The running release is kept whatever its age - it is not history, and
             // deleting it strands a machine that would have to roll back to it.
-            Set<Path> keep = new LinkedHashSet<>();
-            for (Path dir : dirs) {
-                if (keep.size() >= 2) {
-                    break;
-                }
-                keep.add(dir);
-            }
+            Set<Path> keep = new LinkedHashSet<>(dirs.subList(0, Math.min(2, dirs.size())));
             for (Path dir : dirs) {
                 if (keep.contains(dir) || isSameDirectory(dir, running)) {
                     continue;
@@ -408,7 +400,7 @@ public final class AgentUpgradeWorker {
         }
         try {
             return one.toRealPath().equals(other.toRealPath());
-        } catch (IOException | RuntimeException unreadable) {
+        } catch (IOException | RuntimeException _) {
             return false;
         }
     }
@@ -430,10 +422,10 @@ public final class AgentUpgradeWorker {
             Path resolved =
                     current.getParent() == null ? target : current.getParent().resolve(target);
             return resolved.toRealPath();
-        } catch (IOException | RuntimeException notALink) {
+        } catch (IOException | RuntimeException _) {
             try {
                 return current.toRealPath();
-            } catch (IOException | RuntimeException unreadable) {
+            } catch (IOException | RuntimeException _) {
                 return null;
             }
         }
@@ -442,7 +434,7 @@ public final class AgentUpgradeWorker {
     private static long modified(Path path) {
         try {
             return Files.getLastModifiedTime(path).toMillis();
-        } catch (IOException e) {
+        } catch (IOException _) {
             return 0L;
         }
     }

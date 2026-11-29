@@ -14,8 +14,10 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.NoSuchElementException;
+import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -105,9 +107,16 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
             String date = DATE.format(clock.instant());
             String payloadHash = bytes == null ? EMPTY_SHA256 : sha256(bytes);
             String host = uri.getAuthority();
-            String canonical = method + "\n" + objectPath + "\n\n" + "host:" + host + "\n"
-                    + "x-amz-content-sha256:" + payloadHash + "\n" + "x-amz-date:" + amzDate + "\n\n"
-                    + "host;x-amz-content-sha256;x-amz-date\n" + payloadHash;
+            String canonical = """
+                    %s
+                    %s
+
+                    host:%s
+                    x-amz-content-sha256:%s
+                    x-amz-date:%s
+
+                    host;x-amz-content-sha256;x-amz-date
+                    %s""".formatted(method, objectPath, host, payloadHash, amzDate, payloadHash);
             String scope = date + "/" + region + "/s3/aws4_request";
             String toSign = "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n"
                     + sha256(canonical.getBytes(StandardCharsets.UTF_8));
@@ -136,14 +145,8 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
 
     private String objectPath(String key) {
         String full = prefix.isEmpty() ? key : prefix + "/" + key;
-        StringBuilder out = new StringBuilder();
-        for (String segment : full.split("/", -1)) {
-            if (out.length() > 0) {
-                out.append('/');
-            }
-            out.append(encode(segment));
-        }
-        return "/" + out;
+        return "/"
+                + Arrays.stream(full.split("/", -1)).map(S3ObjectStore::encode).collect(Collectors.joining("/"));
     }
 
     private static String encode(String value) {

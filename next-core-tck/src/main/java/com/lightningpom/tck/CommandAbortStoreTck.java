@@ -245,7 +245,8 @@ public abstract class CommandAbortStoreTck {
         CommandAbortStore store = freshStore();
         TenantId other = new TenantId(UUID.randomUUID());
         AtomicReference<Throwable> failure = new AtomicReference<>();
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                2, Thread.ofPlatform().name("command-abort-tck-", 0).factory());
         try {
             for (int round = 0; round < 25 && failure.get() == null; round++) {
                 String id = command();

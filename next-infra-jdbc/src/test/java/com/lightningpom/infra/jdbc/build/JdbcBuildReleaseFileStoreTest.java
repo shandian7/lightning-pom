@@ -58,7 +58,7 @@ class JdbcBuildReleaseFileStoreTest {
             List<BuildReleaseFile> read = files.forBatch(TENANT, release.batchId());
             assertEquals(2, read.size());
 
-            BuildReleaseFile created = read.get(0);
+            BuildReleaseFile created = read.getFirst();
             assertEquals("apps/new.jar", created.relativePath());
             assertEquals(BuildReleaseFileAction.CREATED, created.action());
             assertNull(created.oldSha256(), "a created file had no old content to keep");
@@ -140,7 +140,7 @@ class JdbcBuildReleaseFileStoreTest {
                             AT.plusSeconds(6)),
                     "the first ending wins: a row that already left the pending state is not moved again");
 
-            BuildReleaseFile read = files.forBatch(TENANT, release.batchId()).get(0);
+            BuildReleaseFile read = files.forBatch(TENANT, release.batchId()).getFirst();
             assertEquals(BuildReleaseFileRollbackState.ROLLED_BACK, read.rollbackState());
             assertEquals(AT.plusSeconds(5), read.rolledBackAt());
         }
@@ -182,7 +182,7 @@ class JdbcBuildReleaseFileStoreTest {
                     "another tenant's rollback changes nothing");
             assertEquals(
                     BuildReleaseFileRollbackState.PENDING,
-                    files.forBatch(TENANT, release.batchId()).get(0).rollbackState());
+                    files.forBatch(TENANT, release.batchId()).getFirst().rollbackState());
         }
     }
 
@@ -201,7 +201,7 @@ class JdbcBuildReleaseFileStoreTest {
             assertEquals(
                     "apps/one.jar",
                     files.forTarget(TENANT, release.batchId(), release.targetId())
-                            .get(0)
+                            .getFirst()
                             .relativePath());
             assertEquals(
                     1,

@@ -513,7 +513,7 @@ public class WebSocketDockerGateway implements DockerGateway {
     private static void cancelPull(AgentSession session, String requestId) {
         try {
             session.send(MsgType.DOCKER_PULL_CANCEL, new DockerPullCancel(requestId));
-        } catch (UncheckedIOException ignored) {
+        } catch (UncheckedIOException _) {
             // The transport is gone; the same close that lost this frame has already ended the pull.
         }
     }
@@ -525,7 +525,7 @@ public class WebSocketDockerGateway implements DockerGateway {
     private static void cancelLog(AgentSession session, String requestId) {
         try {
             session.send(MsgType.DOCKER_LOG_CANCEL, new DockerLogCancel(requestId));
-        } catch (UncheckedIOException | IllegalStateException ignored) {
+        } catch (UncheckedIOException | IllegalStateException _) {
             // The transport is gone; the session close that lost this frame already ended the stream.
         }
     }
@@ -537,7 +537,7 @@ public class WebSocketDockerGateway implements DockerGateway {
     private static void cancelExec(AgentSession session, String requestId) {
         try {
             session.send(MsgType.DOCKER_EXEC_CANCEL, new DockerExecCancel(requestId));
-        } catch (UncheckedIOException | IllegalStateException ignored) {
+        } catch (UncheckedIOException | IllegalStateException _) {
             // The transport is gone; the session close that lost this frame already ended the process.
         }
     }

@@ -257,7 +257,7 @@ final class AgentSessionLifecycle {
             sessionEnd.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (ExecutionException e) {
+        } catch (ExecutionException _) {
             // A failed transport is still an ended session; the supervisor reconnects either way.
         }
     }
@@ -269,7 +269,7 @@ final class AgentSessionLifecycle {
         if (current != null) {
             try {
                 current.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException _) {
                 current.abort();
             }
         }
@@ -389,7 +389,7 @@ final class AgentSessionLifecycle {
             if (payload != null) {
                 try {
                     dispatcher.handle(payload);
-                } catch (InvalidFrameException e) {
+                } catch (InvalidFrameException _) {
                     // A frame we cannot read is the server's problem to report; ignore it here rather
                     // than killing the socket from inside its own listener.
                 }

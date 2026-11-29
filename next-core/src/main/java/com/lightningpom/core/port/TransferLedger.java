@@ -166,7 +166,7 @@ public interface TransferLedger {
         }
         try {
             return scope.ids().contains(UUID.fromString(transferId));
-        } catch (IllegalArgumentException notAnId) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }

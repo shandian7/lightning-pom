@@ -1,6 +1,7 @@
 package com.lightningpom.protocol;
 
 import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Objects;
 
 /**
@@ -14,8 +15,6 @@ import java.util.Objects;
  * <p>{@code toString()} reports only the length, so logging a frame never prints key material.
  */
 public record OpaqueBytes(String hex) {
-
-    private static final char[] DIGITS = "0123456789abcdef".toCharArray();
 
     public OpaqueBytes {
         Objects.requireNonNull(hex, "hex");
@@ -32,12 +31,7 @@ public record OpaqueBytes(String hex) {
 
     public static OpaqueBytes of(byte[] value) {
         Objects.requireNonNull(value, "value");
-        char[] out = new char[value.length * 2];
-        for (int i = 0; i < value.length; i++) {
-            out[i * 2] = DIGITS[(value[i] >> 4) & 0xF];
-            out[i * 2 + 1] = DIGITS[value[i] & 0xF];
-        }
-        return new OpaqueBytes(new String(out));
+        return new OpaqueBytes(HexFormat.of().formatHex(value));
     }
 
     public static OpaqueBytes fromHex(String hex) {
@@ -45,12 +39,7 @@ public record OpaqueBytes(String hex) {
     }
 
     public byte[] bytes() {
-        byte[] out = new byte[hex.length() / 2];
-        for (int i = 0; i < out.length; i++) {
-            out[i] =
-                    (byte) ((Character.digit(hex.charAt(i * 2), 16) << 4) + Character.digit(hex.charAt(i * 2 + 1), 16));
-        }
-        return out;
+        return HexFormat.of().parseHex(hex);
     }
 
     public int length() {

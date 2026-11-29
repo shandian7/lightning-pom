@@ -238,7 +238,8 @@ public abstract class TransferLedgerTck {
         TransferLedger ledger = freshLedger();
         int threads = 8;
         int rounds = 200;
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(
+                threads, Thread.ofPlatform().name("transfer-ledger-tck-", 0).factory());
         try {
             for (int round = 0; round < rounds; round++) {
                 String id = open(ledger, "apps", "deploy/race-" + round + ".jar", 4_096);
@@ -291,8 +292,8 @@ public abstract class TransferLedgerTck {
 
         List<Transfer> rows = ledger.recent(TENANT, AGENT, 10);
         assertEquals(1, rows.size(), "a resume is the same transfer, not a second one");
-        assertEquals(8_192, rows.get(0).sizeBytes());
-        assertEquals(State.IN_FLIGHT, rows.get(0).state());
+        assertEquals(8_192, rows.getFirst().sizeBytes());
+        assertEquals(State.IN_FLIGHT, rows.getFirst().state());
     }
 
     @Test
@@ -318,7 +319,7 @@ public abstract class TransferLedgerTck {
         List<Transfer> rows = ledger.recent(TENANT, AGENT, 2);
 
         assertEquals(2, rows.size(), "the cap is the caller's, and a list endpoint depends on it");
-        assertEquals(third, rows.get(0).transferId());
+        assertEquals(third, rows.getFirst().transferId());
         assertEquals(second, rows.get(1).transferId());
         assertTrue(ledger.find(TENANT, first).isPresent(), "capping the answer does not drop the row");
     }
@@ -341,7 +342,7 @@ public abstract class TransferLedgerTck {
         List<Transfer> rows = ledger.recent(TENANT, AGENT, 10);
 
         assertEquals(1, rows.size());
-        assertEquals(mine, rows.get(0).transferId());
+        assertEquals(mine, rows.getFirst().transferId());
     }
 
     /**
@@ -364,15 +365,15 @@ public abstract class TransferLedgerTck {
                 ledger.recentForAgents(TENANT, List.of(AGENT, other, AgentId.random()), 2);
 
         assertEquals(3, windows.size(), "one window per machine named, in the order they were named");
-        assertEquals(AGENT, windows.get(0).agent());
+        assertEquals(AGENT, windows.getFirst().agent());
         assertEquals(
                 List.of(third, second),
-                windows.get(0).rows().stream()
+                windows.getFirst().rows().stream()
                         .map(row -> row.transfer().transferId())
                         .toList(),
                 "newest first, and the cap is this machine's own two rows while a third one exists");
         assertEquals(1, windows.get(1).rows().size(), "the other machine's own rows, not a slice of a shared cap");
-        assertEquals(theirs, windows.get(1).rows().get(0).transfer().transferId());
+        assertEquals(theirs, windows.get(1).rows().getFirst().transfer().transferId());
         assertTrue(windows.get(2).rows().isEmpty(), "a machine with no rows is an empty window, not a missing one");
         assertTrue(ledger.find(TENANT, first).isPresent(), "capping the window drops no row");
     }
@@ -398,7 +399,7 @@ public abstract class TransferLedgerTck {
 
         List<TransferLedger.AgentWindow> windows = ledger.recentForAgents(TENANT, List.of(AGENT), 10);
 
-        List<TransferLedger.RecentTransfer> rows = windows.get(0).rows();
+        List<TransferLedger.RecentTransfer> rows = windows.getFirst().rows();
         assertEquals(3, rows.size(), "another tenant's row for the same machine is not this tenant's window");
         assertEquals(
                 List.of(asked),

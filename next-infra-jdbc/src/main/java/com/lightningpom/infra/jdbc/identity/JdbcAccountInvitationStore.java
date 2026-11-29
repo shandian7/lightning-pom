@@ -141,26 +141,23 @@ public class JdbcAccountInvitationStore implements AccountInvitationStore {
         return roles;
     }
 
-    private static final RowMapper<InvitationRecord> MAPPER = new RowMapper<>() {
-        @Override
-        public InvitationRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new InvitationRecord(
-                    UUID.fromString(rs.getString("id")),
-                    rs.getString("digest"),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("login_name"),
-                    rs.getString("display_name"),
-                    rolesOf(rs.getString("roles")),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    Instant.ofEpochMilli(rs.getLong("expires_at_epoch_millis")),
-                    instant(rs, "accepted_at_epoch_millis"),
-                    instant(rs, "revoked_at_epoch_millis"));
-        }
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        long value = rs.getLong(column);
+        return rs.wasNull() ? null : Instant.ofEpochMilli(value);
+    }
 
-        private static Instant instant(ResultSet rs, String column) throws SQLException {
-            long value = rs.getLong(column);
-            return rs.wasNull() ? null : Instant.ofEpochMilli(value);
-        }
+    private static final RowMapper<InvitationRecord> MAPPER = (rs, _) -> {
+        return new InvitationRecord(
+                UUID.fromString(rs.getString("id")),
+                rs.getString("digest"),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("login_name"),
+                rs.getString("display_name"),
+                rolesOf(rs.getString("roles")),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                Instant.ofEpochMilli(rs.getLong("expires_at_epoch_millis")),
+                instant(rs, "accepted_at_epoch_millis"),
+                instant(rs, "revoked_at_epoch_millis"));
     };
 }

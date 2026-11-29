@@ -2,8 +2,6 @@ package com.lightningpom.infra.jdbc.identity;
 
 import com.lightningpom.core.identity.MfaStore;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -96,13 +94,10 @@ public class JdbcMfaStore implements MfaStore {
         return jdbc.update(DELETE, userId.toString()) > 0;
     }
 
-    private static final RowMapper<MfaRecord> MAPPER = new RowMapper<>() {
-        @Override
-        public MfaRecord mapRow(ResultSet resultSet, int rowNum) throws SQLException {
-            long confirmed = resultSet.getLong("confirmed_at_epoch_millis");
-            Instant confirmedAt = resultSet.wasNull() ? null : Instant.ofEpochMilli(confirmed);
-            return new MfaRecord(
-                    resultSet.getString("secret_ciphertext"), confirmedAt, resultSet.getLong("last_used_step"));
-        }
+    private static final RowMapper<MfaRecord> MAPPER = (resultSet, _) -> {
+        long confirmed = resultSet.getLong("confirmed_at_epoch_millis");
+        Instant confirmedAt = resultSet.wasNull() ? null : Instant.ofEpochMilli(confirmed);
+        return new MfaRecord(
+                resultSet.getString("secret_ciphertext"), confirmedAt, resultSet.getLong("last_used_step"));
     };
 }

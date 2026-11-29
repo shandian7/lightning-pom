@@ -130,7 +130,7 @@ public class AgentSessionConfiguration {
                         ack.result(),
                         ack.descendantsExited(),
                         clock.instant());
-            } catch (IllegalArgumentException unknownBuildRun) {
+            } catch (IllegalArgumentException _) {
                 // Pipeline runs have their own stage-run acknowledgement consumer.
             }
         });

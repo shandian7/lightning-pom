@@ -115,7 +115,7 @@ public class AlertChannelController {
         AlertChannelKind kind;
         try {
             kind = AlertChannelKind.valueOf(body.kind().trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("a channel kind must be EMAIL or WEBHOOK");
         }
         return switch (kind) {

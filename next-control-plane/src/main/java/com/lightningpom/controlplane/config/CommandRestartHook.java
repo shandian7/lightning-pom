@@ -73,7 +73,7 @@ final class CommandRestartHook implements RestartHook {
                         reason);
                 return false;
             }
-        } catch (InterruptedException interrupted) {
+        } catch (InterruptedException _) {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
             log.error("the restart command was interrupted for {}", reason);

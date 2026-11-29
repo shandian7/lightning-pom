@@ -110,7 +110,7 @@ class AgentSessionHeartbeatReconcileTest {
                         "1.0.0",
                         List.of("exec", "heartbeat", "running-commands")));
 
-        DecodedFrame challenge = CODEC.decode(sent.get(sent.size() - 1));
+        DecodedFrame challenge = CODEC.decode(sent.getLast());
         Challenge asked = CODEC.body(challenge, Challenge.class);
         OpaqueBytes signature = Ed25519.sign(pair.getPrivate(), Ed25519.signingInput(asked.sessionId(), asked.nonce()));
         pump(handler, transport, MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(asked.sessionId(), signature));
@@ -137,8 +137,7 @@ class AgentSessionHeartbeatReconcileTest {
                 "two beats crossed the real pump and the parked dispatch was never told: " + failure.getCause());
         assertEquals(
                 2_000L,
-                CODEC.body(CODEC.decode(sent.get(sent.size() - 1)), Heartbeat.class)
-                        .uptimeMillis(),
+                CODEC.body(CODEC.decode(sent.getLast()), Heartbeat.class).uptimeMillis(),
                 "the echo still goes back, so the agent's own liveness check is unaffected");
     }
 
@@ -323,7 +322,7 @@ class AgentSessionHeartbeatReconcileTest {
                 transport,
                 MsgType.HELLO,
                 new Hello(ProtocolVersion.CURRENT, name, Ed25519.encode(pair.getPublic()), "1.0.0", capabilities));
-        DecodedFrame challenge = CODEC.decode(sent.get(sent.size() - 1));
+        DecodedFrame challenge = CODEC.decode(sent.getLast());
         Challenge asked = CODEC.body(challenge, Challenge.class);
         OpaqueBytes signature = Ed25519.sign(pair.getPrivate(), Ed25519.signingInput(asked.sessionId(), asked.nonce()));
         pump(handler, transport, MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(asked.sessionId(), signature));

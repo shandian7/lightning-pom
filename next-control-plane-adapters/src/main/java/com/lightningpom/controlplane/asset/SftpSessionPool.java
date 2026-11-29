@@ -129,7 +129,7 @@ final class SftpSessionPool implements AutoCloseable {
         synchronized (this) {
             evictExpired(System.nanoTime());
             if (!closed) {
-                Deque<IdleConnection> perKey = idle.computeIfAbsent(key, ignored -> new ArrayDeque<>());
+                Deque<IdleConnection> perKey = idle.computeIfAbsent(key, _ -> new ArrayDeque<>());
                 if (perKey.size() < maxIdlePerKey && idleTotal() < maxIdleTotal) {
                     perKey.addLast(new IdleConnection(connection, System.nanoTime()));
                     pooled = true;
@@ -178,11 +178,7 @@ final class SftpSessionPool implements AutoCloseable {
     }
 
     private int idleTotal() {
-        int total = 0;
-        for (Deque<IdleConnection> perKey : idle.values()) {
-            total += perKey.size();
-        }
-        return total;
+        return idle.values().stream().mapToInt(Deque::size).sum();
     }
 
     /** Idle connections currently pooled; the deployment's tests read the bound through this. */
@@ -213,7 +209,7 @@ final class SftpSessionPool implements AutoCloseable {
     private static void closeQuietly(MinaSshConnection connection) {
         try {
             connection.close();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             // swallow: the transport is already suspect; a cleanup failure must not become the request's answer.
         }
     }

@@ -103,9 +103,9 @@ class RbacModelTest {
         assertEquals(List.of(tenant), store.tenants);
         assertEquals(1, store.initialized);
         assertEquals(3, store.last.size());
-        assertEquals("owner", store.last.get(0).slug());
-        assertEquals(51, store.last.get(0).actions().size());
-        assertEquals(14, store.last.get(0).tenantScopedResources().size());
+        assertEquals("owner", store.last.getFirst().slug());
+        assertEquals(51, store.last.getFirst().actions().size());
+        assertEquals(14, store.last.getFirst().tenantScopedResources().size());
         assertEquals("observer", store.last.get(2).slug());
     }
 

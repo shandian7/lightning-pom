@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,7 +70,7 @@ public final class PipelineInstancePlanner {
         requireCapabilities(stage, environment.features());
         Map<String, List<PipelineInstanceSpec>> byBase = new HashMap<>();
         for (PipelineInstanceSpec spec : existing) {
-            byBase.computeIfAbsent(spec.baseKey(), ignored -> new ArrayList<>()).add(spec);
+            byBase.computeIfAbsent(spec.baseKey(), _ -> new ArrayList<>()).add(spec);
         }
         for (PipelineInstanceSpec base : plan.bases()) {
             List<PipelineInstanceSpec> iterations = byBase.getOrDefault(base.baseKey(), List.of()).stream()
@@ -314,11 +315,7 @@ public final class PipelineInstancePlanner {
     private static String sha256(String value) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder out = new StringBuilder(64);
-            for (byte item : digest) {
-                out.append(String.format("%02x", item));
-            }
-            return out.toString();
+            return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);
         }

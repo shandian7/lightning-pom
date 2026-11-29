@@ -904,7 +904,7 @@ class PipelineUseCasesTest {
                     .toList();
             long next = rows.isEmpty()
                     ? (before == null ? 0 : before)
-                    : rows.get(rows.size() - 1).runNo();
+                    : rows.getLast().runNo();
             return new PipelineRunPage(rows, next);
         }
 

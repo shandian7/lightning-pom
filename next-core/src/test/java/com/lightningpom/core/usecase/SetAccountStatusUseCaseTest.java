@@ -79,11 +79,11 @@ class SetAccountStatusUseCaseTest {
                 sessions.hasRow(elsewhereDigest),
                 "the account is global, so the eviction has to span every tenant it could stand in");
         assertTrue(
-                audit.events.get(0).detail().contains("signedOut=true"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("signedOut=true"),
+                audit.events.getFirst().detail());
         assertTrue(
-                audit.events.get(0).detail().contains("count=2"),
-                audit.events.get(0).detail());
+                audit.events.getFirst().detail().contains("count=2"),
+                audit.events.getFirst().detail());
     }
 
     @Test
@@ -273,7 +273,7 @@ class SetAccountStatusUseCaseTest {
         newSet(users, audit)
                 .disable(new Principal(admin.toString(), elsewhere, Set.of(Role.OWNER)), person.toString(), NOW);
 
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals(
                 SetAccountStatusUseCase.DISABLE_ACTION,
                 event.action(),

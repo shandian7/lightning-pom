@@ -3,7 +3,6 @@ package com.lightningpom.controlplane.session;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.port.DockerRejectedException;
 import com.lightningpom.core.port.DockerRejectedException.Reason;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -26,13 +25,13 @@ final class DockerAwait {
             AgentRecord agent, Object resource, CompletableFuture<T> future, long timeoutMillis, Runnable abandon) {
         try {
             return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
+        } catch (TimeoutException _) {
             abandon.run();
             throw new DockerRejectedException(
                     Reason.TIMED_OUT,
                     "agent " + agent.name() + " did not answer the " + resource + " request within " + timeoutMillis
                             + "ms");
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             abandon.run();
             Thread.currentThread().interrupt();
             throw new DockerRejectedException(Reason.TIMED_OUT, "interrupted while waiting for agent " + agent.name());
@@ -57,15 +56,11 @@ final class DockerAwait {
                     Reason.FAILED,
                     "agent " + agent.name() + " answered " + answered + " while " + resource + " was asked");
         }
-        List<T> out = new ArrayList<>(items.size());
         try {
-            for (Object item : items) {
-                out.add(element.cast(item));
-            }
-        } catch (ClassCastException e) {
+            return items.stream().map(element::cast).toList();
+        } catch (ClassCastException _) {
             throw new DockerRejectedException(
                     Reason.FAILED, "agent " + agent.name() + " answered a " + resource + " list of the wrong shape");
         }
-        return out;
     }
 }

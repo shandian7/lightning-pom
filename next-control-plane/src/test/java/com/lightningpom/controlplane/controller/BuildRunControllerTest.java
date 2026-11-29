@@ -130,7 +130,7 @@ class BuildRunControllerTest {
         assertEquals(1, run.buildNo());
         assertEquals(RUNNER.id(), run.runnerId());
         assertEquals(1, world.gateway.opened.size());
-        BuildOpen open = world.gateway.opened.get(0);
+        BuildOpen open = world.gateway.opened.getFirst();
         assertEquals(runId(accepted).toString(), open.requestId(), "the run's own id is the wire request id");
         assertEquals(CONFIG.toString(), open.configId());
         assertEquals("main", open.branch());
@@ -138,7 +138,7 @@ class BuildRunControllerTest {
         assertEquals("ops", open.auth().username());
         assertEquals("token", open.auth().password());
         assertEquals(1, world.audit.events.size());
-        assertEquals("build.run", world.audit.events.get(0).action());
+        assertEquals("build.run", world.audit.events.getFirst().action());
     }
 
     @Test
@@ -226,8 +226,8 @@ class BuildRunControllerTest {
 
         assertEquals("RUNNING", view.status());
         assertEquals(1, view.chunks().size());
-        assertEquals(4, view.chunks().get(0).sequence());
-        assertEquals("STDOUT", view.chunks().get(0).stream());
+        assertEquals(4, view.chunks().getFirst().sequence());
+        assertEquals("STDOUT", view.chunks().getFirst().stream());
         assertEquals(3, world.gateway.after, "the caller's cursor reaches the transcript read");
         assertEquals(10, world.gateway.limit);
         assertThrows(
@@ -245,7 +245,7 @@ class BuildRunControllerTest {
 
         controller.cancel(OPERATOR, CONFIG.toString(), runId(accepted).toString());
         assertEquals(1, world.gateway.cancelled.size());
-        assertEquals(runId(accepted).toString(), world.gateway.cancelled.get(0));
+        assertEquals(runId(accepted).toString(), world.gateway.cancelled.getFirst());
         BuildRun cancelling = world.runs.find(TENANT, runId(accepted)).orElseThrow();
         assertEquals(
                 BuildRunStatus.RUNNING,
@@ -255,9 +255,9 @@ class BuildRunControllerTest {
         assertNotNull(cancelling.cancelAckToken(), "the row carries the token the acknowledgement answers");
         assertEquals(
                 cancelling.cancelAckToken(),
-                world.gateway.cancelFrames.get(0).ackToken(),
+                world.gateway.cancelFrames.getFirst().ackToken(),
                 "the frame carries the token the row is waiting for");
-        assertTrue(world.gateway.cancelFrames.get(0).ackRequired(), "the frame asks for an acknowledgement");
+        assertTrue(world.gateway.cancelFrames.getFirst().ackRequired(), "the frame asks for an acknowledgement");
 
         // The runner confirms the whole tree is gone: only then is the row cancelled.
         assertTrue(world.runs.acknowledgeCancel(
@@ -776,7 +776,7 @@ class BuildRunControllerTest {
 
         controller.start(OPERATOR, CONFIG.toString(), null);
         assertNull(
-                world.gateway.opened.get(0).expectedCommit(),
+                world.gateway.opened.getFirst().expectedCommit(),
                 "an operator asking for a run is not a timer to be suppressed");
 
         world.start.startFromHook(TENANT, CONFIG, NOW);
@@ -794,7 +794,7 @@ class BuildRunControllerTest {
         world.start.startFromHook(TENANT, CONFIG, NOW);
 
         assertNull(
-                world.gateway.opened.get(0).expectedCommit(),
+                world.gateway.opened.getFirst().expectedCommit(),
                 "the comparison only exists for configurations that asked for it");
     }
 
@@ -805,7 +805,7 @@ class BuildRunControllerTest {
         var accepted = controller.start(OPERATOR, CONFIG.toString(), null);
 
         String sha = "0123456789abcdef0123456789abcdef01234567";
-        world.gateway.openedListeners.get(0).ended(null, null, false, sha, null, true);
+        world.gateway.openedListeners.getFirst().ended(null, null, false, sha, null, true);
 
         BuildRun run = world.runs.find(TENANT, runId(accepted)).orElseThrow();
         assertEquals(BuildRunStatus.UP_TO_DATE, run.status(), "nothing ran and nothing failed");
@@ -820,7 +820,7 @@ class BuildRunControllerTest {
         BuildRunController controller = world.controller();
         var accepted = controller.start(OPERATOR, CONFIG.toString(), null);
 
-        world.gateway.openedListeners.get(0).ended(null, "GIT_FAILED", false, null, null, false);
+        world.gateway.openedListeners.getFirst().ended(null, "GIT_FAILED", false, null, null, false);
 
         BuildRun run = world.runs.find(TENANT, runId(accepted)).orElseThrow();
         assertEquals(BuildRunStatus.FAILED, run.status());
@@ -837,7 +837,7 @@ class BuildRunControllerTest {
 
         assertTrue(world.gateway.opened.isEmpty(), "a container build has no command to send");
         assertEquals(1, world.gateway.dockerOpened.size());
-        DockerBuildOpen open = world.gateway.dockerOpened.get(0);
+        DockerBuildOpen open = world.gateway.dockerOpened.getFirst();
         assertEquals(runId(accepted).toString(), open.requestId());
         assertEquals("docker/Dockerfile", open.dockerfile());
         assertEquals("team/widget:1.2", open.imageTag());
@@ -855,7 +855,7 @@ class BuildRunControllerTest {
 
         controller.start(OPERATOR, CONFIG.toString(), new BuildRunController.StartRun(null, true));
 
-        DockerBuildOpen open = world.gateway.dockerOpened.get(0);
+        DockerBuildOpen open = world.gateway.dockerOpened.getFirst();
         assertEquals("registry.example.com", open.pushRegistryHost(), "the host comes from the tag, not a field");
         assertEquals("robot", open.pushAuth().username());
         assertEquals("push-token", open.pushAuth().secret());
@@ -888,9 +888,9 @@ class BuildRunControllerTest {
         var runs = controller.runs(OPERATOR, CONFIG.toString(), 1, 1);
 
         assertEquals(1, runs.records().size(), "the size is the caller's page size");
-        assertEquals(2, runs.records().get(0).buildNo(), "newest first: the history is read backwards");
-        assertEquals(BuildRunStatus.RUNNING.name(), runs.records().get(0).status());
-        assertEquals(OPERATOR.id(), runs.records().get(0).requestedBy());
+        assertEquals(2, runs.records().getFirst().buildNo(), "newest first: the history is read backwards");
+        assertEquals(BuildRunStatus.RUNNING.name(), runs.records().getFirst().status());
+        assertEquals(OPERATOR.id(), runs.records().getFirst().requestedBy());
     }
 
     @Test
@@ -921,8 +921,8 @@ class BuildRunControllerTest {
         assertEquals(202, accepted.getStatusCode().value());
         assertEquals(1, world.releases.batches.size());
         assertEquals(1, world.releaseDriver.dispatched.size());
-        assertEquals(releaseId, world.releaseDriver.dispatched.get(0).id());
-        AuditEvent event = world.audit.events.get(world.audit.events.size() - 1);
+        assertEquals(releaseId, world.releaseDriver.dispatched.getFirst().id());
+        AuditEvent event = world.audit.events.getLast();
         assertEquals("build.release.start", event.action());
         assertEquals("release/" + releaseId, event.target());
 
@@ -933,8 +933,8 @@ class BuildRunControllerTest {
         assertEquals(1, view.targetCount());
         assertEquals(0, view.succeededCount());
         assertEquals(1, view.targets().size());
-        assertEquals("apps/widget", view.targets().get(0).targetPath());
-        assertEquals(TARGET.id().value(), view.targets().get(0).agentId());
+        assertEquals("apps/widget", view.targets().getFirst().targetPath());
+        assertEquals(TARGET.id().value(), view.targets().getFirst().agentId());
         assertEquals(OPERATOR.id(), view.requestedBy());
     }
 
@@ -1070,8 +1070,8 @@ class BuildRunControllerTest {
                 OPERATOR, CONFIG.toString(), run.id().toString(), batchId.toString(), null, 0, 200);
 
         assertEquals(2, views.size());
-        assertNull(views.get(0).agentId(), "the shared pull names no machine");
-        assertEquals("manifest.txt (9 bytes)", views.get(0).detail());
+        assertNull(views.getFirst().agentId(), "the shared pull names no machine");
+        assertEquals("manifest.txt (9 bytes)", views.getFirst().detail());
         assertEquals(TARGET.id().value(), views.get(1).agentId());
         assertEquals("files", views.get(1).rootId());
         assertEquals("apps/widget", views.get(1).targetPath());
@@ -1084,7 +1084,7 @@ class BuildRunControllerTest {
                 run.id().toString(),
                 batchId.toString(),
                 target.id().toString(),
-                views.get(0).sequence(),
+                views.getFirst().sequence(),
                 200);
         assertEquals(1, after.size(), "the target filter and the cursor are combined, not alternatives");
         assertThrows(
@@ -1143,9 +1143,9 @@ class BuildRunControllerTest {
         var history = new BuildReleaseController(world.listReleases).releases(OPERATOR, CONFIG.toString(), 1, 5);
 
         assertEquals(1, history.records().size());
-        assertEquals(1, history.records().get(0).succeededCount());
-        assertEquals(run.id(), history.records().get(0).runId());
-        assertEquals(1, history.records().get(0).targets().size());
+        assertEquals(1, history.records().getFirst().succeededCount());
+        assertEquals(run.id(), history.records().getFirst().runId());
+        assertEquals(1, history.records().getFirst().targets().size());
     }
 
     /** The tenant's registry rows: one host answers when a test asks for it. */

@@ -78,7 +78,7 @@ final class SftpFileReader {
                 if (attributes.isSymbolicLink()) {
                     try {
                         link = sftp.readLink(SftpPaths.childOf(normalized, name));
-                    } catch (IOException unreadable) {
+                    } catch (IOException _) {
                         // A link whose target cannot be read is still a link; the listing says so and the
                         // text column stays empty rather than the whole directory failing.
                     }

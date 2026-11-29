@@ -78,7 +78,7 @@ class MysqlPlatformAdminConcurrencyTest {
         try {
             new JdbcPlatformAdminStore(jdbc, new DataSourceTransactionManager(dataSource)).revokeUnlessLast(user);
             return true;
-        } catch (LastPlatformAdminException last) {
+        } catch (LastPlatformAdminException _) {
             return false;
         }
     }

@@ -365,7 +365,7 @@ class CommandBatchServiceTest {
                     ready.countDown();
                     try {
                         go.await(5, TimeUnit.SECONDS);
-                    } catch (InterruptedException e) {
+                    } catch (InterruptedException _) {
                         Thread.currentThread().interrupt();
                         return;
                     }
@@ -376,13 +376,13 @@ class CommandBatchServiceTest {
             }
             assertTrue(ready.await(5, TimeUnit.SECONDS));
             go.countDown();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
             pool.shutdown();
             try {
                 pool.awaitTermination(5, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
         }

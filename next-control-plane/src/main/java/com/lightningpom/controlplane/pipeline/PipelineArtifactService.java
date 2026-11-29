@@ -65,9 +65,7 @@ public class PipelineArtifactService {
             }
             List<BuildArtifact> ordered = new ArrayList<>(page);
             ordered.sort(Comparator.comparing(BuildArtifact::name));
-            String next = ordered.isEmpty()
-                    ? afterPath
-                    : ordered.get(ordered.size() - 1).name();
+            String next = ordered.isEmpty() ? afterPath : ordered.getLast().name();
             return new ManifestPage(
                     ordered.stream()
                             .map(artifact -> new Entry(

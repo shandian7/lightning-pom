@@ -98,9 +98,9 @@ class BuildHookReceiverControllerTest {
         assertNotNull(world.runs.find(world.configs.row.tenant(), runId).orElse(null), "the run is a row");
         assertEquals(1, world.audit.events.size());
         assertTrue(
-                world.audit.events.get(0).actor().startsWith("build-hook:"),
+                world.audit.events.getFirst().actor().startsWith("build-hook:"),
                 "the actor is the door, not a user who was never there: "
-                        + world.audit.events.get(0).actor());
+                        + world.audit.events.getFirst().actor());
     }
 
     private static BuildHookReceiverController controller(BuildRunControllerTest.World world, Hooks hooks) {

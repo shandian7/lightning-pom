@@ -4,8 +4,6 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.enroll.EnrollmentCodeStore;
 import com.lightningpom.core.enroll.EnrollmentRecord;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.dao.DataAccessException;
@@ -65,18 +63,15 @@ public class JdbcEnrollmentCodeStore implements EnrollmentCodeStore {
         return claimed == 1 ? find(digest) : Optional.empty();
     }
 
-    private static final RowMapper<EnrollmentRecord> MAPPER = new RowMapper<>() {
-        @Override
-        public EnrollmentRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
-            long redeemed = rs.getLong("redeemed_at_epoch_millis");
-            Instant redeemedAt = rs.wasNull() ? null : Instant.ofEpochMilli(redeemed);
-            return new EnrollmentRecord(
-                    rs.getString("digest"),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("agent_name"),
-                    rs.getString("created_by"),
-                    Instant.ofEpochMilli(rs.getLong("expires_at_epoch_millis")),
-                    redeemedAt);
-        }
+    private static final RowMapper<EnrollmentRecord> MAPPER = (rs, _) -> {
+        long redeemed = rs.getLong("redeemed_at_epoch_millis");
+        Instant redeemedAt = rs.wasNull() ? null : Instant.ofEpochMilli(redeemed);
+        return new EnrollmentRecord(
+                rs.getString("digest"),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("agent_name"),
+                rs.getString("created_by"),
+                Instant.ofEpochMilli(rs.getLong("expires_at_epoch_millis")),
+                redeemedAt);
     };
 }

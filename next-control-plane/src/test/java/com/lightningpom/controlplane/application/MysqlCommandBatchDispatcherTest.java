@@ -153,7 +153,7 @@ class MysqlCommandBatchDispatcherTest {
                 ready.countDown();
                 try {
                     go.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     return;
                 }

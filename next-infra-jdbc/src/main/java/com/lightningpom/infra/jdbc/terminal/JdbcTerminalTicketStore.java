@@ -3,8 +3,6 @@ package com.lightningpom.infra.jdbc.terminal;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.terminal.TerminalTicket;
 import com.lightningpom.core.terminal.TerminalTicketStore;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -59,17 +57,14 @@ public class JdbcTerminalTicketStore implements TerminalTicketStore {
         return jdbc.update(DELETE, tokenDigest) == 1 ? Optional.of(live.getFirst()) : Optional.empty();
     }
 
-    private static final RowMapper<TerminalTicket> MAPPER = new RowMapper<>() {
-        @Override
-        public TerminalTicket mapRow(ResultSet rs, int rowNum) throws SQLException {
-            return new TerminalTicket(
-                    rs.getString("token_digest"),
-                    TenantId.parse(rs.getString("tenant_id")),
-                    rs.getString("user_id"),
-                    UUID.fromString(rs.getString("asset_id")),
-                    Instant.ofEpochMilli(rs.getLong("expires_at_epoch_millis")),
-                    Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
-                    rs.getString("session_digest"));
-        }
+    private static final RowMapper<TerminalTicket> MAPPER = (rs, _) -> {
+        return new TerminalTicket(
+                rs.getString("token_digest"),
+                TenantId.parse(rs.getString("tenant_id")),
+                rs.getString("user_id"),
+                UUID.fromString(rs.getString("asset_id")),
+                Instant.ofEpochMilli(rs.getLong("expires_at_epoch_millis")),
+                Instant.ofEpochMilli(rs.getLong("created_at_epoch_millis")),
+                rs.getString("session_digest"));
     };
 }

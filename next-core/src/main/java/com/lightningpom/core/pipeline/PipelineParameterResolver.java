@@ -135,7 +135,7 @@ public final class PipelineParameterResolver {
     private static String parameterSecretReference(Object value) {
         try {
             return UUID.fromString((String) value).toString();
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException _) {
             throw new PipelineConditionInvalidException("SECRET parameter must be a secret reference UUID");
         }
     }

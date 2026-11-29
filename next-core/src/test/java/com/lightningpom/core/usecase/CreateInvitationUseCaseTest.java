@@ -58,7 +58,8 @@ class CreateInvitationUseCaseTest {
         assertEquals(InvitationCode.digestOf(issued.code()), stored.digest(), "only the digest is written");
         assertEquals("alice", stored.loginName());
         assertFalse(stored.digest().contains(issued.code()), "the stored value is not the secret");
-        String recorded = audit.events.get(0).target() + audit.events.get(0).detail();
+        String recorded =
+                audit.events.getFirst().target() + audit.events.getFirst().detail();
         assertFalse(recorded.contains(issued.code()), "and the chain never holds it: " + recorded);
     }
 
@@ -158,7 +159,7 @@ class CreateInvitationUseCaseTest {
 
         create.create(owner(), "alice", "Alice", Set.of(Role.OWNER, Role.OPERATOR), Duration.ofHours(72), NOW);
 
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals(CreateInvitationUseCase.ACTION, event.action());
         assertTrue(event.target().contains("alice"));
         assertTrue(event.detail().contains("roles=OPERATOR,OWNER"), event.detail());

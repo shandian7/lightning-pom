@@ -60,7 +60,7 @@ class RegisterAgentAtomicityTest {
 
             List<AuditChainEntry> chain = ports.audit.chainAfter(TenantId.STANDALONE, 0, 10);
             assertEquals(1, chain.size());
-            assertEquals(RegisterAgentUseCase.ACTION, chain.get(0).event().action());
+            assertEquals(RegisterAgentUseCase.ACTION, chain.getFirst().event().action());
             assertTrue(AuditChain.firstViolation(chain).isEmpty());
 
             assertFalse(ports.useCase.register("aa11", KEY, "1.0.0", now).isPresent());

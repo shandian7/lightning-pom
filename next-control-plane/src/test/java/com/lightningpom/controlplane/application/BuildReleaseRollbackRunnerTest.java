@@ -92,7 +92,7 @@ class BuildReleaseRollbackRunnerTest {
                 "the undo is the release reversed: the file created last is removed before the replaced one is restored");
         assertEquals(
                 BuildReleaseFileRollbackState.ROLLED_BACK,
-                world.captured.rows.get(0).rollbackState());
+                world.captured.rows.getFirst().rollbackState());
         assertEquals(
                 BuildReleaseFileRollbackState.ROLLED_BACK,
                 world.captured.rows.get(1).rollbackState());

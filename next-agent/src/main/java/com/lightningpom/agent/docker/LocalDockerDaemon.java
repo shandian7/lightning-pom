@@ -483,7 +483,7 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                         // drains, which is the behaviour this frame exists to end.
                         try {
                             close();
-                        } catch (IOException ignored) {
+                        } catch (IOException _) {
                             // Already closed, or the transport died first; either way nothing is downloading.
                         }
                         return;
@@ -550,7 +550,7 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                         // building into a socket nobody drains. The same move pullImage makes.
                         try {
                             close();
-                        } catch (IOException ignored) {
+                        } catch (IOException _) {
                             // Already closed, or the transport died first; either way nothing is building.
                         }
                         return;
@@ -616,7 +616,7 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
                     if (cancelled.getAsBoolean()) {
                         try {
                             close();
-                        } catch (IOException ignored) {
+                        } catch (IOException _) {
                             // Already closed, or the transport died first; nothing is uploading.
                         }
                         return;

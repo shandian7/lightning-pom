@@ -319,7 +319,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     && adapter.getNativeSession() instanceof Session nativeSession) {
                 nativeSession.setMaxIdleTimeout(millis);
             }
-        } catch (UnsupportedOperationException | IllegalStateException unsupported) {
+        } catch (UnsupportedOperationException | IllegalStateException _) {
             LOG.log(
                     System.Logger.Level.DEBUG,
                     () -> "could not set the transport idle timeout to " + millis + " ms on this transport");
@@ -621,7 +621,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     revocationEpoch,
                     now,
                     Duration.ofSeconds(PENDING_HANDSHAKE_TTL_SECONDS));
-        } catch (RuntimeException registrationFailed) {
+        } catch (RuntimeException _) {
             session.closeQuietly();
             reject(transport, ErrorCode.INTERNAL, "cannot register the agent session");
             return;
@@ -722,7 +722,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     session.helloVersion(),
                     session.reportsRunningCommands(),
                     leaseUntil);
-        } catch (RuntimeException activationFailed) {
+        } catch (RuntimeException _) {
             cleanupSession(session);
             session.closeQuietly();
             reject(transport, ErrorCode.INTERNAL, "cannot activate the agent session");
@@ -820,7 +820,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                     route.revocationEpoch(),
                     now,
                     now.plusMillis(authenticatedIdleTimeoutMillis()));
-        } catch (RuntimeException heartbeatFailed) {
+        } catch (RuntimeException _) {
             session.closeForPolicyReason("session state unavailable");
             return;
         }
@@ -955,7 +955,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             transport.sendMessage(new TextMessage(codec.encode(
                     ProtocolVersion.CURRENT, MsgType.ERROR, 0, Instant.now(), new ErrorFrame(code, reason, null))));
             transport.close(CloseStatus.NOT_ACCEPTABLE);
-        } catch (IOException | InvalidFrameException e) {
+        } catch (IOException | InvalidFrameException _) {
             closeQuietly(transport);
         }
     }
@@ -968,7 +968,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
 
     private void addPending(AgentSession session) {
         pendingByAgent
-                .computeIfAbsent(session.agent().id(), ignored -> ConcurrentHashMap.newKeySet())
+                .computeIfAbsent(session.agent().id(), _ -> ConcurrentHashMap.newKeySet())
                 .add(session);
     }
 
@@ -1030,7 +1030,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
     private static void closeQuietly(WebSocketSession transport) {
         try {
             transport.close();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // already closed
         }
     }
@@ -1039,7 +1039,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
     private static void closeRejected(WebSocketSession transport) {
         try {
             transport.close(CloseStatus.NOT_ACCEPTABLE);
-        } catch (IOException e) {
+        } catch (IOException _) {
             closeQuietly(transport);
         }
     }

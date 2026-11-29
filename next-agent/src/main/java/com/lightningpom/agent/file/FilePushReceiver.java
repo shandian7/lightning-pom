@@ -374,7 +374,7 @@ public final class FilePushReceiver {
         takeActive(transfer.open().transferId());
         try {
             transfer.partial().abort();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // The partial outlives its transfer only until the sweep runs; failing inside a failure handler
             // would only bury the reason that mattered.
         }
@@ -386,7 +386,7 @@ public final class FilePushReceiver {
         }
         try {
             transfer.partial().close();
-        } catch (IOException e) {
+        } catch (IOException _) {
             // Already the least important problem of a session that has ended.
         }
     }
@@ -395,22 +395,5 @@ public final class FilePushReceiver {
      * One transfer in flight. The ack prefix comes from the spool itself, so "what have I got" has one
      * answer rather than a cursor that could drift from the bytes on disk.
      */
-    private static final class Active {
-
-        private final PartialTransfer partial;
-        private final FileOpen open;
-
-        Active(PartialTransfer partial, FileOpen open) {
-            this.partial = partial;
-            this.open = open;
-        }
-
-        PartialTransfer partial() {
-            return partial;
-        }
-
-        FileOpen open() {
-            return open;
-        }
-    }
+    private record Active(PartialTransfer partial, FileOpen open) {}
 }

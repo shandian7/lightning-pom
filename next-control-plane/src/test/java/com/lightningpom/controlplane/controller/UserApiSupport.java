@@ -93,7 +93,7 @@ abstract class UserApiSupport {
             if (entries.isEmpty()) {
                 return all.toString();
             }
-            Object lastSeq = JsonPath.read(entries.get(entries.size() - 1), "$.seq");
+            Object lastSeq = JsonPath.read(entries.getLast(), "$.seq");
             after = Long.parseLong(String.valueOf(lastSeq));
             // Bound to Object before stringifying, for the third time in this file: JsonPath.read is generic,
             // and a Boolean passed straight into String.valueOf infers char[] and throws. The trap keeps

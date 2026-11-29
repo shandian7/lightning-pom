@@ -147,7 +147,7 @@ class AgentSessionEndToEndTest {
                 .filter(entry -> entry.event().target().contains(agentId.toString()))
                 .toList();
         assertEquals(2, mine.size(), "enrollment and dispatch are both recorded for this agent");
-        assertEquals(RegisterAgentUseCase.ACTION, mine.get(0).event().action());
+        assertEquals(RegisterAgentUseCase.ACTION, mine.getFirst().event().action());
         assertEquals(DispatchCommandUseCase.ACTION, mine.get(1).event().action());
         assertTrue(mine.get(1).event().detail().contains("exit=0"));
         assertTrue(AuditChain.firstViolation(chain).isEmpty(), "the audit chain verifies");
@@ -302,8 +302,8 @@ class AgentSessionEndToEndTest {
                     .toList();
             assertEquals(2, aborts.size(), "one abort asked, one filed, two events: " + aborts);
             assertTrue(
-                    aborts.get(0).contains("outcome=SENT"),
-                    "the delivered instruction does not say so: " + aborts.get(0));
+                    aborts.getFirst().contains("outcome=SENT"),
+                    "the delivered instruction does not say so: " + aborts.getFirst());
             assertTrue(
                     aborts.get(1).contains("outcome=FILED"),
                     "the filed instruction is recorded as if it had been delivered: " + aborts.get(1));

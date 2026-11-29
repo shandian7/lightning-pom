@@ -85,7 +85,7 @@ class WebSocketDockerGatewayTest {
 
         DockerListing<DockerContainersResult.Container> listing = answer.get(5, TimeUnit.SECONDS);
         assertEquals(1, listing.items().size());
-        assertEquals("web", listing.items().get(0).name());
+        assertEquals("web", listing.items().getFirst().name());
         assertFalse(listing.truncated(), "an answer the agent did not cut is reported as complete");
     }
 
@@ -172,7 +172,7 @@ class WebSocketDockerGatewayTest {
 
         pulling.get(5, TimeUnit.SECONDS);
         assertEquals(1, ticks.size(), "the progress sink has to be the one the caller passed in");
-        assertEquals("pulling", ticks.get(0).status());
+        assertEquals("pulling", ticks.getFirst().status());
     }
 
     @Test

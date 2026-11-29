@@ -175,7 +175,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
     public void dispatch(BuildReleaseBatch batch, List<BuildRelease> targets, Principal caller) {
         try {
             executor.execute(() -> ship(batch, targets, caller));
-        } catch (RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException _) {
             // The rows are already written and the caller is about to hear 202; leaving them RUNNING would
             // claim a driver that does not exist. The terminal says the platform refused to start.
             StepLog log = new StepLog(steps, batch, clock);
@@ -393,9 +393,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
     private void sweepExpiredBackups(TenantId tenant, Instant now) {
         Map<UUID, List<BuildReleaseFile>> byRelease = new LinkedHashMap<>();
         for (BuildReleaseFile file : files.forTenant(tenant)) {
-            byRelease
-                    .computeIfAbsent(file.batchId(), ignored -> new ArrayList<>())
-                    .add(file);
+            byRelease.computeIfAbsent(file.batchId(), _ -> new ArrayList<>()).add(file);
         }
         for (Map.Entry<UUID, List<BuildReleaseFile>> entry : byRelease.entrySet()) {
             UUID batchId = entry.getKey();

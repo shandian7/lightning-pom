@@ -50,7 +50,7 @@ class DockerRegistryUseCasesTest {
         assertEquals("sealed:ops:hunter2", created.secret().ciphertext());
         assertEquals(1, registries.rows.size());
         assertEquals(1, audit.events.size());
-        AuditEvent event = audit.events.get(0);
+        AuditEvent event = audit.events.getFirst();
         assertEquals("docker.registry.create", event.action());
         assertEquals("registry/registry.example.com", event.target());
         assertEquals("host=registry.example.com username=ops", event.detail());
@@ -108,8 +108,8 @@ class DockerRegistryUseCasesTest {
         delete.delete(OWNER, TENANT, created.id(), NOW);
 
         assertTrue(registries.rows.isEmpty());
-        assertEquals("docker.registry.delete", audit.events.get(0).action());
-        assertEquals("host=registry.example.com", audit.events.get(0).detail());
+        assertEquals("docker.registry.delete", audit.events.getFirst().action());
+        assertEquals("host=registry.example.com", audit.events.getFirst().detail());
         assertThrows(DockerRegistryNotFoundException.class, () -> delete.delete(OWNER, TENANT, UUID.randomUUID(), NOW));
     }
 

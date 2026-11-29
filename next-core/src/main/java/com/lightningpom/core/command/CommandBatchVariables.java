@@ -44,7 +44,7 @@ public final class CommandBatchVariables {
                 requireName(entry.getKey(), "secretRef");
                 try {
                     UUID.fromString(entry.getValue());
-                } catch (IllegalArgumentException | NullPointerException malformed) {
+                } catch (IllegalArgumentException | NullPointerException _) {
                     throw new IllegalArgumentException("secretRefs." + entry.getKey() + " must be an asset id");
                 }
             }

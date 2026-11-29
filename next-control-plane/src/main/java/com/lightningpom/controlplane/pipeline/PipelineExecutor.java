@@ -823,22 +823,46 @@ public class PipelineExecutor implements ApplicationRunner {
             return;
         }
         if (!plan.ready().isEmpty()) {
-            PipelineGraphPlanner.Ready ready = plan.ready().getFirst();
-            if (ready.definition().kind() == PipelineStageKind.APPROVAL
-                    && ready.definition().orchestration().approval().scope() == PipelineApprovalPolicy.Scope.PIPELINE
-                    && stageRuns.stream()
-                            .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                                    && stage.status() == PipelineStageStatus.RUNNING)) {
-                return;
-            }
-            if (ready.attempt() > 1) {
-                if (isGraphInstanceStage(ready.definition())) {
-                    restartGraphInstanceStage(run, snapshot, ready, aggregates, stageRuns, now);
-                } else {
-                    startGraphRetry(run, snapshot, ready, aggregates, stageRuns, now);
+            // Start the whole ready wave, not one stage per tick. canStartGraphStage still enforces
+            // maxParallelStages/maxParallelInstances and the per-key admission rules, so the wave stops at
+            // the configured width; the rest stays ready for the next tick.
+            for (PipelineGraphPlanner.Ready ready : plan.ready()) {
+                stageRuns = store.stages(run.tenantId(), run.id());
+                long runningKeys = stageRuns.stream()
+                        .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                                && stage.status() == PipelineStageStatus.RUNNING)
+                        .map(PipelineStageRun::stageKey)
+                        .distinct()
+                        .count();
+                boolean alreadyCreated = stageRuns.stream()
+                        .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                                && stage.stageKey().equals(ready.definition().stageKey()));
+                if (ready.attempt() == 1 && alreadyCreated) {
+                    continue;
                 }
-            } else {
-                createGraphStage(run, snapshot, ready, aggregates, stageRuns, now);
+                boolean pipelineBarrier = ready.definition().kind() == PipelineStageKind.APPROVAL
+                        && ready.definition().orchestration().approval() != null
+                        && ready.definition().orchestration().approval().scope()
+                                == PipelineApprovalPolicy.Scope.PIPELINE;
+                if (pipelineBarrier && runningKeys > 0) {
+                    return;
+                }
+                aggregates = stageRuns.stream()
+                        .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                                && stage.execution().parentStageRunId() == null)
+                        .toList();
+                if (ready.attempt() > 1) {
+                    if (isGraphInstanceStage(ready.definition())) {
+                        restartGraphInstanceStage(run, snapshot, ready, aggregates, stageRuns, now);
+                    } else {
+                        startGraphRetry(run, snapshot, ready, aggregates, stageRuns, now);
+                    }
+                } else {
+                    createGraphStage(run, snapshot, ready, aggregates, stageRuns, now);
+                }
+                if (pipelineBarrier) {
+                    return;
+                }
             }
             return;
         }
@@ -3196,7 +3220,8 @@ public class PipelineExecutor implements ApplicationRunner {
                     instanceMatrixValues(stage),
                     instanceRepeatValues(stage),
                     expressionTimeout);
-            String key = "sub:" + run.id() + ":" + stage.id() + ":" + stage.targetKey();
+            String key = "sub:" + run.id() + ":" + stage.id() + ":"
+                    + stage.execution().instanceKey();
             PipelineStartResult started = identity.run(
                     run,
                     () -> runPipelines.startSubPipeline(

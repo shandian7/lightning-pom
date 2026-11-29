@@ -156,7 +156,7 @@ public final class MenuCatalog {
                     "pipelines",
                     null,
                     "menu.pipelines.run",
-                    Action.MANAGE_PIPELINES,
+                    Action.RUN_PIPELINES,
                     34),
             new MenuItem(
                     "pipelines.cancel",
@@ -164,7 +164,7 @@ public final class MenuCatalog {
                     "pipelines",
                     null,
                     "menu.pipelines.cancel",
-                    Action.MANAGE_PIPELINES,
+                    Action.CANCEL_PIPELINES,
                     35),
             new MenuItem(
                     "pipelines.rerun",
@@ -172,7 +172,7 @@ public final class MenuCatalog {
                     "pipelines",
                     null,
                     "menu.pipelines.rerun",
-                    Action.MANAGE_PIPELINES,
+                    Action.RUN_PIPELINES,
                     36),
             new MenuItem(
                     "pipelines.download",
@@ -197,7 +197,39 @@ public final class MenuCatalog {
                     null,
                     "menu.pipelines.approve",
                     Action.APPROVE_PIPELINES,
-                    39));
+                    39),
+            new MenuItem(
+                    "pipelines.chains",
+                    MenuKind.BUTTON,
+                    "pipelines",
+                    null,
+                    "menu.pipelines.chains",
+                    Action.MANAGE_PIPELINE_CHAINS,
+                    40),
+            new MenuItem(
+                    "pipelines.grants",
+                    MenuKind.BUTTON,
+                    "pipelines",
+                    null,
+                    "menu.pipelines.grants",
+                    Action.MANAGE_PIPELINE_GRANTS,
+                    41),
+            new MenuItem(
+                    "pipelines.templates",
+                    MenuKind.BUTTON,
+                    "pipelines",
+                    null,
+                    "menu.pipelines.templates",
+                    Action.MANAGE_PIPELINE_TEMPLATES,
+                    42),
+            new MenuItem(
+                    "pipelines.quota",
+                    MenuKind.BUTTON,
+                    "pipelines",
+                    null,
+                    "menu.pipelines.quota",
+                    Action.MANAGE_PIPELINE_QUOTA,
+                    43));
 
     private MenuCatalog() {}
 

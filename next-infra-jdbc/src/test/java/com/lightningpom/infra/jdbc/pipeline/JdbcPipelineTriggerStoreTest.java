@@ -54,6 +54,47 @@ class JdbcPipelineTriggerStoreTest {
     }
 
     @Test
+    void v2UpdatesAreCompareAndSetAndDeleteAddressesOneTrigger(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("trigger-v2.db"))) {
+            JdbcTemplate jdbc = fixture.jdbc();
+            JdbcPipelineStore pipelines = new JdbcPipelineStore(
+                    jdbc, DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
+            JdbcPipelineTriggerStore triggers = new JdbcPipelineTriggerStore(jdbc);
+            UUID tenant = UUID.randomUUID();
+            PipelineDefinition definition = definition(tenant);
+            pipelines.createDefinition(definition);
+            triggers.upsertCron(tenant, definition.id(), "0 0 * * *", "UTC", true, 0, NOW, NOW);
+            PipelineTrigger cron = triggers.triggers(tenant, definition.id()).getFirst();
+
+            assertEquals(
+                    cron.id(), triggers.find(tenant, cron.id()).orElseThrow().id());
+            assertTrue(triggers.find(UUID.randomUUID(), cron.id()).isEmpty());
+
+            // The version read before the first write is stale after it: the second update must lose.
+            assertTrue(triggers.updateCron(
+                    tenant,
+                    cron.id(),
+                    "0 6 * * *",
+                    "Asia/Shanghai",
+                    false,
+                    NOW.plusSeconds(3600),
+                    NOW,
+                    NOW.plusSeconds(1)));
+            assertFalse(triggers.updateCron(
+                    tenant, cron.id(), "0 7 * * *", "UTC", true, NOW.plusSeconds(7200), NOW, NOW.plusSeconds(2)));
+
+            PipelineTrigger updated = triggers.find(tenant, cron.id()).orElseThrow();
+            assertEquals("0 6 * * *", updated.cronExpression());
+            assertEquals("Asia/Shanghai", updated.timezone());
+            assertFalse(updated.enabled());
+
+            assertTrue(triggers.deleteById(tenant, cron.id()));
+            assertFalse(triggers.deleteById(tenant, cron.id()));
+            assertTrue(triggers.find(tenant, cron.id()).isEmpty());
+        }
+    }
+
+    @Test
     void hookRateLimitReplayRotationAndTenantIsolation(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("hook-trigger.db"))) {
             JdbcTemplate jdbc = fixture.jdbc();

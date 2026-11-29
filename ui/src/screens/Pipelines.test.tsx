@@ -12,6 +12,7 @@ const SUMMARY = {
   name: 'release',
   enabled: true,
   definitionVersion: 1,
+  graphEditorEnabled: true,
   lastRunStatus: 'RUNNING',
   activeRunId: 'run-1',
   lastRunAtEpochMillis: 1,
@@ -205,11 +206,56 @@ function renderWith(actions: string[] = PERMISSIVE.actions, platformAdmin = true
 }
 
 describe('pipeline screens', () => {
-  it('offers global admission management to a platform administrator without tenant read rights', async () => {
+  it('offers global admission management to a caller holding MANAGE_PIPELINE_QUOTA without tenant read rights', async () => {
     setHash('#/pipelines');
-    renderWith([]);
+    renderWith(['MANAGE_PIPELINE_QUOTA']);
     expect(await screen.findByRole('button', { name: '准入队列与配额' })).toBeTruthy();
     expect(calls.some((call) => call.url.startsWith('/api/v1/pipelines?'))).toBe(false);
+  });
+
+  it.each([
+    ['#/pipelines/templates', ['READ_PIPELINES']],
+    ['#/pipelines/pipe-1', ['READ_PIPELINES']],
+    ['#/pipelines/runs/pipe-1/run-1', ['READ_PIPELINES']],
+    ['#/pipelines/grants', ['READ_PIPELINE_DETAILS']],
+  ])('refuses %s without its page action', async (hash, actions) => {
+    setHash(hash);
+    renderWith(actions, false);
+
+    expect(await screen.findByText('当前角色没有这一页的权限。')).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses the admission page without a platform administrator', async () => {
+    setHash('#/pipelines/admission');
+    renderWith([], false);
+
+    expect(await screen.findByText('当前角色没有这一页的权限。')).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('shows run and dry run to an operator without definition write', async () => {
+    setHash('#/pipelines');
+    renderWith(['READ_PIPELINES', 'READ_PIPELINE_DETAILS', 'RUN_PIPELINES'], false);
+
+    expect(await screen.findByText('release')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /运\s*行/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /干\s*跑/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '新建流水线' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '复制' })).toBeNull();
+  });
+
+  it('sends dryRun=true from the dry-run action', async () => {
+    const user = userEvent.setup();
+    setHash('#/pipelines');
+    renderWith(['READ_PIPELINES', 'READ_PIPELINE_DETAILS', 'RUN_PIPELINES'], false);
+
+    await screen.findByText('release');
+    await user.click(screen.getByRole('button', { name: /干\s*跑/ }));
+    await waitFor(() => {
+      const post = calls.find((call) => call.url.endsWith('/runs') && call.method === 'POST');
+      expect(post?.body).toContain('"dryRun":true');
+    });
   });
 
   it('shows OBSERVER the list and status without detail or write actions', async () => {

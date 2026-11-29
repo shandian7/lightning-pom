@@ -207,6 +207,13 @@ public final class ManagePipelineChainsUseCase {
         return chains.events(tenant.value(), runId, page);
     }
 
+    public PageResult<PipelineChainEvent> chainEvents(
+            Principal caller, TenantId tenant, UUID chainId, PageRequest page) {
+        RoleBasedAuthorizer.require(caller, Action.READ_PIPELINE_DETAILS, tenant);
+        require(tenant, chainId);
+        return chains.eventsForChain(tenant.value(), chainId, page);
+    }
+
     private void validate(PipelineDefinition upstream, PipelineDefinition downstream, PipelineChainTrigger chain) {
         PipelineDefinitionOptions downstreamOptions = downstream.options();
         if (chain.downstreamDefinitionVersion() != null) {

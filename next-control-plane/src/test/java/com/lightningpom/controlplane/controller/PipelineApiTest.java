@@ -671,14 +671,14 @@ class PipelineApiTest {
 
         // The body has to say what it wants: a missing field is a refusal, not a silent disable.
         mvc.perform(patch("/api/v1/pipelines/{id}", pipelineId)
-                        .session(operator)
+                        .session(owner)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         mvc.perform(patch("/api/v1/pipelines/{id}", UUID.randomUUID())
-                        .session(operator)
+                        .session(owner)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\":true}"))
@@ -686,7 +686,7 @@ class PipelineApiTest {
                 .andExpect(jsonPath("$.code").value("PIPELINE_NOT_FOUND"));
 
         mvc.perform(patch("/api/v1/pipelines/{id}", pipelineId)
-                        .session(operator)
+                        .session(owner)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\":false}"))
@@ -702,7 +702,7 @@ class PipelineApiTest {
                 .andExpect(jsonPath("$.code").value("PIPELINE_DISABLED"));
 
         mvc.perform(patch("/api/v1/pipelines/{id}", pipelineId)
-                        .session(operator)
+                        .session(owner)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\":true}"))
@@ -1011,6 +1011,7 @@ class PipelineApiTest {
 
     @Test
     void onlyAConfiguredApproverCanDecideAPausedGate() throws Exception {
+        MockHttpSession owner = signIn();
         MockHttpSession operator = signIn(OPERATOR, OPERATOR_SECRET);
         MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
         UUID approver = users.findByLogin(OPERATOR).orElseThrow().id();
@@ -1019,7 +1020,7 @@ class PipelineApiTest {
                 + "\"],\"approvalTimeoutSeconds\":600,\"approvalTimeoutAction\":\"FAIL\"},"
                 + "\"failurePolicy\":\"STOP\",\"runIf\":\"ON_SUCCESS\",\"timeoutSeconds\":600,\"enabled\":true}]}";
         MvcResult created = mvc.perform(post("/api/v1/pipelines")
-                        .session(operator)
+                        .session(owner)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -1547,6 +1548,13 @@ class PipelineApiTest {
                         .session(owner)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"downstreamDefinitionId\":\"" + first + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PIPELINE_CHAIN_INVALID"));
+        mvc.perform(post("/api/v1/pipelines/{id}/chains", first)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"downstreamDefinitionId\":\"" + second
                                 + "\",\"onStatus\":\"FAILED\",\"parameterMapping\":{\"missing\":\"params.env\"}}"))
                 .andExpect(status().isUnprocessableEntity())
@@ -1579,6 +1587,97 @@ class PipelineApiTest {
                 + "\"failurePolicy\":\"STOP_PIPELINE\",\"runIf\":\"ON_SUCCESS\",\"timeoutSeconds\":600,\"enabled\":true,"
                 + "\"dependsOn\":[{\"stageKey\":\"build-app\",\"when\":\"SUCCESS\"}],"
                 + "\"when\":\"params.env == 'prod'\"}]}";
+    }
+
+    @Test
+    void listsRunsAcrossDefinitionsAndMasksIdsForAnObserver() throws Exception {
+        MockHttpSession owner = signIn();
+        MockHttpSession observer = signIn(OBSERVER, OBSERVER_SECRET);
+        String first = createPipeline(owner, "run-list-a");
+        String second = createPipeline(owner, "run-list-b");
+        startRun(owner, first);
+        startRun(owner, second);
+
+        mvc.perform(get("/api/v1/pipeline-runs")
+                        .session(owner)
+                        .param("current", "1")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].id").isString())
+                .andExpect(jsonPath("$.total").isNumber());
+
+        mvc.perform(get("/api/v1/pipeline-runs")
+                        .session(owner)
+                        .param("definitionId", first)
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.records[0].definitionId").value(first))
+                .andExpect(jsonPath("$.records[0].runNo").value(1));
+
+        mvc.perform(get("/api/v1/pipeline-runs")
+                        .session(owner)
+                        .param("from", String.valueOf(System.currentTimeMillis() + 3_600_000L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+
+        mvc.perform(get("/api/v1/pipeline-runs").session(observer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].id").value(nullValue()))
+                .andExpect(jsonPath("$.records[0].definitionId").isString());
+    }
+
+    @Test
+    void createsPatchesAndDeletesATriggerByResourceId() throws Exception {
+        MockHttpSession owner = signIn();
+        String pipelineId = createPipeline(owner, "trigger-v2");
+        MvcResult created = mvc.perform(post("/api/v1/pipelines/{id}/triggers", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"CRON\",\"cronExpression\":\"0 0 * * *\",\"timezone\":\"UTC\","
+                                + "\"enabled\":true}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.trigger.kind").value("CRON"))
+                .andExpect(jsonPath("$.trigger.updatedAtEpochMillis").isNumber())
+                .andReturn();
+        String body = created.getResponse().getContentAsString();
+        String triggerId = JsonPath.read(body, "$.trigger.id");
+        long updatedAt = ((Number) JsonPath.read(body, "$.trigger.updatedAtEpochMillis")).longValue();
+
+        mvc.perform(patch("/api/v1/pipeline-triggers/{triggerId}", triggerId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false,\"expectedUpdatedAtEpochMillis\":" + updatedAt + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+
+        // The same version is stale after the first write: the second patch must lose, not clobber.
+        mvc.perform(patch("/api/v1/pipeline-triggers/{triggerId}", triggerId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true,\"expectedUpdatedAtEpochMillis\":" + updatedAt + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PIPELINE_TRIGGER_CONFLICT"));
+
+        mvc.perform(post("/api/v1/pipelines/{id}/triggers", pipelineId)
+                        .session(owner)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"CRON\",\"cronExpression\":\"0 0 * * *\",\"timezone\":\"UTC\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PIPELINE_TRIGGER_CONFLICT"));
+
+        mvc.perform(delete("/api/v1/pipeline-triggers/{triggerId}", triggerId)
+                        .session(owner)
+                        .with(csrf()))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/v1/pipelines/{id}/triggers", pipelineId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     private String createPipeline(MockHttpSession session, String name) throws Exception {

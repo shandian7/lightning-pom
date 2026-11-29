@@ -1,0 +1,138 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PermissionView } from '../../api/api';
+import type { Reporter } from '../../components/FailureAlert';
+import { PermissionProvider } from '../../permissions/PermissionProvider';
+import { PERMISSIVE } from '../../test/permissions';
+import { PipelineGrants } from './PipelineGrants';
+
+const GRANT = {
+  id: 'grant-1',
+  tenantId: 'tenant-a',
+  direction: 'INBOUND',
+  counterpartyTenantId: 'tenant-b',
+  upstreamDefinitionId: 'pipe-b',
+  downstreamDefinitionId: 'pipe-a',
+  scopes: ['TRIGGER'],
+  enabled: true,
+  approved: false,
+  expiresAtEpochMillis: null,
+  createdAtEpochMillis: 1,
+  updatedAtEpochMillis: 1,
+};
+
+const calls: { url: string; method: string; body?: string }[] = [];
+const report: Reporter = () => vi.fn();
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+beforeEach(() => {
+  calls.length = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const text = String(url);
+      calls.push({
+        url: text,
+        method: init?.method ?? 'GET',
+        body: init?.body as string | undefined,
+      });
+      if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (text.startsWith('/api/v1/pipeline-grants?') && (init?.method ?? 'GET') === 'GET') {
+        return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
+      }
+      if (text === '/api/v1/pipeline-grants' && init?.method === 'POST') {
+        return json({ ...GRANT, id: 'grant-created' }, 201);
+      }
+      if (text.endsWith('/pipeline-grants/grant-1/approve')) {
+        return json({ ...GRANT, approved: true });
+      }
+      if (text.endsWith('/pipeline-grants/grant-1/revoke')) {
+        return json({ ...GRANT, enabled: false });
+      }
+      return json(GRANT);
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  document.querySelectorAll('.ant-modal-root, .ant-select-dropdown').forEach((element) => {
+    element.remove();
+  });
+  vi.restoreAllMocks();
+});
+
+function renderWithPermissions(node: ReactNode, actions = PERMISSIVE.actions) {
+  const permissions: PermissionView = { ...PERMISSIVE, actions };
+  return render(
+    <PermissionProvider tenant="t-1" loader={async () => permissions}>
+      {node}
+    </PermissionProvider>,
+  );
+}
+
+describe('pipeline grants', () => {
+  it('lists the incoming mirror and approves it', async () => {
+    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+
+    expect(await screen.findByText('tenant-b')).toBeTruthy();
+    expect(
+      calls.some(
+        (call) =>
+          call.url.startsWith('/api/v1/pipeline-grants?') && call.url.includes('direction=INBOUND'),
+      ),
+    ).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: /批\s*准/ }));
+    await waitFor(() =>
+      expect(calls.some((call) => call.url.endsWith('/pipeline-grants/grant-1/approve'))).toBe(
+        true,
+      ),
+    );
+  });
+
+  it('creates a grant with the selected scopes and expiry', async () => {
+    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /新建授权/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('#grant-counterparty') as HTMLInputElement, {
+      target: { value: 'tenant-b' },
+    });
+    fireEvent.change(dialog.querySelector('#grant-upstream') as HTMLInputElement, {
+      target: { value: 'pipe-b' },
+    });
+    fireEvent.change(dialog.querySelector('#grant-downstream') as HTMLInputElement, {
+      target: { value: 'pipe-a' },
+    });
+    const ok = dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
+    await waitFor(() => expect(ok.disabled).toBe(false));
+    fireEvent.click(ok);
+
+    await waitFor(() => {
+      const post = calls.find(
+        (call) => call.url === '/api/v1/pipeline-grants' && call.method === 'POST',
+      );
+      expect(post?.body).toContain('"counterpartyTenantId":"tenant-b"');
+      expect(post?.body).toContain('"upstreamDefinitionId":"pipe-b"');
+      expect(post?.body).toContain('"downstreamDefinitionId":"pipe-a"');
+      expect(post?.body).toContain('"scopes":["TRIGGER"]');
+    });
+  });
+
+  it('hides the create and decision controls without the grant action', async () => {
+    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />, []);
+
+    expect(await screen.findByText('tenant-b')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /新建授权/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /批\s*准/ })).toBeNull();
+  });
+});

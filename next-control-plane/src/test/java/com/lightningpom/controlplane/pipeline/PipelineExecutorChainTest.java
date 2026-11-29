@@ -115,6 +115,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -122,6 +123,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -450,6 +452,42 @@ class PipelineExecutorChainTest {
         assertEquals(
                 PipelineStageStatus.SUCCEEDED,
                 store.findStage(TENANT.value(), waiting.id()).orElseThrow().status());
+    }
+
+    @Test
+    void v2StartsTheWholeReadyWaveUpToMaxParallelStages() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineDefinitionOptions options =
+                new PipelineDefinitionOptions(2, 2, 100, PipelineFailurePolicy.STOP_PIPELINE, 86400, List.of(), null);
+        PipelineDefinition definition = definitionV2(
+                options,
+                stageV2("a", 0, List.of(), null, null),
+                stageV2("b", 1, List.of(), null, null),
+                stageV2("c", 2, List.of(), null, null));
+        PipelineRun run = seedV2Run(definition);
+        stubBuilds();
+
+        executor.drive();
+
+        List<PipelineStageRun> attempts = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .toList();
+        List<PipelineStageRun> running = attempts.stream()
+                .filter(row -> row.status() == PipelineStageStatus.RUNNING)
+                .toList();
+        assertEquals(2, running.size(), "the wave stops at maxParallelStages");
+        Set<String> started = running.stream().map(PipelineStageRun::stageKey).collect(Collectors.toSet());
+        assertEquals(Set.of("a", "b"), started);
+        PipelineStageRun queued = attempts.stream()
+                .filter(row -> row.stageKey().equals("c"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                PipelineStageStatus.QUEUED,
+                queued.status(),
+                "the third root is queued for a slot instead of waiting an extra tick");
     }
 
     @Test
@@ -1248,6 +1286,10 @@ class PipelineExecutorChainTest {
         assertEquals(run.id(), childRun.execution().rootRunId());
         assertEquals(1, childRun.execution().callDepth());
         assertEquals(1, childRun.execution().definitionRevision());
+        assertEquals(
+                "sub:" + run.id() + ":" + parentAttempt.id() + ":"
+                        + parentAttempt.execution().instanceKey(),
+                childRun.idempotencyKey());
 
         executor.drive();
         assertEquals(1, builds.size());
@@ -1827,6 +1869,7 @@ class PipelineExecutorChainTest {
                 "instance-a",
                 Duration.ofSeconds(90),
                 30,
+                Duration.ofSeconds(60),
                 15_000);
         doAnswer(invocation -> {
                     PipelineStageRun stage = invocation.getArgument(1);
@@ -2985,7 +3028,7 @@ class PipelineExecutorChainTest {
     }
 
     @Test
-    void aKilledControlPlaneLeavesTheRunAbnormalAndStillAcceptsTheLateAnswer() {
+    void aKilledControlPlaneWaitsForTheExitAckBeforeClosingTheRun() {
         UUID buildConfig = UUID.randomUUID();
         PipelineRun run = seedBuildRun(buildConfig);
         // A build that never answers: the stage stays RUNNING, which is the only arrangement a kill -9 leaves.
@@ -3014,6 +3057,7 @@ class PipelineExecutorChainTest {
                 "instance-b",
                 Duration.ofSeconds(90),
                 30,
+                Duration.ofSeconds(60),
                 15_000);
         doAnswer(invocation -> {
                     PipelineStageRun stage =
@@ -3044,17 +3088,19 @@ class PipelineExecutorChainTest {
                 .dispatch(any());
         reconciler.reconcile();
 
-        PipelineRun recovered = store.findRun(TENANT.value(), run.id()).orElseThrow();
-        assertEquals(PipelineRunStatus.ABNORMAL, recovered.status());
-        assertEquals("STALE_LEASE", recovered.errorCode());
+        // Recovery asks the old holder to stop; it does not write a verdict before the machine answers.
+        PipelineRun recovering = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.RUNNING, recovering.status());
+        assertNotNull(recovering.cancelRequestedAt());
+        assertNull(recovering.endedAt());
         PipelineStageRun stopped =
                 store.findStage(TENANT.value(), runningStage.id()).orElseThrow();
-        assertEquals(PipelineStageStatus.ABNORMAL, stopped.status());
-        assertEquals("RECOVERY", stopped.errorCode());
+        assertEquals(PipelineStageStatus.CANCELLED, stopped.status());
+        assertEquals(PipelineCancelResult.EXITED, stopped.cancelAckResult());
         assertTrue(stopped.cancelRequestedAt() != null, "recovery must ask the stage to stop");
 
-        // The machine answers in the recovery dispatch window: the confirmation is attached, and both
-        // terminal verdicts stay ABNORMAL.
+        // The machine answers in the recovery dispatch window: the confirmation is attached and the next
+        // reconciler tick closes the run as CANCELLED, not ABNORMAL.
         verify(buildRuns)
                 .acknowledgeCancel(
                         eq(TENANT),
@@ -3063,14 +3109,11 @@ class PipelineExecutorChainTest {
                         eq(StageExitResult.EXITED),
                         eq(true),
                         eq(clock.instant()));
-        PipelineStageRun answered =
-                store.findStage(TENANT.value(), stopped.id()).orElseThrow();
-        assertEquals(PipelineStageStatus.ABNORMAL, answered.status());
-        assertEquals(PipelineCancelResult.EXITED, answered.cancelAckResult());
-        assertEquals(
-                PipelineRunStatus.ABNORMAL,
-                store.findRun(TENANT.value(), run.id()).orElseThrow().status(),
-                "a late answer never rewrites the run's terminal verdict");
+        reconciler.reconcile();
+        PipelineRun recovered = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.CANCELLED, recovered.status());
+        assertNull(recovered.errorCode());
+        assertNotNull(recovered.endedAt());
     }
 
     @Test

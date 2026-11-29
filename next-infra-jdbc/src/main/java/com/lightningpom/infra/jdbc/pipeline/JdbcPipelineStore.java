@@ -1,5 +1,7 @@
 package com.lightningpom.infra.jdbc.pipeline;
 
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
@@ -36,7 +38,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -126,11 +130,17 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " AND NOT EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_definition.tenant_id"
                     + " AND r.definition_id = pipeline_definition.id AND r.status IN ('QUEUED','RUNNING','PAUSED','CANCELLING'))";
     private static final String START_RUN = "UPDATE pipeline_run SET status = 'RUNNING', started_at_epoch_millis = ?,"
+            + " active_slot = ?,"
             + " queue_state = CASE WHEN definition_format_version = 2 THEN 'ADMITTED' ELSE queue_state END,"
             + " lease_owner_instance_id = ?, lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?,"
             + " fencing_token = fencing_token + 1, updated_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND id = ? AND status = 'QUEUED' AND fencing_token = ?"
             + " AND (definition_format_version = 1 OR queue_state IN ('WAITING','ADMITTED'))";
+    private static final String SELECT_RUN_SLOT_INPUT =
+            "SELECT definition_format_version, concurrency_key FROM pipeline_run WHERE tenant_id = ? AND id = ?";
+    /** The same 1..100 range the definition validator accepts for maxActiveRuns. */
+    private static final int MAX_ACTIVE_SLOTS = 100;
+
     private static final String RESUME_RUN = "UPDATE pipeline_run SET status = 'RUNNING',"
             + " lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?, updated_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND id = ? AND status = 'PAUSED' AND fencing_token = ?";
@@ -155,7 +165,7 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
                     + " AND status IN ('QUEUED', 'RUNNING', 'PAUSED', 'CANCELLING') AND fencing_token = ?";
     private static final String REOPEN_RUN_FOR_STAGE_RETRY = "UPDATE pipeline_run SET status = 'QUEUED',"
-            + " queue_state = 'WAITING', queued_at_epoch_millis = ?, queue_expires_at_epoch_millis = NULL,"
+            + " active_slot = NULL, queue_state = 'WAITING', queued_at_epoch_millis = ?, queue_expires_at_epoch_millis = NULL,"
             + " outputs_json = '{}', ended_at_epoch_millis = NULL, error_code = NULL, error_message = NULL,"
             + " cancel_requested_at_epoch_millis = NULL, cancel_deadline_at_epoch_millis = NULL,"
             + " lease_owner_instance_id = NULL, lease_expires_at_epoch_millis = NULL, heartbeat_at_epoch_millis = NULL,"
@@ -184,7 +194,7 @@ public class JdbcPipelineStore implements PipelineStore {
                     Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")));
     private static final String FINISH_RUN =
             "UPDATE pipeline_run SET status = ?, error_code = ?, error_message = ?, ended_at_epoch_millis = ?,"
-                    + " lease_owner_instance_id = NULL, lease_expires_at_epoch_millis = NULL,"
+                    + " active_slot = NULL, lease_owner_instance_id = NULL, lease_expires_at_epoch_millis = NULL,"
                     + " heartbeat_at_epoch_millis = NULL, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ? AND status IN (%s)"
                     + " AND fencing_token = ?";
@@ -776,6 +786,40 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public PageResult<PipelineRun> runPage(
+            UUID tenantId, UUID definitionId, PipelineRunStatus status, Instant from, Instant to, PageRequest page) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder predicate = new StringBuilder(" FROM pipeline_run WHERE tenant_id = ?");
+        args.add(tenantId.toString());
+        if (definitionId != null) {
+            predicate.append(" AND definition_id = ?");
+            args.add(definitionId.toString());
+        }
+        if (status != null) {
+            predicate.append(" AND status = ?");
+            args.add(status.name());
+        }
+        if (from != null) {
+            predicate.append(" AND created_at_epoch_millis >= ?");
+            args.add(from.toEpochMilli());
+        }
+        if (to != null) {
+            predicate.append(" AND created_at_epoch_millis <= ?");
+            args.add(to.toEpochMilli());
+        }
+        String countSql = "SELECT COUNT(*)" + predicate;
+        Integer total = jdbc.queryForObject(countSql, Integer.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(page.size());
+        pageArgs.add(page.offset());
+        String pageSql = "SELECT " + RUN_COLUMNS + predicate
+                + " ORDER BY created_at_epoch_millis DESC, id DESC LIMIT ? OFFSET ?";
+        List<PipelineRun> rows = jdbc.query(pageSql, RUN_MAPPER, pageArgs.toArray());
+        int count = total == null ? 0 : total;
+        return new PageResult<>(rows, count, page.size(), page.current(), page.pages(count));
+    }
+
+    @Override
     public Optional<PipelineRun> findRunGlobally(UUID runId) {
         return jdbc.query(SELECT_RUN_GLOBAL, RUN_MAPPER, runId.toString()).stream()
                 .findFirst();
@@ -852,25 +896,65 @@ public class JdbcPipelineStore implements PipelineStore {
     @Override
     public boolean claimRun(
             UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now) {
-        try {
-            return jdbc.update(
-                            START_RUN,
-                            now.toEpochMilli(),
-                            owner,
-                            leaseExpiresAt.toEpochMilli(),
-                            now.toEpochMilli(),
-                            now.toEpochMilli(),
-                            tenantId.toString(),
-                            runId.toString(),
-                            expectedToken)
-                    == 1;
-        } catch (DataAccessException conflict) {
-            if (ConstraintViolations.isUniqueViolation(conflict)) {
+        List<RunSlotInput> inputs = jdbc.query(
+                SELECT_RUN_SLOT_INPUT,
+                (row, _) -> new RunSlotInput(row.getInt("definition_format_version"), row.getString("concurrency_key")),
+                tenantId.toString(),
+                runId.toString());
+        if (inputs.isEmpty()) {
+            return false;
+        }
+        RunSlotInput input = inputs.getFirst();
+        Integer slot = input.formatVersion() == 2 ? nextActiveSlot(tenantId, input.concurrencyKey()) : null;
+        int attempts = input.formatVersion() == 2 ? MAX_ACTIVE_SLOTS : 1;
+        // A busy key with every slot taken is a queue decision, not a claim: the caller keeps the run QUEUED.
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            if (input.formatVersion() == 2 && slot == null) {
                 return false;
             }
-            throw conflict;
+            try {
+                return jdbc.update(
+                                START_RUN,
+                                now.toEpochMilli(),
+                                slot,
+                                owner,
+                                leaseExpiresAt.toEpochMilli(),
+                                now.toEpochMilli(),
+                                now.toEpochMilli(),
+                                tenantId.toString(),
+                                runId.toString(),
+                                expectedToken)
+                        == 1;
+            } catch (DataAccessException conflict) {
+                if (!ConstraintViolations.isUniqueViolation(conflict)) {
+                    throw conflict;
+                }
+                // Another instance took the slot between our read and this update; pick the next free one.
+                slot = nextActiveSlot(tenantId, input.concurrencyKey());
+            }
         }
+        return false;
     }
+
+    private Integer nextActiveSlot(UUID tenantId, String concurrencyKey) {
+        if (concurrencyKey == null) {
+            return 1;
+        }
+        List<Integer> occupied = jdbc.queryForList(
+                "SELECT active_slot FROM pipeline_run WHERE tenant_id = ? AND concurrency_key = ?"
+                        + " AND active_slot IS NOT NULL",
+                Integer.class,
+                tenantId.toString(),
+                concurrencyKey);
+        Set<Integer> taken = Set.copyOf(occupied);
+        return IntStream.rangeClosed(1, MAX_ACTIVE_SLOTS)
+                .filter(slot -> !taken.contains(slot))
+                .boxed()
+                .findFirst()
+                .orElse(null);
+    }
+
+    private record RunSlotInput(int formatVersion, String concurrencyKey) {}
 
     @Override
     public boolean pauseRun(UUID tenantId, UUID runId, long token, Instant now) {

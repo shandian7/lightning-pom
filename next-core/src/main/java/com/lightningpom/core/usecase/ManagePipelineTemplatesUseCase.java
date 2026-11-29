@@ -74,7 +74,7 @@ public final class ManagePipelineTemplatesUseCase {
             List<PipelineStageSnapshot> stages,
             PipelineDefinitionOptions options,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TEMPLATES, tenant);
         requireName(name, description);
         validateStages(tenant, name, stages, options);
         requireAvailableName(tenant, name, null);
@@ -107,7 +107,7 @@ public final class ManagePipelineTemplatesUseCase {
 
     public PipelineTemplate saveFromDefinition(
             Principal caller, TenantId tenant, UUID definitionId, String name, String description, Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TEMPLATES, tenant);
         PipelineDefinition definition = definitions.viewForTemplate(tenant, definitionId);
         List<PipelineStageSnapshot> stages = definition.stages().stream()
                 .map(stage -> new PipelineStageSnapshot(
@@ -165,7 +165,7 @@ public final class ManagePipelineTemplatesUseCase {
             List<PipelineStageSnapshot> stages,
             PipelineDefinitionOptions options,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TEMPLATES, tenant);
         PipelineTemplate current = require(tenant, templateId);
         requireName(name, description);
         validateStages(tenant, name, stages, options);
@@ -203,7 +203,7 @@ public final class ManagePipelineTemplatesUseCase {
     }
 
     public void delete(Principal caller, TenantId tenant, UUID templateId, Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TEMPLATES, tenant);
         require(tenant, templateId);
         unitOfWork.run(() -> {
             if (!templates.softDelete(tenant.value(), templateId, now)) {
@@ -251,7 +251,7 @@ public final class ManagePipelineTemplatesUseCase {
             Boolean enabled,
             Map<String, Object> parameterValues,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TEMPLATES, tenant);
         PipelineTemplate template = require(tenant, templateId);
         PipelineDraft draft = new PipelineDraft(
                 name,

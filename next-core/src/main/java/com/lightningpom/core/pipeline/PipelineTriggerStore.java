@@ -11,6 +11,8 @@ public interface PipelineTriggerStore {
 
     Optional<PipelineTrigger> findHook(UUID hookId);
 
+    Optional<PipelineTrigger> find(UUID tenantId, UUID triggerId);
+
     List<PipelineTrigger> triggers(UUID tenantId, UUID definitionId);
 
     void upsertCron(
@@ -32,6 +34,25 @@ public interface PipelineTriggerStore {
             Instant now);
 
     boolean rotateHookSecret(UUID tenantId, UUID triggerId, SealedSecret secret, Instant now);
+
+    /**
+     * Rewrites a cron trigger in place. The expected {@code updatedAt} is the row version the caller read:
+     * a mismatch means somebody else changed the schedule first and the write must lose rather than clobber.
+     */
+    boolean updateCron(
+            UUID tenantId,
+            UUID triggerId,
+            String cronExpression,
+            String timezone,
+            boolean enabled,
+            Instant nextFireAt,
+            Instant expectedUpdatedAt,
+            Instant now);
+
+    /** The hook half of the same compare-and-set; a hook has no schedule to rewrite, only its switch. */
+    boolean updateHookEnabled(UUID tenantId, UUID triggerId, boolean enabled, Instant expectedUpdatedAt, Instant now);
+
+    boolean deleteById(UUID tenantId, UUID triggerId);
 
     boolean delete(UUID tenantId, UUID definitionId, PipelineTriggerKind kind);
 

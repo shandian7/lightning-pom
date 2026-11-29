@@ -249,11 +249,13 @@ public final class PipelineGraphPlanner {
             }
         }
         PipelineJoin.Mode mode = join.mode();
+        boolean joinsDisabled = false;
         if (mode != PipelineJoin.Mode.ALL && !features.joins()) {
-            return new JoinResult(
-                    JoinState.FAILURE,
-                    null,
-                    new Failure(definition, "PIPELINE_DAG_DISABLED", "ANY/QUORUM joins are disabled"));
+            // The gate closes the optimisation, not the stage: without ANY/QUORUM the join is the plain
+            // ALL the operator can reason about, and the run still moves forward. The result string keeps
+            // the degradation visible in the run graph instead of pretending the edge was configured as ALL.
+            mode = PipelineJoin.Mode.ALL;
+            joinsDisabled = true;
         }
         int threshold = mode == PipelineJoin.Mode.QUORUM
                 ? join.quorum()
@@ -261,7 +263,7 @@ public final class PipelineGraphPlanner {
         if (satisfied >= threshold) {
             List<String> cancel =
                     mode != PipelineJoin.Mode.ALL && join.cancelRemaining() ? List.copyOf(remaining) : List.of();
-            return new JoinResult(JoinState.READY, mode.name(), null, cancel);
+            return new JoinResult(JoinState.READY, joinsDisabled ? "ALL(JOINS_DISABLED)" : mode.name(), null, cancel);
         }
         if (mode == PipelineJoin.Mode.ALL) {
             return waiting > 0

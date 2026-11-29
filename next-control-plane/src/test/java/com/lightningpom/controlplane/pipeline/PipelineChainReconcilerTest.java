@@ -468,6 +468,8 @@ class PipelineChainReconcilerTest {
                     CLOCK,
                     Duration.ofSeconds(60),
                     Duration.ofDays(30),
+                    Duration.ofSeconds(1),
+                    16,
                     false);
         }
 

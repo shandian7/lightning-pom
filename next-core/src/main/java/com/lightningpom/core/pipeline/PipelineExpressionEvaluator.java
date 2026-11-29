@@ -101,6 +101,7 @@ public final class PipelineExpressionEvaluator {
             case "size" -> size(args.getFirst());
             case "isEmpty" -> size(args.getFirst()) == 0;
             case "coalesce" -> coalesce(args);
+            case "isAvailable", "isSet" -> args.getFirst() != null;
             case "toNumber" -> number(args.getFirst());
             case "toString" -> String.valueOf(args.getFirst());
             case "jsonPath" -> jsonPath(args.getFirst(), (String) args.get(1));

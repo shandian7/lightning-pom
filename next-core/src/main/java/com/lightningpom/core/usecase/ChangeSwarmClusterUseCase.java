@@ -96,26 +96,9 @@ public final class ChangeSwarmClusterUseCase {
 
         gateways.changeCluster(DockerReadScope.resolve(agents, tenant, agentId), action, args);
 
-        String detail = switch (action) {
-            case INIT -> AuditDetails.of("force", Boolean.TRUE.equals(args.force()));
-            case JOIN -> AuditDetails.of("count", args.remoteAddrs().size());
-            case LEAVE -> AuditDetails.of("force", args.force());
-            case REMOVE_NODE -> AuditDetails.of("node", args.nodeId());
-            case UPDATE_NODE ->
-                args.availability() != null && args.role() != null
-                        ? AuditDetails.of(
-                                "node", args.nodeId(), "availability", args.availability(), "role", args.role())
-                        : args.availability() != null
-                                ? AuditDetails.of("node", args.nodeId(), "availability", args.availability())
-                                : AuditDetails.of("node", args.nodeId(), "role", args.role());
-            default -> throw new IllegalArgumentException(action + " is not a cluster action");
-        };
         try {
-            unitOfWork.run(() -> {
-                audit.append(
-                        AuditEvent.of(tenant, caller.id(), verb(action), AuditTargets.AGENT + agentId, detail, now));
-                return null;
-            });
+            unitOfWork.run(() -> audit.append(AuditEvent.of(
+                    tenant, caller.id(), verb(action), AuditTargets.AGENT + agentId, auditDetail(action, args), now)));
         } catch (RuntimeException rolledBack) {
             auditGaps.record();
             LOG.log(
@@ -126,6 +109,31 @@ public final class ChangeSwarmClusterUseCase {
                             + " cause=" + rolledBack.getClass().getSimpleName()
                             + " chainCheckCannotDetect=true");
         }
+    }
+
+    /**
+     * The detail each cluster action books. A switch expression, so an action added to the wire enum without
+     * a row here fails to compile instead of silently recording an empty detail.
+     */
+    private static String auditDetail(SwarmServiceAction action, SwarmClusterActionArgs args) {
+        return switch (action) {
+            case INIT -> AuditDetails.of("force", Boolean.TRUE.equals(args.force()));
+            case JOIN -> AuditDetails.of("count", args.remoteAddrs().size());
+            case LEAVE -> AuditDetails.of("force", args.force());
+            case REMOVE_NODE -> AuditDetails.of("node", args.nodeId());
+            case UPDATE_NODE -> updateNodeDetail(args);
+            default -> throw new IllegalArgumentException(action + " is not a cluster action");
+        };
+    }
+
+    /** The node edit records only the halves that were asked for; a null field was not being changed. */
+    private static String updateNodeDetail(SwarmClusterActionArgs args) {
+        if (args.availability() != null && args.role() != null) {
+            return AuditDetails.of("node", args.nodeId(), "availability", args.availability(), "role", args.role());
+        }
+        return args.availability() != null
+                ? AuditDetails.of("node", args.nodeId(), "availability", args.availability())
+                : AuditDetails.of("node", args.nodeId(), "role", args.role());
     }
 
     /** Exposed so the vocabulary inventory and the tests read the same table the code uses. */

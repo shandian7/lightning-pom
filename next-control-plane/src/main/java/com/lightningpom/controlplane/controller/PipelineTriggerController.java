@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.pipeline.PipelineTrigger;
 import com.lightningpom.core.pipeline.PipelineTriggerKind;
+import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import java.time.Clock;
 import java.util.List;
@@ -39,6 +40,27 @@ public class PipelineTriggerController {
         return triggers.view(caller, caller.tenant(), Uuids.repository(id)).stream()
                 .map(PipelineTriggerController::view)
                 .toList();
+    }
+
+    @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public PipelineTriggerConfigurationView create(
+            @AuthenticationPrincipal com.lightningpom.core.security.Principal caller,
+            @PathVariable String id,
+            @RequestBody CreateTrigger body) {
+        if (body.kind() == null) {
+            throw new StageRefInvalidException("kind is required");
+        }
+        return configuration(triggers.create(
+                caller,
+                caller.tenant(),
+                Uuids.repository(id),
+                body.kind(),
+                body.cronExpression(),
+                body.timezone(),
+                body.enabled(),
+                body.minIntervalSeconds(),
+                clock.instant()));
     }
 
     @PutMapping("/cron")
@@ -96,9 +118,10 @@ public class PipelineTriggerController {
         return new PipelineTriggerConfigurationView(view(input.trigger()), input.secret());
     }
 
-    private static PipelineTriggerView view(PipelineTrigger trigger) {
+    static PipelineTriggerView view(PipelineTrigger trigger) {
         return new PipelineTriggerView(
                 trigger.id(),
+                trigger.definitionId(),
                 trigger.kind(),
                 trigger.cronExpression(),
                 trigger.timezone(),
@@ -107,6 +130,7 @@ public class PipelineTriggerController {
                 millis(trigger.lastFiredAt()),
                 millis(trigger.lastMissedAt()),
                 trigger.minIntervalSeconds(),
+                millis(trigger.updatedAt()),
                 trigger.secret() != null);
     }
 
@@ -119,8 +143,16 @@ public class PipelineTriggerController {
 
     public record SaveHookTrigger(Boolean enabled, Integer minIntervalSeconds) {}
 
+    public record CreateTrigger(
+            PipelineTriggerKind kind,
+            String cronExpression,
+            String timezone,
+            Boolean enabled,
+            Integer minIntervalSeconds) {}
+
     public record PipelineTriggerView(
             UUID id,
+            UUID definitionId,
             PipelineTriggerKind kind,
             String cronExpression,
             String timezone,
@@ -129,6 +161,7 @@ public class PipelineTriggerController {
             Long lastFiredAtEpochMillis,
             Long lastMissedAtEpochMillis,
             int minIntervalSeconds,
+            Long updatedAtEpochMillis,
             boolean secretConfigured) {}
 
     public record PipelineTriggerConfigurationView(PipelineTriggerView trigger, String secret) {}

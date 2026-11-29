@@ -53,7 +53,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
 public class PipelineChainReconciler {
 
-    public static final String DISPATCH = "pipeline.chain.dispatch";
+    public static final String DISPATCH = "pipeline.chain.fire";
     public static final String SKIP = "pipeline.chain.skip";
     public static final String FAIL = "pipeline.chain.fail";
 
@@ -74,6 +74,8 @@ public class PipelineChainReconciler {
     private final Clock clock;
     private final Duration claimLease;
     private final Duration retention;
+    private final Duration eventTtl;
+    private final int maxChainDepth;
     private final boolean deliveryFailureAffectsRun;
 
     public PipelineChainReconciler(
@@ -88,7 +90,9 @@ public class PipelineChainReconciler {
             PipelineMetrics metrics,
             Clock clock,
             @Value("${lightningpom.pipeline.chain-claim-seconds:60}") Duration claimLease,
-            @Value("${lightningpom.pipeline.chain-retention-days:30}") Duration retention,
+            @Value("${lightningpom.pipeline.chain.retention-days:30}") Duration retention,
+            @Value("${lightningpom.pipeline.chain.event-ttl-seconds:3600}") Duration eventTtl,
+            @Value("${lightningpom.pipeline.chain.max-depth:16}") int maxChainDepth,
             @Value("${lightningpom.pipeline.notify.delivery-failure-affects-run:false}")
                     boolean deliveryFailureAffectsRun) {
         this.chains = chains;
@@ -106,6 +110,8 @@ public class PipelineChainReconciler {
                 : claimLease;
         this.retention =
                 retention == null || retention.isZero() || retention.isNegative() ? Duration.ofDays(30) : retention;
+        this.eventTtl = eventTtl == null || eventTtl.isZero() || eventTtl.isNegative() ? Duration.ofHours(1) : eventTtl;
+        this.maxChainDepth = maxChainDepth <= 0 ? PipelineChainValidator.MAX_CHAIN_DEPTH : maxChainDepth;
         this.deliveryFailureAffectsRun = deliveryFailureAffectsRun;
     }
 
@@ -125,11 +131,8 @@ public class PipelineChainReconciler {
         if (!features.chains()) {
             return;
         }
-        for (PipelineChainEvent event : chains.dueEvents(now, SCAN_LIMIT)) {
-            String token = UUID.randomUUID().toString();
-            if (chains.claimEvent(event.tenantId(), event.id(), token, now.plus(claimLease), now)) {
-                process(event, token, now);
-            }
+        for (PipelineChainEvent event : chains.claimDueEvents(now, now.plus(claimLease), SCAN_LIMIT)) {
+            process(event, event.claimToken(), now);
         }
     }
 
@@ -145,7 +148,7 @@ public class PipelineChainReconciler {
             skip(event, token, "CHAIN_STATUS_CHANGED", now);
             return;
         }
-        if (!now.isBefore(event.createdAt().plusSeconds(declared.queueTtlSeconds()))) {
+        if (!now.isBefore(event.createdAt().plus(eventTtl))) {
             skip(event, token, "CHAIN_STALE", now);
             return;
         }
@@ -258,7 +261,7 @@ public class PipelineChainReconciler {
                 || !chain.downstreamDefinitionId().equals(event.downstreamDefinitionId())) {
             return Decision.skip("CHAIN_STATUS_CHANGED");
         }
-        if (!now.isBefore(event.createdAt().plusSeconds(chain.queueTtlSeconds()))) {
+        if (!now.isBefore(event.createdAt().plus(eventTtl))) {
             return Decision.skip("CHAIN_STALE");
         }
         // The grant is re-checked inside the transaction: a revoke or expiry between claim and start
@@ -289,7 +292,7 @@ public class PipelineChainReconciler {
         if (!downstream.enabled()) {
             return Decision.skip("PIPELINE_DISABLED");
         }
-        if (upstream.execution().chainDepth() + 1 > PipelineChainValidator.MAX_CHAIN_DEPTH) {
+        if (upstream.execution().chainDepth() + 1 > maxChainDepth) {
             return Decision.skip("CHAIN_DEPTH_EXCEEDED");
         }
         if (lineageContains(upstream, downstream.id())) {

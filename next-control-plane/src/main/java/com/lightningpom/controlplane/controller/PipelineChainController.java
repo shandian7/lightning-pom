@@ -93,6 +93,16 @@ public class PipelineChainController {
                 .map(PipelineChainController::eventView);
     }
 
+    @GetMapping("/pipeline-chains/{chainId}/events")
+    public PageResult<ChainEventView> chainEvents(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String chainId,
+            @RequestParam(name = "current", required = false) Integer current,
+            @RequestParam(name = "size", required = false) Integer size) {
+        return chains.chainEvents(caller, caller.tenant(), Uuids.repository(chainId), PageRequest.of(current, size))
+                .map(PipelineChainController::eventView);
+    }
+
     private static ManagePipelineChainsUseCase.ChainRequest request(SaveChain body) {
         ManagePipelineChainsUseCase.ChainRequest request = patchRequest(body);
         if (request.downstreamDefinitionId() == null) {

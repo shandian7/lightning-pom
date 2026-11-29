@@ -32,8 +32,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,8 +71,12 @@ public class PipelineReconciler implements ApplicationRunner {
     private final Duration unreportedAfter;
     private final String instanceId;
     private final Duration lease;
+    private final Duration cancelAckTimeout;
     private final int retentionDays;
     private final ObjectMapper mapper = new ObjectMapper();
+    /** Runs this instance took over and is waiting to close once their exit acknowledgements arrive. */
+    private final Set<UUID> recoveredRuns = ConcurrentHashMap.newKeySet();
+
     private PipelineChainOutbox chainOutbox;
 
     public PipelineReconciler(
@@ -85,6 +92,7 @@ public class PipelineReconciler implements ApplicationRunner {
             @Value("${lightningpom.pipeline.instance-id:${random.uuid}}") String instanceId,
             @Value("${lightningpom.pipeline.lease-seconds:90}") Duration lease,
             @Value("${lightningpom.pipeline.log.retention-days:30}") int retentionDays,
+            @Value("${lightningpom.pipeline.cancel-ack-timeout-seconds:60}") Duration cancelAckTimeout,
             @Value("${lightningpom.agent.heartbeat-interval-millis:15000}") long heartbeatIntervalMillis) {
         this.store = store;
         this.approvals = approvals;
@@ -100,6 +108,9 @@ public class PipelineReconciler implements ApplicationRunner {
                 : Duration.ofMillis(heartbeatIntervalMillis).multipliedBy(2);
         this.instanceId = instanceId;
         this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;
+        this.cancelAckTimeout = cancelAckTimeout == null || cancelAckTimeout.isNegative() || cancelAckTimeout.isZero()
+                ? Duration.ofSeconds(60)
+                : cancelAckTimeout;
         this.retentionDays = retentionDays <= 0 ? 30 : retentionDays;
     }
 
@@ -118,18 +129,22 @@ public class PipelineReconciler implements ApplicationRunner {
         Instant now = clock.instant();
         long cursor = 0;
         UUID cursorId = null;
+        Set<UUID> active = new HashSet<>();
         while (true) {
             List<PipelineRun> page = store.activeRuns(cursor, cursorId, 200);
             if (page.isEmpty()) {
                 break;
             }
             for (PipelineRun run : page) {
+                active.add(run.id());
                 if (run.leaseExpiresAt() != null && now.isAfter(run.leaseExpiresAt())) {
                     recover(run, now);
                 } else if (run.cancelRequestedAt() != null
                         && run.cancelDeadlineAt() != null
                         && !now.isBefore(run.cancelDeadlineAt())) {
                     cancelTimedOut(run, now);
+                } else if (run.cancelRequestedAt() != null && recoveredRuns.contains(run.id())) {
+                    convergeRecoveredCancel(run, now);
                 }
             }
             if (page.size() < 200) {
@@ -139,6 +154,7 @@ public class PipelineReconciler implements ApplicationRunner {
             cursor = last.createdAt().toEpochMilli();
             cursorId = last.id();
         }
+        recoveredRuns.retainAll(active);
         for (PipelineApproval approval : approvals.due(now, 200)) {
             try {
                 approvalDecisions.expire(TenantId.parse(approval.tenantId().toString()), approval.stageRunId(), now);
@@ -265,29 +281,30 @@ public class PipelineReconciler implements ApplicationRunner {
         store.collectLogs(clock.instant().minus(Duration.ofDays(retentionDays)));
     }
 
+    /**
+     * Takes over a stale lease and asks the old holder to stop, without writing a verdict yet. The run waits
+     * in {@code CANCELLING} for a {@code STAGE_EXIT_ACK} from every running stage; a clean answer closes it as
+     * {@code CANCELLED}, and a deadline that passes without one is closed by {@link #cancelTimedOut}.
+     */
     private void recover(PipelineRun run, Instant now) {
+        Instant cancelDeadline = now.plus(cancelAckTimeout);
         PipelineRun recovered = unitOfWork.run(() -> {
-            if (!store.recoverRun(run.tenantId(), run.id(), run.fencingToken(), instanceId, now.plus(lease), now)) {
+            // The lease has to outlive the acknowledgement window, or the next tick would take the same run
+            // over again and reset the deadline before the machine has a chance to answer.
+            if (!store.recoverRun(
+                    run.tenantId(), run.id(), run.fencingToken(), instanceId, cancelDeadline.plus(lease), now)) {
                 return null;
             }
-            store.requestRunCancel(run.tenantId(), run.id(), now.plus(lease), now);
+            store.requestRunCancel(run.tenantId(), run.id(), cancelDeadline, now);
             for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
                 if (stage.status() == PipelineStageStatus.RUNNING) {
                     if (stage.rowRole() == com.lightningpom.core.pipeline.PipelineStageRowRole.ATTEMPT) {
                         store.requestStageCancel(
                                 run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
                     }
-                    store.finishStage(
-                            run.tenantId(),
-                            run.id(),
-                            stage.id(),
-                            run.fencingToken() + 1,
-                            PipelineStageStatus.ABNORMAL,
-                            "RECOVERY",
-                            null,
-                            "RECOVERY",
-                            now);
-                } else if (stage.status() == PipelineStageStatus.QUEUED) {
+                } else if (stage.status() == PipelineStageStatus.QUEUED
+                        || stage.status() == PipelineStageStatus.WAITING_APPROVAL) {
+                    // No process to stop: close the row now so the ack wait only covers real work.
                     store.finishStage(
                             run.tenantId(),
                             run.id(),
@@ -299,19 +316,6 @@ public class PipelineReconciler implements ApplicationRunner {
                             "RECOVERY",
                             now);
                 }
-            }
-            if (!store.finishRun(
-                    run.tenantId(),
-                    run.id(),
-                    run.fencingToken() + 1,
-                    PipelineRunStatus.ABNORMAL,
-                    "STALE_LEASE",
-                    "the previous lease holder did not confirm a clean stop",
-                    now)) {
-                throw new IllegalStateException("recovered pipeline run could not be closed");
-            }
-            if (chainOutbox != null) {
-                chainOutbox.enqueue(run.tenantId(), run.id(), now);
             }
             audit.append(AuditEvent.of(
                     TenantId.parse(run.tenantId().toString()),
@@ -325,8 +329,64 @@ public class PipelineReconciler implements ApplicationRunner {
         if (recovered == null) {
             return;
         }
+        recoveredRuns.add(recovered.id());
         cancellations.dispatch(recovered);
         metrics.leaseRecovered();
+    }
+
+    /** Closes a recovered run whose stage rows have all answered (or had no process to answer). */
+    private void convergeRecoveredCancel(PipelineRun run, Instant now) {
+        List<PipelineStageRun> stages = store.stages(run.tenantId(), run.id());
+        if (stages.stream().anyMatch(stage -> !stage.isTerminal())) {
+            return;
+        }
+        boolean failedBeforeCancel = stages.stream().anyMatch(stage -> stage.status() == PipelineStageStatus.FAILED);
+        PipelineRunStatus status =
+                failedBeforeCancel ? PipelineRunStatus.FAILED : PipelineState.summarize(stages, true);
+        String errorCode = switch (status) {
+            case FAILED ->
+                stages.stream()
+                        .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
+                        .map(PipelineStageRun::errorCode)
+                        .filter(java.util.Objects::nonNull)
+                        .findFirst()
+                        .orElse("CANCEL_ACK_FAILED");
+            case ABNORMAL -> "CANCEL_ACK_FAILED";
+            default -> null;
+        };
+        String errorMessage = status == PipelineRunStatus.ABNORMAL ? "a stage did not confirm a clean stop" : null;
+        unitOfWork.run(() -> {
+            if (closeRun(run, status, errorCode, errorMessage, now)) {
+                recoveredRuns.remove(run.id());
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Writes the terminal verdict, enqueues a chain event and records the audit line. Returns false when the
+     * run moved on under another fencing token, which a peer executor may do for a cancellation it owns.
+     */
+    private boolean closeRun(
+            PipelineRun run, PipelineRunStatus status, String errorCode, String errorMessage, Instant now) {
+        if (!store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, errorCode, errorMessage, now)) {
+            return false;
+        }
+        if (chainOutbox != null) {
+            chainOutbox.enqueue(run.tenantId(), run.id(), now);
+        }
+        audit.append(AuditEvent.of(
+                TenantId.parse(run.tenantId().toString()),
+                run.triggeredBy(),
+                RunPipelineUseCase.CANCEL,
+                AuditTargets.PIPELINE_RUN + run.id(),
+                AuditDetails.of(
+                        "runId", run.id().toString(),
+                        "runNo", run.runNo(),
+                        "outcome", status.name(),
+                        "code", errorCode),
+                now));
+        return true;
     }
 
     private void cancelTimedOut(PipelineRun run, Instant now) {
@@ -372,25 +432,12 @@ public class PipelineReconciler implements ApplicationRunner {
             String errorMessage = status == PipelineRunStatus.ABNORMAL
                     ? "cancellation was not acknowledged before its deadline"
                     : null;
-            if (!store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, errorCode, errorMessage, now)) {
+            if (!closeRun(run, status, errorCode, errorMessage, now)) {
                 throw new IllegalStateException("timed-out pipeline run could not be closed");
             }
-            if (chainOutbox != null) {
-                chainOutbox.enqueue(run.tenantId(), run.id(), now);
-            }
-            audit.append(AuditEvent.of(
-                    TenantId.parse(run.tenantId().toString()),
-                    run.triggeredBy(),
-                    RunPipelineUseCase.CANCEL,
-                    AuditTargets.PIPELINE_RUN + run.id(),
-                    AuditDetails.of(
-                            "runId", run.id().toString(),
-                            "runNo", run.runNo(),
-                            "outcome", status.name(),
-                            "code", errorCode),
-                    now));
             return store.findRun(run.tenantId(), run.id()).orElseThrow();
         });
+        recoveredRuns.remove(run.id());
         cancellations.dispatch(timedOut);
         metrics.cancelAckTimedOut();
     }

@@ -18,18 +18,22 @@ import com.lightningpom.core.pipeline.PipelineChainTrigger;
 import com.lightningpom.core.pipeline.PipelineConcurrencyPolicy;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineQueueItem;
+import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunExecution;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRetryRequest;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
@@ -60,6 +64,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -240,7 +245,7 @@ class MysqlPipelineStoreTest {
         pipelines.createDefinition(upstream);
         pipelines.createDefinition(downstream);
         PipelineRun run = pipelines.createRun(upstream, run(upstream, 1)).run();
-        PipelineChainStore chains = new JdbcPipelineChainStore(jdbc, DatabaseVendor.MYSQL);
+        PipelineChainStore chains = new JdbcPipelineChainStore(jdbc, DatabaseVendor.MYSQL, transactions);
         PipelineChainTrigger chain = new PipelineChainTrigger(
                 UUID.randomUUID(),
                 upstream.tenantId(),
@@ -287,6 +292,93 @@ class MysqlPipelineStoreTest {
         assertFalse(chains.createEvent(event));
         assertTrue(chains.claimEvent(upstream.tenantId(), event.id(), "mysql-token", AT.plusSeconds(30), AT));
         assertFalse(chains.claimEvent(upstream.tenantId(), event.id(), "other-token", AT.plusSeconds(30), AT));
+    }
+
+    @Test
+    void concurrentChainEventClaimsUseSkipLockedOnMysql() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        PipelineDefinition upstream = v2Definition(tenant);
+        PipelineDefinition downstream = definition(tenant, "chain-claim-downstream");
+        PipelineStore pipelines = store();
+        pipelines.createDefinition(upstream);
+        pipelines.createDefinition(downstream);
+        PipelineRun firstRun = pipelines
+                .createRun(upstream, v2Run(upstream, 1, "chain-claim-a"))
+                .run();
+        PipelineRun secondRun = pipelines
+                .createRun(upstream, v2Run(upstream, 2, "chain-claim-b"))
+                .run();
+        PipelineChainStore first = new JdbcPipelineChainStore(jdbc, DatabaseVendor.MYSQL, transactions);
+        PipelineChainStore second = new JdbcPipelineChainStore(jdbc, DatabaseVendor.MYSQL, transactions);
+        PipelineChainTrigger chain = new PipelineChainTrigger(
+                UUID.randomUUID(),
+                upstream.tenantId(),
+                upstream.id(),
+                downstream.id(),
+                null,
+                java.util.Map.of(),
+                PipelineChainTrigger.OnStatus.SUCCEEDED,
+                null,
+                PipelineChainTrigger.OnBusy.SKIP,
+                3600,
+                null,
+                true,
+                "owner",
+                AT,
+                "owner",
+                AT,
+                null);
+        first.create(chain);
+        PipelineChainEvent firstEvent = chainEvent(chain, firstRun);
+        PipelineChainEvent secondEvent = chainEvent(chain, secondRun);
+        assertTrue(first.createEvent(firstEvent));
+        assertTrue(first.createEvent(secondEvent));
+
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<List<PipelineChainEvent>> left = workers.submit(() -> {
+                start.await();
+                return first.claimDueEvents(AT, AT.plusSeconds(30), 1000);
+            });
+            Future<List<PipelineChainEvent>> right = workers.submit(() -> {
+                start.await();
+                return second.claimDueEvents(AT, AT.plusSeconds(30), 1000);
+            });
+            start.countDown();
+            Set<UUID> leftIds = left.get(10, TimeUnit.SECONDS).stream()
+                    .map(PipelineChainEvent::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            Set<UUID> rightIds = right.get(10, TimeUnit.SECONDS).stream()
+                    .map(PipelineChainEvent::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            assertTrue(java.util.Collections.disjoint(leftIds, rightIds));
+            assertTrue(leftIds.contains(firstEvent.id()) || rightIds.contains(firstEvent.id()));
+            assertTrue(leftIds.contains(secondEvent.id()) || rightIds.contains(secondEvent.id()));
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    private static PipelineChainEvent chainEvent(PipelineChainTrigger chain, PipelineRun upstream) {
+        return new PipelineChainEvent(
+                upstream.tenantId(),
+                UUID.randomUUID(),
+                chain.id(),
+                chain.upstreamDefinitionId(),
+                chain.downstreamDefinitionId(),
+                upstream.id(),
+                PipelineRunStatus.SUCCEEDED,
+                chain.onStatus(),
+                PipelineChainEvent.State.PENDING,
+                null,
+                null,
+                0,
+                AT,
+                null,
+                null,
+                AT,
+                AT);
     }
 
     @Test
@@ -418,7 +510,8 @@ class MysqlPipelineStoreTest {
         assertEquals(
                 1,
                 jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM pipeline_run WHERE tenant_id = ? AND definition_id = ? AND active_slot = 1",
+                        "SELECT COUNT(*) FROM pipeline_run WHERE tenant_id = ? AND definition_id = ?"
+                                + " AND v1_active_slot = 1",
                         Integer.class,
                         definition.tenantId().toString(),
                         definition.id().toString()));
@@ -737,6 +830,142 @@ class MysqlPipelineStoreTest {
                         .find(definition.tenantId(), definition.id(), 3)
                         .orElseThrow()
                         .version());
+    }
+
+    @Test
+    void v2RunsOnOneConcurrencyKeyTakeDistinctSlotsAndReleaseThem() {
+        PipelineStore store = store();
+        UUID tenant = UUID.randomUUID();
+        PipelineDefinition definition = v2Definition(tenant);
+        store.createDefinition(definition);
+
+        PipelineRun first =
+                store.createRun(definition, v2Run(definition, 1, "deploy-prod")).run();
+        PipelineRun second =
+                store.createRun(definition, v2Run(definition, 2, "deploy-prod")).run();
+        assertTrue(store.claimRun(tenant, first.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        assertTrue(store.claimRun(tenant, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        assertEquals(List.of(1, 2), activeSlots(tenant));
+
+        assertTrue(store.finishRun(tenant, first.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, AT));
+        assertEquals(List.of(2), activeSlots(tenant));
+
+        PipelineRun third =
+                store.createRun(definition, v2Run(definition, 3, "deploy-prod")).run();
+        assertTrue(store.claimRun(tenant, third.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        assertEquals(List.of(1, 2), activeSlots(tenant));
+    }
+
+    @Test
+    void theV2ActiveSlotIndexRefusesADuplicateSlotOnMysql() {
+        PipelineStore store = store();
+        UUID tenant = UUID.randomUUID();
+        PipelineDefinition definition = v2Definition(tenant);
+        store.createDefinition(definition);
+        PipelineRun first =
+                store.createRun(definition, v2Run(definition, 1, "deploy-prod")).run();
+        PipelineRun second =
+                store.createRun(definition, v2Run(definition, 2, "deploy-prod")).run();
+        assertTrue(store.claimRun(tenant, first.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        assertTrue(store.claimRun(tenant, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+        assertEquals(List.of(1, 2), activeSlots(tenant));
+
+        assertThrows(
+                DataAccessException.class,
+                () -> jdbc.update(
+                        "UPDATE pipeline_run SET active_slot = 1 WHERE tenant_id = ? AND id = ?",
+                        tenant.toString(),
+                        second.id().toString()),
+                "uq_pipeline_run_key_active must refuse two active runs on the same slot");
+    }
+
+    private static List<Integer> activeSlots(UUID tenant) {
+        return jdbc.queryForList(
+                "SELECT active_slot FROM pipeline_run WHERE tenant_id = ? AND active_slot IS NOT NULL"
+                        + " ORDER BY active_slot",
+                Integer.class,
+                tenant.toString());
+    }
+
+    private static PipelineDefinition v2Definition(UUID tenant) {
+        UUID id = UUID.randomUUID();
+        PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
+        PipelineStageDefinition stage = new PipelineStageDefinition(
+                UUID.randomUUID(),
+                tenant,
+                id,
+                "build-app",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                config,
+                PipelineJson.writeConfig(config),
+                PipelineFailurePolicy.STOP_BRANCH,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                AT,
+                AT,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        com.lightningpom.core.pipeline.PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        null,
+                        null));
+        return new PipelineDefinition(
+                id,
+                tenant,
+                "v2-slots",
+                "",
+                true,
+                1,
+                1,
+                "owner",
+                AT,
+                "owner",
+                AT,
+                null,
+                List.of(stage),
+                new PipelineDefinitionOptions(2, 16, 200, PipelineFailurePolicy.STOP_BRANCH, 86400, List.of(), null));
+    }
+
+    private static PipelineRun v2Run(PipelineDefinition definition, long runNo, String concurrencyKey) {
+        UUID id = UUID.randomUUID();
+        PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition);
+        PipelineRunExecution execution = PipelineRunExecution.v2(
+                        concurrencyKey, "{}", PipelineQueueState.WAITING, 5, AT, AT.plusSeconds(3600))
+                .withRootRunId(id);
+        return new PipelineRun(
+                id,
+                definition.tenantId(),
+                definition.id(),
+                1,
+                PipelineJson.writeSnapshot(snapshot),
+                runNo,
+                PipelineRunStatus.QUEUED,
+                PipelineTriggerSource.MANUAL,
+                "owner",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                AT,
+                AT,
+                execution);
     }
 
     private static PipelineStore store() {

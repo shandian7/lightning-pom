@@ -116,6 +116,65 @@ describe('pipeline chain screens', () => {
     });
   });
 
+  it('binds a cross-tenant grant and submits its id', async () => {
+    let created: unknown = null;
+    answer = async (url, init) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.startsWith('/api/v1/pipelines?'))
+        return json(
+          page([
+            { id: 'pipe-1', name: 'upstream' },
+            { id: 'pipe-2', name: 'downstream' },
+          ]),
+        );
+      if (url.startsWith('/api/v1/pipeline-grants?'))
+        return json(
+          page([
+            {
+              id: 'grant-1',
+              tenantId: 'tenant-a',
+              direction: 'OUTBOUND',
+              counterpartyTenantId: 'tenant-b',
+              upstreamDefinitionId: 'pipe-1',
+              downstreamDefinitionId: 'pipe-3',
+              scopes: ['TRIGGER'],
+              enabled: true,
+              approved: true,
+              expiresAtEpochMillis: null,
+              createdAtEpochMillis: 1,
+              updatedAtEpochMillis: 1,
+            },
+          ]),
+        );
+      if (url.includes('/chains?') && init?.method !== 'POST')
+        return json(page(created ? [created] : []));
+      if (url.endsWith('/chains') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        created = { id: 'chain-1', ...body };
+        return json(
+          { id: 'chain-1', ...body, createdAtEpochMillis: 1, updatedAtEpochMillis: 2 },
+          201,
+        );
+      }
+      return json({});
+    };
+    render(
+      <GrantAll>
+        <PipelineChains definitionId="pipe-1" report={report} />
+      </GrantAll>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /新建链/ }));
+    await pick(screen.getByRole('combobox', { name: /跨租户授权/ }), 'tenant-b · pipe-3');
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      const post = calls.find((call) => call.method === 'POST' && call.url.endsWith('/chains'));
+      expect(post?.body).toContain('"grantId":"grant-1"');
+      expect(post?.body).toContain('"downstreamDefinitionId":"pipe-3"');
+    });
+  });
+
   it('shows chain event reasons and a downstream run link', async () => {
     answer = async (url) => {
       if (url.includes('/chain-events?'))

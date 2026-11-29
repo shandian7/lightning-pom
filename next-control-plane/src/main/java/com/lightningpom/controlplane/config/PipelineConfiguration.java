@@ -100,8 +100,9 @@ public class PipelineConfiguration {
     }
 
     @Bean
-    PipelineChainStore pipelineChainStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
-        return new JdbcPipelineChainStore(jdbc, vendor);
+    PipelineChainStore pipelineChainStore(
+            JdbcTemplate jdbc, DatabaseVendor vendor, PlatformTransactionManager transactionManager) {
+        return new JdbcPipelineChainStore(jdbc, vendor, transactionManager);
     }
 
     @Bean
@@ -266,8 +267,10 @@ public class PipelineConfiguration {
             PipelineValidator validator,
             PipelineStore store,
             PipelineDefinitionRevisionStore revisionStore,
-            PipelineFeatures features) {
-        return new PipelineGraphValidator(validator, store, revisionStore, features);
+            PipelineGrantStore grants,
+            PipelineFeatures features,
+            Clock clock) {
+        return new PipelineGraphValidator(validator, store, revisionStore, grants, features, clock);
     }
 
     @Bean

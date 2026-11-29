@@ -77,8 +77,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderWithPermissions(node: ReactNode, platformAdmin = true) {
-  const permissions: PermissionView = { ...PERMISSIVE, platformAdmin };
+function renderWithPermissions(node: ReactNode, canManageQuota = true) {
+  const permissions: PermissionView = {
+    ...PERMISSIVE,
+    actions: canManageQuota
+      ? PERMISSIVE.actions
+      : PERMISSIVE.actions.filter((action) => action !== 'MANAGE_PIPELINE_QUOTA'),
+    platformAdmin: canManageQuota,
+  };
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
       {node}
@@ -136,7 +142,7 @@ describe('pipeline admission administration', () => {
     );
   });
 
-  it('fails closed for a caller who is not a platform administrator', async () => {
+  it('fails closed for a caller without the quota action', async () => {
     renderWithPermissions(<PipelineAdmission report={report} onBack={vi.fn()} />, false);
     expect(await screen.findByText('仅平台管理员可管理全局准入队列与配额')).toBeTruthy();
     expect(calls.some((call) => call.url.includes('/api/v1/pipeline-admin/'))).toBe(false);

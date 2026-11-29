@@ -93,11 +93,28 @@ public enum Action {
     /** Pipeline definitions, stages, logs and artifacts; never granted to OBSERVER. */
     READ_PIPELINE_DETAILS,
 
-    /** Pipeline definition lifecycle, execution, cancellation and rerun. */
+    /** Pipeline definition lifecycle: create, edit, delete, copy, import and format upgrade. */
     MANAGE_PIPELINES,
+
+    /**
+     * Starting a run, including a rerun and the manual pause/resume pair. Separate from
+     * {@link #MANAGE_PIPELINES} because operating a definition is not the same judgement as editing it:
+     * an operator may start what an owner wrote without gaining the pen.
+     */
+    RUN_PIPELINES,
+
+    /** Stopping a run and driving the cancellation ACK path; never granted to the observer role. */
+    CANCEL_PIPELINES,
 
     /** Deciding a pending pipeline approval gate. */
     APPROVE_PIPELINES,
+
+    /**
+     * Cron and webhook configuration for one definition. Its own action rather than part of
+     * {@link #MANAGE_PIPELINES}: a trigger decides when work starts without a person present, which is an
+     * operational schedule rather than a change to the graph.
+     */
+    MANAGE_PIPELINE_TRIGGERS,
 
     /** Pipeline chain edges: same-tenant and granted cross-tenant definition-to-definition triggers. */
     MANAGE_PIPELINE_CHAINS,

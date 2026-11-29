@@ -622,6 +622,11 @@ class TenantScopeInventoryTest {
                 "the approval watchdog scans expired pending gates across tenants; each decision rechecks the"
                         + " stage, run and fencing token before writing");
         out.put(
+                "JdbcPipelineChainStore.CLAIM_DUE_MYSQL",
+                "the MySQL claim takes due outbox events for the fleet in one transaction with FOR UPDATE SKIP"
+                        + " LOCKED; each row's tenant is rechecked by the conditional token update before any"
+                        + " definition or run write");
+        out.put(
                 "JdbcPipelineChainStore.SELECT_DUE_EVENTS",
                 "the chain dispatcher scans due outbox events across tenants, then claims one event with a"
                         + " conditional token before its tenant is used for any definition or run write");

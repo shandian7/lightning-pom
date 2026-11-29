@@ -103,6 +103,7 @@
       "shape": [
         "$.secret:null",
         "$.trigger.cronExpression:string",
+        "$.trigger.definitionId:string",
         "$.trigger.enabled:boolean",
         "$.trigger.id:string",
         "$.trigger.kind:string",
@@ -111,7 +112,8 @@
         "$.trigger.minIntervalSeconds:number",
         "$.trigger.nextFireAtEpochMillis:number",
         "$.trigger.secretConfigured:boolean",
-        "$.trigger.timezone:string"
+        "$.trigger.timezone:string",
+        "$.trigger.updatedAtEpochMillis:number"
       ]
     },
     {
@@ -125,6 +127,7 @@
       "shape": [
         "$.secret:string",
         "$.trigger.cronExpression:null",
+        "$.trigger.definitionId:string",
         "$.trigger.enabled:boolean",
         "$.trigger.id:string",
         "$.trigger.kind:string",
@@ -133,7 +136,8 @@
         "$.trigger.minIntervalSeconds:number",
         "$.trigger.nextFireAtEpochMillis:null",
         "$.trigger.secretConfigured:boolean",
-        "$.trigger.timezone:null"
+        "$.trigger.timezone:null",
+        "$.trigger.updatedAtEpochMillis:number"
       ]
     },
     {
@@ -144,6 +148,7 @@
         "$:array",
         "$[].cronExpression:null",
         "$[].cronExpression:string",
+        "$[].definitionId:string",
         "$[].enabled:boolean",
         "$[].id:string",
         "$[].kind:string",
@@ -154,7 +159,8 @@
         "$[].nextFireAtEpochMillis:number",
         "$[].secretConfigured:boolean",
         "$[].timezone:null",
-        "$[].timezone:string"
+        "$[].timezone:string",
+        "$[].updatedAtEpochMillis:number"
       ]
     },
     {

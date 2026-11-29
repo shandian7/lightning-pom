@@ -62,7 +62,7 @@ class RbacModelTest {
                         .filter(m -> m.kind() == MenuKind.PAGE)
                         .count());
         assertEquals(
-                30,
+                34,
                 MenuCatalog.all().stream()
                         .filter(m -> m.kind() == MenuKind.BUTTON)
                         .count());
@@ -73,6 +73,11 @@ class RbacModelTest {
         assertTrue(owner.contains("alerts.channel.write"));
         assertTrue(owner.contains("alerts.delivery.resend"));
         assertTrue(owner.contains("registries.create"));
+        assertTrue(owner.contains("pipelines.chains"));
+        assertTrue(owner.contains("pipelines.grants"));
+        assertTrue(owner.contains("pipelines.templates"));
+        // Quota stays platform-only, so no tenant role ever sees its button.
+        assertFalse(owner.contains("pipelines.quota"));
         // The console's object split retired the two pages that had no object to hang on.
         assertFalse(owner.contains("enroll"));
         assertFalse(owner.contains("transfers"));
@@ -104,7 +109,7 @@ class RbacModelTest {
         assertEquals(1, store.initialized);
         assertEquals(3, store.last.size());
         assertEquals("owner", store.last.getFirst().slug());
-        assertEquals(51, store.last.getFirst().actions().size());
+        assertEquals(54, store.last.getFirst().actions().size());
         assertEquals(14, store.last.getFirst().tenantScopedResources().size());
         assertEquals("observer", store.last.get(2).slug());
     }

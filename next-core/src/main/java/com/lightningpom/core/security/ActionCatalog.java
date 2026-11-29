@@ -162,9 +162,21 @@ public final class ActionCatalog {
                             "pipeline_artifact_index",
                             "pipeline_notification_delivery")),
             Map.entry(
+                    Action.RUN_PIPELINES,
+                    Entry.actionLevel(
+                            "pipeline_definition",
+                            "pipeline_run",
+                            "pipeline_stage_run",
+                            "pipeline_queue_item",
+                            "pipeline_subrun_event")),
+            Map.entry(
+                    Action.CANCEL_PIPELINES,
+                    Entry.actionLevel("pipeline_run", "pipeline_stage_run", "pipeline_stage_retry_request")),
+            Map.entry(
                     Action.APPROVE_PIPELINES,
                     Entry.actionLevel(
                             "pipeline_definition", "pipeline_run", "pipeline_stage_run", "pipeline_approval")),
+            Map.entry(Action.MANAGE_PIPELINE_TRIGGERS, Entry.actionLevel("pipeline_trigger")),
             Map.entry(
                     Action.MANAGE_PIPELINE_CHAINS, Entry.actionLevel("pipeline_chain_trigger", "pipeline_chain_event")),
             Map.entry(Action.MANAGE_PIPELINE_GRANTS, Entry.actionLevel("pipeline_grant")),

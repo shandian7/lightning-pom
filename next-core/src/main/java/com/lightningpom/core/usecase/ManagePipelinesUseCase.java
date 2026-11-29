@@ -26,6 +26,7 @@ import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunPage;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStore;
@@ -449,6 +450,25 @@ public final class ManagePipelinesUseCase {
             throw new IllegalArgumentException("limit must be between 1 and 200");
         }
         return store.runHistory(tenant.value(), id, beforeRunNo, limit);
+    }
+
+    /** Tenant-wide run listing for the v2 root route. An OBSERVER may call it; the controller masks ids. */
+    public PageResult<PipelineRun> runs(
+            Principal caller,
+            TenantId tenant,
+            UUID definitionId,
+            PipelineRunStatus status,
+            Instant from,
+            Instant to,
+            PageRequest page) {
+        RoleBasedAuthorizer.require(caller, Action.READ_PIPELINES, tenant);
+        if (definitionId != null) {
+            requireDefinition(tenant, definitionId);
+        }
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("from must not be after to");
+        }
+        return store.runPage(tenant.value(), definitionId, status, from, to, page);
     }
 
     void validateDraft(TenantId tenant, PipelineDraft draft, UUID currentDefinitionId) {

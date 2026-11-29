@@ -29,6 +29,7 @@ import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineQueueFullException;
 import com.lightningpom.core.pipeline.PipelineStageNotRetryableException;
 import com.lightningpom.core.pipeline.PipelineTemplateBindingInvalidException;
+import com.lightningpom.core.pipeline.PipelineTriggerConflictException;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import java.util.UUID;
 import org.springframework.core.annotation.Order;
@@ -104,6 +105,12 @@ public class PipelineExceptionHandler {
         ErrorView error = new ErrorView(e.getMessage(), "PIPELINE_CONFLICT");
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ConflictView(error.error(), error.code(), e.activeRunId()));
+    }
+
+    @ExceptionHandler(PipelineTriggerConflictException.class)
+    ResponseEntity<ErrorView> triggerConflict(PipelineTriggerConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_TRIGGER_CONFLICT"));
     }
 
     @ExceptionHandler(PipelineStageNotRetryableException.class)

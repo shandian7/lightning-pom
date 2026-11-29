@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConcurrency;
@@ -179,12 +180,115 @@ class JdbcPipelineStoreTest {
 
             assertNull(first.activeSlot());
             assertNull(second.activeSlot());
+            assertEquals(List.of(), activeSlots(fixture));
+            assertEquals(
+                    1,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index'"
+                                            + " AND name = 'uq_pipeline_run_key_active'",
+                                    Integer.class));
             assertTrue(store.claimRun(TENANT, first.id(), 0, "instance-a", AT.plusSeconds(90), AT));
             assertTrue(store.claimRun(TENANT, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
-            assertEquals(1, store.findRun(TENANT, first.id()).orElseThrow().activeSlot());
-            assertEquals(1, store.findRun(TENANT, second.id()).orElseThrow().activeSlot());
+            assertEquals(List.of(1, 2), activeSlots(fixture));
             assertTrue(store.finishRun(TENANT, first.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, AT));
+            assertEquals(List.of(2), activeSlots(fixture));
             assertFalse(store.claimRun(TENANT, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+
+            PipelineRun third = store.createRun(definition, v2Run(definition, 3, "deploy-prod"))
+                    .run();
+            assertTrue(store.claimRun(TENANT, third.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            assertEquals(List.of(1, 2), activeSlots(fixture));
+        }
+    }
+
+    @Test
+    void anUnknownRunIsNotClaimable(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("claim-unknown.db"))) {
+            PipelineStore store = store(fixture);
+            assertFalse(store.claimRun(TENANT, UUID.randomUUID(), 0, "instance-a", AT.plusSeconds(90), AT));
+        }
+    }
+
+    @Test
+    void runPageFiltersOnDefinitionStatusAndCreationWindow(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("run-page.db"))) {
+            PipelineStore store = store(fixture);
+            PipelineDefinition first = createDefinition(store, definition("first"));
+            PipelineDefinition second = createDefinition(store, definition("second"));
+            PipelineDefinition third = createDefinition(store, definition("third"));
+            PipelineRun finished = createRun(store, first, run(first, 1));
+            createRun(store, second, run(second, 1));
+            createRun(store, third, run(third, 1));
+            assertTrue(store.claimRun(TENANT, finished.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            assertTrue(store.finishRun(
+                    TENANT, finished.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, AT.plusSeconds(1)));
+
+            PageRequest page = PageRequest.of(1, 2);
+            assertEquals(3, store.runPage(TENANT, null, null, null, null, page).total());
+            assertEquals(
+                    1, store.runPage(TENANT, first.id(), null, null, null, page).total());
+            assertEquals(
+                    1,
+                    store.runPage(TENANT, null, PipelineRunStatus.SUCCEEDED, null, null, page)
+                            .total());
+            assertEquals(
+                    0,
+                    store.runPage(TENANT, second.id(), PipelineRunStatus.SUCCEEDED, null, null, page)
+                            .total());
+            assertEquals(
+                    3,
+                    store.runPage(TENANT, null, null, AT.minusSeconds(1), AT.plusSeconds(1), page)
+                            .total());
+            assertEquals(
+                    0,
+                    store.runPage(TENANT, null, null, AT.plusSeconds(1), null, page)
+                            .total());
+            assertEquals(
+                    0,
+                    store.runPage(TENANT, null, null, null, AT.minusSeconds(1), page)
+                            .total());
+
+            var firstPage = store.runPage(TENANT, null, null, null, null, PageRequest.of(1, 2));
+            assertEquals(2, firstPage.records().size());
+            assertEquals(2, firstPage.pages());
+            var secondPage = store.runPage(TENANT, null, null, null, null, PageRequest.of(2, 2));
+            assertEquals(1, secondPage.records().size());
+            assertEquals(3, secondPage.total());
+        }
+    }
+
+    @Test
+    void activeCountsFollowClaimedRunsAndRunningStages(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("active-counts.db"))) {
+            PipelineStore store = store(fixture);
+            PipelineDefinition definition = createDefinition(store, v2Definition());
+            PipelineRun run = createRun(store, definition, v2Run(definition, 1, "deploy-prod"));
+            assertEquals(0, store.countActiveRuns(TENANT));
+            assertEquals(0, store.countAllActiveRuns());
+            assertEquals(0, store.countActiveStages(TENANT));
+
+            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
+            PipelineStageRun attempt = graphAttempt(run, aggregate, 1);
+            store.createStage(aggregate, 1);
+            store.createStage(attempt, 1);
+            assertTrue(store.startStage(TENANT, attempt.id(), 1, AT, AT.plusSeconds(60)));
+            assertEquals(1, store.countActiveRuns(TENANT));
+            assertEquals(1, store.countActiveRunsByKey(TENANT, "deploy-prod"));
+            assertEquals(0, store.countActiveRunsByKey(TENANT, "another-key"));
+            assertEquals(1, store.countActiveRunsByDefinition(TENANT, definition.id()));
+            assertEquals(1, store.countAllActiveRuns());
+            assertEquals(1, store.countActiveStages(TENANT));
+            assertEquals(1, store.countActiveStagesByDefinition(TENANT, definition.id()));
+            assertEquals(1, store.countAllActiveStages());
+
+            assertTrue(
+                    store.finishRun(TENANT, run.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, AT.plusSeconds(2)));
+            assertEquals(0, store.countActiveRuns(TENANT));
+            assertEquals(0, store.countActiveRunsByKey(TENANT, "deploy-prod"));
+            assertEquals(0, store.countActiveRunsByDefinition(TENANT, definition.id()));
+            assertEquals(0, store.countAllActiveRuns());
         }
     }
 
@@ -1141,6 +1245,15 @@ class JdbcPipelineStoreTest {
             }
             assertEquals(expected, seen);
         }
+    }
+
+    private static List<Integer> activeSlots(SqliteFixture fixture) {
+        return fixture.jdbc()
+                .queryForList(
+                        "SELECT active_slot FROM pipeline_run WHERE tenant_id = ? AND active_slot IS NOT NULL"
+                                + " ORDER BY active_slot",
+                        Integer.class,
+                        TENANT.toString());
     }
 
     private static PipelineRun v2Run(PipelineDefinition definition, long runNo, String concurrencyKey) {

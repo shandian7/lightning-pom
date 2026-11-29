@@ -4,6 +4,7 @@
 # surface 	 key 	 detail
 action	ABORT_COMMAND	tenant
 action	APPROVE_PIPELINES	tenant
+action	CANCEL_PIPELINES	tenant
 action	CANCEL_TRANSFER	tenant
 action	CREATE_ENROLLMENT_CODE	tenant
 action	CREATE_TENANT	tenant
@@ -28,6 +29,7 @@ action	MANAGE_PIPELINE_CHAINS	tenant
 action	MANAGE_PIPELINE_GRANTS	tenant
 action	MANAGE_PIPELINE_QUOTA	platform
 action	MANAGE_PIPELINE_TEMPLATES	tenant
+action	MANAGE_PIPELINE_TRIGGERS	tenant
 action	MANAGE_PLATFORM_ADMINS	platform
 action	MANAGE_RELEASE_ROLLBACK	tenant
 action	MANAGE_SCRIPTS	tenant
@@ -57,6 +59,7 @@ action	READ_TRANSFERS	tenant
 action	RESET_MEMBER_MFA	tenant
 action	RESET_MEMBER_PASSWORD	tenant
 action	REVOKE_AGENT	tenant
+action	RUN_PIPELINES	tenant
 frame	AGENT_UPGRADE_APPLY	85
 frame	AGENT_UPGRADE_APPLY_ACK	86
 frame	AGENT_UPGRADE_OFFER	82
@@ -171,14 +174,18 @@ menu	org.roles	BUTTON
 menu	pipelines	PAGE
 menu	pipelines.approve	BUTTON
 menu	pipelines.cancel	BUTTON
+menu	pipelines.chains	BUTTON
 menu	pipelines.copy	BUTTON
 menu	pipelines.create	BUTTON
 menu	pipelines.delete	BUTTON
 menu	pipelines.download	BUTTON
 menu	pipelines.edit	BUTTON
+menu	pipelines.grants	BUTTON
 menu	pipelines.logs	BUTTON
+menu	pipelines.quota	BUTTON
 menu	pipelines.rerun	BUTTON
 menu	pipelines.run	BUTTON
+menu	pipelines.templates	BUTTON
 menu	registries	PAGE
 menu	registries.create	BUTTON
 menu	registries.delete	BUTTON
@@ -228,7 +235,11 @@ migration	V134	pipeline_workbench_audit
 migration	V135	pipeline_grant_audit
 migration	V136	pipeline_template_share_audit
 migration	V137	pipeline_enterprise_admission
+migration	V138	pipeline_operation_actions
+migration	V139	pipeline_audit_vocabulary
 migration	V14	asset
+migration	V140	pipeline_run_active_slot
+migration	V141	pipeline_capability_menus
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
 migration	V17	agent_running_commands
@@ -340,6 +351,7 @@ route	DELETE /api/v1/git-repositories/{id}
 route	DELETE /api/v1/invitations/{invitationId}	
 route	DELETE /api/v1/pipeline-chains/{chainId}	
 route	DELETE /api/v1/pipeline-templates/{templateId}	
+route	DELETE /api/v1/pipeline-triggers/{triggerId}	
 route	DELETE /api/v1/pipelines/{id}	
 route	DELETE /api/v1/pipelines/{id}/triggers/cron	
 route	DELETE /api/v1/pipelines/{id}/triggers/hook	
@@ -423,7 +435,9 @@ route	GET /api/v1/ops/usage
 route	GET /api/v1/ops/watch	
 route	GET /api/v1/pipeline-admin/limits	
 route	GET /api/v1/pipeline-admin/queue	
+route	GET /api/v1/pipeline-chains/{chainId}/events	
 route	GET /api/v1/pipeline-grants	
+route	GET /api/v1/pipeline-runs	
 route	GET /api/v1/pipeline-runs/{runId}	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	
@@ -470,6 +484,7 @@ route	GET /api/v1/updates/check
 route	GET /api/v1/updates/jobs	
 route	GET /api/v1/updates/jobs/{id}	
 route	PATCH /api/v1/pipeline-chains/{chainId}	
+route	PATCH /api/v1/pipeline-triggers/{triggerId}	
 route	PATCH /api/v1/pipelines/{id}	
 route	POST /api/v1/agent/enrollment	
 route	POST /api/v1/agents/{agentId}/commands	
@@ -560,6 +575,7 @@ route	POST /api/v1/pipelines/{id}/revisions/{version}/restore
 route	POST /api/v1/pipelines/{id}/runs	
 route	POST /api/v1/pipelines/{id}/simulate	
 route	POST /api/v1/pipelines/{id}/templates	
+route	POST /api/v1/pipelines/{id}/triggers	
 route	POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret	
 route	POST /api/v1/pipelines/{id}/upgrade-format	
 route	POST /api/v1/pipelines/{id}/validate	
@@ -827,6 +843,7 @@ verb	pipeline.chain.create
 verb	pipeline.chain.delete	
 verb	pipeline.chain.dispatch	
 verb	pipeline.chain.fail	
+verb	pipeline.chain.fire	
 verb	pipeline.chain.skip	
 verb	pipeline.chain.update	
 verb	pipeline.copy	
@@ -849,6 +866,8 @@ verb	pipeline.rerun
 verb	pipeline.resume	
 verb	pipeline.revision.restore	
 verb	pipeline.run	
+verb	pipeline.run.pause	
+verb	pipeline.run.resume	
 verb	pipeline.run.retry.stage	
 verb	pipeline.simulate	
 verb	pipeline.template.approve	

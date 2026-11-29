@@ -161,7 +161,7 @@ class PipelineGraphPlannerTest {
     }
 
     @Test
-    void anyJoinHonorsItsFeatureGate() {
+    void anyJoinFallsBackToAllWhenItsFeatureGateIsClosed() {
         PipelineDefinitionSnapshot snapshot = snapshot(
                 stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
                 stage(
@@ -171,16 +171,12 @@ class PipelineGraphPlannerTest {
                         List.of("a"),
                         null,
                         new PipelineJoin(PipelineJoin.Mode.ANY, null, false)));
-        assertEquals(
-                "PIPELINE_DAG_DISABLED",
-                plan(
-                                snapshot,
-                                List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)),
-                                new PipelineFeatures(
-                                        true, true, false, true, false, false, false, false, false, false, false))
-                        .failures()
-                        .getFirst()
-                        .code());
+        PipelineGraphPlanner.Plan plan = plan(
+                snapshot,
+                List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)),
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false));
+        assertTrue(plan.failures().isEmpty());
+        assertTrue(readyKeys(plan).contains("b"));
     }
 
     @Test
@@ -258,6 +254,37 @@ class PipelineGraphPlannerTest {
                 List.of(aggregate("a", PipelineStageStatus.FAILED), aggregate("b", PipelineStageStatus.FAILED)));
         assertTrue(impossible.skipped().stream()
                 .anyMatch(skip -> skip.definition().stageKey().equals("join") && "JOIN_NOT_MET".equals(skip.reason())));
+    }
+
+    @Test
+    void aDisabledJoinFallsBackToAllAndMarksTheResult() {
+        PipelineDefinitionSnapshot snapshot = snapshot(
+                stage("a", 0, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage("b", 1, PipelineRunIf.ON_SUCCESS, List.of(), null),
+                stage(
+                        "join",
+                        2,
+                        PipelineRunIf.ON_SUCCESS,
+                        List.of("a", "b"),
+                        null,
+                        new PipelineJoin(PipelineJoin.Mode.QUORUM, 1, true)));
+        PipelineFeatures joinsOff =
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false);
+
+        PipelineGraphPlanner.Plan waiting =
+                plan(snapshot, List.of(aggregate("a", PipelineStageStatus.SUCCEEDED)), joinsOff);
+        assertTrue(waiting.ready().stream()
+                .noneMatch(ready -> ready.definition().stageKey().equals("join")));
+
+        PipelineGraphPlanner.Plan ready = plan(
+                snapshot,
+                List.of(aggregate("a", PipelineStageStatus.SUCCEEDED), aggregate("b", PipelineStageStatus.SUCCEEDED)),
+                joinsOff);
+        PipelineGraphPlanner.Ready join = ready.ready().stream()
+                .filter(item -> item.definition().stageKey().equals("join"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("ALL(JOINS_DISABLED)", join.joinResult());
     }
 
     private static PipelineGraphPlanner.Plan plan(PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows) {

@@ -107,7 +107,7 @@ export function PipelineTriggers(props: { definitionId: string; report: Reporter
             ]}
           />
         </Can>
-        <Can action="MANAGE_PIPELINES">
+        <Can action="MANAGE_PIPELINE_TRIGGERS">
           <Card size="small" title={t('pipelines.triggers.cron')}>
             <Space wrap align="end">
               <Input

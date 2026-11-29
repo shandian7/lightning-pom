@@ -27,6 +27,7 @@ export const API_ROUTES = [
   'DELETE /api/v1/invitations/{invitationId}',
   'DELETE /api/v1/pipeline-chains/{chainId}',
   'DELETE /api/v1/pipeline-templates/{templateId}',
+  'DELETE /api/v1/pipeline-triggers/{triggerId}',
   'DELETE /api/v1/pipelines/{id}',
   'DELETE /api/v1/pipelines/{id}/triggers/cron',
   'DELETE /api/v1/pipelines/{id}/triggers/hook',
@@ -110,7 +111,9 @@ export const API_ROUTES = [
   'GET /api/v1/ops/watch',
   'GET /api/v1/pipeline-admin/limits',
   'GET /api/v1/pipeline-admin/queue',
+  'GET /api/v1/pipeline-chains/{chainId}/events',
   'GET /api/v1/pipeline-grants',
+  'GET /api/v1/pipeline-runs',
   'GET /api/v1/pipeline-runs/{runId}',
   'GET /api/v1/pipeline-runs/{runId}/artifacts',
   'GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download',
@@ -157,6 +160,7 @@ export const API_ROUTES = [
   'GET /api/v1/updates/jobs',
   'GET /api/v1/updates/jobs/{id}',
   'PATCH /api/v1/pipeline-chains/{chainId}',
+  'PATCH /api/v1/pipeline-triggers/{triggerId}',
   'PATCH /api/v1/pipelines/{id}',
   'POST /api/v1/agent/enrollment',
   'POST /api/v1/agents/{agentId}/commands',
@@ -247,6 +251,7 @@ export const API_ROUTES = [
   'POST /api/v1/pipelines/{id}/runs',
   'POST /api/v1/pipelines/{id}/simulate',
   'POST /api/v1/pipelines/{id}/templates',
+  'POST /api/v1/pipelines/{id}/triggers',
   'POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret',
   'POST /api/v1/pipelines/{id}/upgrade-format',
   'POST /api/v1/pipelines/{id}/validate',
@@ -403,6 +408,7 @@ export const API_ANSWER_CODES = [
   'PIPELINE_QUEUE_FULL',
   'PIPELINE_STAGE_NOT_RETRYABLE',
   'PIPELINE_TEMPLATE_BINDING_INVALID',
+  'PIPELINE_TRIGGER_CONFLICT',
   'PLATFORM_ADMIN_ALREADY_EXISTS',
   'ROLE_BUILTIN_IMMUTABLE',
   'ROLE_ESCALATION',
@@ -553,6 +559,13 @@ export const API_REQUEST_FIELDS = {
   ],
   'CreateTenantRequest': [
     'displayName',
+  ],
+  'CreateTrigger': [
+    'kind',
+    'cronExpression',
+    'timezone',
+    'enabled',
+    'minIntervalSeconds',
   ],
   'DecideApproval': [
     'comment',
@@ -915,6 +928,12 @@ export const API_REQUEST_FIELDS = {
     'menus',
     'scopes',
     'expectedVersion',
+  ],
+  'UpdateTrigger': [
+    'enabled',
+    'cronExpression',
+    'timezone',
+    'expectedUpdatedAtEpochMillis',
   ],
   'UpgradePipelineFormat': [
     'toVersion',
@@ -1320,6 +1339,13 @@ export const API_RECORD_FIELDS = {
   ],
   'CreateTenantRequest': [
     'displayName',
+  ],
+  'CreateTrigger': [
+    'kind',
+    'cronExpression',
+    'timezone',
+    'enabled',
+    'minIntervalSeconds',
   ],
   'CreatedUser': [
     'id',
@@ -1849,6 +1875,16 @@ export const API_RECORD_FIELDS = {
     'records',
     'nextBeforeRunNo',
   ],
+  'PipelineRunListItemView': [
+    'id',
+    'definitionId',
+    'runNo',
+    'status',
+    'triggerSource',
+    'executionMode',
+    'startedAtEpochMillis',
+    'endedAtEpochMillis',
+  ],
   'PipelineRunSummaryView': [
     'id',
     'runNo',
@@ -2039,6 +2075,7 @@ export const API_RECORD_FIELDS = {
   ],
   'PipelineTriggerView': [
     'id',
+    'definitionId',
     'kind',
     'cronExpression',
     'timezone',
@@ -2047,6 +2084,7 @@ export const API_RECORD_FIELDS = {
     'lastFiredAtEpochMillis',
     'lastMissedAtEpochMillis',
     'minIntervalSeconds',
+    'updatedAtEpochMillis',
     'secretConfigured',
   ],
   'PlatformTenantView': [
@@ -2781,6 +2819,12 @@ export const API_RECORD_FIELDS = {
     'scopes',
     'expectedVersion',
   ],
+  'UpdateTrigger': [
+    'enabled',
+    'cronExpression',
+    'timezone',
+    'expectedUpdatedAtEpochMillis',
+  ],
   'UpgradePipelineFormat': [
     'toVersion',
   ],
@@ -3229,6 +3273,13 @@ export const API_RECORD_TYPES = {
   },
   'CreateTenantRequest': {
     'displayName': 'string',
+  },
+  'CreateTrigger': {
+    'kind': 'string',
+    'cronExpression': 'string',
+    'timezone': 'string',
+    'enabled': 'boolean',
+    'minIntervalSeconds': 'number',
   },
   'CreatedUser': {
     'id': 'string',
@@ -3758,6 +3809,16 @@ export const API_RECORD_TYPES = {
     'records': 'array',
     'nextBeforeRunNo': 'number',
   },
+  'PipelineRunListItemView': {
+    'id': 'string',
+    'definitionId': 'string',
+    'runNo': 'number',
+    'status': 'string',
+    'triggerSource': 'string',
+    'executionMode': 'string',
+    'startedAtEpochMillis': 'number',
+    'endedAtEpochMillis': 'number',
+  },
   'PipelineRunSummaryView': {
     'id': 'string',
     'runNo': 'number',
@@ -3948,6 +4009,7 @@ export const API_RECORD_TYPES = {
   },
   'PipelineTriggerView': {
     'id': 'string',
+    'definitionId': 'string',
     'kind': 'string',
     'cronExpression': 'string',
     'timezone': 'string',
@@ -3956,6 +4018,7 @@ export const API_RECORD_TYPES = {
     'lastFiredAtEpochMillis': 'number',
     'lastMissedAtEpochMillis': 'number',
     'minIntervalSeconds': 'number',
+    'updatedAtEpochMillis': 'number',
     'secretConfigured': 'boolean',
   },
   'PlatformTenantView': {
@@ -4689,6 +4752,12 @@ export const API_RECORD_TYPES = {
     'menus': 'array',
     'scopes': 'array',
     'expectedVersion': 'number',
+  },
+  'UpdateTrigger': {
+    'enabled': 'boolean',
+    'cronExpression': 'string',
+    'timezone': 'string',
+    'expectedUpdatedAtEpochMillis': 'number',
   },
   'UpgradePipelineFormat': {
     'toVersion': 'number',

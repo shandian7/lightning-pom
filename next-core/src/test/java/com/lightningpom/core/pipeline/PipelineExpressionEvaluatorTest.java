@@ -43,6 +43,14 @@ class PipelineExpressionEvaluatorTest {
                         compile("params.token == null", scope),
                         Map.of("params", Map.of("token", "00000000-0000-0000-0000-000000000001"))));
         assertThrows(PipelineConditionInvalidException.class, () -> compile("toString(params.token)", scope));
+
+        assertEquals(false, evaluate(compile("isAvailable(params.token)", scope), Map.of("params", Map.of())));
+        assertEquals(
+                true,
+                evaluate(
+                        compile("isAvailable(params.token)", scope),
+                        Map.of("params", Map.of("token", "00000000-0000-0000-0000-000000000001"))));
+        assertEquals(true, evaluate(compile("!isSet(params.token)", scope), Map.of("params", Map.of())));
     }
 
     @Test

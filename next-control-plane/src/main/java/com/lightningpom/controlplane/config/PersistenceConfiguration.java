@@ -407,6 +407,17 @@ public class PersistenceConfiguration {
                 actions.remove(Action.READ_PIPELINES);
                 actions.remove(Action.READ_PIPELINE_DETAILS);
                 actions.remove(Action.MANAGE_PIPELINES);
+                // The remaining pipeline actions have no menu of their own, so removing the page hides the
+                // buttons but not the API. Close the server-side surface too: a flag that only hides a tab
+                // is not a flag.
+                actions.remove(Action.RUN_PIPELINES);
+                actions.remove(Action.CANCEL_PIPELINES);
+                actions.remove(Action.APPROVE_PIPELINES);
+                actions.remove(Action.MANAGE_PIPELINE_TRIGGERS);
+                actions.remove(Action.MANAGE_PIPELINE_CHAINS);
+                actions.remove(Action.MANAGE_PIPELINE_GRANTS);
+                actions.remove(Action.MANAGE_PIPELINE_TEMPLATES);
+                actions.remove(Action.MANAGE_PIPELINE_QUOTA);
                 Set<String> menus = new HashSet<>(snapshot.menus());
                 Set<String> buttons = new HashSet<>(snapshot.buttons());
                 menus.remove("pipelines");

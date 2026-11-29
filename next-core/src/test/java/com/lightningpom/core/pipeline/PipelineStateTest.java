@@ -139,6 +139,14 @@ class PipelineStateTest {
                 PipelineState.summarize(
                         List.of(stage(PipelineStageStatus.CANCELLED), stage(PipelineStageStatus.SKIPPED)), true));
         assertEquals(
+                PipelineRunStatus.CANCELLED,
+                PipelineState.summarize(
+                        List.of(stage(PipelineStageStatus.CANCELLED), stage(PipelineStageStatus.SKIPPED)), false));
+        assertEquals(
+                PipelineRunStatus.RUNNING,
+                PipelineState.summarize(
+                        List.of(stage(PipelineStageStatus.CANCELLED), stage(PipelineStageStatus.RUNNING)), false));
+        assertEquals(
                 PipelineRunStatus.PARTIAL,
                 PipelineState.summarize(
                         List.of(stage(PipelineStageStatus.PARTIAL), stage(PipelineStageStatus.SUCCEEDED)), false));

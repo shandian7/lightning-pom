@@ -453,6 +453,26 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/pipeline-runs?definitionId={{pipelineId}}&size=10",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].definitionId:string",
+        "$.records[].endedAtEpochMillis:null",
+        "$.records[].executionMode:string",
+        "$.records[].id:string",
+        "$.records[].runNo:number",
+        "$.records[].startedAtEpochMillis:null",
+        "$.records[].status:string",
+        "$.records[].triggerSource:string",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/pipeline-runs/{{runId}}",
       "status": 200,
       "shape": [
@@ -615,6 +635,15 @@
     {
       "method": "GET",
       "path": "/api/v1/pipeline-runs/{{runId}}/artifacts/{{artifactId}}/download?path=app.jar",
+      "status": 404,
+      "shape": [
+        "$.code:string",
+        "$.error:string"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-chains/{{pipelineId}}/events?current=1&size=10",
       "status": 404,
       "shape": [
         "$.code:string",

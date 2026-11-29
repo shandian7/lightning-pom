@@ -1091,6 +1091,78 @@ export interface PipelineTemplateSummaryView {
   formatVersion: number;
   maxParallelStages: number;
   updatedAtEpochMillis: number;
+  shared?: boolean;
+}
+
+export type PipelineTemplateResourceType =
+  | 'BUILD_CONFIG'
+  | 'SCRIPT'
+  | 'AGENT'
+  | 'CHANNEL'
+  | 'SECRET';
+
+export interface PipelineTemplateResourceBinding {
+  placeholder: string;
+  resourceType: PipelineTemplateResourceType;
+  resourceId: string;
+}
+
+export interface PipelineTemplatePortableStageConfig {
+  buildConfigId?: string | null;
+  scriptId?: string | null;
+  agentId?: string | null;
+  agentIds?: string[];
+  variables?: Record<string, string>;
+  secretRefs?: Record<string, string>;
+  environment?: Record<string, string>;
+  upstreamStageKey?: string | null;
+  upstreamStageKeys?: string[];
+  targets?: Array<{
+    agentId: string;
+    rootId: string;
+    path: string;
+    upstreamStageKey?: string | null;
+  }>;
+  preScriptId?: string | null;
+  postScriptId?: string | null;
+  channelId?: string | null;
+  templateId?: string | null;
+  approverIds?: string[];
+  approvalTimeoutSeconds?: number | null;
+  approvalTimeoutAction?: string | null;
+}
+
+export interface PipelineTemplatePortableView {
+  name: string;
+  description: string;
+  formatVersion: number;
+  maxParallelStages: number;
+  maxParallelInstances: number;
+  defaultFailurePolicy: PipelineFailurePolicy;
+  runTimeoutSeconds: number;
+  parameters: PipelineParameter[];
+  concurrency: PipelineConcurrency | null;
+  stages: Array<{
+    stageKey: string;
+    kind: PipelineStageKind;
+    positionIndex: number;
+    configVersion: number;
+    config: PipelineTemplatePortableStageConfig;
+    failurePolicy: PipelineFailurePolicy;
+    runIf: PipelineRunIf;
+    timeoutSeconds: number;
+    enabled: boolean;
+    parallelGroup: string | null;
+    dependsOn?: PipelineDependency[];
+    when?: string | null;
+    join?: PipelineJoin | null;
+    retry?: PipelineRetry | null;
+    matrix?: PipelineMatrix | null;
+    repeat?: PipelineRepeat | null;
+    outputs?: PipelineOutput[];
+    concurrencyKey?: string | null;
+    approval?: PipelineApprovalPolicy | null;
+  }>;
 }
 
 export interface PipelineTemplateView extends PipelineTemplateSummaryView {
@@ -1126,11 +1198,16 @@ export async function listPipelineTemplates(
   return (await jsonOrFail(response)) as Page<PipelineTemplateSummaryView> | Failure;
 }
 
-export async function getPipelineTemplate(id: string): Promise<PipelineTemplateView | Failure> {
+export async function getPipelineTemplate(
+  id: string,
+): Promise<PipelineTemplateView | PipelineTemplatePortableView | Failure> {
   const response = await call(templatePath(id));
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTemplateView | Failure;
+  return (await jsonOrFail(response)) as
+    | PipelineTemplateView
+    | PipelineTemplatePortableView
+    | Failure;
 }
 
 export async function createPipelineTemplate(
@@ -1160,11 +1237,96 @@ export async function instantiatePipelineTemplate(
   id: string,
   name: string,
   enabled = true,
+  resourceBindings: PipelineTemplateResourceBinding[] = [],
+  parameterValues: Record<string, unknown> = {},
 ): Promise<PipelineRunAccepted | Failure> {
-  const response = await post(`${templatePath(id)}/instantiate` as ApiCallPath, { name, enabled });
+  const response = await post(`${templatePath(id)}/instantiate` as ApiCallPath, {
+    name,
+    enabled,
+    resourceBindings,
+    parameterValues,
+  });
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+}
+
+export type PipelineTemplateShareScope = 'READ' | 'INSTANTIATE';
+export type PipelineTemplateShareState = 'PENDING' | 'APPROVED' | 'REVOKED' | 'EXPIRED';
+
+export interface PipelineTemplateShareView {
+  id: string;
+  tenantId: string;
+  templateId: string;
+  granteeTenantId: string;
+  scopes: PipelineTemplateShareScope[];
+  enabled: boolean;
+  approved: boolean;
+  expiresAtEpochMillis: number | null;
+  createdAtEpochMillis: number;
+  updatedAtEpochMillis: number;
+}
+
+export interface PipelineTemplateShareWrite {
+  granteeTenantId: string;
+  scopes: PipelineTemplateShareScope[];
+  expiresAtEpochMillis?: number | null;
+}
+
+export async function listPipelineTemplateShares(
+  direction: 'INBOUND' | 'OUTBOUND',
+  state?: PipelineTemplateShareState,
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+): Promise<Page<PipelineTemplateShareView> | Failure> {
+  const query = new URLSearchParams({
+    direction,
+    current: String(current),
+    size: String(size),
+  });
+  if (state) query.set('state', state);
+  const response = await call(`/api/v1/pipeline-template-shares?${query}` as ApiCallPath);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineTemplateShareView> | Failure;
+}
+
+export async function createPipelineTemplateShare(
+  templateId: string,
+  body: PipelineTemplateShareWrite,
+): Promise<PipelineTemplateShareView | Failure> {
+  const response = await write(
+    'POST',
+    `/api/v1/pipeline-templates/${templateId}/shares` as ApiCallPath,
+    body,
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTemplateShareView | Failure;
+}
+
+export async function approvePipelineTemplateShare(
+  shareId: string,
+): Promise<PipelineTemplateShareView | Failure> {
+  const response = await post(
+    `/api/v1/pipeline-template-shares/${shareId}/approve` as ApiCallPath,
+    {},
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTemplateShareView | Failure;
+}
+
+export async function revokePipelineTemplateShare(
+  shareId: string,
+): Promise<PipelineTemplateShareView | Failure> {
+  const response = await post(
+    `/api/v1/pipeline-template-shares/${shareId}/revoke` as ApiCallPath,
+    {},
+  );
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineTemplateShareView | Failure;
 }
 
 export async function savePipelineAsTemplate(
@@ -1316,4 +1478,104 @@ export async function listPipelineChainEvents(
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as Page<PipelineChainEventView> | Failure;
+}
+
+export type PipelineQueueItemState = 'WAITING' | 'CLAIMED' | 'ADMITTED' | 'EXPIRED' | 'CANCELLED';
+export type PipelineQueueSubjectType = 'RUN' | 'STAGE';
+export type PipelineConcurrencyScope = 'TENANT' | 'DEFINITION' | 'GLOBAL';
+
+export interface PipelineQueueItemView {
+  id: string;
+  tenantId: string;
+  subjectType: PipelineQueueSubjectType;
+  subjectId: string;
+  runId: string;
+  stageRunId: string | null;
+  concurrencyKey: string;
+  priority: number;
+  state: PipelineQueueItemState;
+  queuedAtEpochMillis: number;
+  expiresAtEpochMillis: number;
+  waitMillis: number;
+}
+
+export interface PipelineConcurrencyPolicyView {
+  tenantId: string;
+  scope: PipelineConcurrencyScope;
+  scopeKey: string;
+  maxActiveRuns: number;
+  maxActiveStages: number;
+  weight: number;
+  version: number;
+  updatedBy: string;
+  updatedAtEpochMillis: number;
+}
+
+export interface PipelineConcurrencyPolicyWrite {
+  scope: PipelineConcurrencyScope;
+  scopeKey: string;
+  tenantId?: string | null;
+  maxActiveRuns: number;
+  maxActiveStages: number;
+  weight: number;
+  expectedVersion: number;
+}
+
+export async function listPipelineQueue(
+  tenantId?: string,
+  state?: PipelineQueueItemState,
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+): Promise<Page<PipelineQueueItemView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  if (tenantId) query.set('tenantId', tenantId);
+  if (state) query.set('state', state);
+  const response = await call(`/api/v1/pipeline-admin/queue?${query}` as ApiCallPath);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineQueueItemView> | Failure;
+}
+
+export async function admitPipelineQueueItem(
+  id: string,
+  reason: string,
+): Promise<PipelineQueueItemView | Failure> {
+  const response = await post(`/api/v1/pipeline-admin/queue/${id}/admit` as ApiCallPath, {
+    reason,
+  });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineQueueItemView | Failure;
+}
+
+export async function expirePipelineQueueItem(
+  id: string,
+  reason: string,
+): Promise<PipelineQueueItemView | Failure> {
+  const response = await post(`/api/v1/pipeline-admin/queue/${id}/expire` as ApiCallPath, {
+    reason,
+  });
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineQueueItemView | Failure;
+}
+
+export async function listPipelineConcurrencyPolicies(
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+): Promise<Page<PipelineConcurrencyPolicyView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  const response = await call(`/api/v1/pipeline-admin/limits?${query}` as ApiCallPath);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineConcurrencyPolicyView> | Failure;
+}
+
+export async function updatePipelineConcurrencyPolicy(
+  body: PipelineConcurrencyPolicyWrite,
+): Promise<PipelineConcurrencyPolicyView | Failure> {
+  const response = await write('PUT', '/api/v1/pipeline-admin/limits' as ApiCallPath, body);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineConcurrencyPolicyView | Failure;
 }

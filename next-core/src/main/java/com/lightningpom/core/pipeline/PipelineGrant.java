@@ -66,9 +66,6 @@ public record PipelineGrant(
 
     /** Both mirrors approved, enabled, unexpired and scoped for triggering — the only dispatch precondition. */
     public boolean triggerableAt(Instant now) {
-        return enabled
-                && approvedBy != null
-                && !expiredAt(now)
-                && scopes.contains(Scope.TRIGGER);
+        return enabled && approvedBy != null && !expiredAt(now) && scopes.contains(Scope.TRIGGER);
     }
 }

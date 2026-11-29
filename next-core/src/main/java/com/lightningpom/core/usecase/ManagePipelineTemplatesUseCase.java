@@ -14,6 +14,7 @@ import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineParameterResolver;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTemplateStore;
@@ -26,6 +27,7 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Tenant-local template lifecycle and definition instantiation. */
@@ -237,6 +239,18 @@ public final class ManagePipelineTemplatesUseCase {
             String description,
             Boolean enabled,
             Instant now) {
+        return instantiate(caller, tenant, templateId, name, description, enabled, Map.of(), now);
+    }
+
+    public PipelineDefinition instantiate(
+            Principal caller,
+            TenantId tenant,
+            UUID templateId,
+            String name,
+            String description,
+            Boolean enabled,
+            Map<String, Object> parameterValues,
+            Instant now) {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
         PipelineTemplate template = require(tenant, templateId);
         PipelineDraft draft = new PipelineDraft(
@@ -244,7 +258,7 @@ public final class ManagePipelineTemplatesUseCase {
                 description == null ? template.description() : description,
                 enabled == null || enabled,
                 template.stages().stream().map(PipelineDraft.Stage::from).toList(),
-                template.options());
+                PipelineParameterResolver.withDefaults(template.options(), parameterValues));
         return definitions.createFromTemplate(caller, tenant, draft, now);
     }
 

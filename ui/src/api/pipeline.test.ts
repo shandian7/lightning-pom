@@ -1,9 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  admitPipelineQueueItem,
   cancelPipelineRun,
   copyPipeline,
   createPipeline,
   createPipelineChain,
+  createPipelineTemplateShare,
+  approvePipelineTemplateShare,
+  revokePipelineTemplateShare,
+  listPipelineTemplateShares,
+  instantiatePipelineTemplate,
+  validatePipeline,
+  upgradePipelineFormat,
+  expirePipelineQueueItem,
+  exportPipelineDefinition,
+  importPipelineDefinition,
+  rejectPipelineStage,
+  approvePipelineApproval,
+  rejectPipelineApproval,
+  pausePipelineRun,
+  resumePipelineRun,
+  retryPipeline,
+  savePipelineAsTemplate,
+  deletePipelineCron,
+  rotatePipelineHookSecret,
+  deletePipelineHook,
   deletePipeline,
   deletePipelineChain,
   downloadPipelineArtifact,
@@ -15,6 +36,8 @@ import {
   listPipelineArtifacts,
   listPipelineChainEvents,
   listPipelineChains,
+  listPipelineConcurrencyPolicies,
+  listPipelineQueue,
   listPipelineRevisions,
   listPipelineRuns,
   listPipelineStages,
@@ -27,6 +50,7 @@ import {
   startPipeline,
   updatePipeline,
   updatePipelineChain,
+  updatePipelineConcurrencyPolicy,
 } from './pipeline';
 import { isFailure } from './core';
 
@@ -239,6 +263,44 @@ describe('pipeline writes', () => {
     expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-runs/run-1/chain-events?current=2&size=5');
   });
 
+  it('reads the admission queue and updates policies through the platform routes', async () => {
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.startsWith('/api/v1/pipeline-admin/queue?'))
+        return json({ records: [], total: 0, size: 10, current: 2, pages: 0 });
+      if (url.startsWith('/api/v1/pipeline-admin/limits?'))
+        return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+      return json({ id: 'queue-1', state: 'ADMITTED' });
+    };
+
+    expect(await listPipelineQueue('tenant-1', 'WAITING', 2, 10)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe(
+      '/api/v1/pipeline-admin/queue?current=2&size=10&tenantId=tenant-1&state=WAITING',
+    );
+    expect(await admitPipelineQueueItem('queue-1', 'approved')).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-admin/queue/queue-1/admit');
+    expect(calls.at(-1)?.body).toBe('{"reason":"approved"}');
+    expect(await expirePipelineQueueItem('queue-1', 'stale')).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-admin/queue/queue-1/expire');
+    expect(await listPipelineConcurrencyPolicies(1, 10)).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-admin/limits?current=1&size=10');
+    expect(
+      await updatePipelineConcurrencyPolicy({
+        scope: 'TENANT',
+        scopeKey: 'tenant-1',
+        tenantId: 'tenant-1',
+        maxActiveRuns: 20,
+        maxActiveStages: 40,
+        weight: 2,
+        expectedVersion: 3,
+      }),
+    ).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.method).toBe('PUT');
+    expect(calls.at(-1)?.body).toBe(
+      '{"scope":"TENANT","scopeKey":"tenant-1","tenantId":"tenant-1","maxActiveRuns":20,"maxActiveStages":40,"weight":2,"expectedVersion":3}',
+    );
+  });
+
   it('retries one stage instance with a generated idempotency key', async () => {
     answer = async (url) =>
       url === '/api/v1/csrf'
@@ -253,6 +315,92 @@ describe('pipeline writes', () => {
     expect(body.instanceKey).toBe('instance-1');
     expect(body.targetKey).toBe('agent-1');
     expect(String(body.idempotencyKey)).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('sends portable bindings and manages the template share lifecycle', async () => {
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.startsWith('/api/v1/pipeline-template-shares?'))
+        return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+      return json({ id: 'pipeline-new' }, 201);
+    };
+
+    expect(
+      await instantiatePipelineTemplate(
+        'template-1',
+        'copy',
+        true,
+        [
+          {
+            placeholder: '{{resource:build.buildConfigId}}',
+            resourceType: 'BUILD_CONFIG',
+            resourceId: 'config-1',
+          },
+        ],
+        { env: 'prod' },
+      ),
+    ).not.toHaveProperty('kind');
+    expect(JSON.parse(calls.at(-1)?.body ?? '{}')).toEqual({
+      name: 'copy',
+      enabled: true,
+      resourceBindings: [
+        {
+          placeholder: '{{resource:build.buildConfigId}}',
+          resourceType: 'BUILD_CONFIG',
+          resourceId: 'config-1',
+        },
+      ],
+      parameterValues: { env: 'prod' },
+    });
+
+    expect(
+      await createPipelineTemplateShare('template-1', {
+        granteeTenantId: 'tenant-2',
+        scopes: ['READ', 'INSTANTIATE'],
+      }),
+    ).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-templates/template-1/shares');
+    expect(await approvePipelineTemplateShare('share-1')).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-template-shares/share-1/approve');
+    expect(await revokePipelineTemplateShare('share-1')).not.toHaveProperty('kind');
+    expect(calls.at(-1)?.url).toBe('/api/v1/pipeline-template-shares/share-1/revoke');
+    expect(await listPipelineTemplateShares('INBOUND', 'APPROVED', 2, 5)).not.toHaveProperty(
+      'kind',
+    );
+    expect(calls.at(-1)?.url).toBe(
+      '/api/v1/pipeline-template-shares?direction=INBOUND&current=2&size=5&state=APPROVED',
+    );
+  });
+
+  it('covers the remaining definition, approval, run and trigger writes', async () => {
+    answer = async (url, init) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.includes('/export?'))
+        return new Response('{}', {
+          headers: { 'Content-Disposition': 'attachment; filename="pipeline.json"' },
+        });
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      return json(DEFINITION);
+    };
+
+    expect(await validatePipeline('pipe-1', WRITE)).not.toHaveProperty('kind');
+    expect(await upgradePipelineFormat('pipe-1', 2)).not.toHaveProperty('kind');
+    expect(await exportPipelineDefinition('pipe-1')).not.toHaveProperty('kind');
+    expect(
+      await importPipelineDefinition(
+        new File(['{}'], 'pipeline.json', { type: 'application/json' }),
+      ),
+    ).not.toHaveProperty('kind');
+    expect(await rejectPipelineStage('run-1', 'stage-1')).not.toHaveProperty('kind');
+    expect(await approvePipelineApproval('run-1', 'approval-1')).not.toHaveProperty('kind');
+    expect(await rejectPipelineApproval('run-1', 'approval-1')).not.toHaveProperty('kind');
+    expect(await pausePipelineRun('run-1', 'maintenance')).not.toHaveProperty('kind');
+    expect(await resumePipelineRun('run-1')).not.toHaveProperty('kind');
+    expect(await retryPipeline('run-1')).not.toHaveProperty('kind');
+    expect(await savePipelineAsTemplate('pipe-1', 'template')).not.toHaveProperty('kind');
+    expect(await deletePipelineCron('pipe-1')).toBe(true);
+    expect(await rotatePipelineHookSecret('pipe-1')).not.toHaveProperty('kind');
+    expect(await deletePipelineHook('pipe-1')).toBe(true);
   });
 
   it('streams a named artifact download without a timeout', async () => {

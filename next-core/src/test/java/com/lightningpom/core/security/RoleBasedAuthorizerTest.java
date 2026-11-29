@@ -193,5 +193,6 @@ class RoleBasedAuthorizerTest {
             Map.entry(Action.MANAGE_PIPELINES, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.MANAGE_PIPELINE_CHAINS, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.APPROVE_PIPELINES, Set.of(Role.OWNER, Role.OPERATOR)),
-            Map.entry(Action.MANAGE_PIPELINE_GRANTS, Set.of(Role.OWNER)));
+            Map.entry(Action.MANAGE_PIPELINE_GRANTS, Set.of(Role.OWNER)),
+            Map.entry(Action.MANAGE_PIPELINE_TEMPLATES, Set.of(Role.OWNER, Role.OPERATOR)));
 }

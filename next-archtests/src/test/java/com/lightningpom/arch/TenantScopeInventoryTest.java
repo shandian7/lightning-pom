@@ -84,12 +84,7 @@ class TenantScopeInventoryTest {
             "pipeline_simulation",
             "pipeline_stage_retry_request");
 
-    /** V130 tables reserved for later 3E writers; no runtime insert exists yet. */
-    private static final Set<String> UNWRITTEN_TENANT_TABLES = Set.of(
-            "pipeline_template_share",
-            "pipeline_queue_item",
-            "pipeline_resource_lock",
-            "pipeline_concurrency_policy");
+    private static final Set<String> UNWRITTEN_TENANT_TABLES = Set.of();
 
     /** Writes whose predicate names no tenant, and the argument each one was made on. */
     private static final Map<String, String> UNSCOPED_WRITES = unscopedWrites();
@@ -639,6 +634,25 @@ class TenantScopeInventoryTest {
                 "JdbcPipelineTriggerStore.SELECT_HOOK",
                 "the public webhook route is keyed by a globally unique random hook id; the row it resolves carries"
                         + " the tenant used for every later check");
+        out.put(
+                "JdbcPipelineAdmissionStore.SELECT_QUEUE_GLOBAL",
+                "platform quota administration resolves a queue id before reading its tenant; every tenant-facing"
+                        + " lookup uses SELECT_QUEUE_BY_ID or SELECT_QUEUE_BY_SUBJECT");
+        for (String global : List.of(
+                "JdbcPipelineAdmissionStore.SELECT_QUEUE_ALL",
+                "JdbcPipelineAdmissionStore.COUNT_QUEUE_ALL",
+                "JdbcPipelineAdmissionStore.SELECT_POLICIES",
+                "JdbcPipelineAdmissionStore.COUNT_POLICIES",
+                "JdbcPipelineStore.COUNT_ACTIVE_RUNS_ALL",
+                "JdbcPipelineStore.COUNT_ACTIVE_STAGES_ALL",
+                "JdbcPipelineStore.SELECT_RUN_GLOBAL")) {
+            out.put(
+                    global,
+                    "the platform administrator's fleet-wide queue/policy inventory, the executor's global"
+                            + " admission counters, and the grant read's random run-id lookup; ManagePipelineQuotaUseCase"
+                            + " checks requirePlatformAdmin before platform reads, ViewPipelineUseCase validates both"
+                            + " grant mirrors before returning foreign data, and tenant callers use scoped forms");
+        }
         return out;
     }
 

@@ -1,6 +1,5 @@
 package com.lightningpom.controlplane.controller;
 
-import com.lightningpom.core.TenantId;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
@@ -46,8 +45,7 @@ public class PipelineGrantController {
             @RequestParam(name = "counterpartyTenantId", required = false) String counterpartyTenantId,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
-        return grants
-                .list(
+        return grants.list(
                         caller,
                         caller.tenant(),
                         direction,
@@ -57,8 +55,7 @@ public class PipelineGrantController {
     }
 
     @PostMapping("/pipeline-grants")
-    public ResponseEntity<GrantView> create(
-            @AuthenticationPrincipal Principal caller, @RequestBody SaveGrant body) {
+    public ResponseEntity<GrantView> create(@AuthenticationPrincipal Principal caller, @RequestBody SaveGrant body) {
         PipelineGrant created = grants.create(caller, caller.tenant(), request(body), clock.instant());
         return ResponseEntity.created(URI.create("/api/v1/pipeline-grants/" + created.id()))
                 .body(view(created));

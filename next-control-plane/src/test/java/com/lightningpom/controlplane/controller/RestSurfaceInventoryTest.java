@@ -297,6 +297,10 @@ class RestSurfaceInventoryTest {
             "POST /api/v1/pipeline-grants",
             "POST /api/v1/pipeline-grants/{grantId}/approve",
             "POST /api/v1/pipeline-grants/{grantId}/revoke",
+            "POST /api/v1/pipeline-templates/{templateId}/shares",
+            "GET /api/v1/pipeline-template-shares",
+            "POST /api/v1/pipeline-template-shares/{shareId}/approve",
+            "POST /api/v1/pipeline-template-shares/{shareId}/revoke",
             "GET /api/v1/pipeline-runs/{runId}",
             "GET /api/v1/pipeline-runs/{runId}/chain-events",
             "GET /api/v1/pipeline-runs/{runId}/graph",
@@ -328,7 +332,12 @@ class RestSurfaceInventoryTest {
             "GET /api/v1/pipeline-templates/{templateId}",
             "PUT /api/v1/pipeline-templates/{templateId}",
             "DELETE /api/v1/pipeline-templates/{templateId}",
-            "POST /api/v1/pipeline-templates/{templateId}/instantiate");
+            "POST /api/v1/pipeline-templates/{templateId}/instantiate",
+            "GET /api/v1/pipeline-admin/limits",
+            "PUT /api/v1/pipeline-admin/limits",
+            "GET /api/v1/pipeline-admin/queue",
+            "POST /api/v1/pipeline-admin/queue/{queueItemId}/admit",
+            "POST /api/v1/pipeline-admin/queue/{queueItemId}/expire");
 
     @Test
     void theHttpSurfaceIsExactlyTheWalkedThroughList() {
@@ -402,7 +411,9 @@ class RestSurfaceInventoryTest {
                 "PipelineRunController",
                 "PipelineTriggerController",
                 "PipelineHookReceiverController",
-                "PipelineTemplateController");
+                "PipelineTemplateController",
+                "PipelineTemplateShareController",
+                "PipelineQuotaController");
 
         assertEquals(
                 expected,

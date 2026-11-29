@@ -30,6 +30,43 @@ const TEMPLATE = {
     },
   ],
 };
+const SHARED_TEMPLATE = {
+  id: 'shared-template-1',
+  name: 'shared-release',
+  description: 'portable',
+  templateVersion: 1,
+  formatVersion: 2,
+  maxParallelStages: 8,
+  updatedAtEpochMillis: 3,
+  shared: true,
+};
+const PORTABLE_TEMPLATE = {
+  name: 'shared-release',
+  description: 'portable',
+  formatVersion: 2,
+  maxParallelStages: 8,
+  maxParallelInstances: 100,
+  defaultFailurePolicy: 'STOP_PIPELINE',
+  runTimeoutSeconds: 86400,
+  parameters: [],
+  concurrency: null,
+  stages: [
+    {
+      stageKey: 'build',
+      kind: 'BUILD',
+      positionIndex: 0,
+      configVersion: 1,
+      config: { buildConfigId: '{{resource:build.buildConfigId}}' },
+      failurePolicy: 'STOP_PIPELINE',
+      runIf: 'ON_SUCCESS',
+      timeoutSeconds: 2100,
+      enabled: true,
+      parallelGroup: null,
+    },
+  ],
+};
+let sharedMode = false;
+let emptyMode = false;
 const calls: { url: string; method: string; body?: string }[] = [];
 const report: Reporter = () => vi.fn();
 
@@ -42,6 +79,8 @@ function json(body: unknown, status = 200): Response {
 
 beforeEach(() => {
   calls.length = 0;
+  sharedMode = false;
+  emptyMode = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string | URL, init?: RequestInit) => {
@@ -52,9 +91,18 @@ beforeEach(() => {
         body: init?.body as string | undefined,
       });
       if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (text.startsWith('/api/v1/pipeline-template-shares?'))
+        return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
       if (text.startsWith('/api/v1/pipeline-templates?'))
-        return json({ records: [TEMPLATE], total: 1, size: 10, current: 1, pages: 1 });
+        return json({
+          records: emptyMode ? [] : [sharedMode ? SHARED_TEMPLATE : TEMPLATE],
+          total: emptyMode ? 0 : 1,
+          size: 10,
+          current: 1,
+          pages: 1,
+        });
       if (text === '/api/v1/pipeline-templates/template-1') return json(TEMPLATE);
+      if (text === '/api/v1/pipeline-templates/shared-template-1') return json(PORTABLE_TEMPLATE);
       if (text.endsWith('/instantiate')) return json({ id: 'pipeline-new' }, 201);
       if (text === '/api/v1/pipeline-templates' && init?.method === 'POST')
         return json(TEMPLATE, 201);
@@ -98,6 +146,161 @@ describe('pipeline templates', () => {
     expect(calls.some((call) => call.url.endsWith('/instantiate') && call.method === 'POST')).toBe(
       true,
     );
+  });
+
+  it('binds every portable placeholder before instantiating a shared template', async () => {
+    sharedMode = true;
+    const onOpenDefinition = renderTemplates();
+    expect(await screen.findByText('shared-release')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: '从模板创建流水线' }));
+    const dialog = await screen.findByRole('dialog');
+    const binding = await screen.findByLabelText('{{resource:build.buildConfigId}}');
+    fireEvent.change(binding, { target: { value: '11111111-1111-1111-1111-111111111111' } });
+    fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
+      target: { value: 'shared-instance' },
+    });
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement,
+    );
+    await waitFor(() => expect(onOpenDefinition).toHaveBeenCalledWith('pipeline-new'));
+    const request = calls.find(
+      (call) => call.url.endsWith('/instantiate') && call.method === 'POST',
+    );
+    expect(JSON.parse(request?.body ?? '{}').resourceBindings).toEqual([
+      {
+        placeholder: '{{resource:build.buildConfigId}}',
+        resourceType: 'BUILD_CONFIG',
+        resourceId: '11111111-1111-1111-1111-111111111111',
+      },
+    ]);
+  });
+
+  it('previews a shared template as a read-only portable view', async () => {
+    sharedMode = true;
+    renderTemplates();
+    await screen.findByText('shared-release');
+    await userEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
+    const dialog = await screen.findByRole('dialog');
+    const preview = dialog.querySelector(
+      'textarea[aria-label="可移植模板预览"]',
+    ) as HTMLTextAreaElement;
+    expect(preview.readOnly).toBe(true);
+    expect(preview.value).toContain('{{resource:build.buildConfigId}}');
+    expect(preview.value).not.toContain('tenantId');
+  });
+
+  it('refuses to instantiate a shared template until every binding is filled', async () => {
+    sharedMode = true;
+    renderTemplates();
+    await screen.findByText('shared-release');
+    await userEvent.click(screen.getByRole('button', { name: '从模板创建流水线' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
+      target: { value: 'shared-instance' },
+    });
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement,
+    );
+    expect(await screen.findByText('请先填写全部资源绑定。')).toBeTruthy();
+    expect(calls.some((call) => call.url.endsWith('/instantiate') && call.method === 'POST')).toBe(
+      false,
+    );
+  });
+
+  it('rejects parameter defaults that are not a JSON object', async () => {
+    sharedMode = true;
+    renderTemplates();
+    await screen.findByText('shared-release');
+    await userEvent.click(screen.getByRole('button', { name: '从模板创建流水线' }));
+    const binding = await screen.findByLabelText('{{resource:build.buildConfigId}}');
+    fireEvent.change(binding, { target: { value: '11111111-1111-1111-1111-111111111111' } });
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
+      target: { value: 'shared-instance' },
+    });
+    fireEvent.change(
+      dialog.querySelector('textarea[aria-label="实例参数默认值（JSON）"]') as HTMLTextAreaElement,
+      { target: { value: '[]' } },
+    );
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement,
+    );
+    expect(await screen.findByText('实例参数默认值必须是 JSON 对象。')).toBeTruthy();
+  });
+
+  it('opens a local template for editing and saves an update', async () => {
+    renderTemplates();
+    await screen.findByText('release-template');
+    await userEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
+      target: { value: 'release-template-updated' },
+    });
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) => call.url === '/api/v1/pipeline-templates/template-1' && call.method === 'PUT',
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it('deletes a local template after confirmation', async () => {
+    renderTemplates();
+    await screen.findByText('release-template');
+    await userEvent.click(screen.getByRole('button', { name: '删除' }));
+    const confirm = await screen.findByRole('tooltip');
+    await userEvent.click(
+      confirm.querySelector('.ant-popconfirm-buttons .ant-btn-primary') as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.url === '/api/v1/pipeline-templates/template-1' && call.method === 'DELETE',
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it('exercises library search, refresh, share and modal cancel controls', async () => {
+    renderTemplates();
+    await screen.findByText('release-template');
+    const search = screen.getByPlaceholderText('名称');
+    fireEvent.change(search, { target: { value: 'release' } });
+    fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
+    const reload = screen.getAllByRole('button', { name: 'reload' })[0];
+    if (!reload) throw new Error('template reload button is missing');
+    await userEvent.click(reload);
+    await userEvent.click(screen.getByRole('button', { name: 'share-alt' }));
+    const lastDialog = async () => {
+      const dialog = (await screen.findAllByRole('dialog')).at(-1);
+      if (!dialog) throw new Error('template dialog is missing');
+      return dialog;
+    };
+    let dialog = await lastDialog();
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn:not(.ant-btn-primary)') as HTMLElement,
+    );
+    await userEvent.click(screen.getByRole('button', { name: '从模板创建流水线' }));
+    dialog = await lastDialog();
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn:not(.ant-btn-primary)') as HTMLElement,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /新建模板/ }));
+    dialog = await lastDialog();
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn:not(.ant-btn-primary)') as HTMLElement,
+    );
+  });
+
+  it('shows the empty library state', async () => {
+    emptyMode = true;
+    renderTemplates();
+    expect(await screen.findByText('还没有模板。可从现有流水线保存，或直接新建。')).toBeTruthy();
   });
 
   it('creates a template from stage JSON', async () => {

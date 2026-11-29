@@ -148,6 +148,11 @@
             <artifactId>micrometer-core</artifactId>
         </dependency>
         <dependency>
+            <!-- PipelineExecutor records stage observations directly. -->
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-observation</artifactId>
+        </dependency>
+        <dependency>
             <!--
               Prometheus/OpenMetrics scrape output. The registry is a runtime service provider for Micrometer:
               no bytecode names it, but without the jar /actuator/prometheus is an endpoint that 404s, not an

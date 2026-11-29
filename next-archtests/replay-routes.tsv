@@ -120,3 +120,6 @@ GET	/api/v1/updates/jobs	updates	fixture	updates.json
 GET	/api/v1/updates/jobs/{id}	updates	fixture	updates.json
 GET	/api/v1/build-configs/{configId}/triggers	build	fixture	build.json
 GET	/api/v1/pipeline-grants	pipelines	fixture	pipeline_phase2.json
+GET	/api/v1/pipeline-template-shares	pipelines	fixture	pipeline_phase2.json
+GET	/api/v1/pipeline-admin/limits	pipelines	fixture	pipeline_admin.json
+GET	/api/v1/pipeline-admin/queue	pipelines	fixture	pipeline_admin.json

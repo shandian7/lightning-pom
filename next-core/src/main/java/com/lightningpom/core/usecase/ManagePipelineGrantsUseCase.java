@@ -20,7 +20,6 @@ import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -74,9 +73,7 @@ public final class ManagePipelineGrantsUseCase {
         requireCrossTenant();
         GrantRequest body = Objects.requireNonNull(request, "request");
         PipelineGrant.Direction direction =
-                body.direction() == null
-                        ? PipelineGrant.Direction.INBOUND
-                        : body.direction();
+                body.direction() == null ? PipelineGrant.Direction.INBOUND : body.direction();
         if (body.counterpartyTenantId() == null) {
             throw new PipelineGrantInvalidException("counterpartyTenantId is required");
         }
@@ -96,30 +93,25 @@ public final class ManagePipelineGrantsUseCase {
         Set<PipelineGrant.Scope> scopes = body.scopes() == null || body.scopes().isEmpty()
                 ? Set.of(PipelineGrant.Scope.TRIGGER)
                 : Set.copyOf(body.scopes());
-        if (body.expiresAtEpochMillis() != null
-                && body.expiresAtEpochMillis() <= now.toEpochMilli()) {
+        if (body.expiresAtEpochMillis() != null && body.expiresAtEpochMillis() <= now.toEpochMilli()) {
             throw new PipelineGrantInvalidException("expiresAt must be in the future");
         }
         // The side this tenant owns is validated locally; the counterparty's definition id is only a
         // reference here and gets validated when that tenant approves, so an unknown id never leaks
         // whether it exists.
-        UUID ownDefinitionId =
-                direction == PipelineGrant.Direction.INBOUND
-                        ? body.downstreamDefinitionId()
-                        : body.upstreamDefinitionId();
+        UUID ownDefinitionId = direction == PipelineGrant.Direction.INBOUND
+                ? body.downstreamDefinitionId()
+                : body.upstreamDefinitionId();
         PipelineDefinition own = definitions
                 .findDefinition(tenant.value(), ownDefinitionId)
                 .orElseThrow(() -> new PipelineGrantInvalidException("own-side definition does not exist"));
-        UUID counterpartyDefinitionId =
-                direction == PipelineGrant.Direction.INBOUND
-                        ? body.upstreamDefinitionId()
-                        : body.downstreamDefinitionId();
+        UUID counterpartyDefinitionId = direction == PipelineGrant.Direction.INBOUND
+                ? body.upstreamDefinitionId()
+                : body.downstreamDefinitionId();
         if (definitions.findDefinition(tenant.value(), counterpartyDefinitionId).isPresent()) {
-            throw new PipelineGrantInvalidException(
-                    "the counterparty definition id resolves inside this tenant");
+            throw new PipelineGrantInvalidException("the counterparty definition id resolves inside this tenant");
         }
-        if (grants
-                .findByScope(
+        if (grants.findByScope(
                         tenant.value(),
                         direction,
                         counterparty.value(),
@@ -137,9 +129,7 @@ public final class ManagePipelineGrantsUseCase {
                 body.downstreamDefinitionId(),
                 scopes,
                 body.enabled() == null || body.enabled(),
-                body.expiresAtEpochMillis() == null
-                        ? null
-                        : Instant.ofEpochMilli(body.expiresAtEpochMillis()),
+                body.expiresAtEpochMillis() == null ? null : Instant.ofEpochMilli(body.expiresAtEpochMillis()),
                 caller.id(),
                 null,
                 now,
@@ -157,18 +147,16 @@ public final class ManagePipelineGrantsUseCase {
     public PipelineGrant approve(Principal caller, TenantId tenant, UUID grantId, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         requireCrossTenant();
-        PipelineGrant origin = grants
-                .findByCounterparty(tenant.value(), grantId)
+        PipelineGrant origin = grants.findByCounterparty(tenant.value(), grantId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline grant not found"));
         PipelineGrant existingMirror = grants.find(tenant.value(), grantId).orElse(null);
         if (existingMirror != null) {
             // Idempotent replay of the same approval.
             return existingMirror;
         }
-        UUID ownDefinitionId =
-                origin.direction() == PipelineGrant.Direction.INBOUND
-                        ? origin.upstreamDefinitionId()
-                        : origin.downstreamDefinitionId();
+        UUID ownDefinitionId = origin.direction() == PipelineGrant.Direction.INBOUND
+                ? origin.upstreamDefinitionId()
+                : origin.downstreamDefinitionId();
         PipelineDefinition own = definitions
                 .findDefinition(tenant.value(), ownDefinitionId)
                 .orElseThrow(() -> new PipelineGrantInvalidException("own-side definition does not exist"));
@@ -235,10 +223,10 @@ public final class ManagePipelineGrantsUseCase {
     /** Either side revokes: both mirrors stop future triggers; runs already created are left alone. */
     public PipelineGrant revoke(Principal caller, TenantId tenant, UUID grantId, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        PipelineGrant own = grants
-                .find(tenant.value(), grantId)
+        PipelineGrant own = grants.find(tenant.value(), grantId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline grant not found"));
-        PipelineGrant counterparty = grants.find(own.counterpartyTenantId(), grantId).orElse(null);
+        PipelineGrant counterparty =
+                grants.find(own.counterpartyTenantId(), grantId).orElse(null);
         PipelineGrant revokedOwn = new PipelineGrant(
                 own.id(),
                 own.tenantId(),
@@ -310,9 +298,13 @@ public final class ManagePipelineGrantsUseCase {
                 "counterpartyTenantId", grant.counterpartyTenantId().toString(),
                 "upstreamDefinitionId", grant.upstreamDefinitionId().toString(),
                 "downstreamDefinitionId", grant.downstreamDefinitionId().toString(),
-                "scopes", String.join(",", grant.scopes().stream().map(Enum::name).sorted().toList()),
+                "scopes",
+                        String.join(
+                                ",",
+                                grant.scopes().stream().map(Enum::name).sorted().toList()),
                 "enabled", grant.enabled(),
-                "expiresAtEpochMillis", grant.expiresAt() == null ? null : grant.expiresAt().toEpochMilli());
+                "expiresAtEpochMillis",
+                        grant.expiresAt() == null ? null : grant.expiresAt().toEpochMilli());
     }
 
     public record GrantRequest(

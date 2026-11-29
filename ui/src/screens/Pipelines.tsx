@@ -65,6 +65,7 @@ import {
   type PipelineStageKind,
   type PipelineStageWrite,
   type PipelineTemplateSummaryView,
+  type PipelineTemplateView,
   type PipelineWrite,
   type ScriptView,
 } from '../api/api';
@@ -72,7 +73,8 @@ import type { Reporter } from '../components/FailureAlert';
 import { t, type MessageKey } from '../i18n/i18n';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
-import { Can } from '../permissions/PermissionProvider';
+import { Can, usePermissions } from '../permissions/PermissionProvider';
+import { PipelineAdmission } from './pipeline/PipelineAdmission';
 import { PipelineChains } from './pipeline/PipelineChains';
 import { PipelineGraphEditor } from './pipeline/PipelineGraphEditor';
 import { PipelineRevisionPanel } from './pipeline/PipelineRevisionPanel';
@@ -99,6 +101,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
   const { segments, navigate } = useHashRoute('pipelines');
   const runRoute = segments[1] === 'runs';
   const templateRoute = segments[1] === 'templates';
+  const admissionRoute = segments[1] === 'admission';
   const definitionId = runRoute ? (segments[2] ?? null) : (segments[1] ?? null);
   const runId = runRoute ? (segments[3] ?? null) : null;
   if (templateRoute) {
@@ -109,6 +112,9 @@ export function PipelinesScreen(props: { report: Reporter }) {
         onOpenDefinition={(id) => navigate(id)}
       />
     );
+  }
+  if (admissionRoute) {
+    return <PipelineAdmission report={props.report} onBack={() => navigate('')} />;
   }
   if (definitionId && runId) {
     return (
@@ -136,6 +142,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
       report={props.report}
       onOpen={(id) => navigate(id)}
       onOpenTemplates={() => navigate('templates')}
+      onOpenAdmission={() => navigate('admission')}
     />
   );
 }
@@ -144,7 +151,10 @@ function PipelineList(props: {
   report: Reporter;
   onOpen: (id: string) => void;
   onOpenTemplates: () => void;
+  onOpenAdmission: () => void;
 }) {
+  const permissions = usePermissions();
+  const mayReadPipelines = permissions.can('READ_PIPELINES');
   const onReadFailure = props.report('pipeline-list');
   const onWriteFailure = props.report('pipeline-write');
   const [page, setPage] = useState<Page<PipelineDefinitionSummaryView> | null>(null);
@@ -159,6 +169,12 @@ function PipelineList(props: {
 
   const reload = useCallback(async () => {
     setLoading(true);
+    if (!mayReadPipelines) {
+      setPage({ records: [], total: 0, current, size, pages: 0 });
+      onReadFailure(null);
+      setLoading(false);
+      return true;
+    }
     const answer = await listPipelines(current, size, name || undefined);
     if (isFailure(answer)) {
       onReadFailure(answer);
@@ -169,9 +185,11 @@ function PipelineList(props: {
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [current, size, name, onReadFailure]);
+  }, [current, size, name, mayReadPipelines, onReadFailure]);
 
-  const { refresh, lastReadAt, stale } = useLiveRefresh(reload);
+  const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
+    subject: mayReadPipelines ? 'tenant-pipelines' : 'platform-admission',
+  });
 
   const run = async (id: string) => {
     setBusy(id);
@@ -296,6 +314,9 @@ function PipelineList(props: {
           <Can action="READ_PIPELINE_DETAILS">
             <Button onClick={props.onOpenTemplates}>{t('pipelines.templates.title')}</Button>
           </Can>
+          {permissions.permissions?.platformAdmin === true ? (
+            <Button onClick={props.onOpenAdmission}>{t('pipelines.admission.title')}</Button>
+          ) : null}
           <Input.Search
             allowClear
             placeholder={t('common.name')}
@@ -676,7 +697,7 @@ function PipelineEditor(props: {
   useEffect(() => {
     void listPipelineTemplates(1, 200).then((answer) => {
       if (!isFailure(answer) && answer && Array.isArray(answer.records))
-        setTemplates(answer.records);
+        setTemplates(answer.records.filter((template) => !template.shared));
     });
   }, []);
 
@@ -734,8 +755,9 @@ function PipelineEditor(props: {
     if (!selectedTemplateId) return;
     const answer = await getPipelineTemplate(selectedTemplateId);
     if (isFailure(answer)) return onWriteFailure(answer);
+    const template = answer as PipelineTemplateView;
     const reserved = new Set(stages.map((stage) => stage.stageKey));
-    const inserted = cloneStagesForInsertion(answer.stages, reserved);
+    const inserted = cloneStagesForInsertion(template.stages, reserved);
     setStages((rows) => [
       ...rows,
       ...inserted.map((stage, index) => ({ ...stage, positionIndex: rows.length + index })),
@@ -931,7 +953,7 @@ function PipelineEditor(props: {
               onWriteFailure(answer);
               return [];
             }
-            return answer.stages;
+            return (answer as PipelineTemplateView).stages;
           }}
         />
         {selectedStageKey ? (

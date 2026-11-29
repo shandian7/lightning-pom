@@ -42,6 +42,8 @@ import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.pipeline.PipelineAdmissionStore;
+import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.port.FileBrowseGateway;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.system.UpgradeJobStore;
@@ -164,6 +166,9 @@ class SurfaceReplayTest {
     private PlatformAdminStore platformAdmins;
 
     @Autowired
+    private PipelineAdmissionStore admission;
+
+    @Autowired
     private AgentStore agents;
 
     @Autowired
@@ -208,6 +213,28 @@ class SurfaceReplayTest {
         if (!platformAdmins.exists(admin.id())) {
             platformAdmins.grant(admin.id(), "replay", Instant.now());
         }
+    }
+
+    @BeforeEach
+    void seedPipelineAdminDomain() {
+        Instant now = Instant.now();
+        UUID runId = UUID.randomUUID();
+        admission.createQueueItem(new PipelineQueueItem(
+                UUID.randomUUID(),
+                TenantId.STANDALONE.value(),
+                PipelineQueueItem.SubjectType.RUN,
+                runId,
+                runId,
+                null,
+                "definition:replay",
+                5,
+                PipelineQueueItem.State.WAITING,
+                now,
+                now.plusSeconds(3600),
+                null,
+                null,
+                now,
+                now));
     }
 
     /**

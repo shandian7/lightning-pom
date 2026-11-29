@@ -137,6 +137,7 @@ export const commonZh = {
   'failure.code.pipelineFormatUnsupported': '不支持该流水线格式版本，也不能降级',
   'failure.code.pipelineDagDisabled': '声明式流水线编排尚未启用',
   'failure.code.pipelineLimitExceeded': '流水线阶段、依赖或实例数量超过限制',
+  'failure.code.pipelineQueueFull': '流水线准入队列已满，请等待或由平台管理员处理',
   'failure.code.pipelineStageNotRetryable': '该阶段尚未终态、仍有活跃后代，或当前不能重试',
   'failure.code.pipelineChainConflict': '同一对流水线和状态已经存在链',
   'failure.code.pipelineChainCycle': '链配置形成环，不能保存',
@@ -146,6 +147,8 @@ export const commonZh = {
   'failure.code.pipelineGrantInvalid': '跨租户授权的形状、引用、有效期或对端租户不合法',
   'failure.code.pipelineGrantRequired': '没有已批准的跨租户授权覆盖这次触发',
   'failure.code.pipelineGrantExpired': '覆盖这次触发的跨租户授权已过期',
+  'failure.code.pipelineTemplateBindingInvalid':
+    '跨租户模板的占位符未绑定，或绑定的资源不属于当前租户',
   'failure.code.approvalDenied': '你没有权限决定这条流水线审批',
   'failure.code.approvalNotPending': '这条审批已不再等待决定',
   'failure.code.runNotCancellable': '这次运行当前状态不能取消',

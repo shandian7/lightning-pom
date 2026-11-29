@@ -16,17 +16,19 @@ import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
 import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
-import com.lightningpom.core.pipeline.PipelineGraphInvalidException;
 import com.lightningpom.core.pipeline.PipelineGrantExpiredException;
 import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
 import com.lightningpom.core.pipeline.PipelineGrantRequiredException;
+import com.lightningpom.core.pipeline.PipelineGraphInvalidException;
 import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
 import com.lightningpom.core.pipeline.PipelineHookReplayException;
 import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineQueueFullException;
 import com.lightningpom.core.pipeline.PipelineStageNotRetryableException;
+import com.lightningpom.core.pipeline.PipelineTemplateBindingInvalidException;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import java.util.UUID;
 import org.springframework.core.annotation.Order;
@@ -92,6 +94,11 @@ public class PipelineExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_DISABLED"));
     }
 
+    @ExceptionHandler(PipelineQueueFullException.class)
+    ResponseEntity<ErrorView> queueFull(PipelineQueueFullException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_QUEUE_FULL"));
+    }
+
     @ExceptionHandler(PipelineConflictException.class)
     ResponseEntity<ConflictView> conflict(PipelineConflictException e) {
         ErrorView error = new ErrorView(e.getMessage(), "PIPELINE_CONFLICT");
@@ -153,6 +160,12 @@ public class PipelineExceptionHandler {
     ResponseEntity<ErrorView> grantExpired(PipelineGrantExpiredException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_EXPIRED"));
+    }
+
+    @ExceptionHandler(PipelineTemplateBindingInvalidException.class)
+    ResponseEntity<ErrorView> invalidTemplateBinding(PipelineTemplateBindingInvalidException e) {
+        return ResponseEntity.unprocessableEntity()
+                .body(new ErrorView(e.getMessage(), "PIPELINE_TEMPLATE_BINDING_INVALID"));
     }
 
     @ExceptionHandler(ApprovalDeniedException.class)

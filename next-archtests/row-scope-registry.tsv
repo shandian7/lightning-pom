@@ -55,3 +55,5 @@ RbacBootstrapStore	tenantIds	SYSTEM	bootstrap worker iterates tenants to seed RB
 UserStore	membersIn	SYSTEM	single caller ReadOpsSummaryUseCase sits behind requireRows; aggregation step
 AgentSessionTaskStore	dueForOwner	SYSTEM	owner dispatcher claims encrypted tasks for one control-plane instance across tenants
 AgentSessionTaskStore	terminalForOrigin	SYSTEM	origin dispatcher completes local futures for one control-plane instance across tenants
+PipelineAdmissionStore	allQueueItems	PLATFORM	global queue inspection behind requirePlatformAdmin; tenant row scope does not apply to the platform administrator view
+PipelineAdmissionStore	policies	PLATFORM	global concurrency-policy inventory behind requirePlatformAdmin; policies span tenant, definition and global scopes by design

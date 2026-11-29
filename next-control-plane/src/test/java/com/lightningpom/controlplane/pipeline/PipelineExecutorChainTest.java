@@ -41,8 +41,10 @@ import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineConcurrency;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
@@ -56,6 +58,7 @@ import com.lightningpom.core.pipeline.PipelineMatrix;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineOutput;
 import com.lightningpom.core.pipeline.PipelineParameter;
+import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRepeat;
 import com.lightningpom.core.pipeline.PipelineRetry;
@@ -84,6 +87,7 @@ import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineAdmissionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSubRunEventStore;
@@ -95,14 +99,19 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -113,6 +122,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -136,6 +146,7 @@ class PipelineExecutorChainTest {
     private static final TenantId TENANT = TenantId.STANDALONE;
     private static final Instant AT = Instant.parse("2026-11-26T00:00:00Z");
     private static final AgentId RUNNER = AgentId.random();
+    private static final Map<String, Long> SLO_MILLIS = new LinkedHashMap<>();
 
     @TempDir
     Path directory;
@@ -230,6 +241,178 @@ class PipelineExecutorChainTest {
     @AfterEach
     void closeSchema() {
         dataSource.close();
+    }
+
+    @AfterAll
+    static void writeSloSamples() throws IOException {
+        if (SLO_MILLIS.isEmpty()) {
+            return;
+        }
+        String rows = SLO_MILLIS.entrySet().stream()
+                .map(entry -> entry.getKey() + "\t" + entry.getValue())
+                .reduce((left, right) -> left + "\n" + right)
+                .orElseThrow();
+        Files.writeString(
+                Path.of("target", "pipeline-slo.tsv"),
+                rows + "\n",
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING);
+    }
+
+    @Test
+    void everyV2StageAdmissionLeavesADurableQueueFact() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineAdmissionStore admission = admissionStore();
+        executor.configureAdmission(admission, Duration.ofSeconds(300), 1000);
+        PipelineDefinition definition = definitionV2(stageV2("build", 0, List.of(), null, null));
+        PipelineRun run = seedV2Run(definition);
+        stubBuilds();
+
+        executor.drive();
+
+        PipelineStageRun attempt = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(PipelineStageStatus.RUNNING, attempt.status());
+        assertEquals(
+                PipelineQueueItem.State.ADMITTED,
+                admission
+                        .findQueueItemForSubject(TENANT.value(), PipelineQueueItem.SubjectType.STAGE, attempt.id())
+                        .orElseThrow()
+                        .state());
+    }
+
+    @Test
+    void aFullTenantQueueFailsTheBlockedStageInsteadOfGrowingPastTheLimit() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
+                Duration.ofMillis(100));
+        PipelineAdmissionStore admission = admissionStore();
+        executor.configureAdmission(admission, Duration.ofSeconds(300), 1);
+        PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                2,
+                1,
+                100,
+                PipelineFailurePolicy.STOP_PIPELINE,
+                86400,
+                List.of(),
+                new PipelineConcurrency("run-key", 1, 1, PipelineConcurrency.OnLimit.QUEUE, 3600, 5));
+        PipelineDefinition definition = definitionV2(
+                options,
+                stageV2Orchestrated(
+                        "build",
+                        0,
+                        List.of(),
+                        new PipelineStageOrchestration(
+                                null, PipelineJoin.all(), null, null, null, null, List.of(), "shared-lock", null)));
+        PipelineRun run = seedV2Run(definition);
+        assertTrue(admission.acquireResourceLock(
+                TENANT.value(), "shared-lock", PipelineQueueItem.SubjectType.STAGE, UUID.randomUUID(), 1, AT));
+        UUID waitingSubject = UUID.randomUUID();
+        admission.createQueueItem(new PipelineQueueItem(
+                UUID.randomUUID(),
+                TENANT.value(),
+                PipelineQueueItem.SubjectType.RUN,
+                waitingSubject,
+                waitingSubject,
+                null,
+                "waiting-run",
+                5,
+                PipelineQueueItem.State.WAITING,
+                AT,
+                AT.plusSeconds(3600),
+                null,
+                null,
+                AT,
+                AT));
+
+        executor.drive();
+
+        PipelineStageRun attempt = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(PipelineStageStatus.FAILED, attempt.status());
+        assertEquals("PIPELINE_QUEUE_FULL", attempt.errorCode());
+        assertEquals(1, admission.countWaitingQueueItems(TENANT.value()));
+    }
+
+    @Test
+    void schedulerTickP99StaysBelowTwoSecondsForAOneHundredStageGraph() {
+        executor.configureGraph(
+                new PipelineFeatures(true, true, false, true, false, false, false, false, false, false, false),
+                Duration.ofMillis(100));
+        executor.configureAdmission(admissionStore(), Duration.ofSeconds(300), 1000);
+        List<List<String>> dependencies = new ArrayList<>();
+        for (int index = 0; index < 100; index++) {
+            dependencies.add(index == 0 ? List.of() : new ArrayList<>(List.of("s" + (index - 1))));
+        }
+        int edges = 99;
+        for (int index = 1; index < 100 && edges < 512; index++) {
+            for (int dependency = Math.max(0, index - 6); dependency < index - 1 && edges < 512; dependency++) {
+                dependencies.get(index).add("s" + dependency);
+                edges++;
+            }
+        }
+        assertEquals(512, edges);
+        List<PipelineStageSnapshot> stages = new ArrayList<>();
+        for (int index = 0; index < 100; index++) {
+            stages.add(stageV2("s" + index, index, dependencies.get(index), null, null));
+        }
+        PipelineDefinition definition = definitionV2(
+                new PipelineDefinitionOptions(
+                        2,
+                        8,
+                        100,
+                        PipelineFailurePolicy.STOP_PIPELINE,
+                        86400,
+                        List.of(),
+                        new PipelineConcurrency("run-key", 1, 8, PipelineConcurrency.OnLimit.QUEUE, 3600, 5)),
+                stages.toArray(PipelineStageSnapshot[]::new));
+        seedV2Run(definition);
+        stubBuilds();
+        long[] samples = new long[100];
+        for (int index = 0; index < samples.length; index++) {
+            long started = System.nanoTime();
+            executor.drive();
+            samples[index] = System.nanoTime() - started;
+        }
+        long p99 = p99Nanos(samples);
+        SLO_MILLIS.put("scheduler_tick_p99_ms", p99 / 1_000_000);
+        assertTrue(p99 < Duration.ofSeconds(2).toNanos(), "scheduler tick p99 was " + p99 / 1_000_000 + "ms");
+    }
+
+    @Test
+    void triggerEnqueueP99StaysBelowFiveSeconds() {
+        PipelineDefinition definition = definitionV2(stageV2("build", 0, List.of(), null, null));
+        store.createDefinition(definition);
+        PipelineAdmissionStore admission = admissionStore();
+        RunPipelineUseCase starts = new RunPipelineUseCase(
+                store,
+                mock(PipelineValidator.class),
+                audit,
+                unitOfWork,
+                Duration.ofSeconds(60),
+                Duration.ofSeconds(60),
+                false,
+                new PipelineFeatures(true, true, false, false, false, false, false, false, false, false, false),
+                admission,
+                1000);
+        var caller = new com.lightningpom.core.security.Principal(
+                "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
+        long[] samples = new long[100];
+        for (int index = 0; index < samples.length; index++) {
+            long started = System.nanoTime();
+            starts.start(caller, TENANT, definition.id(), Map.of(), 5, null, AT);
+            samples[index] = System.nanoTime() - started;
+        }
+        long p99 = p99Nanos(samples);
+        SLO_MILLIS.put("trigger_enqueue_p99_ms", p99 / 1_000_000);
+        assertTrue(p99 < Duration.ofSeconds(5).toNanos(), "trigger enqueue p99 was " + p99 / 1_000_000 + "ms");
     }
 
     @Test
@@ -2836,7 +3019,13 @@ class PipelineExecutorChainTest {
                     PipelineStageRun stage =
                             store.findStage(TENANT.value(), runningStage.id()).orElseThrow();
                     new PipelineCancellationAudit(
-                                    store, buildRuns, audit, unitOfWork, clock, mock(ApplicationEventPublisher.class))
+                                    store,
+                                    buildRuns,
+                                    audit,
+                                    unitOfWork,
+                                    clock,
+                                    metrics,
+                                    mock(ApplicationEventPublisher.class))
                             .acknowledge(
                                     new AgentRecord(RUNNER, TENANT, "runner-1", "302a0607", "1.0.0", AT, AT, null),
                                     new StageExitAck(
@@ -3087,6 +3276,15 @@ class PipelineExecutorChainTest {
         assertEquals(PipelineStageStatus.FAILED, stage.status());
         assertEquals("REFERENCE_GONE", stage.errorCode());
         verify(startScript, never()).startTracked(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    private static long p99Nanos(long[] samples) {
+        Arrays.sort(samples);
+        return samples[Math.max(0, (int) Math.ceil(samples.length * 0.99) - 1)];
+    }
+
+    private PipelineAdmissionStore admissionStore() {
+        return new JdbcPipelineAdmissionStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE);
     }
 
     private Map<UUID, BuildRun> stubBuilds() {

@@ -195,8 +195,8 @@ function setHash(hash: string) {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
-function renderWith(actions: string[] = PERMISSIVE.actions) {
-  const permissions: PermissionView = { ...PERMISSIVE, actions };
+function renderWith(actions: string[] = PERMISSIVE.actions, platformAdmin = true) {
+  const permissions: PermissionView = { ...PERMISSIVE, actions, platformAdmin };
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
       <PipelinesScreen report={report} />
@@ -205,9 +205,16 @@ function renderWith(actions: string[] = PERMISSIVE.actions) {
 }
 
 describe('pipeline screens', () => {
+  it('offers global admission management to a platform administrator without tenant read rights', async () => {
+    setHash('#/pipelines');
+    renderWith([]);
+    expect(await screen.findByRole('button', { name: '准入队列与配额' })).toBeTruthy();
+    expect(calls.some((call) => call.url.startsWith('/api/v1/pipelines?'))).toBe(false);
+  });
+
   it('shows OBSERVER the list and status without detail or write actions', async () => {
     setHash('#/pipelines');
-    renderWith(['READ_PIPELINES']);
+    renderWith(['READ_PIPELINES'], false);
 
     expect(await screen.findByText('release')).toBeTruthy();
     expect(screen.getByText('RUNNING')).toBeTruthy();

@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.config;
 import com.lightningpom.controlplane.pipeline.PipelineCancellationAudit;
 import com.lightningpom.controlplane.pipeline.PipelineCronScheduler;
 import com.lightningpom.controlplane.pipeline.PipelineReconciler;
+import com.lightningpom.controlplane.pipeline.StorePipelineTemplateBindingCatalog;
 import com.lightningpom.controlplane.session.AgentSessionHandler;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.alert.AlertChannelStore;
@@ -12,24 +13,30 @@ import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineChainEnqueuer;
 import com.lightningpom.core.pipeline.PipelineChainStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
-import com.lightningpom.core.pipeline.PipelineGraphValidator;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
+import com.lightningpom.core.pipeline.PipelineGraphValidator;
 import com.lightningpom.core.pipeline.PipelineSimulationStore;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
+import com.lightningpom.core.pipeline.PipelineTemplateBindingCatalog;
+import com.lightningpom.core.pipeline.PipelineTemplateShareStore;
 import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.pipeline.PipelineTriggerStore;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
 import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
 import com.lightningpom.core.usecase.ManagePipelineGrantsUseCase;
+import com.lightningpom.core.usecase.ManagePipelineQuotaUseCase;
+import com.lightningpom.core.usecase.ManagePipelineTemplateSharesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
@@ -39,13 +46,15 @@ import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.SimulatePipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineAdmissionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineApprovalStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineChainStore;
-import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineGrantStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineGrantStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSimulationStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSubRunEventStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineTemplateShareStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineTemplateStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineTriggerStore;
 import java.time.Clock;
@@ -76,6 +85,11 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    PipelineAdmissionStore pipelineAdmissionStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        return new JdbcPipelineAdmissionStore(jdbc, vendor);
+    }
+
+    @Bean
     PipelineApprovalStore pipelineApprovalStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
         return new JdbcPipelineApprovalStore(jdbc, vendor);
     }
@@ -96,6 +110,11 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    PipelineTemplateShareStore pipelineTemplateShareStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineTemplateShareStore(jdbc);
+    }
+
+    @Bean
     ManagePipelineChainsUseCase managePipelineChainsUseCase(
             PipelineChainStore chains,
             PipelineStore definitions,
@@ -108,6 +127,15 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    ManagePipelineQuotaUseCase managePipelineQuotaUseCase(
+            PipelineAdmissionStore admission,
+            PlatformAdminStore platformAdmins,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ManagePipelineQuotaUseCase(admission, platformAdmins, audit, unitOfWork);
+    }
+
+    @Bean
     ManagePipelineGrantsUseCase managePipelineGrantsUseCase(
             PipelineGrantStore grants,
             PipelineStore definitions,
@@ -116,6 +144,30 @@ public class PipelineConfiguration {
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
         return new ManagePipelineGrantsUseCase(grants, definitions, tenants, features, audit, unitOfWork);
+    }
+
+    @Bean
+    PipelineTemplateBindingCatalog pipelineTemplateBindingCatalog(
+            BuildConfigStore builds,
+            ScriptStore scripts,
+            AlertChannelStore channels,
+            AgentStore agents,
+            AssetStore assets) {
+        return new StorePipelineTemplateBindingCatalog(builds, scripts, channels, agents, assets);
+    }
+
+    @Bean
+    ManagePipelineTemplateSharesUseCase managePipelineTemplateSharesUseCase(
+            PipelineTemplateShareStore shares,
+            PipelineTemplateStore templates,
+            TenantStore tenants,
+            PipelineTemplateBindingCatalog catalog,
+            ManagePipelinesUseCase pipelines,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ManagePipelineTemplateSharesUseCase(
+                shares, templates, tenants, catalog, pipelines::createFromTemplate, features, audit, unitOfWork);
     }
 
     @Bean
@@ -245,9 +297,20 @@ public class PipelineConfiguration {
             @Value("${lightningpom.pipeline.cancel-ack-timeout-seconds:60}") Duration cancelAckTimeout,
             @Value("${lightningpom.pipeline.notify.delivery-failure-affects-run:false}")
                     boolean deliveryFailureAffectsRun,
-            PipelineFeatures features) {
+            PipelineFeatures features,
+            PipelineAdmissionStore admission,
+            @Value("${lightningpom.pipeline.queue.max-depth:1000}") int maxQueueDepth) {
         return new RunPipelineUseCase(
-                store, validator, audit, unitOfWork, queueLease, cancelAckTimeout, deliveryFailureAffectsRun, features);
+                store,
+                validator,
+                audit,
+                unitOfWork,
+                queueLease,
+                cancelAckTimeout,
+                deliveryFailureAffectsRun,
+                features,
+                admission,
+                maxQueueDepth);
     }
 
     @Bean
@@ -272,8 +335,13 @@ public class PipelineConfiguration {
     }
 
     @Bean
-    ViewPipelineUseCase viewPipelineUseCase(PipelineStore store) {
-        return new ViewPipelineUseCase(store);
+    ViewPipelineUseCase viewPipelineUseCase(
+            PipelineStore store,
+            PipelineGrantStore grants,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            Clock clock) {
+        return new ViewPipelineUseCase(store, grants, features, audit, clock);
     }
 
     @Bean

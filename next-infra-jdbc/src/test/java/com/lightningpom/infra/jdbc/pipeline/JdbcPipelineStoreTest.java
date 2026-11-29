@@ -166,7 +166,7 @@ class JdbcPipelineStoreTest {
     }
 
     @Test
-    void v2QueuedRunsDoNotOccupyTheConcurrencySlotUntilAdmitted(@TempDir Path dir) {
+    void v2QueuedRunsDoNotOccupyTheConcurrencySlotAndOneKeyCanHoldMultipleActiveRuns(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-slots.db"))) {
             PipelineStore store = new JdbcPipelineStore(
                     fixture.jdbc(), DatabaseVendor.SQLITE, new DataSourceTransactionManager(fixture.dataSource()));
@@ -180,10 +180,11 @@ class JdbcPipelineStoreTest {
             assertNull(first.activeSlot());
             assertNull(second.activeSlot());
             assertTrue(store.claimRun(TENANT, first.id(), 0, "instance-a", AT.plusSeconds(90), AT));
-            assertFalse(store.claimRun(TENANT, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
-            assertEquals(1, store.findRun(TENANT, first.id()).orElseThrow().activeSlot());
-            assertTrue(store.finishRun(TENANT, first.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, AT));
             assertTrue(store.claimRun(TENANT, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            assertEquals(1, store.findRun(TENANT, first.id()).orElseThrow().activeSlot());
+            assertEquals(1, store.findRun(TENANT, second.id()).orElseThrow().activeSlot());
+            assertTrue(store.finishRun(TENANT, first.id(), 1, PipelineRunStatus.SUCCEEDED, null, null, AT));
+            assertFalse(store.claimRun(TENANT, second.id(), 0, "instance-a", AT.plusSeconds(90), AT));
         }
     }
 

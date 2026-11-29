@@ -8,6 +8,15 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ### Added
 
+- Phase-three 3E.2 cross-tenant pipeline template sharing: approved portable
+  previews, required recipient-side resource bindings, parameter defaults and
+  instantiation into an independent tenant-local definition; shared entries are
+  read-only and revocation blocks only future instantiation.
+- Phase-three 3E.3 enterprise admission: durable run/stage queue facts, token CAS,
+  priority/tenant-weight/aging ordering, TTL and queue-depth guards, resource
+  locks, tenant/definition/global quotas with MySQL current reads, manual
+  admit/expire, queue/quota audit, SLO timers/probes, operational meters and a
+  platform-admin console.
 - Phase-three 3E.1 cross-tenant pipeline grants: INBOUND applications, counterparty
   approval into an OUTBOUND mirror under the same grant id, revocation on either
   side disabling both, OWNER-only `MANAGE_PIPELINE_GRANTS`, granted cross-tenant

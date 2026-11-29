@@ -4,7 +4,7 @@ LightningPom is a self-hosted operations platform: a Java control plane, a node 
 
 ## Current capabilities
 
-The HTTP surface has 286 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
+The HTTP surface has 295 controller entries, plus the logout route handled by Spring Security. The Chinese and English contracts are in [API.md](API.md) and [API.en.md](API.en.md).
 
 | Area | Current state |
 |---|---|
@@ -14,7 +14,7 @@ The HTTP surface has 286 controller entries, plus the logout route handled by Sp
 | Docker and Swarm | Delivered: container and image reads/lifecycle, logs, interactive exec, private registries, Swarm services and cluster operations |
 | Builds and repositories | Delivered: Git/SVN repositories, build configurations, container builds, logs, webhooks, schedules and artifact collection |
 | Release and distribution | Delivered: multi-target batches, per-target steps, cancellation, history and file-level rollback |
-| Pipelines | Delivered through phase-three 3D: persistent orchestration, triggers, approvals, fan-out, multi-upstream release, tenant-local templates, DAG execution, sub-pipelines, same-tenant chains, ANY/QUORUM short-circuiting, matrices/dynamic fan-out, controlled loops, BRANCH quorum votes, manual stage/instance retry, visual graph editing, revision diff/restore, JSON/YAML exchange and live run graphs. Cross-tenant chain authorization (grants) is delivered; cross-tenant template sharing and enterprise quotas remain in 3E. |
+| Pipelines | Delivered through phase-three 3E.3: persistent orchestration, triggers, approvals, fan-out, multi-upstream release, tenant-local and shared portable templates, DAG execution, sub-pipelines, same/cross-tenant chains, ANY/QUORUM short-circuiting, matrices/dynamic fan-out, controlled loops, BRANCH quorum votes, manual stage/instance retry, visual graph editing, revision diff/restore, JSON/YAML exchange, live run graphs, unified admission queues, resource locks, tenant/global quotas and platform queue administration. |
 | Services and monitoring | Delivered: supervised services, health probes, metrics history, alerts, notification channels and audit-chain integrity |
 | System operations | Delivered: backup/restore, certificates, system settings, signed self-upgrade and rollback |
 
@@ -35,7 +35,7 @@ These are product decisions, not missing implementations. Changes to them requir
 2. **Release and supply-chain hardening** — signed release assets and checksums. Dependency scanning (CVSS >= 7 push gate), secret scanning and reproducible package verification are already gated; see [QUALITY-BASELINE.md](QUALITY-BASELINE.md).
 3. **Operational hardening** — backup/restore drills, upgrade drills, deployment templates and production configuration guidance.
 4. **Adoption and documentation** — quick-start examples, screenshots, deployment recipes and contributor walkthroughs.
-5. **Declarative pipeline orchestration (phase three)** — 3A, 3B, 3C and 3D are delivered; remaining slices are cross-tenant grants/templates, quotas, audit and operational hardening. Each slice remains independently reversible; planned routes do not enter the machine-readable contract baseline until implemented.
+5. **Declarative pipeline orchestration (phase three)** — 3A through 3E.3 are delivered, including cross-tenant grants/templates, unified admission, quotas, audit, operational metrics and local capacity/SLO probes. Remaining work is production deployment-drill and live-traffic SLO evidence; planned routes do not enter the machine-readable contract baseline until implemented.
 
 ## Release policy
 

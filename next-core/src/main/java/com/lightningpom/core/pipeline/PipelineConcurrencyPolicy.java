@@ -1,0 +1,49 @@
+package com.lightningpom.core.pipeline;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record PipelineConcurrencyPolicy(
+        UUID tenantId,
+        Scope scope,
+        String scopeKey,
+        int maxActiveRuns,
+        int maxActiveStages,
+        int weight,
+        long version,
+        String updatedBy,
+        Instant updatedAt) {
+
+    public static final UUID GLOBAL_TENANT = new UUID(0, 0);
+
+    public enum Scope {
+        TENANT,
+        DEFINITION,
+        GLOBAL
+    }
+
+    public PipelineConcurrencyPolicy {
+        if (scope == null || scopeKey == null || scopeKey.isBlank()) {
+            throw new IllegalArgumentException("policy scope and key are required");
+        }
+        if (maxActiveRuns < 1 || maxActiveStages < 1 || weight < 1 || weight > 100) {
+            throw new IllegalArgumentException("policy limits and weight are outside their supported range");
+        }
+        if (version < 1 || updatedBy == null || updatedAt == null) {
+            throw new IllegalArgumentException("policy version and audit fields are required");
+        }
+    }
+
+    public static PipelineConcurrencyPolicy defaults(UUID tenantId, Scope scope, String scopeKey) {
+        return new PipelineConcurrencyPolicy(
+                tenantId,
+                scope,
+                scopeKey,
+                scope == Scope.GLOBAL ? 500 : 50,
+                scope == Scope.GLOBAL ? 2000 : 200,
+                1,
+                1,
+                "system",
+                Instant.EPOCH);
+    }
+}

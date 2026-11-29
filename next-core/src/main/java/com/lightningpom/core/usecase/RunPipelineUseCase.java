@@ -5,6 +5,7 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
 import com.lightningpom.core.pipeline.PipelineCancelResultView;
@@ -20,6 +21,8 @@ import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineParameterResolver;
+import com.lightningpom.core.pipeline.PipelineQueueFullException;
+import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunCreation;
@@ -55,6 +58,7 @@ public final class RunPipelineUseCase {
     public static final String RERUN = "pipeline.rerun";
     public static final String PAUSE = "pipeline.pause";
     public static final String RESUME = "pipeline.resume";
+    public static final int MAX_QUEUE_DEPTH = 1000;
 
     private final PipelineStore store;
     private final PipelineValidator validator;
@@ -64,6 +68,8 @@ public final class RunPipelineUseCase {
     private final Duration cancelAckTimeout;
     private final boolean deliveryFailureAffectsRun;
     private final PipelineFeatures features;
+    private final PipelineAdmissionStore admission;
+    private final int maxQueueDepth;
 
     public RunPipelineUseCase(
             PipelineStore store,
@@ -103,6 +109,52 @@ public final class RunPipelineUseCase {
             Duration cancelAckTimeout,
             boolean deliveryFailureAffectsRun,
             PipelineFeatures features) {
+        this(
+                store,
+                validator,
+                audit,
+                unitOfWork,
+                queueLease,
+                cancelAckTimeout,
+                deliveryFailureAffectsRun,
+                features,
+                null);
+    }
+
+    public RunPipelineUseCase(
+            PipelineStore store,
+            PipelineValidator validator,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Duration queueLease,
+            Duration cancelAckTimeout,
+            boolean deliveryFailureAffectsRun,
+            PipelineFeatures features,
+            PipelineAdmissionStore admission) {
+        this(
+                store,
+                validator,
+                audit,
+                unitOfWork,
+                queueLease,
+                cancelAckTimeout,
+                deliveryFailureAffectsRun,
+                features,
+                admission,
+                MAX_QUEUE_DEPTH);
+    }
+
+    public RunPipelineUseCase(
+            PipelineStore store,
+            PipelineValidator validator,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Duration queueLease,
+            Duration cancelAckTimeout,
+            boolean deliveryFailureAffectsRun,
+            PipelineFeatures features,
+            PipelineAdmissionStore admission,
+            int maxQueueDepth) {
         this.store = store;
         this.validator = validator;
         this.audit = audit;
@@ -115,6 +167,8 @@ public final class RunPipelineUseCase {
                 : cancelAckTimeout;
         this.deliveryFailureAffectsRun = deliveryFailureAffectsRun;
         this.features = features == null ? PipelineFeatures.disabled() : features;
+        this.admission = admission;
+        this.maxQueueDepth = maxQueueDepth < 1 ? MAX_QUEUE_DEPTH : maxQueueDepth;
     }
 
     public PipelineStartResult start(
@@ -469,6 +523,28 @@ public final class RunPipelineUseCase {
                     return new PipelineStartResult(creation.run(), true);
                 }
                 PipelineRun created = creation.run();
+                if (admission != null && created.execution().definitionFormatVersion() == 2) {
+                    admission.lockAdmission(created.tenantId());
+                    if (admission.countWaitingQueueItems(created.tenantId()) >= maxQueueDepth) {
+                        throw new PipelineQueueFullException("tenant pipeline queue is full");
+                    }
+                    admission.createQueueItem(new PipelineQueueItem(
+                            UUID.randomUUID(),
+                            created.tenantId(),
+                            PipelineQueueItem.SubjectType.RUN,
+                            created.id(),
+                            created.id(),
+                            null,
+                            created.execution().concurrencyKey(),
+                            created.execution().priority(),
+                            PipelineQueueItem.State.WAITING,
+                            created.execution().queuedAt(),
+                            created.execution().queueExpiresAt(),
+                            null,
+                            null,
+                            now,
+                            now));
+                }
                 audit.append(AuditEvent.of(
                         tenant,
                         actor,

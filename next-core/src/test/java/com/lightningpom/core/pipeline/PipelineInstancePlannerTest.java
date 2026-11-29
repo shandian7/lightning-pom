@@ -2,6 +2,7 @@ package com.lightningpom.core.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -66,6 +67,32 @@ class PipelineInstancePlannerTest {
                         .count());
         assertTrue(
                 first.instances().stream().allMatch(spec -> spec.instanceKey().length() == 64));
+    }
+
+    @Test
+    void expandsFiveHundredInstancesAcrossBoundedStagesWithinTheTickBudget() {
+        PipelineMatrix matrix = new PipelineMatrix(
+                Map.of("item", IntStream.range(0, 100).boxed().toList()),
+                List.of(),
+                List.of(),
+                100,
+                PipelineMatrix.FailureMode.ALL,
+                null,
+                1,
+                PipelineMatrix.Collect.LIST);
+
+        int instances = assertTimeout(Duration.ofSeconds(2), () -> {
+            int total = 0;
+            for (int index = 0; index < 5; index++) {
+                PipelineStageSnapshot stage = stage(PipelineStageKind.BUILD, null, matrix, null);
+                total += PipelineInstancePlanner.initial(stage, environment(stage, Map.of()))
+                        .instances()
+                        .size();
+            }
+            return total;
+        });
+
+        assertEquals(500, instances);
     }
 
     @Test

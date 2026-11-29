@@ -44,6 +44,6 @@ describe('pipeline graph editor performance acceptance', () => {
       <PipelineGraphEditor stages={stages} onChange={() => {}} onInspect={() => {}} />,
     );
     expect(container.querySelectorAll('.pipeline-graph-node')).toHaveLength(100);
-    expect(performance.now() - renderStart).toBeLessThan(5000);
+    expect(performance.now() - renderStart).toBeLessThan(2000);
   });
 });

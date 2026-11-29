@@ -13,6 +13,9 @@ export function canOpenTab(permissions: PermissionState, tab: Tab): boolean {
   if (tab === 'system') {
     return permissions.permissions?.platformAdmin === true;
   }
+  if (tab === 'pipelines') {
+    return permissions.permissions?.platformAdmin === true || permissions.canMenu(TAB_MENUS[tab]);
+  }
   // Upgrades is a mix: its platform half is a platform administrator's, its agent half belongs to whoever may
   // revoke a machine. It is deliberately absent from the menu catalog, whose pages are granted to every role,
   // so the rule lives here rather than in a seed.

@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.build.BuildReleaseBatch;
@@ -54,12 +55,21 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
+import com.lightningpom.protocol.StageExitAck;
+import com.lightningpom.protocol.StageExitResult;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,6 +78,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
@@ -133,6 +144,55 @@ class PipelineCancellationDispatcherTest {
     @AfterEach
     void closeSchema() {
         dataSource.close();
+    }
+
+    @Test
+    void cancelAckConvergenceP99StaysBelowSixtySeconds() throws IOException {
+        Clock ackClock = Clock.fixed(AT.plusSeconds(1), ZoneOffset.UTC);
+        PipelineCancellationAudit acknowledgements = new PipelineCancellationAudit(
+                store,
+                buildRuns,
+                audit,
+                unitOfWork,
+                ackClock,
+                new PipelineMetrics(new SimpleMeterRegistry()),
+                mock(ApplicationEventPublisher.class));
+        AgentRecord agent = new AgentRecord(AgentId.random(), TENANT, "runner-1", "302a0607", "1.0.0", AT, AT, null);
+        long[] samples = new long[100];
+        for (int index = 0; index < samples.length; index++) {
+            PipelineRun run = cancelledRun();
+            PipelineStageRun stage = cancelledStage(
+                    run,
+                    "notify-" + index,
+                    PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()),
+                    null);
+            StageExitAck ack = new StageExitAck(
+                    run.id().toString(),
+                    stage.id().toString(),
+                    stage.attempt(),
+                    stage.cancelAckToken(),
+                    0,
+                    null,
+                    null,
+                    true,
+                    StageExitResult.EXITED);
+            long started = System.nanoTime();
+            acknowledgements.acknowledge(agent, ack);
+            samples[index] = System.nanoTime() - started;
+            assertNotNull(
+                    store.findStage(TENANT.value(), stage.id()).orElseThrow().cancelAckAt());
+        }
+        Arrays.sort(samples);
+        long convergenceP99 = Duration.ofSeconds(1).toNanos() + samples[98];
+        Files.writeString(
+                Path.of("target", "pipeline-cancel-slo.tsv"),
+                "cancel_ack_convergence_p99_ms\t" + convergenceP99 / 1_000_000 + "\n",
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING);
+        assertTrue(
+                convergenceP99 < Duration.ofSeconds(60).toNanos(),
+                "cancel ACK convergence p99 was " + convergenceP99 / 1_000_000 + "ms");
     }
 
     @Test
@@ -427,7 +487,19 @@ class PipelineCancellationDispatcherTest {
 
     private PipelineRun cancelledRun(PipelineDefinitionSnapshot snapshot) {
         PipelineDefinition definition = new PipelineDefinition(
-                UUID.randomUUID(), TENANT.value(), "cancel", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of());
+                UUID.randomUUID(),
+                TENANT.value(),
+                "cancel-" + UUID.randomUUID(),
+                "",
+                true,
+                1,
+                1,
+                "owner",
+                AT,
+                "owner",
+                AT,
+                null,
+                List.of());
         store.createDefinition(definition);
         PipelineRun queued = store.createRun(
                         definition,

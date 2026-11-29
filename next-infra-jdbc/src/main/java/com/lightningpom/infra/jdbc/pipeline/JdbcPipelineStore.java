@@ -130,7 +130,7 @@ public class JdbcPipelineStore implements PipelineStore {
             + " lease_owner_instance_id = ?, lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?,"
             + " fencing_token = fencing_token + 1, updated_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND id = ? AND status = 'QUEUED' AND fencing_token = ?"
-            + " AND (definition_format_version = 1 OR queue_state = 'WAITING')";
+            + " AND (definition_format_version = 1 OR queue_state IN ('WAITING','ADMITTED'))";
     private static final String RESUME_RUN = "UPDATE pipeline_run SET status = 'RUNNING',"
             + " lease_expires_at_epoch_millis = ?, heartbeat_at_epoch_millis = ?, updated_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND id = ? AND status = 'PAUSED' AND fencing_token = ?";
@@ -348,9 +348,28 @@ public class JdbcPipelineStore implements PipelineStore {
             "SELECT " + RUN_COLUMNS + " FROM pipeline_run WHERE status IN ('QUEUED', 'RUNNING', 'PAUSED', 'CANCELLING')"
                     + " AND (created_at_epoch_millis > ? OR (created_at_epoch_millis = ? AND id > ?))"
                     + " ORDER BY created_at_epoch_millis, id LIMIT ?";
+    private static final String COUNT_ACTIVE_RUNS_TENANT = "SELECT COUNT(*) FROM pipeline_run WHERE tenant_id = ?"
+            + " AND status IN ('RUNNING','PAUSED','CANCELLING')";
+    private static final String COUNT_ACTIVE_RUNS_BY_KEY =
+            "SELECT COUNT(*) FROM pipeline_run WHERE tenant_id = ? AND concurrency_key = ?"
+                    + " AND status IN ('RUNNING','PAUSED','CANCELLING')";
+    private static final String COUNT_ACTIVE_RUNS_BY_DEFINITION =
+            "SELECT COUNT(*) FROM pipeline_run WHERE tenant_id = ? AND definition_id = ?"
+                    + " AND status IN ('RUNNING','PAUSED','CANCELLING')";
+    private static final String COUNT_ACTIVE_RUNS_ALL =
+            "SELECT COUNT(*) FROM pipeline_run WHERE status IN ('RUNNING','PAUSED','CANCELLING')";
+    private static final String COUNT_ACTIVE_STAGES_TENANT =
+            "SELECT COUNT(*) FROM pipeline_stage_run WHERE tenant_id = ? AND status = 'RUNNING'";
+    private static final String COUNT_ACTIVE_STAGES_BY_DEFINITION =
+            "SELECT COUNT(*) FROM pipeline_stage_run s JOIN pipeline_run r"
+                    + " ON r.tenant_id = s.tenant_id AND r.id = s.run_id"
+                    + " WHERE s.tenant_id = ? AND r.definition_id = ? AND s.status = 'RUNNING'";
+    private static final String COUNT_ACTIVE_STAGES_ALL =
+            "SELECT COUNT(*) FROM pipeline_stage_run WHERE status = 'RUNNING'";
+    private static final String SELECT_RUN_GLOBAL = "SELECT " + RUN_COLUMNS + " FROM pipeline_run WHERE id = ?";
     private static final String SELECT_QUEUED_RUNS =
             "SELECT " + RUN_COLUMNS + " FROM pipeline_run WHERE definition_format_version = 2"
-                    + " AND status = 'QUEUED' AND queue_state = 'WAITING'"
+                    + " AND status = 'QUEUED' AND queue_state IN ('WAITING','ADMITTED','EXPIRED')"
                     + " ORDER BY priority, queued_at_epoch_millis, created_at_epoch_millis, id LIMIT ?";
     private static final String SELECT_STAGE_RUNS = "SELECT " + STAGE_RUN_COLUMNS
             + " FROM pipeline_stage_run WHERE tenant_id = ? AND run_id = ?" + " ORDER BY created_at_epoch_millis, id";
@@ -757,6 +776,12 @@ public class JdbcPipelineStore implements PipelineStore {
     }
 
     @Override
+    public Optional<PipelineRun> findRunGlobally(UUID runId) {
+        return jdbc.query(SELECT_RUN_GLOBAL, RUN_MAPPER, runId.toString()).stream()
+                .findFirst();
+    }
+
+    @Override
     public List<PipelineRun> queuedRuns(Instant now, int limit) {
         return jdbc.query(SELECT_QUEUED_RUNS, RUN_MAPPER, limit);
     }
@@ -770,6 +795,58 @@ public class JdbcPipelineStore implements PipelineStore {
                 afterCreatedAtEpochMillis,
                 afterId == null ? "" : afterId.toString(),
                 limit);
+    }
+
+    @Override
+    public int countActiveRuns(UUID tenantId) {
+        Integer count = jdbc.queryForObject(currentRead(COUNT_ACTIVE_RUNS_TENANT), Integer.class, tenantId.toString());
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int countActiveRunsByKey(UUID tenantId, String concurrencyKey) {
+        Integer count = jdbc.queryForObject(
+                currentRead(COUNT_ACTIVE_RUNS_BY_KEY), Integer.class, tenantId.toString(), concurrencyKey);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int countActiveRunsByDefinition(UUID tenantId, UUID definitionId) {
+        Integer count = jdbc.queryForObject(
+                currentRead(COUNT_ACTIVE_RUNS_BY_DEFINITION),
+                Integer.class,
+                tenantId.toString(),
+                definitionId.toString());
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int countAllActiveRuns() {
+        Integer count = jdbc.queryForObject(currentRead(COUNT_ACTIVE_RUNS_ALL), Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int countActiveStages(UUID tenantId) {
+        Integer count =
+                jdbc.queryForObject(currentRead(COUNT_ACTIVE_STAGES_TENANT), Integer.class, tenantId.toString());
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int countActiveStagesByDefinition(UUID tenantId, UUID definitionId) {
+        Integer count = jdbc.queryForObject(
+                currentRead(COUNT_ACTIVE_STAGES_BY_DEFINITION),
+                Integer.class,
+                tenantId.toString(),
+                definitionId.toString());
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int countAllActiveStages() {
+        Integer count = jdbc.queryForObject(currentRead(COUNT_ACTIVE_STAGES_ALL), Integer.class);
+        return count == null ? 0 : count;
     }
 
     @Override
@@ -1925,6 +2002,10 @@ public class JdbcPipelineStore implements PipelineStore {
     private static final RowMapper<PipelineArtifactIndex> ARTIFACT_MAPPER = JdbcPipelineRows::mapArtifact;
     private static final RowMapper<PipelineNotificationDelivery> NOTIFICATION_MAPPER =
             JdbcPipelineRows::mapNotification;
+
+    private String currentRead(String sql) {
+        return vendor == DatabaseVendor.MYSQL ? sql + " FOR UPDATE" : sql;
+    }
 
     private static String placeholders(int count) {
         return String.join(", ", Collections.nCopies(count, "?"));

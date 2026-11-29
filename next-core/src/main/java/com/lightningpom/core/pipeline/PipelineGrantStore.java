@@ -2,6 +2,7 @@ package com.lightningpom.core.pipeline;
 
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,11 +31,10 @@ public interface PipelineGrantStore {
      */
     Optional<PipelineGrant> findByCounterparty(UUID counterpartyTenantId, UUID grantId);
 
+    List<PipelineGrant> findByUpstream(UUID tenantId, UUID counterpartyTenantId, UUID upstreamDefinitionId);
+
     PageResult<PipelineGrant> grants(
-            UUID tenantId,
-            PipelineGrant.Direction direction,
-            UUID counterpartyTenantId,
-            PageRequest page);
+            UUID tenantId, PipelineGrant.Direction direction, UUID counterpartyTenantId, PageRequest page);
 
     boolean update(PipelineGrant grant);
 }

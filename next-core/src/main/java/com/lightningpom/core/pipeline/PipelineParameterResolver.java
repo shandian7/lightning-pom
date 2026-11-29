@@ -1,6 +1,7 @@
 package com.lightningpom.core.pipeline;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,15 +18,8 @@ public final class PipelineParameterResolver {
 
     public static Resolved resolve(PipelineDefinitionOptions options, UUID definitionId, Map<String, Object> provided) {
         Map<String, Object> input = provided == null ? Map.of() : provided;
-        Map<String, PipelineParameter> declarations = new LinkedHashMap<>();
-        for (PipelineParameter parameter : options.parameters()) {
-            declarations.put(parameter.name(), parameter);
-        }
-        for (String name : input.keySet()) {
-            if (!declarations.containsKey(name)) {
-                throw new PipelineConditionInvalidException("unknown pipeline parameter " + name);
-            }
-        }
+        Map<String, PipelineParameter> declarations = declarations(options);
+        validateProvided(declarations, input);
         Map<String, Object> values = new LinkedHashMap<>();
         for (PipelineParameter parameter : options.parameters()) {
             Object value = input.containsKey(parameter.name()) ? input.get(parameter.name()) : parameter.defaultValue();
@@ -51,6 +45,72 @@ public final class PipelineParameterResolver {
             throw new PipelineLimitExceededException("pipeline parameters exceed 1 MiB");
         }
         return new Resolved(Map.copyOf(values), json, key);
+    }
+
+    /** Template instantiation turns supplied values into defaults on the receiving tenant's copy. */
+    public static PipelineDefinitionOptions withDefaults(
+            PipelineDefinitionOptions options, Map<String, Object> provided) {
+        Map<String, Object> input = provided == null ? Map.of() : provided;
+        Map<String, PipelineParameter> declarations = declarations(options);
+        validateProvided(declarations, input);
+        if (input.isEmpty()) {
+            return options;
+        }
+        List<PipelineParameter> parameters = new ArrayList<>();
+        for (PipelineParameter parameter : options.parameters()) {
+            if (!input.containsKey(parameter.name())) {
+                parameters.add(parameter);
+                continue;
+            }
+            Object value = input.get(parameter.name());
+            if (parameter.type() == PipelineParameter.Type.SECRET) {
+                value = parameterSecretReference(value);
+            }
+            parameters.add(new PipelineParameter(
+                    parameter.name(),
+                    parameter.type(),
+                    parameter.required(),
+                    value,
+                    parameter.enumValues(),
+                    parameter.description(),
+                    parameter.secret()));
+        }
+        return new PipelineDefinitionOptions(
+                options.formatVersion(),
+                options.maxParallelStages(),
+                options.maxParallelInstances(),
+                options.defaultFailurePolicy(),
+                options.runTimeoutSeconds(),
+                List.copyOf(parameters),
+                options.concurrency());
+    }
+
+    private static Map<String, PipelineParameter> declarations(PipelineDefinitionOptions options) {
+        Map<String, PipelineParameter> declarations = new LinkedHashMap<>();
+        for (PipelineParameter parameter : options.parameters()) {
+            declarations.put(parameter.name(), parameter);
+        }
+        return declarations;
+    }
+
+    private static void validateProvided(Map<String, PipelineParameter> declarations, Map<String, Object> provided) {
+        for (String name : provided.keySet()) {
+            PipelineParameter parameter = declarations.get(name);
+            if (parameter == null) {
+                throw new PipelineConditionInvalidException("unknown pipeline parameter " + name);
+            }
+            Object value = provided.get(name);
+            if (value == null) {
+                if (parameter.required()) {
+                    throw new PipelineConditionInvalidException("pipeline parameter is required: " + name);
+                }
+                continue;
+            }
+            validate(parameter, value);
+            if (parameter.type() == PipelineParameter.Type.SECRET) {
+                parameterSecretReference(value);
+            }
+        }
     }
 
     private static void validate(PipelineParameter parameter, Object value) {

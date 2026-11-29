@@ -99,8 +99,21 @@ public class PipelineRunController {
     }
 
     @GetMapping("/{runId}")
-    public PipelineRunView run(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
-        return runView(view.run(caller, caller.tenant(), Uuids.repository(runId)));
+    public Object run(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
+        ViewPipelineUseCase.RunAccess access = view.runAccess(caller, caller.tenant(), Uuids.repository(runId));
+        if (!access.crossTenant()) {
+            return runView(access.run());
+        }
+        PipelineRun run = access.run();
+        return new CrossTenantRunView(
+                run.id(),
+                run.definitionId(),
+                run.status(),
+                run.errorCode(),
+                run.errorMessage(),
+                millis(run.startedAt()),
+                millis(run.endedAt()),
+                access.outputsAllowed() ? readMap(run.execution().outputsJson()) : Map.of());
     }
 
     private PipelineRunView runView(PipelineRun run) {
@@ -289,7 +302,10 @@ public class PipelineRunController {
                     continue;
                 }
                 if (entries.size() < limit) {
-                    entries.add(entry);
+                    entries.add(
+                            read.crossTenant()
+                                    ? new PipelineLogEntryView(entry.seq(), entry.stream(), redactLogText(entry.text()))
+                                    : entry);
                     next = entry.seq() + 1;
                 } else {
                     hasMore = true;
@@ -747,6 +763,25 @@ public class PipelineRunController {
             Long queueExpiresAtEpochMillis,
             String claimToken,
             Long claimExpiresAtEpochMillis) {}
+
+    private static String redactLogText(String text) {
+        if (text == null) {
+            return null;
+        }
+        return text.replaceAll("(?i)(authorization|token|secret|password|api[_-]?key)=([^\\s,;]+)", "$1=[REDACTED]")
+                .replaceAll("(?i)(https?://)[^/@\\s:]+:[^/@\\s]+@", "$1[REDACTED]@")
+                .replaceAll("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "[id]");
+    }
+
+    public record CrossTenantRunView(
+            UUID id,
+            UUID definitionId,
+            PipelineRunStatus status,
+            String errorCode,
+            String errorMessage,
+            Long startedAtEpochMillis,
+            Long endedAtEpochMillis,
+            Map<String, Object> outputs) {}
 
     public record PipelineLogEntryView(long seq, String stream, String text) {}
 

@@ -36,6 +36,12 @@ describe('canOpenTab', () => {
     expect(canOpenTab(state({ menus: ['system'] }), 'system')).toBe(false);
   });
 
+  it('gives pipelines to a platform administrator for global admission management', () => {
+    expect(canOpenTab(state({ platformAdmin: true }), 'pipelines')).toBe(true);
+    expect(canOpenTab(state({ menus: ['pipelines'] }), 'pipelines')).toBe(true);
+    expect(canOpenTab(state({}), 'pipelines')).toBe(false);
+  });
+
   it('gives upgrades to a platform administrator or whoever may revoke a machine', () => {
     expect(canOpenTab(state({ platformAdmin: true }), 'upgrades')).toBe(true);
     expect(canOpenTab(state({ buttons: ['agents.revoke'] }), 'upgrades')).toBe(true);

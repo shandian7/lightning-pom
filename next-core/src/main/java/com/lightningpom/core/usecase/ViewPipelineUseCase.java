@@ -1,12 +1,20 @@
 package com.lightningpom.core.usecase;
 
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineArtifactStatus;
+import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineGrant;
+import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageLogChunk;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
@@ -14,30 +22,66 @@ import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
-/** Detail, log and artifact reads; all require the detail permission and enforce tenant plus run ownership. */
+/** Detail, log and artifact reads; tenant-local by default and grant-scoped across tenants. */
 public final class ViewPipelineUseCase {
 
     public static final Action ACTION = Action.READ_PIPELINE_DETAILS;
+    public static final String GRANT_READ = "pipeline.grant.read";
+    private static final Set<PipelineStageKind> SHARED_LOG_KINDS = Set.of(
+            PipelineStageKind.BUILD, PipelineStageKind.SCRIPT, PipelineStageKind.RELEASE, PipelineStageKind.NOTIFY);
 
     private final PipelineStore store;
+    private final PipelineGrantStore grants;
+    private final PipelineFeatures features;
+    private final AuditRecorder audit;
+    private final Clock clock;
 
     public ViewPipelineUseCase(PipelineStore store) {
+        this(store, null, PipelineFeatures.disabled(), null, Clock.systemUTC());
+    }
+
+    public ViewPipelineUseCase(
+            PipelineStore store,
+            PipelineGrantStore grants,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            Clock clock) {
         this.store = store;
+        this.grants = grants;
+        this.features = features;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    public RunAccess runAccess(Principal caller, TenantId tenant, UUID runId) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        PipelineRun local = store.findRun(tenant.value(), runId).orElse(null);
+        if (local != null) {
+            return new RunAccess(local, false, true);
+        }
+        PipelineRun run = store.findRunGlobally(runId)
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
+        PipelineGrant grant = authorizeCrossTenant(caller, run, PipelineGrant.Scope.READ_STATUS);
+        boolean outputs = grant.scopes().contains(PipelineGrant.Scope.READ_OUTPUT)
+                || hasCrossTenantScope(caller, run, PipelineGrant.Scope.READ_OUTPUT);
+        return new RunAccess(run, true, outputs);
     }
 
     public PipelineRun run(Principal caller, TenantId tenant, UUID runId) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        return requireRun(tenant, runId);
+        return requireLocalRun(tenant, runId);
     }
 
     public List<PipelineStageRun> stages(Principal caller, TenantId tenant, UUID runId) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireRun(tenant, runId);
+        requireLocalRun(tenant, runId);
         return store.stages(tenant.value(), runId);
     }
 
@@ -47,16 +91,22 @@ public final class ViewPipelineUseCase {
 
     public LogRead logs(
             Principal caller, TenantId tenant, UUID runId, UUID stageRunId, Integer attempt, long afterSeq, int limit) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireRun(tenant, runId);
-        PipelineStageRun stage = store.findStage(tenant.value(), stageRunId)
+        PipelineRun run = resolveForScope(caller, tenant, runId, PipelineGrant.Scope.READ_LOG);
+        UUID ownerTenant = run.tenantId();
+        PipelineStageRun stage = store.findStage(ownerTenant, stageRunId)
                 .filter(found -> found.runId().equals(runId))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline stage " + stageRunId + " not found"));
+        boolean crossTenant = !ownerTenant.equals(tenant.value());
+        if (crossTenant
+                && !SHARED_LOG_KINDS.contains(store.stageSnapshot(ownerTenant, runId, stage.stageKey())
+                        .kind())) {
+            throw new PipelineNotFoundException("pipeline stage " + stageRunId + " not found");
+        }
         PipelineStageRun logStage = stage;
         Integer selectedAttempt = attempt;
         if (stage.rowRole() == PipelineStageRowRole.AGGREGATE) {
             int requestedAttempt = selectedAttempt == null ? stage.currentAttempt() : selectedAttempt;
-            logStage = store.stages(tenant.value(), runId).stream()
+            logStage = store.stages(ownerTenant, runId).stream()
                     .filter(found -> found.rowRole() == PipelineStageRowRole.ATTEMPT
                             && stage.id().equals(found.aggregateStageRunId())
                             && found.currentAttempt() == requestedAttempt)
@@ -69,7 +119,7 @@ public final class ViewPipelineUseCase {
                 if (afterSeq < 1 || afterSeq > stage.logCursor() || limit < 1 || limit > 1000) {
                     throw new LogCursorInvalidException("log cursor or limit is invalid");
                 }
-                return new LogRead(List.of(), afterSeq, stage.isTerminal(), stage.logTruncated());
+                return new LogRead(List.of(), afterSeq, stage.isTerminal(), stage.logTruncated(), crossTenant);
             }
             selectedAttempt = requestedAttempt;
         } else if (selectedAttempt != null && !selectedAttempt.equals(stage.currentAttempt())) {
@@ -79,7 +129,7 @@ public final class ViewPipelineUseCase {
             throw new LogCursorInvalidException("log cursor or limit is invalid");
         }
         List<PipelineStageLogChunk> chunks = store.logs(
-                tenant.value(),
+                ownerTenant,
                 logStage.id(),
                 selectedAttempt == null ? logStage.currentAttempt() : selectedAttempt,
                 afterSeq,
@@ -87,7 +137,7 @@ public final class ViewPipelineUseCase {
         boolean more = chunks.size() > limit;
         List<PipelineStageLogChunk> page = more ? chunks.subList(0, limit) : chunks;
         long next = page.isEmpty() ? afterSeq : page.get(page.size() - 1).seqEnd() + 1;
-        return new LogRead(page, next, logStage.isTerminal() && !more, logStage.logTruncated());
+        return new LogRead(page, next, logStage.isTerminal() && !more, logStage.logTruncated(), crossTenant);
     }
 
     public List<PipelineArtifactIndex> artifacts(Principal caller, TenantId tenant, UUID runId, Instant now) {
@@ -96,21 +146,21 @@ public final class ViewPipelineUseCase {
 
     public List<PipelineArtifactIndex> artifacts(
             Principal caller, TenantId tenant, UUID runId, UUID stageRunId, Integer attempt, Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireRun(tenant, runId);
+        PipelineRun run = resolveForScope(caller, tenant, runId, PipelineGrant.Scope.READ_ARTIFACT);
+        UUID ownerTenant = run.tenantId();
         if (stageRunId == null) {
-            return store.artifactsForStage(tenant.value(), runId, null, attempt);
+            return store.artifactsForStage(ownerTenant, runId, null, attempt);
         }
-        PipelineStageRun stage = store.findStage(tenant.value(), stageRunId)
+        PipelineStageRun stage = store.findStage(ownerTenant, stageRunId)
                 .filter(found -> found.runId().equals(runId))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline stage " + stageRunId + " not found"));
         if (stage.rowRole() != PipelineStageRowRole.AGGREGATE) {
             if (attempt != null && !attempt.equals(stage.currentAttempt())) {
                 return List.of();
             }
-            return store.artifactsForStage(tenant.value(), runId, stage.id(), attempt);
+            return store.artifactsForStage(ownerTenant, runId, stage.id(), attempt);
         }
-        List<PipelineStageRun> attempts = store.stages(tenant.value(), runId).stream()
+        List<PipelineStageRun> attempts = store.stages(ownerTenant, runId).stream()
                 .filter(found -> found.rowRole() == PipelineStageRowRole.ATTEMPT
                         && stage.id().equals(found.aggregateStageRunId())
                         && (attempt == null || attempt.equals(found.currentAttempt())))
@@ -118,7 +168,7 @@ public final class ViewPipelineUseCase {
         Map<UUID, PipelineArtifactIndex> found = new java.util.LinkedHashMap<>();
         for (PipelineStageRun item : attempts) {
             for (PipelineArtifactIndex artifact :
-                    store.artifactsForStage(tenant.value(), runId, item.id(), item.currentAttempt())) {
+                    store.artifactsForStage(ownerTenant, runId, item.id(), item.currentAttempt())) {
                 found.put(artifact.id(), artifact);
             }
         }
@@ -129,9 +179,8 @@ public final class ViewPipelineUseCase {
     }
 
     public PipelineArtifactIndex artifact(Principal caller, TenantId tenant, UUID runId, UUID artifactId, Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        requireRun(tenant, runId);
-        PipelineArtifactIndex artifact = store.artifact(tenant.value(), artifactId)
+        PipelineRun run = resolveForScope(caller, tenant, runId, PipelineGrant.Scope.READ_ARTIFACT);
+        PipelineArtifactIndex artifact = store.artifact(run.tenantId(), artifactId)
                 .filter(found -> found.runId().equals(runId))
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline artifact " + artifactId + " not found"));
         if (artifact.statusAt(now) == PipelineArtifactStatus.EXPIRED) {
@@ -140,14 +189,98 @@ public final class ViewPipelineUseCase {
         return artifact;
     }
 
-    private PipelineRun requireRun(TenantId tenant, UUID runId) {
+    private PipelineRun resolveForScope(Principal caller, TenantId tenant, UUID runId, PipelineGrant.Scope scope) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        PipelineRun local = store.findRun(tenant.value(), runId).orElse(null);
+        if (local != null) {
+            return local;
+        }
+        PipelineRun run = store.findRunGlobally(runId)
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
+        authorizeCrossTenant(caller, run, scope);
+        return run;
+    }
+
+    private boolean hasCrossTenantScope(Principal caller, PipelineRun run, PipelineGrant.Scope scope) {
+        try {
+            authorizeCrossTenant(caller, run, scope);
+            return true;
+        } catch (PipelineNotFoundException notFound) {
+            return false;
+        }
+    }
+
+    private PipelineGrant authorizeCrossTenant(Principal caller, PipelineRun run, PipelineGrant.Scope required) {
+        if (grants == null || !features.crossTenant()) {
+            throw new PipelineNotFoundException("pipeline run " + run.id() + " not found");
+        }
+        for (PipelineGrant outbound :
+                grants.findByUpstream(run.tenantId(), caller.tenant().value(), run.definitionId())) {
+            PipelineGrant inbound =
+                    grants.find(caller.tenant().value(), outbound.id()).orElse(null);
+            if (!validReadGrant(outbound, inbound, caller.tenant().value(), run, required)) {
+                continue;
+            }
+            if (audit != null) {
+                audit.append(AuditEvent.of(
+                        caller.tenant(),
+                        caller.id(),
+                        GRANT_READ,
+                        AuditTargets.PIPELINE_GRANT + outbound.id(),
+                        AuditDetails.of(
+                                "grantId", outbound.id().toString(),
+                                "runId", run.id().toString(),
+                                "kind", required.name(),
+                                "outcome", "read"),
+                        clock.instant()));
+            }
+            return outbound;
+        }
+        throw new PipelineNotFoundException("pipeline run " + run.id() + " not found");
+    }
+
+    private boolean validReadGrant(
+            PipelineGrant outbound,
+            PipelineGrant inbound,
+            UUID recipientTenant,
+            PipelineRun run,
+            PipelineGrant.Scope required) {
+        return outbound != null
+                && inbound != null
+                && outbound.direction() == PipelineGrant.Direction.OUTBOUND
+                && inbound.direction() == PipelineGrant.Direction.INBOUND
+                && outbound.tenantId().equals(run.tenantId())
+                && outbound.counterpartyTenantId().equals(recipientTenant)
+                && inbound.tenantId().equals(recipientTenant)
+                && inbound.counterpartyTenantId().equals(run.tenantId())
+                && outbound.upstreamDefinitionId().equals(run.definitionId())
+                && inbound.upstreamDefinitionId().equals(run.definitionId())
+                && outbound.downstreamDefinitionId().equals(inbound.downstreamDefinitionId())
+                && outbound.approvedBy() != null
+                && inbound.approvedBy() != null
+                && outbound.enabled()
+                && inbound.enabled()
+                && !outbound.expiredAt(clock.instant())
+                && !inbound.expiredAt(clock.instant())
+                && outbound.scopes().contains(required)
+                && inbound.scopes().contains(required);
+    }
+
+    private PipelineRun requireLocalRun(TenantId tenant, UUID runId) {
         return store.findRun(tenant.value(), runId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
     }
 
-    public record LogRead(List<PipelineStageLogChunk> chunks, long nextSeq, boolean done, boolean truncated) {
+    public record RunAccess(PipelineRun run, boolean crossTenant, boolean outputsAllowed) {}
+
+    public record LogRead(
+            List<PipelineStageLogChunk> chunks, long nextSeq, boolean done, boolean truncated, boolean crossTenant) {
         public LogRead {
             chunks = List.copyOf(chunks);
+        }
+
+        public LogRead(List<PipelineStageLogChunk> chunks, long nextSeq, boolean done, boolean truncated) {
+            this(chunks, nextSeq, done, truncated, false);
         }
     }
 }

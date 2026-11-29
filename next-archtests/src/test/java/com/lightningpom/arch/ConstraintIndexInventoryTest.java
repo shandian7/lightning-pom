@@ -178,7 +178,7 @@ class ConstraintIndexInventoryTest {
         out.put(
                 "uq_pipeline_run_key_active",
                 "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"
-                        + "JdbcPipelineStoreTest.java#v2QueuedRunsDoNotOccupyTheConcurrencySlotUntilAdmitted");
+                        + "JdbcPipelineStoreTest.java#v2QueuedRunsDoNotOccupyTheConcurrencySlotAndOneKeyCanHoldMultipleActiveRuns");
         out.put(
                 "uq_pipeline_stage_attempt",
                 "next-infra-jdbc/src/test/java/com/lightningpom/infra/jdbc/pipeline/"

@@ -34,21 +34,23 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
                     + " created_by, approved_by, created_at_epoch_millis, updated_at_epoch_millis";
     private static final String INSERT_GRANT =
             "INSERT INTO pipeline_grant (" + GRANT_COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-    private static final String SELECT_GRANT = "SELECT " + GRANT_COLUMNS
-            + " FROM pipeline_grant WHERE tenant_id = ? AND id = ?";
+    private static final String SELECT_GRANT =
+            "SELECT " + GRANT_COLUMNS + " FROM pipeline_grant WHERE tenant_id = ? AND id = ?";
     private static final String SELECT_SCOPE = "SELECT " + GRANT_COLUMNS
             + " FROM pipeline_grant WHERE tenant_id = ? AND direction = ? AND counterparty_tenant_id = ?"
             + " AND upstream_definition_id = ? AND downstream_definition_id = ?";
-    private static final String SELECT_FOR_COUNTERPARTY = "SELECT " + GRANT_COLUMNS
-            + " FROM pipeline_grant WHERE counterparty_tenant_id = ? AND id = ?";
+    private static final String SELECT_FOR_COUNTERPARTY =
+            "SELECT " + GRANT_COLUMNS + " FROM pipeline_grant WHERE counterparty_tenant_id = ? AND id = ?";
+    private static final String SELECT_BY_UPSTREAM = "SELECT " + GRANT_COLUMNS
+            + " FROM pipeline_grant WHERE tenant_id = ? AND direction = 'OUTBOUND'"
+            + " AND counterparty_tenant_id = ? AND upstream_definition_id = ?";
     private static final String GRANT_FILTERS = " ORDER BY created_at_epoch_millis DESC, id LIMIT ? OFFSET ?";
     private static final String SELECT_GRANTS =
             "SELECT " + GRANT_COLUMNS + " FROM pipeline_grant WHERE tenant_id = ?" + GRANT_FILTERS;
     private static final String SELECT_GRANTS_DIRECTION =
             "SELECT " + GRANT_COLUMNS + " FROM pipeline_grant WHERE tenant_id = ? AND direction = ?" + GRANT_FILTERS;
-    private static final String SELECT_GRANTS_COUNTERPARTY =
-            "SELECT " + GRANT_COLUMNS + " FROM pipeline_grant WHERE tenant_id = ? AND counterparty_tenant_id = ?"
-                    + GRANT_FILTERS;
+    private static final String SELECT_GRANTS_COUNTERPARTY = "SELECT " + GRANT_COLUMNS
+            + " FROM pipeline_grant WHERE tenant_id = ? AND counterparty_tenant_id = ?" + GRANT_FILTERS;
     private static final String SELECT_GRANTS_DIRECTION_COUNTERPARTY =
             "SELECT " + GRANT_COLUMNS + " FROM pipeline_grant WHERE tenant_id = ? AND direction = ?"
                     + " AND counterparty_tenant_id = ?" + GRANT_FILTERS;
@@ -85,7 +87,8 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
                     grant.counterpartyTenantId().toString(),
                     grant.upstreamDefinitionId().toString(),
                     grant.downstreamDefinitionId().toString(),
-                    MAPPER.writeValueAsString(grant.scopes().stream().map(Enum::name).sorted().toList()),
+                    MAPPER.writeValueAsString(
+                            grant.scopes().stream().map(Enum::name).sorted().toList()),
                     grant.enabled(),
                     grant.expiresAt() == null ? null : grant.expiresAt().toEpochMilli(),
                     grant.createdBy(),
@@ -116,7 +119,8 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
             UUID counterpartyTenantId,
             UUID upstreamDefinitionId,
             UUID downstreamDefinitionId) {
-        return jdbc.query(
+        return jdbc
+                .query(
                         SELECT_SCOPE,
                         GRANT_MAPPER,
                         tenantId.toString(),
@@ -130,13 +134,20 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
 
     @Override
     public Optional<PipelineGrant> findByCounterparty(UUID counterpartyTenantId, UUID grantId) {
-        return jdbc.query(
-                        SELECT_FOR_COUNTERPARTY,
-                        GRANT_MAPPER,
-                        counterpartyTenantId.toString(),
-                        grantId.toString())
+        return jdbc
+                .query(SELECT_FOR_COUNTERPARTY, GRANT_MAPPER, counterpartyTenantId.toString(), grantId.toString())
                 .stream()
                 .findFirst();
+    }
+
+    @Override
+    public List<PipelineGrant> findByUpstream(UUID tenantId, UUID counterpartyTenantId, UUID upstreamDefinitionId) {
+        return jdbc.query(
+                SELECT_BY_UPSTREAM,
+                GRANT_MAPPER,
+                tenantId.toString(),
+                counterpartyTenantId.toString(),
+                upstreamDefinitionId.toString());
     }
 
     @Override
@@ -191,7 +202,8 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
     private static PipelineGrant mapGrant(ResultSet row) throws SQLException {
         UUID tenantId = UUID.fromString(row.getString("tenant_id"));
         UUID counterpartyTenantId = UUID.fromString(row.getString("counterparty_tenant_id"));
-        Long expiresAt = row.getObject("expires_at_epoch_millis", Long.class);
+        long expiresAtMillis = row.getLong("expires_at_epoch_millis");
+        Long expiresAt = row.wasNull() ? null : expiresAtMillis;
         return new PipelineGrant(
                 UUID.fromString(row.getString("id")),
                 tenantId,
@@ -210,7 +222,8 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
 
     private static Set<PipelineGrant.Scope> scopes(String json) {
         try {
-            Set<PipelineGrant.Scope> scopes = new LinkedHashSet<>(List.of(MAPPER.readValue(json, PipelineGrant.Scope[].class)));
+            Set<PipelineGrant.Scope> scopes =
+                    new LinkedHashSet<>(List.of(MAPPER.readValue(json, PipelineGrant.Scope[].class)));
             if (scopes.isEmpty()) {
                 throw new PipelineGrantInvalidException("a grant row without scopes is unreadable");
             }

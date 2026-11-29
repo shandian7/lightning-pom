@@ -1,0 +1,51 @@
+{
+  "flow": "read-pipeline-admin",
+  "domain": "pipelines",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-admin/limits",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].tenantId:string",
+        "$.records[].scope:string",
+        "$.records[].scopeKey:string",
+        "$.records[].maxActiveRuns:number",
+        "$.records[].maxActiveStages:number",
+        "$.records[].weight:number",
+        "$.records[].version:number",
+        "$.records[].updatedBy:string",
+        "$.records[].updatedAtEpochMillis:number",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-admin/queue",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].id:string",
+        "$.records[].tenantId:string",
+        "$.records[].subjectType:string",
+        "$.records[].subjectId:string",
+        "$.records[].runId:string",
+        "$.records[].stageRunId:null",
+        "$.records[].concurrencyKey:string",
+        "$.records[].priority:number",
+        "$.records[].state:string",
+        "$.records[].queuedAtEpochMillis:number",
+        "$.records[].expiresAtEpochMillis:number",
+        "$.records[].waitMillis:number",
+        "$.size:number",
+        "$.total:number"
+      ]
+    }
+  ]
+}

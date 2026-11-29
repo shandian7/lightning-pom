@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.controlplane.pipeline.PipelineMetrics;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
@@ -48,6 +49,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -93,6 +95,7 @@ public class PipelineController {
     private final SimulatePipelineUseCase simulations;
     private final PipelineFeatures features;
     private final Clock clock;
+    private final PipelineMetrics metrics;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public PipelineController(
@@ -101,13 +104,15 @@ public class PipelineController {
             RunPipelineUseCase runs,
             SimulatePipelineUseCase simulations,
             PipelineFeatures features,
-            Clock clock) {
+            Clock clock,
+            PipelineMetrics metrics) {
         this.definitions = definitions;
         this.templates = templates;
         this.runs = runs;
         this.simulations = simulations;
         this.features = features;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     @PostMapping
@@ -355,23 +360,29 @@ public class PipelineController {
             throw new IllegalArgumentException("triggerSource must be MANUAL");
         }
         boolean dryRun = body != null && Boolean.TRUE.equals(body.dryRun());
-        PipelineStartResult result = dryRun
-                ? runs.startDryRun(
-                        caller,
-                        caller.tenant(),
-                        Uuids.repository(id),
-                        body.parameters(),
-                        body.priority() == null ? 5 : body.priority(),
-                        body.idempotencyKey(),
-                        clock.instant())
-                : runs.start(
-                        caller,
-                        caller.tenant(),
-                        Uuids.repository(id),
-                        body.parameters(),
-                        body.priority() == null ? 5 : body.priority(),
-                        body.idempotencyKey(),
-                        clock.instant());
+        Instant started = clock.instant();
+        PipelineStartResult result;
+        try {
+            result = dryRun
+                    ? runs.startDryRun(
+                            caller,
+                            caller.tenant(),
+                            Uuids.repository(id),
+                            body.parameters(),
+                            body.priority() == null ? 5 : body.priority(),
+                            body.idempotencyKey(),
+                            started)
+                    : runs.start(
+                            caller,
+                            caller.tenant(),
+                            Uuids.repository(id),
+                            body.parameters(),
+                            body.priority() == null ? 5 : body.priority(),
+                            body.idempotencyKey(),
+                            started);
+        } finally {
+            metrics.triggerEnqueued(Duration.between(started, clock.instant()));
+        }
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.ACCEPTED)
                 .location(URI.create("/api/v1/pipeline-runs/" + result.run().id()))
                 .body(new PipelineRunAccepted(result.run().id()));

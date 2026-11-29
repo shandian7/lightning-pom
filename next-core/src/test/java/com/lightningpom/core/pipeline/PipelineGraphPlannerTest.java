@@ -1,11 +1,13 @@
 package com.lightningpom.core.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +19,29 @@ class PipelineGraphPlannerTest {
     private static final Instant NOW = Instant.parse("2026-11-27T10:00:00Z");
     private static final PipelineFeatures FEATURES =
             new PipelineFeatures(true, true, true, true, false, false, false, false, false, false, false);
+
+    @Test
+    void plansOneHundredStagesAndFiveHundredTwelveEdgesWithinTheTickBudget() {
+        List<List<String>> dependencies = new ArrayList<>();
+        for (int index = 0; index < 100; index++) {
+            dependencies.add(index == 0 ? List.of() : new ArrayList<>(List.of("s" + (index - 1))));
+        }
+        int edges = 99;
+        for (int index = 1; index < 100 && edges < 512; index++) {
+            for (int dependency = Math.max(0, index - 6); dependency < index - 1 && edges < 512; dependency++) {
+                dependencies.get(index).add("s" + dependency);
+                edges++;
+            }
+        }
+        List<PipelineStageSnapshot> stages = new ArrayList<>();
+        for (int index = 0; index < 100; index++) {
+            stages.add(stage("s" + index, index, PipelineRunIf.ON_SUCCESS, dependencies.get(index), null));
+        }
+        assertEquals(512, edges);
+        PipelineDefinitionSnapshot snapshot = snapshot(stages.toArray(PipelineStageSnapshot[]::new));
+
+        assertTimeout(Duration.ofSeconds(2), () -> assertEquals(Set.of("s0"), readyKeys(plan(snapshot, List.of()))));
+    }
 
     @Test
     void allJoinWaitsForEveryDependency() {

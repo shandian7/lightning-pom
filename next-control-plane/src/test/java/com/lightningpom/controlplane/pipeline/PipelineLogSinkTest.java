@@ -27,6 +27,7 @@ import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
 import com.lightningpom.protocol.BuildLogStream;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -110,6 +111,79 @@ class PipelineLogSinkTest {
             assertEquals(
                     3, store.findStage(TENANT.value(), stage.id()).orElseThrow().logCursor());
             assertEquals(2, store.logs(TENANT.value(), stage.id(), null, 1, 10).size());
+        }
+    }
+
+    @Test
+    void readsOneHundredThousandLogLinesThroughBoundedChunks() throws Exception {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl("jdbc:sqlite:" + directory.resolve("hundred-thousand-logs.db"));
+        config.setMaximumPoolSize(2);
+        try (HikariDataSource dataSource = new HikariDataSource(config)) {
+            new FlywayMigrator(dataSource);
+            DataSourceTransactionManager transactions = new DataSourceTransactionManager(dataSource);
+            SpringUnitOfWork unitOfWork = new SpringUnitOfWork(transactions);
+            PipelineStore store =
+                    new JdbcPipelineStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE, transactions);
+            PipelineDefinition definition = definition();
+            store.createDefinition(definition);
+            PipelineRun run = store.createRun(
+                            definition,
+                            new PipelineRun(
+                                    UUID.randomUUID(),
+                                    TENANT.value(),
+                                    definition.id(),
+                                    1,
+                                    PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.of(definition)),
+                                    1,
+                                    PipelineRunStatus.QUEUED,
+                                    PipelineTriggerSource.MANUAL,
+                                    "owner",
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    0,
+                                    AT,
+                                    AT))
+                    .run();
+            PipelineStageRun stage = stage(run);
+            store.createStage(stage, run.fencingToken());
+
+            for (int batch = 0; batch < 100; batch++) {
+                int first = batch * 1000 + 1;
+                int last = (batch + 1) * 1000;
+                StringBuilder content = new StringBuilder();
+                for (int seq = first; seq <= last; seq++) {
+                    content.append("{\"seq\":").append(seq).append(",\"stream\":\"STDOUT\",\"text\":\"line\"}\n");
+                }
+                String chunk = content.toString();
+                unitOfWork.run(() -> store.appendLog(
+                        TENANT.value(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        first,
+                        last,
+                        chunk,
+                        chunk.getBytes(StandardCharsets.UTF_8).length,
+                        AT));
+            }
+
+            assertEquals(
+                    100_001,
+                    store.findStage(TENANT.value(), stage.id()).orElseThrow().logCursor());
+            List<PipelineStageLogChunk> tail = store.logs(TENANT.value(), stage.id(), 1, 99_001, 10);
+            assertEquals(1, tail.size());
+            assertEquals(99_001, tail.getFirst().seqStart());
+            assertEquals(100_000, tail.getFirst().seqEnd());
         }
     }
 

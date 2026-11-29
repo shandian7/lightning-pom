@@ -154,6 +154,33 @@ class AuditActionVocabularyInventoryTest {
                 "pipeline.grant.revoke",
                 "ManagePipelineGrantsUseCase - a grant was revoked and both sides stopped future triggers");
         VOCABULARY.put(
+                "pipeline.grant.read",
+                "ViewPipelineUseCase - a counterparty read a granted run status, output, log or artifact");
+        VOCABULARY.put(
+                "pipeline.grant.expire",
+                "PipelineChainReconciler - a granted chain was refused because the authorization expired");
+        VOCABULARY.put(
+                "pipeline.template.share",
+                "ManagePipelineTemplateSharesUseCase - a template was offered to another tenant or previewed");
+        VOCABULARY.put(
+                "pipeline.template.approve",
+                "ManagePipelineTemplateSharesUseCase - the receiving tenant approved a shared template");
+        VOCABULARY.put(
+                "pipeline.template.revoke",
+                "ManagePipelineTemplateSharesUseCase - either side stopped future instantiations");
+        VOCABULARY.put(
+                "pipeline.queue.admit",
+                "ManagePipelineQuotaUseCase - a waiting run or stage was admitted manually or by the executor");
+        VOCABULARY.put(
+                "pipeline.queue.expire",
+                "ManagePipelineQuotaUseCase - a waiting run or stage expired before admission");
+        VOCABULARY.put(
+                "pipeline.queue.cancel",
+                "ManagePipelineQuotaUseCase - a queued run or stage was cancelled after its subject reached a terminal state");
+        VOCABULARY.put(
+                "pipeline.quota.update",
+                "ManagePipelineQuotaUseCase - a platform administrator changed a tenant, definition or global quota");
+        VOCABULARY.put(
                 "pipeline.trigger.create", "ManagePipelineTriggersUseCase - a cron or webhook trigger was created");
         VOCABULARY.put(
                 "pipeline.trigger.update", "ManagePipelineTriggersUseCase - a trigger or its secret was updated");

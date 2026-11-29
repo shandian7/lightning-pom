@@ -20,10 +20,9 @@ import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineStore;
-import com.lightningpom.core.port.UnitOfWork;
-import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -48,8 +47,7 @@ class ManagePipelineGrantsUseCaseTest {
     private static final TenantId DOWNSTREAM = new TenantId(UUID.randomUUID());
     private static final TenantId UPSTREAM = new TenantId(UUID.randomUUID());
     private static final Instant NOW = Instant.parse("2026-11-29T10:00:00Z");
-    private static final Principal OWNER_DOWNSTREAM =
-            new Principal("owner-d", DOWNSTREAM, Set.of(Role.OWNER));
+    private static final Principal OWNER_DOWNSTREAM = new Principal("owner-d", DOWNSTREAM, Set.of(Role.OWNER));
     private static final Principal OWNER_UPSTREAM = new Principal("owner-u", UPSTREAM, Set.of(Role.OWNER));
 
     private static PipelineFeatures crossTenantFeatures() {
@@ -78,7 +76,8 @@ class ManagePipelineGrantsUseCaseTest {
                 new PipelineDefinitionOptions(1, 8, 100, null, 86400, List.of(), null));
     }
 
-    private static ManagePipelineGrantsUseCase.GrantRequest inbound(UUID upstreamDefinitionId, UUID downstreamDefinitionId) {
+    private static ManagePipelineGrantsUseCase.GrantRequest inbound(
+            UUID upstreamDefinitionId, UUID downstreamDefinitionId) {
         return new ManagePipelineGrantsUseCase.GrantRequest(
                 PipelineGrant.Direction.INBOUND,
                 UPSTREAM.value(),
@@ -179,7 +178,11 @@ class ManagePipelineGrantsUseCaseTest {
                 .findFirst()
                 .orElseThrow();
         assertNotNull(origin.approvedBy());
-        assertEquals(2, fixture.audit.actions.stream().filter("pipeline.grant.approve"::equals).count());
+        assertEquals(
+                2,
+                fixture.audit.actions.stream()
+                        .filter("pipeline.grant.approve"::equals)
+                        .count());
         assertEquals(3, fixture.audit.actions.size());
     }
 
@@ -193,7 +196,11 @@ class ManagePipelineGrantsUseCaseTest {
         PipelineGrant first = fixture.useCase.approve(OWNER_UPSTREAM, UPSTREAM, application.id(), NOW);
         PipelineGrant second = fixture.useCase.approve(OWNER_UPSTREAM, UPSTREAM, application.id(), NOW.plusSeconds(5));
         assertEquals(first.id(), second.id());
-        assertEquals(2, fixture.audit.actions.stream().filter("pipeline.grant.approve"::equals).count());
+        assertEquals(
+                2,
+                fixture.audit.actions.stream()
+                        .filter("pipeline.grant.approve"::equals)
+                        .count());
     }
 
     @Test
@@ -201,8 +208,8 @@ class ManagePipelineGrantsUseCaseTest {
         Fixture fixture = new Fixture(crossTenantFeatures());
         PipelineDefinition downstream = fixture.addDefinition(DOWNSTREAM, true);
         fixture.knowTenant(UPSTREAM);
-        PipelineGrant application = fixture.useCase.create(
-                OWNER_DOWNSTREAM, DOWNSTREAM, inbound(UUID.randomUUID(), downstream.id()), NOW);
+        PipelineGrant application =
+                fixture.useCase.create(OWNER_DOWNSTREAM, DOWNSTREAM, inbound(UUID.randomUUID(), downstream.id()), NOW);
         // The counterparty definition id is unresolvable at filing time and only validated here.
         assertThrows(
                 PipelineGrantInvalidException.class,
@@ -226,7 +233,11 @@ class ManagePipelineGrantsUseCaseTest {
         for (PipelineGrant row : fixture.grants.rows.get(application.id())) {
             assertFalse(row.enabled(), "both mirrors must be disabled");
         }
-        assertEquals(2, fixture.audit.actions.stream().filter("pipeline.grant.revoke"::equals).count());
+        assertEquals(
+                2,
+                fixture.audit.actions.stream()
+                        .filter("pipeline.grant.revoke"::equals)
+                        .count());
     }
 
     @Test
@@ -268,31 +279,33 @@ class ManagePipelineGrantsUseCaseTest {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             return switch (method.getName()) {
-                case "find" -> rows
-                        .getOrDefault(args[1], List.of())
-                        .stream()
-                        .filter(grant -> grant.tenantId().equals(args[0]))
-                        .findFirst();
-                case "findByCounterparty" -> rows
-                        .getOrDefault(args[1], List.of())
-                        .stream()
-                        .filter(grant -> grant.counterpartyTenantId().equals(args[0]))
-                        .findFirst();
-                case "findByScope" -> rows.values().stream()
-                        .flatMap(List::stream)
-                        .filter(grant -> grant.tenantId().equals(args[0])
-                                && grant.direction() == args[1]
-                                && grant.counterpartyTenantId().equals(args[2])
-                                && grant.upstreamDefinitionId().equals(args[3])
-                                && grant.downstreamDefinitionId().equals(args[4]))
-                        .findFirst();
-                case "liveTowards" -> rows.values().stream()
-                        .flatMap(List::stream)
-                        .filter(grant -> grant.tenantId().equals(args[0]) && grant.counterpartyTenantId().equals(args[1]))
-                        .toList();
+                case "find" ->
+                    rows.getOrDefault(args[1], List.of()).stream()
+                            .filter(grant -> grant.tenantId().equals(args[0]))
+                            .findFirst();
+                case "findByCounterparty" ->
+                    rows.getOrDefault(args[1], List.of()).stream()
+                            .filter(grant -> grant.counterpartyTenantId().equals(args[0]))
+                            .findFirst();
+                case "findByScope" ->
+                    rows.values().stream()
+                            .flatMap(List::stream)
+                            .filter(grant -> grant.tenantId().equals(args[0])
+                                    && grant.direction() == args[1]
+                                    && grant.counterpartyTenantId().equals(args[2])
+                                    && grant.upstreamDefinitionId().equals(args[3])
+                                    && grant.downstreamDefinitionId().equals(args[4]))
+                            .findFirst();
+                case "liveTowards" ->
+                    rows.values().stream()
+                            .flatMap(List::stream)
+                            .filter(grant -> grant.tenantId().equals(args[0])
+                                    && grant.counterpartyTenantId().equals(args[1]))
+                            .toList();
                 case "create" -> {
                     PipelineGrant grant = (PipelineGrant) args[0];
-                    rows.computeIfAbsent(grant.id(), ignored -> new ArrayList<>()).add(grant);
+                    rows.computeIfAbsent(grant.id(), ignored -> new ArrayList<>())
+                            .add(grant);
                     yield grant;
                 }
                 case "update" -> {
@@ -315,7 +328,8 @@ class ManagePipelineGrantsUseCaseTest {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             if (method.getName().equals("findDefinition")) {
-                return Optional.ofNullable(rows.get(args[1])).filter(row -> row.tenantId().equals(args[0]));
+                return Optional.ofNullable(rows.get(args[1]))
+                        .filter(row -> row.tenantId().equals(args[0]));
             }
             throw new UnsupportedOperationException(method.getName());
         }

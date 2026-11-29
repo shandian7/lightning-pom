@@ -128,7 +128,14 @@ public final class AuditDetails {
             "late",
             "node",
             "availability",
-            "scopes");
+            "scopes",
+            "tenantId",
+            "subjectType",
+            "subjectId",
+            "scopeKey",
+            "maxActiveRuns",
+            "maxActiveStages",
+            "weight");
 
     private static final Pattern KEY = Pattern.compile("([a-z][A-Za-z0-9_]*)=");
 

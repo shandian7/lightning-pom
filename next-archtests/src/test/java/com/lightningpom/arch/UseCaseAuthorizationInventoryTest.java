@@ -116,25 +116,30 @@ class UseCaseAuthorizationInventoryTest {
                                 + " tenant (rolesOf(person, target) empty throws AuthorizationException), so membership in"
                                 + " the named tenant is the check; deliberately no Action, since every role may step into a"
                                 + " tenant it already belongs to."));
-        all.putAll(Map.of(
-                "ListPlatformTenantsUseCase",
-                        "checks the platform_admin row for the caller before listing the global tenant registry.",
-                "CreatePlatformTenantUseCase",
-                        "checks the platform_admin row and an active owner account; the caller never becomes a member"
-                                + " of the created tenant.",
-                "SetTenantStatusUseCase", "checks the platform_admin row before changing a tenant's lifecycle state.",
-                "RotateCredentialKeysUseCase",
-                        "checks the platform_admin row for the caller before re-sealing: the write crosses every"
-                                + " tenant's credential rows, so no tenant role can reach it, and the caller's tenant only"
-                                + " scopes the audit event.",
-                "ViewCredentialKeyringUseCase",
-                        "checks the platform_admin row for the caller before reading the global keyring counts; a"
-                                + " tenant role can reach none of those rows.",
-                "ListFleetAgentsUseCase",
-                        "checks the platform_admin row for the caller before sweeping the tenant roster (M15-10);"
-                                + " the sweep itself is one scoped read per tenant - the standalone bootstrap included -"
-                                + " so no row outside the roster's tenants can be named by the request, and it writes"
-                                + " nothing."));
+        all.putAll(
+                Map.of(
+                        "ListPlatformTenantsUseCase",
+                                "checks the platform_admin row for the caller before listing the global tenant registry.",
+                        "CreatePlatformTenantUseCase",
+                                "checks the platform_admin row and an active owner account; the caller never becomes a member"
+                                        + " of the created tenant.",
+                        "SetTenantStatusUseCase",
+                                "checks the platform_admin row before changing a tenant's lifecycle state.",
+                        "RotateCredentialKeysUseCase",
+                                "checks the platform_admin row for the caller before re-sealing: the write crosses every"
+                                        + " tenant's credential rows, so no tenant role can reach it, and the caller's tenant only"
+                                        + " scopes the audit event.",
+                        "ViewCredentialKeyringUseCase",
+                                "checks the platform_admin row for the caller before reading the global keyring counts; a"
+                                        + " tenant role can reach none of those rows.",
+                        "ListFleetAgentsUseCase",
+                                "checks the platform_admin row for the caller before sweeping the tenant roster (M15-10);"
+                                        + " the sweep itself is one scoped read per tenant - the standalone bootstrap included -"
+                                        + " so no row outside the roster's tenants can be named by the request, and it writes"
+                                        + " nothing.",
+                        "ManagePipelineQuotaUseCase",
+                                "checks the platform_admin row for the caller before every global queue read, policy write,"
+                                        + " manual admission or expiry; no tenant role can reach those cross-tenant operations."));
         return Map.copyOf(all);
     }
 

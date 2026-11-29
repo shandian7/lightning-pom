@@ -4,10 +4,16 @@ import com.lightningpom.core.pipeline.PipelineChainEvent;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -17,15 +23,17 @@ import org.springframework.stereotype.Component;
 public class PipelineMetrics {
 
     private final MeterRegistry registry;
+    private final ConcurrentHashMap<String, AtomicInteger> gauges = new ConcurrentHashMap<>();
 
     public PipelineMetrics(MeterRegistry registry) {
         this.registry = registry;
     }
 
-    public void runFinished(PipelineRunStatus status) {
+    public void runFinished(PipelineRunStatus status, PipelineTriggerSource trigger) {
         Counter.builder("pipeline_run_total")
                 .description("terminal pipeline runs")
                 .tag("status", status.name())
+                .tag("trigger", trigger.name())
                 .register(registry)
                 .increment();
     }
@@ -39,6 +47,12 @@ public class PipelineMetrics {
     }
 
     public void stageFinished(PipelineStageKind kind, PipelineStageStatus status, Duration elapsed) {
+        Counter.builder("pipeline_stage_total")
+                .description("terminal pipeline stages")
+                .tag("kind", kind.name())
+                .tag("status", status.name())
+                .register(registry)
+                .increment();
         Timer.builder("pipeline_stage_duration_seconds")
                 .description("pipeline stage execution duration")
                 .tag("kind", kind.name())
@@ -52,6 +66,93 @@ public class PipelineMetrics {
                 .description("time between trigger and execution claim")
                 .register(registry)
                 .record(elapsed);
+    }
+
+    public void schedulerTick(Duration elapsed) {
+        Timer.builder("pipeline_scheduler_tick_seconds")
+                .description("pipeline scheduler sweep duration")
+                .register(registry)
+                .record(elapsed);
+    }
+
+    public void triggerEnqueued(Duration elapsed) {
+        Timer.builder("pipeline_trigger_enqueue_seconds")
+                .description("manual pipeline trigger enqueue duration")
+                .register(registry)
+                .record(elapsed);
+    }
+
+    public void cancelAckConverged(Duration elapsed) {
+        Timer.builder("pipeline_cancel_ack_convergence_seconds")
+                .description("time between cancellation request and agent acknowledgement")
+                .register(registry)
+                .record(elapsed);
+    }
+
+    public void queueDepth(UUID tenantId, int depth) {
+        gauge("pipeline_queue_depth", "tenant", tenantId.toString(), depth);
+    }
+
+    public void concurrencyInUse(String scope, int value) {
+        gauge("pipeline_concurrency_in_use", "scope", scope, value);
+    }
+
+    public void readyStages(int value) {
+        gauge("pipeline_graph_ready_stages", "", "", value);
+    }
+
+    public void matrixInstances(String stageKey, int value) {
+        gauge("pipeline_matrix_instances", "stage", stageKey, value);
+    }
+
+    public void graphBlocked(String reason) {
+        Counter.builder("pipeline_graph_blocked_total")
+                .description("pipeline graph blocked transitions")
+                .tag("reason", reason)
+                .register(registry)
+                .increment();
+    }
+
+    public void retry(PipelineStageKind kind, String result) {
+        Counter.builder("pipeline_retry_total")
+                .description("pipeline stage retry outcomes")
+                .tag("kind", kind.name())
+                .tag("result", result)
+                .register(registry)
+                .increment();
+    }
+
+    public void approvalWaited(Duration elapsed) {
+        Timer.builder("pipeline_approval_wait_seconds")
+                .description("pipeline approval wait duration")
+                .register(registry)
+                .record(elapsed);
+    }
+
+    public void loopIteration(String stageKey) {
+        Counter.builder("pipeline_loop_iterations")
+                .description("controlled loop iterations")
+                .tag("stage", stageKey)
+                .register(registry)
+                .increment();
+    }
+
+    public void chainDispatched(int depth, Duration latency) {
+        DistributionSummary.builder("pipeline_chain_depth")
+                .description("pipeline chain dispatch depth")
+                .register(registry)
+                .record(depth);
+        Timer.builder("pipeline_chain_dispatch_latency_seconds")
+                .description("pipeline chain dispatch latency")
+                .register(registry)
+                .record(latency);
+    }
+
+    public void expressionError() {
+        Counter.builder("pipeline_expression_error_total")
+                .description("pipeline expression evaluation failures")
+                .register(registry)
+                .increment();
     }
 
     public void leaseRecovered() {
@@ -75,5 +176,19 @@ public class PipelineMetrics {
                 .description("pipeline cancellations without a clean exit acknowledgement")
                 .register(registry)
                 .increment();
+    }
+
+    private void gauge(String name, String tagKey, String tagValue, int value) {
+        String key = name + "|" + tagKey + "|" + tagValue;
+        AtomicInteger current = gauges.computeIfAbsent(key, ignored -> {
+            AtomicInteger state = new AtomicInteger(value);
+            Gauge.Builder<AtomicInteger> builder = Gauge.builder(name, state, AtomicInteger::doubleValue);
+            if (!tagKey.isEmpty()) {
+                builder.tag(tagKey, tagValue);
+            }
+            builder.register(registry);
+            return state;
+        });
+        current.set(value);
     }
 }

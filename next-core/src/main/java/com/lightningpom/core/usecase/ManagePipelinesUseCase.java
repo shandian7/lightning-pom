@@ -324,7 +324,8 @@ public final class ManagePipelinesUseCase {
         return requireDefinition(tenant, id);
     }
 
-    PipelineDefinition createFromTemplate(Principal caller, TenantId tenant, PipelineDraft draft, Instant now) {
+    /** Also the seam a cross-tenant instantiation calls after binding its placeholders. */
+    public PipelineDefinition createFromTemplate(Principal caller, TenantId tenant, PipelineDraft draft, Instant now) {
         return create(caller, tenant, draft, INSTANTIATE_TEMPLATE, now);
     }
 

@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
@@ -161,7 +162,15 @@ public class PipelineChainReconciler {
             markStarted(event, token, existing.id(), now);
             return;
         }
-        try {
+        try (MDC.MDCCloseable tenant =
+                        MDC.putCloseable("tenantId", event.tenantId().toString());
+                MDC.MDCCloseable run =
+                        MDC.putCloseable("runId", event.upstreamRunId().toString());
+                MDC.MDCCloseable chain =
+                        MDC.putCloseable("chainId", event.chainTriggerId().toString());
+                MDC.MDCCloseable grant = MDC.putCloseable(
+                        "grantId",
+                        declared.grantId() == null ? "" : declared.grantId().toString())) {
             Decision decision = unitOfWork.run(() -> dispatch(event, token, declared, edge, idempotencyKey, now));
             if (decision.state() == PipelineChainEvent.State.STARTED) {
                 metrics.chainEvent(decision.state(), null);
@@ -187,6 +196,8 @@ public class PipelineChainReconciler {
     }
 
     /** The tenant the downstream run lives in, plus a grant blocker reason when the edge may not fire. */
+    public static final String GRANT_EXPIRE = "pipeline.grant.expire";
+
     private record ResolvedEdge(UUID downstreamTenantId, String blocker) {}
 
     private ResolvedEdge resolveEdge(PipelineChainEvent event, PipelineChainTrigger chain, Instant now) {
@@ -197,8 +208,7 @@ public class PipelineChainReconciler {
         PipelineGrant inbound = outbound == null
                 ? null
                 : grants.find(outbound.counterpartyTenantId(), chain.grantId()).orElse(null);
-        String blocker = PipelineGrantValidator
-                .triggerBlocker(
+        String blocker = PipelineGrantValidator.triggerBlocker(
                         outbound,
                         inbound,
                         event.tenantId(),
@@ -207,6 +217,28 @@ public class PipelineChainReconciler {
                         now)
                 .orElse(null);
         if (blocker != null) {
+            if ("GRANT_EXPIRED".equals(blocker) && outbound != null && inbound != null) {
+                audit.append(AuditEvent.of(
+                        com.lightningpom.core.TenantId.parse(outbound.tenantId().toString()),
+                        "system:pipeline-chain",
+                        GRANT_EXPIRE,
+                        AuditTargets.PIPELINE_GRANT + outbound.id(),
+                        AuditDetails.of(
+                                "grantId", outbound.id().toString(),
+                                "runId", event.upstreamRunId().toString(),
+                                "outcome", "expired"),
+                        now));
+                audit.append(AuditEvent.of(
+                        com.lightningpom.core.TenantId.parse(inbound.tenantId().toString()),
+                        "system:pipeline-chain",
+                        GRANT_EXPIRE,
+                        AuditTargets.PIPELINE_GRANT + inbound.id(),
+                        AuditDetails.of(
+                                "grantId", inbound.id().toString(),
+                                "runId", event.upstreamRunId().toString(),
+                                "outcome", "expired"),
+                        now));
+            }
             return new ResolvedEdge(event.tenantId(), blocker);
         }
         return new ResolvedEdge(outbound.counterpartyTenantId(), null);
@@ -279,7 +311,8 @@ public class PipelineChainReconciler {
             downstreamSnapshot = chain.downstreamDefinitionVersion() == null
                     ? PipelineDefinitionSnapshot.of(downstream, deliveryFailureAffectsRun)
                     : revisions
-                            .findSnapshot(edge.downstreamTenantId(), downstream.id(), chain.downstreamDefinitionVersion())
+                            .findSnapshot(
+                                    edge.downstreamTenantId(), downstream.id(), chain.downstreamDefinitionVersion())
                             .orElse(null);
             if (downstreamSnapshot == null) {
                 return Decision.skip("PIPELINE_NOT_FOUND");
@@ -308,8 +341,9 @@ public class PipelineChainReconciler {
                 | PipelineLimitExceededException invalid) {
             return Decision.skip("CHAIN_PAYLOAD_INVALID");
         }
-        boolean busy = runs.activeRun(edge.downstreamTenantId(), downstream.id()).isPresent()
-                || chains.queuedRunCount(edge.downstreamTenantId(), downstream.id()) > 0;
+        boolean busy =
+                runs.activeRun(edge.downstreamTenantId(), downstream.id()).isPresent()
+                        || chains.queuedRunCount(edge.downstreamTenantId(), downstream.id()) > 0;
         if (busy && chain.onBusy() == PipelineChainTrigger.OnBusy.SKIP) {
             return Decision.skip("DOWNSTREAM_ACTIVE");
         }
@@ -326,7 +360,8 @@ public class PipelineChainReconciler {
         }
         try {
             PipelineStartResult started = startRuns.startChain(
-                    com.lightningpom.core.TenantId.parse(edge.downstreamTenantId().toString()),
+                    com.lightningpom.core.TenantId.parse(
+                            edge.downstreamTenantId().toString()),
                     downstream.id(),
                     downstreamSnapshot,
                     PipelineJson.writeSnapshot(downstreamSnapshot),
@@ -339,10 +374,10 @@ public class PipelineChainReconciler {
                     upstream.execution().chainDepth(),
                     chain.queueTtlSeconds(),
                     now);
+            metrics.chainDispatched(upstream.execution().chainDepth() + 1, Duration.between(event.createdAt(), now));
             return markStarted(event, token, started.run().id(), now);
         } catch (PipelineConflictException conflict) {
-            PipelineRun replayed = runs.findRunByIdempotency(
-                            edge.downstreamTenantId(), downstream.id(), idempotencyKey)
+            PipelineRun replayed = runs.findRunByIdempotency(edge.downstreamTenantId(), downstream.id(), idempotencyKey)
                     .orElse(null);
             if (replayed != null) {
                 return markStarted(event, token, replayed.id(), now);
@@ -361,6 +396,7 @@ public class PipelineChainReconciler {
                 | PipelineLimitExceededException
                 | PipelineIdempotencyConflictException
                 | StageRefInvalidException invalid) {
+            metrics.expressionError();
             return Decision.skip("CHAIN_PAYLOAD_INVALID");
         }
     }

@@ -46,11 +46,16 @@ import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -127,6 +132,31 @@ class PipelineChainReconcilerTest {
                         .runHistory(TENANT.value(), downstream.id(), null, 20)
                         .records()
                         .size());
+    }
+
+    @Test
+    void chainDispatchP99StaysBelowThirtySeconds() throws IOException {
+        PipelineDefinition upstream = fixture.definition("perf-upstream", true);
+        PipelineDefinition downstream = fixture.definition("perf-downstream", true);
+        fixture.chains.create(fixture.chain(upstream, downstream, PipelineChainTrigger.OnBusy.QUEUE, 3600));
+        long[] samples = new long[100];
+        for (int index = 0; index < samples.length; index++) {
+            PipelineRun run = fixture.terminal(upstream, 0);
+            fixture.outbox.enqueue(TENANT.value(), run.id(), NOW);
+            long started = System.nanoTime();
+            fixture.reconciler.dispatchDue(NOW);
+            samples[index] = System.nanoTime() - started;
+            assertEquals(PipelineChainEvent.State.STARTED, onlyEvent(run.id()).state());
+        }
+        Arrays.sort(samples);
+        long p99 = samples[98];
+        Files.writeString(
+                Path.of("target", "pipeline-chain-slo.tsv"),
+                "chain_dispatch_p99_ms\t" + p99 / 1_000_000 + "\n",
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING);
+        assertTrue(p99 < Duration.ofSeconds(30).toNanos(), "chain dispatch p99 was " + p99 / 1_000_000 + "ms");
     }
 
     @Test

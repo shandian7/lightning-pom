@@ -279,6 +279,7 @@ const CODED = {
   },
   PIPELINE_DAG_DISABLED: { kind: 'unknown', detail: 'failure.code.pipelineDagDisabled' },
   PIPELINE_LIMIT_EXCEEDED: { kind: 'unknown', detail: 'failure.code.pipelineLimitExceeded' },
+  PIPELINE_QUEUE_FULL: { kind: 'unknown', detail: 'failure.code.pipelineQueueFull' },
   PIPELINE_STAGE_NOT_RETRYABLE: {
     kind: 'unknown',
     detail: 'failure.code.pipelineStageNotRetryable',
@@ -291,6 +292,10 @@ const CODED = {
   PIPELINE_GRANT_INVALID: { kind: 'unknown', detail: 'failure.code.pipelineGrantInvalid' },
   PIPELINE_GRANT_REQUIRED: { kind: 'forbidden', detail: 'failure.code.pipelineGrantRequired' },
   PIPELINE_GRANT_EXPIRED: { kind: 'forbidden', detail: 'failure.code.pipelineGrantExpired' },
+  PIPELINE_TEMPLATE_BINDING_INVALID: {
+    kind: 'unknown',
+    detail: 'failure.code.pipelineTemplateBindingInvalid',
+  },
   PIPELINE_NOT_FOUND: { kind: 'unknown', detail: 'failure.code.notFound' },
   APPROVAL_DENIED: { kind: 'forbidden', detail: 'failure.code.approvalDenied' },
   APPROVAL_NOT_PENDING: { kind: 'unknown', detail: 'failure.code.approvalNotPending' },

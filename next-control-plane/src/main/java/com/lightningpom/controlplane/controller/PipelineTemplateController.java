@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -54,10 +55,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class PipelineTemplateController {
 
     private final ManagePipelineTemplatesUseCase templates;
+    private final com.lightningpom.core.usecase.ManagePipelineTemplateSharesUseCase shares;
     private final Clock clock;
 
-    public PipelineTemplateController(ManagePipelineTemplatesUseCase templates, Clock clock) {
+    public PipelineTemplateController(
+            ManagePipelineTemplatesUseCase templates,
+            com.lightningpom.core.usecase.ManagePipelineTemplateSharesUseCase shares,
+            Clock clock) {
         this.templates = templates;
+        this.shares = shares;
         this.clock = clock;
     }
 
@@ -67,16 +73,47 @@ public class PipelineTemplateController {
             @RequestParam(name = "name", required = false) String name,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
-        return templates
-                .list(caller, caller.tenant(), name, PageRequest.of(current, size))
-                .map(template -> new PipelineTemplateSummaryView(
+        PageRequest page = PageRequest.of(current, size);
+        List<PipelineTemplateSummaryView> rows = new ArrayList<>();
+        int localPage = 1;
+        while (true) {
+            PageResult<PipelineTemplate> local =
+                    templates.list(caller, caller.tenant(), name, PageRequest.of(localPage, PageRequest.MAX_SIZE));
+            for (PipelineTemplate template : local.records()) {
+                rows.add(new PipelineTemplateSummaryView(
                         template.id(),
                         template.name(),
                         template.description(),
                         template.templateVersion(),
                         template.options().formatVersion(),
                         template.options().maxParallelStages(),
-                        template.updatedAt().toEpochMilli()));
+                        template.updatedAt().toEpochMilli(),
+                        false));
+            }
+            if (local.records().size() < PageRequest.MAX_SIZE) {
+                break;
+            }
+            localPage++;
+        }
+        for (var visible : shares.visibleTemplates(caller, caller.tenant(), name, clock.instant())) {
+            PipelineTemplate template = visible.template();
+            rows.add(new PipelineTemplateSummaryView(
+                    template.id(),
+                    template.name(),
+                    template.description(),
+                    template.templateVersion(),
+                    template.options().formatVersion(),
+                    template.options().maxParallelStages(),
+                    template.updatedAt().toEpochMilli(),
+                    true));
+        }
+        rows.sort((left, right) -> {
+            int byTime = Long.compare(right.updatedAtEpochMillis(), left.updatedAtEpochMillis());
+            return byTime != 0 ? byTime : left.id().compareTo(right.id());
+        });
+        int from = (int) Math.min(page.offset(), rows.size());
+        int to = Math.min(from + page.size(), rows.size());
+        return PageResult.of(rows.subList(from, to), rows.size(), page);
     }
 
     @PostMapping
@@ -96,10 +133,19 @@ public class PipelineTemplateController {
                 .body(view(created));
     }
 
+    /**
+     * The owner sees the full template; a recipient with an approved share sees the portable view with
+     * placeholders instead of this tenant's resource ids (§17.10.4). Anything else stays a 404.
+     */
     @GetMapping("/{templateId}")
-    public PipelineTemplateView view(
+    public ResponseEntity<?> view(
             @AuthenticationPrincipal com.lightningpom.core.security.Principal caller, @PathVariable String templateId) {
-        return view(templates.view(caller, caller.tenant(), Uuids.repository(templateId)));
+        java.util.UUID id = Uuids.repository(templateId);
+        try {
+            return ResponseEntity.ok(view(templates.view(caller, caller.tenant(), id)));
+        } catch (com.lightningpom.core.pipeline.PipelineNotFoundException notMine) {
+            return ResponseEntity.ok(shares.portableForTemplate(caller, caller.tenant(), id, clock.instant()));
+        }
     }
 
     @PutMapping("/{templateId}")
@@ -132,14 +178,39 @@ public class PipelineTemplateController {
             @AuthenticationPrincipal com.lightningpom.core.security.Principal caller,
             @PathVariable String templateId,
             @RequestBody InstantiatePipelineTemplate body) {
-        PipelineDefinition created = templates.instantiate(
-                caller,
-                caller.tenant(),
-                Uuids.repository(templateId),
-                body.name(),
-                body.description(),
-                body.enabled(),
-                clock.instant());
+        UUID id = Uuids.repository(templateId);
+        PipelineDefinition created;
+        try {
+            created = templates.instantiate(
+                    caller,
+                    caller.tenant(),
+                    id,
+                    body.name(),
+                    body.description(),
+                    body.enabled(),
+                    body.parameterValues(),
+                    clock.instant());
+        } catch (com.lightningpom.core.pipeline.PipelineNotFoundException notMine) {
+            List<com.lightningpom.core.pipeline.PipelineTemplatePortability.Binding> bindings = body.resourceBindings()
+                            == null
+                    ? List.of()
+                    : body.resourceBindings().stream()
+                            .map(binding -> new com.lightningpom.core.pipeline.PipelineTemplatePortability.Binding(
+                                    binding.placeholder(),
+                                    binding.resourceType(),
+                                    Uuids.repository(binding.resourceId())))
+                            .toList();
+            created = shares.instantiateForTemplate(
+                    caller,
+                    caller.tenant(),
+                    id,
+                    body.name(),
+                    body.description(),
+                    body.enabled(),
+                    bindings,
+                    body.parameterValues(),
+                    clock.instant());
+        }
         return ResponseEntity.created(URI.create("/api/v1/pipelines/" + created.id()))
                 .body(new PipelineDefinitionReference(created.id()));
     }
@@ -304,7 +375,17 @@ public class PipelineTemplateController {
             List<SavePipelineTemplateStage> stages)
             implements TemplateOptions {}
 
-    public record InstantiatePipelineTemplate(String name, String description, Boolean enabled) {}
+    public record InstantiatePipelineTemplate(
+            String name,
+            String description,
+            Boolean enabled,
+            List<ResourceBindingPayload> resourceBindings,
+            Map<String, Object> parameterValues) {}
+
+    public record ResourceBindingPayload(
+            String placeholder,
+            com.lightningpom.core.pipeline.PipelineTemplatePortability.ResourceType resourceType,
+            String resourceId) {}
 
     public record SaveDefinitionTemplate(String name, String description) {}
 
@@ -319,7 +400,8 @@ public class PipelineTemplateController {
             long templateVersion,
             int formatVersion,
             int maxParallelStages,
-            long updatedAtEpochMillis) {}
+            long updatedAtEpochMillis,
+            boolean shared) {}
 
     public record PipelineTemplateView(
             UUID id,

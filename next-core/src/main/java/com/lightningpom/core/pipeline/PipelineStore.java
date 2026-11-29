@@ -30,6 +30,8 @@ public interface PipelineStore {
 
     Optional<PipelineRun> findRun(UUID tenantId, UUID runId);
 
+    Optional<PipelineRun> findRunGlobally(UUID runId);
+
     Optional<PipelineRun> findRunByIdempotency(UUID tenantId, UUID definitionId, String idempotencyKey);
 
     Optional<PipelineRun> activeRun(UUID tenantId, UUID definitionId);
@@ -42,6 +44,20 @@ public interface PipelineStore {
     List<PipelineRun> activeRuns(long afterCreatedAtEpochMillis, UUID afterId, int limit);
 
     List<PipelineRun> queuedRuns(Instant now, int limit);
+
+    int countActiveRuns(UUID tenantId);
+
+    int countActiveRunsByKey(UUID tenantId, String concurrencyKey);
+
+    int countActiveRunsByDefinition(UUID tenantId, UUID definitionId);
+
+    int countAllActiveRuns();
+
+    int countActiveStages(UUID tenantId);
+
+    int countActiveStagesByDefinition(UUID tenantId, UUID definitionId);
+
+    int countAllActiveStages();
 
     boolean claimRun(UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now);
 

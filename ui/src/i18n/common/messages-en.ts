@@ -163,6 +163,8 @@ export const commonEn = {
   'failure.code.pipelineFormatUnsupported':
     'That pipeline format version is unsupported and cannot be downgraded',
   'failure.code.pipelineDagDisabled': 'Declarative pipeline orchestration is not enabled',
+  'failure.code.pipelineQueueFull':
+    'The pipeline admission queue is full; wait or ask a platform administrator to resolve it',
   'failure.code.pipelineLimitExceeded':
     'The pipeline exceeds its stage, dependency or instance limit',
   'failure.code.pipelineStageNotRetryable':
@@ -177,6 +179,8 @@ export const commonEn = {
     'The cross-tenant grant shape, references, expiry or counterparty tenant is invalid',
   'failure.code.pipelineGrantRequired': 'No approved cross-tenant grant covers this trigger',
   'failure.code.pipelineGrantExpired': 'The cross-tenant grant covering this trigger has expired',
+  'failure.code.pipelineTemplateBindingInvalid':
+    'A shared template placeholder is unbound, or its resource does not belong to this tenant',
   'failure.code.approvalDenied': 'You are not allowed to decide this pipeline approval',
   'failure.code.approvalNotPending': 'This approval is no longer waiting for a decision',
   'failure.code.runNotCancellable': 'This run cannot be cancelled in its current state',

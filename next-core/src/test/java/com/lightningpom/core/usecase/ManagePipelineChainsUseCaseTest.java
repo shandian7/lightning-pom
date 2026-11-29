@@ -9,6 +9,8 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineChainConflictException;
 import com.lightningpom.core.pipeline.PipelineChainCycleException;
 import com.lightningpom.core.pipeline.PipelineChainInvalidException;
@@ -22,8 +24,6 @@ import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
-import com.lightningpom.core.page.PageRequest;
-import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
@@ -262,7 +262,8 @@ class ManagePipelineChainsUseCaseTest {
 
     private static ManagePipelineChainsUseCase.ChainRequest request(
             UUID downstream, Map<String, String> mapping, String when) {
-        return new ManagePipelineChainsUseCase.ChainRequest(downstream, null, mapping, null, when, null, null, null, null);
+        return new ManagePipelineChainsUseCase.ChainRequest(
+                downstream, null, mapping, null, when, null, null, null, null);
     }
 
     private static PipelineChainTrigger chain(PipelineDefinition upstream, UUID downstream, boolean enabled) {
@@ -381,19 +382,25 @@ class ManagePipelineChainsUseCaseTest {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             return switch (method.getName()) {
-                case "find" -> Optional.ofNullable(rows.get(args[1])).filter(g -> g.tenantId().equals(args[0]));
+                case "find" ->
+                    Optional.ofNullable(rows.get(args[1]))
+                            .filter(g -> g.tenantId().equals(args[0]));
                 case "findByCounterparty" ->
-                    Optional.ofNullable(rows.get(args[1])).filter(g -> g.counterpartyTenantId().equals(args[0]));
-                case "findByScope" -> rows.values().stream()
-                        .filter(g -> g.tenantId().equals(args[0])
-                                && g.direction() == args[1]
-                                && g.counterpartyTenantId().equals(args[2])
-                                && g.upstreamDefinitionId().equals(args[3])
-                                && g.downstreamDefinitionId().equals(args[4]))
-                        .findFirst();
-                case "liveTowards" -> rows.values().stream()
-                        .filter(g -> g.tenantId().equals(args[0]) && g.counterpartyTenantId().equals(args[1]))
-                        .toList();
+                    Optional.ofNullable(rows.get(args[1]))
+                            .filter(g -> g.counterpartyTenantId().equals(args[0]));
+                case "findByScope" ->
+                    rows.values().stream()
+                            .filter(g -> g.tenantId().equals(args[0])
+                                    && g.direction() == args[1]
+                                    && g.counterpartyTenantId().equals(args[2])
+                                    && g.upstreamDefinitionId().equals(args[3])
+                                    && g.downstreamDefinitionId().equals(args[4]))
+                            .findFirst();
+                case "liveTowards" ->
+                    rows.values().stream()
+                            .filter(g -> g.tenantId().equals(args[0])
+                                    && g.counterpartyTenantId().equals(args[1]))
+                            .toList();
                 case "create" -> {
                     PipelineGrant grant = (PipelineGrant) args[0];
                     rows.put(grant.id(), grant);

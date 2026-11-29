@@ -82,8 +82,7 @@ public final class ManagePipelineChainsUseCase {
             throw new PipelineChainInvalidException("downstreamDefinitionId is required");
         }
         PipelineGrant grant = requireGrant(tenant, request.grantId(), now);
-        TenantId downstreamTenant =
-                grant == null ? tenant : new TenantId(grant.counterpartyTenantId());
+        TenantId downstreamTenant = grant == null ? tenant : new TenantId(grant.counterpartyTenantId());
         PipelineDefinition upstream = requireDefinition(tenant, upstreamDefinitionId);
         PipelineDefinition downstream = requireDefinition(downstreamTenant, request.downstreamDefinitionId());
         PipelineChainTrigger existing = chains.findByEdge(
@@ -134,8 +133,7 @@ public final class ManagePipelineChainsUseCase {
         }
         PipelineChainTrigger current = require(tenant, chainId);
         PipelineGrant grant = requireGrant(tenant, current.grantId(), now);
-        TenantId downstreamTenant =
-                grant == null ? tenant : new TenantId(grant.counterpartyTenantId());
+        TenantId downstreamTenant = grant == null ? tenant : new TenantId(grant.counterpartyTenantId());
         PipelineDefinition downstream = requireDefinition(
                 downstreamTenant,
                 request.downstreamDefinitionId() == null
@@ -256,8 +254,7 @@ public final class ManagePipelineChainsUseCase {
         if (!features.crossTenant()) {
             throw new PipelineChainInvalidException("cross-tenant pipeline chains are disabled");
         }
-        PipelineGrant outbound = grants
-                .find(tenant.value(), grantId)
+        PipelineGrant outbound = grants.find(tenant.value(), grantId)
                 .orElseThrow(() -> new PipelineGrantInvalidException("pipeline grant does not exist in this tenant"));
         if (outbound.direction() != PipelineGrant.Direction.OUTBOUND) {
             throw new PipelineGrantInvalidException("a chain references its own tenant's OUTBOUND grant mirror");
@@ -265,7 +262,8 @@ public final class ManagePipelineChainsUseCase {
         if (!outbound.triggerableAt(now)) {
             throw new PipelineGrantInvalidException("pipeline grant is not approved or not enabled");
         }
-        PipelineGrant inbound = grants.find(outbound.counterpartyTenantId(), grantId).orElse(null);
+        PipelineGrant inbound =
+                grants.find(outbound.counterpartyTenantId(), grantId).orElse(null);
         var blocker = PipelineGrantValidator.triggerBlocker(
                 outbound,
                 inbound,

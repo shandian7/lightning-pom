@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 286 条是控制器上的全部入口，加上面那条登出。
+以下 295 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -373,9 +373,9 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 
 流水线拒绝统一使用 `{error,code}` 信封：`PIPELINE_NOT_FOUND`(404，含跨租户与软删除)、`NAME_TAKEN`(409)、`PIPELINE_CONFLICT`(409，带 `activeRunId`)、`PIPELINE_DISABLED`(409)、`RUN_NOT_CANCELLABLE`(409)、`STAGE_REF_INVALID`(400)、`LOG_CURSOR_INVALID`(400)、`ARTIFACT_EXPIRED`(410)、`APPROVAL_NOT_PENDING`(409)、`APPROVAL_DENIED`(403)、`PIPELINE_HOOK_REPLAY`(401)、`PIPELINE_HOOK_RATE_LIMITED`(429)、`INVALID_REQUEST`(400)、`UNREADABLE_BODY`(400)；权限拒绝沿用 `FORBIDDEN`(403)。`UPSTREAM_NOT_BUILT`、`REFERENCE_GONE` 与 `STAGE_CONFIG_INVALID` 是 stage `errorCode`，不是 HTTP 错误码。
 
-### 流水线（三期：3C 高级编排已交付，3D/3E 规划）
+### 流水线（三期：3A–3E.3 已交付）
 
-三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；3A.2 已实现 V129、ALL DAG 执行、条件、失败策略、持久重试/超时、finalizer、PIPELINE 审批、阶段并发队列、取消/恢复、运行图及暂停/恢复/整 run 重试；3B.1 已实现 V130/V131、SYNC/ASYNC 子流水线、lineage、显式参数/输出/产物映射、不可变 revision/restore、24 小时 simulate 和无副作用 dryRun；3B.2 已实现同租户链、事务 outbox、幂等派发与链事件；3C 已实现 ANY/QUORUM 短路、矩阵/动态扇出、FOR_EACH/WHILE、BRANCH quorum 逐人投票、V133 人工单阶段/实例重试。** 图编辑器、跨租户授权/模板、统一队列/资源锁、租户/全局配额与完整企业运维仍属 3D/3E；未实现的控制器路由不进入机器契约基线。v1/二期继续使用上一节路由，v2 路由在本节定义。
+三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；3A.2 已实现 V129、ALL DAG 执行、条件、失败策略、持久重试/超时、finalizer、PIPELINE 审批、阶段并发队列、取消/恢复、运行图及暂停/恢复/整 run 重试；3B.1 已实现 V130/V131、SYNC/ASYNC 子流水线、lineage、显式参数/输出/产物映射、不可变 revision/restore、24 小时 simulate 和无副作用 dryRun；3B.2 已实现同租户链、事务 outbox、幂等派发与链事件；3C 已实现 ANY/QUORUM 短路、矩阵/动态扇出、FOR_EACH/WHILE、BRANCH quorum 逐人投票、V133 人工单阶段/实例重试。** 3D 已交付图编辑器、运行图、版本 diff、模板库与导入导出；3E.1/3E.2 已交付跨租户授权与模板共享；3E.3 已交付统一队列、资源锁、租户/全局配额、人工放行、企业审计与运营指标。未实现的控制器路由不进入机器契约基线。v1/二期继续使用上一节路由，v2 路由在本节定义。
 
 `lightningpom.pipeline.orchestration.enabled` 与 `lightningpom.pipeline.dag.enabled` 默认均为 `false`；关闭时拒绝保存/触发 v2。3A.2 起在两者打开后执行 v2，条件另受 `lightningpom.pipeline.conditions.enabled` 控制；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，ANY/QUORUM 与 BRANCH quorum 另受 `lightningpom.pipeline.joins.enabled=false` 控制，矩阵/循环分别受 `matrix.enabled=false` 与 `loops.enabled=false` 控制。RELEASE 自动重试在目标幂等声明落地前拒绝保存。
 
@@ -410,7 +410,7 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | `POST` | `/api/v1/pipeline-runs/{runId}/resume` | `RUN_PIPELINES` | — → 200 `PipelineRunView` | 仅人工 PAUSED；不绕过审批 |
 | `POST` | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | 校验审批人快照，重复投票幂等 |
 | `POST` | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | 拒绝后 run FAILED |
-| `GET` | `/api/v1/pipelines/{id}/chains` | `READ_PIPELINE_DETAILS` | 分页 → `ChainView` | 3B.2 仅同租户；跨租户 grant 尚未交付 |
+| `GET` | `/api/v1/pipelines/{id}/chains` | `READ_PIPELINE_DETAILS` | 分页 → `ChainView` | 3B.2 仅同租户；跨租户 grant 由 3E.1 交付 |
 | `POST` | `/api/v1/pipelines/{id}/chains` | `MANAGE_PIPELINE_CHAINS` | `SaveChain` → 201 `ChainView` | 同租户边；保存时校验环、上下限与载荷 |
 | `PATCH` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | `SaveChain` → 200 | 重跑环/上下限/载荷校验；`whenExpression=""` 清除条件 |
 | `DELETE` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | — → 204 | 软删除保留事件历史 |
@@ -424,16 +424,19 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | POST | `/api/v1/pipeline-templates/{id}/shares` | `MANAGE_PIPELINE_TEMPLATES` | `{granteeTenantId,scopes,expiresAtEpochMillis?}` → 201 | 默认关闭 |
 | GET | `/api/v1/pipeline-template-shares` | `MANAGE_PIPELINE_TEMPLATES` | `?direction=&state=` → 分页 | 发出/收到 |
 | POST | `/api/v1/pipeline-template-shares/{shareId}/approve` | `MANAGE_PIPELINE_TEMPLATES` | `{comment?}` → 200 | 接收方管理员批准 |
-| POST | `/api/v1/pipeline-template-shares/{shareId}/revoke` | `MANAGE_PIPELINE_TEMPLATES` | `{reason}` → 200 | 阻止未来实例化 |
+| `POST` | `/api/v1/pipeline-template-shares/{shareId}/revoke` | `MANAGE_PIPELINE_TEMPLATES` | `{reason}` → 200 | 阻止未来实例化 |
 | POST | `/api/v1/pipeline-templates/{id}/instantiate` | `MANAGE_PIPELINE_TEMPLATES` | `{name,resourceBindings,parameterValues?}` → 201 | 绑定本租户资源与 secret 引用 |
-| GET/PUT | `/api/v1/pipeline-admin/limits` | `MANAGE_PIPELINE_QUOTA` | `ConcurrencyPolicy` → 200 | 平台管理员，乐观版本 |
-| GET | `/api/v1/pipeline-admin/queue` | `MANAGE_PIPELINE_QUOTA` | 分页 → `QueueItemView` | run/stage 准入队列 |
-| POST | `/api/v1/pipeline-admin/queue/{queueItemId}/admit` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 放行 |
-| POST | `/api/v1/pipeline-admin/queue/{queueItemId}/expire` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 过期 |
+| `GET` | `/api/v1/pipeline-admin/limits` | `MANAGE_PIPELINE_QUOTA` | 分页 → `ConcurrencyPolicyView` | 平台管理员 |
+| `PUT` | `/api/v1/pipeline-admin/limits` | `MANAGE_PIPELINE_QUOTA` | `ConcurrencyPolicy` → 200 | 平台管理员，乐观版本 |
+| `GET` | `/api/v1/pipeline-admin/queue` | `MANAGE_PIPELINE_QUOTA` | 分页 → `QueueItemView` | run/stage 准入队列 |
+| `POST` | `/api/v1/pipeline-admin/queue/{queueItemId}/admit` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 放行 |
+| `POST` | `/api/v1/pipeline-admin/queue/{queueItemId}/expire` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 过期 |
 
 `PipelineDefinitionV2` 在二期 `SaveStage` 上增加 `dependsOn/when/join/retry/matrix/repeat/pipeline/outputs/concurrencyKey/approval`，并增加定义级 `parameters/concurrency/defaultFailurePolicy/runTimeoutSeconds/maxParallelStages/maxParallelInstances`。v2 不得使用 `parallelGroup`。`SaveChain.parameterMapping` 只接受上游参数/输出/系统事实的只读引用；跨租户 grant scope 限定为 `TRIGGER/CALL/READ_STATUS/READ_OUTPUT/READ_ARTIFACT/READ_LOG`。
 
-3B.2 的链仅限同租户：`onStatus` 默认 `SUCCEEDED`，`onBusy` 默认 `SKIP`，`queueTtlSeconds` 默认 3600；上游终态在同事务写 outbox 与 `chain_enqueued_at`，下游幂等键为 `chain:<eventId>`。忙时 `SKIP` 记 `DOWNSTREAM_ACTIVE`，`QUEUE` 创建受 TTL 约束的 v2 排队 run；每上游最多 8 条出边、每下游最多 32 条入边、每下游最多 100 个排队 run，链深最多 16。事件过期记 `CHAIN_STALE`，深度或 lineage 环命中记 `CHAIN_DEPTH_EXCEEDED/CHAIN_CYCLE`，载荷无效记 `CHAIN_PAYLOAD_INVALID`。跨租户 grant、模板共享和统一队列表仍属 3E。
+3B.2 的链仅限同租户：`onStatus` 默认 `SUCCEEDED`，`onBusy` 默认 `SKIP`，`queueTtlSeconds` 默认 3600；上游终态在同事务写 outbox 与 `chain_enqueued_at`，下游幂等键为 `chain:<eventId>`。忙时 `SKIP` 记 `DOWNSTREAM_ACTIVE`，`QUEUE` 创建受 TTL 约束的 v2 排队 run；每上游最多 8 条出边、每下游最多 32 条入边、每下游最多 100 个排队 run，链深最多 16。事件过期记 `CHAIN_STALE`，深度或 lineage 环命中记 `CHAIN_DEPTH_EXCEEDED/CHAIN_CYCLE`，载荷无效记 `CHAIN_PAYLOAD_INVALID`。跨租户模板共享由 3E.2 交付；统一队列、资源锁、租户/全局配额与人工放行由 3E.3 交付。
+
+跨租户读取沿用现有 run/日志/产物路由，但必须先通过双边 grant 的 `READ_STATUS/READ_OUTPUT/READ_LOG/READ_ARTIFACT` scope；run 详情只返回 `CrossTenantRunView`（状态、原因、时间与显式授权的输出），不返回定义快照。日志仅开放 BUILD/SCRIPT/RELEASE/NOTIFY 白名单并脱敏；每次读取写 `pipeline.grant.read`。
 
 v2 run 状态增加 `CANCELLING`；stage 增加 `PENDING`。终态优先级为 `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`。`dryRun=true` 已交付：目标为 `SUCCEEDED + executionMode=DRY_RUN`，所有阶段 `SKIPPED/DRY_RUN`，不执行外部副作用、不创建子 run、不写链事件。审批视图返回逐人 `votes`；BRANCH quorum 只在 `joins.enabled=true` 时开放。新错误码包括 `PIPELINE_GRAPH_INVALID`(422)、`PIPELINE_FORMAT_UNSUPPORTED`(409)、`PIPELINE_DAG_DISABLED`(409)、`PIPELINE_CONDITION_INVALID`(422)、`PIPELINE_LIMIT_EXCEEDED`(422)、`PIPELINE_CHAIN_CONFLICT`(409)、`PIPELINE_CHAIN_CYCLE`(409)、`PIPELINE_CHAIN_INVALID`(422)、`PIPELINE_CHAIN_LIMIT`(409)、`PIPELINE_CHAIN_DISABLED`(409)、`PIPELINE_QUEUE_FULL`(409)、`PIPELINE_CONCURRENCY_LIMIT`(409)、`PIPELINE_GRANT_REQUIRED|EXPIRED`(403)、`PIPELINE_TEMPLATE_BINDING_INVALID`(422)、`PIPELINE_STAGE_NOT_RETRYABLE`(409)、`PIPELINE_IDEMPOTENCY_CONFLICT`(409)。完整字段与迁移见流水线需求文档 §17.9–§17.10。
 
@@ -597,5 +600,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-28 · 三期 3C 高级编排（不占 T 格；**路由 279 → 280、迁移 132 → 133、表 98 → 99、审计动词 160 → 161**；帧/动作/菜单不变）· `sha256:4cfafd753905fa37aedde4aedf01a367f2b39cd7dc18f5d4f38a877fca596da2` · 新增 ANY/QUORUM 阈值与短路取消、矩阵/动态扇出、FOR_EACH/WHILE、父子实例聚合与输出汇总、BRANCH quorum 逐人投票/CAS、V133 人工阶段/实例重试幂等请求与 `pipeline.run.retry.stage`；运行详情支持实例折叠、审批票数和阶段重试。旧 attempt、日志与产物不覆盖，v1 路径不变。
 - 2026-11-28 · 三期 3D 工作台契约（不占 T 格；**路由 280 → 282、迁移 133 → 134、审计动词 161 → 163**；帧/动作/菜单/表不变）· `sha256:315ac17141a55066df5be07ab14e08bcf5f1f5f52d5807ce1b596bcf43e28613` · 新增 JSON/YAML 导入导出、`graphEditorEnabled` 能力字段与扩展运行图 DTO（实例、attempt、耗时、条件/join、队列、子 run、阻塞原因）；V134 补齐 `pipeline.import/export` 审计动词。导入默认禁用且限制 4 MiB，导出不含 secret 明文。
 - 2026-11-29 · 三期 3E.1 跨租户授权（不占 T 格；**路由 282 → 286、动作 52 → 53、迁移 134 → 135、审计动词 163 → 166**；帧/菜单/表不变）· `sha256:4fe8150d8f7b7d6ddccc71dc774474647ce12c9ff76dc26a3a0cb4af527c018b` · 新增 `GET/POST /api/v1/pipeline-grants`、`POST /api/v1/pipeline-grants/{grantId}/approve|revoke` 与 `MANAGE_PIPELINE_GRANTS`（仅 OWNER）；grant 双边镜像（同 grantId、INBOUND/OUTBOUND）、批准生成对端镜像、撤销双边停触发；跨租户链必须引用 OUTBOUND 镜像且双边 approved/enabled/未过期，派发前双边重校验，`SKIPPED/GRANT_REQUIRED|GRANT_EXPIRED`，错误码 `PIPELINE_GRANT_INVALID`(422)/`PIPELINE_GRANT_REQUIRED`(403)/`PIPELINE_GRANT_EXPIRED`(403)；V135 种入 `pipeline.grant.create/approve/revoke`；双方租户各写审计。scope 固定 6 枚举，无写权限。
+- 2026-11-29 · 三期 3E.2 跨租户模板共享（不占 T 格；**路由 286 → 290、动作 53 → 54、迁移 135 → 136、审计动词 166 → 169**；帧/菜单/表不变）· `sha256:a3f4d88a72031e154b499b2a00367a83a2f04f60947f0f71002faa93d87dc7aa` · 新增 `POST /api/v1/pipeline-templates/{id}/shares`、`GET /api/v1/pipeline-template-shares`、`POST /api/v1/pipeline-template-shares/{shareId}/approve|revoke` 与 `MANAGE_PIPELINE_TEMPLATES`（OWNER/OPERATOR）；共享行存于所有者租户、接收方按 grantee 列批准，任一方撤销立即阻止未来实例化；可移植视图只输出占位符（`{{resource:stage.field}}` / `{{secret:stage.name}}`），不含所有者租户 id、真实资源 id、secret 引用或运行历史；实例化必须覆盖全部占位符且绑定当前租户的 BUILD_CONFIG/SCRIPT/AGENT/CHANNEL/SECRET，否则 `PIPELINE_TEMPLATE_BINDING_INVALID`(422)；单模板最多 50 租户；V136 种入 `pipeline.template.share/approve/revoke`；APPROVAL/PIPELINE 阶段因引用租户内人员/定义而不可跨租户共享。
+- 2026-11-29 · 三期 3E.3 企业准入与配额（不占 T 格；**路由 290 → 295、动作 54 → 55、迁移 136 → 137、审计动词 169 → 175**；帧/菜单/表不变）· `sha256:29a751ee87ac53fe0114cd2140519cd5f47d20bb18bfc01f0bab3bfd2aa7ed0d` · 新增统一 `pipeline_queue_item` CAS/claim/admit/expire/cancel、阶段资源锁、租户/全局配额、权重/FIFO/老化、TTL 与队列上限、平台 `/pipeline-admin/limits|queue` 管理与人工放行/过期；`MANAGE_PIPELINE_QUOTA` 仅平台管理员；V137 种入 `pipeline.queue.admit/expire/cancel`、`pipeline.quota.update`、`pipeline.grant.read/expire`；跨租户 run 状态/输出/日志/产物按双边 grant scope 校验并逐次审计；补齐阶段计数、重试、队列深度、并发占用、图阻塞、审批、矩阵/循环、链深度/延迟与表达式错误指标。
 
 ---

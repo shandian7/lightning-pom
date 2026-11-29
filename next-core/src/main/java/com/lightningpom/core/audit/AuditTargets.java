@@ -92,6 +92,13 @@ public final class AuditTargets {
     /** One tenant-local pipeline template, followed by its id. */
     public static final String PIPELINE_TEMPLATE = "pipeline-template/";
 
+    /** One cross-tenant template share, followed by its id; both tenants audit the same share id. */
+    public static final String PIPELINE_TEMPLATE_SHARE = "pipeline-template-share/";
+
+    public static final String PIPELINE_QUEUE = "pipeline-queue/";
+
+    public static final String PIPELINE_CONCURRENCY_POLICY = "pipeline-concurrency-policy/";
+
     /** One tenant role (D1), followed by its role id. */
     public static final String ROLE = "role/";
 

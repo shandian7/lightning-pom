@@ -85,7 +85,7 @@ The bootstrap administrator is created only when the user table is empty:
 ```bash
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='a-long-random-password' \
-  java -jar next-control-plane/target/next-control-plane-0.2.0-exec.jar --server.port=18081
+  java -jar next-control-plane/target/next-control-plane-0.2.1-exec.jar --server.port=18081
 ```
 
 MFA is optional by default: only accounts that enable and confirm an authenticator are

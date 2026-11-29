@@ -6,6 +6,26 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
+### Added
+
+- Pipeline capability pack close-out: per-key run slots and a tenant-wide run page in the
+  JDBC pipeline store, per-chain event pages, and a MySQL `SKIP LOCKED` claim path.
+- Resource-style pipeline trigger routes: `POST /api/v1/pipelines/{id}/triggers` creation,
+  optimistic-locked `PATCH` and `DELETE /api/v1/pipeline-triggers/{triggerId}`; the action and
+  menu catalogs cover the new capability menus (V138-V141, dual dialect).
+- Console: cross-tenant chain grants screen, counterparty and recent-event views, and
+  run-graph lineage; idempotent v1 run replay semantics are documented (same key returns the
+  original run, no parameter comparison).
+- Gate coverage for the new store paths on SQLite plus route, replay, migration,
+  port-wiring and row-scope inventory entries.
+
+### Changed
+
+- Behavior-preserving Java 25 modernization across modules: collection access, functional
+  interfaces, thread creation, exception parameters and byte encoding.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

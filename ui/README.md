@@ -23,7 +23,7 @@ export JAVA_HOME=…/jdk-25.0.5.1+2/Contents/Home
 mvn -B -ntp -o -pl next-control-plane -am package -DskipTests
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=localadmin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
-  java -jar next-control-plane/target/next-control-plane-0.2.0-exec.jar --server.port=18081
+  java -jar next-control-plane/target/next-control-plane-0.2.1-exec.jar --server.port=18081
 
 # 前端
 cd ui && pnpm install && pnpm dev      # http://127.0.0.1:5173，/api 走同源代理
@@ -53,7 +53,7 @@ pnpm clone:check                       # jscpd：100 token / 5 行，重复行�
 # 1) 控制面，带引导管理员（与第 3 步的凭据同名）
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=localadmin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
-  java -jar next-control-plane/target/next-control-plane-0.2.0-exec.jar --server.port=18081
+  java -jar next-control-plane/target/next-control-plane-0.2.1-exec.jar --server.port=18081
 
 # 2) Chrome 开远程调试（可选；不启动时脚本会自己找 Chrome）
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \

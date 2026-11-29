@@ -58,6 +58,13 @@ class AuditActionVocabularyInventoryTest {
     /** action -> the class that declares it and what a reader of the chain is being told. */
     private static final Map<String, String> VOCABULARY = new LinkedHashMap<>();
 
+    /**
+     * Verbs that were renamed but must stay seeded: historical audit rows already carry them, so the rows
+     * remain part of the vocabulary even though current code no longer emits them.
+     */
+    private static final Set<String> LEGACY_VERBS =
+            Set.of("pipeline.pause", "pipeline.resume", "pipeline.chain.dispatch");
+
     /** The first segment of every action; a new family is a navigability decision, not a naming whim. */
     private static final List<String> FAMILIES = List.of(
             "rbac",
@@ -132,8 +139,14 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");
         VOCABULARY.put("pipeline.cancel", "RunPipelineUseCase - a pipeline cancellation was requested");
         VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");
-        VOCABULARY.put("pipeline.pause", "RunPipelineUseCase - an operator manually paused a running pipeline");
-        VOCABULARY.put("pipeline.resume", "RunPipelineUseCase - an operator resumed a manually paused pipeline");
+        VOCABULARY.put("pipeline.pause", "RunPipelineUseCase - legacy phase-two pause verb retained for history");
+        VOCABULARY.put("pipeline.resume", "RunPipelineUseCase - legacy phase-two resume verb retained for history");
+        VOCABULARY.put(
+                "pipeline.run.pause",
+                "RunPipelineUseCase - an operator manually paused a running pipeline (V139 spec name)");
+        VOCABULARY.put(
+                "pipeline.run.resume",
+                "RunPipelineUseCase - an operator resumed a manually paused pipeline (V139 spec name)");
         VOCABULARY.put(
                 "pipeline.run.retry.stage",
                 "RetryPipelineStageUseCase - a terminal aggregate stage or matrix instance and its descendants were reset");
@@ -141,7 +154,12 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.chain.create", "ManagePipelineChainsUseCase - a same-tenant chain edge was created");
         VOCABULARY.put("pipeline.chain.update", "ManagePipelineChainsUseCase - a chain edge was edited or enabled");
         VOCABULARY.put("pipeline.chain.delete", "ManagePipelineChainsUseCase - a chain edge was soft-deleted");
-        VOCABULARY.put("pipeline.chain.dispatch", "PipelineChainReconciler - a chain event started one downstream run");
+        VOCABULARY.put(
+                "pipeline.chain.dispatch",
+                "PipelineChainReconciler - legacy phase-three dispatch verb retained for history");
+        VOCABULARY.put(
+                "pipeline.chain.fire",
+                "PipelineChainReconciler - a chain event started one downstream run (V139 spec name)");
         VOCABULARY.put("pipeline.chain.skip", "PipelineChainReconciler - a chain event was skipped with a reason");
         VOCABULARY.put("pipeline.chain.fail", "PipelineChainReconciler - a chain event exhausted its dispatch retries");
         VOCABULARY.put(
@@ -593,6 +611,9 @@ class AuditActionVocabularyInventoryTest {
         Map<String, List<String>> found = writtenActions();
         List<String> stale = new ArrayList<>();
         for (Map.Entry<String, String> row : VOCABULARY.entrySet()) {
+            if (LEGACY_VERBS.contains(row.getKey())) {
+                continue;
+            }
             List<String> owners = found.get(row.getKey());
             String expected = row.getValue().split(" - ", 2)[0];
             if (owners == null) {

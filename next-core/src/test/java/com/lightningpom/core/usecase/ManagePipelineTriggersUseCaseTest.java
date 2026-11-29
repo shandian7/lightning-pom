@@ -183,6 +183,102 @@ class ManagePipelineTriggersUseCaseTest {
         }
 
         @Override
+        public Optional<PipelineTrigger> find(UUID tenantId, UUID triggerId) {
+            return rows.values().stream()
+                    .flatMap(List::stream)
+                    .filter(row -> row.tenantId().equals(tenantId) && row.id().equals(triggerId))
+                    .findFirst();
+        }
+
+        @Override
+        public boolean updateCron(
+                UUID tenantId,
+                UUID triggerId,
+                String cronExpression,
+                String timezone,
+                boolean enabled,
+                Instant nextFireAt,
+                Instant expectedUpdatedAt,
+                Instant now) {
+            for (List<PipelineTrigger> list : rows.values()) {
+                for (int i = 0; i < list.size(); i++) {
+                    PipelineTrigger row = list.get(i);
+                    if (row.id().equals(triggerId)
+                            && row.kind() == PipelineTriggerKind.CRON
+                            && row.updatedAt().toEpochMilli() == expectedUpdatedAt.toEpochMilli()) {
+                        list.set(
+                                i,
+                                new PipelineTrigger(
+                                        row.id(),
+                                        row.tenantId(),
+                                        row.definitionId(),
+                                        row.kind(),
+                                        cronExpression,
+                                        timezone,
+                                        row.secret(),
+                                        enabled,
+                                        nextFireAt,
+                                        row.lastFiredAt(),
+                                        row.lastMissedAt(),
+                                        row.minIntervalSeconds(),
+                                        null,
+                                        null,
+                                        row.createdAt(),
+                                        now));
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean updateHookEnabled(
+                UUID tenantId, UUID triggerId, boolean enabled, Instant expectedUpdatedAt, Instant now) {
+            for (List<PipelineTrigger> list : rows.values()) {
+                for (int i = 0; i < list.size(); i++) {
+                    PipelineTrigger row = list.get(i);
+                    if (row.id().equals(triggerId)
+                            && row.kind() == PipelineTriggerKind.HOOK
+                            && row.updatedAt().toEpochMilli() == expectedUpdatedAt.toEpochMilli()) {
+                        list.set(
+                                i,
+                                new PipelineTrigger(
+                                        row.id(),
+                                        row.tenantId(),
+                                        row.definitionId(),
+                                        row.kind(),
+                                        row.cronExpression(),
+                                        row.timezone(),
+                                        row.secret(),
+                                        enabled,
+                                        row.nextFireAt(),
+                                        row.lastFiredAt(),
+                                        row.lastMissedAt(),
+                                        row.minIntervalSeconds(),
+                                        row.claimToken(),
+                                        row.claimExpiresAt(),
+                                        row.createdAt(),
+                                        now));
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean deleteById(UUID tenantId, UUID triggerId) {
+            for (List<PipelineTrigger> list : rows.values()) {
+                if (list.removeIf(
+                        row -> row.tenantId().equals(tenantId) && row.id().equals(triggerId))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
         public void upsertCron(
                 UUID tenantId,
                 UUID definitionId,

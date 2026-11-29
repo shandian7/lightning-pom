@@ -56,7 +56,7 @@ public record PipelineChainTrigger(
         Objects.requireNonNull(updatedBy, "updatedBy");
         Objects.requireNonNull(updatedAt, "updatedAt");
         if (upstreamDefinitionId.equals(downstreamDefinitionId)) {
-            throw new IllegalArgumentException("a pipeline chain cannot target itself");
+            throw new PipelineChainInvalidException("a pipeline chain cannot target its own definition");
         }
         if (downstreamDefinitionVersion != null && downstreamDefinitionVersion < 1) {
             throw new IllegalArgumentException("downstream definition version must be positive");

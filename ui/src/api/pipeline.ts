@@ -609,6 +609,7 @@ export interface PipelineChainView {
   whenExpression: string | null;
   onBusy: PipelineChainOnBusy;
   queueTtlSeconds: number;
+  grantId: string | null;
   enabled: boolean;
   createdAtEpochMillis: number;
   updatedAtEpochMillis: number;
@@ -622,6 +623,7 @@ export interface PipelineChainWrite {
   whenExpression?: string | null;
   onBusy?: PipelineChainOnBusy;
   queueTtlSeconds?: number;
+  grantId?: string | null;
   enabled?: boolean;
 }
 
@@ -1329,6 +1331,76 @@ export async function revokePipelineTemplateShare(
   return (await jsonOrFail(response)) as PipelineTemplateShareView | Failure;
 }
 
+export type PipelineGrantDirection = 'INBOUND' | 'OUTBOUND';
+export type PipelineGrantScope =
+  | 'TRIGGER'
+  | 'CALL'
+  | 'READ_STATUS'
+  | 'READ_OUTPUT'
+  | 'READ_ARTIFACT'
+  | 'READ_LOG';
+
+export interface PipelineGrantView {
+  id: string;
+  tenantId: string;
+  direction: PipelineGrantDirection;
+  counterpartyTenantId: string;
+  upstreamDefinitionId: string;
+  downstreamDefinitionId: string;
+  scopes: PipelineGrantScope[];
+  enabled: boolean;
+  approved: boolean;
+  expiresAtEpochMillis: number | null;
+  createdAtEpochMillis: number;
+  updatedAtEpochMillis: number;
+}
+
+export interface PipelineGrantWrite {
+  direction: PipelineGrantDirection;
+  counterpartyTenantId: string;
+  upstreamDefinitionId: string;
+  downstreamDefinitionId: string;
+  scopes: PipelineGrantScope[];
+  enabled?: boolean;
+  expiresAtEpochMillis?: number | null;
+}
+
+export async function listPipelineGrants(
+  direction?: PipelineGrantDirection | null,
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+): Promise<Page<PipelineGrantView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  if (direction) query.set('direction', direction);
+  const response = await call(`/api/v1/pipeline-grants?${query}` as ApiCallPath);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineGrantView> | Failure;
+}
+
+export async function createPipelineGrant(
+  body: PipelineGrantWrite,
+): Promise<PipelineGrantView | Failure> {
+  const response = await write('POST', '/api/v1/pipeline-grants' as ApiCallPath, body);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineGrantView | Failure;
+}
+
+export async function approvePipelineGrant(grantId: string): Promise<PipelineGrantView | Failure> {
+  const response = await post(`/api/v1/pipeline-grants/${grantId}/approve` as ApiCallPath, {});
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineGrantView | Failure;
+}
+
+export async function revokePipelineGrant(grantId: string): Promise<PipelineGrantView | Failure> {
+  const response = await post(`/api/v1/pipeline-grants/${grantId}/revoke` as ApiCallPath, {});
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as PipelineGrantView | Failure;
+}
+
 export async function savePipelineAsTemplate(
   definitionId: string,
   name: string,
@@ -1342,6 +1414,7 @@ export async function savePipelineAsTemplate(
 
 export interface PipelineTriggerView {
   id: string;
+  definitionId: string;
   kind: PipelineTriggerKind;
   cronExpression: string | null;
   timezone: string | null;
@@ -1350,6 +1423,7 @@ export interface PipelineTriggerView {
   lastFiredAtEpochMillis: number | null;
   lastMissedAtEpochMillis: number | null;
   minIntervalSeconds: number;
+  updatedAtEpochMillis: number | null;
   secretConfigured: boolean;
 }
 
@@ -1475,6 +1549,18 @@ export async function listPipelineChainEvents(
 ): Promise<Page<PipelineChainEventView> | Failure> {
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   const response = await call(`${runPath(runId)}/chain-events?${query}`);
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  return (await jsonOrFail(response)) as Page<PipelineChainEventView> | Failure;
+}
+
+export async function listPipelineChainEventsForChain(
+  chainId: string,
+  current = 1,
+  size = DEFAULT_PAGE_SIZE,
+): Promise<Page<PipelineChainEventView> | Failure> {
+  const query = new URLSearchParams({ current: String(current), size: String(size) });
+  const response = await call(`/api/v1/pipeline-chains/${chainId}/events?${query}` as ApiCallPath);
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
   return (await jsonOrFail(response)) as Page<PipelineChainEventView> | Failure;

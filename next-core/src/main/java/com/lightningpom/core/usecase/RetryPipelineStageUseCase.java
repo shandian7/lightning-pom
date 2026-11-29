@@ -63,7 +63,7 @@ public final class RetryPipelineStageUseCase {
             String targetKey,
             String idempotencyKey,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.RUN_PIPELINES, tenant);
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
             throw new PipelineStageNotRetryableException("idempotencyKey is required and at most 128 characters");
         }

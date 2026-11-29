@@ -3,6 +3,8 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.controlplane.pipeline.PipelineArtifactService;
 import com.lightningpom.controlplane.pipeline.PipelineFiles;
 import com.lightningpom.core.Uuids;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
@@ -27,8 +29,11 @@ import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
+import com.lightningpom.core.usecase.ManagePipelinesUseCase;
 import com.lightningpom.core.usecase.RetryPipelineStageUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
@@ -67,6 +72,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PipelineRunController {
 
     private final ViewPipelineUseCase view;
+    private final ManagePipelinesUseCase definitions;
     private final RunPipelineUseCase runs;
     private final DecidePipelineApprovalUseCase approvalDecisions;
     private final RetryPipelineStageUseCase stageRetries;
@@ -79,6 +85,7 @@ public class PipelineRunController {
 
     public PipelineRunController(
             ViewPipelineUseCase view,
+            ManagePipelinesUseCase definitions,
             RunPipelineUseCase runs,
             DecidePipelineApprovalUseCase approvalDecisions,
             RetryPipelineStageUseCase stageRetries,
@@ -88,6 +95,7 @@ public class PipelineRunController {
             PipelineFiles files,
             Clock clock) {
         this.view = view;
+        this.definitions = definitions;
         this.runs = runs;
         this.approvalDecisions = approvalDecisions;
         this.stageRetries = stageRetries;
@@ -96,6 +104,36 @@ public class PipelineRunController {
         this.artifacts = artifacts;
         this.files = files;
         this.clock = clock;
+    }
+
+    @GetMapping
+    public PageResult<PipelineRunListItemView> list(
+            @AuthenticationPrincipal Principal caller,
+            @RequestParam(name = "definitionId", required = false) String definitionId,
+            @RequestParam(name = "status", required = false) PipelineRunStatus status,
+            @RequestParam(name = "from", required = false) Long from,
+            @RequestParam(name = "to", required = false) Long to,
+            @RequestParam(name = "current", required = false) Integer current,
+            @RequestParam(name = "size", required = false) Integer size) {
+        boolean details = PermissionContext.current() != null
+                && PermissionContext.current().allows(Action.READ_PIPELINE_DETAILS);
+        PageResult<PipelineRun> page = definitions.runs(
+                caller,
+                caller.tenant(),
+                definitionId == null ? null : Uuids.repository(definitionId),
+                status,
+                from == null ? null : Instant.ofEpochMilli(from),
+                to == null ? null : Instant.ofEpochMilli(to),
+                PageRequest.of(current, size));
+        return page.map(run -> new PipelineRunListItemView(
+                details ? run.id() : null,
+                run.definitionId(),
+                run.runNo(),
+                run.status(),
+                run.triggerSource(),
+                run.execution().executionMode(),
+                millis(run.startedAt()),
+                millis(run.endedAt())));
     }
 
     @GetMapping("/{runId}")
@@ -837,4 +875,14 @@ public class PipelineRunController {
     public record PausePipeline(String reason) {}
 
     public record PipelineRerunAccepted(UUID id) {}
+
+    public record PipelineRunListItemView(
+            UUID id,
+            UUID definitionId,
+            long runNo,
+            PipelineRunStatus status,
+            PipelineTriggerSource triggerSource,
+            PipelineExecutionMode executionMode,
+            Long startedAtEpochMillis,
+            Long endedAtEpochMillis) {}
 }

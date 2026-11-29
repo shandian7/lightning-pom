@@ -38,7 +38,17 @@ public interface PipelineChainStore {
 
     PageResult<PipelineChainEvent> events(UUID tenantId, UUID upstreamRunId, PageRequest page);
 
+    /** The newest events of one configured chain, newest first. */
+    PageResult<PipelineChainEvent> eventsForChain(UUID tenantId, UUID chainId, PageRequest page);
+
     List<PipelineChainEvent> dueEvents(Instant now, int limit);
+
+    /**
+     * Claims up to {@code limit} due events and returns them carrying their claim token. MySQL takes each
+     * row with {@code FOR UPDATE SKIP LOCKED} inside a transaction; SQLite and a store without a transaction
+     * manager keep the conditional-update CAS.
+     */
+    List<PipelineChainEvent> claimDueEvents(Instant now, Instant claimExpiresAt, int limit);
 
     boolean createEvent(PipelineChainEvent event);
 

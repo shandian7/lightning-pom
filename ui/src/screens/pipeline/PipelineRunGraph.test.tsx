@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PipelineGraphNode } from '../../api/api';
+import type { PipelineGraphNode, PipelineRunView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { PipelineRunGraph } from './PipelineRunGraph';
 
@@ -114,5 +114,115 @@ describe('pipeline run graph', () => {
     expect(inspect).toHaveBeenCalledWith('build');
     await userEvent.click(screen.getByRole('button', { name: '展开实例' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '折叠实例' })).toBeTruthy());
+  });
+
+  it('explains an ANY_TERMINAL edge and a QUORUM join result', async () => {
+    const joinNode: PipelineGraphNode = {
+      ...NODE,
+      id: 'build',
+      stageKey: 'build',
+      joinResult: 'QUORUM',
+      blockingReason: 'WAITING_DEPENDENCIES',
+    };
+    const upstream: PipelineGraphNode = {
+      ...NODE,
+      id: 'upstream',
+      stageKey: 'upstream',
+      positionIndex: 0,
+      parentId: null,
+      blockingReason: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf')
+          return new Response(JSON.stringify({ token: 'csrf', headerName: 'X-CSRF' }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        return new Response(
+          JSON.stringify({
+            nodes: [upstream, joinNode],
+            edges: [
+              {
+                id: 'edge-any',
+                from: 'upstream',
+                to: 'build',
+                fromStageKey: 'upstream',
+                toStageKey: 'build',
+                when: 'ANY_TERMINAL',
+                state: 'WAITING',
+              },
+            ],
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    render(
+      <PipelineRunGraph
+        runId="run-1"
+        active
+        snapshot={null}
+        report={report}
+        onInspectStage={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
+    expect(await screen.findByText('QUORUM')).toBeTruthy();
+    expect(screen.getByText(/任意终态/)).toBeTruthy();
+  });
+
+  it('shows the dry-run lineage and a windowed view of a large graph', async () => {
+    const nodes: PipelineGraphNode[] = Array.from({ length: 151 }, (_, index) => ({
+      ...NODE,
+      id: `stage-${index}`,
+      stageKey: `stage-${index}`,
+      positionIndex: index,
+      parentId: null,
+      blockingReason: null,
+    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf')
+          return new Response(JSON.stringify({ token: 'csrf', headerName: 'X-CSRF' }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        return new Response(JSON.stringify({ nodes, edges: [] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+    const run = {
+      id: 'run-1',
+      definitionId: 'pipe-1',
+      executionMode: 'DRY_RUN',
+      triggerSource: 'CHAIN',
+      parentRunId: 'parent-1',
+      rootRunId: 'root-1',
+      callDepth: 1,
+      chainDepth: 2,
+    } as PipelineRunView;
+
+    render(
+      <PipelineRunGraph
+        runId="run-1"
+        active
+        snapshot={null}
+        run={run}
+        report={report}
+        onInspectStage={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('试运行')).toBeTruthy();
+    expect(screen.getByText('parent-1')).toBeTruthy();
+    expect(screen.getByText(/可见 20 \/ 共 151 个阶段/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: '显示全部' }));
+    expect(screen.getByText(/可见 151 \/ 共 151 个阶段/)).toBeTruthy();
   });
 });

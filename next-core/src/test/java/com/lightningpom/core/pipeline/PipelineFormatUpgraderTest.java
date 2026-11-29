@@ -50,6 +50,20 @@ class PipelineFormatUpgraderTest {
     }
 
     @Test
+    void releaseV1ConfigBecomesAnExplicitV2TargetSet() {
+        PipelineDefinition source =
+                definition(stage("build", 0, PipelineRunIf.ON_SUCCESS, null), releaseStage("release", 1));
+
+        PipelineDraft draft = PipelineFormatUpgrader.upgrade(source);
+
+        PipelineDraft.Stage release = draft.stages().get(1);
+        assertEquals(2, release.configVersion());
+        assertEquals(List.of("build"), release.config().upstreamStageKeys());
+        assertEquals("build", release.config().targets().getFirst().upstreamStageKey());
+        assertTrue(release.configJson().contains("\"upstreamStageKeys\""));
+    }
+
+    @Test
     void refusesNonTrailingFinalizersAndAlreadyV2Definitions() {
         PipelineDefinition invalid = definition(
                 stage("notify", 0, PipelineRunIf.ALWAYS, null), stage("build", 1, PipelineRunIf.ON_SUCCESS, null));
@@ -92,6 +106,31 @@ class PipelineFormatUpgraderTest {
                 NOW,
                 null,
                 List.of(stages));
+    }
+
+    private static PipelineStageDefinition releaseStage(String key, int position) {
+        PipelineStageConfig config = PipelineStageConfig.release(
+                "build",
+                List.of(new PipelineReleaseTargetConfig(UUID.randomUUID(), "root", "app/current", true, null)),
+                null,
+                null);
+        return new PipelineStageDefinition(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                key,
+                PipelineStageKind.RELEASE,
+                position,
+                1,
+                config,
+                PipelineJson.writeConfig(config),
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                NOW,
+                NOW);
     }
 
     private static PipelineStageDefinition stage(String key, int position, PipelineRunIf runIf, String parallelGroup) {

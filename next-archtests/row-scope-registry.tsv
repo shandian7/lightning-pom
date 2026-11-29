@@ -26,6 +26,7 @@ AgentUpgradeStore	listApplying	SYSTEM	upgrade worker reconcile of applying jobs
 AgentStore	listRunners	SYSTEM	WebSocketBuildGateway picks a runner server-side during dispatch
 BuildReleaseFileStore	forTenant	SYSTEM	BuildReleaseRunner collects a tenant's files for release cleanup
 CommandBatchStore	claimDue	SYSTEM	dispatcher claims due batches
+PipelineChainStore	claimDueEvents	SYSTEM	chain dispatcher claims due outbox events for every tenant; MySQL takes them under FOR UPDATE SKIP LOCKED, sqlite claims each row with a conditional token update
 CommandBatchStore	staleQueued	SYSTEM	dispatcher finds stale queued runs
 CredentialRotationStore	secretRows	SYSTEM	rotation worker reads every secret row
 ServiceRuntimeStore	list	SYSTEM	alert snapshot builder (evaluation worker) reads tenant runtime

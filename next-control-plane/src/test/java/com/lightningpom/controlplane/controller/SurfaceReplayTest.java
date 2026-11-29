@@ -129,6 +129,8 @@ import tools.jackson.databind.node.ObjectNode;
             // stage list, and the recorded shape would be a coin toss between an empty list and one stage.
             "lightningpom.pipeline.poll-interval=3600000",
             "lightningpom.pipeline.reconcile-interval=3600000",
+            // The flow records the simulate route, which is gated on the editor capability rather than on a DTO bit.
+            "lightningpom.pipeline.graph-editor.enabled=true",
             "lightningpom.system.certificate-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             "lightningpom.system.backup-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         })

@@ -189,6 +189,7 @@ class PipelineActivityReconciliationTest {
                 "instance-a",
                 Duration.ofSeconds(90),
                 30,
+                Duration.ofSeconds(60),
                 15_000);
     }
 

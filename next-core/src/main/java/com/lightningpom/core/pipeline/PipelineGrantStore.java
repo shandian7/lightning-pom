@@ -26,6 +26,12 @@ public interface PipelineGrantStore {
             UUID downstreamDefinitionId);
 
     /**
+     * This tenant's OUTBOUND authorization for a definition pair, found without knowing the counterparty:
+     * a sub-pipeline reference names only the callee definition id, and the grant row supplies the tenant.
+     */
+    Optional<PipelineGrant> findOutbound(UUID tenantId, UUID upstreamDefinitionId, UUID downstreamDefinitionId);
+
+    /**
      * The originating half of a grant, found from the counterparty's side: the approver knows only the
      * grant id and their own tenant, never which tenant filed it.
      */

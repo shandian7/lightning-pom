@@ -6,6 +6,7 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
 import com.lightningpom.core.pipeline.PipelineConcurrency;
+import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
@@ -272,6 +273,7 @@ public class PipelineController {
     @PostMapping("/{id}/validate")
     public PipelineValidationResult validate(
             @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody SavePipeline body) {
+        requireGraphEditor();
         return definitions.validate(caller, caller.tenant(), Uuids.repository(id), draft(body), clock.instant());
     }
 
@@ -280,6 +282,7 @@ public class PipelineController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String id,
             @RequestBody(required = false) SimulatePipeline body) {
+        requireGraphEditor();
         PipelineSimulationResult result = simulations.simulate(
                 caller,
                 caller.tenant(),
@@ -509,6 +512,13 @@ public class PipelineController {
             case RELEASE, PIPELINE -> 3600;
             case APPROVAL -> 3600;
         };
+    }
+
+    /** The workbench routes have no meaning without the editor; a capability bit alone is not a gate. */
+    private void requireGraphEditor() {
+        if (!features.graphEditor()) {
+            throw new PipelineDagDisabledException("the pipeline graph editor is disabled");
+        }
     }
 
     private PipelineDefinitionView view(PipelineDefinition definition) {

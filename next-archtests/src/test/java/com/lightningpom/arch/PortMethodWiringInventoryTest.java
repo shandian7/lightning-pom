@@ -111,6 +111,17 @@ class PortMethodWiringInventoryTest {
                                 + " arbitrary-version door the trust model refuses. It stays because a future"
                                 + " rollback-to-a-named-release flow is the one legitimate caller, and deleting it"
                                 + " would leave that flow re-deriving the version from the tag list."));
+        out.putAll(Map.of(
+                "PipelineChainStore.dueEvents",
+                        "the read half of the chain outbox claim: production enters through claimDueEvents, which"
+                                + " composes this scan for the sqlite per-row path, so a caller outside the adapter"
+                                + " would reintroduce the read-then-claim race claimDueEvents closes. The sqlite chain"
+                                + " tests read the due set through it to hold the predicate without spending a lease.",
+                "PipelineChainStore.claimEvent",
+                        "the per-row CAS that claimDueEvents composes inside the adapter for non-MySQL engines; the"
+                                + " call sits in the adapter itself, and this scan counts only calls made from another"
+                                + " class, so it cannot see it. The sqlite claim tests call it directly to hold the"
+                                + " token and attempts semantics."));
         return Map.copyOf(out);
     }
 

@@ -1,5 +1,7 @@
 package com.lightningpom.core.pipeline;
 
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +42,13 @@ public interface PipelineStore {
     PipelineRunCreation createRun(PipelineDefinition definition, PipelineRun requested);
 
     PipelineRunPage runHistory(UUID tenantId, UUID definitionId, Long beforeRunNo, int limit);
+
+    /**
+     * Tenant-wide run listing with the v2 filters. The {@code from}/{@code to} window is applied to the
+     * run's creation time, which every row carries, so a QUEUED run is not silently excluded.
+     */
+    PageResult<PipelineRun> runPage(
+            UUID tenantId, UUID definitionId, PipelineRunStatus status, Instant from, Instant to, PageRequest page);
 
     List<PipelineRun> activeRuns(long afterCreatedAtEpochMillis, UUID afterId, int limit);
 

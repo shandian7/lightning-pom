@@ -31,7 +31,11 @@ const ALL_ACTIONS = [
   'MANAGE_PIPELINES',
   'MANAGE_PIPELINE_CHAINS',
   'MANAGE_PIPELINE_GRANTS',
+  'MANAGE_PIPELINE_QUOTA',
   'MANAGE_PIPELINE_TEMPLATES',
+  'MANAGE_PIPELINE_TRIGGERS',
+  'RUN_PIPELINES',
+  'CANCEL_PIPELINES',
   'MANAGE_RELEASE_ROLLBACK',
   'MANAGE_SCRIPTS',
   'MANAGE_SERVICES',
@@ -101,6 +105,10 @@ const ALL_MENUS = [
   'alerts.rule.write',
   'alerts.channel.write',
   'alerts.delivery.resend',
+  'pipelines.chains',
+  'pipelines.grants',
+  'pipelines.templates',
+  'pipelines.quota',
 ];
 
 const ALL_BUTTONS = [
@@ -133,6 +141,10 @@ const ALL_BUTTONS = [
   'alerts.rule.write',
   'alerts.channel.write',
   'alerts.delivery.resend',
+  'pipelines.chains',
+  'pipelines.grants',
+  'pipelines.templates',
+  'pipelines.quota',
 ];
 
 export const PERMISSIVE: PermissionView = {

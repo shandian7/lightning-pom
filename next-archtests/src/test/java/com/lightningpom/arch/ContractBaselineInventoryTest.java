@@ -314,18 +314,37 @@ class ContractBaselineInventoryTest {
         // parent, so doing all inserts before all deletes would lose the row.
         Pattern statement = Pattern.compile(
                 "\\('([^']+)', '(PAGE|BUTTON)', (NULL|'([^']*)'), (NULL|'([^']*)'), '([^']+)', (NULL|'([^']*)'), (\\d+)\\)"
-                        + "|DELETE FROM menu_item WHERE code (?:= '([^']+)'|IN \\(([^)]*)\\))");
+                        + "|DELETE FROM menu_item WHERE code (?:= '([^']+)'|IN \\(([^)]*)\\))"
+                        + "|UPDATE menu_item SET action_code = '([^']+)' WHERE code = '([^']+)'");
         Map<String, Seeded> seeded = new LinkedHashMap<>();
         for (String migration : migrations()) {
             String sql = read(repoRoot()
                     .resolve("next-infra-jdbc/src/main/resources/db/migration/sqlite")
                     .resolve(migration));
-            if (!sql.contains("INSERT INTO menu_item") && !sql.contains("DELETE FROM menu_item")) {
+            if (!sql.contains("INSERT INTO menu_item")
+                    && !sql.contains("DELETE FROM menu_item")
+                    && !sql.contains("UPDATE menu_item")) {
                 continue;
             }
             Matcher matcher = statement.matcher(sql);
             while (matcher.find()) {
-                if (matcher.group(1) != null) {
+                if (matcher.group(13) != null) {
+                    // A later migration may re-point an existing button at a finer action (V138 split run,
+                    // cancel and rerun out of MANAGE_PIPELINES). The row keeps its identity; only the action
+                    // changes, so the seed map is updated in place.
+                    Seeded previous = seeded.get(matcher.group(14));
+                    if (previous != null) {
+                        seeded.put(
+                                matcher.group(14),
+                                new Seeded(
+                                        previous.kind(),
+                                        previous.parent(),
+                                        previous.route(),
+                                        previous.titleKey(),
+                                        matcher.group(13),
+                                        previous.orderNo()));
+                    }
+                } else if (matcher.group(1) != null) {
                     seeded.put(
                             matcher.group(1),
                             new Seeded(

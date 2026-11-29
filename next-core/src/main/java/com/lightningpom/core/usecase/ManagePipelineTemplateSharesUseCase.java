@@ -12,6 +12,7 @@ import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineParameterResolver;
@@ -32,6 +33,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -111,6 +113,7 @@ public final class ManagePipelineTemplateSharesUseCase {
         }
         PipelineTemplate template = requireTemplate(tenant.value(), templateId);
         PipelineTemplatePortability.requirePortable(template.stages());
+        requireWithinSize(template);
         Set<Scope> effectiveScopes = scopes == null || scopes.isEmpty() ? Set.of(Scope.READ) : Set.copyOf(scopes);
         Instant expiresAt = expiresAtEpochMillis == null ? null : Instant.ofEpochMilli(expiresAtEpochMillis);
         if (expiresAt != null && !expiresAt.isAfter(now)) {
@@ -394,7 +397,20 @@ public final class ManagePipelineTemplateSharesUseCase {
                     now));
             return null;
         });
-        return PipelineTemplatePortability.portable(template);
+        return requireWithinSize(template, PipelineTemplatePortability.portable(template));
+    }
+
+    /** A portable body larger than 4 MiB is refused before it is stored or handed to another tenant. */
+    private static void requireWithinSize(PipelineTemplate template) {
+        requireWithinSize(template, null);
+    }
+
+    private static <T> T requireWithinSize(PipelineTemplate template, T portable) {
+        int bytes = PipelineJson.writeStages(template.stages()).getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > 4 * 1024 * 1024) {
+            throw new PipelineLimitExceededException("portable template exceeds 4 MiB");
+        }
+        return portable;
     }
 
     private PipelineTemplateShare requireVisibleShare(TenantId tenant, UUID shareId, Instant now) {

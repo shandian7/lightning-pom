@@ -363,6 +363,9 @@ type DeliberatelyUnmappedCode =
   | 'BUILD_HOOK_REJECTED'
   | 'PIPELINE_HOOK_REPLAY'
   | 'PIPELINE_HOOK_RATE_LIMITED'
+  // The trigger panel still uses the phase-two PUT /triggers/cron|hook routes; the v2 POST/PATCH/DELETE
+  // resource routes travel in the contract but have no button in this console yet.
+  | 'PIPELINE_TRIGGER_CONFLICT'
   // P2#17's bearer-token build trigger has no console UI yet (the door is called by CI); the four codes
   // travel in the contract and fall through to the status branch until a trigger panel is built.
   | 'BUILD_TRIGGER_REJECTED'

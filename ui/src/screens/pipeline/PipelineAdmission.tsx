@@ -457,7 +457,7 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
 export function PipelineAdmission(props: { report: Reporter; onBack: () => void }) {
   const permissions = usePermissions();
   if (!permissions.loaded) return <Spin />;
-  if (permissions.permissions?.platformAdmin !== true) {
+  if (!permissions.can('MANAGE_PIPELINE_QUOTA')) {
     return (
       <Card>
         <Alert type="warning" title={t('pipelines.admission.platformOnly')} />

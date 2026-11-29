@@ -141,6 +141,34 @@ class PipelineExpressionCompilerTest {
     }
 
     @Test
+    void secretAvailabilityIsBooleanWithoutReadingTheValue() {
+        PipelineExpressionScope scope = new PipelineExpressionScope(
+                Map.of("token", PipelineExpressionType.SECRET, "env", PipelineExpressionType.STRING),
+                null,
+                false,
+                false);
+
+        PipelineCompiledExpression expression =
+                PipelineExpressionCompiler.compile("isAvailable(params.token) && params.env == 'prod'", scope);
+        assertEquals(PipelineExpressionType.BOOLEAN, expression.type());
+        assertEquals(Set.of("params.token", "params.env"), expression.references());
+
+        PipelineCompiledExpression negated =
+                PipelineExpressionCompiler.compile("!isSet(params.token) || isAvailable(params.token)", scope);
+        assertEquals(PipelineExpressionType.BOOLEAN, negated.type());
+
+        assertThrows(
+                PipelineConditionInvalidException.class,
+                () -> PipelineExpressionCompiler.compile("isAvailable('literal')", scope));
+        assertThrows(
+                PipelineConditionInvalidException.class,
+                () -> PipelineExpressionCompiler.compile("isAvailable()", scope));
+        assertThrows(
+                PipelineConditionInvalidException.class,
+                () -> PipelineExpressionCompiler.compile("params.token", scope));
+    }
+
+    @Test
     void coalesceAndJsonPathKeepReadOnlyTypes() {
         PipelineExpressionScope scope =
                 new PipelineExpressionScope(Map.of("payload", PipelineExpressionType.JSON), null, false, false);

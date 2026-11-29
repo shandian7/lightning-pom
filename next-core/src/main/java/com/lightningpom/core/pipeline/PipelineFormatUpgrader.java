@@ -65,13 +65,23 @@ public final class PipelineFormatUpgrader {
         PipelineFailurePolicy failurePolicy = stage.failurePolicy() == PipelineFailurePolicy.STOP
                 ? PipelineFailurePolicy.STOP_PIPELINE
                 : stage.failurePolicy();
+        int configVersion = stage.configVersion();
+        PipelineStageConfig config = stage.config();
+        String configJson = stage.configJson();
+        if (stage.kind() == PipelineStageKind.RELEASE && stage.configVersion() == 1) {
+            PipelineStageConfigUpgrader.Upgraded upgraded =
+                    PipelineStageConfigUpgrader.upgrade(stage.kind(), stage.configVersion(), stage.config());
+            configVersion = upgraded.configVersion();
+            config = upgraded.config();
+            configJson = upgraded.configJson();
+        }
         return new PipelineDraft.Stage(
                 stage.stageKey(),
                 stage.kind(),
                 stage.positionIndex(),
-                stage.configVersion(),
-                stage.config(),
-                stage.configJson(),
+                configVersion,
+                config,
+                configJson,
                 failurePolicy,
                 stage.runIf(),
                 stage.timeoutSeconds(),

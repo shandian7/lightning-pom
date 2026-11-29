@@ -21,18 +21,22 @@ import {
   deletePipelineChain,
   isFailure,
   listPipelines,
+  listPipelineChainEventsForChain,
   listPipelineChains,
+  listPipelineGrants,
   updatePipelineChain,
   type Page,
+  type PipelineChainEventView,
   type PipelineChainOnBusy,
   type PipelineChainOnStatus,
   type PipelineChainView,
   type PipelineChainWrite,
   type PipelineDefinitionSummaryView,
+  type PipelineGrantView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
-import { Can } from '../../permissions/PermissionProvider';
+import { Can, usePermissions } from '../../permissions/PermissionProvider';
 
 const STATUSES: PipelineChainOnStatus[] = [
   'SUCCEEDED',
@@ -44,12 +48,15 @@ const STATUSES: PipelineChainOnStatus[] = [
 ];
 
 export function PipelineChains(props: { definitionId: string; report: Reporter }) {
+  const permissions = usePermissions();
   const onReadFailure = props.report('pipeline-chains-read');
   const onWriteFailure = props.report('pipeline-chains-write');
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
   const [page, setPage] = useState<Page<PipelineChainView> | null>(null);
   const [definitions, setDefinitions] = useState<PipelineDefinitionSummaryView[]>([]);
+  const [grants, setGrants] = useState<PipelineGrantView[]>([]);
+  const [grantId, setGrantId] = useState<string | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
   const [loading, setLoading] = useState(true);
@@ -63,11 +70,14 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
   const [enabled, setEnabled] = useState(true);
   const [parameterMapping, setParameterMapping] = useState('{}');
 
+  const mayReadGrants = permissions.can('MANAGE_PIPELINE_GRANTS');
+
   const reload = useCallback(async () => {
     setLoading(true);
-    const [chainAnswer, definitionAnswer] = await Promise.all([
+    const [chainAnswer, definitionAnswer, grantAnswer] = await Promise.all([
       listPipelineChains(props.definitionId, current, size),
       listPipelines(1, 200),
+      mayReadGrants ? listPipelineGrants('OUTBOUND', 1, 200) : Promise.resolve(null),
     ]);
     let good = true;
     if (isFailure(chainAnswer)) {
@@ -82,9 +92,14 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
     } else {
       setDefinitions(definitionAnswer.records);
     }
+    if (grantAnswer && !isFailure(grantAnswer) && Array.isArray(grantAnswer.records)) {
+      setGrants(
+        grantAnswer.records.filter((grant) => grant.upstreamDefinitionId === props.definitionId),
+      );
+    }
     if (good) onReadFailureRef.current(null);
     setLoading(false);
-  }, [props.definitionId, current, size]);
+  }, [props.definitionId, current, size, mayReadGrants]);
 
   useEffect(() => {
     void reload();
@@ -92,6 +107,7 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
 
   const open = (chain: PipelineChainView | 'new') => {
     setEditing(chain);
+    setGrantId(chain === 'new' ? null : chain.grantId);
     setDownstreamDefinitionId(chain === 'new' ? undefined : chain.downstreamDefinitionId);
     setOnStatus(chain === 'new' ? 'SUCCEEDED' : chain.onStatus);
     setWhenExpression(chain === 'new' ? '' : (chain.whenExpression ?? ''));
@@ -131,6 +147,7 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
       whenExpression: whenExpression.trim(),
       onBusy,
       queueTtlSeconds,
+      grantId,
       enabled,
     };
     setBusy(true);
@@ -166,12 +183,62 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
   const definitionName = (id: string) =>
     definitions.find((definition) => definition.id === id)?.name ?? id;
 
+  const now = Date.now();
+  const selectableGrants = grants.filter(
+    (grant) =>
+      grant.approved &&
+      grant.enabled &&
+      grant.scopes.includes('TRIGGER') &&
+      (grant.expiresAtEpochMillis == null || grant.expiresAtEpochMillis > now),
+  );
+
+  const grantFor = (chain: PipelineChainView) =>
+    chain.grantId ? (grants.find((grant) => grant.id === chain.grantId) ?? null) : null;
+
+  const grantState = (grant: PipelineGrantView) => {
+    if (!grant.enabled) return t('pipelines.grants.revoked');
+    if (grant.expiresAtEpochMillis != null && grant.expiresAtEpochMillis <= Date.now()) {
+      return t('pipelines.grants.expired');
+    }
+    return grant.approved ? t('pipelines.grants.approved') : t('pipelines.grants.pending');
+  };
+
   const columns = [
     {
       title: t('pipelines.chains.downstream'),
       key: 'downstream',
       render: (_: unknown, chain: PipelineChainView) =>
         definitionName(chain.downstreamDefinitionId),
+    },
+    {
+      title: t('pipelines.chains.counterparty'),
+      key: 'counterparty',
+      render: (_: unknown, chain: PipelineChainView) => {
+        if (!chain.grantId) return <Tag>{t('pipelines.chains.sameTenant')}</Tag>;
+        const grant = grantFor(chain);
+        return (
+          <Space wrap size={4}>
+            <Tag color="blue">{t('pipelines.chains.crossTenant')}</Tag>
+            <Typography.Text code>{grant?.counterpartyTenantId ?? chain.grantId}</Typography.Text>
+          </Space>
+        );
+      },
+    },
+    {
+      title: t('pipelines.chains.grantState'),
+      key: 'grantState',
+      render: (_: unknown, chain: PipelineChainView) => {
+        const grant = grantFor(chain);
+        if (!grant) return '—';
+        const state = grantState(grant);
+        const color =
+          state === t('pipelines.grants.approved')
+            ? 'green'
+            : state === t('pipelines.grants.pending')
+              ? 'orange'
+              : 'red';
+        return <Tag color={color}>{state}</Tag>;
+      },
     },
     {
       title: t('pipelines.chains.onStatus'),
@@ -243,6 +310,11 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
           dataSource={page?.records ?? []}
           columns={columns}
           pagination={false}
+          expandable={{
+            expandedRowRender: (chain) => (
+              <ChainRecentEvents chainId={chain.id} report={props.report} />
+            ),
+          }}
         />
         <Pagination
           current={current}
@@ -264,12 +336,39 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
         okButtonProps={{ disabled: !downstreamDefinitionId }}
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          <label htmlFor="chain-grant">
+            {t('pipelines.chains.grant')}
+            <Select
+              id="chain-grant"
+              style={{ width: '100%' }}
+              allowClear
+              value={grantId ?? undefined}
+              placeholder={t('pipelines.chains.sameTenant')}
+              onChange={(value) => {
+                const next = value ?? null;
+                setGrantId(next);
+                const grant = grants.find((item) => item.id === next);
+                if (grant) setDownstreamDefinitionId(grant.downstreamDefinitionId);
+              }}
+              options={selectableGrants.map((grant) => ({
+                value: grant.id,
+                label: `${grant.counterpartyTenantId} · ${grant.downstreamDefinitionId}`,
+              }))}
+            />
+          </label>
+          {grantId ? (
+            <Typography.Text type="secondary">
+              {t('pipelines.chains.counterparty')}:{' '}
+              {grants.find((grant) => grant.id === grantId)?.counterpartyTenantId ?? grantId}
+            </Typography.Text>
+          ) : null}
           <label htmlFor="chain-downstream">
             {t('pipelines.chains.downstream')}
             <Select
               id="chain-downstream"
               style={{ width: '100%' }}
               value={downstreamDefinitionId}
+              disabled={grantId != null}
               onChange={setDownstreamDefinitionId}
               options={definitions.map((definition) => ({
                 value: definition.id,
@@ -336,5 +435,83 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
         </Space>
       </Modal>
     </Card>
+  );
+}
+
+function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
+  const onReadFailure = props.report('pipeline-chain-events');
+  const onReadFailureRef = useRef(onReadFailure);
+  onReadFailureRef.current = onReadFailure;
+  const [page, setPage] = useState<Page<PipelineChainEventView> | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void listPipelineChainEventsForChain(props.chainId, 1, 5).then((answer) => {
+      if (!live) return;
+      if (isFailure(answer)) {
+        onReadFailureRef.current(answer);
+        setPage({ records: [], total: 0, current: 1, size: 5, pages: 0 });
+      } else if (Array.isArray(answer.records)) {
+        setPage(answer);
+        onReadFailureRef.current(null);
+      } else {
+        setPage({ records: [], total: 0, current: 1, size: 5, pages: 0 });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [props.chainId]);
+
+  return (
+    <Table
+      size="small"
+      rowKey="id"
+      loading={page === null}
+      dataSource={page?.records ?? []}
+      pagination={false}
+      columns={[
+        {
+          title: t('pipelines.chains.events.state'),
+          dataIndex: 'state',
+          key: 'state',
+          render: (state: string) => (
+            <Tag color={state === 'STARTED' ? 'success' : state === 'FAILED' ? 'error' : 'default'}>
+              {state}
+            </Tag>
+          ),
+        },
+        {
+          title: t('pipelines.chains.events.reason'),
+          dataIndex: 'reason',
+          key: 'reason',
+          render: (reason: string | null) => reason ?? '—',
+        },
+        {
+          title: t('pipelines.chains.events.downstream'),
+          dataIndex: 'downstreamRunId',
+          key: 'downstreamRunId',
+          render: (runId: string | null, event: PipelineChainEventView) =>
+            runId ? (
+              <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
+                {runId}
+              </Typography.Link>
+            ) : (
+              '—'
+            ),
+        },
+        {
+          title: t('pipelines.chains.events.attempts'),
+          dataIndex: 'attempts',
+          key: 'attempts',
+        },
+        {
+          title: t('pipelines.chains.events.created'),
+          dataIndex: 'createdAtEpochMillis',
+          key: 'createdAtEpochMillis',
+          render: (value: number) => new Date(value).toLocaleString(),
+        },
+      ]}
+    />
   );
 }

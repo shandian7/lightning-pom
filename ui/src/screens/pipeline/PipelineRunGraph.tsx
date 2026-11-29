@@ -1,5 +1,5 @@
 import { Alert, Button, Card, Descriptions, Space, Tag, Typography } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   getPipelineGraph,
   isFailure,
@@ -7,6 +7,7 @@ import {
   type PipelineGraphEdge,
   type PipelineGraphNode,
   type PipelineGraphView,
+  type PipelineRunView,
   type PipelineStageWrite,
 } from '../../api/api';
 import type { MessageKey } from '../../i18n/i18n';
@@ -16,12 +17,17 @@ import { t } from '../../i18n/i18n';
 import { criticalPath, isTerminalEdgeWhen } from './graphModel';
 import { PipelineGraphCanvas, type CanvasNode } from './PipelineGraphCanvas';
 
+const VIRTUALIZE_AFTER = 150;
+const WINDOW_COLUMNS = 20;
+
 function layoutRunGraph(
   graph: PipelineGraphView,
   expanded: Set<string>,
+  visiblePositions: Set<number> | null,
 ): { nodes: CanvasNode[]; instanceCounts: Map<string, number> } {
   const columns = new Map<number, PipelineGraphNode[]>();
   for (const node of graph.nodes) {
+    if (visiblePositions && !visiblePositions.has(node.positionIndex)) continue;
     const rows = columns.get(node.positionIndex) ?? [];
     rows.push(node);
     columns.set(node.positionIndex, rows);
@@ -99,6 +105,7 @@ export function PipelineRunGraph(props: {
   runId: string;
   active: boolean;
   snapshot: PipelineDefinitionSnapshot | null;
+  run?: PipelineRunView | null;
   report: Reporter;
   onInspectStage: (stageKey: string) => void;
 }) {
@@ -106,6 +113,7 @@ export function PipelineRunGraph(props: {
   const [graph, setGraph] = useState<PipelineGraphView>({ nodes: [], edges: [] });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [windowStart, setWindowStart] = useState<number | null>(0);
 
   const reload = useCallback(async () => {
     const answer = await getPipelineGraph(props.runId);
@@ -125,9 +133,30 @@ export function PipelineRunGraph(props: {
 
   useLiveRefresh(reload, { active: props.active, subject: props.runId });
 
+  useEffect(() => {
+    setWindowStart(0);
+  }, [props.runId]);
+
+  const positions = useMemo(
+    () =>
+      [...new Set(graph.nodes.map((node) => node.positionIndex))].sort(
+        (left, right) => left - right,
+      ),
+    [graph.nodes],
+  );
+  const virtual = graph.nodes.length > VIRTUALIZE_AFTER;
+  const visiblePositions = useMemo(() => {
+    if (!virtual || windowStart == null) return null;
+    return new Set(positions.slice(windowStart, windowStart + WINDOW_COLUMNS));
+  }, [virtual, windowStart, positions]);
   const { nodes, instanceCounts } = useMemo(
-    () => layoutRunGraph(graph, expanded),
-    [graph, expanded],
+    () => layoutRunGraph(graph, expanded, visiblePositions),
+    [graph, expanded, visiblePositions],
+  );
+  const visibleIds = useMemo(() => new Set(nodes.map((node) => node.id)), [nodes]);
+  const visibleEdges = useMemo(
+    () => graph.edges.filter((edge) => visibleIds.has(edge.from) && visibleIds.has(edge.to)),
+    [graph.edges, visibleIds],
   );
   const selected = graph.nodes.find((node) => node.id === selectedId) ?? null;
   const path = useMemo(() => {
@@ -160,9 +189,72 @@ export function PipelineRunGraph(props: {
   return (
     <Card size="small" title={t('pipelines.graph.title')}>
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        {props.run ? (
+          <Space wrap size={8}>
+            <Tag>{props.run.triggerSource}</Tag>
+            {props.run.executionMode === 'DRY_RUN' ? (
+              <Tag color="gold">{t('pipelines.graph.dryRun')}</Tag>
+            ) : null}
+            {props.run.parentRunId ? (
+              <Tag>
+                {t('pipelines.graph.parentRun')}:{' '}
+                <Typography.Link
+                  href={`#/pipelines/runs/${props.run.definitionId}/${props.run.parentRunId}`}
+                >
+                  {props.run.parentRunId}
+                </Typography.Link>
+              </Tag>
+            ) : null}
+            {props.run.rootRunId && props.run.rootRunId !== props.run.id ? (
+              <Tag>
+                {t('pipelines.graph.rootRun')}:{' '}
+                <Typography.Link
+                  href={`#/pipelines/runs/${props.run.definitionId}/${props.run.rootRunId}`}
+                >
+                  {props.run.rootRunId}
+                </Typography.Link>
+              </Tag>
+            ) : null}
+            <Tag>
+              {t('pipelines.graph.callDepth')}: {props.run.callDepth}
+            </Tag>
+            <Tag>
+              {t('pipelines.graph.chainDepth')}: {props.run.chainDepth}
+            </Tag>
+          </Space>
+        ) : null}
+        {virtual ? (
+          <Space wrap>
+            <Typography.Text type="secondary">
+              {t('pipelines.graph.windowCount', {
+                visible: nodes.length,
+                total: graph.nodes.length,
+              })}
+            </Typography.Text>
+            <Button
+              disabled={windowStart == null || windowStart === 0}
+              onClick={() =>
+                setWindowStart((current) =>
+                  current == null ? 0 : Math.max(0, current - WINDOW_COLUMNS),
+                )
+              }
+            >
+              {t('pipelines.graph.windowPrev')}
+            </Button>
+            <Button
+              disabled={windowStart == null || windowStart + WINDOW_COLUMNS >= positions.length}
+              onClick={() =>
+                setWindowStart((current) => (current == null ? 0 : current + WINDOW_COLUMNS))
+              }
+            >
+              {t('pipelines.graph.windowNext')}
+            </Button>
+            <Button onClick={() => setWindowStart(null)}>{t('pipelines.graph.windowAll')}</Button>
+          </Space>
+        ) : null}
         <PipelineGraphCanvas
           nodes={nodes}
-          edges={graph.edges.map((edge) => ({
+          edges={visibleEdges.map((edge) => ({
             id: edge.id,
             from: edge.from,
             to: edge.to,

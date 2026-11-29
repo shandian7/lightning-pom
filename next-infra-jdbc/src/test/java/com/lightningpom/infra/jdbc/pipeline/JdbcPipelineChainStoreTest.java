@@ -143,6 +143,47 @@ class JdbcPipelineChainStoreTest {
     }
 
     @Test
+    void claimDueEventsClaimsOnceAndReclaimsAnExpiredLease(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("chain-claim.db"))) {
+            JdbcTemplate jdbc = fixture.jdbc();
+            PipelineStore runs = new JdbcPipelineStore(
+                    jdbc,
+                    DatabaseVendor.SQLITE,
+                    new org.springframework.jdbc.datasource.DataSourceTransactionManager(fixture.dataSource()));
+            PipelineChainStore chains = new JdbcPipelineChainStore(jdbc, DatabaseVendor.SQLITE);
+            PipelineDefinition definition = definition();
+            runs.createDefinition(definition);
+            PipelineRun upstream = runs.createRun(definition, run(definition)).run();
+            PipelineChainTrigger chain = chain(definition.id(), UUID.randomUUID());
+            chains.create(chain);
+            PipelineChainEvent event = event(chain, upstream);
+            assertTrue(chains.createEvent(event));
+
+            List<PipelineChainEvent> first = chains.claimDueEvents(AT, AT.plusSeconds(30), 10);
+            assertEquals(1, first.size());
+            assertEquals(1, first.getFirst().attempts());
+            assertTrue(first.getFirst().claimToken() != null);
+            assertTrue(chains.claimDueEvents(AT, AT.plusSeconds(30), 10).isEmpty());
+            assertEquals(
+                    1, storedEvent(chains, upstream, event.id()).orElseThrow().attempts());
+
+            List<PipelineChainEvent> again = chains.claimDueEvents(AT.plusSeconds(31), AT.plusSeconds(61), 10);
+            assertEquals(1, again.size());
+            assertEquals(2, again.getFirst().attempts());
+            assertEquals(
+                    2, storedEvent(chains, upstream, event.id()).orElseThrow().attempts());
+            assertEquals(
+                    1,
+                    chains.eventsForChain(TENANT, chain.id(), PageRequest.of(1, 10))
+                            .total());
+            assertEquals(
+                    0,
+                    chains.eventsForChain(OTHER_TENANT, chain.id(), PageRequest.of(1, 10))
+                            .total());
+        }
+    }
+
+    @Test
     void skipFailRetryAndRetentionOnlyTouchTerminalEvents(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("chain-terminal.db"))) {
             JdbcTemplate jdbc = fixture.jdbc();

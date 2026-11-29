@@ -249,7 +249,7 @@ export function PipelineRunDetail(props: {
                     {t('pipelines.logs')}
                   </Button>
                   {TERMINAL_STAGES.includes(stage.status) ? (
-                    <Can action="MANAGE_PIPELINES">
+                    <Can action="RUN_PIPELINES">
                       <Button size="small" loading={busy} onClick={() => void retryStage(stage)}>
                         {t('pipelines.retryStage')}
                       </Button>
@@ -455,12 +455,14 @@ export function PipelineRunDetail(props: {
           </Typography.Title>
           {run ? <PipelineStatusTag status={run.status} /> : null}
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
-          <Can action="MANAGE_PIPELINES">
+          <Can action="CANCEL_PIPELINES">
             {run && ACTIVE.includes(run.status) ? (
               <Button danger loading={busy} onClick={() => void cancel()}>
                 {t('pipelines.cancel')}
               </Button>
             ) : null}
+          </Can>
+          <Can action="RUN_PIPELINES">
             {run && !ACTIVE.includes(run.status) && run.status !== 'SUCCEEDED' ? (
               <Button loading={busy} onClick={() => void rerun()}>
                 {t('pipelines.rerun')}
@@ -469,6 +471,9 @@ export function PipelineRunDetail(props: {
           </Can>
         </Space>
         {run?.status === 'ABNORMAL' ? <Alert type="error" title={t('pipelines.abnormal')} /> : null}
+        {run?.executionMode === 'DRY_RUN' ? (
+          <Alert type="info" title={t('pipelines.dryRun')} />
+        ) : null}
         {run ? (
           <Descriptions
             column={2}
@@ -480,6 +485,11 @@ export function PipelineRunDetail(props: {
               },
               { key: 'trigger', label: 'triggerSource', children: run.triggerSource },
               { key: 'actor', label: 'triggeredBy', children: run.triggeredBy },
+              { key: 'mode', label: 'executionMode', children: run.executionMode },
+              { key: 'parent', label: 'parentRunId', children: run.parentRunId ?? '—' },
+              { key: 'root', label: 'rootRunId', children: run.rootRunId ?? '—' },
+              { key: 'chainDepth', label: 'chainDepth', children: run.chainDepth },
+              { key: 'callDepth', label: 'callDepth', children: run.callDepth },
               {
                 key: 'started',
                 label: 'startedAtEpochMillis',
@@ -499,6 +509,7 @@ export function PipelineRunDetail(props: {
             runId={run.id}
             active={ACTIVE.includes(run.status)}
             snapshot={run.definitionSnapshot}
+            run={run}
             report={props.report}
             onInspectStage={inspectStage}
           />

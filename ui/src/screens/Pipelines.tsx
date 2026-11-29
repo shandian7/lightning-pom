@@ -17,9 +17,11 @@ import {
   Descriptions,
   Empty,
   Input,
+  InputNumber,
   Modal,
   Pagination,
   Popconfirm,
+  Result,
   Select,
   Space,
   Switch,
@@ -56,7 +58,9 @@ import {
   type Page,
   type PipelineDefinitionSummaryView,
   type PipelineDefinitionView,
+  type PipelineConcurrency,
   type PipelineFailurePolicy,
+  type PipelineParameter,
   type PipelineRunIf,
   type PipelineRunStatus,
   type PipelineRunSummaryView,
@@ -76,6 +80,7 @@ import { useHashRoute } from '../hooks/useHashRoute';
 import { Can, usePermissions } from '../permissions/PermissionProvider';
 import { PipelineAdmission } from './pipeline/PipelineAdmission';
 import { PipelineChains } from './pipeline/PipelineChains';
+import { PipelineGrants } from './pipeline/PipelineGrants';
 import { PipelineGraphEditor } from './pipeline/PipelineGraphEditor';
 import { PipelineRevisionPanel } from './pipeline/PipelineRevisionPanel';
 import { PipelineRunDetail } from './pipeline/PipelineRunDetail';
@@ -99,35 +104,58 @@ const KIND_OPTIONS = [
 
 export function PipelinesScreen(props: { report: Reporter }) {
   const { segments, navigate } = useHashRoute('pipelines');
+  const permissions = usePermissions();
   const runRoute = segments[1] === 'runs';
   const templateRoute = segments[1] === 'templates';
   const admissionRoute = segments[1] === 'admission';
+  const grantsRoute = segments[1] === 'grants';
   const definitionId = runRoute ? (segments[2] ?? null) : (segments[1] ?? null);
   const runId = runRoute ? (segments[3] ?? null) : null;
+  if (!permissions.loaded) {
+    return null;
+  }
+  const denied = <Result status="403" title={t('permission.denied')} />;
+  if (grantsRoute) {
+    return permissions.can('MANAGE_PIPELINE_GRANTS') ? (
+      <PipelineGrants report={props.report} onBack={() => navigate('')} />
+    ) : (
+      denied
+    );
+  }
   if (templateRoute) {
-    return (
+    return permissions.can('READ_PIPELINE_DETAILS') ? (
       <PipelineTemplates
         report={props.report}
         onBack={() => navigate('')}
         onOpenDefinition={(id) => navigate(id)}
       />
+    ) : (
+      denied
     );
   }
   if (admissionRoute) {
-    return <PipelineAdmission report={props.report} onBack={() => navigate('')} />;
+    const allowed =
+      permissions.permissions?.platformAdmin === true || permissions.can('MANAGE_PIPELINE_QUOTA');
+    return allowed ? (
+      <PipelineAdmission report={props.report} onBack={() => navigate('')} />
+    ) : (
+      denied
+    );
   }
   if (definitionId && runId) {
-    return (
+    return permissions.can('READ_PIPELINE_DETAILS') ? (
       <PipelineRunDetail
         runId={runId}
         definitionId={definitionId}
         report={props.report}
         onBack={() => navigate(definitionId)}
       />
+    ) : (
+      denied
     );
   }
   if (definitionId) {
-    return (
+    return permissions.can('READ_PIPELINE_DETAILS') ? (
       <PipelineDefinitionDetail
         id={definitionId}
         report={props.report}
@@ -135,6 +163,8 @@ export function PipelinesScreen(props: { report: Reporter }) {
         onOpen={(id) => navigate(id)}
         onRun={(id) => navigate(`runs/${definitionId}/${id}`)}
       />
+    ) : (
+      denied
     );
   }
   return (
@@ -142,6 +172,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
       report={props.report}
       onOpen={(id) => navigate(id)}
       onOpenTemplates={() => navigate('templates')}
+      onOpenGrants={() => navigate('grants')}
       onOpenAdmission={() => navigate('admission')}
     />
   );
@@ -151,6 +182,7 @@ function PipelineList(props: {
   report: Reporter;
   onOpen: (id: string) => void;
   onOpenTemplates: () => void;
+  onOpenGrants: () => void;
   onOpenAdmission: () => void;
 }) {
   const permissions = usePermissions();
@@ -194,6 +226,15 @@ function PipelineList(props: {
   const run = async (id: string) => {
     setBusy(id);
     const answer = await startPipeline(id);
+    setBusy(null);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    props.onOpen(`runs/${id}/${answer.id}`);
+  };
+
+  const dryRun = async (id: string) => {
+    setBusy(id);
+    const answer = await startPipeline(id, undefined, undefined, 5, true);
     setBusy(null);
     if (isFailure(answer)) return onWriteFailure(answer);
     onWriteFailure(null);
@@ -260,7 +301,7 @@ function PipelineList(props: {
           <Can action="READ_PIPELINE_DETAILS">
             <Button onClick={() => props.onOpen(row.id)}>{t('common.detail')}</Button>
           </Can>
-          <Can action="MANAGE_PIPELINES">
+          <Can action="RUN_PIPELINES">
             <Button
               type="primary"
               icon={<PlayCircleOutlined />}
@@ -270,6 +311,15 @@ function PipelineList(props: {
             >
               {t('pipelines.run')}
             </Button>
+            <Button
+              loading={busy === row.id}
+              disabled={!row.enabled}
+              onClick={() => void dryRun(row.id)}
+            >
+              {t('pipelines.dryRunAction')}
+            </Button>
+          </Can>
+          <Can action="MANAGE_PIPELINES">
             <Button
               icon={<EditOutlined />}
               aria-label={t('pipelines.edit')}
@@ -314,7 +364,11 @@ function PipelineList(props: {
           <Can action="READ_PIPELINE_DETAILS">
             <Button onClick={props.onOpenTemplates}>{t('pipelines.templates.title')}</Button>
           </Can>
-          {permissions.permissions?.platformAdmin === true ? (
+          <Can action="MANAGE_PIPELINE_GRANTS">
+            <Button onClick={props.onOpenGrants}>{t('pipelines.grants.title')}</Button>
+          </Can>
+          {permissions.permissions?.platformAdmin === true ||
+          permissions.can('MANAGE_PIPELINE_QUOTA') ? (
             <Button onClick={props.onOpenAdmission}>{t('pipelines.admission.title')}</Button>
           ) : null}
           <Input.Search
@@ -356,6 +410,7 @@ function PipelineList(props: {
       {editor ? (
         <PipelineEditor
           initial={editor === 'new' ? null : editor}
+          graphEditorEnabled={page?.records[0]?.graphEditorEnabled ?? true}
           onCancel={() => setEditor(null)}
           onSaved={() => {
             setEditor(null);
@@ -421,6 +476,15 @@ function PipelineDefinitionDetail(props: {
   const run = async () => {
     setBusy(true);
     const answer = await startPipeline(props.id);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    props.onRun(answer.id);
+  };
+
+  const dryRun = async () => {
+    setBusy(true);
+    const answer = await startPipeline(props.id, undefined, undefined, 5, true);
     setBusy(false);
     if (isFailure(answer)) return onWriteFailure(answer);
     onWriteFailure(null);
@@ -511,6 +575,8 @@ function PipelineDefinitionDetail(props: {
             <Button icon={<EditOutlined />} onClick={() => setEditor(true)}>
               {t('pipelines.edit')}
             </Button>
+          </Can>
+          <Can action="RUN_PIPELINES">
             <Button
               type="primary"
               icon={<PlayCircleOutlined />}
@@ -519,6 +585,11 @@ function PipelineDefinitionDetail(props: {
             >
               {t('pipelines.run')}
             </Button>
+            <Button loading={busy} onClick={() => void dryRun()}>
+              {t('pipelines.dryRunAction')}
+            </Button>
+          </Can>
+          <Can action="MANAGE_PIPELINES">
             <Button
               onClick={() => {
                 setTemplateName(`${definition?.name ?? 'pipeline'}-template`);
@@ -623,6 +694,7 @@ function PipelineDefinitionDetail(props: {
       {editor && definition ? (
         <PipelineEditor
           initial={definition}
+          graphEditorEnabled={definition.graphEditorEnabled}
           onCancel={() => setEditor(false)}
           onSaved={() => {
             setEditor(false);
@@ -644,6 +716,7 @@ type References = {
 
 function PipelineEditor(props: {
   initial: PipelineDefinitionView | null;
+  graphEditorEnabled: boolean;
   onCancel: () => void;
   onSaved: () => void;
   report: Reporter;
@@ -654,6 +727,13 @@ function PipelineEditor(props: {
     description: props.initial?.description ?? '',
     enabled: props.initial?.enabled ?? true,
     formatVersion: props.initial?.formatVersion ?? 1,
+    maxParallelStages: props.initial?.maxParallelStages ?? 8,
+    maxParallelInstances: props.initial?.maxParallelInstances ?? 100,
+    defaultFailurePolicy: props.initial?.defaultFailurePolicy
+      ? props.initial.defaultFailurePolicy
+      : ('STOP_PIPELINE' as PipelineFailurePolicy),
+    runTimeoutSeconds: props.initial?.runTimeoutSeconds ?? 86400,
+    concurrency: props.initial?.concurrency ?? null,
     stages: props.initial?.stages.map((stage) => ({ ...stage, config: { ...stage.config } })) ?? [
       newStage(),
     ],
@@ -675,6 +755,10 @@ function PipelineEditor(props: {
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [parametersText, setParametersText] = useState(() =>
+    JSON.stringify(props.initial?.parameters ?? [], null, 2),
+  );
+  const [concurrencyEnabled, setConcurrencyEnabled] = useState(Boolean(props.initial?.concurrency));
 
   useEffect(() => {
     void Promise.all([
@@ -751,6 +835,20 @@ function PipelineEditor(props: {
     history.update((current) => ({ ...current, ...patch }));
   };
 
+  const patchConcurrency = (patch: Partial<PipelineConcurrency>) => {
+    patchDraft({
+      concurrency: {
+        key: draft.concurrency?.key ?? '',
+        maxActiveRuns: draft.concurrency?.maxActiveRuns ?? 1,
+        maxActiveStages: draft.concurrency?.maxActiveStages ?? null,
+        onLimit: draft.concurrency?.onLimit ?? 'QUEUE',
+        queueTtlSeconds: draft.concurrency?.queueTtlSeconds ?? 3600,
+        priority: draft.concurrency?.priority ?? 5,
+        ...patch,
+      },
+    });
+  };
+
   const insertTemplate = async () => {
     if (!selectedTemplateId) return;
     const answer = await getPipelineTemplate(selectedTemplateId);
@@ -778,11 +876,41 @@ function PipelineEditor(props: {
   const save = async () => {
     setError(null);
     try {
+      let parameters: PipelineParameter[] | undefined;
+      if (formatVersion === 2) {
+        try {
+          const parsed = JSON.parse(parametersText);
+          if (!Array.isArray(parsed)) throw new Error('not an array');
+          parameters = parsed as PipelineParameter[];
+        } catch {
+          setError(t('pipelines.options.parametersInvalid'));
+          return;
+        }
+      }
       const body: PipelineWrite = {
         name,
         description,
         enabled,
         formatVersion,
+        ...(formatVersion === 2
+          ? {
+              maxParallelStages: draft.maxParallelStages,
+              maxParallelInstances: draft.maxParallelInstances,
+              defaultFailurePolicy: draft.defaultFailurePolicy,
+              runTimeoutSeconds: draft.runTimeoutSeconds,
+              parameters,
+              concurrency: concurrencyEnabled
+                ? (draft.concurrency ?? {
+                    key: '',
+                    maxActiveRuns: 1,
+                    maxActiveStages: null,
+                    onLimit: 'QUEUE',
+                    queueTtlSeconds: 3600,
+                    priority: 5,
+                  })
+                : null,
+            }
+          : {}),
         stages: stages.map((stage, index) => ({
           ...stage,
           positionIndex: index,
@@ -921,6 +1049,131 @@ function PipelineEditor(props: {
             </Space>
           </Card>
         ) : null}
+        {formatVersion === 2 ? (
+          <Card size="small" title={t('pipelines.options.title')}>
+            <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+              <Space wrap size={24}>
+                <label htmlFor="pipeline-max-stages">
+                  {t('pipelines.options.maxParallelStages')}
+                  <InputNumber
+                    id="pipeline-max-stages"
+                    min={1}
+                    max={64}
+                    value={draft.maxParallelStages}
+                    onChange={(value) => patchDraft({ maxParallelStages: value ?? 1 })}
+                  />
+                </label>
+                <label htmlFor="pipeline-max-instances">
+                  {t('pipelines.options.maxParallelInstances')}
+                  <InputNumber
+                    id="pipeline-max-instances"
+                    min={1}
+                    max={1000}
+                    value={draft.maxParallelInstances}
+                    onChange={(value) => patchDraft({ maxParallelInstances: value ?? 1 })}
+                  />
+                </label>
+                <label htmlFor="pipeline-failure-policy">
+                  {t('pipelines.options.defaultFailurePolicy')}
+                  <Select
+                    id="pipeline-failure-policy"
+                    value={draft.defaultFailurePolicy}
+                    onChange={(value) => patchDraft({ defaultFailurePolicy: value })}
+                    options={[
+                      { value: 'STOP_PIPELINE', label: 'STOP_PIPELINE' },
+                      { value: 'STOP_BRANCH', label: 'STOP_BRANCH' },
+                      { value: 'CONTINUE', label: 'CONTINUE' },
+                    ]}
+                    style={{ minWidth: 180 }}
+                  />
+                </label>
+                <label htmlFor="pipeline-run-timeout">
+                  {t('pipelines.options.runTimeoutSeconds')}
+                  <InputNumber
+                    id="pipeline-run-timeout"
+                    min={1}
+                    max={86400}
+                    value={draft.runTimeoutSeconds}
+                    onChange={(value) => patchDraft({ runTimeoutSeconds: value ?? 86400 })}
+                  />
+                </label>
+              </Space>
+              <Space wrap size={24} align="center">
+                <Space>
+                  <Switch checked={concurrencyEnabled} onChange={setConcurrencyEnabled} />
+                  {t('pipelines.options.concurrency')}
+                </Space>
+                {concurrencyEnabled ? (
+                  <>
+                    <label htmlFor="pipeline-concurrency-key">
+                      {t('pipelines.options.concurrencyKey')}
+                      <Input
+                        id="pipeline-concurrency-key"
+                        value={draft.concurrency?.key ?? ''}
+                        placeholder="definition:<definitionId>"
+                        onChange={(event) => patchConcurrency({ key: event.target.value })}
+                      />
+                    </label>
+                    <label htmlFor="pipeline-concurrency-runs">
+                      {t('pipelines.options.maxActiveRuns')}
+                      <InputNumber
+                        id="pipeline-concurrency-runs"
+                        min={1}
+                        max={100}
+                        value={draft.concurrency?.maxActiveRuns ?? 1}
+                        onChange={(value) => patchConcurrency({ maxActiveRuns: value ?? 1 })}
+                      />
+                    </label>
+                    <label htmlFor="pipeline-concurrency-limit">
+                      {t('pipelines.options.onLimit')}
+                      <Select
+                        id="pipeline-concurrency-limit"
+                        value={draft.concurrency?.onLimit ?? 'QUEUE'}
+                        onChange={(value) => patchConcurrency({ onLimit: value })}
+                        options={[
+                          { value: 'QUEUE', label: 'QUEUE' },
+                          { value: 'SKIP', label: 'SKIP' },
+                          { value: 'FAIL', label: 'FAIL' },
+                        ]}
+                        style={{ minWidth: 140 }}
+                      />
+                    </label>
+                    <label htmlFor="pipeline-concurrency-ttl">
+                      {t('pipelines.options.queueTtlSeconds')}
+                      <InputNumber
+                        id="pipeline-concurrency-ttl"
+                        min={60}
+                        max={86400}
+                        value={draft.concurrency?.queueTtlSeconds ?? 3600}
+                        onChange={(value) => patchConcurrency({ queueTtlSeconds: value ?? 3600 })}
+                      />
+                    </label>
+                    <label htmlFor="pipeline-concurrency-priority">
+                      {t('pipelines.options.priority')}
+                      <InputNumber
+                        id="pipeline-concurrency-priority"
+                        min={0}
+                        max={9}
+                        value={draft.concurrency?.priority ?? 5}
+                        onChange={(value) => patchConcurrency({ priority: value ?? 5 })}
+                      />
+                    </label>
+                  </>
+                ) : null}
+              </Space>
+              <label htmlFor="pipeline-parameters">
+                {t('pipelines.options.parameters')}
+                <Input.TextArea
+                  id="pipeline-parameters"
+                  value={parametersText}
+                  onChange={(event) => setParametersText(event.target.value)}
+                  autoSize={{ minRows: 4, maxRows: 12 }}
+                  spellCheck={false}
+                />
+              </label>
+            </Space>
+          </Card>
+        ) : null}
         <Space.Compact block>
           <Space.Addon>{t('common.name')}</Space.Addon>
           <Input
@@ -939,23 +1192,25 @@ function PipelineEditor(props: {
           {t('pipelines.enabled')}
           <Switch checked={enabled} onChange={(value) => patchDraft({ enabled: value })} />
         </Space>
-        <PipelineGraphEditor
-          stages={stages}
-          onChange={setStages}
-          onInspect={setSelectedStageKey}
-          templates={templates.map((template) => ({
-            id: template.id,
-            name: template.name,
-          }))}
-          onLoadTemplateStages={async (templateId) => {
-            const answer = await getPipelineTemplate(templateId);
-            if (isFailure(answer)) {
-              onWriteFailure(answer);
-              return [];
-            }
-            return (answer as PipelineTemplateView).stages;
-          }}
-        />
+        {props.graphEditorEnabled ? (
+          <PipelineGraphEditor
+            stages={stages}
+            onChange={setStages}
+            onInspect={setSelectedStageKey}
+            templates={templates.map((template) => ({
+              id: template.id,
+              name: template.name,
+            }))}
+            onLoadTemplateStages={async (templateId) => {
+              const answer = await getPipelineTemplate(templateId);
+              if (isFailure(answer)) {
+                onWriteFailure(answer);
+                return [];
+              }
+              return (answer as PipelineTemplateView).stages;
+            }}
+          />
+        ) : null}
         {selectedStageKey ? (
           <Button onClick={() => setSelectedStageKey(null)}>{t('pipelines.stages')}</Button>
         ) : null}

@@ -11,6 +11,7 @@ import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTrigger;
+import com.lightningpom.core.pipeline.PipelineTriggerConflictException;
 import com.lightningpom.core.pipeline.PipelineTriggerKind;
 import com.lightningpom.core.pipeline.PipelineTriggerStore;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
@@ -59,6 +60,142 @@ public final class ManagePipelineTriggersUseCase {
         return triggers.triggers(tenant.value(), definitionId);
     }
 
+    /**
+     * The v2 resource-style create. Unlike the PUT upserts it refuses an existing kind: a POST that silently
+     * rewrote a schedule would make a duplicated client retry look like a successful create.
+     */
+    public TriggerConfiguration create(
+            Principal caller,
+            TenantId tenant,
+            UUID definitionId,
+            PipelineTriggerKind kind,
+            String cronExpression,
+            String timezone,
+            Boolean enabled,
+            Integer minIntervalSeconds,
+            Instant now) {
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
+        require(tenant, definitionId);
+        boolean exists =
+                triggers.triggers(tenant.value(), definitionId).stream().anyMatch(trigger -> trigger.kind() == kind);
+        if (exists) {
+            throw new PipelineTriggerConflictException(
+                    "pipeline " + kind.name().toLowerCase() + " trigger already exists");
+        }
+        int interval = minIntervalSeconds == null ? 0 : minIntervalSeconds;
+        boolean on = enabled == null || enabled;
+        if (kind == PipelineTriggerKind.CRON) {
+            if (cronExpression == null || cronExpression.isBlank() || timezone == null || timezone.isBlank()) {
+                throw new StageRefInvalidException("a cron trigger requires cronExpression and timezone");
+            }
+            return cron(caller, tenant, definitionId, cronExpression, timezone, on, interval, now);
+        }
+        if ((cronExpression != null && !cronExpression.isBlank()) || (timezone != null && !timezone.isBlank())) {
+            throw new StageRefInvalidException("a hook trigger does not take cronExpression or timezone");
+        }
+        return hook(caller, tenant, definitionId, on, interval, now);
+    }
+
+    /**
+     * The v2 PATCH: only the fields present are rewritten, and the caller's {@code expectedUpdatedAt} is the
+     * row version it read. A stale write is a 409, not a silent last-write-wins.
+     */
+    public PipelineTrigger update(
+            Principal caller,
+            TenantId tenant,
+            UUID triggerId,
+            Boolean enabled,
+            String cronExpression,
+            String timezone,
+            Instant expectedUpdatedAt,
+            Instant now) {
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
+        if (expectedUpdatedAt == null) {
+            throw new StageRefInvalidException("expectedUpdatedAtEpochMillis is required for an update");
+        }
+        PipelineTrigger current = requireTrigger(tenant, triggerId);
+        boolean nextEnabled = enabled == null ? current.enabled() : enabled;
+        final String effectiveCron;
+        final String effectiveZone;
+        final Instant nextFire;
+        if (current.kind() == PipelineTriggerKind.CRON) {
+            effectiveCron = cronExpression == null || cronExpression.isBlank()
+                    ? current.cronExpression()
+                    : cronExpression.trim();
+            String requestedZone = timezone == null || timezone.isBlank() ? current.timezone() : timezone;
+            ZoneId zone;
+            try {
+                zone = ZoneId.of(requestedZone);
+            } catch (DateTimeException _) {
+                throw new StageRefInvalidException("timezone must be a valid IANA zone");
+            }
+            effectiveZone = zone.getId();
+            try {
+                nextFire = CronSchedule.parse(effectiveCron).nextAfter(now, zone);
+            } catch (IllegalArgumentException | IllegalStateException invalid) {
+                throw new StageRefInvalidException("cron expression is invalid: " + invalid.getMessage());
+            }
+        } else {
+            if ((cronExpression != null && !cronExpression.isBlank()) || (timezone != null && !timezone.isBlank())) {
+                throw new StageRefInvalidException("a hook trigger does not take cronExpression or timezone");
+            }
+            effectiveCron = null;
+            effectiveZone = null;
+            nextFire = null;
+        }
+        unitOfWork.run(() -> {
+            boolean changed = current.kind() == PipelineTriggerKind.CRON
+                    ? triggers.updateCron(
+                            tenant.value(),
+                            triggerId,
+                            effectiveCron,
+                            effectiveZone,
+                            nextEnabled,
+                            nextFire,
+                            expectedUpdatedAt,
+                            now)
+                    : triggers.updateHookEnabled(tenant.value(), triggerId, nextEnabled, expectedUpdatedAt, now);
+            if (!changed) {
+                throw new PipelineTriggerConflictException("pipeline trigger changed concurrently");
+            }
+            audit.append(AuditEvent.of(
+                    tenant,
+                    caller.id(),
+                    UPDATE,
+                    AuditTargets.PIPELINE + current.definitionId(),
+                    AuditDetails.of(
+                            "definitionId", current.definitionId().toString(),
+                            "kind", current.kind().name(),
+                            "enabled", nextEnabled),
+                    now));
+            return null;
+        });
+        return requireTrigger(tenant, triggerId);
+    }
+
+    /** The v2 DELETE by trigger id; the run history is not touched. */
+    public void deleteById(Principal caller, TenantId tenant, UUID triggerId, Instant now) {
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
+        PipelineTrigger current = requireTrigger(tenant, triggerId);
+        unitOfWork.run(() -> {
+            if (!triggers.deleteById(tenant.value(), triggerId)) {
+                throw new PipelineTriggerConflictException("pipeline trigger changed concurrently");
+            }
+            audit.append(AuditEvent.of(
+                    tenant,
+                    caller.id(),
+                    DELETE,
+                    AuditTargets.PIPELINE + current.definitionId(),
+                    AuditDetails.of(
+                            "definitionId",
+                            current.definitionId().toString(),
+                            "kind",
+                            current.kind().name()),
+                    now));
+            return null;
+        });
+    }
+
     public TriggerConfiguration cron(
             Principal caller,
             TenantId tenant,
@@ -68,7 +205,7 @@ public final class ManagePipelineTriggersUseCase {
             boolean enabled,
             int minIntervalSeconds,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
         require(tenant, definitionId);
         requireInterval(minIntervalSeconds);
         ZoneId zone;
@@ -114,7 +251,7 @@ public final class ManagePipelineTriggersUseCase {
             boolean enabled,
             int minIntervalSeconds,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
         require(tenant, definitionId);
         requireInterval(minIntervalSeconds);
         PipelineTrigger existing = triggers.triggers(tenant.value(), definitionId).stream()
@@ -143,7 +280,7 @@ public final class ManagePipelineTriggersUseCase {
     }
 
     public TriggerConfiguration rotateHook(Principal caller, TenantId tenant, UUID definitionId, Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
         require(tenant, definitionId);
         PipelineTrigger trigger = require(tenant, definitionId, PipelineTriggerKind.HOOK);
         String secret = generateSecret();
@@ -165,7 +302,7 @@ public final class ManagePipelineTriggersUseCase {
     }
 
     public void delete(Principal caller, TenantId tenant, UUID definitionId, PipelineTriggerKind kind, Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINE_TRIGGERS, tenant);
         require(tenant, definitionId);
         unitOfWork.run(() -> {
             triggers.delete(tenant.value(), definitionId, kind);
@@ -184,6 +321,11 @@ public final class ManagePipelineTriggersUseCase {
         return definitions
                 .findDefinition(tenant.value(), definitionId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline " + definitionId + " not found"));
+    }
+
+    private PipelineTrigger requireTrigger(TenantId tenant, UUID triggerId) {
+        return triggers.find(tenant.value(), triggerId)
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline trigger not found"));
     }
 
     private PipelineTrigger require(TenantId tenant, UUID definitionId, PipelineTriggerKind kind) {

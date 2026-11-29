@@ -141,9 +141,17 @@ public final class PipelineState {
         if (stages.stream().anyMatch(stage -> stage.status() == PipelineStageStatus.PARTIAL)) {
             return PipelineRunStatus.PARTIAL;
         }
-        return stages.stream()
-                        .allMatch(stage -> stage.status() == PipelineStageStatus.SUCCEEDED
-                                || stage.status() == PipelineStageStatus.SKIPPED)
+        boolean allTerminal = stages.stream().allMatch(stage -> stage.status().isTerminal());
+        // A CANCELLED row can arrive without a run-level cancel request (an external build or delivery was
+        // stopped). It ranks above SUCCEEDED but only once every row is terminal; before that the run is
+        // still moving and must not report a verdict.
+        if (stages.stream().anyMatch(stage -> stage.status() == PipelineStageStatus.CANCELLED)) {
+            return allTerminal ? PipelineRunStatus.CANCELLED : PipelineRunStatus.RUNNING;
+        }
+        return allTerminal
+                        && stages.stream()
+                                .allMatch(stage -> stage.status() == PipelineStageStatus.SUCCEEDED
+                                        || stage.status() == PipelineStageStatus.SKIPPED)
                 ? PipelineRunStatus.SUCCEEDED
                 : PipelineRunStatus.RUNNING;
     }

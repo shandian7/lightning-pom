@@ -13,6 +13,7 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,8 @@ import java.util.UUID;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -82,11 +85,17 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
             + " ORDER BY created_at_epoch_millis DESC, id DESC LIMIT ? OFFSET ?";
     private static final String COUNT_EVENTS =
             "SELECT COUNT(*) FROM pipeline_chain_event" + " WHERE tenant_id = ? AND upstream_run_id = ?";
+    private static final String SELECT_CHAIN_EVENTS = "SELECT " + EVENT_COLUMNS
+            + " FROM pipeline_chain_event WHERE tenant_id = ? AND chain_trigger_id = ?"
+            + " ORDER BY created_at_epoch_millis DESC, id DESC LIMIT ? OFFSET ?";
+    private static final String COUNT_CHAIN_EVENTS =
+            "SELECT COUNT(*) FROM pipeline_chain_event WHERE tenant_id = ? AND chain_trigger_id = ?";
     private static final String SELECT_DUE_EVENTS = "SELECT " + EVENT_COLUMNS
             + " FROM pipeline_chain_event WHERE (state = 'PENDING' OR (state = 'CLAIMED'"
             + " AND claim_expires_at_epoch_millis <= ?))"
             + " AND (next_attempt_at_epoch_millis IS NULL OR next_attempt_at_epoch_millis <= ?)"
             + " ORDER BY created_at_epoch_millis, id LIMIT ?";
+    private static final String CLAIM_DUE_MYSQL = SELECT_DUE_EVENTS + " FOR UPDATE SKIP LOCKED";
     private static final String INSERT_EVENT = "INSERT INTO pipeline_chain_event (" + EVENT_COLUMNS
             + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String CLAIM_EVENT =
@@ -128,10 +137,17 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
 
     private final JdbcTemplate jdbc;
     private final DatabaseVendor vendor;
+    private final TransactionTemplate transactions;
 
     public JdbcPipelineChainStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        this(jdbc, vendor, null);
+    }
+
+    public JdbcPipelineChainStore(
+            JdbcTemplate jdbc, DatabaseVendor vendor, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.vendor = vendor;
+        this.transactions = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     @Override
@@ -301,8 +317,77 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
     }
 
     @Override
+    public PageResult<PipelineChainEvent> eventsForChain(UUID tenantId, UUID chainId, PageRequest page) {
+        Integer total = jdbc.queryForObject(COUNT_CHAIN_EVENTS, Integer.class, tenantId.toString(), chainId.toString());
+        int count = total == null ? 0 : total;
+        List<PipelineChainEvent> records = jdbc.query(
+                SELECT_CHAIN_EVENTS, EVENT_MAPPER, tenantId.toString(), chainId.toString(), page.size(), page.offset());
+        return PageResult.of(records, count, page);
+    }
+
+    @Override
     public List<PipelineChainEvent> dueEvents(Instant now, int limit) {
         return jdbc.query(SELECT_DUE_EVENTS, EVENT_MAPPER, now.toEpochMilli(), now.toEpochMilli(), limit);
+    }
+
+    @Override
+    public List<PipelineChainEvent> claimDueEvents(Instant now, Instant claimExpiresAt, int limit) {
+        if (vendor == DatabaseVendor.MYSQL && transactions != null) {
+            List<PipelineChainEvent> claimed = transactions.execute(_ -> claimMySql(now, claimExpiresAt, limit));
+            return claimed == null ? List.of() : claimed;
+        }
+        List<PipelineChainEvent> claimed = new ArrayList<>();
+        for (PipelineChainEvent event : dueEvents(now, limit)) {
+            String token = UUID.randomUUID().toString();
+            if (claimEvent(event.tenantId(), event.id(), token, claimExpiresAt, now)) {
+                claimed.add(claimed(event, token, claimExpiresAt, now));
+            }
+        }
+        return List.copyOf(claimed);
+    }
+
+    private List<PipelineChainEvent> claimMySql(Instant now, Instant claimExpiresAt, int limit) {
+        List<PipelineChainEvent> due =
+                jdbc.query(CLAIM_DUE_MYSQL, EVENT_MAPPER, now.toEpochMilli(), now.toEpochMilli(), limit);
+        List<PipelineChainEvent> claimed = new ArrayList<>(due.size());
+        for (PipelineChainEvent event : due) {
+            String token = UUID.randomUUID().toString();
+            if (jdbc.update(
+                            CLAIM_EVENT,
+                            token,
+                            claimExpiresAt.toEpochMilli(),
+                            now.toEpochMilli(),
+                            event.tenantId().toString(),
+                            event.id().toString(),
+                            now.toEpochMilli(),
+                            now.toEpochMilli())
+                    == 1) {
+                claimed.add(claimed(event, token, claimExpiresAt, now));
+            }
+        }
+        return List.copyOf(claimed);
+    }
+
+    private static PipelineChainEvent claimed(
+            PipelineChainEvent event, String token, Instant claimExpiresAt, Instant now) {
+        return new PipelineChainEvent(
+                event.tenantId(),
+                event.id(),
+                event.chainTriggerId(),
+                event.upstreamDefinitionId(),
+                event.downstreamDefinitionId(),
+                event.upstreamRunId(),
+                event.upstreamStatus(),
+                event.onStatus(),
+                PipelineChainEvent.State.CLAIMED,
+                event.reason(),
+                event.downstreamRunId(),
+                event.attempts() + 1,
+                event.nextAttemptAt(),
+                token,
+                claimExpiresAt,
+                event.createdAt(),
+                now);
     }
 
     @Override

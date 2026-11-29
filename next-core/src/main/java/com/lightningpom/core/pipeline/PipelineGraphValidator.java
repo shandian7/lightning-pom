@@ -2,6 +2,7 @@ package com.lightningpom.core.pipeline;
 
 import com.lightningpom.core.TenantId;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,7 +38,9 @@ public final class PipelineGraphValidator {
     private final PipelineValidator references;
     private final PipelineStore definitions;
     private final PipelineDefinitionRevisionStore revisions;
+    private final PipelineGrantStore grants;
     private final PipelineFeatures features;
+    private final Clock clock;
 
     public PipelineGraphValidator(PipelineValidator references, PipelineStore definitions, PipelineFeatures features) {
         this(references, definitions, null, features);
@@ -48,10 +51,22 @@ public final class PipelineGraphValidator {
             PipelineStore definitions,
             PipelineDefinitionRevisionStore revisions,
             PipelineFeatures features) {
+        this(references, definitions, revisions, null, features, Clock.systemUTC());
+    }
+
+    public PipelineGraphValidator(
+            PipelineValidator references,
+            PipelineStore definitions,
+            PipelineDefinitionRevisionStore revisions,
+            PipelineGrantStore grants,
+            PipelineFeatures features,
+            Clock clock) {
         this.references = references;
         this.definitions = definitions;
         this.revisions = revisions;
+        this.grants = grants;
         this.features = features == null ? PipelineFeatures.disabled() : features;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     public void validate(TenantId tenant, PipelineDraft draft) {
@@ -72,6 +87,14 @@ public final class PipelineGraphValidator {
             throw new PipelineLimitExceededException("a v2 pipeline has at most " + MAX_STAGES + " stages");
         }
         Map<String, PipelineDraft.Stage> byKey = indexStages(stages);
+        long pipelineBarriers = stages.stream()
+                .filter(stage -> stage.kind() == PipelineStageKind.APPROVAL
+                        && stage.orchestration().approval() != null
+                        && stage.orchestration().approval().scope() == PipelineApprovalPolicy.Scope.PIPELINE)
+                .count();
+        if (pipelineBarriers > 1) {
+            throw new PipelineGraphInvalidException("a pipeline can declare at most one PIPELINE approval barrier");
+        }
         validateEdges(byKey);
         List<String> topological = topologicalOrder(byKey);
         Map<String, Set<String>> ancestors = ancestors(byKey, topological);
@@ -149,13 +172,8 @@ public final class PipelineGraphValidator {
         }
         PipelineConcurrency concurrency = options.concurrency();
         if (concurrency != null) {
-            if (concurrency.maxActiveRuns() != 1) {
-                throw new PipelineLimitExceededException(
-                        "V129 admission supports maxActiveRuns=1; larger limits arrive with V130");
-            }
-            if (concurrency.onLimit() != PipelineConcurrency.OnLimit.QUEUE) {
-                throw new PipelineLimitExceededException(
-                        "V129 admission supports onLimit=QUEUE; SKIP and FAIL arrive with V130");
+            if (concurrency.maxActiveRuns() > 100) {
+                throw new PipelineLimitExceededException("maxActiveRuns must be between 1 and 100");
             }
             if (concurrency.maxActiveStages() < 1 || concurrency.maxActiveStages() > 200) {
                 throw new PipelineLimitExceededException("maxActiveStages must be between 1 and 200");
@@ -392,6 +410,11 @@ public final class PipelineGraphValidator {
         if (stage.kind() != PipelineStageKind.PIPELINE && orchestration.pipeline() != null) {
             throw new PipelineGraphInvalidException("only PIPELINE stages can declare a sub-pipeline");
         }
+        int orchestrationBytes =
+                PipelineJson.writeStageOrchestration(orchestration).getBytes(StandardCharsets.UTF_8).length;
+        if (orchestrationBytes > MAX_ORCHESTRATION_BYTES) {
+            throw new PipelineLimitExceededException("stage orchestration exceeds 64 KiB");
+        }
     }
 
     private void validateReleaseDependencies(PipelineDraft.Stage stage, Map<String, PipelineDraft.Stage> byKey) {
@@ -468,7 +491,15 @@ public final class PipelineGraphValidator {
             throw new PipelineLimitExceededException("retry.maxAttempts must be between 1 and 10");
         }
         if (stage.kind() == PipelineStageKind.RELEASE && retry.maxAttempts() > 1) {
-            throw new PipelineGraphInvalidException("RELEASE retry requires idempotent target declarations");
+            // A retry re-publishes the same files. That is only safe when every target explicitly allows
+            // replacement; an append-only or fail-if-present target would make the second attempt differ.
+            boolean idempotent = stage.config() != null
+                    && !stage.config().targets().isEmpty()
+                    && stage.config().targets().stream().allMatch(PipelineReleaseTargetConfig::replaceExisting);
+            if (!idempotent) {
+                throw new PipelineGraphInvalidException(
+                        "RELEASE retry requires every target to declare replaceExisting=true");
+            }
         }
         if (retry.initialDelaySeconds() < 0
                 || retry.maxDelaySeconds() < retry.initialDelaySeconds()
@@ -642,44 +673,32 @@ public final class PipelineGraphValidator {
         if (currentDefinitionId != null && currentDefinitionId.equals(targetId)) {
             throw new PipelineGraphInvalidException("sub-pipeline call graph contains a cycle");
         }
-        Set<UUID> path = new HashSet<>();
+        Set<DefinitionRef> path = new HashSet<>();
         if (currentDefinitionId != null) {
-            path.add(currentDefinitionId);
+            path.add(new DefinitionRef(tenant.value(), currentDefinitionId));
         }
-        PipelineDefinitionSnapshot target = validateSubPipelineGraph(tenant, targetId, pipeline.version(), path, 1);
+        PipelineDefinitionSnapshot target =
+                validateSubPipelineGraph(tenant, currentDefinitionId, targetId, pipeline.version(), path, 1);
         validateSubPipelineMappings(stage, pipeline, target, byKey, ancestors.get(stage.stageKey()), parameterTypes);
     }
 
     private PipelineDefinitionSnapshot validateSubPipelineGraph(
-            TenantId tenant, UUID targetId, Long version, Set<UUID> path, int depth) {
+            TenantId tenant,
+            UUID currentDefinitionId,
+            UUID targetId,
+            Long version,
+            Set<DefinitionRef> path,
+            int depth) {
         if (depth > 8) {
             throw new PipelineLimitExceededException("sub-pipeline call depth exceeds 8");
         }
-        if (!path.add(targetId)) {
+        ResolvedSubPipeline resolved = resolveSubPipeline(tenant, currentDefinitionId, targetId, version);
+        DefinitionRef targetRef = new DefinitionRef(resolved.tenant().value(), targetId);
+        if (!path.add(targetRef)) {
             throw new PipelineGraphInvalidException("sub-pipeline call graph contains a cycle");
         }
         try {
-            PipelineDefinition current = definitions
-                    .findDefinition(tenant.value(), targetId)
-                    .orElseThrow(() -> new PipelineGraphInvalidException("sub-pipeline definition does not exist"));
-            if (!current.enabled()) {
-                throw new PipelineGraphInvalidException("sub-pipeline definition is disabled");
-            }
-            PipelineDefinitionSnapshot target;
-            if (version != null) {
-                if (version < 1 || revisions == null) {
-                    throw new PipelineFormatUnsupportedException("requested sub-pipeline version is unavailable");
-                }
-                target = revisions
-                        .findSnapshot(tenant.value(), targetId, version.intValue())
-                        .orElseThrow(() -> new PipelineFormatUnsupportedException(
-                                "requested sub-pipeline version is unavailable"));
-            } else {
-                target = PipelineDefinitionSnapshot.ofAll(current);
-            }
-            if (!target.enabled()) {
-                throw new PipelineGraphInvalidException("sub-pipeline revision is disabled");
-            }
+            PipelineDefinitionSnapshot target = resolved.snapshot();
             for (PipelineStageSnapshot stage : target.stages()) {
                 PipelineSubPipeline child = stage.orchestration().pipeline();
                 if (child != null) {
@@ -689,14 +708,79 @@ public final class PipelineGraphValidator {
                     } catch (IllegalArgumentException _) {
                         throw new PipelineGraphInvalidException("sub-pipeline definitionId must be a UUID");
                     }
-                    validateSubPipelineGraph(tenant, childId, child.version(), path, depth + 1);
+                    validateSubPipelineGraph(resolved.tenant(), targetId, childId, child.version(), path, depth + 1);
                 }
             }
             return target;
         } finally {
-            path.remove(targetId);
+            path.remove(targetRef);
         }
     }
+
+    /**
+     * A sub-pipeline id resolves inside the caller's tenant first. A foreign id needs this tenant's
+     * OUTBOUND grant for exactly the caller/callee pair, the counterparty's INBOUND mirror, and the
+     * {@code CALL} scope on both sides; the grant row names the tenant the callee lives in.
+     */
+    private ResolvedSubPipeline resolveSubPipeline(
+            TenantId tenant, UUID currentDefinitionId, UUID targetId, Long version) {
+        PipelineDefinition local =
+                definitions.findDefinition(tenant.value(), targetId).orElse(null);
+        if (local != null) {
+            return new ResolvedSubPipeline(tenant, snapshot(tenant, targetId, version, local));
+        }
+        if (!features.crossTenant()) {
+            throw new PipelineGraphInvalidException("sub-pipeline definition does not exist");
+        }
+        if (grants == null || currentDefinitionId == null) {
+            throw new PipelineGrantInvalidException("cross-tenant sub-pipeline requires a CALL grant");
+        }
+        PipelineGrant outbound = grants.findOutbound(tenant.value(), currentDefinitionId, targetId)
+                .orElseThrow(
+                        () -> new PipelineGrantInvalidException("cross-tenant sub-pipeline requires a CALL grant"));
+        PipelineGrant inbound =
+                grants.find(outbound.counterpartyTenantId(), outbound.id()).orElse(null);
+        var blocker = PipelineGrantValidator.callBlocker(
+                outbound, inbound, tenant.value(), currentDefinitionId, targetId, clock.instant());
+        if (blocker.isPresent()) {
+            if ("GRANT_EXPIRED".equals(blocker.get())) {
+                throw new PipelineGrantExpiredException("pipeline grant has expired");
+            }
+            throw new PipelineGrantInvalidException("pipeline grant does not cover this sub-pipeline call");
+        }
+        TenantId targetTenant = new TenantId(outbound.counterpartyTenantId());
+        PipelineDefinition foreign = definitions
+                .findDefinition(targetTenant.value(), targetId)
+                .orElseThrow(() -> new PipelineGraphInvalidException("sub-pipeline definition does not exist"));
+        return new ResolvedSubPipeline(targetTenant, snapshot(targetTenant, targetId, version, foreign));
+    }
+
+    private PipelineDefinitionSnapshot snapshot(
+            TenantId tenant, UUID targetId, Long version, PipelineDefinition current) {
+        if (!current.enabled()) {
+            throw new PipelineGraphInvalidException("sub-pipeline definition is disabled");
+        }
+        PipelineDefinitionSnapshot target;
+        if (version != null) {
+            if (version < 1 || revisions == null) {
+                throw new PipelineFormatUnsupportedException("requested sub-pipeline version is unavailable");
+            }
+            target = revisions
+                    .findSnapshot(tenant.value(), targetId, version.intValue())
+                    .orElseThrow(() ->
+                            new PipelineFormatUnsupportedException("requested sub-pipeline version is unavailable"));
+        } else {
+            target = PipelineDefinitionSnapshot.ofAll(current);
+        }
+        if (!target.enabled()) {
+            throw new PipelineGraphInvalidException("sub-pipeline revision is disabled");
+        }
+        return target;
+    }
+
+    private record DefinitionRef(UUID tenantId, UUID definitionId) {}
+
+    private record ResolvedSubPipeline(TenantId tenant, PipelineDefinitionSnapshot snapshot) {}
 
     private void validateSubPipelineMappings(
             PipelineDraft.Stage stage,

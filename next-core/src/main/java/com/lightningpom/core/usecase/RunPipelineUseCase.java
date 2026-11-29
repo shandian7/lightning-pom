@@ -52,12 +52,17 @@ import java.util.UUID;
 /** Manual trigger, idempotent rerun and the persisted cancellation request. */
 public final class RunPipelineUseCase {
 
-    public static final Action ACTION = Action.MANAGE_PIPELINES;
+    /** Starting, rerunning, pausing and resuming a run: the daily operation of a definition. */
+    public static final Action RUN_ACTION = Action.RUN_PIPELINES;
+
+    /** Stopping a run and driving its cancellation ACK path. */
+    public static final Action CANCEL_ACTION = Action.CANCEL_PIPELINES;
+
     public static final String RUN = "pipeline.run";
     public static final String CANCEL = "pipeline.cancel";
     public static final String RERUN = "pipeline.rerun";
-    public static final String PAUSE = "pipeline.pause";
-    public static final String RESUME = "pipeline.resume";
+    public static final String PAUSE = "pipeline.run.pause";
+    public static final String RESUME = "pipeline.run.resume";
     public static final int MAX_QUEUE_DEPTH = 1000;
 
     private final PipelineStore store;
@@ -184,7 +189,7 @@ public final class RunPipelineUseCase {
             int priority,
             String idempotencyKey,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.require(caller, RUN_ACTION, tenant);
         if (priority < 0 || priority > 9) {
             throw new com.lightningpom.core.pipeline.PipelineLimitExceededException(
                     "pipeline priority must be between 0 and 9");
@@ -212,7 +217,7 @@ public final class RunPipelineUseCase {
             int priority,
             String idempotencyKey,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.require(caller, RUN_ACTION, tenant);
         PipelineDefinition definition = requireDefinition(tenant, definitionId);
         PipelineDefinitionSnapshot snapshot =
                 PipelineDefinitionSnapshot.ofAll(definition).withExecutionMode(PipelineExecutionMode.DRY_RUN);
@@ -414,7 +419,7 @@ public final class RunPipelineUseCase {
             String snapshotJson,
             String idempotencyKey,
             Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.require(caller, RUN_ACTION, tenant);
         PipelineRun original = requireRun(tenant, originalRunId);
         if (original.status() != PipelineRunStatus.FAILED
                 && original.status() != PipelineRunStatus.CANCELLED
@@ -636,7 +641,7 @@ public final class RunPipelineUseCase {
     }
 
     public PipelineRun pause(Principal caller, TenantId tenant, UUID runId, String reason, Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.require(caller, RUN_ACTION, tenant);
         PipelineRun run = requireRun(tenant, runId);
         if (run.status() != PipelineRunStatus.RUNNING) {
             throw new PipelineConflictException("only a running pipeline can be paused", null);
@@ -662,7 +667,7 @@ public final class RunPipelineUseCase {
     }
 
     public PipelineRun resume(Principal caller, TenantId tenant, UUID runId, Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.require(caller, RUN_ACTION, tenant);
         PipelineRun run = requireRun(tenant, runId);
         if (run.status() != PipelineRunStatus.PAUSED) {
             throw new PipelineConflictException("only a paused pipeline can be resumed", null);
@@ -688,7 +693,7 @@ public final class RunPipelineUseCase {
     }
 
     public PipelineCancelResultView cancel(Principal caller, TenantId tenant, UUID runId, Instant now) {
-        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.require(caller, CANCEL_ACTION, tenant);
         PipelineRun run = requireRun(tenant, runId);
         if (run.status() == PipelineRunStatus.SUCCEEDED
                 || run.status() == PipelineRunStatus.FAILED

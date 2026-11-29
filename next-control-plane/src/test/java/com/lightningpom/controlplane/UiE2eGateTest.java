@@ -53,6 +53,9 @@ class UiE2eGateTest {
                         "--spring.datasource.url=jdbc:sqlite:" + database,
                         "--lightningpom.security.bootstrap-admin-login=" + LOGIN,
                         "--lightningpom.security.bootstrap-admin-password=" + PASSWORD,
+                        // The edit chain drives the graph editor workbench; the feature bit is off unless
+                        // asked for, and without it the edit modal hides the canvas the gate asserts on.
+                        "--lightningpom.pipeline.graph-editor.enabled=true",
                         "--server.port=0",
                         "--logging.level.root=WARN")) {
             Integer port = context.getEnvironment().getProperty("local.server.port", Integer.class);

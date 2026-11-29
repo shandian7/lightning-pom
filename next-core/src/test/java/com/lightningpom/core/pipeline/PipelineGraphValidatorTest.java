@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
@@ -22,6 +24,7 @@ class PipelineGraphValidatorTest {
     private static final TenantId TENANT = new TenantId(UUID.randomUUID());
     private static final Instant NOW = Instant.parse("2026-11-27T10:00:00Z");
     private static final UUID BUILD = UUID.randomUUID();
+    private static final UUID AGENT = UUID.randomUUID();
 
     @Test
     void acceptsAnArbitraryDagWithTypedConditionsAndOutputs() {
@@ -203,7 +206,7 @@ class PipelineGraphValidatorTest {
                 PipelineFailurePolicy.STOP_PIPELINE,
                 86400,
                 List.of(),
-                new PipelineConcurrency("deploy", 2, 8, PipelineConcurrency.OnLimit.QUEUE, 3600, 5));
+                new PipelineConcurrency("deploy", 101, 8, PipelineConcurrency.OnLimit.QUEUE, 3600, 5));
         assertThrows(PipelineLimitExceededException.class, () -> validator.validate(TENANT, draft(tooManyRuns, build)));
         PipelineDefinitionOptions failOnLimit = new PipelineDefinitionOptions(
                 2,
@@ -212,8 +215,8 @@ class PipelineGraphValidatorTest {
                 PipelineFailurePolicy.STOP_PIPELINE,
                 86400,
                 List.of(),
-                new PipelineConcurrency("deploy", 1, 8, PipelineConcurrency.OnLimit.FAIL, 3600, 5));
-        assertThrows(PipelineLimitExceededException.class, () -> validator.validate(TENANT, draft(failOnLimit, build)));
+                new PipelineConcurrency("deploy", 4, 8, PipelineConcurrency.OnLimit.FAIL, 3600, 5));
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(failOnLimit, build)));
         assertThrows(
                 PipelineGraphInvalidException.class,
                 () -> validator.validate(
@@ -678,6 +681,41 @@ class PipelineGraphValidatorTest {
                 List.of(stage));
     }
 
+    @Test
+    void releaseRetryNeedsEveryTargetToAllowReplacement() {
+        PipelineGraphValidator validator = validator(allFeatures());
+        PipelineDraft.Stage build = stage("build", 0, List.of(), PipelineStageOrchestration.empty());
+
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(build, release(true))));
+        assertThrows(
+                PipelineGraphInvalidException.class, () -> validator.validate(TENANT, draft(build, release(false))));
+    }
+
+    private static PipelineDraft.Stage release(boolean replaceExisting) {
+        PipelineStageConfig config = PipelineStageConfig.releaseV2(
+                List.of("build"),
+                List.of(new PipelineReleaseTargetConfig(AGENT, "root", "app", replaceExisting, null)),
+                null,
+                null);
+        PipelineRetry retry =
+                new PipelineRetry(2, PipelineRetry.Backoff.FIXED, 30, 30, List.of(PipelineRetry.On.FAILED), null);
+        return new PipelineDraft.Stage(
+                "release",
+                PipelineStageKind.RELEASE,
+                1,
+                2,
+                config,
+                PipelineJson.writeConfig(config),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(new PipelineDependency("build", "SUCCESS")),
+                new PipelineStageOrchestration(
+                        null, PipelineJoin.all(), retry, null, null, null, List.of(), null, null));
+    }
+
     private static PipelineDraft.Stage custom(
             String key,
             int position,
@@ -735,7 +773,8 @@ class PipelineGraphValidatorTest {
                                 NOW))),
                 null,
                 null,
-                null,
+                agentStore(new AgentRecord(
+                        new com.lightningpom.core.AgentId(AGENT), TENANT, "runner", "key", "1.0.0", NOW, NOW, null)),
                 null);
         return new PipelineGraphValidator(references, store, features);
     }
@@ -832,6 +871,16 @@ class PipelineGraphValidatorTest {
                         .map(value -> new PipelineDependency(value, "SUCCESS"))
                         .toList(),
                 PipelineStageOrchestration.empty());
+    }
+
+    private static AgentStore agentStore(AgentRecord agent) {
+        return AgentStore.class.cast(Proxy.newProxyInstance(
+                AgentStore.class.getClassLoader(), new Class<?>[] {AgentStore.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("find") || method.getName().equals("findById")) {
+                        return Optional.of(agent);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                }));
     }
 
     private static <T> T returning(Class<T> type, Object value) {

@@ -25,6 +25,8 @@ public class JdbcPipelineTriggerStore implements PipelineTriggerStore {
                     + " updated_at_epoch_millis";
     private static final String SELECT_HOOK =
             "SELECT " + COLUMNS + " FROM pipeline_trigger WHERE id = ? AND kind = 'HOOK'";
+    private static final String SELECT_BY_ID =
+            "SELECT " + COLUMNS + " FROM pipeline_trigger WHERE tenant_id = ? AND id = ?";
     private static final String SELECT_BY_DEFINITION =
             "SELECT " + COLUMNS + " FROM pipeline_trigger WHERE tenant_id = ? AND definition_id = ? ORDER BY kind";
     private static final String UPDATE_CRON =
@@ -52,6 +54,15 @@ public class JdbcPipelineTriggerStore implements PipelineTriggerStore {
                     + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND kind = 'HOOK'";
     private static final String DELETE_TRIGGER =
             "DELETE FROM pipeline_trigger WHERE tenant_id = ? AND definition_id = ? AND kind = ?";
+    private static final String UPDATE_CRON_BY_ID =
+            "UPDATE pipeline_trigger SET cron_expression = ?, timezone = ?, enabled = ?,"
+                    + " next_fire_at_epoch_millis = ?, claim_token = NULL, claim_expires_at_epoch_millis = NULL,"
+                    + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND kind = 'CRON'"
+                    + " AND updated_at_epoch_millis = ?";
+    private static final String UPDATE_HOOK_BY_ID =
+            "UPDATE pipeline_trigger SET enabled = ?, updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND kind = 'HOOK' AND updated_at_epoch_millis = ?";
+    private static final String DELETE_BY_ID = "DELETE FROM pipeline_trigger WHERE tenant_id = ? AND id = ?";
     private static final String SELECT_DUE_CRON =
             "SELECT " + COLUMNS + " FROM pipeline_trigger WHERE enabled = TRUE AND kind = 'CRON'"
                     + " AND next_fire_at_epoch_millis <= ?"
@@ -95,6 +106,53 @@ public class JdbcPipelineTriggerStore implements PipelineTriggerStore {
     @Override
     public List<PipelineTrigger> triggers(UUID tenantId, UUID definitionId) {
         return jdbc.query(SELECT_BY_DEFINITION, MAPPER, tenantId.toString(), definitionId.toString());
+    }
+
+    @Override
+    public Optional<PipelineTrigger> find(UUID tenantId, UUID triggerId) {
+        return jdbc.query(SELECT_BY_ID, MAPPER, tenantId.toString(), triggerId.toString()).stream()
+                .findFirst();
+    }
+
+    @Override
+    public boolean updateCron(
+            UUID tenantId,
+            UUID triggerId,
+            String cronExpression,
+            String timezone,
+            boolean enabled,
+            Instant nextFireAt,
+            Instant expectedUpdatedAt,
+            Instant now) {
+        return jdbc.update(
+                        UPDATE_CRON_BY_ID,
+                        cronExpression,
+                        timezone,
+                        enabled,
+                        nextFireAt.toEpochMilli(),
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        triggerId.toString(),
+                        expectedUpdatedAt.toEpochMilli())
+                == 1;
+    }
+
+    @Override
+    public boolean updateHookEnabled(
+            UUID tenantId, UUID triggerId, boolean enabled, Instant expectedUpdatedAt, Instant now) {
+        return jdbc.update(
+                        UPDATE_HOOK_BY_ID,
+                        enabled,
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        triggerId.toString(),
+                        expectedUpdatedAt.toEpochMilli())
+                == 1;
+    }
+
+    @Override
+    public boolean deleteById(UUID tenantId, UUID triggerId) {
+        return jdbc.update(DELETE_BY_ID, tenantId.toString(), triggerId.toString()) == 1;
     }
 
     @Override

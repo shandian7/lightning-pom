@@ -44,6 +44,9 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
     private static final String SELECT_BY_UPSTREAM = "SELECT " + GRANT_COLUMNS
             + " FROM pipeline_grant WHERE tenant_id = ? AND direction = 'OUTBOUND'"
             + " AND counterparty_tenant_id = ? AND upstream_definition_id = ?";
+    private static final String SELECT_OUTBOUND_PAIR = "SELECT " + GRANT_COLUMNS
+            + " FROM pipeline_grant WHERE tenant_id = ? AND direction = 'OUTBOUND'"
+            + " AND upstream_definition_id = ? AND downstream_definition_id = ?";
     private static final String GRANT_FILTERS = " ORDER BY created_at_epoch_millis DESC, id LIMIT ? OFFSET ?";
     private static final String SELECT_GRANTS =
             "SELECT " + GRANT_COLUMNS + " FROM pipeline_grant WHERE tenant_id = ?" + GRANT_FILTERS;
@@ -136,6 +139,19 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
     public Optional<PipelineGrant> findByCounterparty(UUID counterpartyTenantId, UUID grantId) {
         return jdbc
                 .query(SELECT_FOR_COUNTERPARTY, GRANT_MAPPER, counterpartyTenantId.toString(), grantId.toString())
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public Optional<PipelineGrant> findOutbound(UUID tenantId, UUID upstreamDefinitionId, UUID downstreamDefinitionId) {
+        return jdbc
+                .query(
+                        SELECT_OUTBOUND_PAIR,
+                        GRANT_MAPPER,
+                        tenantId.toString(),
+                        upstreamDefinitionId.toString(),
+                        downstreamDefinitionId.toString())
                 .stream()
                 .findFirst();
     }

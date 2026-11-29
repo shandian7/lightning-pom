@@ -41,7 +41,8 @@ public final class PipelineExpressionCompiler {
                 new TypeChecker(scope == null ? new PipelineExpressionScope(null, null, false, false) : scope);
         PipelineExpressionType type = checker.check(root);
         if (type == PipelineExpressionType.SECRET && !allowSecret) {
-            throw new PipelineConditionInvalidException("secret values may only be checked for null");
+            throw new PipelineConditionInvalidException(
+                    "secret values may only be checked for null or with isAvailable(...)");
         }
         return new PipelineCompiledExpression(source, type, checker.references(), root);
     }
@@ -489,7 +490,8 @@ public final class PipelineExpressionCompiler {
                 if (left == PipelineExpressionType.SECRET || right == PipelineExpressionType.SECRET) {
                     boolean nullCheck = left == PipelineExpressionType.NULL || right == PipelineExpressionType.NULL;
                     if (!nullCheck) {
-                        throw new PipelineConditionInvalidException("secret values may only be checked for null");
+                        throw new PipelineConditionInvalidException(
+                                "secret values may only be checked for null or with isAvailable(...)");
                     }
                 } else if (!compatible(left, right) && !compatible(right, left)) {
                     throw new PipelineConditionInvalidException("cannot compare " + left + " with " + right);
@@ -577,6 +579,15 @@ public final class PipelineExpressionCompiler {
                     throw new PipelineConditionInvalidException("toNumber cannot read this value type");
                 }
                 return PipelineExpressionType.NUMBER;
+            }
+            if (name.equals("isAvailable") || name.equals("isSet")) {
+                arity(name, count, 1);
+                PipelineExpressionType type = check(args.getFirst());
+                if (!Set.of(PipelineExpressionType.SECRET, PipelineExpressionType.ANY, PipelineExpressionType.NULL)
+                        .contains(type)) {
+                    throw new PipelineConditionInvalidException(name + " needs a secret reference");
+                }
+                return PipelineExpressionType.BOOLEAN;
             }
             if (name.equals("toString")) {
                 arity(name, count, 1);

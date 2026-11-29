@@ -1,6 +1,8 @@
 package com.lightningpom.controlplane.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -86,7 +88,11 @@ class PipelineReconcilerTest {
         store = new JdbcPipelineStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE, transactions);
         unitOfWork = new SpringUnitOfWork(transactions);
         cancellations = mock(PipelineCancellationDispatcher.class);
-        reconciler = new PipelineReconciler(
+        reconciler = reconcilerAt(AT, "instance-a");
+    }
+
+    private PipelineReconciler reconcilerAt(Instant now, String instanceId) {
+        return new PipelineReconciler(
                 store,
                 mock(com.lightningpom.core.pipeline.PipelineApprovalStore.class),
                 mock(com.lightningpom.core.usecase.DecidePipelineApprovalUseCase.class),
@@ -95,10 +101,11 @@ class PipelineReconcilerTest {
                 cancellations,
                 new PipelineMetrics(new SimpleMeterRegistry()),
                 new StageActivityRegistry(),
-                Clock.fixed(AT, ZoneOffset.UTC),
-                "instance-a",
+                Clock.fixed(now, ZoneOffset.UTC),
+                instanceId,
                 Duration.ofSeconds(90),
                 30,
+                Duration.ofSeconds(60),
                 15_000);
     }
 
@@ -123,6 +130,74 @@ class PipelineReconcilerTest {
         PipelineStageRun stopped = store.findStage(TENANT.value(), stage.id()).orElseThrow();
         assertEquals(PipelineStageStatus.ABNORMAL, stopped.status());
         assertEquals("CANCEL_TIMEOUT", stopped.errorCode());
+    }
+
+    @Test
+    void aRecoveredRunWaitsForTheExitAckAndThenCancels() {
+        PipelineRun run = runningRun();
+        PipelineStageRun stage = stage(run, "build-a", null);
+        store.createStage(stage, 1);
+        store.startStage(TENANT.value(), stage.id(), 1, AT.minusSeconds(60), AT.plusSeconds(600));
+        Instant afterLease = AT.plus(Duration.ofMinutes(11));
+        doAnswer(invocation -> {
+                    PipelineStageRun current =
+                            store.findStage(TENANT.value(), stage.id()).orElseThrow();
+                    store.acknowledgeStageCancel(
+                            TENANT.value(),
+                            run.id(),
+                            stage.id(),
+                            current.attempt(),
+                            current.cancelAckToken(),
+                            PipelineCancelResult.EXITED,
+                            true,
+                            false,
+                            afterLease);
+                    return null;
+                })
+                .when(cancellations)
+                .dispatch(any());
+
+        PipelineReconciler recovering = reconcilerAt(afterLease, "instance-b");
+        recovering.reconcile();
+
+        PipelineRun waiting = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.RUNNING, waiting.status());
+        assertNotNull(waiting.cancelRequestedAt());
+        assertNull(waiting.endedAt());
+        PipelineStageRun stopped = store.findStage(TENANT.value(), stage.id()).orElseThrow();
+        assertEquals(PipelineStageStatus.CANCELLED, stopped.status());
+        assertEquals(PipelineCancelResult.EXITED, stopped.cancelAckResult());
+
+        recovering.reconcile();
+        PipelineRun finished = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.CANCELLED, finished.status());
+        assertNull(finished.errorCode());
+        assertNotNull(finished.endedAt());
+    }
+
+    @Test
+    void aRecoveredRunWithoutAnAckTimesOut() {
+        PipelineRun run = runningRun();
+        PipelineStageRun stage = stage(run, "build-a", null);
+        store.createStage(stage, 1);
+        store.startStage(TENANT.value(), stage.id(), 1, AT.minusSeconds(60), AT.plusSeconds(600));
+        Instant afterLease = AT.plus(Duration.ofMinutes(11));
+
+        reconcilerAt(afterLease, "instance-b").reconcile();
+        PipelineRun waiting = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.RUNNING, waiting.status());
+        assertNotNull(waiting.cancelRequestedAt());
+        PipelineStageRun pending = store.findStage(TENANT.value(), stage.id()).orElseThrow();
+        assertEquals(PipelineStageStatus.RUNNING, pending.status());
+        assertNotNull(pending.cancelRequestedAt());
+
+        reconcilerAt(afterLease.plusSeconds(61), "instance-b").reconcile();
+        PipelineRun abnormal = store.findRun(TENANT.value(), run.id()).orElseThrow();
+        assertEquals(PipelineRunStatus.ABNORMAL, abnormal.status());
+        assertEquals("CANCEL_TIMEOUT", abnormal.errorCode());
+        PipelineStageRun timedOut = store.findStage(TENANT.value(), stage.id()).orElseThrow();
+        assertEquals(PipelineStageStatus.ABNORMAL, timedOut.status());
+        assertEquals("CANCEL_TIMEOUT", timedOut.errorCode());
     }
 
     @Test

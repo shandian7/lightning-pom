@@ -14,9 +14,10 @@ public interface PipelineStore {
 
     Optional<PipelineDefinition> findDefinitionByName(UUID tenantId, String name);
 
-    List<PipelineDefinition> definitions(UUID tenantId, String name, Boolean enabled, int limit, long offset);
+    List<PipelineDefinition> definitions(
+            UUID tenantId, String name, Boolean enabled, Integer formatVersion, int limit, long offset);
 
-    int countDefinitions(UUID tenantId, String name, Boolean enabled);
+    int countDefinitions(UUID tenantId, String name, Boolean enabled, Integer formatVersion);
 
     void createDefinition(PipelineDefinition definition);
 
@@ -29,6 +30,8 @@ public interface PipelineStore {
 
     Optional<PipelineRun> findRun(UUID tenantId, UUID runId);
 
+    Optional<PipelineRun> findRunGlobally(UUID runId);
+
     Optional<PipelineRun> findRunByIdempotency(UUID tenantId, UUID definitionId, String idempotencyKey);
 
     Optional<PipelineRun> activeRun(UUID tenantId, UUID definitionId);
@@ -40,7 +43,25 @@ public interface PipelineStore {
 
     List<PipelineRun> activeRuns(long afterCreatedAtEpochMillis, UUID afterId, int limit);
 
+    List<PipelineRun> queuedRuns(Instant now, int limit);
+
+    int countActiveRuns(UUID tenantId);
+
+    int countActiveRunsByKey(UUID tenantId, String concurrencyKey);
+
+    int countActiveRunsByDefinition(UUID tenantId, UUID definitionId);
+
+    int countAllActiveRuns();
+
+    int countActiveStages(UUID tenantId);
+
+    int countActiveStagesByDefinition(UUID tenantId, UUID definitionId);
+
+    int countAllActiveStages();
+
     boolean claimRun(UUID tenantId, UUID runId, long expectedToken, String owner, Instant leaseExpiresAt, Instant now);
+
+    boolean pauseRun(UUID tenantId, UUID runId, long token, Instant now);
 
     boolean resumeRun(UUID tenantId, UUID runId, long token, Instant leaseExpiresAt, Instant now);
 
@@ -54,6 +75,28 @@ public interface PipelineStore {
             Instant now);
 
     boolean heartbeatRun(UUID tenantId, UUID runId, long token, String owner, Instant leaseExpiresAt, Instant now);
+
+    boolean reopenRunForStageRetry(
+            UUID tenantId,
+            UUID runId,
+            PipelineRunStatus expectedStatus,
+            String owner,
+            Instant leaseExpiresAt,
+            Instant now);
+
+    Optional<PipelineStageRetryRequest> findStageRetryRequest(UUID tenantId, UUID runId, String idempotencyKey);
+
+    boolean createStageRetryRequest(PipelineStageRetryRequest request);
+
+    boolean resetStageForRetry(
+            UUID tenantId,
+            UUID runId,
+            UUID stageRunId,
+            long runToken,
+            PipelineStageStatus status,
+            Instant nextRetryAt,
+            String outputsJson,
+            Instant now);
 
     /** Fencing CAS used by the reconciler to take over a stale active run. */
     boolean recoverRun(
@@ -70,7 +113,13 @@ public interface PipelineStore {
 
     boolean requestRunCancel(UUID tenantId, UUID runId, Instant deadline, Instant requestedAt);
 
+    boolean requestRunTimeout(UUID tenantId, UUID runId, Instant deadline, Instant requestedAt);
+
     List<PipelineStageRun> stages(UUID tenantId, UUID runId);
+
+    List<PipelineStageSnapshot> runStageSnapshots(UUID tenantId, UUID runId);
+
+    PipelineStageSnapshot stageSnapshot(UUID tenantId, UUID runId, String stageKey);
 
     Optional<PipelineStageRun> findStage(UUID tenantId, UUID stageRunId);
 
@@ -102,6 +151,45 @@ public interface PipelineStore {
 
     boolean startStage(UUID tenantId, UUID stageRunId, long runToken, Instant startedAt, Instant deadline);
 
+    boolean queueStage(
+            UUID tenantId,
+            UUID stageRunId,
+            PipelineQueueState state,
+            Instant queuedAt,
+            Instant expiresAt,
+            String claimToken,
+            Instant claimExpiresAt,
+            Instant now);
+
+    boolean waitStageApproval(
+            UUID tenantId, UUID runId, UUID stageRunId, long token, Instant approvalDeadline, Instant now);
+
+    boolean requestStageTimeout(UUID tenantId, UUID stageRunId, String ackToken, Instant now);
+
+    boolean updateStageAggregate(
+            UUID tenantId,
+            UUID aggregateStageRunId,
+            PipelineStageStatus status,
+            String errorCode,
+            String errorMessage,
+            String reason,
+            int currentAttempt,
+            Instant nextRetryAt,
+            String lastFailureCode,
+            String outputsJson,
+            Instant endedAt,
+            Instant now);
+
+    boolean setStageGraphState(UUID tenantId, UUID stageRunId, String conditionResult, String joinResult, Instant now);
+
+    boolean setStageInstancePlan(UUID tenantId, UUID stageRunId, String instancePlanJson, Instant now);
+
+    boolean setStageOutputs(UUID tenantId, UUID stageRunId, String outputsJson, Instant now);
+
+    boolean setRunOutputs(UUID tenantId, UUID runId, String outputsJson, Instant now);
+
+    boolean linkStageSubRun(UUID tenantId, UUID stageRunId, long runToken, UUID subRunId, Instant at);
+
     boolean finishStage(
             UUID tenantId,
             UUID runId,
@@ -127,6 +215,9 @@ public interface PipelineStore {
             Instant at);
 
     void createUpstreamArtifact(PipelineStageUpstreamArtifact link, long runToken);
+
+    void createMappedArtifact(
+            UUID tenantId, UUID runId, UUID stageRunId, UUID upstreamStageRunId, UUID artifactIndexId, Instant at);
 
     boolean setReleaseBatchIds(UUID tenantId, UUID stageRunId, long runToken, List<UUID> batchIds, Instant at);
 
@@ -162,13 +253,15 @@ public interface PipelineStore {
 
     boolean markLogTruncated(UUID tenantId, UUID stageRunId, long runToken, Instant at);
 
-    List<PipelineStageLogChunk> logs(UUID tenantId, UUID stageRunId, long afterSeq, int limit);
+    List<PipelineStageLogChunk> logs(UUID tenantId, UUID stageRunId, Integer attempt, long afterSeq, int limit);
 
     int collectLogs(Instant before);
 
     void createArtifact(PipelineArtifactIndex artifact, long runToken);
 
     List<PipelineArtifactIndex> artifacts(UUID tenantId, UUID runId);
+
+    List<PipelineArtifactIndex> artifactsForStage(UUID tenantId, UUID runId, UUID stageRunId, Integer attempt);
 
     Optional<PipelineArtifactIndex> artifact(UUID tenantId, UUID artifactId);
 

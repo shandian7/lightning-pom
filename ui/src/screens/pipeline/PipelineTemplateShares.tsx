@@ -1,0 +1,269 @@
+import { ReloadOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Empty,
+  Input,
+  InputNumber,
+  Modal,
+  Pagination,
+  Radio,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  DEFAULT_PAGE_SIZE,
+  approvePipelineTemplateShare,
+  createPipelineTemplateShare,
+  isFailure,
+  listPipelineTemplateShares,
+  revokePipelineTemplateShare,
+  type Page,
+  type PipelineTemplateShareScope,
+  type PipelineTemplateShareState,
+  type PipelineTemplateShareView,
+  type PipelineTemplateSummaryView,
+} from '../../api/api';
+import type { Reporter } from '../../components/FailureAlert';
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
+import { t } from '../../i18n/i18n';
+import { Can } from '../../permissions/PermissionProvider';
+
+const ALL_SCOPES: PipelineTemplateShareScope[] = ['READ', 'INSTANTIATE'];
+
+function stateOf(share: PipelineTemplateShareView): PipelineTemplateShareState {
+  if (!share.enabled) return 'REVOKED';
+  if (share.expiresAtEpochMillis != null && share.expiresAtEpochMillis <= Date.now()) {
+    return 'EXPIRED';
+  }
+  return share.approved ? 'APPROVED' : 'PENDING';
+}
+
+/** The owner side of §17.10.4: name a tenant, pick scopes, optionally cap the validity. */
+export function ShareTemplateModal(props: {
+  template: PipelineTemplateSummaryView;
+  onClose: () => void;
+  onDone: () => void;
+  report: Reporter;
+}) {
+  const onWriteFailure = props.report('pipeline-template-shares-write');
+  const [granteeTenantId, setGranteeTenantId] = useState('');
+  const [scopes, setScopes] = useState<PipelineTemplateShareScope[]>(['READ']);
+  const [expiresInHours, setExpiresInHours] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    const answer = await createPipelineTemplateShare(props.template.id, {
+      granteeTenantId: granteeTenantId.trim(),
+      scopes,
+      expiresAtEpochMillis:
+        expiresInHours == null ? null : Date.now() + expiresInHours * 60 * 60 * 1000,
+    });
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    props.onDone();
+  };
+
+  return (
+    <Modal
+      title={`${t('pipelines.shares.share')} · ${props.template.name}`}
+      open
+      onOk={() => void submit()}
+      onCancel={props.onClose}
+      confirmLoading={busy}
+      okButtonProps={{ disabled: granteeTenantId.trim().length === 0 || scopes.length === 0 }}
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <Input
+          value={granteeTenantId}
+          onChange={(event) => setGranteeTenantId(event.target.value)}
+          placeholder={t('pipelines.shares.grantee')}
+          aria-label={t('pipelines.shares.grantee')}
+        />
+        <Checkbox.Group
+          value={scopes}
+          onChange={(value) => setScopes(value as PipelineTemplateShareScope[])}
+          options={ALL_SCOPES.map((scope) => ({
+            value: scope,
+            label: t(`pipelines.shares.scope.${scope}`),
+          }))}
+        />
+        <InputNumber
+          min={1}
+          max={8760}
+          value={expiresInHours}
+          onChange={(value) => setExpiresInHours(value)}
+          placeholder={t('pipelines.shares.expiresInHours')}
+          style={{ width: '100%' }}
+          aria-label={t('pipelines.shares.expiresInHours')}
+        />
+        <Alert type="info" title={t('pipelines.shares.hint')} />
+      </Space>
+    </Modal>
+  );
+}
+
+/** The library's cross-tenant area: incoming approvals and outgoing revocations. */
+export function PipelineTemplateShares(props: { report: Reporter }) {
+  const onReadFailure = props.report('pipeline-template-shares-read');
+  const onWriteFailure = props.report('pipeline-template-shares-write');
+  const [direction, setDirection] = useState<'INBOUND' | 'OUTBOUND'>('INBOUND');
+  const [page, setPage] = useState<Page<PipelineTemplateShareView> | null>(null);
+  const [current, setCurrent] = useState(1);
+  const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const answer = await listPipelineTemplateShares(direction, undefined, current, size);
+    if (isFailure(answer)) {
+      setPage(null);
+      onReadFailure(answer);
+    } else {
+      setPage(answer);
+      onReadFailure(null);
+    }
+    setLoading(false);
+    return !isFailure(answer);
+  }, [direction, current, size, onReadFailure]);
+
+  const { refresh, lastReadAt } = useLiveRefresh(reload);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const act = async (share: PipelineTemplateShareView, action: 'approve' | 'revoke') => {
+    setBusy(share.id);
+    const answer =
+      action === 'approve'
+        ? await approvePipelineTemplateShare(share.id)
+        : await revokePipelineTemplateShare(share.id);
+    setBusy(null);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    void refresh();
+  };
+
+  const columns = [
+    {
+      title: t('pipelines.shares.template'),
+      dataIndex: 'templateId',
+      key: 'templateId',
+      render: (value: string) => <Typography.Text code>{value.slice(0, 8)}</Typography.Text>,
+    },
+    {
+      title: t('pipelines.shares.counterparty'),
+      key: 'counterparty',
+      render: (_: unknown, row: PipelineTemplateShareView) =>
+        (direction === 'INBOUND' ? row.tenantId : row.granteeTenantId).slice(0, 8),
+    },
+    {
+      title: t('pipelines.shares.scopes'),
+      key: 'scopes',
+      render: (_: unknown, row: PipelineTemplateShareView) =>
+        row.scopes.map((scope) => <Tag key={scope}>{t(`pipelines.shares.scope.${scope}`)}</Tag>),
+    },
+    {
+      title: t('pipelines.shares.state'),
+      key: 'state',
+      render: (_: unknown, row: PipelineTemplateShareView) => {
+        const state = stateOf(row);
+        const colour =
+          state === 'APPROVED'
+            ? 'green'
+            : state === 'PENDING'
+              ? 'gold'
+              : state === 'EXPIRED'
+                ? 'orange'
+                : 'red';
+        return <Tag color={colour}>{t(`pipelines.shares.state.${state}`)}</Tag>;
+      },
+    },
+    {
+      title: t('pipelines.shares.expires'),
+      key: 'expires',
+      render: (_: unknown, row: PipelineTemplateShareView) =>
+        row.expiresAtEpochMillis == null
+          ? '—'
+          : new Date(row.expiresAtEpochMillis).toLocaleString(),
+    },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      render: (_: unknown, row: PipelineTemplateShareView) => {
+        const state = stateOf(row);
+        return (
+          <Can action="MANAGE_PIPELINE_TEMPLATES">
+            <Space wrap>
+              {direction === 'INBOUND' && state === 'PENDING' ? (
+                <Button
+                  type="primary"
+                  loading={busy === row.id}
+                  onClick={() => void act(row, 'approve')}
+                >
+                  {t('pipelines.shares.approve')}
+                </Button>
+              ) : null}
+              {state === 'PENDING' || state === 'APPROVED' ? (
+                <Button danger loading={busy === row.id} onClick={() => void act(row, 'revoke')}>
+                  {t('pipelines.shares.revoke')}
+                </Button>
+              ) : null}
+            </Space>
+          </Can>
+        );
+      },
+    },
+  ];
+
+  return (
+    <Card>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <Space wrap>
+          <Typography.Title level={4}>{t('pipelines.shares.title')}</Typography.Title>
+          <Radio.Group
+            value={direction}
+            onChange={(event) => {
+              setDirection(event.target.value as 'INBOUND' | 'OUTBOUND');
+              setCurrent(1);
+            }}
+            options={[
+              { value: 'INBOUND', label: t('pipelines.shares.incoming') },
+              { value: 'OUTBOUND', label: t('pipelines.shares.outgoing') },
+            ]}
+            optionType="button"
+          />
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
+          <span>{lastReadAt?.toLocaleString() ?? ''}</span>
+        </Space>
+        {page?.records?.length === 0 ? <Empty description={t('pipelines.shares.empty')} /> : null}
+        <Table
+          rowKey="id"
+          loading={loading}
+          dataSource={page?.records ?? []}
+          columns={columns}
+          pagination={false}
+        />
+        <Pagination
+          current={current}
+          pageSize={size}
+          total={page?.total ?? 0}
+          showSizeChanger
+          onChange={(next, nextSize) => {
+            setCurrent(next);
+            setSize(nextSize);
+          }}
+        />
+      </Space>
+    </Card>
+  );
+}

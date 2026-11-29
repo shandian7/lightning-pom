@@ -1,0 +1,83 @@
+package com.lightningpom.core.pipeline;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Produces the explicit, non-persistent v1-to-v2 draft returned by the upgrade endpoint. */
+public final class PipelineFormatUpgrader {
+
+    private PipelineFormatUpgrader() {}
+
+    public static PipelineDraft upgrade(PipelineDefinition source) {
+        if (source == null || source.options().formatVersion() != 1) {
+            throw new PipelineFormatUnsupportedException("only formatVersion=1 can be upgraded to 2");
+        }
+        List<PipelineStageDefinition> ordered = source.stages().stream()
+                .filter(PipelineStageDefinition::enabled)
+                .sorted(Comparator.comparingInt(PipelineStageDefinition::positionIndex))
+                .toList();
+        int lastNonFinalizer = ordered.stream()
+                .filter(stage -> stage.runIf() == PipelineRunIf.ON_SUCCESS)
+                .mapToInt(PipelineStageDefinition::positionIndex)
+                .max()
+                .orElse(-1);
+        if (ordered.stream()
+                .anyMatch(stage ->
+                        stage.runIf() != PipelineRunIf.ON_SUCCESS && stage.positionIndex() <= lastNonFinalizer)) {
+            throw new PipelineGraphInvalidException("all finalizers must follow non-finalizer stages before upgrade");
+        }
+        List<PipelineDraft.Stage> stages = new ArrayList<>();
+        List<String> frontier = List.of();
+        for (int index = 0; index < ordered.size(); ) {
+            PipelineStageDefinition first = ordered.get(index);
+            if (first.runIf() != PipelineRunIf.ON_SUCCESS) {
+                stages.add(upgradeStage(first, List.of()));
+                index++;
+                continue;
+            }
+            String group = first.parallelGroup();
+            int end = index + 1;
+            if (group != null && !group.isBlank()) {
+                while (end < ordered.size()
+                        && ordered.get(end).runIf() == PipelineRunIf.ON_SUCCESS
+                        && group.equals(ordered.get(end).parallelGroup())) {
+                    end++;
+                }
+            }
+            List<String> groupKeys = new ArrayList<>();
+            for (int cursor = index; cursor < end; cursor++) {
+                PipelineStageDefinition stage = ordered.get(cursor);
+                stages.add(upgradeStage(stage, frontier));
+                groupKeys.add(stage.stageKey());
+            }
+            frontier = List.copyOf(groupKeys);
+            index = end;
+        }
+        return new PipelineDraft(
+                source.name(), source.description(), source.enabled(), stages, PipelineDefinitionOptions.v2Defaults());
+    }
+
+    private static PipelineDraft.Stage upgradeStage(PipelineStageDefinition stage, List<String> dependencies) {
+        List<PipelineDependency> edges = dependencies.stream()
+                .map(key -> new PipelineDependency(key, "SUCCESS"))
+                .toList();
+        PipelineFailurePolicy failurePolicy = stage.failurePolicy() == PipelineFailurePolicy.STOP
+                ? PipelineFailurePolicy.STOP_PIPELINE
+                : stage.failurePolicy();
+        return new PipelineDraft.Stage(
+                stage.stageKey(),
+                stage.kind(),
+                stage.positionIndex(),
+                stage.configVersion(),
+                stage.config(),
+                stage.configJson(),
+                failurePolicy,
+                stage.runIf(),
+                stage.timeoutSeconds(),
+                stage.enabled(),
+                null,
+                edges,
+                PipelineStageOrchestration.empty());
+    }
+}

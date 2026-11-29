@@ -1,7 +1,9 @@
 package com.lightningpom.controlplane.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -15,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.build.BuildReleaseBatch;
@@ -25,15 +28,22 @@ import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
+import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.port.BuildGateway;
@@ -45,12 +55,21 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
+import com.lightningpom.protocol.StageExitAck;
+import com.lightningpom.protocol.StageExitResult;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +78,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
@@ -124,6 +144,55 @@ class PipelineCancellationDispatcherTest {
     @AfterEach
     void closeSchema() {
         dataSource.close();
+    }
+
+    @Test
+    void cancelAckConvergenceP99StaysBelowSixtySeconds() throws IOException {
+        Clock ackClock = Clock.fixed(AT.plusSeconds(1), ZoneOffset.UTC);
+        PipelineCancellationAudit acknowledgements = new PipelineCancellationAudit(
+                store,
+                buildRuns,
+                audit,
+                unitOfWork,
+                ackClock,
+                new PipelineMetrics(new SimpleMeterRegistry()),
+                mock(ApplicationEventPublisher.class));
+        AgentRecord agent = new AgentRecord(AgentId.random(), TENANT, "runner-1", "302a0607", "1.0.0", AT, AT, null);
+        long[] samples = new long[100];
+        for (int index = 0; index < samples.length; index++) {
+            PipelineRun run = cancelledRun();
+            PipelineStageRun stage = cancelledStage(
+                    run,
+                    "notify-" + index,
+                    PipelineStageConfig.notify(UUID.randomUUID(), "PIPELINE_RUN_RESULT", Map.of()),
+                    null);
+            StageExitAck ack = new StageExitAck(
+                    run.id().toString(),
+                    stage.id().toString(),
+                    stage.attempt(),
+                    stage.cancelAckToken(),
+                    0,
+                    null,
+                    null,
+                    true,
+                    StageExitResult.EXITED);
+            long started = System.nanoTime();
+            acknowledgements.acknowledge(agent, ack);
+            samples[index] = System.nanoTime() - started;
+            assertNotNull(
+                    store.findStage(TENANT.value(), stage.id()).orElseThrow().cancelAckAt());
+        }
+        Arrays.sort(samples);
+        long convergenceP99 = Duration.ofSeconds(1).toNanos() + samples[98];
+        Files.writeString(
+                Path.of("target", "pipeline-cancel-slo.tsv"),
+                "cancel_ack_convergence_p99_ms\t" + convergenceP99 / 1_000_000 + "\n",
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING);
+        assertTrue(
+                convergenceP99 < Duration.ofSeconds(60).toNanos(),
+                "cancel ACK convergence p99 was " + convergenceP99 / 1_000_000 + "ms");
     }
 
     @Test
@@ -266,6 +335,126 @@ class PipelineCancellationDispatcherTest {
         assertNull(finished.errorCode());
     }
 
+    @Test
+    void aSynchronousChildIsCancelledBeforeItsParentStageFinishes() {
+        PipelineDefinition childDefinition = new PipelineDefinition(
+                UUID.randomUUID(), TENANT.value(), "child", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of());
+        store.createDefinition(childDefinition);
+        PipelineRun child = store.createRun(
+                        childDefinition,
+                        new PipelineRun(
+                                UUID.randomUUID(),
+                                TENANT.value(),
+                                childDefinition.id(),
+                                1,
+                                PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.of(childDefinition)),
+                                1,
+                                PipelineRunStatus.QUEUED,
+                                PipelineTriggerSource.PIPELINE,
+                                "owner",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                0,
+                                AT,
+                                AT))
+                .run();
+        store.claimRun(TENANT.value(), child.id(), 0, "instance-a", AT.plusSeconds(90), AT);
+        PipelineStageSnapshot stageDefinition = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                childDefinition.id().toString(),
+                                null,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                true),
+                        List.of(),
+                        null,
+                        null));
+        PipelineRun parent =
+                cancelledRun(new PipelineDefinitionSnapshot("cancel", "", true, 1, List.of(stageDefinition), false));
+        PipelineStageRun stage = new PipelineStageRun(
+                UUID.randomUUID(),
+                TENANT.value(),
+                parent.id(),
+                null,
+                "child",
+                1,
+                "",
+                null,
+                null,
+                PipelineStageStatus.QUEUED,
+                1,
+                PipelineJson.writeConfig(PipelineStageConfig.empty()),
+                "{}",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                null,
+                AT,
+                AT);
+        store.createStage(stage, 1);
+        store.startStage(TENANT.value(), stage.id(), 1, AT, AT.plusSeconds(600));
+        store.linkStageSubRun(TENANT.value(), stage.id(), 1, child.id(), AT);
+        store.requestStageCancel(TENANT.value(), stage.id(), "token-1", AT);
+
+        dispatcher.dispatch(parent);
+
+        assertNotNull(store.findRun(TENANT.value(), child.id()).orElseThrow().cancelRequestedAt());
+        assertEquals(
+                PipelineStageStatus.RUNNING,
+                store.findStage(TENANT.value(), stage.id()).orElseThrow().status());
+        assertTrue(store.finishRun(TENANT.value(), child.id(), 1, PipelineRunStatus.CANCELLED, null, null, AT));
+        dispatcher.dispatch(parent);
+        assertEquals(
+                PipelineStageStatus.CANCELLED,
+                store.findStage(TENANT.value(), stage.id()).orElseThrow().status());
+    }
+
     private static BuildRun runningBuild(UUID id, UUID configId, Instant cancelRequestedAt) {
         Instant cancelDeadlineAt = cancelRequestedAt == null ? null : AT.plusSeconds(60);
         String cancelAckToken = cancelRequestedAt == null ? null : "token";
@@ -293,8 +482,24 @@ class PipelineCancellationDispatcherTest {
     }
 
     private PipelineRun cancelledRun() {
+        return cancelledRun(new PipelineDefinitionSnapshot("cancel", "", true, 1, List.of(), false));
+    }
+
+    private PipelineRun cancelledRun(PipelineDefinitionSnapshot snapshot) {
         PipelineDefinition definition = new PipelineDefinition(
-                UUID.randomUUID(), TENANT.value(), "cancel", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of());
+                UUID.randomUUID(),
+                TENANT.value(),
+                "cancel-" + UUID.randomUUID(),
+                "",
+                true,
+                1,
+                1,
+                "owner",
+                AT,
+                "owner",
+                AT,
+                null,
+                List.of());
         store.createDefinition(definition);
         PipelineRun queued = store.createRun(
                         definition,
@@ -303,9 +508,7 @@ class PipelineCancellationDispatcherTest {
                                 TENANT.value(),
                                 definition.id(),
                                 1,
-                                PipelineJson.writeSnapshot(
-                                        new com.lightningpom.core.pipeline.PipelineDefinitionSnapshot(
-                                                "cancel", "", true, 1, List.of(), false)),
+                                PipelineJson.writeSnapshot(snapshot),
                                 1,
                                 PipelineRunStatus.QUEUED,
                                 PipelineTriggerSource.MANUAL,

@@ -1,80 +1,278 @@
 {
-  "flow" : "pipeline-phase-two-triggers-and-templates",
-  "domain" : "pipelines",
-  "steps" : [ {
-    "method" : "POST",
-    "path" : "/api/v1/pipelines",
-    "status" : 201,
-    "body" : {
-      "name" : "phase-two-replay",
-      "description" : "trigger and template replay",
-      "enabled" : true,
-      "stages" : [ {
-        "stageKey" : "approval",
-        "kind" : "APPROVAL",
-        "positionIndex" : 0,
-        "configVersion" : 1,
-        "config" : {
-          "approverIds" : [ "11111111-1111-4111-8111-111111111111" ],
-          "approvalTimeoutSeconds" : 60,
-          "approvalTimeoutAction" : "FAIL"
-        },
-        "failurePolicy" : "STOP",
-        "runIf" : "ON_SUCCESS",
-        "timeoutSeconds" : 60,
-        "enabled" : true
-      } ]
+  "flow": "pipeline-phase-two-triggers-and-templates",
+  "domain": "pipelines",
+  "steps": [
+    {
+      "method": "POST",
+      "path": "/api/v1/pipelines",
+      "status": 201,
+      "body": {
+        "name": "phase-two-replay",
+        "description": "trigger and template replay",
+        "enabled": true,
+        "stages": [
+          {
+            "stageKey": "approval",
+            "kind": "APPROVAL",
+            "positionIndex": 0,
+            "configVersion": 1,
+            "config": {
+              "approverIds": [
+                "11111111-1111-4111-8111-111111111111"
+              ],
+              "approvalTimeoutSeconds": 60,
+              "approvalTimeoutAction": "FAIL"
+            },
+            "failurePolicy": "STOP",
+            "runIf": "ON_SUCCESS",
+            "timeoutSeconds": 60,
+            "enabled": true
+          }
+        ]
+      },
+      "capture": {
+        "pipelineId": "$.id"
+      },
+      "shape": [
+        "$.concurrency:null",
+        "$.createdAtEpochMillis:number",
+        "$.defaultFailurePolicy:string",
+        "$.definitionVersion:number",
+        "$.description:string",
+        "$.enabled:boolean",
+        "$.formatVersion:number",
+        "$.graphEditorEnabled:boolean",
+        "$.id:string",
+        "$.maxParallelInstances:number",
+        "$.maxParallelStages:number",
+        "$.name:string",
+        "$.nextRunNo:number",
+        "$.parameters:array",
+        "$.runTimeoutSeconds:number",
+        "$.stages:array",
+        "$.stages[].approval:null",
+        "$.stages[].concurrencyKey:null",
+        "$.stages[].config.agentId:null",
+        "$.stages[].config.agentIds:array",
+        "$.stages[].config.approvalTimeoutAction:string",
+        "$.stages[].config.approvalTimeoutSeconds:number",
+        "$.stages[].config.approverIds:array",
+        "$.stages[].config.approverIds[]:string",
+        "$.stages[].config.buildConfigId:null",
+        "$.stages[].config.channelId:null",
+        "$.stages[].config.postScriptId:null",
+        "$.stages[].config.preScriptId:null",
+        "$.stages[].config.scriptId:null",
+        "$.stages[].config.targets:array",
+        "$.stages[].config.templateId:null",
+        "$.stages[].config.upstreamStageKey:null",
+        "$.stages[].config.upstreamStageKeys:array",
+        "$.stages[].configJson:string",
+        "$.stages[].configVersion:number",
+        "$.stages[].dependsOn:array",
+        "$.stages[].enabled:boolean",
+        "$.stages[].failurePolicy:string",
+        "$.stages[].join.cancelRemaining:boolean",
+        "$.stages[].join.mode:string",
+        "$.stages[].join.quorum:null",
+        "$.stages[].kind:string",
+        "$.stages[].matrix:null",
+        "$.stages[].outputs:array",
+        "$.stages[].parallelGroup:null",
+        "$.stages[].pipeline:null",
+        "$.stages[].positionIndex:number",
+        "$.stages[].repeat:null",
+        "$.stages[].retry:null",
+        "$.stages[].runIf:string",
+        "$.stages[].stageKey:string",
+        "$.stages[].timeoutSeconds:number",
+        "$.stages[].when:null",
+        "$.updatedAtEpochMillis:number"
+      ]
     },
-    "capture" : {
-      "pipelineId" : "$.id"
+    {
+      "method": "PUT",
+      "path": "/api/v1/pipelines/{{pipelineId}}/triggers/cron",
+      "status": 200,
+      "body": {
+        "cronExpression": "0 0 * * *",
+        "timezone": "UTC",
+        "enabled": false,
+        "minIntervalSeconds": 0
+      },
+      "shape": [
+        "$.secret:null",
+        "$.trigger.cronExpression:string",
+        "$.trigger.enabled:boolean",
+        "$.trigger.id:string",
+        "$.trigger.kind:string",
+        "$.trigger.lastFiredAtEpochMillis:null",
+        "$.trigger.lastMissedAtEpochMillis:null",
+        "$.trigger.minIntervalSeconds:number",
+        "$.trigger.nextFireAtEpochMillis:number",
+        "$.trigger.secretConfigured:boolean",
+        "$.trigger.timezone:string"
+      ]
     },
-    "shape" : [ "$.createdAtEpochMillis:number", "$.definitionVersion:number", "$.description:string", "$.enabled:boolean", "$.id:string", "$.name:string", "$.nextRunNo:number", "$.stages:array", "$.stages[].config.agentId:null", "$.stages[].config.agentIds:array", "$.stages[].config.approvalTimeoutAction:string", "$.stages[].config.approvalTimeoutSeconds:number", "$.stages[].config.approverIds:array", "$.stages[].config.approverIds[]:string", "$.stages[].config.buildConfigId:null", "$.stages[].config.channelId:null", "$.stages[].config.postScriptId:null", "$.stages[].config.preScriptId:null", "$.stages[].config.scriptId:null", "$.stages[].config.targets:array", "$.stages[].config.templateId:null", "$.stages[].config.upstreamStageKey:null", "$.stages[].config.upstreamStageKeys:array", "$.stages[].configJson:string", "$.stages[].configVersion:number", "$.stages[].enabled:boolean", "$.stages[].failurePolicy:string", "$.stages[].kind:string", "$.stages[].parallelGroup:null", "$.stages[].positionIndex:number", "$.stages[].runIf:string", "$.stages[].stageKey:string", "$.stages[].timeoutSeconds:number", "$.updatedAtEpochMillis:number" ]
-  }, {
-    "method" : "PUT",
-    "path" : "/api/v1/pipelines/{{pipelineId}}/triggers/cron",
-    "status" : 200,
-    "body" : {
-      "cronExpression" : "0 0 * * *",
-      "timezone" : "UTC",
-      "enabled" : false,
-      "minIntervalSeconds" : 0
+    {
+      "method": "PUT",
+      "path": "/api/v1/pipelines/{{pipelineId}}/triggers/hook",
+      "status": 200,
+      "body": {
+        "enabled": false,
+        "minIntervalSeconds": 60
+      },
+      "shape": [
+        "$.secret:string",
+        "$.trigger.cronExpression:null",
+        "$.trigger.enabled:boolean",
+        "$.trigger.id:string",
+        "$.trigger.kind:string",
+        "$.trigger.lastFiredAtEpochMillis:null",
+        "$.trigger.lastMissedAtEpochMillis:null",
+        "$.trigger.minIntervalSeconds:number",
+        "$.trigger.nextFireAtEpochMillis:null",
+        "$.trigger.secretConfigured:boolean",
+        "$.trigger.timezone:null"
+      ]
     },
-    "shape" : [ "$.secret:null", "$.trigger.cronExpression:string", "$.trigger.enabled:boolean", "$.trigger.id:string", "$.trigger.kind:string", "$.trigger.lastFiredAtEpochMillis:null", "$.trigger.lastMissedAtEpochMillis:null", "$.trigger.minIntervalSeconds:number", "$.trigger.nextFireAtEpochMillis:number", "$.trigger.secretConfigured:boolean", "$.trigger.timezone:string" ]
-  }, {
-    "method" : "PUT",
-    "path" : "/api/v1/pipelines/{{pipelineId}}/triggers/hook",
-    "status" : 200,
-    "body" : {
-      "enabled" : false,
-      "minIntervalSeconds" : 60
+    {
+      "method": "GET",
+      "path": "/api/v1/pipelines/{{pipelineId}}/triggers",
+      "status": 200,
+      "shape": [
+        "$:array",
+        "$[].cronExpression:null",
+        "$[].cronExpression:string",
+        "$[].enabled:boolean",
+        "$[].id:string",
+        "$[].kind:string",
+        "$[].lastFiredAtEpochMillis:null",
+        "$[].lastMissedAtEpochMillis:null",
+        "$[].minIntervalSeconds:number",
+        "$[].nextFireAtEpochMillis:null",
+        "$[].nextFireAtEpochMillis:number",
+        "$[].secretConfigured:boolean",
+        "$[].timezone:null",
+        "$[].timezone:string"
+      ]
     },
-    "shape" : [ "$.secret:string", "$.trigger.cronExpression:null", "$.trigger.enabled:boolean", "$.trigger.id:string", "$.trigger.kind:string", "$.trigger.lastFiredAtEpochMillis:null", "$.trigger.lastMissedAtEpochMillis:null", "$.trigger.minIntervalSeconds:number", "$.trigger.nextFireAtEpochMillis:null", "$.trigger.secretConfigured:boolean", "$.trigger.timezone:null" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/pipelines/{{pipelineId}}/triggers",
-    "status" : 200,
-    "shape" : [ "$:array", "$[].cronExpression:null", "$[].cronExpression:string", "$[].enabled:boolean", "$[].id:string", "$[].kind:string", "$[].lastFiredAtEpochMillis:null", "$[].lastMissedAtEpochMillis:null", "$[].minIntervalSeconds:number", "$[].nextFireAtEpochMillis:null", "$[].nextFireAtEpochMillis:number", "$[].secretConfigured:boolean", "$[].timezone:null", "$[].timezone:string" ]
-  }, {
-    "method" : "POST",
-    "path" : "/api/v1/pipelines/{{pipelineId}}/templates",
-    "status" : 201,
-    "body" : {
-      "name" : "phase-two-replay-template",
-      "description" : "saved from the replay definition"
+    {
+      "method": "POST",
+      "path": "/api/v1/pipelines/{{pipelineId}}/templates",
+      "status": 201,
+      "body": {
+        "name": "phase-two-replay-template",
+        "description": "saved from the replay definition"
+      },
+      "capture": {
+        "templateId": "$.id"
+      },
+      "shape": [
+        "$.id:string"
+      ]
     },
-    "capture" : {
-      "templateId" : "$.id"
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-templates?name=phase-two-replay-template",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].description:string",
+        "$.records[].formatVersion:number",
+        "$.records[].id:string",
+        "$.records[].maxParallelStages:number",
+        "$.records[].name:string",
+        "$.records[].shared:boolean",
+        "$.records[].templateVersion:number",
+        "$.records[].updatedAtEpochMillis:number",
+        "$.size:number",
+        "$.total:number"
+      ]
     },
-    "shape" : [ "$.id:string" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/pipeline-templates?name=phase-two-replay-template",
-    "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].description:string", "$.records[].id:string", "$.records[].name:string", "$.records[].templateVersion:number", "$.records[].updatedAtEpochMillis:number", "$.size:number", "$.total:number" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/pipeline-templates/{{templateId}}",
-    "status" : 200,
-    "shape" : [ "$.createdAtEpochMillis:number", "$.description:string", "$.id:string", "$.name:string", "$.stages:array", "$.stages[].config.agentId:null", "$.stages[].config.agentIds:array", "$.stages[].config.approvalTimeoutAction:string", "$.stages[].config.approvalTimeoutSeconds:number", "$.stages[].config.approverIds:array", "$.stages[].config.approverIds[]:string", "$.stages[].config.buildConfigId:null", "$.stages[].config.channelId:null", "$.stages[].config.postScriptId:null", "$.stages[].config.preScriptId:null", "$.stages[].config.scriptId:null", "$.stages[].config.targets:array", "$.stages[].config.templateId:null", "$.stages[].config.upstreamStageKey:null", "$.stages[].config.upstreamStageKeys:array", "$.stages[].configJson:string", "$.stages[].configVersion:number", "$.stages[].enabled:boolean", "$.stages[].failurePolicy:string", "$.stages[].kind:string", "$.stages[].parallelGroup:null", "$.stages[].positionIndex:number", "$.stages[].runIf:string", "$.stages[].stageKey:string", "$.stages[].timeoutSeconds:number", "$.templateVersion:number", "$.updatedAtEpochMillis:number" ]
-  } ]
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-templates/{{templateId}}",
+      "status": 200,
+      "shape": [
+        "$.concurrency:null",
+        "$.createdAtEpochMillis:number",
+        "$.defaultFailurePolicy:string",
+        "$.description:string",
+        "$.formatVersion:number",
+        "$.id:string",
+        "$.maxParallelInstances:number",
+        "$.maxParallelStages:number",
+        "$.name:string",
+        "$.parameters:array",
+        "$.runTimeoutSeconds:number",
+        "$.stages:array",
+        "$.stages[].approval:null",
+        "$.stages[].concurrencyKey:null",
+        "$.stages[].config.agentId:null",
+        "$.stages[].config.agentIds:array",
+        "$.stages[].config.approvalTimeoutAction:string",
+        "$.stages[].config.approvalTimeoutSeconds:number",
+        "$.stages[].config.approverIds:array",
+        "$.stages[].config.approverIds[]:string",
+        "$.stages[].config.buildConfigId:null",
+        "$.stages[].config.channelId:null",
+        "$.stages[].config.postScriptId:null",
+        "$.stages[].config.preScriptId:null",
+        "$.stages[].config.scriptId:null",
+        "$.stages[].config.targets:array",
+        "$.stages[].config.templateId:null",
+        "$.stages[].config.upstreamStageKey:null",
+        "$.stages[].config.upstreamStageKeys:array",
+        "$.stages[].configJson:string",
+        "$.stages[].configVersion:number",
+        "$.stages[].dependsOn:array",
+        "$.stages[].enabled:boolean",
+        "$.stages[].failurePolicy:string",
+        "$.stages[].join.cancelRemaining:boolean",
+        "$.stages[].join.mode:string",
+        "$.stages[].join.quorum:null",
+        "$.stages[].kind:string",
+        "$.stages[].matrix:null",
+        "$.stages[].outputs:array",
+        "$.stages[].parallelGroup:null",
+        "$.stages[].pipeline:null",
+        "$.stages[].positionIndex:number",
+        "$.stages[].repeat:null",
+        "$.stages[].retry:null",
+        "$.stages[].runIf:string",
+        "$.stages[].stageKey:string",
+        "$.stages[].timeoutSeconds:number",
+        "$.stages[].when:null",
+        "$.templateVersion:number",
+        "$.updatedAtEpochMillis:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-grants",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pipeline-template-shares",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.size:number",
+        "$.total:number"
+      ]
+    }
+  ]
 }

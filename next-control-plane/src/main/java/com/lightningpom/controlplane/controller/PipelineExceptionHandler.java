@@ -6,12 +6,29 @@ import com.lightningpom.core.pipeline.ApprovalNotPendingException;
 import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineCancelNotAllowedException;
+import com.lightningpom.core.pipeline.PipelineChainConflictException;
+import com.lightningpom.core.pipeline.PipelineChainCycleException;
+import com.lightningpom.core.pipeline.PipelineChainInvalidException;
+import com.lightningpom.core.pipeline.PipelineChainLimitExceededException;
+import com.lightningpom.core.pipeline.PipelineChainsDisabledException;
+import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDisabledException;
+import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
+import com.lightningpom.core.pipeline.PipelineGrantExpiredException;
+import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
+import com.lightningpom.core.pipeline.PipelineGrantRequiredException;
+import com.lightningpom.core.pipeline.PipelineGraphInvalidException;
 import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
 import com.lightningpom.core.pipeline.PipelineHookReplayException;
+import com.lightningpom.core.pipeline.PipelineIdempotencyConflictException;
+import com.lightningpom.core.pipeline.PipelineLimitExceededException;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineQueueFullException;
+import com.lightningpom.core.pipeline.PipelineStageNotRetryableException;
+import com.lightningpom.core.pipeline.PipelineTemplateBindingInvalidException;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import java.util.UUID;
 import org.springframework.core.annotation.Order;
@@ -46,9 +63,40 @@ public class PipelineExceptionHandler {
         return ResponseEntity.badRequest().body(new ErrorView(e.getMessage(), "STAGE_REF_INVALID"));
     }
 
+    @ExceptionHandler(PipelineGraphInvalidException.class)
+    ResponseEntity<ErrorView> invalidGraph(PipelineGraphInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_GRAPH_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineConditionInvalidException.class)
+    ResponseEntity<ErrorView> invalidCondition(PipelineConditionInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_CONDITION_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineLimitExceededException.class)
+    ResponseEntity<ErrorView> limitExceeded(PipelineLimitExceededException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_LIMIT_EXCEEDED"));
+    }
+
+    @ExceptionHandler(PipelineFormatUnsupportedException.class)
+    ResponseEntity<ErrorView> unsupportedFormat(PipelineFormatUnsupportedException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_FORMAT_UNSUPPORTED"));
+    }
+
+    @ExceptionHandler(PipelineDagDisabledException.class)
+    ResponseEntity<ErrorView> dagDisabled(PipelineDagDisabledException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_DAG_DISABLED"));
+    }
+
     @ExceptionHandler(PipelineDisabledException.class)
     ResponseEntity<ErrorView> disabled(PipelineDisabledException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_DISABLED"));
+    }
+
+    @ExceptionHandler(PipelineQueueFullException.class)
+    ResponseEntity<ErrorView> queueFull(PipelineQueueFullException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_QUEUE_FULL"));
     }
 
     @ExceptionHandler(PipelineConflictException.class)
@@ -56,6 +104,68 @@ public class PipelineExceptionHandler {
         ErrorView error = new ErrorView(e.getMessage(), "PIPELINE_CONFLICT");
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ConflictView(error.error(), error.code(), e.activeRunId()));
+    }
+
+    @ExceptionHandler(PipelineStageNotRetryableException.class)
+    ResponseEntity<ErrorView> stageNotRetryable(PipelineStageNotRetryableException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_STAGE_NOT_RETRYABLE"));
+    }
+
+    @ExceptionHandler(PipelineIdempotencyConflictException.class)
+    ResponseEntity<ErrorView> idempotencyConflict(PipelineIdempotencyConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_IDEMPOTENCY_CONFLICT"));
+    }
+
+    @ExceptionHandler(PipelineChainConflictException.class)
+    ResponseEntity<ErrorView> chainConflict(PipelineChainConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_CONFLICT"));
+    }
+
+    @ExceptionHandler(PipelineChainCycleException.class)
+    ResponseEntity<ErrorView> chainCycle(PipelineChainCycleException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_CYCLE"));
+    }
+
+    @ExceptionHandler(PipelineChainInvalidException.class)
+    ResponseEntity<ErrorView> invalidChain(PipelineChainInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineChainLimitExceededException.class)
+    ResponseEntity<ErrorView> chainLimit(PipelineChainLimitExceededException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_LIMIT"));
+    }
+
+    @ExceptionHandler(PipelineChainsDisabledException.class)
+    ResponseEntity<ErrorView> chainsDisabled(PipelineChainsDisabledException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_CHAIN_DISABLED"));
+    }
+
+    @ExceptionHandler(PipelineGrantInvalidException.class)
+    ResponseEntity<ErrorView> invalidGrant(PipelineGrantInvalidException e) {
+        return ResponseEntity.unprocessableEntity().body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_INVALID"));
+    }
+
+    @ExceptionHandler(PipelineGrantRequiredException.class)
+    ResponseEntity<ErrorView> grantRequired(PipelineGrantRequiredException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_REQUIRED"));
+    }
+
+    @ExceptionHandler(PipelineGrantExpiredException.class)
+    ResponseEntity<ErrorView> grantExpired(PipelineGrantExpiredException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorView(e.getMessage(), "PIPELINE_GRANT_EXPIRED"));
+    }
+
+    @ExceptionHandler(PipelineTemplateBindingInvalidException.class)
+    ResponseEntity<ErrorView> invalidTemplateBinding(PipelineTemplateBindingInvalidException e) {
+        return ResponseEntity.unprocessableEntity()
+                .body(new ErrorView(e.getMessage(), "PIPELINE_TEMPLATE_BINDING_INVALID"));
     }
 
     @ExceptionHandler(ApprovalDeniedException.class)

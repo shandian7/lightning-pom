@@ -166,6 +166,15 @@ public final class ActionCatalog {
                     Entry.actionLevel(
                             "pipeline_definition", "pipeline_run", "pipeline_stage_run", "pipeline_approval")),
             Map.entry(
+                    Action.MANAGE_PIPELINE_CHAINS, Entry.actionLevel("pipeline_chain_trigger", "pipeline_chain_event")),
+            Map.entry(Action.MANAGE_PIPELINE_GRANTS, Entry.actionLevel("pipeline_grant")),
+            Map.entry(
+                    Action.MANAGE_PIPELINE_TEMPLATES,
+                    Entry.actionLevel("pipeline_template", "pipeline_template_share")),
+            Map.entry(
+                    Action.MANAGE_PIPELINE_QUOTA,
+                    Entry.platform("pipeline_queue_item", "pipeline_resource_lock", "pipeline_concurrency_policy")),
+            Map.entry(
                     Action.READ_ALERTS,
                     Entry.actionLevel("alert_rule", "alert_event", "alert_delivery", "alert_state")),
             Map.entry(Action.MANAGE_ALERTS, Entry.actionLevel("alert_rule", "alert_state")),

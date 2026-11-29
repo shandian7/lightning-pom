@@ -358,12 +358,268 @@ test('the pipeline page lists a definition created through the API', async (t) =
     await page.waitForURL(new RegExp(`#/pipelines/${pipelineId}$`));
     await content.getByText('自动触发').waitFor({ timeout: 15_000 });
     assert.match(await content.textContent(), /0 0 \* \* \*/);
+    await content.getByText('定义版本').waitFor({ timeout: 15_000 });
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      content.getByRole('button', { name: /导出 JSON/ }).click(),
+    ]);
+    assert.match(download.suggestedFilename(), /\.json$/);
+
+    await content.getByRole('button', { name: /编\s*辑/ }).click();
+    const graph = page.locator('.pipeline-graph-canvas');
+    await graph.waitFor({ timeout: 15_000 });
+    await graph.getByRole('button', { name: 'build-app, BUILD' }).waitFor();
+    await page.getByText(/图结构有效|Graph is valid/).waitFor();
+    await page.locator('.ant-modal-footer .ant-btn:not(.ant-btn-primary)').click();
 
     await content.getByRole('button', { name: /←\s*流水线/ }).click();
     await page.waitForURL(/#\/pipelines$/);
     await content.getByRole('button', { name: '租户模板库' }).click();
     await page.waitForURL(/#\/pipelines\/templates$/);
     await content.getByText('e2e-template').first().waitFor({ timeout: 15_000 });
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('the run detail expands a matrix instance and retries only that instance', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the matrix instance chain needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
+    await page
+      .locator('input[autocomplete="current-password"]')
+      .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
+    await page.getByRole('button', { name: /登\s*录/ }).click();
+    await page.locator('li.ant-menu-item').first().waitFor();
+
+    const definition = {
+      id: 'pipe-matrix',
+      name: 'matrix-pipeline',
+      enabled: true,
+      definitionVersion: 2,
+      description: '',
+      nextRunNo: 2,
+      createdAtEpochMillis: 1,
+      deliveryFailureAffectsRun: false,
+      stages: [
+        {
+          stageKey: 'ship',
+          kind: 'SCRIPT',
+          positionIndex: 0,
+          configVersion: 1,
+          config: { scriptId: 'script-1', agentId: 'agent-1' },
+          configJson: '{}',
+          failurePolicy: 'STOP',
+          runIf: 'ON_SUCCESS',
+          timeoutSeconds: 60,
+          enabled: true,
+          parallelGroup: null,
+          orchestration: { matrix: { axes: { os: ['linux'] } } },
+        },
+      ],
+    };
+    const run = {
+      id: 'run-matrix',
+      definitionId: 'pipe-matrix',
+      definitionVersion: 2,
+      runNo: 1,
+      status: 'FAILED',
+      triggerSource: 'MANUAL',
+      triggeredBy: 'owner',
+      rerunOf: null,
+      cancelRequestedAtEpochMillis: null,
+      startedAtEpochMillis: 1,
+      endedAtEpochMillis: 2,
+      errorCode: null,
+      errorMessage: null,
+      definitionSnapshot: definition,
+    };
+    const stage = {
+      stageRunId: 'stage-parent',
+      stageKey: 'ship',
+      attempt: 1,
+      targetKey: '',
+      status: 'FAILED',
+      configVersion: 1,
+      configJson: '{}',
+      resolvedConfigJson: '{}',
+      targetKind: 'AGENT',
+      targetId: 'agent-1',
+      upstreamStageRunId: null,
+      buildRunId: null,
+      releaseBatchId: null,
+      releaseBatchIds: [],
+      scriptRunId: null,
+      commandRunId: null,
+      notificationDeliveryId: null,
+      runnerId: null,
+      reason: null,
+      errorCode: null,
+      errorMessage: null,
+      cancelRequestedAtEpochMillis: null,
+      cancelAckResult: null,
+      cancelAckAtEpochMillis: null,
+      startedAtEpochMillis: 1,
+      endedAtEpochMillis: 2,
+      notificationStatus: null,
+      notificationAttempts: null,
+      notificationLastError: null,
+      approval: null,
+      rowRole: 'AGGREGATE',
+      instanceKey: '',
+      instanceIndex: 0,
+      matrixValuesJson: '{}',
+      aggregateStageRunId: null,
+      parentStageRunId: null,
+      maxAttempts: 1,
+      currentAttempt: 1,
+      nextRetryAtEpochMillis: null,
+      lastFailureCode: null,
+      conditionResult: null,
+      joinResult: null,
+      outputs: {},
+      concurrencyKey: null,
+      queueState: null,
+      priority: 5,
+      queuedAtEpochMillis: null,
+      queueExpiresAtEpochMillis: null,
+      claimToken: null,
+      claimExpiresAtEpochMillis: null,
+    };
+    const instance = {
+      ...stage,
+      stageRunId: 'stage-instance',
+      parentStageRunId: 'stage-parent',
+      instanceKey: 'instance-linux',
+      matrixValuesJson: JSON.stringify({ matrix: { os: 'linux' }, repeatIndex: 1 }),
+    };
+    let retryBody;
+    await page.route('**/api/v1/pipeline-runs/run-matrix**', async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path.endsWith('/retry')) {
+        retryBody = request.postDataJSON();
+        await route.fulfill({
+          status: 202,
+          contentType: 'application/json',
+          body: JSON.stringify({ runId: 'run-matrix', stageRunId: 'stage-instance', attempt: 2 }),
+        });
+        return;
+      }
+      if (path.endsWith('/stages')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([stage, instance]),
+        });
+        return;
+      }
+      if (path.endsWith('/artifacts')) {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        return;
+      }
+      if (path.endsWith('/chain-events')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ records: [], total: 0, size: 10, current: 1, pages: 0 }),
+        });
+        return;
+      }
+      if (path.endsWith('/graph')) {
+        const graphNode = (id, parentId, instanceIndex, instanceKey) => ({
+          id,
+          parentId,
+          stageKey: 'build-app',
+          kind: 'BUILD',
+          positionIndex: 0,
+          status: 'RUNNING',
+          reason: null,
+          errorCode: null,
+          currentAttempt: 1,
+          maxAttempts: 2,
+          instanceKey,
+          instanceIndex,
+          targetKey: '',
+          matrixValuesJson: '{}',
+          startedAtEpochMillis: 1,
+          endedAtEpochMillis: null,
+          durationMillis: 10,
+          conditionResult: null,
+          joinResult: null,
+          queueState: null,
+          concurrencyKey: null,
+          subRunId: null,
+          blockingReason: null,
+          outputs: {},
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            nodes: [
+              graphNode('stage-parent', null, 0, ''),
+              graphNode('stage-instance', 'stage-parent', 0, 'instance-linux'),
+            ],
+            edges: [],
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(run),
+      });
+    });
+
+    await page.goto(`${BASE}/#/pipelines/runs/pipe-matrix/run-matrix`, {
+      waitUntil: 'domcontentloaded',
+    });
+    const content = page.locator('.ant-layout-content');
+    const runGraph = content.locator('.pipeline-graph-canvas');
+    await runGraph.waitFor({ timeout: 15_000 });
+    assert.equal(await runGraph.locator('.pipeline-graph-node').count(), 1);
+    await runGraph.getByRole('button', { name: 'build-app, BUILD' }).click();
+    await content.getByRole('button', { name: '展开实例' }).click();
+    assert.equal(await runGraph.locator('.pipeline-graph-node').count(), 2);
+    await runGraph.getByRole('button', { name: /build-app, 实例 0 · RUNNING/ }).click();
+    await content.getByText(/尝试\s*1\/2|Attempt\s*1\/2/).waitFor();
+    await content.getByText(/实例\s*\(1\)/).click();
+    const label = content.getByText(/实例 #0 · os=linux · repeat=1/);
+    await label.waitFor();
+    const retry = label
+      .locator('xpath=ancestor::li[contains(@class,"ant-timeline-item")][1]')
+      .getByRole('button', { name: /重\s*试\s*阶\s*段/ });
+    const [accepted] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/stages/stage-instance/retry') &&
+          response.request().method() === 'POST',
+      ),
+      retry.click(),
+    ]);
+    assert.equal(accepted.status(), 202);
+    assert.equal(retryBody.instanceKey, 'instance-linux');
+    assert.equal(retryBody.targetKey, undefined);
+    assert.equal(typeof retryBody.idempotencyKey, 'string');
   } finally {
     await context.close();
     await browser.close();

@@ -25,7 +25,7 @@ class PerfRunTest {
                 "the benchmarks run under tools/perf-gate.sh (-Dlightningpom.perf.run=true); the default gates do"
                         + " not fork a JVM per build");
         Options options = new OptionsBuilder()
-                .include("com\\.lightningpom\\.next\\.bench\\..*")
+                .include("com\\.lightningpom\\.bench\\..*")
                 .resultFormat(ResultFormatType.JSON)
                 .result("target/jmh-result.json")
                 .shouldFailOnError(true)

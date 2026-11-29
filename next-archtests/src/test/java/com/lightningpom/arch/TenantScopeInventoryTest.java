@@ -70,7 +70,21 @@ class TenantScopeInventoryTest {
             "pipeline_trigger_request",
             "pipeline_approval",
             "pipeline_stage_upstream_artifact",
-            "pipeline_template");
+            "pipeline_template",
+            "pipeline_chain_trigger",
+            "pipeline_chain_event",
+            "pipeline_grant",
+            "pipeline_template_share",
+            "pipeline_queue_item",
+            "pipeline_resource_lock",
+            "pipeline_concurrency_policy",
+            "pipeline_subrun_event",
+            "pipeline_approval_vote",
+            "pipeline_definition_revision",
+            "pipeline_simulation",
+            "pipeline_stage_retry_request");
+
+    private static final Set<String> UNWRITTEN_TENANT_TABLES = Set.of();
 
     /** Writes whose predicate names no tenant, and the argument each one was made on. */
     private static final Map<String, String> UNSCOPED_WRITES = unscopedWrites();
@@ -87,6 +101,9 @@ class TenantScopeInventoryTest {
             "JdbcPipelineRows",
             "the pipeline row mappers: they read a ResultSet row into a record and hold no statement of their"
                     + " own, so there is nothing for the scan to find here",
+            "JdbcPipelineJson",
+            "the pipeline JSON boundary maps parameter and concurrency documents into records and holds no SQL"
+                    + " statement of its own",
             "JdbcPlatformDatabase",
             "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
                     + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"
@@ -99,6 +116,14 @@ class TenantScopeInventoryTest {
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
                         + " retention window is nobody's history any more, and the rows it removes carry the"
                         + " tenant they belonged to");
+        out.put(
+                "JdbcPipelineChainStore.DELETE_EVENTS",
+                "terminal chain events age out after thirty days across every tenant on purpose; pending and"
+                        + " claimed events are never deleted, and audit remains independent of this retention");
+        out.put(
+                "JdbcPipelineSimulationStore.DELETE_EXPIRED_SIMULATIONS",
+                "simulation predictions expire after twenty-four hours across every tenant on purpose; the"
+                        + " deadline is the only predicate and no live run or definition is changed");
         out.put(
                 "JdbcPipelineTriggerStore.CLEANUP_REQUESTS",
                 "webhook replay rows age out after the signed timestamp window across every tenant; deleting by"
@@ -381,6 +406,14 @@ class TenantScopeInventoryTest {
                         + " that are still live so it can take the ones nobody holds a lease on, and every write"
                         + " that follows is fenced by the run's own tenant");
         out.put(
+                "JdbcPipelineStore.SELECT_QUEUED_RUNS",
+                "the v2 admission sweep is fleet-wide by design: queued runs are ordered by priority across"
+                        + " tenants, and every subsequent claim or cancellation is fenced by the run's own tenant");
+        out.put(
+                "JdbcPipelineSubRunEventStore.SELECT_DUE_EVENTS",
+                "the ASYNC replay sweep is fleet-wide by design: every instance must see terminal child-run"
+                        + " events, while the event id, tenant id and claim token fence the row it applies");
+        out.put(
                 "JdbcPipelineStore.SELECT_DUE_STAGES",
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
                         + " machine still has to be noticed, and the row it closes is the tenant's own stage");
@@ -590,9 +623,36 @@ class TenantScopeInventoryTest {
                 "the approval watchdog scans expired pending gates across tenants; each decision rechecks the"
                         + " stage, run and fencing token before writing");
         out.put(
+                "JdbcPipelineChainStore.SELECT_DUE_EVENTS",
+                "the chain dispatcher scans due outbox events across tenants, then claims one event with a"
+                        + " conditional token before its tenant is used for any definition or run write");
+        out.put(
+                "JdbcPipelineChainStore.SELECT_TERMINAL_RUNS",
+                "the chain outbox repair scan is fleet-wide and keyset-paged; each run is re-read with its tenant"
+                        + " before the enqueue marker or any chain event is written");
+        out.put(
                 "JdbcPipelineTriggerStore.SELECT_HOOK",
                 "the public webhook route is keyed by a globally unique random hook id; the row it resolves carries"
                         + " the tenant used for every later check");
+        out.put(
+                "JdbcPipelineAdmissionStore.SELECT_QUEUE_GLOBAL",
+                "platform quota administration resolves a queue id before reading its tenant; every tenant-facing"
+                        + " lookup uses SELECT_QUEUE_BY_ID or SELECT_QUEUE_BY_SUBJECT");
+        for (String global : List.of(
+                "JdbcPipelineAdmissionStore.SELECT_QUEUE_ALL",
+                "JdbcPipelineAdmissionStore.COUNT_QUEUE_ALL",
+                "JdbcPipelineAdmissionStore.SELECT_POLICIES",
+                "JdbcPipelineAdmissionStore.COUNT_POLICIES",
+                "JdbcPipelineStore.COUNT_ACTIVE_RUNS_ALL",
+                "JdbcPipelineStore.COUNT_ACTIVE_STAGES_ALL",
+                "JdbcPipelineStore.SELECT_RUN_GLOBAL")) {
+            out.put(
+                    global,
+                    "the platform administrator's fleet-wide queue/policy inventory, the executor's global"
+                            + " admission counters, and the grant read's random run-id lookup; ManagePipelineQuotaUseCase"
+                            + " checks requirePlatformAdmin before platform reads, ViewPipelineUseCase validates both"
+                            + " grant mirrors before returning foreign data, and tenant callers use scoped forms");
+        }
         return out;
     }
 
@@ -642,12 +702,14 @@ class TenantScopeInventoryTest {
     void everyInsertIntoATenantBearingTableCarriesTheTenant() {
         List<String> missing = new ArrayList<>();
         Set<String> checked = new TreeSet<>();
+        Set<String> checkedTables = new TreeSet<>();
         statements().forEach((name, sql) -> {
             String table = insertTarget(sql);
             if (table == null || !TENANT_BEARING.contains(table)) {
                 return;
             }
             checked.add(name);
+            checkedTables.add(table);
             if (!sql.toLowerCase().contains("tenant_id")) {
                 missing.add(name + " -> " + sql);
             }
@@ -657,12 +719,14 @@ class TenantScopeInventoryTest {
         assertTrue(
                 missing.isEmpty(),
                 "these inserts write a tenant-owned table without the tenant column:" + " " + missing);
+        Set<String> expected = new TreeSet<>(TENANT_BEARING);
+        expected.removeAll(UNWRITTEN_TENANT_TABLES);
         assertEquals(
-                TENANT_BEARING.size(),
-                checked.size(),
+                expected,
+                checkedTables,
                 "the scan read inserts for " + checked
-                        + ", one per tenant-bearing table expected - a table with no insert here means the scan is"
-                        + " not reading every adapter class");
+                        + ", one per written tenant-bearing table expected - a table with no insert here means"
+                        + " the scan is not reading every adapter class; later-batch tables are named above");
     }
 
     /**

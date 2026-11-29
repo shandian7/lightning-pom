@@ -113,7 +113,7 @@ public class JdbcTransferLedger implements TransferLedger {
      * plus the cancel instruction that a fleet report asks for every visible row. The cap is applied by the
      * engine rather than by fetching a machine's whole history and trimming it in Java, which is what makes
      * this one statement instead of one per machine. The instruction is a column of the same row, so a row and
-     * its instruction cannot be read at two moments that disagree; both engines this project pins (MySQL 8.4,
+     * its instruction cannot be read at two moments that disagree; both engines this project pins (MySQL 26,
      * SQLite 3.25+) have window functions, so the statement needs no per-engine fork. The tenant condition is
      * in the inner predicate, where the rows are chosen.
      */

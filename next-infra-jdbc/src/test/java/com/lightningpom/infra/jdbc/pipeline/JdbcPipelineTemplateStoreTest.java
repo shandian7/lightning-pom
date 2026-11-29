@@ -5,11 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.core.pipeline.PipelineConcurrency;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
+import com.lightningpom.core.pipeline.PipelineParameter;
+import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.infra.jdbc.SqliteFixture;
@@ -61,6 +66,58 @@ class JdbcPipelineTemplateStoreTest {
             assertTrue(store.findByName(tenant, "release-v2").isPresent());
             assertThrows(PipelineNameTakenException.class, () -> store.create(template(tenant, "release-v2")));
             assertEquals(0, store.countTemplates(tenant, null));
+        }
+    }
+
+    @Test
+    void v2TemplateOptionsAndStageGraphRoundTrip(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("templates-v2.db"))) {
+            JdbcPipelineTemplateStore store = new JdbcPipelineTemplateStore(fixture.jdbc());
+            UUID tenant = UUID.randomUUID();
+            PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
+            PipelineStageSnapshot stage = new PipelineStageSnapshot(
+                    "build",
+                    PipelineStageKind.BUILD,
+                    0,
+                    1,
+                    config,
+                    PipelineFailurePolicy.STOP_PIPELINE,
+                    PipelineRunIf.ON_SUCCESS,
+                    60,
+                    true,
+                    null,
+                    List.of(),
+                    new PipelineStageOrchestration(
+                            null,
+                            com.lightningpom.core.pipeline.PipelineJoin.all(),
+                            new PipelineRetry(
+                                    2, PipelineRetry.Backoff.FIXED, 10, 10, List.of(PipelineRetry.On.FAILED), null),
+                            null,
+                            null,
+                            null,
+                            List.of(),
+                            null,
+                            null));
+            PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                    2,
+                    12,
+                    150,
+                    PipelineFailurePolicy.STOP_PIPELINE,
+                    3600,
+                    List.of(new PipelineParameter(
+                            "env", PipelineParameter.Type.STRING, true, null, List.of(), "", false)),
+                    new PipelineConcurrency(null, 1, null, PipelineConcurrency.OnLimit.QUEUE, 3600, 5));
+            PipelineTemplate template = new PipelineTemplate(
+                    UUID.randomUUID(), tenant, "v2", "", 1, List.of(stage), "owner", "owner", AT, AT, null, options);
+
+            store.create(template);
+            PipelineTemplate loaded = store.find(tenant, template.id()).orElseThrow();
+
+            assertEquals(options, loaded.options());
+            assertEquals(stage.failurePolicy(), loaded.stages().getFirst().failurePolicy());
+            assertEquals(
+                    stage.orchestration().retry(),
+                    loaded.stages().getFirst().orchestration().retry());
         }
     }
 

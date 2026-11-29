@@ -161,99 +161,102 @@ public final class PipelineValidator {
         }
     }
 
-    private void validateKindFields(PipelineStageKind kind, PipelineStageConfig config) {
+    void validateKindFields(PipelineStageKind kind, PipelineStageConfig config) {
         switch (kind) {
             case BUILD -> {
-                if (config.scriptId() != null
-                        || config.agentId() != null
-                        || !config.agentIds().isEmpty()
-                        || !config.variables().isEmpty()
-                        || !config.secretRefs().isEmpty()
-                        || !config.environment().isEmpty()
-                        || config.upstreamStageKey() != null
-                        || !config.upstreamStageKeys().isEmpty()
-                        || !config.targets().isEmpty()
-                        || config.preScriptId() != null
-                        || config.postScriptId() != null
-                        || config.channelId() != null
-                        || config.templateId() != null
-                        || !config.approverIds().isEmpty()
-                        || config.approvalTimeoutSeconds() != null
-                        || config.approvalTimeoutAction() != null) {
+                if (hasScriptIdentity(config)
+                        || hasScriptPayload(config)
+                        || hasReleaseConfig(config)
+                        || hasNotifyConfig(config)
+                        || hasApprovalConfig(config)) {
                     throw new StageRefInvalidException("BUILD only accepts buildConfigId");
                 }
             }
             case SCRIPT -> {
-                if (config.buildConfigId() != null
-                        || config.upstreamStageKey() != null
-                        || !config.upstreamStageKeys().isEmpty()
-                        || !config.targets().isEmpty()
-                        || config.preScriptId() != null
-                        || config.postScriptId() != null
-                        || config.channelId() != null
-                        || config.templateId() != null
-                        || !config.approverIds().isEmpty()
-                        || config.approvalTimeoutSeconds() != null
-                        || config.approvalTimeoutAction() != null) {
+                if (hasBuildConfig(config)
+                        || hasReleaseConfig(config)
+                        || hasNotifyConfig(config)
+                        || hasApprovalConfig(config)) {
                     throw new StageRefInvalidException(
                             "SCRIPT only accepts script, agent, variable, secret and environment fields");
                 }
                 validateVariables(config.variables());
             }
             case RELEASE -> {
-                if (config.buildConfigId() != null
-                        || config.scriptId() != null
-                        || config.agentId() != null
-                        || !config.agentIds().isEmpty()
-                        || !config.variables().isEmpty()
-                        || !config.secretRefs().isEmpty()
-                        || !config.environment().isEmpty()
-                        || config.channelId() != null
-                        || config.templateId() != null
-                        || !config.approverIds().isEmpty()
-                        || config.approvalTimeoutSeconds() != null
-                        || config.approvalTimeoutAction() != null) {
+                if (hasBuildConfig(config)
+                        || hasScriptIdentity(config)
+                        || hasScriptPayload(config)
+                        || hasNotifyConfig(config)
+                        || hasApprovalConfig(config)) {
                     throw new StageRefInvalidException("RELEASE only accepts upstream, target and script fields");
                 }
             }
             case NOTIFY -> {
-                if (config.buildConfigId() != null
-                        || config.scriptId() != null
-                        || config.agentId() != null
-                        || !config.agentIds().isEmpty()
-                        || !config.secretRefs().isEmpty()
-                        || !config.environment().isEmpty()
-                        || config.upstreamStageKey() != null
-                        || !config.upstreamStageKeys().isEmpty()
-                        || !config.targets().isEmpty()
-                        || config.preScriptId() != null
-                        || config.postScriptId() != null
-                        || !config.approverIds().isEmpty()
-                        || config.approvalTimeoutSeconds() != null
-                        || config.approvalTimeoutAction() != null) {
+                if (hasBuildConfig(config)
+                        || hasScriptIdentity(config)
+                        || hasSecretEnvironment(config)
+                        || hasReleaseConfig(config)
+                        || hasApprovalConfig(config)) {
                     throw new StageRefInvalidException("NOTIFY only accepts channel, template and variable fields");
                 }
                 validateVariables(config.variables());
             }
+            case PIPELINE -> {
+                if (hasBuildConfig(config)
+                        || hasScriptIdentity(config)
+                        || hasScriptPayload(config)
+                        || hasReleaseConfig(config)
+                        || hasNotifyConfig(config)
+                        || hasApprovalConfig(config)) {
+                    throw new StageRefInvalidException("PIPELINE does not accept executor config fields");
+                }
+            }
             case APPROVAL -> {
-                if (config.buildConfigId() != null
-                        || config.scriptId() != null
-                        || config.agentId() != null
-                        || !config.agentIds().isEmpty()
-                        || !config.variables().isEmpty()
-                        || !config.secretRefs().isEmpty()
-                        || !config.environment().isEmpty()
-                        || config.upstreamStageKey() != null
-                        || !config.upstreamStageKeys().isEmpty()
-                        || !config.targets().isEmpty()
-                        || config.preScriptId() != null
-                        || config.postScriptId() != null
-                        || config.channelId() != null
-                        || config.templateId() != null) {
+                if (hasBuildConfig(config)
+                        || hasScriptIdentity(config)
+                        || hasScriptPayload(config)
+                        || hasReleaseConfig(config)
+                        || hasNotifyConfig(config)) {
                     throw new StageRefInvalidException("APPROVAL only accepts approver and timeout fields");
                 }
             }
         }
+    }
+
+    private static boolean hasBuildConfig(PipelineStageConfig config) {
+        return config.buildConfigId() != null;
+    }
+
+    private static boolean hasScriptIdentity(PipelineStageConfig config) {
+        return config.scriptId() != null
+                || config.agentId() != null
+                || !config.agentIds().isEmpty();
+    }
+
+    private static boolean hasScriptPayload(PipelineStageConfig config) {
+        return !config.variables().isEmpty() || hasSecretEnvironment(config);
+    }
+
+    private static boolean hasSecretEnvironment(PipelineStageConfig config) {
+        return !config.secretRefs().isEmpty() || !config.environment().isEmpty();
+    }
+
+    private static boolean hasReleaseConfig(PipelineStageConfig config) {
+        return config.upstreamStageKey() != null
+                || !config.upstreamStageKeys().isEmpty()
+                || !config.targets().isEmpty()
+                || config.preScriptId() != null
+                || config.postScriptId() != null;
+    }
+
+    private static boolean hasNotifyConfig(PipelineStageConfig config) {
+        return config.channelId() != null || config.templateId() != null;
+    }
+
+    private static boolean hasApprovalConfig(PipelineStageConfig config) {
+        return !config.approverIds().isEmpty()
+                || config.approvalTimeoutSeconds() != null
+                || config.approvalTimeoutAction() != null;
     }
 
     private void validateVariables(Map<String, String> variables) {
@@ -267,12 +270,12 @@ public final class PipelineValidator {
         }
     }
 
-    private void validateTimeout(PipelineStageSnapshot stage) {
+    void validateTimeout(PipelineStageSnapshot stage) {
         int min = stage.kind() == PipelineStageKind.BUILD || stage.kind() == PipelineStageKind.RELEASE ? 60 : 1;
         int max = switch (stage.kind()) {
             case BUILD -> 7200;
             case SCRIPT, NOTIFY -> 600;
-            case RELEASE -> 86400;
+            case RELEASE, PIPELINE -> 86400;
             case APPROVAL -> 86400;
         };
         if (stage.timeoutSeconds() < min || stage.timeoutSeconds() > max) {
@@ -289,8 +292,7 @@ public final class PipelineValidator {
         validateConfig(tenant, stage, prior);
     }
 
-    private void validateConfig(
-            TenantId tenant, PipelineStageSnapshot stage, Map<String, PipelineStageSnapshot> prior) {
+    void validateConfig(TenantId tenant, PipelineStageSnapshot stage, Map<String, PipelineStageSnapshot> prior) {
         PipelineStageConfig config = stage.config();
         if (config == null) {
             throw new StageRefInvalidException("stage config is required");
@@ -413,6 +415,7 @@ public final class PipelineValidator {
                     }
                 }
             }
+            case PIPELINE -> throw new StageRefInvalidException("PIPELINE requires formatVersion 2");
             case APPROVAL -> {
                 if (config.approverIds().isEmpty()
                         || config.approverIds().size() > 20

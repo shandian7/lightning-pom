@@ -47,19 +47,8 @@ class PipelineCronSchedulerTest {
         when(triggers.dueCron(NOW, 64)).thenReturn(List.of(trigger));
         when(triggers.claimCron(eq(trigger.tenantId()), eq(trigger.id()), eq(NOW), eq(NOW), any(), any()))
                 .thenReturn(true);
-        when(triggers.completeCron(any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(true);
-        when(tenants.statusOf(any())).thenReturn(TenantStatus.ACTIVE);
 
-        new PipelineCronScheduler(
-                        triggers,
-                        runs,
-                        tenants,
-                        audit,
-                        DIRECT,
-                        Clock.fixed(NOW, ZoneOffset.UTC),
-                        Duration.ofSeconds(60))
-                .tick(NOW);
+        scheduler(triggers, runs, tenants, audit).tick(NOW);
 
         verify(runs)
                 .startAutomatic(
@@ -83,22 +72,20 @@ class PipelineCronSchedulerTest {
         when(triggers.claimCron(
                         eq(trigger.tenantId()), eq(trigger.id()), eq(trigger.nextFireAt()), eq(NOW), any(), any()))
                 .thenReturn(true);
-        when(triggers.completeCron(any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(true);
-        when(tenants.statusOf(any())).thenReturn(TenantStatus.ACTIVE);
 
-        new PipelineCronScheduler(
-                        triggers,
-                        runs,
-                        tenants,
-                        audit,
-                        DIRECT,
-                        Clock.fixed(NOW, ZoneOffset.UTC),
-                        Duration.ofSeconds(60))
-                .tick(NOW);
+        scheduler(triggers, runs, tenants, audit).tick(NOW);
 
         verify(runs, never()).startAutomatic(any(), any(), any(), any(), any(), any());
         verify(audit).append(any());
+    }
+
+    private static PipelineCronScheduler scheduler(
+            PipelineTriggerStore triggers, RunPipelineUseCase runs, TenantStore tenants, AuditRecorder audit) {
+        when(triggers.completeCron(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(true);
+        when(tenants.statusOf(any())).thenReturn(TenantStatus.ACTIVE);
+        return new PipelineCronScheduler(
+                triggers, runs, tenants, audit, DIRECT, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofSeconds(60));
     }
 
     private static PipelineTrigger trigger(Instant fireAt) {

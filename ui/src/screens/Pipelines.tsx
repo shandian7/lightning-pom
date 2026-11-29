@@ -1,10 +1,14 @@
 import {
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RedoOutlined,
+  UndoOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
@@ -29,16 +33,21 @@ import {
   copyPipeline,
   createPipeline,
   deletePipeline,
+  exportPipelineDefinition,
   getPipeline,
+  getPipelineTemplate,
+  importPipelineDefinition,
   isFailure,
   listAgents,
   listAlertChannels,
   listBuildConfigs,
   listPipelines,
   listPipelineRuns,
+  listPipelineTemplates,
   listScripts,
   savePipelineAsTemplate,
   setPipelineEnabled,
+  simulatePipeline,
   startPipeline,
   updatePipeline,
   type Agent,
@@ -51,21 +60,34 @@ import {
   type PipelineRunIf,
   type PipelineRunStatus,
   type PipelineRunSummaryView,
+  type PipelineSimulationView,
   type PipelineStageConfig,
   type PipelineStageKind,
   type PipelineStageWrite,
+  type PipelineTemplateSummaryView,
+  type PipelineTemplateView,
   type PipelineWrite,
   type ScriptView,
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
-import { t } from '../i18n/i18n';
+import { t, type MessageKey } from '../i18n/i18n';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
-import { Can } from '../permissions/PermissionProvider';
+import { Can, usePermissions } from '../permissions/PermissionProvider';
+import { PipelineAdmission } from './pipeline/PipelineAdmission';
+import { PipelineChains } from './pipeline/PipelineChains';
+import { PipelineGraphEditor } from './pipeline/PipelineGraphEditor';
+import { PipelineRevisionPanel } from './pipeline/PipelineRevisionPanel';
 import { PipelineRunDetail } from './pipeline/PipelineRunDetail';
 import { PipelineStatusTag } from './pipeline/PipelineStatusTag';
 import { PipelineTemplates } from './pipeline/PipelineTemplates';
 import { PipelineTriggers } from './pipeline/PipelineTriggers';
+import {
+  cloneStagesForInsertion,
+  EDGE_WHEN_OPTIONS,
+  isTerminalEdgeWhen,
+} from './pipeline/graphModel';
+import { useHistoryState } from './pipeline/useHistoryState';
 
 const KIND_OPTIONS = [
   { value: 'BUILD', label: 'BUILD' },
@@ -79,6 +101,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
   const { segments, navigate } = useHashRoute('pipelines');
   const runRoute = segments[1] === 'runs';
   const templateRoute = segments[1] === 'templates';
+  const admissionRoute = segments[1] === 'admission';
   const definitionId = runRoute ? (segments[2] ?? null) : (segments[1] ?? null);
   const runId = runRoute ? (segments[3] ?? null) : null;
   if (templateRoute) {
@@ -89,6 +112,9 @@ export function PipelinesScreen(props: { report: Reporter }) {
         onOpenDefinition={(id) => navigate(id)}
       />
     );
+  }
+  if (admissionRoute) {
+    return <PipelineAdmission report={props.report} onBack={() => navigate('')} />;
   }
   if (definitionId && runId) {
     return (
@@ -106,6 +132,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
         id={definitionId}
         report={props.report}
         onBack={() => navigate('')}
+        onOpen={(id) => navigate(id)}
         onRun={(id) => navigate(`runs/${definitionId}/${id}`)}
       />
     );
@@ -115,6 +142,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
       report={props.report}
       onOpen={(id) => navigate(id)}
       onOpenTemplates={() => navigate('templates')}
+      onOpenAdmission={() => navigate('admission')}
     />
   );
 }
@@ -123,7 +151,10 @@ function PipelineList(props: {
   report: Reporter;
   onOpen: (id: string) => void;
   onOpenTemplates: () => void;
+  onOpenAdmission: () => void;
 }) {
+  const permissions = usePermissions();
+  const mayReadPipelines = permissions.can('READ_PIPELINES');
   const onReadFailure = props.report('pipeline-list');
   const onWriteFailure = props.report('pipeline-write');
   const [page, setPage] = useState<Page<PipelineDefinitionSummaryView> | null>(null);
@@ -138,6 +169,12 @@ function PipelineList(props: {
 
   const reload = useCallback(async () => {
     setLoading(true);
+    if (!mayReadPipelines) {
+      setPage({ records: [], total: 0, current, size, pages: 0 });
+      onReadFailure(null);
+      setLoading(false);
+      return true;
+    }
     const answer = await listPipelines(current, size, name || undefined);
     if (isFailure(answer)) {
       onReadFailure(answer);
@@ -148,9 +185,11 @@ function PipelineList(props: {
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [current, size, name, onReadFailure]);
+  }, [current, size, name, mayReadPipelines, onReadFailure]);
 
-  const { refresh, lastReadAt, stale } = useLiveRefresh(reload);
+  const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
+    subject: mayReadPipelines ? 'tenant-pipelines' : 'platform-admission',
+  });
 
   const run = async (id: string) => {
     setBusy(id);
@@ -275,6 +314,9 @@ function PipelineList(props: {
           <Can action="READ_PIPELINE_DETAILS">
             <Button onClick={props.onOpenTemplates}>{t('pipelines.templates.title')}</Button>
           </Can>
+          {permissions.permissions?.platformAdmin === true ? (
+            <Button onClick={props.onOpenAdmission}>{t('pipelines.admission.title')}</Button>
+          ) : null}
           <Input.Search
             allowClear
             placeholder={t('common.name')}
@@ -339,6 +381,7 @@ function PipelineDefinitionDetail(props: {
   id: string;
   report: Reporter;
   onBack: () => void;
+  onOpen: (id: string) => void;
   onRun: (id: string) => void;
 }) {
   const onReadFailure = props.report('pipeline-detail');
@@ -394,6 +437,29 @@ function PipelineDefinitionDetail(props: {
     setTemplateName('');
   };
 
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    const answer = await importPipelineDefinition(file);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    props.onOpen(answer.id);
+  };
+
+  const exportDefinition = async (format: 'json' | 'yaml') => {
+    setBusy(true);
+    const answer = await exportPipelineDefinition(props.id, format);
+    setBusy(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    const url = URL.createObjectURL(answer.blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = answer.filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (!definition && !loading) {
     return (
       <Alert
@@ -410,7 +476,38 @@ function PipelineDefinitionDetail(props: {
         <Space wrap>
           <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
           <Typography.Title level={3}>{definition?.name ?? props.id}</Typography.Title>
+          <Button
+            icon={<DownloadOutlined />}
+            loading={busy}
+            onClick={() => void exportDefinition('json')}
+          >
+            {t('pipelines.exportJson')}
+          </Button>
+          <Button
+            icon={<DownloadOutlined />}
+            loading={busy}
+            onClick={() => void exportDefinition('yaml')}
+          >
+            {t('pipelines.exportYaml')}
+          </Button>
           <Can action="MANAGE_PIPELINES">
+            <Button
+              icon={<UploadOutlined />}
+              loading={busy}
+              onClick={() => document.getElementById(`pipeline-import-${props.id}`)?.click()}
+            >
+              {t('pipelines.import')}
+            </Button>
+            <input
+              id={`pipeline-import-${props.id}`}
+              type="file"
+              accept=".json,.yaml,.yml,application/json,application/yaml"
+              hidden
+              onChange={(event) => {
+                void importFile(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
             <Button icon={<EditOutlined />} onClick={() => setEditor(true)}>
               {t('pipelines.edit')}
             </Button>
@@ -455,8 +552,18 @@ function PipelineDefinitionDetail(props: {
           />
         ) : null}
         {definition ? (
-          <PipelineTriggers definitionId={definition.id} report={props.report} />
+          <>
+            <PipelineTriggers definitionId={definition.id} report={props.report} />
+            <PipelineRevisionPanel
+              key={definition.definitionVersion}
+              definitionId={definition.id}
+              definitionVersion={definition.definitionVersion}
+              report={props.report}
+              onRestored={() => void refresh()}
+            />
+          </>
         ) : null}
+        {definition ? <PipelineChains definitionId={definition.id} report={props.report} /> : null}
         {definition?.stages.map((stage) => (
           <Card
             key={stage.stageKey}
@@ -542,15 +649,24 @@ function PipelineEditor(props: {
   report: Reporter;
 }) {
   const onWriteFailure = props.report('pipeline-write');
-  const [name, setName] = useState(props.initial?.name ?? '');
-  const [description, setDescription] = useState(props.initial?.description ?? '');
-  const [enabled, setEnabled] = useState(props.initial?.enabled ?? true);
-  const [stages, setStages] = useState<PipelineStageWrite[]>(
-    () =>
-      props.initial?.stages.map((stage) => ({ ...stage, config: { ...stage.config } })) ?? [
-        newStage(),
-      ],
-  );
+  const initialDraft = {
+    name: props.initial?.name ?? '',
+    description: props.initial?.description ?? '',
+    enabled: props.initial?.enabled ?? true,
+    formatVersion: props.initial?.formatVersion ?? 1,
+    stages: props.initial?.stages.map((stage) => ({ ...stage, config: { ...stage.config } })) ?? [
+      newStage(),
+    ],
+  };
+  const history = useHistoryState(initialDraft);
+  const draft = history.value;
+  const { name, description, enabled, stages } = draft;
+  const formatVersion = draft.formatVersion;
+  const [selectedStageKey, setSelectedStageKey] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<PipelineTemplateSummaryView[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [simulation, setSimulation] = useState<PipelineSimulationView | null>(null);
+  const [simulating, setSimulating] = useState(false);
   const [references, setReferences] = useState<References>({
     builds: [],
     scripts: [],
@@ -578,14 +694,85 @@ function PipelineEditor(props: {
     });
   }, []);
 
+  useEffect(() => {
+    void listPipelineTemplates(1, 200).then((answer) => {
+      if (!isFailure(answer) && answer && Array.isArray(answer.records))
+        setTemplates(answer.records.filter((template) => !template.shared));
+    });
+  }, []);
+
   const updateStage = (index: number, patch: Partial<PipelineStageWrite>) => {
-    setStages((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    const previous = stages[index];
+    const renamed = patch.stageKey && previous && patch.stageKey !== previous.stageKey;
+    history.update((current) => ({
+      ...current,
+      stages: current.stages.map((row, i) => {
+        if (i === index) return { ...row, ...patch };
+        if (
+          renamed &&
+          (row.dependsOn ?? []).some((dependency) => dependency.stageKey === previous?.stageKey)
+        ) {
+          return {
+            ...row,
+            dependsOn: (row.dependsOn ?? []).map((dependency) =>
+              dependency.stageKey === previous?.stageKey
+                ? { ...dependency, stageKey: patch.stageKey ?? dependency.stageKey }
+                : dependency,
+            ),
+          };
+        }
+        return row;
+      }),
+    }));
+    if (renamed && selectedStageKey === previous?.stageKey) {
+      setSelectedStageKey(patch.stageKey ?? null);
+    }
   };
 
   const updateConfig = (index: number, patch: Partial<PipelineStageConfig>) => {
-    setStages((rows) =>
-      rows.map((row, i) => (i === index ? { ...row, config: { ...row.config, ...patch } } : row)),
-    );
+    history.update((current) => ({
+      ...current,
+      stages: current.stages.map((row, i) =>
+        i === index ? { ...row, config: { ...row.config, ...patch } } : row,
+      ),
+    }));
+  };
+
+  const setStages = (
+    next: PipelineStageWrite[] | ((rows: PipelineStageWrite[]) => PipelineStageWrite[]),
+  ) => {
+    history.update((current) => ({
+      ...current,
+      stages: typeof next === 'function' ? next(current.stages) : next,
+    }));
+  };
+
+  const patchDraft = (patch: Partial<typeof draft>) => {
+    history.update((current) => ({ ...current, ...patch }));
+  };
+
+  const insertTemplate = async () => {
+    if (!selectedTemplateId) return;
+    const answer = await getPipelineTemplate(selectedTemplateId);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    const template = answer as PipelineTemplateView;
+    const reserved = new Set(stages.map((stage) => stage.stageKey));
+    const inserted = cloneStagesForInsertion(template.stages, reserved);
+    setStages((rows) => [
+      ...rows,
+      ...inserted.map((stage, index) => ({ ...stage, positionIndex: rows.length + index })),
+    ]);
+    setSelectedTemplateId(null);
+  };
+
+  const dryRun = async () => {
+    if (!props.initial) return;
+    setSimulating(true);
+    const answer = await simulatePipeline(props.initial.id, {});
+    setSimulating(false);
+    if (isFailure(answer)) return onWriteFailure(answer);
+    onWriteFailure(null);
+    setSimulation(answer);
   };
 
   const save = async () => {
@@ -595,6 +782,7 @@ function PipelineEditor(props: {
         name,
         description,
         enabled,
+        formatVersion,
         stages: stages.map((stage, index) => ({
           ...stage,
           positionIndex: index,
@@ -620,36 +808,158 @@ function PipelineEditor(props: {
     }
   };
 
+  const visibleStages = stages
+    .map((stage, index) => ({ stage, index }))
+    .filter(({ stage }) => !selectedStageKey || stage.stageKey === selectedStageKey);
+
   return (
     <Modal
       title={props.initial ? t('pipelines.edit') : t('pipelines.create')}
       open
-      width={900}
+      width={1440}
       onCancel={props.onCancel}
       onOk={() => void save()}
       confirmLoading={saving}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         {error ? <Alert type="error" title={error} /> : null}
+        <Space wrap>
+          <Button icon={<UndoOutlined />} disabled={!history.canUndo} onClick={history.undo}>
+            {t('common.undo')}
+          </Button>
+          <Button icon={<RedoOutlined />} disabled={!history.canRedo} onClick={history.redo}>
+            {t('common.redo')}
+          </Button>
+          <Select
+            aria-label={t('pipelines.templates.title')}
+            placeholder={t('pipelines.templates.title')}
+            value={selectedTemplateId}
+            onChange={setSelectedTemplateId}
+            options={templates.map((template) => ({ value: template.id, label: template.name }))}
+            style={{ minWidth: 240 }}
+          />
+          <Button disabled={!selectedTemplateId} onClick={() => void insertTemplate()}>
+            {t('pipelines.templates.instantiate')}
+          </Button>
+          <Space>
+            {t('pipelines.orchestration.v2')}
+            <Switch
+              checked={formatVersion === 2}
+              onChange={(value) => patchDraft({ formatVersion: value ? 2 : 1 })}
+            />
+          </Space>
+          <Button disabled={!props.initial} loading={simulating} onClick={() => void dryRun()}>
+            {t('pipelines.orchestration.dryRun')}
+          </Button>
+        </Space>
+        {simulation ? (
+          <Card
+            size="small"
+            title={
+              <>
+                <Tag color="blue">{t('pipelines.orchestration.dryRunBadge')}</Tag>
+                {t('pipelines.orchestration.simulation')}
+              </>
+            }
+            extra={
+              <Button size="small" onClick={() => setSimulation(null)}>
+                {t('common.close')}
+              </Button>
+            }
+          >
+            <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+              <Space wrap>
+                <Tag>
+                  {t('pipelines.orchestration.matrixInstances')}: {simulation.matrixInstances}
+                </Tag>
+                <Tag>
+                  {t('pipelines.orchestration.loopInstances')}: {simulation.loopInstances}
+                </Tag>
+                <Tag>
+                  {t('pipelines.orchestration.concurrencyPeak')}:{' '}
+                  {simulation.expectedConcurrencyPeak}
+                </Tag>
+              </Space>
+              <Descriptions
+                column={1}
+                size="small"
+                items={[
+                  {
+                    key: 'order',
+                    label: t('pipelines.orchestration.topologicalOrder'),
+                    children: simulation.topologicalOrder.join(' → ') || '—',
+                  },
+                  {
+                    key: 'critical',
+                    label: t('pipelines.graph.criticalPath'),
+                    children: simulation.criticalPath.join(' → ') || '—',
+                  },
+                  {
+                    key: 'conditions',
+                    label: t('pipelines.orchestration.conditionResults'),
+                    children:
+                      Object.entries(simulation.conditionResults)
+                        .map(([key, value]) => `${key}=${value}`)
+                        .join(', ') || '—',
+                  },
+                  {
+                    key: 'joins',
+                    label: t('pipelines.orchestration.joinResults'),
+                    children:
+                      Object.entries(simulation.joinResults)
+                        .map(([key, value]) => `${key}=${value}`)
+                        .join(', ') || '—',
+                  },
+                ]}
+              />
+              {simulation.warnings.length ? (
+                <Alert type="warning" showIcon title={simulation.warnings.join('; ')} />
+              ) : null}
+              {simulation.errors.length ? (
+                <Alert type="error" showIcon title={simulation.errors.join('; ')} />
+              ) : null}
+            </Space>
+          </Card>
+        ) : null}
         <Space.Compact block>
           <Space.Addon>{t('common.name')}</Space.Addon>
           <Input
             aria-label={t('common.name')}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => patchDraft({ name: event.target.value })}
           />
         </Space.Compact>
         <Typography.Text>{t('pipelines.description')}</Typography.Text>
         <Input.TextArea
           aria-label={t('pipelines.description')}
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(event) => patchDraft({ description: event.target.value })}
         />
         <Space>
           {t('pipelines.enabled')}
-          <Switch checked={enabled} onChange={setEnabled} />
+          <Switch checked={enabled} onChange={(value) => patchDraft({ enabled: value })} />
         </Space>
-        {stages.map((stage, index) => (
+        <PipelineGraphEditor
+          stages={stages}
+          onChange={setStages}
+          onInspect={setSelectedStageKey}
+          templates={templates.map((template) => ({
+            id: template.id,
+            name: template.name,
+          }))}
+          onLoadTemplateStages={async (templateId) => {
+            const answer = await getPipelineTemplate(templateId);
+            if (isFailure(answer)) {
+              onWriteFailure(answer);
+              return [];
+            }
+            return (answer as PipelineTemplateView).stages;
+          }}
+        />
+        {selectedStageKey ? (
+          <Button onClick={() => setSelectedStageKey(null)}>{t('pipelines.stages')}</Button>
+        ) : null}
+        {visibleStages.map(({ stage, index }) => (
           <Card
             key={`${stage.stageKey}-${stage.kind}`}
             size="small"
@@ -741,6 +1051,14 @@ function PipelineEditor(props: {
                 updateConfig={updateConfig}
                 updateStage={updateStage}
               />
+              {formatVersion === 2 ? (
+                <StageOrchestrationEditor
+                  stage={stage}
+                  index={index}
+                  stages={stages}
+                  updateStage={updateStage}
+                />
+              ) : null}
             </Space>
           </Card>
         ))}
@@ -1046,6 +1364,677 @@ function JsonMapInput(props: {
   );
 }
 
+function JsonInput(props: { label: string; value: unknown; onChange: (value: unknown) => void }) {
+  const [text, setText] = useState(() => JSON.stringify(props.value ?? null, null, 2));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    setText(JSON.stringify(props.value ?? null, null, 2));
+    setInvalid(false);
+  }, [props.value]);
+  return (
+    <>
+      <Typography.Text>{props.label}</Typography.Text>
+      <Input.TextArea
+        aria-label={props.label}
+        value={text}
+        status={invalid ? 'error' : undefined}
+        onChange={(event) => {
+          setText(event.target.value);
+          try {
+            props.onChange(JSON.parse(event.target.value) as unknown);
+            setInvalid(false);
+          } catch {
+            setInvalid(true);
+          }
+        }}
+      />
+      {invalid ? (
+        <Typography.Text type="danger">{t('pipelines.orchestration.invalidJson')}</Typography.Text>
+      ) : null}
+    </>
+  );
+}
+
+const JOIN_MODES = ['ALL', 'ANY', 'QUORUM'] as const;
+const RETRY_BACKOFF = ['FIXED', 'EXPONENTIAL'] as const;
+const RETRY_ON = ['FAILED', 'TIMEOUT', 'ABNORMAL'] as const;
+const MATRIX_FAILURE_MODES = ['ALL', 'QUORUM', 'ANY'] as const;
+const MATRIX_COLLECT = ['LIST', 'MAP', 'FIRST'] as const;
+const REPEAT_MODES = ['FOR_EACH', 'WHILE'] as const;
+const SUB_MODES = ['SYNC', 'ASYNC'] as const;
+const OUTPUT_TYPES = ['STRING', 'NUMBER', 'BOOLEAN', 'JSON', 'SECRET'] as const;
+
+function StageOrchestrationEditor(props: {
+  stage: PipelineStageWrite;
+  index: number;
+  stages: PipelineStageWrite[];
+  updateStage: (index: number, patch: Partial<PipelineStageWrite>) => void;
+}) {
+  const { stage, index, stages, updateStage } = props;
+  const upstreams = stages.slice(0, index);
+  const patch = (value: Partial<PipelineStageWrite>) => updateStage(index, value);
+  const dependsOn = stage.dependsOn ?? [];
+  const retry = stage.retry;
+  const matrix = stage.matrix;
+  const repeat = stage.repeat;
+  const subPipeline = stage.pipeline;
+  const outputs = stage.outputs ?? [];
+  return (
+    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+      <Typography.Text strong>{t('pipelines.orchestration.title')}</Typography.Text>
+
+      <Typography.Text type="secondary">{t('pipelines.orchestration.dependsOn')}</Typography.Text>
+      {dependsOn.map((dependency, dependencyIndex) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are fully controlled while editing and a row's identity is its position until it is removed.
+        <Space key={`${dependency.stageKey}-${dependencyIndex}`} wrap>
+          <Select
+            aria-label={t('pipelines.orchestration.upstream')}
+            style={{ minWidth: 200 }}
+            value={dependency.stageKey}
+            options={upstreams.map((row) => ({ value: row.stageKey, label: row.stageKey }))}
+            onChange={(value) =>
+              patch({
+                dependsOn: dependsOn.map((row, i) =>
+                  i === dependencyIndex ? { ...row, stageKey: value } : row,
+                ),
+              })
+            }
+          />
+          <Select
+            aria-label={t('pipelines.orchestration.when')}
+            style={{ minWidth: 140 }}
+            value={isTerminalEdgeWhen(dependency.when) ? (dependency.when ?? null) : null}
+            placeholder={t('pipelines.orchestration.expression')}
+            options={EDGE_WHEN_OPTIONS.map((option) => ({
+              value: option,
+              label: t(`pipelines.graph.when.${option}` as MessageKey),
+            }))}
+            onChange={(value) =>
+              patch({
+                dependsOn: dependsOn.map((row, i) =>
+                  i === dependencyIndex ? { ...row, when: value } : row,
+                ),
+              })
+            }
+          />
+          {!isTerminalEdgeWhen(dependency.when) ? (
+            <Input
+              style={{ width: 260 }}
+              value={dependency.when ?? ''}
+              placeholder="${build.outputs.ok}"
+              onChange={(event) =>
+                patch({
+                  dependsOn: dependsOn.map((row, i) =>
+                    i === dependencyIndex ? { ...row, when: event.target.value } : row,
+                  ),
+                })
+              }
+            />
+          ) : null}
+          <Button
+            danger
+            size="small"
+            icon={<DeleteOutlined />}
+            onClick={() => patch({ dependsOn: dependsOn.filter((_, i) => i !== dependencyIndex) })}
+          />
+        </Space>
+      ))}
+      <Button
+        size="small"
+        disabled={upstreams.length === 0}
+        icon={<PlusOutlined />}
+        onClick={() =>
+          patch({
+            dependsOn: [
+              ...dependsOn,
+              { stageKey: upstreams[upstreams.length - 1]?.stageKey ?? '', when: 'SUCCESS' },
+            ],
+          })
+        }
+      >
+        {t('pipelines.orchestration.addDependency')}
+      </Button>
+
+      <Space wrap>
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.orchestration.join')}</Space.Addon>
+          <Select
+            aria-label={t('pipelines.orchestration.join')}
+            style={{ minWidth: 110 }}
+            value={stage.join?.mode ?? 'ALL'}
+            options={JOIN_MODES.map((mode) => ({ value: mode, label: mode }))}
+            onChange={(mode) =>
+              patch({
+                join: {
+                  mode: mode as 'ALL' | 'ANY' | 'QUORUM',
+                  quorum: mode === 'QUORUM' ? (stage.join?.quorum ?? 2) : null,
+                  cancelRemaining: stage.join?.cancelRemaining ?? false,
+                },
+              })
+            }
+          />
+        </Space.Compact>
+        {(stage.join?.mode ?? 'ALL') === 'QUORUM' ? (
+          <Space.Compact>
+            <Space.Addon>{t('pipelines.orchestration.quorum')}</Space.Addon>
+            <Input
+              aria-label={t('pipelines.orchestration.quorum')}
+              type="number"
+              style={{ width: 80 }}
+              value={stage.join?.quorum ?? 2}
+              onChange={(event) =>
+                patch({
+                  join: {
+                    mode: 'QUORUM',
+                    quorum: Number(event.target.value),
+                    cancelRemaining: stage.join?.cancelRemaining ?? false,
+                  },
+                })
+              }
+            />
+          </Space.Compact>
+        ) : null}
+        <Space>
+          {t('pipelines.orchestration.cancelRemaining')}
+          <Switch
+            checked={stage.join?.cancelRemaining ?? false}
+            onChange={(value) =>
+              patch({
+                join: {
+                  mode: stage.join?.mode ?? 'ALL',
+                  quorum: stage.join?.quorum ?? null,
+                  cancelRemaining: value,
+                },
+              })
+            }
+          />
+        </Space>
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.orchestration.concurrencyKey')}</Space.Addon>
+          <Input
+            aria-label={t('pipelines.orchestration.concurrencyKey')}
+            style={{ width: 200 }}
+            value={stage.concurrencyKey ?? ''}
+            onChange={(event) => patch({ concurrencyKey: event.target.value.trim() || null })}
+          />
+        </Space.Compact>
+      </Space>
+
+      <Space wrap>
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.orchestration.stageCondition')}</Space.Addon>
+          <Input
+            aria-label={t('pipelines.orchestration.stageCondition')}
+            style={{ width: 260 }}
+            value={stage.when ?? ''}
+            placeholder="${params.canary}"
+            onChange={(event) => patch({ when: event.target.value.trim() || null })}
+          />
+        </Space.Compact>
+      </Space>
+
+      <Space wrap>
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.orchestration.retry')}</Space.Addon>
+          <Switch
+            checked={retry != null}
+            onChange={(value) =>
+              patch({
+                retry: value
+                  ? {
+                      maxAttempts: 2,
+                      backoff: 'FIXED',
+                      initialDelaySeconds: 5,
+                      maxDelaySeconds: 60,
+                      retryOn: ['FAILED'],
+                    }
+                  : null,
+              })
+            }
+          />
+        </Space.Compact>
+        {retry ? (
+          <>
+            <Space.Compact>
+              <Space.Addon>maxAttempts</Space.Addon>
+              <Input
+                aria-label="maxAttempts"
+                type="number"
+                style={{ width: 70 }}
+                value={retry.maxAttempts}
+                onChange={(event) =>
+                  patch({
+                    retry: { ...retry, maxAttempts: Number(event.target.value) },
+                  })
+                }
+              />
+            </Space.Compact>
+            <Select
+              aria-label="backoff"
+              style={{ minWidth: 130 }}
+              value={retry.backoff}
+              options={RETRY_BACKOFF.map((mode) => ({ value: mode, label: mode }))}
+              onChange={(backoff) =>
+                patch({ retry: { ...retry, backoff: backoff as 'FIXED' | 'EXPONENTIAL' } })
+              }
+            />
+            <Space.Compact>
+              <Space.Addon>initialDelay</Space.Addon>
+              <Input
+                aria-label="initialDelaySeconds"
+                type="number"
+                style={{ width: 70 }}
+                value={retry.initialDelaySeconds}
+                onChange={(event) =>
+                  patch({
+                    retry: { ...retry, initialDelaySeconds: Number(event.target.value) },
+                  })
+                }
+              />
+            </Space.Compact>
+            <Space.Compact>
+              <Space.Addon>maxDelay</Space.Addon>
+              <Input
+                aria-label="maxDelaySeconds"
+                type="number"
+                style={{ width: 70 }}
+                value={retry.maxDelaySeconds}
+                onChange={(event) =>
+                  patch({
+                    retry: { ...retry, maxDelaySeconds: Number(event.target.value) },
+                  })
+                }
+              />
+            </Space.Compact>
+            <Select
+              aria-label="retryOn"
+              mode="multiple"
+              style={{ minWidth: 180 }}
+              value={retry.retryOn}
+              options={RETRY_ON.map((mode) => ({ value: mode, label: mode }))}
+              onChange={(retryOn) =>
+                patch({
+                  retry: {
+                    ...retry,
+                    retryOn: retryOn as Array<'FAILED' | 'TIMEOUT' | 'ABNORMAL'>,
+                  },
+                })
+              }
+            />
+          </>
+        ) : null}
+      </Space>
+
+      <Space wrap>
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.orchestration.matrix')}</Space.Addon>
+          <Switch
+            checked={matrix != null}
+            onChange={(value) =>
+              patch({
+                matrix: value
+                  ? { axes: {}, maxInstances: 8, failureMode: 'ALL', collect: 'LIST' }
+                  : null,
+              })
+            }
+          />
+        </Space.Compact>
+        {matrix ? (
+          <>
+            <Space.Compact>
+              <Space.Addon>maxInstances</Space.Addon>
+              <Input
+                aria-label="matrixMaxInstances"
+                type="number"
+                style={{ width: 70 }}
+                value={matrix.maxInstances}
+                onChange={(event) =>
+                  patch({
+                    matrix: { ...matrix, maxInstances: Number(event.target.value) },
+                  })
+                }
+              />
+            </Space.Compact>
+            <Select
+              aria-label="matrixFailureMode"
+              style={{ minWidth: 110 }}
+              value={matrix.failureMode}
+              options={MATRIX_FAILURE_MODES.map((mode) => ({ value: mode, label: mode }))}
+              onChange={(failureMode) =>
+                patch({
+                  matrix: {
+                    ...matrix,
+                    failureMode: failureMode as 'ALL' | 'QUORUM' | 'ANY',
+                  },
+                })
+              }
+            />
+            <Select
+              aria-label="matrixCollect"
+              style={{ minWidth: 100 }}
+              value={matrix.collect}
+              options={MATRIX_COLLECT.map((mode) => ({ value: mode, label: mode }))}
+              onChange={(collect) =>
+                patch({
+                  matrix: { ...matrix, collect: collect as 'LIST' | 'MAP' | 'FIRST' },
+                })
+              }
+            />
+          </>
+        ) : null}
+      </Space>
+      {matrix ? (
+        <Space wrap>
+          <JsonInput
+            label={t('pipelines.orchestration.matrixAxes')}
+            value={matrix.axes}
+            onChange={(value) =>
+              patch({
+                matrix: {
+                  ...matrix,
+                  axes: (value ?? {}) as Record<string, unknown>,
+                },
+              })
+            }
+          />
+          <JsonInput
+            label={t('pipelines.orchestration.matrixInclude')}
+            value={matrix.include ?? null}
+            onChange={(value) =>
+              patch({
+                matrix: {
+                  ...matrix,
+                  include: Array.isArray(value)
+                    ? (value as Array<Record<string, unknown>>)
+                    : undefined,
+                },
+              })
+            }
+          />
+          <JsonInput
+            label={t('pipelines.orchestration.matrixExclude')}
+            value={matrix.exclude ?? null}
+            onChange={(value) =>
+              patch({
+                matrix: {
+                  ...matrix,
+                  exclude: Array.isArray(value)
+                    ? (value as Array<Record<string, unknown>>)
+                    : undefined,
+                },
+              })
+            }
+          />
+        </Space>
+      ) : null}
+
+      <Space wrap>
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.orchestration.repeat')}</Space.Addon>
+          <Switch
+            checked={repeat != null}
+            onChange={(value) =>
+              patch({
+                repeat: value
+                  ? { mode: 'FOR_EACH', maxIterations: 100, maxParallel: 1, failureMode: 'ALL' }
+                  : null,
+              })
+            }
+          />
+        </Space.Compact>
+        {repeat ? (
+          <>
+            <Select
+              aria-label="repeatMode"
+              style={{ minWidth: 120 }}
+              value={repeat.mode}
+              options={REPEAT_MODES.map((mode) => ({ value: mode, label: mode }))}
+              onChange={(mode) =>
+                patch({ repeat: { ...repeat, mode: mode as 'FOR_EACH' | 'WHILE' } })
+              }
+            />
+            <Input
+              aria-label="repeatItems"
+              style={{ width: 220 }}
+              placeholder={t('pipelines.orchestration.repeatItems')}
+              value={repeat.items ?? ''}
+              onChange={(event) =>
+                patch({ repeat: { ...repeat, items: event.target.value || null } })
+              }
+            />
+            <Input
+              aria-label="repeatWhen"
+              style={{ width: 220 }}
+              placeholder="${item.ready}"
+              value={repeat.when ?? ''}
+              onChange={(event) =>
+                patch({ repeat: { ...repeat, when: event.target.value || null } })
+              }
+            />
+            <Space.Compact>
+              <Space.Addon>maxIter</Space.Addon>
+              <Input
+                aria-label="maxIterations"
+                type="number"
+                style={{ width: 70 }}
+                value={repeat.maxIterations}
+                onChange={(event) =>
+                  patch({
+                    repeat: { ...repeat, maxIterations: Number(event.target.value) },
+                  })
+                }
+              />
+            </Space.Compact>
+            <Space.Compact>
+              <Space.Addon>maxPar</Space.Addon>
+              <Input
+                aria-label="repeatMaxParallel"
+                type="number"
+                style={{ width: 70 }}
+                value={repeat.maxParallel}
+                onChange={(event) =>
+                  patch({
+                    repeat: { ...repeat, maxParallel: Number(event.target.value) },
+                  })
+                }
+              />
+            </Space.Compact>
+            <Select
+              aria-label="repeatFailureMode"
+              style={{ minWidth: 110 }}
+              value={repeat.failureMode}
+              options={MATRIX_FAILURE_MODES.map((mode) => ({ value: mode, label: mode }))}
+              onChange={(failureMode) =>
+                patch({
+                  repeat: {
+                    ...repeat,
+                    failureMode: failureMode as 'ALL' | 'QUORUM' | 'ANY',
+                  },
+                })
+              }
+            />
+          </>
+        ) : null}
+      </Space>
+
+      <Space wrap>
+        <Space.Compact>
+          <Space.Addon>{t('pipelines.orchestration.subPipeline')}</Space.Addon>
+          <Switch
+            checked={subPipeline != null}
+            onChange={(value) =>
+              patch({ pipeline: value ? { definitionId: '', mode: 'SYNC' } : null })
+            }
+          />
+        </Space.Compact>
+        {subPipeline ? (
+          <>
+            <Input
+              aria-label="subPipelineDefinitionId"
+              style={{ width: 280 }}
+              placeholder={t('pipelines.orchestration.subPipelineId')}
+              value={subPipeline.definitionId}
+              onChange={(event) =>
+                patch({
+                  pipeline: { ...subPipeline, definitionId: event.target.value.trim() },
+                })
+              }
+            />
+            <Select
+              aria-label="subPipelineMode"
+              style={{ minWidth: 100 }}
+              value={subPipeline.mode}
+              options={SUB_MODES.map((mode) => ({ value: mode, label: mode }))}
+              onChange={(mode) =>
+                patch({ pipeline: { ...subPipeline, mode: mode as 'SYNC' | 'ASYNC' } })
+              }
+            />
+            <Input
+              aria-label="subPipelineVersion"
+              type="number"
+              style={{ width: 90 }}
+              placeholder="version"
+              value={subPipeline.version ?? ''}
+              onChange={(event) =>
+                patch({
+                  pipeline: {
+                    ...subPipeline,
+                    version: event.target.value ? Number(event.target.value) : null,
+                  },
+                })
+              }
+            />
+          </>
+        ) : null}
+      </Space>
+      {subPipeline ? (
+        <Space wrap>
+          <JsonInput
+            label={t('pipelines.orchestration.subParameters')}
+            value={subPipeline.parameters ?? {}}
+            onChange={(value) =>
+              patch({
+                pipeline: {
+                  ...subPipeline,
+                  parameters: (value ?? {}) as Record<string, string>,
+                },
+              })
+            }
+          />
+          <JsonInput
+            label={t('pipelines.orchestration.subOutputMapping')}
+            value={subPipeline.outputMapping ?? {}}
+            onChange={(value) =>
+              patch({
+                pipeline: {
+                  ...subPipeline,
+                  outputMapping: (value ?? {}) as Record<string, string>,
+                },
+              })
+            }
+          />
+          <JsonInput
+            label={t('pipelines.orchestration.subArtifactMapping')}
+            value={subPipeline.artifactMapping ?? {}}
+            onChange={(value) =>
+              patch({
+                pipeline: {
+                  ...subPipeline,
+                  artifactMapping: (value ?? {}) as Record<string, string>,
+                },
+              })
+            }
+          />
+        </Space>
+      ) : null}
+
+      <div>
+        <Typography.Text strong>{t('pipelines.orchestration.outputs')}</Typography.Text>
+        {outputs.map((output, outputIndex) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: output rows are unnamed while being typed, so position is the only stable identity.
+          <Space key={`${output.name}-${outputIndex}`} wrap style={{ marginTop: 4 }}>
+            <Input
+              aria-label="outputName"
+              style={{ width: 160 }}
+              placeholder="name"
+              value={output.name}
+              onChange={(event) =>
+                patch({
+                  outputs: outputs.map((row, i) =>
+                    i === outputIndex ? { ...row, name: event.target.value } : row,
+                  ),
+                })
+              }
+            />
+            <Select
+              aria-label="outputType"
+              style={{ width: 110 }}
+              value={output.type}
+              options={OUTPUT_TYPES.map((type) => ({ value: type, label: type }))}
+              onChange={(type) =>
+                patch({
+                  outputs: outputs.map((row, i) =>
+                    i === outputIndex
+                      ? { ...row, type: type as (typeof OUTPUT_TYPES)[number] }
+                      : row,
+                  ),
+                })
+              }
+            />
+            <Input
+              aria-label="outputFrom"
+              style={{ width: 220 }}
+              placeholder="${upstream.outputs.result}"
+              value={output.from}
+              onChange={(event) =>
+                patch({
+                  outputs: outputs.map((row, i) =>
+                    i === outputIndex ? { ...row, from: event.target.value } : row,
+                  ),
+                })
+              }
+            />
+            <Space>
+              secret
+              <Switch
+                checked={output.secret}
+                onChange={(value) =>
+                  patch({
+                    outputs: outputs.map((row, i) =>
+                      i === outputIndex ? { ...row, secret: value } : row,
+                    ),
+                  })
+                }
+              />
+            </Space>
+            <Button
+              danger
+              size="small"
+              icon={<DeleteOutlined />}
+              onClick={() => patch({ outputs: outputs.filter((_, i) => i !== outputIndex) })}
+            />
+          </Space>
+        ))}
+        <Button
+          size="small"
+          icon={<PlusOutlined />}
+          style={{ marginTop: 4 }}
+          onClick={() =>
+            patch({
+              outputs: [
+                ...outputs,
+                { name: '', type: 'STRING', from: '', secret: false, collect: 'LIST' },
+              ],
+            })
+          }
+        >
+          {t('pipelines.orchestration.addOutput')}
+        </Button>
+      </div>
+    </Space>
+  );
+}
+
 function newStage(): PipelineStageWrite {
   return {
     stageKey: `stage-${crypto.randomUUID().slice(0, 8)}`,
@@ -1071,6 +2060,7 @@ function configForKind(kind: PipelineStageKind, references: References): Pipelin
       environment: {},
     };
   if (kind === 'RELEASE') return { upstreamStageKey: undefined, targets: [] };
+  if (kind === 'PIPELINE') return {};
   if (kind === 'APPROVAL') {
     return {
       approverIds: [],
@@ -1092,6 +2082,7 @@ function defaultTimeout(kind: PipelineStageKind): number {
     case 'SCRIPT':
       return 60;
     case 'RELEASE':
+    case 'PIPELINE':
       return 3600;
     case 'NOTIFY':
       return 60;

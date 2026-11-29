@@ -31,6 +31,8 @@ export const commonEn = {
   'common.save': 'Save',
   'common.edit': 'Edit',
   'common.delete': 'Delete',
+  'common.undo': 'Undo',
+  'common.redo': 'Redo',
   'common.readAt': 'Read at {at}',
   'common.readStale': 'May be stale: read at {at}',
   'common.name': 'Name',
@@ -154,6 +156,31 @@ export const commonEn = {
   'failure.code.pipelineConflict':
     'This pipeline already has an active run; wait for it or cancel it first',
   'failure.code.pipelineDisabled': 'This pipeline is disabled; enable it before triggering a run',
+  'failure.code.pipelineGraphInvalid':
+    'The pipeline stage graph is invalid; check dependencies, joins and stage settings',
+  'failure.code.pipelineConditionInvalid':
+    'The pipeline condition is invalid; check its syntax and references',
+  'failure.code.pipelineFormatUnsupported':
+    'That pipeline format version is unsupported and cannot be downgraded',
+  'failure.code.pipelineDagDisabled': 'Declarative pipeline orchestration is not enabled',
+  'failure.code.pipelineQueueFull':
+    'The pipeline admission queue is full; wait or ask a platform administrator to resolve it',
+  'failure.code.pipelineLimitExceeded':
+    'The pipeline exceeds its stage, dependency or instance limit',
+  'failure.code.pipelineStageNotRetryable':
+    'This stage is not terminal, still has active descendants, or cannot be retried',
+  'failure.code.pipelineChainConflict': 'A chain already exists for this pipeline pair and status',
+  'failure.code.pipelineChainCycle': 'The chain configuration contains a cycle and cannot be saved',
+  'failure.code.pipelineChainInvalid':
+    'The chain parameters, expression or target revision are invalid',
+  'failure.code.pipelineChainLimit': 'The chain exceeds its fan-out, fan-in or queue limit',
+  'failure.code.pipelineChainDisabled': 'Pipeline chains are not enabled',
+  'failure.code.pipelineGrantInvalid':
+    'The cross-tenant grant shape, references, expiry or counterparty tenant is invalid',
+  'failure.code.pipelineGrantRequired': 'No approved cross-tenant grant covers this trigger',
+  'failure.code.pipelineGrantExpired': 'The cross-tenant grant covering this trigger has expired',
+  'failure.code.pipelineTemplateBindingInvalid':
+    'A shared template placeholder is unbound, or its resource does not belong to this tenant',
   'failure.code.approvalDenied': 'You are not allowed to decide this pipeline approval',
   'failure.code.approvalNotPending': 'This approval is no longer waiting for a decision',
   'failure.code.runNotCancellable': 'This run cannot be cancelled in its current state',

@@ -1,7 +1,7 @@
-# Runbook：流水线取消、异常恢复与租约（二期；三期规划）
+# Runbook：流水线取消、异常恢复、租约与企业准入（二期 + 三期 3E）
 
-**适用**：OWNER / OPERATOR；平台管理员不参与租户业务操作。
-HTTP 形状见 `docs/API.md` 的“流水线（二期）”；三期 v2 规划契约见流水线需求文档 §17.10。三期路由在实现前不属于当前机器可读契约基线。
+**适用**：OWNER / OPERATOR；平台管理员通过 `MANAGE_PIPELINE_QUOTA` 管理全局配额与队列。
+HTTP 形状见 `docs/API.md`；v2 执行器、可视化工作台、跨租户授权/模板与企业准入已交付至 3E.3。
 
 ## 1. 运行与排障入口
 
@@ -83,8 +83,8 @@ WHERE tenant_id = ? AND run_id = ?;
 
 ## 4. 阶段 watchdog
 
-- BUILD/RELEASE 超时且无法确认停止：stage `ABNORMAL/TIMEOUT`。
-- SCRIPT 已知超时：stage `FAILED/TIMEOUT`。
+- v2 BUILD/SCRIPT/RELEASE 超时先发起取消并等待 ACK；干净 ACK 落 `FAILED/TIMEOUT`，按持久化策略重试。取消无法确认时落 `ABNORMAL/CANCEL_TIMEOUT`，不伪装成可重试超时，也不运行 finalizer。
+- v1 BUILD/RELEASE 超时且无法确认停止：stage `ABNORMAL/TIMEOUT`；SCRIPT 已知超时：stage `FAILED/TIMEOUT`。
 - NOTIFY 投递超时：delivery `DEAD`，stage 仍 `SUCCEEDED + reason=NOTIFY_DELIVERY_TIMEOUT`；是否影响 run 由 run 快照中的 `deliveryFailureAffectsRun` 决定。
 - APPROVAL 以 `pipeline_approval.deadline_at` 为准，超时落 `FAILED/APPROVAL_TIMEOUT`，不按普通 RUNNING stage watchdog 处理。
 - 阶段引用在运行时消失：`FAILED/REFERENCE_GONE`；RELEASE 上游不是成功 BUILD：`FAILED/UPSTREAM_NOT_BUILT`；解析后的配置超过 64 KiB：`FAILED/STAGE_CONFIG_INVALID`。
@@ -112,57 +112,119 @@ WHERE tenant_id = ? AND run_id = ?;
 - 多批次任一 `FAILED` 则阶段失败，任一 `PARTIAL` 则阶段部分成功；取消逐批次确认，不把“已请求停止”当作“已停止”。
 - 模板严格租户内隔离；实例化会重新校验 build/script/agent/channel 引用。引用消失时拒绝实例化，不静默复用旧快照。
 
-## 8. 三期 DAG、条件与重试（规划）
+## 8. 三期 DAG、条件、审批与重试（3C 已交付）
 
 - v2 使用 `formatVersion=2` 与 `dependsOn`；运行拓扑在触发时冻结，运行期不得改图。
-- `ALL` 等所有依赖终态；`ANY/QUORUM` 达到阈值即可启动。剩余依赖取消时必须走 ACK，未启动依赖记 `JOIN_SHORT_CIRCUIT`。
-- 条件表达式错误 fail closed，阶段记 `FAILED/EXPRESSION_ERROR`；不要通过修改数据库绕过表达式校验。
-- 自动重试的 `next_retry_at_epoch_millis` 由服务端持久化；每个 attempt 的日志、产物和审计独立。人工单阶段重试与自动重试不是同一操作。
-- `ABNORMAL` run 不自动续跑；只有 run 仍活跃时，当前 attempt 的租约过期才可重新领取。
+- `ALL` 等所有依赖终态；边条件与阶段条件在满足汇聚后求值。`ANY/QUORUM` 达到阈值立即放行；`cancelRemaining=true` 时未启动依赖记 `SKIPPED/JOIN_SHORT_CIRCUIT`，RUNNING 依赖走取消 ACK。
+- 条件表达式错误 fail closed，阶段记 `FAILED/EXPRESSION_ERROR`；不要通过修改数据库绕过表达式校验。阶段级 `when` 在实例创建前求值，不能引用 `matrix.*`/`repeat.*`；矩阵轴、循环条件、输出与并发 key 可使用实例上下文。
+- 自动重试的 `next_retry_at_epoch_millis` 由服务端持久化；每个 attempt 的日志、产物独立。矩阵/循环输出按输出声明聚合，`repeat.collect` 指定列表汇总的已声明输出。人工单阶段重试使用独立接口，不重置上游，也不覆盖旧 attempt。
+- `ABNORMAL` run 不自动续跑；重试耗尽后保留全部 attempt，聚合行落终态。
+- PIPELINE 审批先 drain 在途阶段再暂停；BRANCH 审批只暂停传递后代，run 保持 RUNNING。quorum 使用 `pipeline_approval_vote` 每人一票与 CAS 终态，迟到投票只追加审计。
+- 人工重试：`POST /pipeline-runs/{runId}/stages/{stageRunId}/retry` 必带 `idempotencyKey`；只接受终态聚合行，活跃传递后代返回 409。终态 run 先回到 QUEUED 由执行器重新领取，目标与后代 aggregate 重置，旧 attempt/日志/产物保留。矩阵可传 `instanceKey/targetKey` 只重试一个实例。
 
-## 9. 三期队列、资源锁与配额（规划）
+## 9. 三期队列、资源锁与配额（3E.3 已交付）
 
 - v2 等待准入的 `QUEUED` run 不占定义活跃槽位；`RUNNING/PAUSED/CANCELLING` 才占槽。v1 保持原占槽规则。
-- 排队事实写入 `pipeline_queue_item`；claim 过期可重领。人工放行/过期使用 CAS，重复操作必须幂等。
-- 资源锁按 `(tenant_id, concurrency_key)` 持锁到阶段终态；租户/定义/全局配额读取 `pipeline_concurrency_policy`，不能靠内存计数。
-- 队列满时按定义返回 `QUEUE/SKIP/FAIL`；TTL 过期记 `QUEUE_EXPIRED` 并审计。
-- 排查“一直 QUEUED”时依次检查依赖/join、失败门禁、审批 barrier、资源锁 holder、租户/全局配额和队列 TTL。
+- run/stage 准入同时写入 `pipeline_queue_item`，状态为 `WAITING/CLAIMED/ADMITTED/EXPIRED/CANCELLED`；claim 过期可重领，admit 使用 token CAS。
+- 排序为优先级 0–9、租户权重、FIFO；每等待 `lightningpom.pipeline.queue.aging-seconds`（默认 300 秒）提升一级有效优先级，避免单租户长期饿死其他租户。
+- 租户默认 50 runs / 200 stages，全局默认 500 / 2000；策略位于 `pipeline_concurrency_policy`，平台管理员通过 `/api/v1/pipeline-admin/limits` 乐观版本修改。
+- 阶段 `concurrencyKey` 在启动到终态期间持有 `pipeline_resource_lock`；未声明 key 时使用 `stage:<stageKey>`，持有上限取定义 `maxActiveStages`（未声明并发策略时默认 1），终态统一释放。
+- `onLimit=SKIP/FAIL` 分别落 `CANCELLED/QUEUE_SKIPPED` 与 `FAILED/PIPELINE_CONCURRENCY_LIMIT`；`QUEUE` 继续等待。租户队列默认上限 1000，满时返回 409 `PIPELINE_QUEUE_FULL`。
+- 平台管理员可查看 `/api/v1/pipeline-admin/queue`，用 `admit/expire` 人工放行或过期；两者都写审计。自动过期/取消同样记录 `pipeline.queue.expire/cancel`。
+- 控制面在「流水线 → 准入队列与配额」提供同一管理区：按租户/状态筛选 run/stage 队列、填写审计原因后人工放行/过期，并按乐观版本调整租户/定义/全局配额；非平台管理员即使手输路由也只会看到拒绝提示。
+- 排查“一直 QUEUED”时依次检查依赖/join、失败门禁、审批 barrier、阶段槽位、租户/全局配额、资源锁、队列权重与 TTL。
 
-## 10. 三期链、跨租户与模板（规划）
+## 10. 三期链、跨租户授权与模板共享（3B.2 / 3E.1 / 3E.2 已交付）
 
-- 同租户链使用事务 outbox；上游终态只入队一次，下游 run 幂等键为 `chain:<eventId>`。
+- 同租户链使用事务 outbox；上游终态只入队一次，下游 run 幂等键为 `chain:<eventId>`。补扫按 `(ended_at,id)` keyset 推进，单条写入失败不会饿死后续运行。
 - 下游忙时按链配置 `SKIP` 或 `QUEUE`；`SKIP` 不排队、不影响上游。链事件过期记 `CHAIN_STALE`，避免停机后补跑风暴。
-- 跨租户链与模板默认关闭。派发前必须同时校验双方 grant、scope、有效期与启用状态；撤销只阻止未来触发。
+- 每条链的 `queueTtlSeconds` 同时约束事件与排队 run，默认 3600 秒；每个下游定义最多 100 个排队 run，链深最多 16。
+- 保存时检查含 disabled 边的租户内环、每上游 8 条出边和每下游 32 条入边；运行期再沿 `parent_run_id/root_run_id` 防环。
+- `GET /api/v1/pipeline-runs/{runId}/chain-events` 返回 `PENDING/CLAIMED/STARTED/SKIPPED/FAILED`、原因、尝试次数和下游 run；排查“没触发”先看事件 reason，再看链/定义启停、TTL、深度和队列。
+- 链审计动词为 `pipeline.chain.create/update/delete/dispatch/skip/fail`；行为人统一为操作者或 `system:pipeline-chain`，dispatch/skip/fail 以事件 id 为对象。
+- 跨租户链由 3E.1 交付且默认关闭（`lightningpom.pipeline.cross-tenant.enabled`）。派发前同时校验双方 grant、scope、有效期与启用状态；撤销只阻止未来触发。无授权/过期分别记 `SKIPPED/GRANT_REQUIRED|GRANT_EXPIRED`，保存链时返回 `PIPELINE_GRANT_REQUIRED|EXPIRED`(403)。
 - `READ_ARTIFACT/READ_LOG` 是显式 scope；默认只共享状态/原因，不共享日志、产物或密钥。
-- 跨租户模板只共享可移植视图。实例化必须绑定接收方本租户资源；撤销共享不影响已实例化定义。
+- 跨租户模板共享由 3E.2 交付且默认关闭（`lightningpom.pipeline.cross-tenant.templates.enabled`）。共享行存于模板所有者租户，接收方按 `grantee_tenant_id` 批准；任一方撤销立即停止未来实例化，已实例化定义不受影响。
+- `GET /api/v1/pipeline-templates/{id}` 对接收方只返回可移植视图：`{{resource:<stage>.<field>}}` 与 `{{secret:<stage>.<name>}}` 占位符，不含所有者租户 id、真实资源 id、secret 引用或运行历史。APPROVAL/PIPELINE 阶段引用租户内人员或定义，保存共享时即拒绝。
+- 实例化请求的 `resourceBindings` 必须精确覆盖全部占位符，且每个 `BUILD_CONFIG/SCRIPT/AGENT/CHANNEL/SECRET` 都属于接收方租户；缺失、重复、越权或类型不符返回 `PIPELINE_TEMPLATE_BINDING_INVALID`(422)。单模板最多共享给 50 个租户。
+- 共享审计动词为 `pipeline.template.share/approve/revoke`；实例化由定义创建路径记 `pipeline.template.instantiate`，所有者侧在共享 id 上记 `outcome=instantiate`。
 
-## 11. 三期矩阵、循环、子流水线与干跑（规划）
+## 11. 三期矩阵、循环、子流水线与干跑（3C 已交付）
 
-- 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。
+- 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。矩阵展开与 FOR_EACH 列表在阶段就绪时冻结，WHILE 逐轮推进并把下一实例追加到父行计划。
 - 父聚合行不执行用户动作；每个实例/attempt 独立日志与产物。矩阵/循环取消时停止创建新实例，在途实例全部 ACK。
-- SYNC 子流水线等待子 run 终态；ASYNC 子流水线通过 `pipeline_subrun_event` 回续输出，不重新启动父阶段。
-- `dryRun=true` 只做参数、权限、图和链配置校验；不执行阶段、不创建子 run、不写链事件、不申请资源锁、不发通知。结果必须标记“未执行”。
+- SYNC 子流水线等待子 run 终态并映射状态；ASYNC 派发后父阶段立即成功，子 run 终态通过 `pipeline_subrun_event` 的 claim/CAS 回续输出与产物引用，不重新启动父阶段，也不改变已终态父 run。
+- 子 run 写入 `parent_run_id/parent_stage_run_id/root_run_id/call_depth`；显式 revision 使用不可变快照。保存时静态检查调用环与深度 ≤8，运行期再沿 lineage 防御。
+- SYNC 默认级联取消；ASYNC 默认不级联，只有显式 `cancelChildren=true` 才取消子 run。级联开启时须等子 run 取消 ACK/终态。
+- `POST /pipelines/{id}/simulate` 只做预测并保存 24h，不创建 run；`POST /pipelines/{id}/runs` 的 `dryRun=true` 创建 `DRY_RUN` run，所有阶段为 `SKIPPED/DRY_RUN`，不调用阶段网关、不创建子 run、不写日志/产物/链事件、不申请资源锁、不发通知。
+- ASYNC 输出未回续时先查子 run 是否终态、`pipeline_subrun_event` 是否 `PENDING/CLAIMED/FAILED`，再查 claim 是否过期；不要手工把事件改成 `APPLIED`，输出与产物引用必须在同一事务应用。
+- revision 恢复生成新版本，不覆盖历史；保留策略为最近 100 个且不超过 365 天。
 
-## 12. 指标与告警
+## 12. 三期可视化工作台（3D 已交付）
+
+- 定义编辑器的图位置仅用于当前浏览会话，保存时以 `positionIndex` 与 `dependsOn` 为准；拖动节点不会改变执行语义。
+- 拖拽阶段端口建立依赖；框选或 Shift 多选后可复制/粘贴子图，粘贴会重命名阶段并重映射子图内部依赖。撤销/重做覆盖当前编辑草稿。
+- 图校验会拒绝重复阶段键、缺失/自依赖和环；服务端保存时仍再次校验，前端校验不是授权边界。
+- 版本面板比较两个不可变 revision 的 JSON 快照；恢复会创建新版本，不覆盖历史。
+- JSON/YAML 导入创建禁用草稿（4 MiB 上限），导出只包含可移植定义，不包含 secret 明文。模板插入会复制阶段并重新绑定内部依赖。
+- 运行图每 5 秒刷新活跃运行；关键路径来自运行快照。节点检查器展示 attempt、实例、耗时、队列/阻塞原因、子 run 与输出；日志和产物继续使用原有权限与游标接口。
+- `lightningpom.pipeline.graph-editor.enabled=false` 时定义响应不宣告工作台能力；已有运行图仍可用于排障。
+
+## 13. 指标与告警
 
 至少关注：
 
-- `pipeline_run_total{status}`
-- `pipeline_stage_duration_seconds{kind,status}`
-- `pipeline_queue_wait_seconds`
-- `pipeline_lease_recovered_total`
-- `pipeline_cancel_ack_timeout_total`
-- 三期规划：`pipeline_graph_ready_stages`、`pipeline_graph_blocked_total{reason}`、`pipeline_queue_depth{tenant}`、`pipeline_retry_total{kind,result}`、`pipeline_chain_event_total{state,reason}`、`pipeline_expression_error_total`
+- `pipeline_run_total{status,trigger}`、`pipeline_stage_total{kind,status}`、`pipeline_stage_duration_seconds{kind,status}`
+- `pipeline_queue_wait_seconds`、`pipeline_queue_depth{tenant}`、`pipeline_concurrency_in_use{scope}`
+- `pipeline_scheduler_tick_seconds`、`pipeline_trigger_enqueue_seconds`、`pipeline_cancel_ack_convergence_seconds`
+- `pipeline_graph_ready_stages`、`pipeline_graph_blocked_total{reason}`、`pipeline_retry_total{kind,result}`、`pipeline_expression_error_total`
+- `pipeline_approval_wait_seconds`、`pipeline_matrix_instances{stage}`、`pipeline_loop_iterations{stage}`
+- `pipeline_subrun_total{status}`、`pipeline_chain_event_total{state,reason}`、`pipeline_chain_depth`、`pipeline_chain_dispatch_latency_seconds`
+- `pipeline_lease_recovered_total`、`pipeline_cancel_ack_timeout_total`
 
-`pipeline_lease_recovered_total` 持续增长时检查实例时钟、数据库锁等待和 agent 心跳；`pipeline_cancel_ack_timeout_total` 增长时检查 agent 版本、网络与进程树 ACK。
+结构化日志 MDC 包含 `tenantId/runId/stageRunId/attempt/instanceKey/chainId/grantId`；run、stage/attempt、sub-run 与链派发使用同一组关联字段。跨租户读取逐次写 `pipeline.grant.read`，授权过期写 `pipeline.grant.expire`。
 
-## 13. 特性开关
+告警规则（阈值是初始运维基线，部署后按真实流量调整）：
+
+| 信号 | 初始阈值 | 处置 |
+|---|---|---|
+| `pipeline_queue_depth{tenant}` | 100 持续 5 分钟告警；500 持续 5 分钟严重 | 检查配额、资源锁与调度 tick；必要时人工放行或扩容 |
+| `pipeline_queue_wait_seconds` p95 | 300 秒持续 10 分钟 | 检查租户权重、老化阈值与下游执行能力 |
+| `pipeline_scheduler_tick_seconds` p99 | 2 秒持续 5 分钟 | 检查数据库锁等待、队列深度与单 tick 扫描量 |
+| `pipeline_trigger_enqueue_seconds` p99 | 5 秒持续 5 分钟 | 检查触发器事务、策略行锁与数据库容量 |
+| `pipeline_cancel_ack_convergence_seconds` p99 | 60 秒持续 5 分钟 | 检查 agent 在线状态、ACK token 与进程树退出 |
+| `pipeline_chain_event_total{state="FAILED"}` / `EXPIRED` | 5 分钟增量 > 0 | 检查 grant、下游启停、快照与链 TTL |
+| `pipeline_expression_error_total` | 5 分钟增量 > 0 | 定位 run/stage 日志，修复快照中的表达式后重跑 |
+| `pipeline_approval_wait_seconds` p95 | 300 秒持续 10 分钟 | 检查审批人快照、quorum 与审批 deadline |
+| `pipeline_lease_recovered_total` | 5 分钟增量 > 0 | 检查实例时钟、数据库锁等待和 agent 心跳 |
+| `pipeline_cancel_ack_timeout_total` | 5 分钟增量 > 0 | 检查 agent 版本、网络与进程树 ACK |
+
+`RUNNING` 且超过 `runTimeoutSeconds` 的 run、`WAITING_APPROVAL` 且超过审批 deadline 的阶段、以及 24 小时内到期的 grant 由数据库巡检告警；指标告警不能替代这三类基于持久状态的检查。
+
+### 13.1 本地容量与 SLO 回归
+
+2026-11-29 在本机 SQLite/React 测试环境完成的可重复测量（不是生产流量分位数）：
+
+| 探针 | 规模 | 实测 p99 / 预算 | 目标 | 结果 |
+|---|---:|---:|---:|---|
+| `PipelineExecutorChainTest.schedulerTickP99StaysBelowTwoSecondsForAOneHundredStageGraph` | 100 tick，100 阶段/512 边 | 3 ms | < 2 s | 通过 |
+| `PipelineExecutorChainTest.triggerEnqueueP99StaysBelowFiveSeconds` | 100 次持久触发入队 | < 1 ms | < 5 s | 通过 |
+| `PipelineChainReconcilerTest.chainDispatchP99StaysBelowThirtySeconds` | 100 次链派发 | 1 ms | < 30 s | 通过 |
+| `PipelineCancellationDispatcherTest.cancelAckConvergenceP99StaysBelowSixtySeconds` | 100 次 ACK，模拟 1 s 等待 | 1000 ms | < 60 s | 通过 |
+| `PipelineGraphEditor.perf.test.tsx` | 100 节点/512 边 | 渲染 < 2 s | < 2 s | 通过 |
+
+容量回归同时覆盖 500 个矩阵实例、1000 条队列分页和 10 万条阶段日志；对应测试为 `PipelineInstancePlannerTest`、`JdbcPipelineAdmissionStoreTest`、`PipelineLogSinkTest`。原始 p99 样本写在 `next-control-plane/target/pipeline-{slo,chain-slo,cancel-slo}.tsv`，生产环境仍以 §13 的 Micrometer 计时器上报值为准。
+
+JMH 基线门禁的 5 个既有基准（AES-GCM seal/open、帧编码 encode/decode、脚本渲染）全部在 30% 漂移容忍内；本次相对基线变化为 -5.4%、-5.4%、-10.6%、-16.7%、-29.9%。
+
+## 14. 特性开关
 
 - `lightningpom.pipeline.enabled=false`：关闭 pipeline 控制器与执行组件，权限快照过滤 `pipelines` 页面和按钮，API 返回 404。
-- V118–V127 迁移仍执行；重新打开开关不需要回滚数据库。三期 V128–V131 在实现后同样执行，未打开子开关时拒绝新 v2 写操作，但已存在 v2 run 继续收敛。
+- V118–V137 迁移仍执行；重新打开开关不需要回滚数据库。未打开 orchestration/dag 子开关时拒绝新 v2 保存/触发，但已存在 v2 run 继续收敛；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，链另受 `lightningpom.pipeline.chains.enabled=false` 控制，矩阵/循环/高级 join 分别受 `matrix/loops/joins.enabled=false` 控制，图编辑器受 `lightningpom.pipeline.graph-editor.enabled=false` 控制。
+- `lightningpom.pipeline.queue.aging-seconds` 默认 300 秒；`lightningpom.pipeline.queue.max-depth` 默认 1000。企业准入复用 pipeline 总开关，不新增需要独立回滚的代码路径。
 - 关闭开关不会取消已经存在的 run 数据库事实，但控制面不再推进它们；重新打开后由 reconciler 按租约规则收敛。
 
-## 14. 明确不做
+## 15. 明确不做
 
 - 不自动续跑、不把 `ABNORMAL` 显示为已取消；自动重试只按 v2 显式策略执行。
 - 不做有环图、跨集群调度、无界扇出/循环或运行期任意改图。

@@ -125,6 +125,11 @@ class RefusalCoverageInventoryTest {
                         + " stage run, and never leaves the executor thread - the operator reads the stage's"
                         + " errorCode, not an HTTP status.");
         NEVER_HTTP.put(
+                "PipelineExecutor$ReferenceGoneException",
+                "the graph executor's internal marker for a stage reference that disappeared. Graph admission,"
+                        + " creation and retry catch it in the same executor pass and write FAILED/REFERENCE_GONE"
+                        + " to the stage row; it never leaves the background executor for an HTTP handler.");
+        NEVER_HTTP.put(
                 "ReleaseChannelException",
                 "the release source's own transport failure (GiteeReleaseChannel / ReleaseFetcher). The"
                         + " update check catches it and answers UNKNOWN - never 'up to date' - and the"

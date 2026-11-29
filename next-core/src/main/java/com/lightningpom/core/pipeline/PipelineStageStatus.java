@@ -1,6 +1,7 @@
 package com.lightningpom.core.pipeline;
 
 public enum PipelineStageStatus {
+    PENDING,
     QUEUED,
     RUNNING,
     WAITING_APPROVAL,
@@ -12,6 +13,6 @@ public enum PipelineStageStatus {
     ABNORMAL;
 
     public boolean isTerminal() {
-        return this != QUEUED && this != RUNNING && this != WAITING_APPROVAL;
+        return this != PENDING && this != QUEUED && this != RUNNING && this != WAITING_APPROVAL;
     }
 }

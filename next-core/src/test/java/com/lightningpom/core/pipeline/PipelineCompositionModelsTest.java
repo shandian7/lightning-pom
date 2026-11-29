@@ -1,0 +1,157 @@
+package com.lightningpom.core.pipeline;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class PipelineCompositionModelsTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-28T10:00:00Z");
+
+    @Test
+    void revisionsAndSubRunEventsEnforceTheirDurableInvariants() {
+        UUID tenant = UUID.randomUUID();
+        UUID definition = UUID.randomUUID();
+        PipelineDefinitionRevision revision =
+                new PipelineDefinitionRevision(tenant, definition, 1, "{}", null, "owner", NOW);
+        assertEquals(1, revision.version());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PipelineDefinitionRevision(tenant, definition, 0, "{}", null, "owner", NOW));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PipelineDefinitionRevision(tenant, definition, 1, "{}", "x".repeat(401), "owner", NOW));
+
+        PipelineSubRunEvent event = new PipelineSubRunEvent(
+                tenant,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                PipelineSubRunEvent.State.PENDING,
+                null,
+                null,
+                null,
+                null,
+                NOW);
+        assertEquals("{}", event.payloadJson());
+        assertThrows(
+                NullPointerException.class,
+                () -> new PipelineSubRunEvent(
+                        null,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        PipelineSubRunEvent.State.PENDING,
+                        "{}",
+                        null,
+                        null,
+                        null,
+                        NOW));
+    }
+
+    @Test
+    void simulationAndSnapshotCarryTheirRetentionAndExecutionMode() {
+        PipelineSimulation simulation = new PipelineSimulation(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "{}", "{}", NOW, NOW.plusSeconds(86400));
+        assertEquals(NOW.plusSeconds(86400), simulation.expiresAt());
+        assertThrows(
+                NullPointerException.class,
+                () -> new PipelineSimulation(
+                        null, UUID.randomUUID(), UUID.randomUUID(), "{}", "{}", NOW, NOW.plusSeconds(86400)));
+        PipelineDefinitionSnapshot snapshot = new PipelineDefinitionSnapshot(
+                "dry",
+                "",
+                true,
+                1,
+                List.of(),
+                false,
+                PipelineDefinitionOptions.v1Defaults(),
+                PipelineExecutionMode.DRY_RUN);
+        assertEquals(PipelineExecutionMode.DRY_RUN, snapshot.executionMode());
+        assertEquals(
+                PipelineExecutionMode.EXECUTE, snapshot.withExecutionMode(null).executionMode());
+    }
+
+    @Test
+    void artifactReferencesExposeExpiryAndRejectInvalidAttempts() {
+        UUID id = UUID.randomUUID();
+        PipelineArtifactIndex artifact = new PipelineArtifactIndex(
+                id,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                UUID.randomUUID(),
+                "artifacts/1",
+                "manifest.txt",
+                "a".repeat(64),
+                1,
+                9,
+                NOW,
+                NOW);
+        assertEquals(PipelineArtifactStatus.AVAILABLE, artifact.statusAt(NOW.minusSeconds(1)));
+        assertEquals(PipelineArtifactStatus.EXPIRED, artifact.statusAt(NOW));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PipelineArtifactIndex(
+                        id,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        1,
+                        UUID.randomUUID(),
+                        "artifacts/1",
+                        "manifest.txt",
+                        "a".repeat(64),
+                        1,
+                        9,
+                        NOW,
+                        NOW,
+                        0));
+        assertEquals(
+                id,
+                new PipelineStageUpstreamArtifact(
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                id,
+                                NOW)
+                        .artifactIndexId());
+    }
+
+    @Test
+    void simulationResultKeepsWavesWarningsAndCountsTogether() {
+        PipelineSimulationResult result = new PipelineSimulationResult(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                List.of("a"),
+                List.of(List.of("a")),
+                List.of("a"),
+                Map.of("a", "TRUE"),
+                Map.of("a", "ROOT"),
+                1,
+                2,
+                3,
+                List.of("warning"),
+                List.of(),
+                false,
+                NOW,
+                NOW.plusSeconds(86400));
+        assertEquals(2, result.matrixInstances());
+        assertEquals(3, result.loopInstances());
+        assertEquals(List.of("warning"), result.warnings());
+    }
+}

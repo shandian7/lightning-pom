@@ -324,6 +324,33 @@ GRANT SELECT, INSERT
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_template TO 'lightningpom_app'@'%';
 
+-- Composition and revision tables (V130/V131): the runtime owns child-run events, immutable revision
+-- retention, simulation expiry and the later chain/grant/queue policy rows. No table-wide grant is used.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_chain_trigger TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_chain_event TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_grant TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_template_share TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_queue_item TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_resource_lock TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_concurrency_policy TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_subrun_event TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_approval_vote TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_definition_revision TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_simulation TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_stage_retry_request TO 'lightningpom_app'@'%';
+
 FLUSH PRIVILEGES;
 
 -- Schema ownership should belong to a separate, human-operated account:

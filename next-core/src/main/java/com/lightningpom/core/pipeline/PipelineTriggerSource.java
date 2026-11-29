@@ -4,5 +4,8 @@ public enum PipelineTriggerSource {
     MANUAL,
     CRON,
     HOOK,
-    RERUN
+    RERUN,
+    CHAIN,
+    PIPELINE,
+    API
 }

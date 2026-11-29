@@ -39,10 +39,13 @@ UsageStatsStore	alertsEvaluatedSince	AGGREGATE	tenant-wide aggregate timestamps,
 CredentialRotationStore	countsByVersion	AGGREGATE	version counts for the keyring view and rotation worker; aggregate, not rows
 RoleStore	list	CONFIG	role management is tenant-config-shaped; callers need MANAGE_MEMBERSHIP and member writes enforce MEMBERSHIP row scope
 BuildRunStore	cancellationsDue	SYSTEM	the cancellation sweep closes every run whose confirmation deadline passed, across tenants; no Principal reaches it
+PipelineStore	queuedRuns	SYSTEM	the executor drains v2 admission queues by priority across tenants before the active-run keyset scan; no Principal reaches it
 PipelineStore	dueStages	SYSTEM	the stage watchdog finds the stages whose deadline passed, across tenants; no Principal reaches it
 PipelineStore	dueNotifications	SYSTEM	the notification retry worker drains the deliveries that are due, across tenants; no Principal reaches it
 PipelineStore	runsAwaitingCancelAck	SYSTEM	the cancellation sweep finds the runs waiting for an acknowledgement, across tenants; no Principal reaches it
 PipelineApprovalStore	due	SYSTEM	the approval reconciler scans expired gates across tenants; no Principal reaches it
+PipelineSubRunEventStore	due	SYSTEM	the executor replays terminal ASYNC child-run events across tenants; no Principal reaches it
+PipelineChainStore	dueEvents	SYSTEM	the chain dispatcher claims due outbox events across tenants; no Principal reaches it
 PipelineTriggerStore	dueCron	SYSTEM	the cron scheduler scans due triggers across tenants; no Principal reaches it
 TenantVariableStore	page	CONFIG	tenant variables are tenant-level config (T300), tenant-wide by design
 TenantVariableStore	listAll	CONFIG	tenant-level config; also read by StoredTenantVariables during resolution
@@ -52,3 +55,5 @@ RbacBootstrapStore	tenantIds	SYSTEM	bootstrap worker iterates tenants to seed RB
 UserStore	membersIn	SYSTEM	single caller ReadOpsSummaryUseCase sits behind requireRows; aggregation step
 AgentSessionTaskStore	dueForOwner	SYSTEM	owner dispatcher claims encrypted tasks for one control-plane instance across tenants
 AgentSessionTaskStore	terminalForOrigin	SYSTEM	origin dispatcher completes local futures for one control-plane instance across tenants
+PipelineAdmissionStore	allQueueItems	PLATFORM	global queue inspection behind requirePlatformAdmin; tenant row scope does not apply to the platform administrator view
+PipelineAdmissionStore	policies	PLATFORM	global concurrency-policy inventory behind requirePlatformAdmin; policies span tenant, definition and global scopes by design

@@ -1284,3 +1284,123 @@ body.lp-resizing {
   text-align: center;
   color: var(--lp-ink-);
 }
+
+.pipeline-workbench {
+  display: grid;
+  gap: 12px;
+}
+
+.pipeline-workbench-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pipeline-workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 12px;
+}
+
+.pipeline-validation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--lp-panel-2);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius);
+}
+
+.pipeline-graph-canvas {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--lp-panel);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius);
+}
+
+.pipeline-graph-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--lp-line);
+}
+
+.pipeline-graph-zoom {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pipeline-graph-hint,
+.pipeline-graph-connect {
+  color: var(--lp-ink-3);
+  font-size: 12px;
+}
+
+.pipeline-graph-connect {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  padding: 4px 8px;
+  background: var(--lp-panel-2);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius-sm);
+  transform: translateX(-50%);
+}
+
+.pipeline-graph-svg {
+  display: block;
+  width: 100%;
+  height: 520px;
+  touch-action: none;
+  user-select: none;
+}
+
+.pipeline-graph-node {
+  cursor: grab;
+  outline: none;
+}
+
+.pipeline-graph-node:active {
+  cursor: grabbing;
+}
+
+.pipeline-graph-node:hover rect,
+.pipeline-graph-node:focus-visible rect {
+  stroke: var(--lp-accent);
+}
+
+.pipeline-graph-minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  background: var(--lp-panel);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius-sm);
+}
+
+.pipeline-revision-diff {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pipeline-revision-diff pre {
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .pipeline-workbench-grid,
+  .pipeline-revision-diff {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

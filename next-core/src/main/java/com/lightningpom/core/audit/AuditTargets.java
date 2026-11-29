@@ -80,8 +80,24 @@ public final class AuditTargets {
     /** One pipeline run, followed by its id. */
     public static final String PIPELINE_RUN = "pipeline-run/";
 
+    /** One same-tenant pipeline chain edge, followed by its id. */
+    public static final String PIPELINE_CHAIN = "pipeline-chain/";
+
+    /** One durable pipeline chain dispatch event, followed by its id. */
+    public static final String PIPELINE_CHAIN_EVENT = "pipeline-chain-event/";
+
+    /** Cross-tenant pipeline grant mirror rows; both tenants audit the same grant id. */
+    public static final String PIPELINE_GRANT = "pipeline-grant/";
+
     /** One tenant-local pipeline template, followed by its id. */
     public static final String PIPELINE_TEMPLATE = "pipeline-template/";
+
+    /** One cross-tenant template share, followed by its id; both tenants audit the same share id. */
+    public static final String PIPELINE_TEMPLATE_SHARE = "pipeline-template-share/";
+
+    public static final String PIPELINE_QUEUE = "pipeline-queue/";
+
+    public static final String PIPELINE_CONCURRENCY_POLICY = "pipeline-concurrency-policy/";
 
     /** One tenant role (D1), followed by its role id. */
     public static final String ROLE = "role/";

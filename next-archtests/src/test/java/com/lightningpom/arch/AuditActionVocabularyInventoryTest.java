@@ -111,10 +111,75 @@ class AuditActionVocabularyInventoryTest {
         VOCABULARY.put("pipeline.update", "ManagePipelinesUseCase - a pipeline definition was edited or enabled");
         VOCABULARY.put("pipeline.delete", "ManagePipelinesUseCase - a pipeline definition was soft-deleted");
         VOCABULARY.put("pipeline.copy", "ManagePipelinesUseCase - a pipeline definition was copied");
+        VOCABULARY.put(
+                "pipeline.validate",
+                "ManagePipelinesUseCase - a declarative pipeline definition was checked without being saved");
+        VOCABULARY.put(
+                "pipeline.graph.upgrade",
+                "ManagePipelinesUseCase - an explicit v1-to-v2 definition draft was produced without persistence");
+        VOCABULARY.put(
+                "pipeline.revision.restore",
+                "ManagePipelinesUseCase - an immutable definition revision was restored as a new version");
+        VOCABULARY.put(
+                "pipeline.import",
+                "ManagePipelinesUseCase - a portable JSON or YAML definition was imported as a disabled draft");
+        VOCABULARY.put(
+                "pipeline.export",
+                "ManagePipelinesUseCase - a portable definition view was exported without plaintext secrets");
+        VOCABULARY.put(
+                "pipeline.simulate",
+                "SimulatePipelineUseCase - a side-effect-free graph prediction was stored for twenty-four hours");
         VOCABULARY.put("pipeline.run", "RunPipelineUseCase - a pipeline run was queued");
         VOCABULARY.put("pipeline.cancel", "RunPipelineUseCase - a pipeline cancellation was requested");
         VOCABULARY.put("pipeline.rerun", "RunPipelineUseCase - a terminal pipeline run was queued again");
+        VOCABULARY.put("pipeline.pause", "RunPipelineUseCase - an operator manually paused a running pipeline");
+        VOCABULARY.put("pipeline.resume", "RunPipelineUseCase - an operator resumed a manually paused pipeline");
+        VOCABULARY.put(
+                "pipeline.run.retry.stage",
+                "RetryPipelineStageUseCase - a terminal aggregate stage or matrix instance and its descendants were reset");
         VOCABULARY.put("pipeline.approve", "DecidePipelineApprovalUseCase - a pending approval was decided");
+        VOCABULARY.put("pipeline.chain.create", "ManagePipelineChainsUseCase - a same-tenant chain edge was created");
+        VOCABULARY.put("pipeline.chain.update", "ManagePipelineChainsUseCase - a chain edge was edited or enabled");
+        VOCABULARY.put("pipeline.chain.delete", "ManagePipelineChainsUseCase - a chain edge was soft-deleted");
+        VOCABULARY.put("pipeline.chain.dispatch", "PipelineChainReconciler - a chain event started one downstream run");
+        VOCABULARY.put("pipeline.chain.skip", "PipelineChainReconciler - a chain event was skipped with a reason");
+        VOCABULARY.put("pipeline.chain.fail", "PipelineChainReconciler - a chain event exhausted its dispatch retries");
+        VOCABULARY.put(
+                "pipeline.grant.create",
+                "ManagePipelineGrantsUseCase - a cross-tenant grant application or authorization was filed");
+        VOCABULARY.put(
+                "pipeline.grant.approve",
+                "ManagePipelineGrantsUseCase - the counterparty approved a grant and both mirrors now exist");
+        VOCABULARY.put(
+                "pipeline.grant.revoke",
+                "ManagePipelineGrantsUseCase - a grant was revoked and both sides stopped future triggers");
+        VOCABULARY.put(
+                "pipeline.grant.read",
+                "ViewPipelineUseCase - a counterparty read a granted run status, output, log or artifact");
+        VOCABULARY.put(
+                "pipeline.grant.expire",
+                "PipelineChainReconciler - a granted chain was refused because the authorization expired");
+        VOCABULARY.put(
+                "pipeline.template.share",
+                "ManagePipelineTemplateSharesUseCase - a template was offered to another tenant or previewed");
+        VOCABULARY.put(
+                "pipeline.template.approve",
+                "ManagePipelineTemplateSharesUseCase - the receiving tenant approved a shared template");
+        VOCABULARY.put(
+                "pipeline.template.revoke",
+                "ManagePipelineTemplateSharesUseCase - either side stopped future instantiations");
+        VOCABULARY.put(
+                "pipeline.queue.admit",
+                "ManagePipelineQuotaUseCase - a waiting run or stage was admitted manually or by the executor");
+        VOCABULARY.put(
+                "pipeline.queue.expire",
+                "ManagePipelineQuotaUseCase - a waiting run or stage expired before admission");
+        VOCABULARY.put(
+                "pipeline.queue.cancel",
+                "ManagePipelineQuotaUseCase - a queued run or stage was cancelled after its subject reached a terminal state");
+        VOCABULARY.put(
+                "pipeline.quota.update",
+                "ManagePipelineQuotaUseCase - a platform administrator changed a tenant, definition or global quota");
         VOCABULARY.put(
                 "pipeline.trigger.create", "ManagePipelineTriggersUseCase - a cron or webhook trigger was created");
         VOCABULARY.put(

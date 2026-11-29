@@ -9,11 +9,12 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
-import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineParameterResolver;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTemplateStore;
@@ -26,6 +27,7 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Tenant-local template lifecycle and definition instantiation. */
@@ -61,9 +63,20 @@ public final class ManagePipelineTemplatesUseCase {
             String description,
             List<PipelineStageSnapshot> stages,
             Instant now) {
+        return create(caller, tenant, name, description, stages, PipelineDefinitionOptions.v1Defaults(), now);
+    }
+
+    public PipelineTemplate create(
+            Principal caller,
+            TenantId tenant,
+            String name,
+            String description,
+            List<PipelineStageSnapshot> stages,
+            PipelineDefinitionOptions options,
+            Instant now) {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
         requireName(name, description);
-        validateStages(tenant, name, stages);
+        validateStages(tenant, name, stages, options);
         requireAvailableName(tenant, name, null);
         PipelineTemplate template = new PipelineTemplate(
                 UUID.randomUUID(),
@@ -76,7 +89,8 @@ public final class ManagePipelineTemplatesUseCase {
                 caller.id(),
                 now,
                 now,
-                null);
+                null,
+                options);
         unitOfWork.run(() -> {
             templates.create(template);
             audit.append(AuditEvent.of(
@@ -106,9 +120,18 @@ public final class ManagePipelineTemplatesUseCase {
                         stage.runIf(),
                         stage.timeoutSeconds(),
                         stage.enabled(),
-                        stage.parallelGroup()))
+                        stage.parallelGroup(),
+                        stage.dependsOn(),
+                        stage.orchestration()))
                 .toList();
-        return create(caller, tenant, name, description == null ? definition.description() : description, stages, now);
+        return create(
+                caller,
+                tenant,
+                name,
+                description == null ? definition.description() : description,
+                stages,
+                definition.options(),
+                now);
     }
 
     public PipelineTemplate update(
@@ -120,10 +143,32 @@ public final class ManagePipelineTemplatesUseCase {
             String description,
             List<PipelineStageSnapshot> stages,
             Instant now) {
+        return update(
+                caller,
+                tenant,
+                templateId,
+                expectedVersion,
+                name,
+                description,
+                stages,
+                PipelineDefinitionOptions.v1Defaults(),
+                now);
+    }
+
+    public PipelineTemplate update(
+            Principal caller,
+            TenantId tenant,
+            UUID templateId,
+            long expectedVersion,
+            String name,
+            String description,
+            List<PipelineStageSnapshot> stages,
+            PipelineDefinitionOptions options,
+            Instant now) {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
         PipelineTemplate current = require(tenant, templateId);
         requireName(name, description);
-        validateStages(tenant, name, stages);
+        validateStages(tenant, name, stages, options);
         requireAvailableName(tenant, name, templateId);
         if (current.templateVersion() != expectedVersion) {
             throw new PipelineConflictException("template version conflict", null);
@@ -139,7 +184,8 @@ public final class ManagePipelineTemplatesUseCase {
                 caller.id(),
                 current.createdAt(),
                 now,
-                null);
+                null,
+                options);
         unitOfWork.run(() -> {
             if (!templates.update(updated, expectedVersion)) {
                 throw new PipelineConflictException("template version conflict", null);
@@ -193,13 +239,48 @@ public final class ManagePipelineTemplatesUseCase {
             String description,
             Boolean enabled,
             Instant now) {
+        return instantiate(caller, tenant, templateId, name, description, enabled, Map.of(), now);
+    }
+
+    public PipelineDefinition instantiate(
+            Principal caller,
+            TenantId tenant,
+            UUID templateId,
+            String name,
+            String description,
+            Boolean enabled,
+            Map<String, Object> parameterValues,
+            Instant now) {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_PIPELINES, tenant);
         PipelineTemplate template = require(tenant, templateId);
         PipelineDraft draft = new PipelineDraft(
                 name,
                 description == null ? template.description() : description,
                 enabled == null || enabled,
-                template.stages().stream()
+                template.stages().stream().map(PipelineDraft.Stage::from).toList(),
+                PipelineParameterResolver.withDefaults(template.options(), parameterValues));
+        return definitions.createFromTemplate(caller, tenant, draft, now);
+    }
+
+    private PipelineTemplate require(TenantId tenant, UUID templateId) {
+        return templates
+                .find(tenant.value(), templateId)
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline template " + templateId + " not found"));
+    }
+
+    private void validateStages(
+            TenantId tenant, String name, List<PipelineStageSnapshot> stages, PipelineDefinitionOptions options) {
+        int limit = options.formatVersion() == 2
+                ? com.lightningpom.core.pipeline.PipelineGraphValidator.MAX_SNAPSHOT_BYTES
+                : PipelineValidator.MAX_SNAPSHOT_BYTES;
+        if (stages == null || PipelineJson.writeStages(stages).getBytes(StandardCharsets.UTF_8).length > limit) {
+            throw new StageRefInvalidException("template stages are required and exceed the snapshot limit");
+        }
+        PipelineDraft draft = new PipelineDraft(
+                name,
+                "",
+                true,
+                stages.stream()
                         .map(stage -> new PipelineDraft.Stage(
                                 stage.stageKey(),
                                 stage.kind(),
@@ -211,24 +292,12 @@ public final class ManagePipelineTemplatesUseCase {
                                 stage.runIf(),
                                 stage.timeoutSeconds(),
                                 stage.enabled(),
-                                stage.parallelGroup()))
-                        .toList());
-        return definitions.createFromTemplate(caller, tenant, draft, now);
-    }
-
-    private PipelineTemplate require(TenantId tenant, UUID templateId) {
-        return templates
-                .find(tenant.value(), templateId)
-                .orElseThrow(() -> new PipelineNotFoundException("pipeline template " + templateId + " not found"));
-    }
-
-    private void validateStages(TenantId tenant, String name, List<PipelineStageSnapshot> stages) {
-        if (stages == null
-                || PipelineJson.writeStages(stages).getBytes(StandardCharsets.UTF_8).length
-                        > PipelineValidator.MAX_SNAPSHOT_BYTES) {
-            throw new StageRefInvalidException("template stages are required and at most 1 MiB");
-        }
-        validator.validateSnapshot(tenant, new PipelineDefinitionSnapshot(name, "", true, 1, stages));
+                                stage.parallelGroup(),
+                                stage.dependsOn(),
+                                stage.orchestration()))
+                        .toList(),
+                options);
+        definitions.validateDraft(tenant, draft, null);
     }
 
     private void requireAvailableName(TenantId tenant, String name, UUID excluding) {

@@ -1,0 +1,196 @@
+package com.lightningpom.controlplane.controller;
+
+import com.lightningpom.core.Uuids;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.pipeline.PipelineChainEvent;
+import com.lightningpom.core.pipeline.PipelineChainInvalidException;
+import com.lightningpom.core.pipeline.PipelineChainTrigger;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
+import java.net.URI;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Same-tenant pipeline chain configuration and dispatch-event history. */
+@RestController
+@RequestMapping("/api/v1")
+@ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
+public class PipelineChainController {
+
+    private final ManagePipelineChainsUseCase chains;
+    private final Clock clock;
+
+    public PipelineChainController(ManagePipelineChainsUseCase chains, Clock clock) {
+        this.chains = chains;
+        this.clock = clock;
+    }
+
+    @GetMapping("/pipelines/{id}/chains")
+    public PageResult<ChainView> list(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestParam(name = "current", required = false) Integer current,
+            @RequestParam(name = "size", required = false) Integer size) {
+        PageRequest page = PageRequest.of(current, size);
+        List<PipelineChainTrigger> records = chains.view(caller, caller.tenant(), Uuids.repository(id));
+        return PageResult.of(
+                records.stream()
+                        .skip(page.offset())
+                        .limit(page.size())
+                        .map(PipelineChainController::view)
+                        .toList(),
+                records.size(),
+                page);
+    }
+
+    @PostMapping("/pipelines/{id}/chains")
+    public ResponseEntity<ChainView> create(
+            @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody SaveChain body) {
+        ManagePipelineChainsUseCase.ChainRequest request = request(body);
+        PipelineChainTrigger created =
+                chains.create(caller, caller.tenant(), Uuids.repository(id), request, clock.instant());
+        return ResponseEntity.created(URI.create("/api/v1/pipeline-chains/" + created.id()))
+                .body(view(created));
+    }
+
+    @PatchMapping("/pipeline-chains/{chainId}")
+    public ChainView update(
+            @AuthenticationPrincipal Principal caller, @PathVariable String chainId, @RequestBody SaveChain body) {
+        return view(
+                chains.update(caller, caller.tenant(), Uuids.repository(chainId), patchRequest(body), clock.instant()));
+    }
+
+    @DeleteMapping("/pipeline-chains/{chainId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal Principal caller, @PathVariable String chainId) {
+        chains.delete(caller, caller.tenant(), Uuids.repository(chainId), clock.instant());
+    }
+
+    @GetMapping("/pipeline-runs/{runId}/chain-events")
+    public PageResult<ChainEventView> events(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String runId,
+            @RequestParam(name = "current", required = false) Integer current,
+            @RequestParam(name = "size", required = false) Integer size) {
+        return chains.events(caller, caller.tenant(), Uuids.repository(runId), PageRequest.of(current, size))
+                .map(PipelineChainController::eventView);
+    }
+
+    private static ManagePipelineChainsUseCase.ChainRequest request(SaveChain body) {
+        ManagePipelineChainsUseCase.ChainRequest request = patchRequest(body);
+        if (request.downstreamDefinitionId() == null) {
+            throw new PipelineChainInvalidException("downstreamDefinitionId is required");
+        }
+        return request;
+    }
+
+    private static ManagePipelineChainsUseCase.ChainRequest patchRequest(SaveChain body) {
+        if (body == null) {
+            throw new PipelineChainInvalidException("pipeline chain body is required");
+        }
+        return new ManagePipelineChainsUseCase.ChainRequest(
+                body.downstreamDefinitionId() == null ? null : Uuids.repository(body.downstreamDefinitionId()),
+                body.downstreamDefinitionVersion(),
+                body.parameterMapping(),
+                body.onStatus(),
+                body.whenExpression(),
+                body.onBusy(),
+                body.queueTtlSeconds(),
+                body.enabled(),
+                body.grantId() == null ? null : Uuids.repository(body.grantId()));
+    }
+
+    private static ChainView view(PipelineChainTrigger chain) {
+        return new ChainView(
+                chain.id(),
+                chain.upstreamDefinitionId(),
+                chain.downstreamDefinitionId(),
+                chain.downstreamDefinitionVersion(),
+                chain.parameterMapping(),
+                chain.onStatus(),
+                chain.whenExpression(),
+                chain.onBusy(),
+                chain.queueTtlSeconds(),
+                chain.grantId(),
+                chain.enabled(),
+                chain.createdAt().toEpochMilli(),
+                chain.updatedAt().toEpochMilli());
+    }
+
+    private static ChainEventView eventView(PipelineChainEvent event) {
+        return new ChainEventView(
+                event.id(),
+                event.chainTriggerId(),
+                event.upstreamRunId(),
+                event.upstreamDefinitionId(),
+                event.downstreamDefinitionId(),
+                event.upstreamStatus(),
+                event.onStatus(),
+                event.state(),
+                event.reason(),
+                event.downstreamRunId(),
+                event.attempts(),
+                event.nextAttemptAt() == null ? null : event.nextAttemptAt().toEpochMilli(),
+                event.createdAt().toEpochMilli(),
+                event.updatedAt().toEpochMilli());
+    }
+
+    public record SaveChain(
+            String downstreamDefinitionId,
+            Integer downstreamDefinitionVersion,
+            Map<String, String> parameterMapping,
+            PipelineChainTrigger.OnStatus onStatus,
+            String whenExpression,
+            PipelineChainTrigger.OnBusy onBusy,
+            Integer queueTtlSeconds,
+            Boolean enabled,
+            String grantId) {}
+
+    public record ChainView(
+            UUID id,
+            UUID upstreamDefinitionId,
+            UUID downstreamDefinitionId,
+            Integer downstreamDefinitionVersion,
+            Map<String, String> parameterMapping,
+            PipelineChainTrigger.OnStatus onStatus,
+            String whenExpression,
+            PipelineChainTrigger.OnBusy onBusy,
+            int queueTtlSeconds,
+            UUID grantId,
+            boolean enabled,
+            long createdAtEpochMillis,
+            long updatedAtEpochMillis) {}
+
+    public record ChainEventView(
+            UUID id,
+            UUID chainTriggerId,
+            UUID upstreamRunId,
+            UUID upstreamDefinitionId,
+            UUID downstreamDefinitionId,
+            com.lightningpom.core.pipeline.PipelineRunStatus upstreamStatus,
+            PipelineChainTrigger.OnStatus onStatus,
+            PipelineChainEvent.State state,
+            String reason,
+            UUID downstreamRunId,
+            int attempts,
+            Long nextAttemptAtEpochMillis,
+            long createdAtEpochMillis,
+            long updatedAtEpochMillis) {}
+}

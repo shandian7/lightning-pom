@@ -226,6 +226,25 @@ public final class ChainHeadBackfillScenario {
         // V123-V126 add the phase-two trigger, approval, upstream-link and template tables. Their
         // children go before the pipeline definition they name, and V125's altered stage column is
         // recreated with pipeline_stage_run below.
+        if (vendor == DatabaseVendor.MYSQL) {
+            jdbc.execute("ALTER TABLE pipeline_run DROP FOREIGN KEY fk_pipeline_run_parent_stage");
+            jdbc.execute("ALTER TABLE pipeline_run DROP FOREIGN KEY fk_pipeline_run_parent");
+            jdbc.execute("ALTER TABLE pipeline_run DROP FOREIGN KEY fk_pipeline_run_root");
+            jdbc.execute("ALTER TABLE pipeline_stage_run DROP FOREIGN KEY fk_pipeline_stage_parent");
+            jdbc.execute("ALTER TABLE pipeline_stage_run DROP FOREIGN KEY fk_pipeline_stage_aggregate");
+        }
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_approval_vote");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_subrun_event");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_chain_event");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_chain_trigger");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_grant");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_template_share");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_queue_item");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_resource_lock");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_concurrency_policy");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_definition_revision");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_simulation");
+        jdbc.execute("DROP TABLE IF EXISTS pipeline_stage_retry_request");
         jdbc.execute("DROP TABLE IF EXISTS pipeline_stage_upstream_artifact");
         jdbc.execute("DROP TABLE IF EXISTS pipeline_approval");
         jdbc.execute("DROP TABLE IF EXISTS pipeline_trigger_request");
@@ -404,7 +423,7 @@ public final class ChainHeadBackfillScenario {
                         + " '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28',"
                         + " '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43',"
                         + " '44', '45', '46', '47', '48', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58',"
-                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127')");
+                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137')");
         new FlywayMigrator(dataSource);
         // The replay above ran with the pragma off on SQLite, so the connection that asked for foreign keys
         // before this method was called gets it back for the append and the reads below.

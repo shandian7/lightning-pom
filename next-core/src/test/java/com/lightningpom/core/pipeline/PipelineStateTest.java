@@ -22,11 +22,17 @@ class PipelineStateTest {
         Map<PipelineRunStatus, Set<PipelineRunStatus>> runs = new EnumMap<>(PipelineRunStatus.class);
         runs.put(
                 PipelineRunStatus.QUEUED,
-                Set.of(PipelineRunStatus.RUNNING, PipelineRunStatus.CANCELLED, PipelineRunStatus.ABNORMAL));
+                Set.of(
+                        PipelineRunStatus.RUNNING,
+                        PipelineRunStatus.CANCELLING,
+                        PipelineRunStatus.CANCELLED,
+                        PipelineRunStatus.FAILED,
+                        PipelineRunStatus.ABNORMAL));
         runs.put(
                 PipelineRunStatus.RUNNING,
                 Set.of(
                         PipelineRunStatus.PAUSED,
+                        PipelineRunStatus.CANCELLING,
                         PipelineRunStatus.SUCCEEDED,
                         PipelineRunStatus.FAILED,
                         PipelineRunStatus.CANCELLED,
@@ -36,10 +42,21 @@ class PipelineStateTest {
                 PipelineRunStatus.PAUSED,
                 Set.of(
                         PipelineRunStatus.RUNNING,
+                        PipelineRunStatus.CANCELLING,
                         PipelineRunStatus.FAILED,
                         PipelineRunStatus.CANCELLED,
                         PipelineRunStatus.ABNORMAL));
+        runs.put(
+                PipelineRunStatus.CANCELLING,
+                Set.of(
+                        PipelineRunStatus.CANCELLED,
+                        PipelineRunStatus.FAILED,
+                        PipelineRunStatus.PARTIAL,
+                        PipelineRunStatus.ABNORMAL));
         Map<PipelineStageStatus, Set<PipelineStageStatus>> stages = new EnumMap<>(PipelineStageStatus.class);
+        stages.put(
+                PipelineStageStatus.PENDING,
+                Set.of(PipelineStageStatus.QUEUED, PipelineStageStatus.SKIPPED, PipelineStageStatus.CANCELLED));
         stages.put(
                 PipelineStageStatus.QUEUED,
                 Set.of(

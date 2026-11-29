@@ -19,7 +19,8 @@ public record PipelineDefinition(
         String updatedBy,
         Instant updatedAt,
         Instant deletedAt,
-        List<PipelineStageDefinition> stages) {
+        List<PipelineStageDefinition> stages,
+        PipelineDefinitionOptions options) {
 
     public PipelineDefinition {
         Objects.requireNonNull(id, "id");
@@ -31,5 +32,37 @@ public record PipelineDefinition(
         Objects.requireNonNull(updatedAt, "updatedAt");
         description = description == null ? "" : description;
         stages = stages == null ? List.of() : List.copyOf(stages);
+        options = options == null ? PipelineDefinitionOptions.v1Defaults() : options;
+    }
+
+    public PipelineDefinition(
+            UUID id,
+            UUID tenantId,
+            String name,
+            String description,
+            boolean enabled,
+            int definitionVersion,
+            long nextRunNo,
+            String createdBy,
+            Instant createdAt,
+            String updatedBy,
+            Instant updatedAt,
+            Instant deletedAt,
+            List<PipelineStageDefinition> stages) {
+        this(
+                id,
+                tenantId,
+                name,
+                description,
+                enabled,
+                definitionVersion,
+                nextRunNo,
+                createdBy,
+                createdAt,
+                updatedBy,
+                updatedAt,
+                deletedAt,
+                stages,
+                PipelineDefinitionOptions.v1Defaults());
     }
 }

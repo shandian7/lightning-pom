@@ -1,7 +1,11 @@
 package com.lightningpom.infra.jdbc.pipeline;
 
+import com.lightningpom.core.pipeline.PipelineConcurrency;
+import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
+import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
+import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTemplateStore;
@@ -25,19 +29,21 @@ public class JdbcPipelineTemplateStore implements PipelineTemplateStore {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String COLUMNS =
             "tenant_id, id, name, description, template_version, stages_json, created_by, updated_by,"
-                    + " created_at_epoch_millis, updated_at_epoch_millis, deleted_at_epoch_millis";
+                    + " created_at_epoch_millis, updated_at_epoch_millis, deleted_at_epoch_millis,"
+                    + " definition_format_version, max_parallel_stages, max_parallel_instances,"
+                    + " default_failure_policy, run_timeout_seconds, parameters_json, concurrency_json";
     private static final String SELECT_BY_ID = "SELECT " + COLUMNS
             + " FROM pipeline_template WHERE tenant_id = ? AND id = ?" + " AND deleted_at_epoch_millis IS NULL";
     private static final String SELECT_BY_NAME =
             "SELECT " + COLUMNS + " FROM pipeline_template WHERE tenant_id = ? AND name = ?";
-    private static final String INSERT_TEMPLATE =
-            "INSERT INTO pipeline_template (tenant_id, id, name, description, template_version, stages_json,"
-                    + " created_by, updated_by, created_at_epoch_millis, updated_at_epoch_millis,"
-                    + " deleted_at_epoch_millis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT_TEMPLATE = "INSERT INTO pipeline_template (" + COLUMNS
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String UPDATE_TEMPLATE =
             "UPDATE pipeline_template SET name = ?, description = ?, template_version = ?, stages_json = ?,"
-                    + " updated_by = ?, updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
-                    + " AND template_version = ? AND deleted_at_epoch_millis IS NULL";
+                    + " updated_by = ?, updated_at_epoch_millis = ?, definition_format_version = ?,"
+                    + " max_parallel_stages = ?, max_parallel_instances = ?, default_failure_policy = ?,"
+                    + " run_timeout_seconds = ?, parameters_json = ?, concurrency_json = ?"
+                    + " WHERE tenant_id = ? AND id = ? AND template_version = ? AND deleted_at_epoch_millis IS NULL";
     private static final String SOFT_DELETE_TEMPLATE =
             "UPDATE pipeline_template SET deleted_at_epoch_millis = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ? AND deleted_at_epoch_millis IS NULL";
@@ -106,7 +112,16 @@ public class JdbcPipelineTemplateStore implements PipelineTemplateStore {
                     template.updatedBy(),
                     template.createdAt().toEpochMilli(),
                     template.updatedAt().toEpochMilli(),
-                    instant(template.deletedAt()));
+                    instant(template.deletedAt()),
+                    template.options().formatVersion(),
+                    template.options().maxParallelStages(),
+                    template.options().maxParallelInstances(),
+                    template.options().defaultFailurePolicy().name(),
+                    template.options().runTimeoutSeconds(),
+                    PipelineJson.writeParameters(template.options().parameters()),
+                    template.options().concurrency() == null
+                            ? "{}"
+                            : PipelineJson.writeConcurrency(template.options().concurrency()));
         } catch (DataAccessException duplicate) {
             if (ConstraintViolations.isUniqueViolation(duplicate)) {
                 throw new PipelineNameTakenException("pipeline template name is already used");
@@ -125,6 +140,16 @@ public class JdbcPipelineTemplateStore implements PipelineTemplateStore {
                         PipelineJson.writeStages(template.stages()),
                         template.updatedBy(),
                         template.updatedAt().toEpochMilli(),
+                        template.options().formatVersion(),
+                        template.options().maxParallelStages(),
+                        template.options().maxParallelInstances(),
+                        template.options().defaultFailurePolicy().name(),
+                        template.options().runTimeoutSeconds(),
+                        PipelineJson.writeParameters(template.options().parameters()),
+                        template.options().concurrency() == null
+                                ? "{}"
+                                : PipelineJson.writeConcurrency(
+                                        template.options().concurrency()),
                         template.tenantId().toString(),
                         template.id().toString(),
                         expectedVersion)
@@ -146,6 +171,16 @@ public class JdbcPipelineTemplateStore implements PipelineTemplateStore {
         String json = row.getString("stages_json");
         try {
             PipelineStageSnapshot[] stages = MAPPER.readValue(json, PipelineStageSnapshot[].class);
+            List<PipelineParameter> parameters = JdbcPipelineJson.parameters(MAPPER, row.getString("parameters_json"));
+            PipelineConcurrency concurrency = JdbcPipelineJson.concurrency(MAPPER, row.getString("concurrency_json"));
+            PipelineDefinitionOptions options = new PipelineDefinitionOptions(
+                    row.getInt("definition_format_version"),
+                    row.getInt("max_parallel_stages"),
+                    row.getInt("max_parallel_instances"),
+                    PipelineFailurePolicy.valueOf(row.getString("default_failure_policy")),
+                    row.getInt("run_timeout_seconds"),
+                    parameters,
+                    concurrency);
             return new PipelineTemplate(
                     UUID.fromString(row.getString("id")),
                     UUID.fromString(row.getString("tenant_id")),
@@ -157,7 +192,8 @@ public class JdbcPipelineTemplateStore implements PipelineTemplateStore {
                     row.getString("updated_by"),
                     Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
                     Instant.ofEpochMilli(row.getLong("updated_at_epoch_millis")),
-                    instant(row, "deleted_at_epoch_millis"));
+                    instant(row, "deleted_at_epoch_millis"),
+                    options);
         } catch (JacksonException | IllegalArgumentException invalid) {
             throw new IllegalStateException("stored pipeline template is invalid", invalid);
         }

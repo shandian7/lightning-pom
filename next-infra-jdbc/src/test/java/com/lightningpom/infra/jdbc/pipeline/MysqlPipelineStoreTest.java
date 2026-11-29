@@ -7,21 +7,30 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
+import com.lightningpom.core.pipeline.PipelineApprovalVote;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineChainEvent;
+import com.lightningpom.core.pipeline.PipelineChainStore;
+import com.lightningpom.core.pipeline.PipelineChainTrigger;
+import com.lightningpom.core.pipeline.PipelineConcurrencyPolicy;
 import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageDefinition;
 import com.lightningpom.core.pipeline.PipelineStageKind;
+import com.lightningpom.core.pipeline.PipelineStageRetryRequest;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
@@ -83,6 +92,237 @@ class MysqlPipelineStoreTest {
         if (dataSource != null) {
             dataSource.close();
         }
+    }
+
+    @Test
+    void admissionQueueClaimAndAdmissionUseTokenCasOnMysql() {
+        PipelineAdmissionStore admission = new JdbcPipelineAdmissionStore(jdbc, DatabaseVendor.MYSQL);
+        UUID tenant = UUID.randomUUID();
+        UUID subject = UUID.randomUUID();
+        PipelineQueueItem item = new PipelineQueueItem(
+                UUID.randomUUID(),
+                tenant,
+                PipelineQueueItem.SubjectType.RUN,
+                subject,
+                subject,
+                null,
+                "definition:" + subject,
+                5,
+                PipelineQueueItem.State.WAITING,
+                AT,
+                AT.plusSeconds(3600),
+                null,
+                null,
+                AT,
+                AT);
+        admission.createQueueItem(item);
+
+        assertFalse(admission.admitQueueItem(tenant, item.id(), "wrong", AT));
+        assertTrue(admission.claimQueueItem(tenant, item.id(), "claim", AT.plusSeconds(30), AT));
+        assertFalse(admission.claimQueueItem(tenant, item.id(), "other", AT.plusSeconds(60), AT));
+        assertTrue(admission.admitQueueItem(tenant, item.id(), "claim", AT.plusSeconds(1)));
+        assertEquals(
+                PipelineQueueItem.State.ADMITTED,
+                admission.findQueueItem(tenant, item.id()).orElseThrow().state());
+        assertFalse(admission.expireQueueItem(tenant, item.id(), AT.plusSeconds(2)));
+    }
+
+    @Test
+    void resourceLockHolderLimitIsSerializedByMysqlPolicyRows() throws Exception {
+        PipelineAdmissionStore admission = new JdbcPipelineAdmissionStore(jdbc, DatabaseVendor.MYSQL);
+        UUID tenant = UUID.randomUUID();
+        UUID firstHolder = UUID.randomUUID();
+        UUID secondHolder = UUID.randomUUID();
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger acquired = new AtomicInteger();
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = workers.submit(() -> {
+                start.await();
+                return transaction.execute(status -> {
+                    boolean held = admission.acquireResourceLock(
+                            tenant, "shared", PipelineQueueItem.SubjectType.STAGE, firstHolder, 1, AT);
+                    if (held) {
+                        acquired.incrementAndGet();
+                    }
+                    return held;
+                });
+            });
+            Future<Boolean> second = workers.submit(() -> {
+                start.await();
+                return transaction.execute(status -> {
+                    boolean held = admission.acquireResourceLock(
+                            tenant, "shared", PipelineQueueItem.SubjectType.STAGE, secondHolder, 1, AT);
+                    if (held) {
+                        acquired.incrementAndGet();
+                    }
+                    return held;
+                });
+            });
+            start.countDown();
+            assertTrue(first.get(10, TimeUnit.SECONDS) ^ second.get(10, TimeUnit.SECONDS));
+            assertEquals(1, acquired.get());
+            assertTrue(admission.releaseResourceLock(tenant, "shared", firstHolder, AT.plusSeconds(1))
+                    || admission.releaseResourceLock(tenant, "shared", secondHolder, AT.plusSeconds(1)));
+            boolean reacquired = transaction.execute(status -> admission.acquireResourceLock(
+                    tenant, "shared", PipelineQueueItem.SubjectType.STAGE, UUID.randomUUID(), 1, AT.plusSeconds(2)));
+            assertTrue(reacquired);
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    void admissionPolicyReadAfterTheLockUsesTheLatestCommittedLimit() throws Exception {
+        PipelineAdmissionStore admission = new JdbcPipelineAdmissionStore(jdbc, DatabaseVendor.MYSQL);
+        UUID tenant = UUID.randomUUID();
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> admission.lockAdmission(tenant));
+        PipelineConcurrencyPolicy initial = admission
+                .findPolicy(tenant, PipelineConcurrencyPolicy.Scope.TENANT, tenant.toString())
+                .orElseThrow();
+        CountDownLatch updated = new CountDownLatch(1);
+        CountDownLatch secondSnapshot = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = workers.submit(() -> transaction.execute(status -> {
+                admission.lockAdmission(tenant);
+                boolean changed = admission.updatePolicy(
+                        new PipelineConcurrencyPolicy(
+                                tenant,
+                                PipelineConcurrencyPolicy.Scope.TENANT,
+                                tenant.toString(),
+                                1,
+                                initial.maxActiveStages(),
+                                initial.weight(),
+                                initial.version() + 1,
+                                "mysql-test",
+                                AT.plusSeconds(1)),
+                        initial.version());
+                updated.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return changed;
+            }));
+            assertTrue(updated.await(10, TimeUnit.SECONDS));
+            Future<Integer> second = workers.submit(() -> transaction.execute(status -> {
+                admission.findPolicy(tenant, PipelineConcurrencyPolicy.Scope.TENANT, tenant.toString());
+                secondSnapshot.countDown();
+                admission.lockAdmission(tenant);
+                return admission
+                        .findPolicyForUpdate(tenant, PipelineConcurrencyPolicy.Scope.TENANT, tenant.toString())
+                        .orElseThrow()
+                        .maxActiveRuns();
+            }));
+            assertTrue(secondSnapshot.await(10, TimeUnit.SECONDS));
+            release.countDown();
+            assertTrue(first.get(10, TimeUnit.SECONDS));
+            assertEquals(1, second.get(10, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    void chainEdgesAndEventClaimsRoundTripOnMysql() {
+        PipelineDefinition upstream = definition();
+        PipelineDefinition downstream = definition(upstream.tenantId(), "chain-downstream");
+        PipelineStore pipelines = store();
+        pipelines.createDefinition(upstream);
+        pipelines.createDefinition(downstream);
+        PipelineRun run = pipelines.createRun(upstream, run(upstream, 1)).run();
+        PipelineChainStore chains = new JdbcPipelineChainStore(jdbc, DatabaseVendor.MYSQL);
+        PipelineChainTrigger chain = new PipelineChainTrigger(
+                UUID.randomUUID(),
+                upstream.tenantId(),
+                upstream.id(),
+                downstream.id(),
+                null,
+                java.util.Map.of(),
+                PipelineChainTrigger.OnStatus.SUCCEEDED,
+                null,
+                PipelineChainTrigger.OnBusy.SKIP,
+                3600,
+                null,
+                true,
+                "owner",
+                AT,
+                "owner",
+                AT,
+                null);
+        chains.create(chain);
+        assertTrue(chains.delete(upstream.tenantId(), chain.id(), AT.plusSeconds(1)));
+        assertTrue(chains.find(upstream.tenantId(), chain.id()).isEmpty());
+        chains.create(chain);
+        assertTrue(chains.lockDownstream(upstream.tenantId(), downstream.id()));
+
+        PipelineChainEvent event = new PipelineChainEvent(
+                upstream.tenantId(),
+                UUID.randomUUID(),
+                chain.id(),
+                upstream.id(),
+                downstream.id(),
+                run.id(),
+                PipelineRunStatus.SUCCEEDED,
+                chain.onStatus(),
+                PipelineChainEvent.State.PENDING,
+                null,
+                null,
+                0,
+                AT,
+                null,
+                null,
+                AT,
+                AT);
+        assertTrue(chains.createEvent(event));
+        assertFalse(chains.createEvent(event));
+        assertTrue(chains.claimEvent(upstream.tenantId(), event.id(), "mysql-token", AT.plusSeconds(30), AT));
+        assertFalse(chains.claimEvent(upstream.tenantId(), event.id(), "other-token", AT.plusSeconds(30), AT));
+    }
+
+    @Test
+    void stageRetryRequestsAreUniqueAndTerminalRunsReopenOnceOnMysql() {
+        PipelineDefinition definition = definition();
+        PipelineStore pipelines = store();
+        pipelines.createDefinition(definition);
+        PipelineRun run = pipelines.createRun(definition, run(definition, 1)).run();
+        UUID tenant = definition.tenantId();
+        assertTrue(pipelines.claimRun(tenant, run.id(), 0, "instance", AT.plusSeconds(90), AT));
+        PipelineStageRun stage = stage(run, UUID.randomUUID());
+        pipelines.createStage(stage, 1);
+        assertTrue(pipelines.finishRun(tenant, run.id(), 1, PipelineRunStatus.FAILED, "BUILD_FAILED", "failed", AT));
+        PipelineStageRetryRequest request = new PipelineStageRetryRequest(
+                UUID.randomUUID(),
+                tenant,
+                run.id(),
+                stage.id(),
+                "instance-1",
+                "agent-1",
+                "retry-1",
+                "a".repeat(64),
+                2,
+                AT);
+
+        assertTrue(pipelines.createStageRetryRequest(request));
+        assertFalse(pipelines.createStageRetryRequest(request));
+        assertEquals(
+                request,
+                pipelines.findStageRetryRequest(tenant, run.id(), "retry-1").orElseThrow());
+        assertTrue(pipelines.reopenRunForStageRetry(
+                tenant, run.id(), PipelineRunStatus.FAILED, "instance", AT.plusSeconds(90), AT));
+        assertEquals(
+                PipelineRunStatus.QUEUED,
+                pipelines.findRun(tenant, run.id()).orElseThrow().status());
+        assertEquals(2, pipelines.findRun(tenant, run.id()).orElseThrow().fencingToken());
+        assertFalse(pipelines.reopenRunForStageRetry(
+                tenant, run.id(), PipelineRunStatus.FAILED, "instance", AT.plusSeconds(90), AT));
     }
 
     @Test
@@ -422,7 +662,7 @@ class MysqlPipelineStoreTest {
         assertTrue(pipelines.startStage(tenant, stage.id(), 1, AT, AT.plusSeconds(60)));
         assertTrue(pipelines.pauseForApproval(
                 tenant, run.id(), stage.id(), 1, AT.plusSeconds(60), AT.plusSeconds(120), AT));
-        JdbcPipelineApprovalStore approvals = new JdbcPipelineApprovalStore(jdbc);
+        JdbcPipelineApprovalStore approvals = new JdbcPipelineApprovalStore(jdbc, DatabaseVendor.MYSQL);
         PipelineApproval approval = new PipelineApproval(
                 UUID.randomUUID(),
                 tenant,
@@ -447,6 +687,51 @@ class MysqlPipelineStoreTest {
         assertEquals(
                 PipelineApprovalStatus.APPROVED,
                 approvals.find(tenant, stage.id()).orElseThrow().status());
+        UUID approver = UUID.randomUUID();
+        PipelineApprovalVote vote = new PipelineApprovalVote(
+                tenant, approval.id(), approver, PipelineApprovalVote.Decision.APPROVE, "ok", AT.plusSeconds(1));
+        assertTrue(approvals.castVote(vote));
+        assertFalse(approvals.castVote(vote));
+        assertEquals(1, approvals.votes(tenant, approval.id()).size());
+    }
+
+    @Test
+    void definitionRevisionsPageParseAndPruneOnMysql() {
+        PipelineDefinition definition = definition();
+        store().createDefinition(definition);
+        JdbcPipelineDefinitionRevisionStore revisions =
+                new JdbcPipelineDefinitionRevisionStore(jdbc, DatabaseVendor.MYSQL);
+        for (int version = 1; version <= 3; version++) {
+            revisions.create(new PipelineDefinitionRevision(
+                    definition.tenantId(),
+                    definition.id(),
+                    version,
+                    PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.ofAll(definition)),
+                    "change-" + version,
+                    "owner",
+                    AT.plusSeconds(version)));
+        }
+        assertEquals(
+                List.of(3, 2),
+                revisions.revisions(definition.tenantId(), definition.id(), null, 2, 0).stream()
+                        .map(PipelineDefinitionRevision::version)
+                        .toList());
+        assertEquals(2, revisions.count(definition.tenantId(), definition.id(), 3L));
+        assertEquals(
+                "release",
+                revisions
+                        .findSnapshot(definition.tenantId(), definition.id(), 1)
+                        .orElseThrow()
+                        .name());
+        assertEquals(1, revisions.deleteOlderThan(definition.tenantId(), definition.id(), AT.plusSeconds(2)));
+        assertEquals(1, revisions.deleteExcess(definition.tenantId(), definition.id(), 1));
+        assertEquals(1, revisions.count(definition.tenantId(), definition.id(), null));
+        assertEquals(
+                3,
+                revisions
+                        .find(definition.tenantId(), definition.id(), 3)
+                        .orElseThrow()
+                        .version());
     }
 
     private static PipelineStore store() {
@@ -454,7 +739,10 @@ class MysqlPipelineStoreTest {
     }
 
     private static PipelineDefinition definition() {
-        UUID tenant = UUID.randomUUID();
+        return definition(UUID.randomUUID(), "release");
+    }
+
+    private static PipelineDefinition definition(UUID tenant, String name) {
         UUID id = UUID.randomUUID();
         PipelineStageConfig config = PipelineStageConfig.build(UUID.randomUUID());
         PipelineStageDefinition stage = new PipelineStageDefinition(
@@ -474,8 +762,7 @@ class MysqlPipelineStoreTest {
                 null,
                 AT,
                 AT);
-        return new PipelineDefinition(
-                id, tenant, "release", "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage));
+        return new PipelineDefinition(id, tenant, name, "", true, 1, 1, "owner", AT, "owner", AT, null, List.of(stage));
     }
 
     private static PipelineRun run(PipelineDefinition definition, long runNo) {

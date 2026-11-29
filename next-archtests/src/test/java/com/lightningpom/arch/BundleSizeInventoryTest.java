@@ -37,8 +37,17 @@ class BundleSizeInventoryTest {
      * chunk of its own; the growth is the page's own code, not a vendor change. Splitting ZRender from ECharts
      * leaves the largest chunk at 388,816 bytes, below the bundler's 500 KB warning threshold as well as this
      * ceiling.
+     *
+     * <p>2,850,000 -> 2,900,000 on 2026-11-28: measured 2,856,495 after phase-three 3B.2 added the
+     * same-tenant chain editor and dispatch-event history. The growth is in the lazy Pipelines chunk
+     * (84,444 bytes); vendor chunks and the 388,816-byte largest chunk are unchanged.
+     *
+     * <p>2,900,000 -> 3,000,000 on 2026-11-29: measured 2,917,247 after phase-three 3D added the graph
+     * workbench (SVG editor, run graph, revision diff, import/export) and 3E.1 registered the three
+     * cross-tenant grant error codes. The growth stays in the lazy Pipelines chunk; vendor chunks and
+     * the 388,816-byte largest chunk are unchanged.
      */
-    private static final long JS_CEILING = 2_850_000L;
+    private static final long JS_CEILING = 3_000_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before

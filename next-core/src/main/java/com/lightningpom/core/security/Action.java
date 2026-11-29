@@ -98,6 +98,26 @@ public enum Action {
 
     /** Deciding a pending pipeline approval gate. */
     APPROVE_PIPELINES,
+
+    /** Pipeline chain edges: same-tenant and granted cross-tenant definition-to-definition triggers. */
+    MANAGE_PIPELINE_CHAINS,
+
+    /**
+     * Cross-tenant pipeline grants: filing the INBOUND application, approving the counterparty's
+     * mirror, and revoking either side. Owners only: an authorization between tenants widens who can
+     * start work in this tenant, which is not an operator's day-to-day decision.
+     */
+    MANAGE_PIPELINE_GRANTS,
+
+    /**
+     * Tenant-local template lifecycle plus filing, approving, revoking and instantiating cross-tenant
+     * template shares. It reuses the definition-management pair because a template is a definition that
+     * has not been given a name in the run history yet; §17.12.1 asks for the same role mapping.
+     */
+    MANAGE_PIPELINE_TEMPLATES,
+
+    /** Platform-only pipeline quotas, queue inspection and manual admission. */
+    MANAGE_PIPELINE_QUOTA,
     /**
      * Taking a release's files back: putting the old content where the release overwrote it, and removing
      * the files the release created.
@@ -148,7 +168,7 @@ public enum Action {
     MANAGE_PLATFORM_ADMINS;
 
     public static Set<Action> platformOnly() {
-        return Set.of(READ_TENANTS, MANAGE_TENANTS, MANAGE_PLATFORM_ADMINS);
+        return Set.of(READ_TENANTS, MANAGE_TENANTS, MANAGE_PLATFORM_ADMINS, MANAGE_PIPELINE_QUOTA);
     }
 
     public static Set<Action> tenantOnly() {

@@ -16,6 +16,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.protocol.StageExitAck;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
@@ -36,6 +37,7 @@ public class PipelineCancellationAudit {
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
+    private final PipelineMetrics metrics;
     private final ApplicationEventPublisher events;
 
     public PipelineCancellationAudit(
@@ -44,12 +46,14 @@ public class PipelineCancellationAudit {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             Clock clock,
+            PipelineMetrics metrics,
             ApplicationEventPublisher events) {
         this.store = store;
         this.builds = builds;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
+        this.metrics = metrics;
         this.events = events;
     }
 
@@ -104,6 +108,9 @@ public class PipelineCancellationAudit {
                         clock.instant());
             }
             if (written || buildWritten) {
+                if (written && stage != null && stage.cancelRequestedAt() != null) {
+                    metrics.cancelAckConverged(Duration.between(stage.cancelRequestedAt(), clock.instant()));
+                }
                 audit.append(AuditEvent.of(
                         TenantId.parse(tenantId.toString()),
                         "agent:" + agent.id(),

@@ -88,3 +88,13 @@ gunzip -c /var/backups/lightningpom/mysql-20261121T041500Z.sql.gz | mysql --defa
 **边界，写清而不是留白**：这份 dump 只含数据库。`releases/` 目录、`current` 指针、
 `run/upgrade-result.json` 都不在里面——恢复数据库之后，指针要单独改回上一版（见
 `docs/runbooks/upgrade-rollback.md`）。
+
+## 7. 本地恢复演练记录
+
+2026-11-29 在隔离的 MySQL 26.10 实例上完成一次 `mysqldump --single-transaction` → gzip → 导入临时库演练：
+
+- `gzip -t` 通过；源库与恢复库均为 137 个 Flyway 迁移。
+- 数据-only dump 的 SHA-256 两侧均为 `cd185ddb18f3803dcc40449072ae6755b29b8d7511f5a6a9b8ff21628c918f56`。
+- schema dump 去除 MySQL 自动省略的继承字符集声明后逐字相同；原始文本 checksum 不应直接比较，因为目标库会省略与库默认字符集相同的 `CHARACTER SET utf8mb4`。
+
+该记录证明备份/恢复链路可用，不替代生产维护窗口中的真实恢复演练。

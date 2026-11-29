@@ -24,6 +24,10 @@ action	MANAGE_IDENTITIES	tenant
 action	MANAGE_INVITATIONS	tenant
 action	MANAGE_MEMBERSHIP	tenant
 action	MANAGE_PIPELINES	tenant
+action	MANAGE_PIPELINE_CHAINS	tenant
+action	MANAGE_PIPELINE_GRANTS	tenant
+action	MANAGE_PIPELINE_QUOTA	platform
+action	MANAGE_PIPELINE_TEMPLATES	tenant
 action	MANAGE_PLATFORM_ADMINS	platform
 action	MANAGE_RELEASE_ROLLBACK	tenant
 action	MANAGE_SCRIPTS	tenant
@@ -213,7 +217,17 @@ migration	V124	pipeline_approvals
 migration	V125	pipeline_multi_upstream_release
 migration	V126	pipeline_templates
 migration	V127	pipeline_approval_permissions
+migration	V128	pipeline_definition_v2
+migration	V129	pipeline_graph_runs
 migration	V13	command_running
+migration	V130	pipeline_composition
+migration	V131	pipeline_revisions_simulation
+migration	V132	pipeline_chain_operations
+migration	V133	pipeline_stage_retry
+migration	V134	pipeline_workbench_audit
+migration	V135	pipeline_grant_audit
+migration	V136	pipeline_template_share_audit
+migration	V137	pipeline_enterprise_admission
 migration	V14	asset
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
@@ -324,6 +338,7 @@ route	DELETE /api/v1/build-configs/{id}
 route	DELETE /api/v1/docker-registries/{id}	
 route	DELETE /api/v1/git-repositories/{id}	
 route	DELETE /api/v1/invitations/{invitationId}	
+route	DELETE /api/v1/pipeline-chains/{chainId}	
 route	DELETE /api/v1/pipeline-templates/{templateId}	
 route	DELETE /api/v1/pipelines/{id}	
 route	DELETE /api/v1/pipelines/{id}/triggers/cron	
@@ -406,16 +421,26 @@ route	GET /api/v1/ops/upgrades
 route	GET /api/v1/ops/upgrades/page	
 route	GET /api/v1/ops/usage	
 route	GET /api/v1/ops/watch	
+route	GET /api/v1/pipeline-admin/limits	
+route	GET /api/v1/pipeline-admin/queue	
+route	GET /api/v1/pipeline-grants	
 route	GET /api/v1/pipeline-runs/{runId}	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/download	
 route	GET /api/v1/pipeline-runs/{runId}/artifacts/{artifactId}/manifest	
+route	GET /api/v1/pipeline-runs/{runId}/chain-events	
+route	GET /api/v1/pipeline-runs/{runId}/graph	
 route	GET /api/v1/pipeline-runs/{runId}/stages	
 route	GET /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs	
+route	GET /api/v1/pipeline-template-shares	
 route	GET /api/v1/pipeline-templates	
 route	GET /api/v1/pipeline-templates/{templateId}	
 route	GET /api/v1/pipelines	
 route	GET /api/v1/pipelines/{id}	
+route	GET /api/v1/pipelines/{id}/chains	
+route	GET /api/v1/pipelines/{id}/export	
+route	GET /api/v1/pipelines/{id}/revisions	
+route	GET /api/v1/pipelines/{id}/revisions/{version}	
 route	GET /api/v1/pipelines/{id}/runs	
 route	GET /api/v1/pipelines/{id}/triggers	
 route	GET /api/v1/platform/admins	
@@ -444,6 +469,7 @@ route	GET /api/v1/tenants/members/former
 route	GET /api/v1/updates/check	
 route	GET /api/v1/updates/jobs	
 route	GET /api/v1/updates/jobs/{id}	
+route	PATCH /api/v1/pipeline-chains/{chainId}	
 route	PATCH /api/v1/pipelines/{id}	
 route	POST /api/v1/agent/enrollment	
 route	POST /api/v1/agents/{agentId}/commands	
@@ -505,18 +531,38 @@ route	POST /api/v1/invitations
 route	POST /api/v1/invitations/accept	
 route	POST /api/v1/login	
 route	POST /api/v1/me/oidc-bind	
+route	POST /api/v1/pipeline-admin/queue/{queueItemId}/admit	
+route	POST /api/v1/pipeline-admin/queue/{queueItemId}/expire	
+route	POST /api/v1/pipeline-grants	
+route	POST /api/v1/pipeline-grants/{grantId}/approve	
+route	POST /api/v1/pipeline-grants/{grantId}/revoke	
 route	POST /api/v1/pipeline-hooks/{hookId}	
+route	POST /api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve	
+route	POST /api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject	
 route	POST /api/v1/pipeline-runs/{runId}/cancel	
+route	POST /api/v1/pipeline-runs/{runId}/pause	
 route	POST /api/v1/pipeline-runs/{runId}/rerun	
+route	POST /api/v1/pipeline-runs/{runId}/resume	
+route	POST /api/v1/pipeline-runs/{runId}/retry	
 route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/approve	
 route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/reject	
+route	POST /api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry	
+route	POST /api/v1/pipeline-template-shares/{shareId}/approve	
+route	POST /api/v1/pipeline-template-shares/{shareId}/revoke	
 route	POST /api/v1/pipeline-templates	
 route	POST /api/v1/pipeline-templates/{templateId}/instantiate	
+route	POST /api/v1/pipeline-templates/{templateId}/shares	
 route	POST /api/v1/pipelines	
+route	POST /api/v1/pipelines/import	
+route	POST /api/v1/pipelines/{id}/chains	
 route	POST /api/v1/pipelines/{id}/copy	
+route	POST /api/v1/pipelines/{id}/revisions/{version}/restore	
 route	POST /api/v1/pipelines/{id}/runs	
+route	POST /api/v1/pipelines/{id}/simulate	
 route	POST /api/v1/pipelines/{id}/templates	
 route	POST /api/v1/pipelines/{id}/triggers/hook/rotate-secret	
+route	POST /api/v1/pipelines/{id}/upgrade-format	
+route	POST /api/v1/pipelines/{id}/validate	
 route	POST /api/v1/platform/admins	
 route	POST /api/v1/platform/credentials/keyring/rotate	
 route	POST /api/v1/platform/tenants	
@@ -560,6 +606,7 @@ route	PUT /api/v1/assets/{id}
 route	PUT /api/v1/build-configs/{configId}/hook	
 route	PUT /api/v1/build-configs/{id}	
 route	PUT /api/v1/members/{userId}/roles	
+route	PUT /api/v1/pipeline-admin/limits	
 route	PUT /api/v1/pipeline-templates/{templateId}	
 route	PUT /api/v1/pipelines/{id}	
 route	PUT /api/v1/pipelines/{id}/triggers/cron	
@@ -622,15 +669,27 @@ table	member_role
 table	menu_item	
 table	operator_session	
 table	pipeline_approval	
+table	pipeline_approval_vote	
 table	pipeline_artifact_index	
+table	pipeline_chain_event	
+table	pipeline_chain_trigger	
+table	pipeline_concurrency_policy	
 table	pipeline_definition	
+table	pipeline_definition_revision	
+table	pipeline_grant	
 table	pipeline_notification_delivery	
+table	pipeline_queue_item	
+table	pipeline_resource_lock	
 table	pipeline_run	
+table	pipeline_simulation	
 table	pipeline_stage_definition	
 table	pipeline_stage_log_chunk	
+table	pipeline_stage_retry_request	
 table	pipeline_stage_run	
 table	pipeline_stage_upstream_artifact	
+table	pipeline_subrun_event	
 table	pipeline_template	
+table	pipeline_template_share	
 table	pipeline_trigger	
 table	pipeline_trigger_request	
 table	platform_admin	
@@ -764,20 +823,47 @@ verb	identity.user.enable
 verb	pipeline.agent.unreported	
 verb	pipeline.approve	
 verb	pipeline.cancel	
+verb	pipeline.chain.create	
+verb	pipeline.chain.delete	
+verb	pipeline.chain.dispatch	
+verb	pipeline.chain.fail	
+verb	pipeline.chain.skip	
+verb	pipeline.chain.update	
 verb	pipeline.copy	
 verb	pipeline.create	
 verb	pipeline.delete	
+verb	pipeline.export	
+verb	pipeline.grant.approve	
+verb	pipeline.grant.create	
+verb	pipeline.grant.expire	
+verb	pipeline.grant.read	
+verb	pipeline.grant.revoke	
+verb	pipeline.graph.upgrade	
+verb	pipeline.import	
+verb	pipeline.pause	
+verb	pipeline.queue.admit	
+verb	pipeline.queue.cancel	
+verb	pipeline.queue.expire	
+verb	pipeline.quota.update	
 verb	pipeline.rerun	
+verb	pipeline.resume	
+verb	pipeline.revision.restore	
 verb	pipeline.run	
+verb	pipeline.run.retry.stage	
+verb	pipeline.simulate	
+verb	pipeline.template.approve	
 verb	pipeline.template.create	
 verb	pipeline.template.delete	
 verb	pipeline.template.instantiate	
+verb	pipeline.template.revoke	
+verb	pipeline.template.share	
 verb	pipeline.template.update	
 verb	pipeline.trigger.create	
 verb	pipeline.trigger.delete	
 verb	pipeline.trigger.missed	
 verb	pipeline.trigger.update	
 verb	pipeline.update	
+verb	pipeline.validate	
 verb	platform.admin.grant	
 verb	platform.admin.revoke	
 verb	platform.tenant.status	

@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -69,6 +70,7 @@ public class PipelineReconciler implements ApplicationRunner {
     private final Duration lease;
     private final int retentionDays;
     private final ObjectMapper mapper = new ObjectMapper();
+    private PipelineChainOutbox chainOutbox;
 
     public PipelineReconciler(
             PipelineStore store,
@@ -99,6 +101,11 @@ public class PipelineReconciler implements ApplicationRunner {
         this.instanceId = instanceId;
         this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;
         this.retentionDays = retentionDays <= 0 ? 30 : retentionDays;
+    }
+
+    @Autowired(required = false)
+    void configureChains(PipelineChainOutbox chainOutbox) {
+        this.chainOutbox = chainOutbox;
     }
 
     @Override
@@ -266,8 +273,10 @@ public class PipelineReconciler implements ApplicationRunner {
             store.requestRunCancel(run.tenantId(), run.id(), now.plus(lease), now);
             for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
                 if (stage.status() == PipelineStageStatus.RUNNING) {
-                    store.requestStageCancel(
-                            run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+                    if (stage.rowRole() == com.lightningpom.core.pipeline.PipelineStageRowRole.ATTEMPT) {
+                        store.requestStageCancel(
+                                run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+                    }
                     store.finishStage(
                             run.tenantId(),
                             run.id(),
@@ -300,6 +309,9 @@ public class PipelineReconciler implements ApplicationRunner {
                     "the previous lease holder did not confirm a clean stop",
                     now)) {
                 throw new IllegalStateException("recovered pipeline run could not be closed");
+            }
+            if (chainOutbox != null) {
+                chainOutbox.enqueue(run.tenantId(), run.id(), now);
             }
             audit.append(AuditEvent.of(
                     TenantId.parse(run.tenantId().toString()),
@@ -363,6 +375,9 @@ public class PipelineReconciler implements ApplicationRunner {
             if (!store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, errorCode, errorMessage, now)) {
                 throw new IllegalStateException("timed-out pipeline run could not be closed");
             }
+            if (chainOutbox != null) {
+                chainOutbox.enqueue(run.tenantId(), run.id(), now);
+            }
             audit.append(AuditEvent.of(
                     TenantId.parse(run.tenantId().toString()),
                     run.triggeredBy(),
@@ -380,9 +395,79 @@ public class PipelineReconciler implements ApplicationRunner {
         metrics.cancelAckTimedOut();
     }
 
+    private PipelineNotificationDelivery deadNotification(PipelineNotificationDelivery delivery, Instant now) {
+        return new PipelineNotificationDelivery(
+                delivery.id(),
+                delivery.tenantId(),
+                delivery.stageRunId(),
+                delivery.channelId(),
+                delivery.sendStartedAt(),
+                PipelineNotificationStatus.DEAD,
+                delivery.attempts(),
+                null,
+                clock.instant(),
+                "NOTIFY_DELIVERY_TIMEOUT",
+                delivery.createdAt(),
+                now);
+    }
+
     private void watchdog(PipelineRun run, PipelineStageRun stage, Instant now) {
         PipelineStageSnapshot definition = definition(run, stage);
         if (definition == null) {
+            return;
+        }
+        if (run.execution().definitionFormatVersion() == 2) {
+            if (definition.kind() == PipelineStageKind.NOTIFY) {
+                PipelineNotificationDelivery delivery = store.notification(
+                                run.tenantId(), stage.notificationDeliveryId())
+                        .orElse(null);
+                if (delivery == null) {
+                    store.finishStage(
+                            run.tenantId(),
+                            run.id(),
+                            stage.id(),
+                            run.fencingToken(),
+                            PipelineStageStatus.FAILED,
+                            "NOTIFY_SUBMIT_FAILED",
+                            null,
+                            null,
+                            now);
+                    return;
+                }
+                PipelineNotificationDelivery dead = deadNotification(delivery, now);
+                unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
+                store.finishStage(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.SUCCEEDED,
+                        null,
+                        null,
+                        "NOTIFY_DELIVERY_TIMEOUT",
+                        now);
+                return;
+            }
+            if (stage.cancelRequestedAt() != null
+                    && stage.timeoutDeadlineAt() != null
+                    && !now.isBefore(stage.timeoutDeadlineAt().plus(lease))) {
+                store.finishStage(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.fencingToken(),
+                        PipelineStageStatus.ABNORMAL,
+                        "CANCEL_TIMEOUT",
+                        "no clean exit acknowledgement arrived",
+                        null,
+                        now);
+                return;
+            }
+            store.requestStageTimeout(
+                    run.tenantId(), stage.id(), UUID.randomUUID().toString(), now);
+            PipelineStageRun requested =
+                    store.findStage(run.tenantId(), stage.id()).orElse(stage);
+            cancellations.dispatchStage(run, requested);
             return;
         }
         if (definition.kind() == PipelineStageKind.NOTIFY) {
@@ -402,19 +487,7 @@ public class PipelineReconciler implements ApplicationRunner {
                 return;
             }
             if (delivery.status() == PipelineNotificationStatus.PENDING) {
-                PipelineNotificationDelivery dead = new PipelineNotificationDelivery(
-                        delivery.id(),
-                        delivery.tenantId(),
-                        delivery.stageRunId(),
-                        delivery.channelId(),
-                        delivery.sendStartedAt(),
-                        PipelineNotificationStatus.DEAD,
-                        delivery.attempts(),
-                        null,
-                        clock.instant(),
-                        "NOTIFY_DELIVERY_TIMEOUT",
-                        delivery.createdAt(),
-                        now);
+                PipelineNotificationDelivery dead = deadNotification(delivery, now);
                 unitOfWork.run(() -> store.updateNotification(dead, run.fencingToken()));
                 store.finishStage(
                         run.tenantId(),

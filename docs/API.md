@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 262 条是控制器上的全部入口，加上面那条登出。
+以下 295 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -334,6 +334,8 @@
 | `GET` | `/api/v1/pipelines/{id}` | — | 定义详情 | 软删除后 404。`READ_PIPELINE_DETAILS`。 |
 | `PUT` | `/api/v1/pipelines/{id}` | 同 create | 200 + 定义详情 | 全量更新，成功后版本 +1；活跃 run 只允许名称/描述且阶段数组必须一致。 |
 | `PATCH` | `/api/v1/pipelines/{id}` | `{enabled:boolean}` | 200 + 定义详情 | 只改新 run 启停，不取消活跃 run；缺字段 400 `INVALID_REQUEST`。 |
+| `POST` | `/api/v1/pipelines/{id}/validate` | `PipelineDefinitionV2` | 200 + `{valid,formatVersion,warnings}` | 只校验，不保存、不生成 revision；写 `pipeline.validate`。 |
+| `POST` | `/api/v1/pipelines/{id}/upgrade-format` | `{toVersion:2}` | 200 + `PipelineDefinitionDraft` | 仅 v1→v2，返回草稿不落库；写 `pipeline.graph.upgrade`。 |
 | `POST` | `/api/v1/pipelines/{id}/copy` | `{name}` | 201 + 定义详情 | 复制阶段与配置，新定义版本和 `nextRunNo` 从 1 开始。 |
 | `DELETE` | `/api/v1/pipelines/{id}` | — | 204 | 软删除；活跃 run 409，历史保留，名称仍占用。 |
 | `POST` | `/api/v1/pipelines/{id}/runs` | `{triggerSource:"MANUAL",idempotencyKey?}` | 202 + `{id}`；重放 200 | 新 run 带 `Location`；活跃槽位冲突 409 + `activeRunId`；停用 409 `PIPELINE_DISABLED`。 |
@@ -371,62 +373,72 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 
 流水线拒绝统一使用 `{error,code}` 信封：`PIPELINE_NOT_FOUND`(404，含跨租户与软删除)、`NAME_TAKEN`(409)、`PIPELINE_CONFLICT`(409，带 `activeRunId`)、`PIPELINE_DISABLED`(409)、`RUN_NOT_CANCELLABLE`(409)、`STAGE_REF_INVALID`(400)、`LOG_CURSOR_INVALID`(400)、`ARTIFACT_EXPIRED`(410)、`APPROVAL_NOT_PENDING`(409)、`APPROVAL_DENIED`(403)、`PIPELINE_HOOK_REPLAY`(401)、`PIPELINE_HOOK_RATE_LIMITED`(429)、`INVALID_REQUEST`(400)、`UNREADABLE_BODY`(400)；权限拒绝沿用 `FORBIDDEN`(403)。`UPSTREAM_NOT_BUILT`、`REFERENCE_GONE` 与 `STAGE_CONFIG_INVALID` 是 stage `errorCode`，不是 HTTP 错误码。
 
-### 流水线（三期规划，未实现）
+### 流水线（三期：3A–3E.3 已交付）
 
-三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**本节是规划契约，不是当前已交付 HTTP 面；在控制器实现前不进入 `contract-baseline.tsv` 与其 sha256。** v1/二期继续使用上一节路由，v2 路由在本节定义。
+三期把流水线升级为声明式编排引擎：任意无环 DAG、条件/汇聚、矩阵/受控循环、子流水线、同/跨租户链、持久重试、并发队列/资源锁/配额、分支 quorum 审批、图编辑器与企业授权。**3A.1 已实现定义 v2、图/表达式校验、JDBC、模板/复制、`validate` 与 `upgrade-format`；3A.2 已实现 V129、ALL DAG 执行、条件、失败策略、持久重试/超时、finalizer、PIPELINE 审批、阶段并发队列、取消/恢复、运行图及暂停/恢复/整 run 重试；3B.1 已实现 V130/V131、SYNC/ASYNC 子流水线、lineage、显式参数/输出/产物映射、不可变 revision/restore、24 小时 simulate 和无副作用 dryRun；3B.2 已实现同租户链、事务 outbox、幂等派发与链事件；3C 已实现 ANY/QUORUM 短路、矩阵/动态扇出、FOR_EACH/WHILE、BRANCH quorum 逐人投票、V133 人工单阶段/实例重试。** 3D 已交付图编辑器、运行图、版本 diff、模板库与导入导出；3E.1/3E.2 已交付跨租户授权与模板共享；3E.3 已交付统一队列、资源锁、租户/全局配额、人工放行、企业审计与运营指标。未实现的控制器路由不进入机器契约基线。v1/二期继续使用上一节路由，v2 路由在本节定义。
+
+`lightningpom.pipeline.orchestration.enabled` 与 `lightningpom.pipeline.dag.enabled` 默认均为 `false`；关闭时拒绝保存/触发 v2。3A.2 起在两者打开后执行 v2，条件另受 `lightningpom.pipeline.conditions.enabled` 控制；子流水线另受 `lightningpom.pipeline.subpipelines.enabled=false` 控制，ANY/QUORUM 与 BRANCH quorum 另受 `lightningpom.pipeline.joins.enabled=false` 控制，矩阵/循环分别受 `matrix.enabled=false` 与 `loops.enabled=false` 控制。RELEASE 自动重试在目标幂等声明落地前拒绝保存。
 
 | 方法 | 路径 | 权限 | 请求 → 响应 | 说明 |
 |---|---|---|---|---|
 | POST | `/api/v1/pipelines` | `MANAGE_PIPELINES` | `PipelineDefinitionV2` → 201 定义 | `formatVersion=2` 显式启用； stages 1–100 |
-| GET | `/api/v1/pipelines/{id}` | `READ_PIPELINE_DETAILS` | — → 定义 | 含 parameters/concurrency/stages/revision |
+| GET | `/api/v1/pipelines/{id}` | `READ_PIPELINE_DETAILS` | — → 定义 | 含 parameters/concurrency/stages/revision/graphEditorEnabled |
 | PUT | `/api/v1/pipelines/{id}` | `MANAGE_PIPELINES` | `PipelineDefinitionV2` → 200 | v2 全量保存；活跃 run 仅名称/描述 |
 | POST | `/api/v1/pipelines/{id}/validate` | `MANAGE_PIPELINES` | 定义 → `ValidationResult` | 只校验不保存 |
 | POST | `/api/v1/pipelines/{id}/upgrade-format` | `MANAGE_PIPELINES` | `{toVersion:2}` → 草稿 | 仅 v1→v2，不落库 |
 | POST | `/api/v1/pipelines/{id}/copy` | `MANAGE_PIPELINES` | `{name}` → 201 定义 | 复制格式、依赖、参数与并发配置 |
-| POST | `/api/v1/pipelines/{id}/simulate` | `MANAGE_PIPELINES` | `{parameters?,dryRun?}` → `SimulationResult` | 不创建 run |
-| GET | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | 分页 → revision 列表 | 不可变版本 |
-| GET | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | 完整定义与 changeSummary |
-| POST | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{changeSummary?}` → 201 新版本 | 不覆盖历史 |
-| GET | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → 文件 | 不含 secret 明文 |
-| POST | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB，默认不启用 |
+| `POST` | `/api/v1/pipelines/{id}/simulate` | `MANAGE_PIPELINES` | `{parameters?,statuses?,outputs?,dryRun?}` → `SimulationResult` | 返回拓扑/波次/关键路径/并发与实例预测；结果保存 24h，不创建 run |
+| `GET` | `/api/v1/pipelines/{id}/revisions` | `READ_PIPELINE_DETAILS` | `?current=&size=&beforeVersion=` → revision 列表 | 不可变版本 |
+| `GET` | `/api/v1/pipelines/{id}/revisions/{version}` | `READ_PIPELINE_DETAILS` | — → `PipelineRevisionView` | 完整定义与 changeSummary |
+| `POST` | `/api/v1/pipelines/{id}/revisions/{version}/restore` | `MANAGE_PIPELINES` | `{name?,changeSummary?}` → 201 新版本 | 不覆盖历史 |
+| `GET` | `/api/v1/pipelines/{id}/export` | `READ_PIPELINE_DETAILS` | `?format=json\|yaml` → 文件 | 不含 secret 明文 |
+| `POST` | `/api/v1/pipelines/import` | `MANAGE_PIPELINES` | multipart → 201 draft | ≤4 MiB，默认不启用 |
 | GET | `/api/v1/pipelines/{id}/triggers` | `READ_PIPELINE_DETAILS` | — → `[PipelineTriggerView]` | 不返回 hook secret |
 | POST | `/api/v1/pipelines/{id}/triggers` | `MANAGE_PIPELINE_TRIGGERS` | `{kind,cronExpression?,timezone?,enabled?}` → 201 | v2 资源式创建 |
 | PATCH/DELETE | `/api/v1/pipeline-triggers/{triggerId}` | `MANAGE_PIPELINE_TRIGGERS` | `{enabled?,cronExpression?,timezone?}` → 200/204 | 乐观版本校验 |
-| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,dryRun?,priority?}` → 202 `{id,runNo,status}` | v2 QUEUED 不占活跃槽 |
+| POST | `/api/v1/pipelines/{id}/runs` | `RUN_PIPELINES` | `{parameters?,idempotencyKey?,priority?,dryRun?}` → 202 `{id}` | 幂等重放 200；v2 QUEUED 不占活跃槽；dryRun 创建 `DRY_RUN` run，阶段全部 `SKIPPED/DRY_RUN`，不产生外部副作用 |
 | GET | `/api/v1/pipeline-runs` | `READ_PIPELINES` | `?definitionId=&status=&from=&to=&current=&size=` → 分页 | OBSERVER 脱敏摘要 |
 | GET | `/api/v1/pipeline-runs/{runId}` | `READ_PIPELINE_DETAILS` | — → `PipelineRunView` | 含 lineage/queue/executionMode |
-| GET | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | 节点/边/实例/attempt |
-| GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?includeAttempts=` → `[StageInstanceView]` | 聚合行与 attempt 行 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/graph` | `READ_PIPELINE_DETAILS` | — → `PipelineGraphView` | 节点/边/实例/attempt/耗时/条件与 join 结果/队列/子 run/阻塞原因/输出 |
+| GET | `/api/v1/pipeline-runs/{runId}/stages` | `READ_PIPELINE_DETAILS` | `?stageKey=&includeAttempts=` → `[StageInstanceView]` | v2 返回父/实例聚合与 attempt 行，含 `instanceKey/instanceIndex/matrixValuesJson/aggregateStageRunId/parentStageRunId` |
 | GET | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/logs` | `READ_PIPELINE_DETAILS` | `?attempt=&afterSeq=&limit=` → `LogPage` | 默认当前 attempt |
 | GET | `/api/v1/pipeline-runs/{runId}/artifacts` | `READ_PIPELINE_DETAILS` | `?stageRunId=&attempt=` → 产物根列表 | 跨租户需 `READ_ARTIFACT` |
 | POST | `/api/v1/pipeline-runs/{runId}/cancel` | `CANCEL_PIPELINES` | — → 202/200 | v2 显式 `CANCELLING` |
-| POST | `/api/v1/pipeline-runs/{runId}/retry` | `RUN_PIPELINES` | `{useCurrentDefinition?,idempotencyKey?}` → 202 `{id}` | 创建新根 run |
-| POST | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry` | `RUN_PIPELINES` | `{instanceKey?,targetKey?,idempotencyKey}` → 202 | 人工重置阶段及传递后代 |
-| POST | `/api/v1/pipeline-runs/{runId}/pause` | `RUN_PIPELINES` | `{reason}` → 202 | 人工暂停 |
-| POST | `/api/v1/pipeline-runs/{runId}/resume` | `RUN_PIPELINES` | — → 202 | 不绕过审批 |
-| POST | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | 校验审批人快照，重复投票幂等 |
-| POST | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | 拒绝后 run FAILED |
-| GET/POST | `/api/v1/pipelines/{id}/chains` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_CHAINS` | `ChainCreate` → 201 `ChainView` | 同租户或有效跨租户 grant |
-| PATCH/DELETE | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | `ChainPatch` → 200/204 | 重跑环/深度/载荷校验 |
-| GET | `/api/v1/pipeline-runs/{runId}/chain-events` | `READ_PIPELINE_DETAILS` | 分页 → `ChainEventView` | 含 reason/downstreamRunId |
-| GET/POST | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | 双向授权申请 |
-| POST | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 | 对方租户批准 |
-| POST | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 | 阻止未来触发 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/retry` | `RUN_PIPELINES` | `{useCurrentDefinition?,idempotencyKey?}` → 202 `{id}` | 创建新根 run |
+| `POST` | `/api/v1/pipeline-runs/{runId}/stages/{stageRunId}/retry` | `MANAGE_PIPELINES` | `{instanceKey?,targetKey?,idempotencyKey}` → 202 `{runId,stageRunId,attempt}` | 人工重置终态聚合阶段/实例及传递后代；V133 幂等请求保留旧 attempt，活跃后代拒绝 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/pause` | `RUN_PIPELINES` | `{reason}` → 200 `PipelineRunView` | 仅 RUNNING；人工暂停不占执行租约 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/resume` | `RUN_PIPELINES` | — → 200 `PipelineRunView` | 仅人工 PAUSED；不绕过审批 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/approve` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | 校验审批人快照，重复投票幂等 |
+| `POST` | `/api/v1/pipeline-runs/{runId}/approvals/{approvalId}/reject` | `APPROVE_PIPELINES` | `{comment?}` → 200 approval | 拒绝后 run FAILED |
+| `GET` | `/api/v1/pipelines/{id}/chains` | `READ_PIPELINE_DETAILS` | 分页 → `ChainView` | 3B.2 仅同租户；跨租户 grant 由 3E.1 交付 |
+| `POST` | `/api/v1/pipelines/{id}/chains` | `MANAGE_PIPELINE_CHAINS` | `SaveChain` → 201 `ChainView` | 同租户边；保存时校验环、上下限与载荷 |
+| `PATCH` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | `SaveChain` → 200 | 重跑环/上下限/载荷校验；`whenExpression=""` 清除条件 |
+| `DELETE` | `/api/v1/pipeline-chains/{chainId}` | `MANAGE_PIPELINE_CHAINS` | — → 204 | 软删除保留事件历史 |
+| `GET` | `/api/v1/pipeline-runs/{runId}/chain-events` | `READ_PIPELINE_DETAILS` | 分页 → `ChainEventView` | 含 reason/downstreamRunId |
+| `GET` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `?direction=&counterpartyTenantId=` → 分页 `GrantView` | 只返回当前租户镜像；对端不暴露详情 |
+| `POST` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | INBOUND 申请或 OUTBOUND 授权；scope 固定 6 枚举 |
+| `POST` | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 `GrantView` | 对方租户批准并生成镜像；双方各写审计；重复批准幂等 |
+| `POST` | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 `GrantView` | 双边停用镜像，阻止未来触发；已创建 run 不受影响 |
 | GET/POST | `/api/v1/pipeline-templates` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | 分页 / `TemplateDefinition` → 200/201 | 含已批准共享 |
 | GET/PUT/DELETE | `/api/v1/pipeline-templates/{id}` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | — / `{expectedVersion,...}` → 200/204 | 跨租户只返回可移植视图 |
 | POST | `/api/v1/pipeline-templates/{id}/shares` | `MANAGE_PIPELINE_TEMPLATES` | `{granteeTenantId,scopes,expiresAtEpochMillis?}` → 201 | 默认关闭 |
 | GET | `/api/v1/pipeline-template-shares` | `MANAGE_PIPELINE_TEMPLATES` | `?direction=&state=` → 分页 | 发出/收到 |
 | POST | `/api/v1/pipeline-template-shares/{shareId}/approve` | `MANAGE_PIPELINE_TEMPLATES` | `{comment?}` → 200 | 接收方管理员批准 |
-| POST | `/api/v1/pipeline-template-shares/{shareId}/revoke` | `MANAGE_PIPELINE_TEMPLATES` | `{reason}` → 200 | 阻止未来实例化 |
+| `POST` | `/api/v1/pipeline-template-shares/{shareId}/revoke` | `MANAGE_PIPELINE_TEMPLATES` | `{reason}` → 200 | 阻止未来实例化 |
 | POST | `/api/v1/pipeline-templates/{id}/instantiate` | `MANAGE_PIPELINE_TEMPLATES` | `{name,resourceBindings,parameterValues?}` → 201 | 绑定本租户资源与 secret 引用 |
-| GET/PUT | `/api/v1/pipeline-admin/limits` | `MANAGE_PIPELINE_QUOTA` | `ConcurrencyPolicy` → 200 | 平台管理员，乐观版本 |
-| GET | `/api/v1/pipeline-admin/queue` | `MANAGE_PIPELINE_QUOTA` | 分页 → `QueueItemView` | run/stage 准入队列 |
-| POST | `/api/v1/pipeline-admin/queue/{queueItemId}/admit` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 放行 |
-| POST | `/api/v1/pipeline-admin/queue/{queueItemId}/expire` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 过期 |
+| `GET` | `/api/v1/pipeline-admin/limits` | `MANAGE_PIPELINE_QUOTA` | 分页 → `ConcurrencyPolicyView` | 平台管理员 |
+| `PUT` | `/api/v1/pipeline-admin/limits` | `MANAGE_PIPELINE_QUOTA` | `ConcurrencyPolicy` → 200 | 平台管理员，乐观版本 |
+| `GET` | `/api/v1/pipeline-admin/queue` | `MANAGE_PIPELINE_QUOTA` | 分页 → `QueueItemView` | run/stage 准入队列 |
+| `POST` | `/api/v1/pipeline-admin/queue/{queueItemId}/admit` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 放行 |
+| `POST` | `/api/v1/pipeline-admin/queue/{queueItemId}/expire` | `MANAGE_PIPELINE_QUOTA` | `{reason}` → 200 | CAS 过期 |
 
-`PipelineDefinitionV2` 在二期 `SaveStage` 上增加 `dependsOn/when/join/retry/matrix/repeat/pipeline/outputs/concurrencyKey/approval`，并增加定义级 `parameters/concurrency/defaultFailurePolicy/runTimeoutSeconds/maxParallelStages/maxParallelInstances`。v2 不得使用 `parallelGroup`。`ChainCreate.parameterMapping` 只接受上游参数/输出/系统事实的只读引用；跨租户 grant scope 限定为 `TRIGGER/CALL/READ_STATUS/READ_OUTPUT/READ_ARTIFACT/READ_LOG`。
+`PipelineDefinitionV2` 在二期 `SaveStage` 上增加 `dependsOn/when/join/retry/matrix/repeat/pipeline/outputs/concurrencyKey/approval`，并增加定义级 `parameters/concurrency/defaultFailurePolicy/runTimeoutSeconds/maxParallelStages/maxParallelInstances`。v2 不得使用 `parallelGroup`。`SaveChain.parameterMapping` 只接受上游参数/输出/系统事实的只读引用；跨租户 grant scope 限定为 `TRIGGER/CALL/READ_STATUS/READ_OUTPUT/READ_ARTIFACT/READ_LOG`。
 
-v2 run 状态增加 `CANCELLING`；stage 增加 `PENDING`。终态优先级为 `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`。`dryRun=true` 的 run 为 `SUCCEEDED + executionMode=DRY_RUN`，所有阶段 `SKIPPED/DRY_RUN`，不执行外部副作用、不创建子 run、不写链事件。新错误码包括 `PIPELINE_GRAPH_INVALID`(422)、`PIPELINE_FORMAT_UNSUPPORTED`(409)、`PIPELINE_DAG_DISABLED`(409)、`PIPELINE_CONDITION_INVALID`(422)、`PIPELINE_QUEUE_FULL`(409)、`PIPELINE_CONCURRENCY_LIMIT`(409)、`PIPELINE_GRANT_REQUIRED|EXPIRED`(403)、`PIPELINE_TEMPLATE_BINDING_INVALID`(422)、`PIPELINE_STAGE_NOT_RETRYABLE`(409)。完整字段与迁移见流水线需求文档 §17.9–§17.10。
+3B.2 的链仅限同租户：`onStatus` 默认 `SUCCEEDED`，`onBusy` 默认 `SKIP`，`queueTtlSeconds` 默认 3600；上游终态在同事务写 outbox 与 `chain_enqueued_at`，下游幂等键为 `chain:<eventId>`。忙时 `SKIP` 记 `DOWNSTREAM_ACTIVE`，`QUEUE` 创建受 TTL 约束的 v2 排队 run；每上游最多 8 条出边、每下游最多 32 条入边、每下游最多 100 个排队 run，链深最多 16。事件过期记 `CHAIN_STALE`，深度或 lineage 环命中记 `CHAIN_DEPTH_EXCEEDED/CHAIN_CYCLE`，载荷无效记 `CHAIN_PAYLOAD_INVALID`。跨租户模板共享由 3E.2 交付；统一队列、资源锁、租户/全局配额与人工放行由 3E.3 交付。
+
+跨租户读取沿用现有 run/日志/产物路由，但必须先通过双边 grant 的 `READ_STATUS/READ_OUTPUT/READ_LOG/READ_ARTIFACT` scope；run 详情只返回 `CrossTenantRunView`（状态、原因、时间与显式授权的输出），不返回定义快照。日志仅开放 BUILD/SCRIPT/RELEASE/NOTIFY 白名单并脱敏；每次读取写 `pipeline.grant.read`。
+
+v2 run 状态增加 `CANCELLING`；stage 增加 `PENDING`。终态优先级为 `ABNORMAL > FAILED > PARTIAL > CANCELLED > SUCCEEDED`。`dryRun=true` 已交付：目标为 `SUCCEEDED + executionMode=DRY_RUN`，所有阶段 `SKIPPED/DRY_RUN`，不执行外部副作用、不创建子 run、不写链事件。审批视图返回逐人 `votes`；BRANCH quorum 只在 `joins.enabled=true` 时开放。新错误码包括 `PIPELINE_GRAPH_INVALID`(422)、`PIPELINE_FORMAT_UNSUPPORTED`(409)、`PIPELINE_DAG_DISABLED`(409)、`PIPELINE_CONDITION_INVALID`(422)、`PIPELINE_LIMIT_EXCEEDED`(422)、`PIPELINE_CHAIN_CONFLICT`(409)、`PIPELINE_CHAIN_CYCLE`(409)、`PIPELINE_CHAIN_INVALID`(422)、`PIPELINE_CHAIN_LIMIT`(409)、`PIPELINE_CHAIN_DISABLED`(409)、`PIPELINE_QUEUE_FULL`(409)、`PIPELINE_CONCURRENCY_LIMIT`(409)、`PIPELINE_GRANT_REQUIRED|EXPIRED`(403)、`PIPELINE_TEMPLATE_BINDING_INVALID`(422)、`PIPELINE_STAGE_NOT_RETRYABLE`(409)、`PIPELINE_IDEMPOTENCY_CONFLICT`(409)。完整字段与迁移见流水线需求文档 §17.9–§17.10。
 
 ### 构建（runner 注册，M7-2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -581,5 +593,14 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-26 · 运营收口修复（不占 T 格；**迁移 120 → 121、表 81 → 82**；路由/帧/动作/菜单/审计动词不变）· `sha256:ab7e47b3b3d6da956861be120483e46f7de6c99c7c16732b17351b874a9a6d58` · `V121`（双方言）新增 `build_release_rollback_target`，把回滚请求选择的目标持久化，driver 不再扩大为整批回滚；升级拒绝已安装版本时保留原目录，发布后续拉取失败保留已交付计数，备份命令改为有界并发排空并真正执行超时；常驻服务 runbook 同步探针越阈值后的重启策略。
 - 2026-11-26 · 流水线运营加固（不占 T 格；**迁移 121 → 122**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:5d78e561e17368ec4bf48a193134ccc4b3f105ee925dc90fa2c7a626ef43d6fa` · `V122`（双方言）为 NOTIFY delivery 增加提交边界 `send_started_at_epoch_millis`，并通过删除触发器在保留复合租户外键的同时等价清理阶段定义历史引用；取消响应时间统一为 `cancelRequestedAtEpochMillis`，日志 exact-limit 页正确返回 `done`，超限写入可见截断标记，产物索引同步阶段计数，runner 缺失/撤销统一返回 410 `ARTIFACT_EXPIRED`；触发与复制接口拒绝缺失或非 `MANUAL` 输入。
 - 2026-11-26 · 流水线二期（不占 T 格；**路由 246 → 262、帧 86 → 87、动作 50 → 51、菜单 40 → 41、迁移 122 → 127、表 82 → 87、审计动词 139 → 148**）· `sha256:71dbc9754fa01af875a7b083f7bb09c801a3e754019bb0d5cc8998255ff51606` · 新增 cron/webhook 触发器、审批、受限并行、SCRIPT fan-out 与 `COMMAND_OUTPUT(91)`、RELEASE v2 多上游批次、租户内模板库；`V123`–`V127` 为双方言迁移，webhook 密钥只返回一次并按 AES-GCM 信封保存。
+- 2026-11-27 · 三期 3A.1 领域与契约（不占 T 格；**路由 262 → 264、迁移 127 → 128、审计动词 148 → 150**；帧/动作/菜单/表不变）· `sha256:0e25d0043057de5e6bff9f2fa8e724d9cd8b7c44acbba0c0c3a222af45a912b9` · 新增定义 v2、图与表达式编译校验、JDBC 持久化、模板/复制、`validate` 与 `upgrade-format`；`V128` 双方言回填 v1 默认值。三期开关默认关闭，3A.1 不启动 v2 run；`ANY/QUORUM` 与 `PIPELINE` kind 分别留到 3C/V130。
+- 2026-11-27 · 三期 3A.2 执行器（不占 T 格；**路由 264 → 270、迁移 128 → 129、审计动词 150 → 152**；帧/动作/菜单/表不变）· `sha256:9d41e3b7d1aebd84d8d16b057371643ad639ff804c4a09c1e8290e7c38f2c536` · 新增 V129 run/stage 队列与 attempt 模型、ALL DAG 执行、条件/失败策略、持久重试/超时、finalizer、PIPELINE 审批、取消/恢复、运行图、暂停/恢复/整 run 重试及审批 id 路由；`CANCELLING/PENDING` 与 attempt 过滤进入契约。单阶段人工重试、BRANCH quorum、ANY/QUORUM 仍留后续批次。
+- 2026-11-28 · 三期 3B.1 组合（不占 T 格；**路由 270 → 274、迁移 129 → 131、表 87 → 98、审计动词 152 → 154**；帧/动作/菜单不变）· `sha256:8625393fee5307ab5580611fb749330b4d184e992c739aeb2c32b51ede868861` · 新增 SYNC/ASYNC 子流水线、父子/root lineage、显式参数/输出/产物映射、取消级联、不可变 revision/restore、24 小时 simulate 与 `DRY_RUN`；V130 同时提供 ASYNC 事件 CAS 与后续组合表，V131 保存 revision 和模拟结果。同租户链、跨租户授权、矩阵/循环与分支 quorum 仍留后续批次。
+- 2026-11-28 · 三期 3B.2 同租户链（不占 T 格；**路由 274 → 279、动作 51 → 52、迁移 131 → 132、审计动词 154 → 160**；帧/菜单/表不变）· `sha256:06672aa093c11e7c3700e8c4142d04cee35776d5f58579f8ee09b0d248236433` · 新增链 CRUD 与链事件读取、`MANAGE_PIPELINE_CHAINS`、终态事务 outbox、幂等派发、SKIP/QUEUE、TTL/深度/lineage/环与队列上限、审计和 `pipeline_chain_event_total`；审计动词为 `pipeline.chain.create/update/delete/dispatch/skip/fail`。V132 为链软删除与查询索引。跨租户 grant、模板共享、统一队列与 3E 配额不在本批。
+- 2026-11-28 · 三期 3C 高级编排（不占 T 格；**路由 279 → 280、迁移 132 → 133、表 98 → 99、审计动词 160 → 161**；帧/动作/菜单不变）· `sha256:4cfafd753905fa37aedde4aedf01a367f2b39cd7dc18f5d4f38a877fca596da2` · 新增 ANY/QUORUM 阈值与短路取消、矩阵/动态扇出、FOR_EACH/WHILE、父子实例聚合与输出汇总、BRANCH quorum 逐人投票/CAS、V133 人工阶段/实例重试幂等请求与 `pipeline.run.retry.stage`；运行详情支持实例折叠、审批票数和阶段重试。旧 attempt、日志与产物不覆盖，v1 路径不变。
+- 2026-11-28 · 三期 3D 工作台契约（不占 T 格；**路由 280 → 282、迁移 133 → 134、审计动词 161 → 163**；帧/动作/菜单/表不变）· `sha256:315ac17141a55066df5be07ab14e08bcf5f1f5f52d5807ce1b596bcf43e28613` · 新增 JSON/YAML 导入导出、`graphEditorEnabled` 能力字段与扩展运行图 DTO（实例、attempt、耗时、条件/join、队列、子 run、阻塞原因）；V134 补齐 `pipeline.import/export` 审计动词。导入默认禁用且限制 4 MiB，导出不含 secret 明文。
+- 2026-11-29 · 三期 3E.1 跨租户授权（不占 T 格；**路由 282 → 286、动作 52 → 53、迁移 134 → 135、审计动词 163 → 166**；帧/菜单/表不变）· `sha256:4fe8150d8f7b7d6ddccc71dc774474647ce12c9ff76dc26a3a0cb4af527c018b` · 新增 `GET/POST /api/v1/pipeline-grants`、`POST /api/v1/pipeline-grants/{grantId}/approve|revoke` 与 `MANAGE_PIPELINE_GRANTS`（仅 OWNER）；grant 双边镜像（同 grantId、INBOUND/OUTBOUND）、批准生成对端镜像、撤销双边停触发；跨租户链必须引用 OUTBOUND 镜像且双边 approved/enabled/未过期，派发前双边重校验，`SKIPPED/GRANT_REQUIRED|GRANT_EXPIRED`，错误码 `PIPELINE_GRANT_INVALID`(422)/`PIPELINE_GRANT_REQUIRED`(403)/`PIPELINE_GRANT_EXPIRED`(403)；V135 种入 `pipeline.grant.create/approve/revoke`；双方租户各写审计。scope 固定 6 枚举，无写权限。
+- 2026-11-29 · 三期 3E.2 跨租户模板共享（不占 T 格；**路由 286 → 290、动作 53 → 54、迁移 135 → 136、审计动词 166 → 169**；帧/菜单/表不变）· `sha256:a3f4d88a72031e154b499b2a00367a83a2f04f60947f0f71002faa93d87dc7aa` · 新增 `POST /api/v1/pipeline-templates/{id}/shares`、`GET /api/v1/pipeline-template-shares`、`POST /api/v1/pipeline-template-shares/{shareId}/approve|revoke` 与 `MANAGE_PIPELINE_TEMPLATES`（OWNER/OPERATOR）；共享行存于所有者租户、接收方按 grantee 列批准，任一方撤销立即阻止未来实例化；可移植视图只输出占位符（`{{resource:stage.field}}` / `{{secret:stage.name}}`），不含所有者租户 id、真实资源 id、secret 引用或运行历史；实例化必须覆盖全部占位符且绑定当前租户的 BUILD_CONFIG/SCRIPT/AGENT/CHANNEL/SECRET，否则 `PIPELINE_TEMPLATE_BINDING_INVALID`(422)；单模板最多 50 租户；V136 种入 `pipeline.template.share/approve/revoke`；APPROVAL/PIPELINE 阶段因引用租户内人员/定义而不可跨租户共享。
+- 2026-11-29 · 三期 3E.3 企业准入与配额（不占 T 格；**路由 290 → 295、动作 54 → 55、迁移 136 → 137、审计动词 169 → 175**；帧/菜单/表不变）· `sha256:29a751ee87ac53fe0114cd2140519cd5f47d20bb18bfc01f0bab3bfd2aa7ed0d` · 新增统一 `pipeline_queue_item` CAS/claim/admit/expire/cancel、阶段资源锁、租户/全局配额、权重/FIFO/老化、TTL 与队列上限、平台 `/pipeline-admin/limits|queue` 管理与人工放行/过期；`MANAGE_PIPELINE_QUOTA` 仅平台管理员；V137 种入 `pipeline.queue.admit/expire/cancel`、`pipeline.quota.update`、`pipeline.grant.read/expire`；跨租户 run 状态/输出/日志/产物按双边 grant scope 校验并逐次审计；补齐阶段计数、重试、队列深度、并发占用、图阻塞、审批、矩阵/循环、链深度/延迟与表达式错误指标。
 
 ---

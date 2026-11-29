@@ -12,4 +12,19 @@ public record PipelineDefinitionSummary(
         PipelineRunStatus lastRunStatus,
         UUID activeRunId,
         Instant lastRunAt,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        int formatVersion,
+        int maxParallelStages) {
+
+    public PipelineDefinitionSummary(
+            UUID id,
+            String name,
+            boolean enabled,
+            int definitionVersion,
+            PipelineRunStatus lastRunStatus,
+            UUID activeRunId,
+            Instant lastRunAt,
+            Instant updatedAt) {
+        this(id, name, enabled, definitionVersion, lastRunStatus, activeRunId, lastRunAt, updatedAt, 1, 8);
+    }
+}

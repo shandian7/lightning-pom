@@ -18,11 +18,17 @@ public final class PipelineState {
     static {
         RUN_TRANSITIONS.put(
                 PipelineRunStatus.QUEUED,
-                Set.of(PipelineRunStatus.RUNNING, PipelineRunStatus.CANCELLED, PipelineRunStatus.ABNORMAL));
+                Set.of(
+                        PipelineRunStatus.RUNNING,
+                        PipelineRunStatus.CANCELLING,
+                        PipelineRunStatus.CANCELLED,
+                        PipelineRunStatus.FAILED,
+                        PipelineRunStatus.ABNORMAL));
         RUN_TRANSITIONS.put(
                 PipelineRunStatus.RUNNING,
                 Set.of(
                         PipelineRunStatus.PAUSED,
+                        PipelineRunStatus.CANCELLING,
                         PipelineRunStatus.SUCCEEDED,
                         PipelineRunStatus.FAILED,
                         PipelineRunStatus.CANCELLED,
@@ -32,9 +38,20 @@ public final class PipelineState {
                 PipelineRunStatus.PAUSED,
                 Set.of(
                         PipelineRunStatus.RUNNING,
+                        PipelineRunStatus.CANCELLING,
                         PipelineRunStatus.FAILED,
                         PipelineRunStatus.CANCELLED,
                         PipelineRunStatus.ABNORMAL));
+        RUN_TRANSITIONS.put(
+                PipelineRunStatus.CANCELLING,
+                Set.of(
+                        PipelineRunStatus.CANCELLED,
+                        PipelineRunStatus.FAILED,
+                        PipelineRunStatus.PARTIAL,
+                        PipelineRunStatus.ABNORMAL));
+        STAGE_TRANSITIONS.put(
+                PipelineStageStatus.PENDING,
+                Set.of(PipelineStageStatus.QUEUED, PipelineStageStatus.SKIPPED, PipelineStageStatus.CANCELLED));
         STAGE_TRANSITIONS.put(
                 PipelineStageStatus.QUEUED,
                 // FAILED is a legal move from QUEUED: a stage whose build config or release target has gone

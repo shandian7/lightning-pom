@@ -106,7 +106,7 @@ pnpm dev
 # 控制台四件套
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# 真引擎门（MySQL 8.4 / 无头 Chrome / 运维提供的 Nacos）
+# 真引擎门（MySQL 26 / 无头 Chrome / 运维提供的 Nacos）
 bash tools/real-engines.sh mysql
 bash tools/real-engines.sh browser
 bash tools/real-engines.sh nacos

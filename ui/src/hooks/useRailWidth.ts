@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { readStoredValue, writeStoredValue } from '../utils/storage';
 
-const RAIL_WIDTH_KEY = 'lightningpom-rail-width';
+const RAIL_WIDTH_KEY = 'lightningpom:v1:rail-width';
+const LEGACY_RAIL_WIDTH_KEY = 'lightningpom-rail-width';
 export const RAIL_DEFAULT_WIDTH = 180;
 export const RAIL_MIN_WIDTH = 160;
 export const RAIL_MAX_WIDTH = 320;
@@ -11,7 +13,7 @@ export function clampRailWidth(value: number): number {
 }
 
 function readRailWidth(): number {
-  const stored = Number(window.localStorage.getItem(RAIL_WIDTH_KEY));
+  const stored = Number(readStoredValue(RAIL_WIDTH_KEY, LEGACY_RAIL_WIDTH_KEY));
   return Number.isFinite(stored) && stored > 0 ? clampRailWidth(stored) : RAIL_DEFAULT_WIDTH;
 }
 
@@ -31,7 +33,7 @@ export function useRailWidth() {
   const commit = useCallback((next: number) => {
     const clamped = clampRailWidth(next);
     setWidth(clamped);
-    window.localStorage.setItem(RAIL_WIDTH_KEY, String(clamped));
+    writeStoredValue(RAIL_WIDTH_KEY, String(clamped));
   }, []);
 
   // A drag that leaves the divider should not paint a text selection across the console, and the cursor

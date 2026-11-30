@@ -1,5 +1,5 @@
 import { Flex, Result, Spin } from 'antd';
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, memo, Suspense, type ComponentType } from 'react';
 import type { Principal } from '../api/api';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { Reporter } from '../components/FailureAlert';
@@ -86,13 +86,15 @@ const SCREENS: Record<Tab, ComponentType<OutletProps>> = {
   me: MeScreen,
 };
 
-export function ScreenOutlet(props: {
+type ScreenOutletProps = {
   tab: Tab;
   who: Principal;
   report: Reporter;
   onTenantChanged: () => Promise<void>;
   onSignOut: () => Promise<void>;
-}) {
+};
+
+export const ScreenOutlet = memo(function ScreenOutlet(props: ScreenOutletProps) {
   const permissions = usePermissions();
   const canOpen = useTabVisibility(permissions);
   if (!canOpen(props.tab)) {
@@ -118,4 +120,4 @@ export function ScreenOutlet(props: {
       </ErrorBoundary>
     </Suspense>
   );
-}
+});

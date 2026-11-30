@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { readStoredValue, writeStoredValue } from '../utils/storage';
 import { en, zh, type MessageKey } from './catalog';
 
 export type { MessageKey };
@@ -17,8 +18,10 @@ export type Sentence =
   | { readonly text: string }
   | { readonly key: MessageKey; readonly params?: MessageParams };
 
-const STORAGE_KEY = 'lightningpom-locale';
-const PSEUDO_STORAGE_KEY = 'lightningpom-pseudo';
+const STORAGE_KEY = 'lightningpom:v1:locale';
+const LEGACY_STORAGE_KEY = 'lightningpom-locale';
+const PSEUDO_STORAGE_KEY = 'lightningpom:v1:pseudo';
+const LEGACY_PSEUDO_STORAGE_KEY = 'lightningpom-pseudo';
 
 const CATALOGS: Record<Locale, Record<MessageKey, string>> = { zh, en };
 
@@ -26,7 +29,7 @@ const CATALOGS: Record<Locale, Record<MessageKey, string>> = { zh, en };
 const TAGS: Record<Locale, string> = { zh: 'zh-CN', en: 'en' };
 
 function readStored(): Locale {
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+  const stored = readStoredValue(STORAGE_KEY, LEGACY_STORAGE_KEY);
   return stored === 'en' ? 'en' : 'zh';
 }
 
@@ -40,7 +43,7 @@ function readStoredPseudo(): boolean {
   if (new URLSearchParams(window.location.search).get('pseudo') === '1') {
     return true;
   }
-  return window.localStorage.getItem(PSEUDO_STORAGE_KEY) === '1';
+  return readStoredValue(PSEUDO_STORAGE_KEY, LEGACY_PSEUDO_STORAGE_KEY) === '1';
 }
 
 let current: Locale = readStored();
@@ -110,7 +113,7 @@ export function setLocale(next: Locale): void {
     return;
   }
   current = next;
-  window.localStorage.setItem(STORAGE_KEY, next);
+  writeStoredValue(STORAGE_KEY, next);
   writeToDocument();
   publish();
 }
@@ -120,7 +123,7 @@ export function setPseudo(next: boolean): void {
     return;
   }
   pseudo = next;
-  window.localStorage.setItem(PSEUDO_STORAGE_KEY, next ? '1' : '0');
+  writeStoredValue(PSEUDO_STORAGE_KEY, next ? '1' : '0');
   writeToDocument();
   publish();
 }

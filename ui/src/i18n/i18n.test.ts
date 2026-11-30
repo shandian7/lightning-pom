@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { en } from './catalog';
 import { pseudoText, resolve, setLocale, setPseudo, t, type MessageKey } from './i18n';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   setLocale('zh');
   setPseudo(false);
+  window.localStorage.clear();
 });
 
 describe('a sentence', () => {
@@ -50,9 +52,21 @@ describe('switching language', () => {
     setLocale('en');
     expect(document.documentElement.lang).toBe('en');
     expect(document.title).toBe('LightningPom Console');
+    expect(window.localStorage.getItem('lightningpom:v1:locale')).toBe('en');
     setLocale('zh');
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(document.title).toBe('LightningPom 控制台');
+  });
+
+  it('still publishes the language when storage refuses the write', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('storage denied', 'SecurityError');
+    });
+    expect(() => setLocale('en')).not.toThrow();
+    expect(document.documentElement.lang).toBe('en');
+    expect(resolve({ key: 'failure.unreachable' })).toBe(
+      'The control plane did not answer; check that it is running',
+    );
   });
 });
 
@@ -78,8 +92,8 @@ describe('pseudo-localisation', () => {
 
   it('remembers the lens in localStorage like the language does', () => {
     setPseudo(true);
-    expect(window.localStorage.getItem('lightningpom-pseudo')).toBe('1');
+    expect(window.localStorage.getItem('lightningpom:v1:pseudo')).toBe('1');
     setPseudo(false);
-    expect(window.localStorage.getItem('lightningpom-pseudo')).toBe('0');
+    expect(window.localStorage.getItem('lightningpom:v1:pseudo')).toBe('0');
   });
 });

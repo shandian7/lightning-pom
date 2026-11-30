@@ -292,6 +292,9 @@ export function PipelineRunGraph(props: {
                   </Tag>
                 ) : null}
                 {selected.queueState ? <Tag>{selected.queueState}</Tag> : null}
+                {selected.subRunTenantId ? (
+                  <Tag color="purple">{selected.subRunTenantId}</Tag>
+                ) : null}
                 {selected.status === 'WAITING_APPROVAL' && approvalQuorum !== null ? (
                   <Tag color="orange">
                     {t('pipelines.approval.quorum')}: {approvalQuorum}
@@ -312,7 +315,20 @@ export function PipelineRunGraph(props: {
                     children: selected.conditionResult ?? '—',
                   },
                   { key: 'join', label: 'joinResult', children: selected.joinResult ?? '—' },
-                  { key: 'subrun', label: 'subRunId', children: selected.subRunId ?? '—' },
+                  {
+                    key: 'subrun',
+                    label: 'subRunId',
+                    children:
+                      selected.subRunId && selected.subRunDefinitionId ? (
+                        <a
+                          href={`#/pipelines/runs/${selected.subRunDefinitionId}/${selected.subRunId}`}
+                        >
+                          {selected.subRunId}
+                        </a>
+                      ) : (
+                        (selected.subRunId ?? '—')
+                      ),
+                  },
                 ]}
               />
               {incomingEdges.length ? (

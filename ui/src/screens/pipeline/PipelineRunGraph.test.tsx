@@ -36,6 +36,8 @@ const NODE: PipelineGraphNode = {
   queueState: null,
   concurrencyKey: 'deploy',
   subRunId: null,
+  subRunTenantId: null,
+  subRunDefinitionId: null,
   blockingReason: 'WAITING_DEPENDENCIES',
   outputs: { image: 'app:1' },
 };
@@ -114,6 +116,90 @@ describe('pipeline run graph', () => {
     expect(inspect).toHaveBeenCalledWith('build');
     await userEvent.click(screen.getByRole('button', { name: '展开实例' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '折叠实例' })).toBeTruthy());
+  });
+
+  it('links a cross-tenant child run and shows its owner tenant', async () => {
+    const crossNode: PipelineGraphNode = {
+      ...NODE,
+      kind: 'PIPELINE',
+      status: 'SUCCEEDED',
+      reason: null,
+      errorCode: null,
+      subRunId: 'child-run',
+      subRunTenantId: 'tenant-b',
+      subRunDefinitionId: 'child-definition',
+      blockingReason: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf')
+          return new Response(JSON.stringify({ token: 'csrf', headerName: 'X-CSRF' }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        return new Response(JSON.stringify({ nodes: [crossNode], edges: [] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+
+    render(
+      <PipelineRunGraph
+        runId="run-1"
+        active
+        snapshot={null}
+        report={report}
+        onInspectStage={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
+    expect(await screen.findByText('tenant-b')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'child-run' }).getAttribute('href')).toBe(
+      '#/pipelines/runs/child-definition/child-run',
+    );
+  });
+
+  it('does not render a child link without server authorization and explains callback failure', async () => {
+    const hiddenNode: PipelineGraphNode = {
+      ...NODE,
+      kind: 'PIPELINE',
+      status: 'SUCCEEDED',
+      reason: null,
+      errorCode: null,
+      subRunId: null,
+      subRunTenantId: null,
+      subRunDefinitionId: null,
+      blockingReason: 'SUBPIPELINE_CALLBACK_FAILED',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf')
+          return new Response(JSON.stringify({ token: 'csrf', headerName: 'X-CSRF' }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        return new Response(JSON.stringify({ nodes: [hiddenNode], edges: [] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+
+    render(
+      <PipelineRunGraph
+        runId="run-1"
+        active
+        snapshot={null}
+        report={report}
+        onInspectStage={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
+    expect(await screen.findByText('跨租户子运行结果回传失败')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'child-run' })).toBeNull();
   });
 
   it('explains an ANY_TERMINAL edge and a QUORUM join result', async () => {

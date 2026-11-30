@@ -240,6 +240,7 @@ migration	V139	pipeline_audit_vocabulary
 migration	V14	asset
 migration	V140	pipeline_run_active_slot
 migration	V141	pipeline_capability_menus
+migration	V142	pipeline_cross_tenant_run_link
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
 migration	V17	agent_running_commands
@@ -690,6 +691,8 @@ table	pipeline_artifact_index
 table	pipeline_chain_event	
 table	pipeline_chain_trigger	
 table	pipeline_concurrency_policy	
+table	pipeline_cross_tenant_artifact_link	
+table	pipeline_cross_tenant_run_link	
 table	pipeline_definition	
 table	pipeline_definition_revision	
 table	pipeline_grant	

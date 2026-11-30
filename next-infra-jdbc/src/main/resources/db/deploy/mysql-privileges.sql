@@ -343,6 +343,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_subrun_event TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.pipeline_cross_tenant_run_link TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT
+    ON lightningpom.pipeline_cross_tenant_artifact_link TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_approval_vote TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_definition_revision TO 'lightningpom_app'@'%';

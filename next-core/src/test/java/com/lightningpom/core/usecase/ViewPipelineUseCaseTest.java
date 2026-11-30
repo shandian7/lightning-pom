@@ -2,6 +2,7 @@ package com.lightningpom.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,6 +10,8 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
@@ -143,6 +146,212 @@ class ViewPipelineUseCaseTest {
                         .runAccess(caller, recipient, run.id()));
     }
 
+    @Test
+    void aChildRunUsesTheCallGrantMirrorsAndSeparateReadScopes() {
+        TenantId parentTenant = new TenantId(UUID.randomUUID());
+        TenantId childTenant = new TenantId(UUID.randomUUID());
+        Principal caller = new Principal("owner", parentTenant, Set.of(Role.OWNER));
+        PipelineRun parentRun = run(parentTenant);
+        PipelineRun childRun = run(childTenant);
+        UUID parentDefinition = UUID.randomUUID();
+        UUID childDefinition = childRun.definitionId();
+        PipelineGrant outbound = grant(
+                parentTenant,
+                childTenant,
+                PipelineGrant.Direction.OUTBOUND,
+                parentDefinition,
+                childDefinition,
+                Set.of(PipelineGrant.Scope.CALL, PipelineGrant.Scope.READ_STATUS, PipelineGrant.Scope.READ_OUTPUT));
+        PipelineGrant inbound = grant(
+                outbound.id(),
+                childTenant,
+                parentTenant,
+                PipelineGrant.Direction.INBOUND,
+                parentDefinition,
+                childDefinition,
+                outbound.scopes());
+        PipelineCrossTenantRunLink link = new PipelineCrossTenantRunLink(
+                UUID.randomUUID(),
+                parentTenant.value(),
+                parentRun.id(),
+                UUID.randomUUID(),
+                parentDefinition,
+                childTenant.value(),
+                childRun.id(),
+                childDefinition,
+                outbound.id(),
+                "",
+                1,
+                PipelineCrossTenantRunLink.Mode.SYNC,
+                PipelineCrossTenantRunLink.State.APPLIED,
+                0,
+                NOW,
+                null,
+                null,
+                null,
+                NOW,
+                NOW,
+                NOW);
+        RecordingAudit audit = new RecordingAudit();
+        ViewPipelineUseCase view = childView(parentRun, childRun, link, outbound, inbound, audit);
+
+        ViewPipelineUseCase.RunAccess access = view.runAccess(caller, parentTenant, childRun.id());
+
+        assertTrue(access.crossTenant());
+        assertTrue(access.outputsAllowed());
+        assertEquals(2, audit.actions.size());
+        ViewPipelineUseCase.ChildLinkAccess child =
+                view.crossTenantChildren(caller, parentTenant, parentRun.id()).getFirst();
+        assertTrue(child.readable());
+        assertEquals(childRun.id(), child.childRunId());
+        assertEquals(childTenant.value(), child.childTenantId());
+    }
+
+    @Test
+    void aChildRunFallsBackToItsCallGrantWhenNoChainReadGrantExists() {
+        TenantId parentTenant = new TenantId(UUID.randomUUID());
+        TenantId childTenant = new TenantId(UUID.randomUUID());
+        Principal caller = new Principal("owner", parentTenant, Set.of(Role.OWNER));
+        PipelineRun parentRun = run(parentTenant);
+        PipelineRun childRun = run(childTenant);
+        UUID parentDefinition = UUID.randomUUID();
+        UUID childDefinition = childRun.definitionId();
+        PipelineGrant outbound = grant(
+                parentTenant,
+                childTenant,
+                PipelineGrant.Direction.OUTBOUND,
+                parentDefinition,
+                childDefinition,
+                Set.of(PipelineGrant.Scope.CALL, PipelineGrant.Scope.READ_STATUS));
+        PipelineGrant inbound = grant(
+                outbound.id(),
+                childTenant,
+                parentTenant,
+                PipelineGrant.Direction.INBOUND,
+                parentDefinition,
+                childDefinition,
+                outbound.scopes());
+        PipelineCrossTenantRunLink link = new PipelineCrossTenantRunLink(
+                UUID.randomUUID(),
+                parentTenant.value(),
+                parentRun.id(),
+                UUID.randomUUID(),
+                parentDefinition,
+                childTenant.value(),
+                childRun.id(),
+                childDefinition,
+                outbound.id(),
+                "",
+                1,
+                PipelineCrossTenantRunLink.Mode.SYNC,
+                PipelineCrossTenantRunLink.State.APPLIED,
+                0,
+                NOW,
+                null,
+                null,
+                null,
+                NOW,
+                NOW,
+                NOW);
+        ViewPipelineUseCase view = childView(parentRun, childRun, link, outbound, inbound, new RecordingAudit());
+
+        ViewPipelineUseCase.RunAccess access = view.runAccess(caller, parentTenant, childRun.id());
+
+        assertTrue(access.crossTenant());
+        assertFalse(access.outputsAllowed());
+    }
+
+    @Test
+    void aCallOnlyGrantDoesNotLeakAChildRunOrItsGraphIdentity() {
+        TenantId parentTenant = new TenantId(UUID.randomUUID());
+        TenantId childTenant = new TenantId(UUID.randomUUID());
+        Principal caller = new Principal("owner", parentTenant, Set.of(Role.OWNER));
+        PipelineRun parentRun = run(parentTenant);
+        PipelineRun childRun = run(childTenant);
+        UUID parentDefinition = UUID.randomUUID();
+        UUID childDefinition = childRun.definitionId();
+        PipelineGrant outbound = grant(
+                parentTenant,
+                childTenant,
+                PipelineGrant.Direction.OUTBOUND,
+                parentDefinition,
+                childDefinition,
+                Set.of(PipelineGrant.Scope.CALL));
+        PipelineGrant inbound = grant(
+                childTenant,
+                parentTenant,
+                PipelineGrant.Direction.INBOUND,
+                parentDefinition,
+                childDefinition,
+                Set.of(PipelineGrant.Scope.CALL));
+        PipelineCrossTenantRunLink link = new PipelineCrossTenantRunLink(
+                UUID.randomUUID(),
+                parentTenant.value(),
+                parentRun.id(),
+                UUID.randomUUID(),
+                parentDefinition,
+                childTenant.value(),
+                childRun.id(),
+                childDefinition,
+                outbound.id(),
+                "",
+                1,
+                PipelineCrossTenantRunLink.Mode.SYNC,
+                PipelineCrossTenantRunLink.State.APPLIED,
+                0,
+                NOW,
+                null,
+                null,
+                null,
+                NOW,
+                NOW,
+                NOW);
+        ViewPipelineUseCase view = childView(parentRun, childRun, link, outbound, inbound, new RecordingAudit());
+
+        assertThrows(PipelineNotFoundException.class, () -> view.runAccess(caller, parentTenant, childRun.id()));
+        ViewPipelineUseCase.ChildLinkAccess child =
+                view.crossTenantChildren(caller, parentTenant, parentRun.id()).getFirst();
+        assertFalse(child.readable());
+        assertNull(child.childRunId());
+        assertNull(child.childTenantId());
+        assertNull(child.childDefinitionId());
+    }
+
+    private static ViewPipelineUseCase childView(
+            PipelineRun parentRun,
+            PipelineRun childRun,
+            PipelineCrossTenantRunLink link,
+            PipelineGrant outbound,
+            PipelineGrant inbound,
+            AuditRecorder audit) {
+        PipelineStore store = proxy(PipelineStore.class, (proxy, method, args) -> switch (method.getName()) {
+            case "findRun" ->
+                parentRun.tenantId().equals(args[0]) && parentRun.id().equals(args[1])
+                        ? Optional.of(parentRun)
+                        : Optional.empty();
+            case "findRunGlobally" -> Optional.of(childRun);
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        PipelineGrantStore grants = proxy(PipelineGrantStore.class, (proxy, method, args) -> switch (method.getName()) {
+            case "findByUpstream" -> List.of();
+            case "find" -> Optional.ofNullable(outbound.tenantId().equals(args[0]) ? outbound : inbound);
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        PipelineCrossTenantRunLinkStore links =
+                proxy(PipelineCrossTenantRunLinkStore.class, (proxy, method, args) -> switch (method.getName()) {
+                    case "findByChild" -> Optional.of(link);
+                    case "linksByParent" -> List.of(link);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        return new ViewPipelineUseCase(
+                store,
+                grants,
+                new PipelineFeatures(true, true, true, true, true, true, true, true, true, true, true),
+                audit,
+                CLOCK,
+                links);
+    }
+
     private static PipelineGrant expired(PipelineGrant grant) {
         return new PipelineGrant(
                 grant.id(),
@@ -249,6 +458,51 @@ class ViewPipelineUseCaseTest {
     }
 
     private static PipelineGrant grant(
+            UUID id,
+            TenantId tenant,
+            TenantId counterparty,
+            PipelineGrant.Direction direction,
+            UUID upstreamDefinition,
+            UUID downstreamDefinition,
+            Set<PipelineGrant.Scope> scopes) {
+        return grant(
+                id,
+                tenant,
+                counterparty,
+                direction,
+                upstreamDefinition,
+                downstreamDefinition,
+                scopes,
+                true,
+                "approver",
+                null);
+    }
+
+    private static PipelineGrant grant(
+            TenantId tenant,
+            TenantId counterparty,
+            PipelineGrant.Direction direction,
+            UUID upstreamDefinition,
+            UUID downstreamDefinition,
+            Set<PipelineGrant.Scope> scopes,
+            boolean enabled,
+            String approvedBy,
+            Instant expiresAt) {
+        return grant(
+                UUID.randomUUID(),
+                tenant,
+                counterparty,
+                direction,
+                upstreamDefinition,
+                downstreamDefinition,
+                scopes,
+                enabled,
+                approvedBy,
+                expiresAt);
+    }
+
+    private static PipelineGrant grant(
+            UUID id,
             TenantId tenant,
             TenantId counterparty,
             PipelineGrant.Direction direction,
@@ -259,7 +513,7 @@ class ViewPipelineUseCaseTest {
             String approvedBy,
             Instant expiresAt) {
         return new PipelineGrant(
-                UUID.randomUUID(),
+                id,
                 tenant.value(),
                 direction,
                 counterparty.value(),

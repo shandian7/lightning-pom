@@ -22,12 +22,14 @@ import {
   getPipelineLogs,
   getPipelineManifest,
   getPipelineRun,
+  isCrossTenantRunView,
   isFailure,
   listPipelineArtifacts,
   listPipelineStages,
   rerunPipeline,
   rejectPipelineStage,
   retryPipelineStage,
+  type CrossTenantRunView,
   type PipelineArtifactView,
   type PipelineLogEntry,
   type PipelineManifestEntry,
@@ -76,6 +78,60 @@ function instanceLabel(stage: PipelineStageView): string {
   }
 }
 
+function formatEpoch(value: number | null): string {
+  return value === null ? '—' : new Date(value).toLocaleString();
+}
+
+function CrossTenantRunPanel(props: {
+  run: CrossTenantRunView;
+  loading: boolean;
+  onRefresh: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <Card>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <Space wrap>
+          <Button onClick={props.onBack}>{t('pipelines.crossTenant.backToPipelines')}</Button>
+          <Typography.Title level={3}>{t('pipelines.crossTenant.title')}</Typography.Title>
+          <PipelineStatusTag status={props.run.status} />
+          <Button icon={<ReloadOutlined />} loading={props.loading} onClick={props.onRefresh} />
+        </Space>
+        <Descriptions
+          column={1}
+          size="small"
+          items={[
+            { key: 'id', label: 'runId', children: props.run.id },
+            { key: 'definition', label: 'definitionId', children: props.run.definitionId },
+            { key: 'error', label: 'errorCode', children: props.run.errorCode ?? '—' },
+            { key: 'message', label: 'errorMessage', children: props.run.errorMessage ?? '—' },
+            {
+              key: 'started',
+              label: 'startedAtEpochMillis',
+              children: formatEpoch(props.run.startedAtEpochMillis),
+            },
+            {
+              key: 'ended',
+              label: 'endedAtEpochMillis',
+              children: formatEpoch(props.run.endedAtEpochMillis),
+            },
+          ]}
+        />
+        {props.run.outputsAllowed ? (
+          <div>
+            <Typography.Text strong>outputs</Typography.Text>
+            <pre style={{ maxHeight: 240, overflow: 'auto', margin: '4px 0 0' }}>
+              {JSON.stringify(props.run.outputs, null, 2)}
+            </pre>
+          </div>
+        ) : (
+          <Alert type="info" title={t('pipelines.crossTenant.outputsHidden')} />
+        )}
+      </Space>
+    </Card>
+  );
+}
+
 export function PipelineRunDetail(props: {
   runId: string;
   definitionId: string;
@@ -85,6 +141,7 @@ export function PipelineRunDetail(props: {
   const onReadFailure = props.report('pipeline-run');
   const onWriteFailure = props.report('pipeline-write');
   const [run, setRun] = useState<PipelineRunView | null>(null);
+  const [crossTenantRun, setCrossTenantRun] = useState<CrossTenantRunView | null>(null);
   const [stages, setStages] = useState<PipelineStageView[]>([]);
   const [artifacts, setArtifacts] = useState<PipelineArtifactView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,16 +163,28 @@ export function PipelineRunDetail(props: {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const [runAnswer, stageAnswer, artifactAnswer] = await Promise.all([
-      getPipelineRun(props.runId),
+    const runAnswer = await getPipelineRun(props.runId);
+    if (isFailure(runAnswer)) {
+      onReadFailure(runAnswer);
+      setLoading(false);
+      return false;
+    }
+    if (isCrossTenantRunView(runAnswer)) {
+      setCrossTenantRun(runAnswer);
+      setRun(null);
+      setStages([]);
+      setArtifacts([]);
+      onReadFailure(null);
+      setLoading(false);
+      return true;
+    }
+    setCrossTenantRun(null);
+    setRun(runAnswer);
+    const [stageAnswer, artifactAnswer] = await Promise.all([
       listPipelineStages(props.runId),
       listPipelineArtifacts(props.runId),
     ]);
     let good = true;
-    if (isFailure(runAnswer)) {
-      onReadFailure(runAnswer);
-      good = false;
-    } else setRun(runAnswer);
     if (isFailure(stageAnswer)) {
       onReadFailure(stageAnswer);
       good = false;
@@ -129,8 +198,9 @@ export function PipelineRunDetail(props: {
     return good;
   }, [props.runId, onReadFailure]);
 
+  const currentStatus = run?.status ?? crossTenantRun?.status;
   const { refresh } = useLiveRefresh(reload, {
-    active: run !== null && ACTIVE.includes(run.status),
+    active: currentStatus != null && ACTIVE.includes(currentStatus),
     subject: props.runId,
   });
 
@@ -437,6 +507,17 @@ export function PipelineRunDetail(props: {
       ];
     });
   }, [stageItems, stageByRunId]);
+
+  if (crossTenantRun) {
+    return (
+      <CrossTenantRunPanel
+        run={crossTenantRun}
+        loading={loading}
+        onRefresh={() => void refresh()}
+        onBack={props.onBack}
+      />
+    );
+  }
 
   if (!run && !loading) {
     return (

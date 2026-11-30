@@ -13,6 +13,7 @@ import com.lightningpom.core.pipeline.PipelineArtifactStatus;
 import com.lightningpom.core.pipeline.PipelineCancelOutcome;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
@@ -151,6 +152,7 @@ public class PipelineRunController {
                 run.errorMessage(),
                 millis(run.startedAt()),
                 millis(run.endedAt()),
+                access.outputsAllowed(),
                 access.outputsAllowed() ? readMap(run.execution().outputsJson()) : Map.of());
     }
 
@@ -206,6 +208,10 @@ public class PipelineRunController {
     public PipelineGraphView graph(@AuthenticationPrincipal Principal caller, @PathVariable String runId) {
         PipelineRun run = view.run(caller, caller.tenant(), Uuids.repository(runId));
         List<PipelineStageRun> rows = view.stages(caller, caller.tenant(), run.id());
+        Map<UUID, ViewPipelineUseCase.ChildLinkAccess> crossTenantChildren = new LinkedHashMap<>();
+        for (ViewPipelineUseCase.ChildLinkAccess child : view.crossTenantChildren(caller, caller.tenant(), run.id())) {
+            crossTenantChildren.put(child.parentStageRunId(), child);
+        }
         PipelineDefinitionSnapshot snapshot = snapshot(run);
         Map<String, PipelineStageSnapshot> definitions = new LinkedHashMap<>();
         for (var definition : snapshot.stages()) {
@@ -232,7 +238,8 @@ public class PipelineRunController {
                     ? "stage:" + definition.stageKey()
                     : stage.id().toString();
             nodeIds.put(definition.stageKey(), nodeId);
-            nodes.add(graphNode(nodeId, null, definition, stage, now));
+            nodes.add(graphNode(
+                    nodeId, null, definition, stage, now, stage == null ? null : crossTenantChildren.get(stage.id())));
         }
         for (PipelineStageRun instance : instances.values()) {
             PipelineStageSnapshot definition = definitions.get(instance.stageKey());
@@ -242,7 +249,8 @@ public class PipelineRunController {
                         instance.execution().parentStageRunId().toString(),
                         definition,
                         instance,
-                        now));
+                        now,
+                        crossTenantChildren.get(instance.id())));
             }
         }
         List<PipelineGraphEdgeView> edges = new ArrayList<>();
@@ -265,7 +273,12 @@ public class PipelineRunController {
     }
 
     private PipelineGraphNodeView graphNode(
-            String id, String parentId, PipelineStageSnapshot definition, PipelineStageRun stage, Instant now) {
+            String id,
+            String parentId,
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            Instant now,
+            ViewPipelineUseCase.ChildLinkAccess crossTenant) {
         PipelineStageStatus status = stage == null ? PipelineStageStatus.PENDING : stage.status();
         Long startedAt = millis(stage == null ? null : stage.startedAt());
         Long endedAt = millis(stage == null ? null : stage.endedAt());
@@ -287,6 +300,22 @@ public class PipelineRunController {
                                                                 .queueState()
                                                                 .name()
                                                         : null;
+        UUID subRunId = stage == null ? null : stage.execution().subRunId();
+        UUID subRunTenantId = null;
+        UUID subRunDefinitionId = localSubRunDefinition(definition);
+        if (crossTenant != null) {
+            if (crossTenant.linkState() == PipelineCrossTenantRunLink.State.FAILED) {
+                blockingReason = "SUBPIPELINE_CALLBACK_FAILED";
+            }
+            if (crossTenant.readable()) {
+                subRunId = crossTenant.childRunId();
+                subRunTenantId = crossTenant.childTenantId();
+                subRunDefinitionId = crossTenant.childDefinitionId();
+            } else {
+                subRunId = null;
+                subRunDefinitionId = null;
+            }
+        }
         return new PipelineGraphNodeView(
                 id,
                 parentId,
@@ -309,7 +338,9 @@ public class PipelineRunController {
                 joinResult,
                 stage == null ? null : stage.execution().queueState(),
                 stage == null ? null : stage.execution().concurrencyKey(),
-                stage == null ? null : stage.execution().subRunId(),
+                subRunId,
+                subRunTenantId,
+                subRunDefinitionId,
                 blockingReason,
                 stage == null ? Map.of() : readMap(stage.execution().outputsJson()));
     }
@@ -689,6 +720,17 @@ public class PipelineRunController {
 
     public record PipelineGraphView(List<PipelineGraphNodeView> nodes, List<PipelineGraphEdgeView> edges) {}
 
+    private static UUID localSubRunDefinition(PipelineStageSnapshot definition) {
+        if (definition.orchestration().pipeline() == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(definition.orchestration().pipeline().definitionId());
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+    }
+
     public record PipelineGraphNodeView(
             String id,
             String parentId,
@@ -712,6 +754,8 @@ public class PipelineRunController {
             PipelineQueueState queueState,
             String concurrencyKey,
             UUID subRunId,
+            UUID subRunTenantId,
+            UUID subRunDefinitionId,
             String blockingReason,
             Map<String, Object> outputs) {}
 
@@ -819,6 +863,7 @@ public class PipelineRunController {
             String errorMessage,
             Long startedAtEpochMillis,
             Long endedAtEpochMillis,
+            boolean outputsAllowed,
             Map<String, Object> outputs) {}
 
     public record PipelineLogEntryView(long seq, String stream, String text) {}

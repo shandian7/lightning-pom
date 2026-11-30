@@ -45,6 +45,7 @@ import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
 import com.lightningpom.core.pipeline.PipelineConcurrency;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionOptions;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevision;
@@ -52,6 +53,7 @@ import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineDependency;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineFeatures;
+import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineMatrix;
@@ -75,6 +77,7 @@ import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineSubPipeline;
+import com.lightningpom.core.pipeline.PipelineSubPipelineCallResolver;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.port.BuildGateway;
@@ -88,7 +91,10 @@ import com.lightningpom.core.usecase.StartBuildRunUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineAdmissionStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineCrossTenantArtifactLinkStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineCrossTenantRunLinkStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineGrantStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSubRunEventStore;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
@@ -1323,6 +1329,323 @@ class PipelineExecutorChainTest {
                                 Integer.class,
                                 TENANT.value().toString(),
                                 parentAttempt.id().toString()));
+    }
+
+    @Test
+    void crossTenantSyncSubPipelineUsesTheCalleeTenantAndContinuesAfterGrantRevocation() {
+        CrossTenantStores cross = configureCrossTenantSubPipelines();
+        TenantId callee = new TenantId(UUID.randomUUID());
+        PipelineStageSnapshot childStage = new PipelineStageSnapshot(
+                "build",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                PipelineStageConfig.build(UUID.randomUUID()),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(output("digest", "'child-ok'")),
+                        null,
+                        null));
+        PipelineDefinition child = seedChildDefinition(callee, "cross-sync-child", childStage);
+        PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                child.id().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of("digest", "outputs.digest"),
+                                Map.of("bundle", "artifacts.build"),
+                                true),
+                        List.of(output("digest", "'pending'")),
+                        null,
+                        null));
+        PipelineDefinition parent = definitionV2(parentStage);
+        PipelineRun run = seedV2Run(parent);
+        PipelineGrant outbound = cross.grants.create(callGrant(
+                UUID.randomUUID(),
+                TENANT,
+                callee,
+                PipelineGrant.Direction.OUTBOUND,
+                parent.id(),
+                child.id(),
+                AT.plusSeconds(3600)));
+        PipelineGrant inbound = cross.grants.create(callGrant(
+                outbound.id(),
+                callee,
+                TENANT,
+                PipelineGrant.Direction.INBOUND,
+                parent.id(),
+                child.id(),
+                AT.plusSeconds(3600)));
+        Map<UUID, BuildRun> builds = stubBuilds();
+
+        executor.drive();
+
+        UUID parentStageRunId = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow()
+                .id();
+        PipelineCrossTenantRunLink link =
+                cross.links.find(TENANT.value(), run.id(), parentStageRunId).orElseThrow();
+        PipelineRun childRun = store.findRun(callee.value(), link.childRunId()).orElseThrow();
+        assertEquals(callee.value(), childRun.tenantId());
+        assertNull(childRun.execution().parentRunId());
+        assertNull(childRun.execution().parentStageRunId());
+        assertEquals(childRun.id(), childRun.execution().rootRunId());
+        assertEquals(1, childRun.execution().callDepth());
+        assertEquals("pipeline:" + run.id(), childRun.triggeredBy());
+
+        cross.grants.update(disabled(outbound, AT.plusSeconds(1)));
+        cross.grants.update(disabled(inbound, AT.plusSeconds(1)));
+        executor.drive();
+        BuildRun build = builds.values().iterator().next();
+        builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.SUCCEEDED));
+        executor.drive();
+        executor.drive();
+
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+        PipelineStageRun finished = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(
+                finished.execution().outputsJson().contains("\"digest\":\"child-ok\""),
+                () -> "stage=" + finished + " child="
+                        + store.findRun(callee.value(), link.childRunId()).orElseThrow() + " link="
+                        + cross.links
+                                .find(TENANT.value(), run.id(), finished.id())
+                                .orElseThrow());
+        assertEquals(
+                PipelineCrossTenantRunLink.State.APPLIED,
+                cross.links
+                        .find(TENANT.value(), run.id(), finished.id())
+                        .orElseThrow()
+                        .state());
+        assertEquals(
+                1,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_cross_tenant_artifact_link WHERE parent_tenant_id = ? AND parent_run_id = ?",
+                                Integer.class,
+                                TENANT.value().toString(),
+                                run.id().toString()));
+        assertEquals(
+                0,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_subrun_event WHERE tenant_id = ? AND parent_run_id = ?",
+                                Integer.class,
+                                TENANT.value().toString(),
+                                run.id().toString()));
+    }
+
+    @Test
+    void crossTenantAsyncSubPipelineReplaysOutputsAndArtifactReferencesExactlyOnce() {
+        CrossTenantStores cross = configureCrossTenantSubPipelines();
+        TenantId callee = new TenantId(UUID.randomUUID());
+        PipelineStageSnapshot childStage = new PipelineStageSnapshot(
+                "build",
+                PipelineStageKind.BUILD,
+                0,
+                1,
+                PipelineStageConfig.build(UUID.randomUUID()),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of(output("digest", "'child-ok'")),
+                        null,
+                        null));
+        PipelineDefinition child = seedChildDefinition(callee, "cross-async-child", childStage);
+        PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                child.id().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.ASYNC,
+                                Map.of(),
+                                Map.of("digest", "outputs.digest"),
+                                Map.of("bundle", "artifacts.build"),
+                                false),
+                        List.of(output("digest", "'pending'")),
+                        null,
+                        null));
+        PipelineDefinition parent = definitionV2(parentStage);
+        PipelineRun run = seedV2Run(parent);
+        PipelineGrant outbound = cross.grants.create(callGrant(
+                UUID.randomUUID(),
+                TENANT,
+                callee,
+                PipelineGrant.Direction.OUTBOUND,
+                parent.id(),
+                child.id(),
+                AT.plusSeconds(3600)));
+        PipelineGrant inbound = cross.grants.create(callGrant(
+                outbound.id(),
+                callee,
+                TENANT,
+                PipelineGrant.Direction.INBOUND,
+                parent.id(),
+                child.id(),
+                AT.plusSeconds(3600)));
+        Map<UUID, BuildRun> builds = stubBuilds();
+
+        executor.drive();
+
+        UUID parentStageRunId = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow()
+                .id();
+        PipelineCrossTenantRunLink link =
+                cross.links.find(TENANT.value(), run.id(), parentStageRunId).orElseThrow();
+        assertEquals(PipelineCrossTenantRunLink.Mode.ASYNC, link.mode());
+        assertEquals(PipelineCrossTenantRunLink.State.PENDING, link.state());
+        assertEquals(
+                PipelineStageStatus.SUCCEEDED,
+                store.findStage(TENANT.value(), parentStageRunId).orElseThrow().status());
+        assertEquals(
+                0,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_subrun_event WHERE tenant_id = ? AND parent_run_id = ?",
+                                Integer.class,
+                                TENANT.value().toString(),
+                                run.id().toString()));
+
+        cross.grants.update(disabled(outbound, AT.plusSeconds(1)));
+        cross.grants.update(disabled(inbound, AT.plusSeconds(1)));
+        executor.drive();
+        BuildRun build = builds.values().iterator().next();
+        builds.put(build.id(), buildRun(build.id(), build.configId(), BuildRunStatus.SUCCEEDED));
+        executor.drive();
+        executor.drive();
+        executor.drive();
+
+        assertEquals(
+                PipelineCrossTenantRunLink.State.APPLIED,
+                cross.links
+                        .find(TENANT.value(), run.id(), parentStageRunId)
+                        .orElseThrow()
+                        .state());
+        PipelineStageRun replayed =
+                store.findStage(TENANT.value(), parentStageRunId).orElseThrow();
+        assertTrue(replayed.execution().outputsJson().contains("\"digest\":\"child-ok\""));
+        assertEquals(
+                1,
+                new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT COUNT(*) FROM pipeline_cross_tenant_artifact_link WHERE parent_tenant_id = ? AND parent_run_id = ?",
+                                Integer.class,
+                                TENANT.value().toString(),
+                                run.id().toString()));
+        assertEquals(
+                PipelineRunStatus.SUCCEEDED,
+                store.findRun(TENANT.value(), run.id()).orElseThrow().status());
+    }
+
+    @Test
+    void crossTenantSubmissionWithoutACallGrantFailsBeforeCreatingAChild() {
+        CrossTenantStores cross = configureCrossTenantSubPipelines();
+        TenantId callee = new TenantId(UUID.randomUUID());
+        PipelineDefinition child =
+                seedChildDefinition(callee, "cross-granted-child", stageV2("build", 0, List.of(), null, null));
+        PipelineStageSnapshot parentStage = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP_PIPELINE,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                child.id().toString(),
+                                1L,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                true),
+                        List.of(),
+                        null,
+                        null));
+        PipelineRun run = seedV2Run(definitionV2(parentStage));
+
+        executor.drive();
+
+        PipelineStageRun stage = store.stages(TENANT.value(), run.id()).stream()
+                .filter(row -> row.rowRole() == PipelineStageRowRole.ATTEMPT)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(PipelineStageStatus.FAILED, stage.status());
+        assertEquals("SUBPIPELINE_GRANT_REQUIRED", stage.errorCode());
+        assertTrue(cross.links.linksByParent(TENANT.value(), run.id()).isEmpty());
     }
 
     @Test
@@ -3386,10 +3709,88 @@ class PipelineExecutorChainTest {
                 subRuns);
     }
 
+    private CrossTenantStores configureCrossTenantSubPipelines() {
+        PipelineFeatures features =
+                new PipelineFeatures(true, true, false, true, false, false, true, false, true, false, false);
+        PipelineValidator validator =
+                new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets);
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        JdbcPipelineDefinitionRevisionStore revisions =
+                new JdbcPipelineDefinitionRevisionStore(jdbc, DatabaseVendor.SQLITE);
+        JdbcPipelineGrantStore grants = new JdbcPipelineGrantStore(jdbc, DatabaseVendor.SQLITE);
+        JdbcPipelineCrossTenantRunLinkStore links = new JdbcPipelineCrossTenantRunLinkStore(jdbc);
+        JdbcPipelineCrossTenantArtifactLinkStore artifacts = new JdbcPipelineCrossTenantArtifactLinkStore(jdbc);
+        executor.configureGraph(features, Duration.ofMillis(100));
+        subRunEvents = new JdbcPipelineSubRunEventStore(jdbc);
+        subRuns = new RunPipelineUseCase(
+                store,
+                validator,
+                audit,
+                unitOfWork,
+                Duration.ofSeconds(60),
+                Duration.ofSeconds(60),
+                false,
+                features,
+                null,
+                1000,
+                grants,
+                links);
+        executor.configureComposition(revisions, subRunEvents, subRuns);
+        executor.configureCrossTenant(
+                new PipelineSubPipelineCallResolver(store, revisions, grants, features, clock), links, artifacts);
+        return new CrossTenantStores(grants, links, artifacts);
+    }
+
+    private record CrossTenantStores(
+            JdbcPipelineGrantStore grants,
+            JdbcPipelineCrossTenantRunLinkStore links,
+            JdbcPipelineCrossTenantArtifactLinkStore artifacts) {}
+
+    private static PipelineGrant callGrant(
+            UUID id,
+            TenantId tenant,
+            TenantId counterparty,
+            PipelineGrant.Direction direction,
+            UUID upstreamDefinitionId,
+            UUID downstreamDefinitionId,
+            Instant expiresAt) {
+        return new PipelineGrant(
+                id,
+                tenant.value(),
+                direction,
+                counterparty.value(),
+                upstreamDefinitionId,
+                downstreamDefinitionId,
+                Set.of(PipelineGrant.Scope.CALL, PipelineGrant.Scope.READ_STATUS, PipelineGrant.Scope.READ_OUTPUT),
+                true,
+                expiresAt,
+                "owner",
+                "approver",
+                AT,
+                AT);
+    }
+
+    private static PipelineGrant disabled(PipelineGrant grant, Instant now) {
+        return new PipelineGrant(
+                grant.id(),
+                grant.tenantId(),
+                grant.direction(),
+                grant.counterpartyTenantId(),
+                grant.upstreamDefinitionId(),
+                grant.downstreamDefinitionId(),
+                grant.scopes(),
+                false,
+                grant.expiresAt(),
+                grant.createdBy(),
+                grant.approvedBy(),
+                grant.createdAt(),
+                now);
+    }
+
     private void recordRevision(PipelineDefinition definition) {
         new JdbcPipelineDefinitionRevisionStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE)
                 .create(new PipelineDefinitionRevision(
-                        TENANT.value(),
+                        definition.tenantId(),
                         definition.id(),
                         1,
                         PipelineJson.writeSnapshot(PipelineDefinitionSnapshot.ofAll(definition)),
@@ -3403,7 +3804,11 @@ class PipelineExecutorChainTest {
     }
 
     private PipelineDefinition seedChildDefinition(String name, PipelineStageSnapshot childStage) {
-        PipelineDefinition child = definitionV2(name, PipelineDefinitionOptions.v2Defaults(), childStage);
+        return seedChildDefinition(TENANT, name, childStage);
+    }
+
+    private PipelineDefinition seedChildDefinition(TenantId tenant, String name, PipelineStageSnapshot childStage) {
+        PipelineDefinition child = definitionV2(tenant, name, PipelineDefinitionOptions.v2Defaults(), childStage);
         store.createDefinition(child);
         recordRevision(child);
         return child;
@@ -3444,14 +3849,23 @@ class PipelineExecutorChainTest {
     }
 
     private PipelineRun seedV2Run(PipelineDefinition definition) {
-        return seedV2Run(definition, false);
+        return seedV2Run(TENANT, definition);
+    }
+
+    private PipelineRun seedV2Run(TenantId tenant, PipelineDefinition definition) {
+        return seedV2Run(tenant, definition, false, false);
     }
 
     private PipelineRun seedV2Run(PipelineDefinition definition, boolean deliveryFailureAffectsRun) {
-        return seedV2Run(definition, deliveryFailureAffectsRun, false);
+        return seedV2Run(TENANT, definition, deliveryFailureAffectsRun, false);
     }
 
     private PipelineRun seedV2Run(PipelineDefinition definition, boolean deliveryFailureAffectsRun, boolean dryRun) {
+        return seedV2Run(TENANT, definition, deliveryFailureAffectsRun, dryRun);
+    }
+
+    private PipelineRun seedV2Run(
+            TenantId tenant, PipelineDefinition definition, boolean deliveryFailureAffectsRun, boolean dryRun) {
         store.createDefinition(definition);
         UUID id = UUID.randomUUID();
         PipelineDefinitionSnapshot snapshot = PipelineDefinitionSnapshot.of(definition, deliveryFailureAffectsRun)
@@ -3467,7 +3881,7 @@ class PipelineExecutorChainTest {
                         definition,
                         new PipelineRun(
                                 id,
-                                TENANT.value(),
+                                tenant.value(),
                                 definition.id(),
                                 1,
                                 PipelineJson.writeSnapshot(snapshot),
@@ -3495,10 +3909,15 @@ class PipelineExecutorChainTest {
 
     private static List<PipelineStageDefinition> stageDefinitions(
             UUID definitionId, boolean v2, PipelineStageSnapshot... stages) {
+        return stageDefinitions(TENANT.value(), definitionId, v2, stages);
+    }
+
+    private static List<PipelineStageDefinition> stageDefinitions(
+            UUID tenantId, UUID definitionId, boolean v2, PipelineStageSnapshot... stages) {
         return java.util.Arrays.stream(stages)
                 .map(stage -> new PipelineStageDefinition(
                         UUID.randomUUID(),
-                        TENANT.value(),
+                        tenantId,
                         definitionId,
                         stage.stageKey(),
                         stage.kind(),
@@ -3523,15 +3942,25 @@ class PipelineExecutorChainTest {
     }
 
     private static PipelineDefinition definitionV2(PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
-        return definitionV2("v2-graph", options, stages);
+        return definitionV2(TENANT, options, stages);
+    }
+
+    private static PipelineDefinition definitionV2(
+            TenantId tenant, PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
+        return definitionV2(tenant, "v2-graph", options, stages);
     }
 
     private static PipelineDefinition definitionV2(
             String name, PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
+        return definitionV2(TENANT, name, options, stages);
+    }
+
+    private static PipelineDefinition definitionV2(
+            TenantId tenant, String name, PipelineDefinitionOptions options, PipelineStageSnapshot... stages) {
         UUID definitionId = UUID.randomUUID();
-        List<PipelineStageDefinition> rows = stageDefinitions(definitionId, true, stages);
+        List<PipelineStageDefinition> rows = stageDefinitions(tenant.value(), definitionId, true, stages);
         return new PipelineDefinition(
-                definitionId, TENANT.value(), name, "", true, 1, 1, "owner", AT, "owner", AT, null, rows, options);
+                definitionId, tenant.value(), name, "", true, 1, 1, "owner", AT, "owner", AT, null, rows, options);
     }
 
     private static PipelineStageSnapshot stageV2Orchestrated(

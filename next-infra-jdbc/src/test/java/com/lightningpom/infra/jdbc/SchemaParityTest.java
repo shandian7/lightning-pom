@@ -223,6 +223,8 @@ class SchemaParityTest {
                         "pipeline_resource_lock",
                         "pipeline_concurrency_policy",
                         "pipeline_subrun_event",
+                        "pipeline_cross_tenant_run_link",
+                        "pipeline_cross_tenant_artifact_link",
                         "pipeline_approval_vote",
                         "pipeline_definition_revision",
                         "pipeline_simulation",

@@ -29,10 +29,10 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 
 ## Current baselines
 
-- Contract counts: tenant actions 54 / platform actions 4, menu buttons 34, tables **99**, audit verbs **178**.
-- Console tests: 472 tests across 90 files.
-- Console coverage: 69.31% lines, 66.44% functions, 60.24% branches and 67.98% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements).
-- Console bundle: 2,977,294 bytes across 48 chunks; largest chunk 388,816 bytes.
+- Contract counts: tenant actions 54 / platform actions 4, menu buttons 34, tables **101**, audit verbs **178**.
+- Console tests: 475 tests across 90 files.
+- Console coverage: 69.35% lines, 66.45% functions, 60.37% branches and 68.03% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements).
+- Console bundle: 2,979,691 bytes across 48 chunks; largest chunk 388,816 bytes.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Real-engine gates
@@ -40,7 +40,7 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 The default gate still skips live MySQL, live Nacos and real-browser cases visibly. Those skips are not passing measurements. One command runs the exact tests behind each skip:
 
 ```bash
-bash tools/real-engines.sh mysql     # 21 MySQL-conditional classes; needs MySQL 26 on 127.0.0.1:3306
+bash tools/real-engines.sh mysql     # 22 MySQL-conditional classes; needs MySQL 26 on 127.0.0.1:3306
 bash tools/real-engines.sh browser   # ui-tests profile + headless Chrome; needs pnpm and Chrome
 bash tools/real-engines.sh nacos     # ClusterConfigOnNacosTest; needs LIGHTNINGPOM_NACOS_ADDR/NAMESPACE
 ```

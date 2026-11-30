@@ -71,7 +71,10 @@ class ExceptionSwallowInventoryTest {
             // 66 -> 69 on 2026-11-28: sub-pipeline submission, synchronous mapping and ASYNC event replay are
             // three adapter boundaries. They must turn any child/store failure into a named stage failure or a
             // logged event failure rather than aborting the executor sweep; JSON-only catches were narrowed.
-            "next-control-plane", 69,
+            // 69 -> 71 on 2026-11-30: cross-tenant synchronous mapping and ASYNC link replay are two more
+            // adapter boundaries. A malformed child snapshot or a store failure must become SUBPIPELINE_OUTPUT_INVALID
+            // or a leased retry/FAILED link, never escape the sweep and starve every later run.
+            "next-control-plane", 71,
             // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
             // air-gapped `file:` branch (the ceiling moves only with the reason written here).
             // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline

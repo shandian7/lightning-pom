@@ -470,6 +470,12 @@ public class JdbcPipelineStore implements PipelineStore {
     private static final String SET_STAGE_OUTPUTS =
             "UPDATE pipeline_stage_run SET outputs_json = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ?";
+    private static final String SET_STAGE_OUTPUTS_IF_ACTIVE =
+            "UPDATE pipeline_stage_run SET outputs_json = ?, updated_at_epoch_millis = ?"
+                    + " WHERE tenant_id = ? AND run_id = ? AND id = ? AND status IN ('QUEUED','RUNNING')"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_run r WHERE r.tenant_id = pipeline_stage_run.tenant_id"
+                    + " AND r.id = pipeline_stage_run.run_id AND r.fencing_token = ?"
+                    + " AND r.status IN ('QUEUED','RUNNING','PAUSED','CANCELLING'))";
     private static final String SELECT_STAGE_SNAPSHOT =
             "SELECT definition_snapshot_json FROM pipeline_run WHERE tenant_id = ? AND id = ?";
     private static final String INSERT_MAPPED_ARTIFACT =
@@ -1427,6 +1433,20 @@ public class JdbcPipelineStore implements PipelineStore {
     public boolean setStageOutputs(UUID tenantId, UUID stageRunId, String outputsJson, Instant now) {
         return jdbc.update(
                         SET_STAGE_OUTPUTS, outputsJson, now.toEpochMilli(), tenantId.toString(), stageRunId.toString())
+                == 1;
+    }
+
+    @Override
+    public boolean setStageOutputsIfActive(
+            UUID tenantId, UUID runId, UUID stageRunId, long runToken, String outputsJson, Instant now) {
+        return jdbc.update(
+                        SET_STAGE_OUTPUTS_IF_ACTIVE,
+                        outputsJson,
+                        now.toEpochMilli(),
+                        tenantId.toString(),
+                        runId.toString(),
+                        stageRunId.toString(),
+                        runToken)
                 == 1;
     }
 

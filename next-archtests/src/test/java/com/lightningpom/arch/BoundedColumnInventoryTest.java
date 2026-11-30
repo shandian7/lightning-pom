@@ -1445,6 +1445,30 @@ class BoundedColumnInventoryTest {
         uuids.put(
                 "pipeline_subrun_event",
                 List.of("tenant_id", "id", "parent_run_id", "parent_stage_run_id", "sub_run_id"));
+        uuids.put(
+                "pipeline_cross_tenant_run_link",
+                List.of(
+                        "id",
+                        "parent_tenant_id",
+                        "parent_run_id",
+                        "parent_stage_run_id",
+                        "parent_definition_id",
+                        "child_tenant_id",
+                        "child_run_id",
+                        "child_definition_id",
+                        "grant_id"));
+        uuids.put(
+                "pipeline_cross_tenant_artifact_link",
+                List.of(
+                        "id",
+                        "run_link_id",
+                        "parent_tenant_id",
+                        "parent_run_id",
+                        "parent_stage_run_id",
+                        "child_tenant_id",
+                        "child_run_id",
+                        "child_stage_run_id",
+                        "artifact_index_id"));
         uuids.put("pipeline_approval_vote", List.of("tenant_id", "approval_id"));
         uuids.put("pipeline_stage_retry_request", List.of("tenant_id", "id", "run_id", "stage_run_id"));
         uuids.put("pipeline_definition_revision", List.of("tenant_id", "definition_id"));
@@ -1471,6 +1495,9 @@ class BoundedColumnInventoryTest {
         bounded.put("pipeline_resource_lock", List.of("lock_key", "holder_type"));
         bounded.put("pipeline_concurrency_policy", List.of("scope", "scope_key", "updated_by"));
         bounded.put("pipeline_subrun_event", List.of("claim_token", "state"));
+        bounded.put(
+                "pipeline_cross_tenant_run_link",
+                List.of("instance_key", "mode", "state", "claim_token", "last_error"));
         bounded.put("pipeline_approval_vote", List.of("approver_id", "comment", "decision"));
         bounded.put(
                 "pipeline_stage_retry_request",
@@ -1498,6 +1525,10 @@ class BoundedColumnInventoryTest {
         out.put("pipeline_resource_lock.holder_type", "enum|RUN/STAGE, checked against the column and its CHECK");
         out.put(
                 "pipeline_subrun_event.state",
+                "enum|PENDING/CLAIMED/APPLIED/FAILED, checked against the column and its CHECK");
+        out.put("pipeline_cross_tenant_run_link.mode", "enum|SYNC/ASYNC, checked against the column and its CHECK");
+        out.put(
+                "pipeline_cross_tenant_run_link.state",
                 "enum|PENDING/CLAIMED/APPLIED/FAILED, checked against the column and its CHECK");
     }
 
@@ -1658,6 +1689,8 @@ class BoundedColumnInventoryTest {
         enums.put("pipeline_queue_item.subject_type", Set.of("RUN", "STAGE"));
         enums.put("pipeline_resource_lock.holder_type", Set.of("RUN", "STAGE"));
         enums.put("pipeline_subrun_event.state", Set.of("PENDING", "CLAIMED", "APPLIED", "FAILED"));
+        enums.put("pipeline_cross_tenant_run_link.mode", Set.of("SYNC", "ASYNC"));
+        enums.put("pipeline_cross_tenant_run_link.state", Set.of("PENDING", "CLAIMED", "APPLIED", "FAILED"));
         for (Map.Entry<String, Set<String>> family : enums.entrySet()) {
             int declared = widthOf(scanned, family.getKey());
             int widest =
@@ -1813,6 +1846,8 @@ class BoundedColumnInventoryTest {
         expected.put("pipeline_queue_item.subject_type", Set.of("RUN", "STAGE"));
         expected.put("pipeline_resource_lock.holder_type", Set.of("RUN", "STAGE"));
         expected.put("pipeline_subrun_event.state", Set.of("PENDING", "CLAIMED", "APPLIED", "FAILED"));
+        expected.put("pipeline_cross_tenant_run_link.mode", Set.of("SYNC", "ASYNC"));
+        expected.put("pipeline_cross_tenant_run_link.state", Set.of("PENDING", "CLAIMED", "APPLIED", "FAILED"));
         for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
             Set<String> declared = checked.get(entry.getKey());
             assertNotNull(

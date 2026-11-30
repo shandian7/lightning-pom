@@ -17,6 +17,9 @@ public interface PipelineGrantStore {
 
     Optional<PipelineGrant> find(UUID tenantId, UUID grantId);
 
+    /** Locks one mirror when the caller is inside a unit of work. */
+    Optional<PipelineGrant> findForUpdate(UUID tenantId, UUID grantId);
+
     /** The mirror row a counterparty already filed for the same pair and direction. */
     Optional<PipelineGrant> findByScope(
             UUID tenantId,

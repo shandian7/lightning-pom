@@ -27,6 +27,8 @@ import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
@@ -38,11 +40,13 @@ import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunIf;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageConfig;
+import com.lightningpom.core.pipeline.PipelineStageExecution;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
@@ -453,6 +457,109 @@ class PipelineCancellationDispatcherTest {
         assertEquals(
                 PipelineStageStatus.CANCELLED,
                 store.findStage(TENANT.value(), stage.id()).orElseThrow().status());
+    }
+
+    @Test
+    void aCrossTenantChildIsResolvedFromTheLinkEvenWhenTheStageCacheIsEmpty() {
+        PipelineStore store = mock(PipelineStore.class);
+        PipelineCrossTenantRunLinkStore links = mock(PipelineCrossTenantRunLinkStore.class);
+        PipelineCancellationDispatcher crossDispatcher = new PipelineCancellationDispatcher(
+                store,
+                mock(BuildGateway.class),
+                mock(CommandGateway.class),
+                mock(BuildReleaseStore.class),
+                mock(CommandRunStore.class),
+                mock(BuildRunStore.class),
+                mock(AgentStore.class),
+                mock(CancelBuildRunUseCase.class),
+                mock(CancelBuildReleaseUseCase.class),
+                new PipelineExecutionIdentity(),
+                mock(AuditRecorder.class),
+                mock(UnitOfWork.class),
+                Clock.fixed(AT, ZoneOffset.UTC));
+        crossDispatcher.configureCrossTenant(links);
+        TenantId callee = new TenantId(UUID.randomUUID());
+        UUID parentRunId = UUID.randomUUID();
+        UUID parentStageRunId = UUID.randomUUID();
+        UUID childRunId = UUID.randomUUID();
+        PipelineStageSnapshot definition = new PipelineStageSnapshot(
+                "child",
+                PipelineStageKind.PIPELINE,
+                0,
+                1,
+                PipelineStageConfig.empty(),
+                PipelineFailurePolicy.STOP,
+                PipelineRunIf.ON_SUCCESS,
+                60,
+                true,
+                null,
+                List.of(),
+                new PipelineStageOrchestration(
+                        null,
+                        PipelineJoin.all(),
+                        null,
+                        null,
+                        null,
+                        new PipelineSubPipeline(
+                                UUID.randomUUID().toString(),
+                                null,
+                                PipelineSubPipeline.Mode.SYNC,
+                                Map.of(),
+                                Map.of(),
+                                Map.of(),
+                                true),
+                        List.of(),
+                        null,
+                        null));
+        PipelineRun parent = mock(PipelineRun.class);
+        when(parent.id()).thenReturn(parentRunId);
+        when(parent.tenantId()).thenReturn(TENANT.value());
+        when(parent.cancelDeadlineAt()).thenReturn(null);
+        when(parent.definitionSnapshotJson())
+                .thenReturn(PipelineJson.writeSnapshot(
+                        new PipelineDefinitionSnapshot("parent", "", true, 1, List.of(definition), false)));
+        PipelineStageRun stage = mock(PipelineStageRun.class);
+        when(stage.id()).thenReturn(parentStageRunId);
+        when(stage.stageKey()).thenReturn("child");
+        when(stage.status()).thenReturn(PipelineStageStatus.RUNNING);
+        when(stage.cancelRequestedAt()).thenReturn(AT);
+        when(stage.cancelAckAt()).thenReturn(null);
+        when(stage.execution()).thenReturn(PipelineStageExecution.attemptDefaults());
+        PipelineCrossTenantRunLink link = new PipelineCrossTenantRunLink(
+                UUID.randomUUID(),
+                TENANT.value(),
+                parentRunId,
+                parentStageRunId,
+                UUID.randomUUID(),
+                callee.value(),
+                childRunId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "",
+                1,
+                PipelineCrossTenantRunLink.Mode.SYNC,
+                PipelineCrossTenantRunLink.State.PENDING,
+                0,
+                AT,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT);
+        when(links.find(TENANT.value(), parentRunId, parentStageRunId)).thenReturn(Optional.of(link));
+        PipelineRun child = mock(PipelineRun.class);
+        when(child.tenantId()).thenReturn(callee.value());
+        when(child.id()).thenReturn(childRunId);
+        when(child.isTerminal()).thenReturn(false);
+        when(child.cancelRequestedAt()).thenReturn(null);
+        when(store.findRun(callee.value(), childRunId)).thenReturn(Optional.of(child));
+        when(store.requestRunCancel(eq(callee.value()), eq(childRunId), any(), eq(AT)))
+                .thenReturn(true);
+
+        crossDispatcher.dispatchStage(parent, stage);
+
+        verify(store).requestRunCancel(eq(callee.value()), eq(childRunId), any(), eq(AT));
     }
 
     private static BuildRun runningBuild(UUID id, UUID configId, Instant cancelRequestedAt) {

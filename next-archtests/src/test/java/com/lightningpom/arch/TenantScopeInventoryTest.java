@@ -78,6 +78,8 @@ class TenantScopeInventoryTest {
             "pipeline_resource_lock",
             "pipeline_concurrency_policy",
             "pipeline_subrun_event",
+            "pipeline_cross_tenant_run_link",
+            "pipeline_cross_tenant_artifact_link",
             "pipeline_approval_vote",
             "pipeline_definition_revision",
             "pipeline_simulation",
@@ -412,6 +414,10 @@ class TenantScopeInventoryTest {
                 "JdbcPipelineSubRunEventStore.SELECT_DUE_EVENTS",
                 "the ASYNC replay sweep is fleet-wide by design: every instance must see terminal child-run"
                         + " events, while the event id, tenant id and claim token fence the row it applies");
+        out.put(
+                "JdbcPipelineCrossTenantRunLinkStore.SELECT_DUE",
+                "the cross-tenant ASYNC replay sweep is fleet-wide by design: every instance must see terminal"
+                        + " child runs, while the parent tenant, stage id and claim token fence the row it applies");
         out.put(
                 "JdbcPipelineStore.SELECT_DUE_STAGES",
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"

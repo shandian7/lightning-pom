@@ -17,12 +17,15 @@ import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineChainEnqueuer;
 import com.lightningpom.core.pipeline.PipelineChainStore;
+import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLinkStore;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
 import com.lightningpom.core.pipeline.PipelineGraphValidator;
 import com.lightningpom.core.pipeline.PipelineSimulationStore;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineSubPipelineCallResolver;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
 import com.lightningpom.core.pipeline.PipelineTemplateBindingCatalog;
 import com.lightningpom.core.pipeline.PipelineTemplateShareStore;
@@ -49,6 +52,8 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineAdmissionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineApprovalStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineChainStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineCrossTenantArtifactLinkStore;
+import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineCrossTenantRunLinkStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineDefinitionRevisionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineGrantStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineSimulationStore;
@@ -177,6 +182,16 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    PipelineCrossTenantRunLinkStore pipelineCrossTenantRunLinkStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineCrossTenantRunLinkStore(jdbc);
+    }
+
+    @Bean
+    PipelineCrossTenantArtifactLinkStore pipelineCrossTenantArtifactLinkStore(JdbcTemplate jdbc) {
+        return new JdbcPipelineCrossTenantArtifactLinkStore(jdbc);
+    }
+
+    @Bean
     PipelineSimulationStore pipelineSimulationStore(JdbcTemplate jdbc) {
         return new JdbcPipelineSimulationStore(jdbc);
     }
@@ -274,6 +289,16 @@ public class PipelineConfiguration {
     }
 
     @Bean
+    PipelineSubPipelineCallResolver pipelineSubPipelineCallResolver(
+            PipelineStore store,
+            PipelineDefinitionRevisionStore revisionStore,
+            PipelineGrantStore grants,
+            PipelineFeatures features,
+            Clock clock) {
+        return new PipelineSubPipelineCallResolver(store, revisionStore, grants, features, clock);
+    }
+
+    @Bean
     ManagePipelinesUseCase managePipelinesUseCase(
             PipelineStore store,
             PipelineValidator validator,
@@ -302,7 +327,9 @@ public class PipelineConfiguration {
                     boolean deliveryFailureAffectsRun,
             PipelineFeatures features,
             PipelineAdmissionStore admission,
-            @Value("${lightningpom.pipeline.queue.max-depth:1000}") int maxQueueDepth) {
+            @Value("${lightningpom.pipeline.queue.max-depth:1000}") int maxQueueDepth,
+            PipelineGrantStore grants,
+            PipelineCrossTenantRunLinkStore crossTenantRuns) {
         return new RunPipelineUseCase(
                 store,
                 validator,
@@ -313,7 +340,9 @@ public class PipelineConfiguration {
                 deliveryFailureAffectsRun,
                 features,
                 admission,
-                maxQueueDepth);
+                maxQueueDepth,
+                grants,
+                crossTenantRuns);
     }
 
     @Bean
@@ -343,8 +372,9 @@ public class PipelineConfiguration {
             PipelineGrantStore grants,
             PipelineFeatures features,
             AuditRecorder audit,
-            Clock clock) {
-        return new ViewPipelineUseCase(store, grants, features, audit, clock);
+            Clock clock,
+            PipelineCrossTenantRunLinkStore crossTenantRuns) {
+        return new ViewPipelineUseCase(store, grants, features, audit, clock, crossTenantRuns);
     }
 
     @Bean

@@ -102,6 +102,12 @@ class ConditionalTestInventoryTest {
                         + " owner, and the acknowledgement that closes a stage; §10 is where the server is"
                         + " configured"));
         out.add(new Row(
+                "next-infra-jdbc.MysqlPipelineCrossTenantStoreTest",
+                MYSQL_URL,
+                1,
+                "the cross-tenant link lease, fencing token and immutable artifact reference are proved on InnoDB"
+                        + " rather than SQLite; the real-engine gate of §10 supplies the server"));
+        out.add(new Row(
                 "next-infra-jdbc.MysqlDialectTest",
                 MYSQL_URL,
                 1,
@@ -398,12 +404,12 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                34,
+                35,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
         assertEquals(
-                21,
+                22,
                 mysql,
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");
@@ -460,6 +466,11 @@ class ConditionalTestInventoryTest {
      * SQLite driver, so its start needs MySQL); the standalone Linux/macOS verify is the run that starts the
      * delivered process. The same change taught this scanner to read {@code assumeFalse}, which it had been
      * missing while claiming to count every {@code Assumptions} call.
+     *
+     * <p>34 -> 35 and 21 -> 22 on 2026-11-30: {@code MysqlPipelineCrossTenantStoreTest} proves the
+     * cross-tenant link lease, fencing token and immutable artifact reference on InnoDB. The SQLite
+     * witness beside it cannot prove Connector/J contention or the clustered foreign keys; §10 supplies
+     * the server for this class.
      */
     private static Map<String, Set<String>> scan() throws IOException {
         Map<String, Set<String>> out = new TreeMap<>();

@@ -195,6 +195,9 @@ public interface PipelineStore {
 
     boolean setStageOutputs(UUID tenantId, UUID stageRunId, String outputsJson, Instant now);
 
+    boolean setStageOutputsIfActive(
+            UUID tenantId, UUID runId, UUID stageRunId, long runToken, String outputsJson, Instant now);
+
     boolean setRunOutputs(UUID tenantId, UUID runId, String outputsJson, Instant now);
 
     boolean linkStageSubRun(UUID tenantId, UUID stageRunId, long runToken, UUID subRunId, Instant at);

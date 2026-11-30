@@ -1361,6 +1361,7 @@ export const API_RECORD_FIELDS = {
     'errorMessage',
     'startedAtEpochMillis',
     'endedAtEpochMillis',
+    'outputsAllowed',
     'outputs',
   ],
   'CsrfView': [
@@ -1821,6 +1822,8 @@ export const API_RECORD_FIELDS = {
     'queueState',
     'concurrencyKey',
     'subRunId',
+    'subRunTenantId',
+    'subRunDefinitionId',
     'blockingReason',
     'outputs',
   ],
@@ -3295,6 +3298,7 @@ export const API_RECORD_TYPES = {
     'errorMessage': 'string',
     'startedAtEpochMillis': 'number',
     'endedAtEpochMillis': 'number',
+    'outputsAllowed': 'boolean',
     'outputs': 'unknown',
   },
   'CsrfView': {
@@ -3755,6 +3759,8 @@ export const API_RECORD_TYPES = {
     'queueState': 'string',
     'concurrencyKey': 'string',
     'subRunId': 'string',
+    'subRunTenantId': 'string',
+    'subRunDefinitionId': 'string',
     'blockingReason': 'string',
     'outputs': 'unknown',
   },

@@ -149,6 +149,18 @@ WHERE tenant_id = ? AND run_id = ?;
 - 实例化请求的 `resourceBindings` 必须精确覆盖全部占位符，且每个 `BUILD_CONFIG/SCRIPT/AGENT/CHANNEL/SECRET` 都属于接收方租户；缺失、重复、越权或类型不符返回 `PIPELINE_TEMPLATE_BINDING_INVALID`(422)。单模板最多共享给 50 个租户。
 - 共享审计动词为 `pipeline.template.share/approve/revoke`；实例化由定义创建路径记 `pipeline.template.instantiate`，所有者侧在共享 id 上记 `outcome=instantiate`。
 
+### 10.1 跨租户子流水线执行
+
+- 新提交前同时校验 A 租户 OUTBOUND 与 B 租户 INBOUND 的 `CALL` grant；创建事务内按租户/ grant id 固定顺序加锁并复检。run 创建后撤销或过期只阻止新提交，不取消已有子 run。
+- 子 run 的 `tenant_id` 为 B，`parent_run_id/root_run_id/parent_stage_run_id` 不指向 A；跨租户关系以 `pipeline_cross_tenant_run_link` 为权威，`pipeline_stage_run.sub_run_id` 只是兼容缓存。
+- SYNC 在父阶段观察事务内映射 outputs/artifact references 并标记 link `APPLIED`；ASYNC 父阶段提交即成功，结果由 link 的 `PENDING/CLAIMED/APPLIED/FAILED`、30 秒 lease 与 token CAS 回传。
+- `pipeline_cross_tenant_artifact_link` 只保存 B 产物引用，不复制产物、不把 B 产物伪装成 A 产物；本批不新增跨租户 RELEASE 自动投递或代理下载。
+- 取消父 run 时，core 取消树与 cancellation dispatcher 都按 link 找到 B 子 run；`cancelChildren=false` 保持不级联。取消不重新校验 grant。
+- 父图只在调用方具有双边 `READ_STATUS` 时返回子 run 跳转字段；摘要 outputs 还需双边 `READ_OUTPUT`。`CALL` 不隐含任何读权限。
+- ASYNC 回传失败先查 link 的 `state/attempts/next_attempt_at_epoch_millis/claim_expires_at_epoch_millis/last_error`。临时失败按退避重试，超过 8 次标记 `FAILED`，父图显示 `SUBPIPELINE_CALLBACK_FAILED`；不要手工改成 `APPLIED`，outputs 与 artifact references 必须同事务应用。
+- 关注 `pipeline_cross_tenant_subrun_total{status}`、`pipeline_cross_tenant_replay_retry_total`、`pipeline_cross_tenant_replay_failed_total` 与 `pipeline_scheduler_tick_seconds`。
+- 回滚时先关闭 `lightningpom.pipeline.cross-tenant.enabled`：拒绝新跨租户提交，已有 link 的观察、回放与取消继续；V142 只新增表，旧代码会忽略，不需要 drop 迁移。
+
 ## 11. 三期矩阵、循环、子流水线与干跑（3C 已交付）
 
 - 矩阵/循环复合 `instanceKey` 包含阶段、轴值、迭代索引与 target；恢复时不得重新计算成另一组键。矩阵展开与 FOR_EACH 列表在阶段就绪时冻结，WHILE 逐轮推进并把下一实例追加到父行计划。

@@ -57,6 +57,7 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
   const [exit, setExit] = useState<{ exitCode: number | null; failed: string | null } | null>(null);
   const [stdin, setStdin] = useState('');
   const pollRef = useRef<number | null>(null);
+  const pendingPoll = useRef<{ id: string; container: string; delay: number } | null>(null);
   const lastSeqRef = useRef(0);
   const transcriptBytes = useRef(0);
   const preRef = useRef<HTMLPreElement>(null);
@@ -66,6 +67,7 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
       window.clearTimeout(pollRef.current);
       pollRef.current = null;
     }
+    pendingPoll.current = null;
   }, []);
 
   const forgetSession = useCallback(() => {
@@ -76,8 +78,13 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
   const schedule = useCallback(
     (id: string, container: string, delay: number) => {
       clearPoll();
+      pendingPoll.current = { id, container, delay };
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
       pollRef.current = window.setTimeout(() => {
         pollRef.current = null;
+        pendingPoll.current = null;
         void (async () => {
           let answer: Awaited<ReturnType<typeof viewExec>>;
           try {
@@ -132,6 +139,21 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
     },
     [agent.id, clearPoll, forgetSession, onFailure],
   );
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        pendingPoll.current !== null &&
+        pollRef.current === null
+      ) {
+        const pending = pendingPoll.current;
+        schedule(pending.id, pending.container, pending.delay);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [schedule]);
 
   useEffect(() => {
     // A session this pane opened on an earlier mount: re-attach instead of leaving it unnamed. The view

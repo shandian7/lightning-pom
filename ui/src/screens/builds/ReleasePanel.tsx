@@ -1,7 +1,7 @@
 import { PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Empty, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   cancelBuildRelease,
   DEFAULT_PAGE_SIZE,
@@ -63,10 +63,25 @@ export function ReleasePanel(props: {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [stepsFor, setStepsFor] = useState<BuildReleaseView | null>(null);
+  const [stepsForId, setStepsForId] = useState<string | null>(null);
+  const [stepsSnapshot, setStepsSnapshot] = useState<BuildReleaseView | null>(null);
   const [rollbackFor, setRollbackFor] = useState<BuildReleaseView | null>(null);
   const [formFor, setFormFor] = useState<FormRequest | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const runsRef = useRef(new Set<string>());
+
+  const openSteps = useCallback((batch: BuildReleaseView) => {
+    setStepsForId(batch.id);
+    setStepsSnapshot(batch);
+  }, []);
+  const closeSteps = useCallback(() => {
+    setStepsForId(null);
+    setStepsSnapshot(null);
+  }, []);
+  const applyRuns = useCallback((rows: BuildRunSummary[]) => {
+    setRuns(rows);
+    runsRef.current = new Set(rows.map((run) => run.id));
+  }, []);
 
   useEffect(() => {
     if (props.autoOpenBatchId == null) {
@@ -76,11 +91,11 @@ export function ReleasePanel(props: {
       batches?.find((candidate) => candidate.id === props.autoOpenBatchId) ??
       history?.find((candidate) => candidate.id === props.autoOpenBatchId);
     if (batch != null) {
-      setStepsFor(batch);
+      openSteps(batch);
     }
-  }, [batches, history, props.autoOpenBatchId]);
+  }, [batches, history, props.autoOpenBatchId, openSteps]);
 
-  const reload = useCallback(async (): Promise<boolean> => {
+  const reloadFull = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     const [batchAnswer, runsAnswer, agentAnswer] = await Promise.all([
       listConfigBuildReleases(props.config.id, pageNo, pageSize),
@@ -97,7 +112,7 @@ export function ReleasePanel(props: {
     if (isFailure(runsAnswer) || isFailure(agentAnswer)) {
       good = false;
     } else {
-      setRuns(runsAnswer.records);
+      applyRuns(runsAnswer.records);
       setAgents(agentAnswer.records);
     }
     if (good) {
@@ -105,7 +120,27 @@ export function ReleasePanel(props: {
     }
     setLoading(false);
     return good;
-  }, [onHistoryFailure, props.config.id, pageNo, pageSize]);
+  }, [applyRuns, onHistoryFailure, props.config.id, pageNo, pageSize]);
+
+  const pollBatch = useCallback(async (): Promise<boolean> => {
+    const answer = await listConfigBuildReleases(props.config.id, pageNo, pageSize);
+    if (isFailure(answer)) {
+      onHistoryFailure(answer);
+      return false;
+    }
+    setBatchPage(answer);
+    const hasNewRun = answer.records.some((batch) => !runsRef.current.has(batch.runId));
+    if (hasNewRun) {
+      const runsAnswer = await listBuildRuns(props.config.id, 1, 200);
+      if (isFailure(runsAnswer)) {
+        onHistoryFailure(runsAnswer);
+        return false;
+      }
+      applyRuns(runsAnswer.records);
+    }
+    onHistoryFailure(null);
+    return true;
+  }, [applyRuns, onHistoryFailure, pageNo, pageSize, props.config.id]);
 
   // The rollback picker needs the whole history, not the page on screen. Reading it inside `reload` made
   // every poll of a running batch fire up to 21 serial requests; this runs on configuration or epoch
@@ -124,13 +159,24 @@ export function ReleasePanel(props: {
       }
       let all = first.records;
       const pages = Math.min(first.pages, 20);
-      for (let current = 2; current <= pages; current += 1) {
-        const next = await listConfigBuildReleases(props.config.id, current, 200);
-        if (!alive) {
-          return;
+      const results: Awaited<ReturnType<typeof listConfigBuildReleases>>[] = [];
+      results[1] = first;
+      let nextPage = 2;
+      const workers = Array.from({ length: Math.min(3, Math.max(0, pages - 1)) }, async () => {
+        while (nextPage <= pages) {
+          const current = nextPage;
+          nextPage += 1;
+          results[current] = await listConfigBuildReleases(props.config.id, current, 200);
         }
-        if (isFailure(next)) {
-          onHistoryFailure(next);
+      });
+      await Promise.all(workers);
+      if (!alive) {
+        return;
+      }
+      for (let current = 2; current <= pages; current += 1) {
+        const next = results[current];
+        if (!next || isFailure(next)) {
+          if (next) onHistoryFailure(next);
           return;
         }
         all = all.concat(next.records);
@@ -147,9 +193,10 @@ export function ReleasePanel(props: {
     };
   }, [historyEpoch, onHistoryFailure, props.config.id]);
 
-  const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
+  const { refresh, lastReadAt, stale } = useLiveRefresh(reloadFull, {
     subject: `${props.config.id}:${pageNo}:${pageSize}`,
     active: batches?.some((batch) => batch.status === 'RUNNING') === true,
+    pollRead: pollBatch,
   });
 
   const agentName = useCallback(
@@ -310,7 +357,7 @@ export function ReleasePanel(props: {
         const previous = previousSuccess(batch);
         return (
           <Space size={4} wrap>
-            <Button size="small" onClick={() => setStepsFor(batch)}>
+            <Button size="small" onClick={() => openSteps(batch)}>
               {t('builds.history.logs')}
             </Button>
             {batch.status !== 'RUNNING' ? (
@@ -407,6 +454,12 @@ export function ReleasePanel(props: {
   ];
 
   const releasable = runs.filter((run) => run.status === 'SUCCEEDED');
+  const stepsFor =
+    stepsForId === null
+      ? null
+      : (batches?.find((batch) => batch.id === stepsForId) ??
+        history?.find((batch) => batch.id === stepsForId) ??
+        stepsSnapshot);
 
   return (
     <>
@@ -546,7 +599,7 @@ export function ReleasePanel(props: {
           release={stepsFor}
           agentName={agentName}
           report={props.report}
-          onClose={() => setStepsFor(null)}
+          onClose={closeSteps}
         />
       )}
       {rollbackFor === null ? null : (

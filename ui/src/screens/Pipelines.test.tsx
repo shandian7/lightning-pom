@@ -297,6 +297,32 @@ describe('pipeline screens', () => {
     expect(calls.some((call) => call.url.includes('/stages/stage-1/logs?afterSeq=1'))).toBe(true);
   });
 
+  it('waits for the next log poll after catching up instead of immediately requesting another page', async () => {
+    const base = answer;
+    answer = async (url, init) => {
+      if (url.includes('/logs?')) {
+        return json({
+          entries: [{ seq: 1, stream: 'STDOUT', text: 'caught-up' }],
+          nextSeq: 2,
+          done: false,
+          truncated: false,
+        });
+      }
+      return base(url, init);
+    };
+    const user = userEvent.setup();
+    setHash('#/pipelines/runs/pipe-1/run-1');
+    renderWith();
+
+    await screen.findByText(/build-app/);
+    await user.click(screen.getByRole('button', { name: /日\s*志/ }));
+    expect(await screen.findByText(/caught-up/)).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    });
+    expect(calls.filter((call) => call.url.includes('/stages/stage-1/logs?'))).toHaveLength(1);
+  });
+
   it('shows approval details and submits a configured approver decision', async () => {
     const user = userEvent.setup();
     setHash('#/pipelines/runs/pipe-1/run-1');
@@ -409,6 +435,44 @@ describe('pipeline screens', () => {
       }),
     );
     await waitFor(() => expect(calls.some((call) => call.method === 'DELETE')).toBe(true));
+  });
+
+  it('does not prefetch templates when the graph editor is disabled', async () => {
+    const base = answer;
+    let templateReads = 0;
+    answer = async (url, init) => {
+      if (url.startsWith('/api/v1/pipelines?')) {
+        return json({
+          records: [{ ...SUMMARY, graphEditorEnabled: false }],
+          total: 1,
+          size: 10,
+          current: 1,
+          pages: 1,
+        });
+      }
+      if (url.startsWith('/api/v1/pipeline-templates?')) {
+        templateReads += 1;
+        return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+      }
+      if (/\/api\/v1\/(build-configs|scripts|agents|alert-channels)\?/.test(url)) {
+        return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+      }
+      return base(url, init);
+    };
+    const user = userEvent.setup();
+    setHash('#/pipelines');
+    renderWith();
+
+    await screen.findByText('release');
+    await user.click(screen.getByRole('button', { name: /新建流水线/ }));
+    await waitFor(() => {
+      expect(
+        calls.filter((call) =>
+          /\/api\/v1\/(build-configs|scripts|agents|alert-channels)\?/.test(call.url),
+        ),
+      ).toHaveLength(4);
+    });
+    expect(templateReads).toBe(0);
   });
 
   it('creates a linear four-kind definition and normalizes its JSON maps', {
@@ -544,12 +608,13 @@ describe('pipeline screens', () => {
     await waitFor(() => expect(screen.getAllByRole('combobox', { name: '类型' })).toHaveLength(4));
     await pick(screen.getAllByRole('combobox', { name: '类型' })[3] as HTMLElement, 'NOTIFY');
 
-    const variables = screen.getAllByLabelText('变量（JSON）').at(-1) as HTMLElement;
+    const variables = screen.getAllByLabelText('变量（JSON）').at(-1) as HTMLTextAreaElement;
     fireEvent.change(variables, { target: { value: '{"version":"1.0"}' } });
-    fireEvent.change(screen.getByLabelText('环境变量（JSON）'), { target: { value: '[]' } });
-    fireEvent.change(screen.getByLabelText('环境变量（JSON）'), {
-      target: { value: '{"MODE":"prod"}' },
-    });
+    expect(variables.value).toBe('{"version":"1.0"}');
+    const environment = screen.getByLabelText('环境变量（JSON）') as HTMLTextAreaElement;
+    fireEvent.change(environment, { target: { value: '[]' } });
+    fireEvent.change(environment, { target: { value: '{"MODE":"prod"}' } });
+    expect(environment.value).toBe('{"MODE":"prod"}');
     fireEvent.click(document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement);
 
     await waitFor(() =>

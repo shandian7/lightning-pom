@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../../api/api';
@@ -31,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -361,6 +362,125 @@ describe('the release panel', () => {
     expect(within(dialog).getByDisplayValue('apps/old')).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: /开始发布/ }));
     await waitFor(() => expect(releaseUrl).toBe('/api/v1/build-configs/cfg-1/runs/run-1/releases'));
+  });
+
+  it('loads the rollback history pages together', async () => {
+    let releaseSecond = () => {};
+    const second = new Promise<Response>((resolve) => {
+      releaseSecond = () =>
+        resolve(answered(200, { ...page([OLD_SUCCESS]), current: 2, pages: 3, size: 200 }));
+    });
+    const requested: string[] = [];
+    handler = async (url) => {
+      if (url === '/api/v1/csrf') return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      if (url === '/api/v1/build-configs/cfg-1/releases?current=1&size=200') {
+        return answered(200, { ...page([PARTIAL_BATCH]), pages: 3, size: 200 });
+      }
+      if (url === '/api/v1/build-configs/cfg-1/releases?current=2&size=200') {
+        requested.push(url);
+        return second;
+      }
+      if (url === '/api/v1/build-configs/cfg-1/releases?current=3&size=200') {
+        requested.push(url);
+        return answered(200, { ...page([OLD_SUCCESS]), current: 3, pages: 3, size: 200 });
+      }
+      if (url === '/api/v1/build-configs/cfg-1/releases')
+        return answered(200, page([PARTIAL_BATCH]));
+      if (url === '/api/v1/build-configs/cfg-1/runs?current=1&size=200') {
+        return answered(200, page([RUN, OLD_RUN]));
+      }
+      if (url === '/api/v1/agents') return answered(200, page([AGENT_ONE, AGENT_TWO]));
+      if (url === '/api/v1/scripts') return answered(200, page([SCRIPT]));
+      return answered(404, {});
+    };
+    const { report } = reporter();
+    render(<ReleasePanel config={CONFIG} report={report} />);
+
+    try {
+      await screen.findByText('PARTIAL');
+      await waitFor(() => expect(requested).toHaveLength(2));
+    } finally {
+      releaseSecond();
+    }
+  });
+
+  it('polls only the batch page until a new run needs a runs refresh', async () => {
+    vi.useFakeTimers();
+    const requests: string[] = [];
+    const base = baseHandler(async () => answered(404, {}), [RUNNING_BATCH]);
+    handler = (url, init) => {
+      requests.push(url);
+      return base(url, init);
+    };
+    const { report } = reporter();
+    render(<ReleasePanel config={CONFIG} report={report} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(
+      requests.filter((url) => url === '/api/v1/build-configs/cfg-1/runs?current=1&size=200'),
+    ).toHaveLength(1);
+    expect(requests.filter((url) => url === '/api/v1/agents')).toHaveLength(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+      await Promise.resolve();
+    });
+
+    expect(requests.filter((url) => url === '/api/v1/build-configs/cfg-1/releases')).toHaveLength(
+      2,
+    );
+    expect(
+      requests.filter((url) => url === '/api/v1/build-configs/cfg-1/runs?current=1&size=200'),
+    ).toHaveLength(1);
+    expect(requests.filter((url) => url === '/api/v1/agents')).toHaveLength(1);
+  });
+
+  it('stops step polling when the open batch reaches a terminal state', async () => {
+    vi.useFakeTimers();
+    let terminal = false;
+    let stepReads = 0;
+    const current = () =>
+      terminal
+        ? { ...RUNNING_BATCH, status: 'SUCCEEDED', finishedAtEpochMillis: 1_700_000_300_000 }
+        : RUNNING_BATCH;
+    handler = async (url) => {
+      if (url === '/api/v1/csrf') return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      if (url === '/api/v1/build-configs/cfg-1/releases') return answered(200, page([current()]));
+      if (url === '/api/v1/build-configs/cfg-1/releases?current=1&size=200')
+        return answered(200, page([current()]));
+      if (url === '/api/v1/build-configs/cfg-1/runs?current=1&size=200')
+        return answered(200, page([RUN, OLD_RUN]));
+      if (url === '/api/v1/agents') return answered(200, page([AGENT_ONE, AGENT_TWO]));
+      if (url.includes('/runs/run-2/releases/rel-9/steps')) {
+        stepReads += 1;
+        return answered(200, stepReads === 1 ? STEPS : []);
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+    render(<ReleasePanel config={CONFIG} report={report} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(firstButton(/步骤日志/));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText('manifest.txt (9 bytes)')).toBeTruthy();
+
+    terminal = true;
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+      await Promise.resolve();
+    });
+    const settledReads = stepReads;
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+      await Promise.resolve();
+    });
+    expect(stepReads).toBe(settledReads);
   });
 
   it('offers the rollback entry only when an earlier success exists', async () => {

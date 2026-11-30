@@ -1,6 +1,6 @@
 import { DeleteOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Select, Space, Typography } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { PipelineStageWrite } from '../../api/api';
 import { t, type MessageKey } from '../../i18n/i18n';
 import {
@@ -25,7 +25,7 @@ export type EditorTemplateOption = {
   name: string;
 };
 
-export function PipelineGraphEditor(props: {
+export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
   stages: PipelineStageWrite[];
   onChange: (stages: PipelineStageWrite[]) => void;
   onInspect: (stageKey: string | null) => void;
@@ -38,7 +38,12 @@ export function PipelineGraphEditor(props: {
   const [clipboard, setClipboard] = useState<PipelineStageWrite[]>([]);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [inserting, setInserting] = useState(false);
-  const issues = validateGraph(props.stages);
+  const issues = useMemo(() => validateGraph(props.stages), [props.stages]);
+  const edges = useMemo(() => graphEdges(props.stages), [props.stages]);
+  const stageById = useMemo(
+    () => new Map(props.stages.map((stage) => [stage.stageKey, stage])),
+    [props.stages],
+  );
 
   useEffect(() => {
     setNodes((current) => reconcileLayout(props.stages, current));
@@ -53,7 +58,7 @@ export function PipelineGraphEditor(props: {
       setSelectedEdgeId(null);
       props.onInspect(ids.length === 1 ? (ids[0] ?? null) : null);
     },
-    [props],
+    [props.onInspect],
   );
 
   const selectEdge = useCallback(
@@ -64,7 +69,7 @@ export function PipelineGraphEditor(props: {
         props.onInspect(null);
       }
     },
-    [props],
+    [props.onInspect],
   );
 
   const copy = useCallback(() => {
@@ -79,7 +84,7 @@ export function PipelineGraphEditor(props: {
     props.onChange([...props.stages, ...inserted]);
     setSelectedIds(inserted.map((stage) => stage.stageKey));
     props.onInspect(inserted.length === 1 ? (inserted[0]?.stageKey ?? null) : null);
-  }, [clipboard, props]);
+  }, [clipboard, props.onChange, props.onInspect, props.stages]);
 
   const remove = useCallback(() => {
     const keys = new Set(selectedIds);
@@ -93,7 +98,7 @@ export function PipelineGraphEditor(props: {
         })),
     );
     select([]);
-  }, [props, select, selectedIds]);
+  }, [props.onChange, props.stages, select, selectedIds]);
 
   const insertTemplate = useCallback(async () => {
     if (!templateId || !props.onLoadTemplateStages) return;
@@ -107,7 +112,7 @@ export function PipelineGraphEditor(props: {
     } finally {
       setInserting(false);
     }
-  }, [props, select, templateId]);
+  }, [props.onChange, props.onLoadTemplateStages, props.stages, select, templateId]);
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -138,23 +143,62 @@ export function PipelineGraphEditor(props: {
     };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [copy, paste, remove, props, selectEdge, selectedEdgeId]);
+  }, [copy, paste, props.onChange, props.stages, remove, selectEdge, selectedEdgeId]);
 
-  const canvasNodes: CanvasNode[] = nodes.map((node) => ({
-    id: node.id,
-    x: node.x,
-    y: node.y,
-    title: node.stage.stageKey,
-    subtitle: node.stage.kind,
-    badges: stageBadges(node.stage),
-    tooltip: `${node.stage.stageKey} · ${node.stage.kind}${
-      stageSummary(node.stage) ? ` · ${stageSummary(node.stage)}` : ''
-    }`,
-  }));
+  const canvasNodes: CanvasNode[] = useMemo(
+    () =>
+      nodes.map((node) => {
+        const stage = stageById.get(node.id) ?? node.stage;
+        return {
+          id: node.id,
+          x: node.x,
+          y: node.y,
+          title: stage.stageKey,
+          subtitle: stage.kind,
+          badges: stageBadges(stage),
+          tooltip: `${stage.stageKey} · ${stage.kind}${
+            stageSummary(stage) ? ` · ${stageSummary(stage)}` : ''
+          }`,
+        };
+      }),
+    [nodes, stageById],
+  );
 
-  const selectedEdge = selectedEdgeId
-    ? (graphEdges(props.stages).find((edge) => edge.id === selectedEdgeId) ?? null)
-    : null;
+  const selectedEdge = useMemo(
+    () => (selectedEdgeId ? (edges.find((edge) => edge.id === selectedEdgeId) ?? null) : null),
+    [edges, selectedEdgeId],
+  );
+  const canvasEdges = useMemo(
+    () =>
+      edges.map((edge) => ({
+        id: edge.id,
+        from: edge.from,
+        to: edge.to,
+        label: edge.when ?? '',
+      })),
+    [edges],
+  );
+
+  const moveNodes = useCallback((positions: Record<string, GraphPoint>) => {
+    setNodes((current) => current.map((node) => ({ ...node, ...(positions[node.id] ?? {}) })));
+  }, []);
+
+  const connectNodes = useCallback(
+    (from: string, to: string) => {
+      props.onChange(
+        props.stages.map((stage) =>
+          stage.stageKey === to &&
+          !(stage.dependsOn ?? []).some((dependency) => dependency.stageKey === from)
+            ? {
+                ...stage,
+                dependsOn: [...(stage.dependsOn ?? []), { stageKey: from, when: 'SUCCESS' }],
+              }
+            : stage,
+        ),
+      );
+    },
+    [props.onChange, props.stages],
+  );
 
   const changeEdgeCondition = (when: string) => {
     if (!selectedEdge) return;
@@ -209,34 +253,13 @@ export function PipelineGraphEditor(props: {
       <div className="pipeline-workbench-grid">
         <PipelineGraphCanvas
           nodes={canvasNodes}
-          edges={graphEdges(props.stages).map((edge) => ({
-            id: edge.id,
-            from: edge.from,
-            to: edge.to,
-            label: edge.when ?? '',
-          }))}
+          edges={canvasEdges}
           selectedIds={selectedIds}
           onSelect={select}
           selectedEdgeId={selectedEdgeId}
           onEdgeSelect={selectEdge}
-          onMove={(positions: Record<string, GraphPoint>) =>
-            setNodes((current) =>
-              current.map((node) => ({ ...node, ...(positions[node.id] ?? {}) })),
-            )
-          }
-          onConnect={(from, to) =>
-            props.onChange(
-              props.stages.map((stage) =>
-                stage.stageKey === to &&
-                !(stage.dependsOn ?? []).some((dependency) => dependency.stageKey === from)
-                  ? {
-                      ...stage,
-                      dependsOn: [...(stage.dependsOn ?? []), { stageKey: from, when: 'SUCCESS' }],
-                    }
-                  : stage,
-              ),
-            )
-          }
+          onMove={moveNodes}
+          onConnect={connectNodes}
           label={t('pipelines.graph.title')}
         />
         {selectedEdge ? (
@@ -286,4 +309,4 @@ export function PipelineGraphEditor(props: {
       </div>
     </div>
   );
-}
+});

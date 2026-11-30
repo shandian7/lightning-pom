@@ -101,7 +101,27 @@ export function layoutGraph(stages: PipelineStageWrite[]): GraphNode[] {
   return nodes;
 }
 
+function topologySignature(stages: PipelineStageWrite[]): string {
+  return stages
+    .map((stage) => {
+      const dependencies = (stage.dependsOn ?? [])
+        .map((dependency) => `${dependency.stageKey}:${dependency.when ?? ''}`)
+        .join(',');
+      return `${stage.stageKey}\u0000${stage.positionIndex}\u0000${dependencies}`;
+    })
+    .sort()
+    .join('|');
+}
+
 export function reconcileLayout(stages: PipelineStageWrite[], current: GraphNode[]): GraphNode[] {
+  const stageById = new Map(stages.map((stage) => [stage.stageKey, stage]));
+  const currentSignature = topologySignature(current.map((node) => node.stage));
+  if (current.length === stages.length && currentSignature === topologySignature(stages)) {
+    return current.map((node) => ({
+      ...node,
+      stage: stageById.get(node.id) ?? node.stage,
+    }));
+  }
   const previous = new Map(current.map((node) => [node.id, node]));
   const layout = layoutGraph(stages);
   return layout.map((node) => {

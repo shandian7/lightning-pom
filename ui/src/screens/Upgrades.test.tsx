@@ -34,6 +34,7 @@ let answer: (url: string, init?: RequestInit) => Promise<Response>;
 
 beforeEach(() => {
   calls.length = 0;
+  write.mockClear();
   answer = async () => json([]);
   vi.stubGlobal(
     'fetch',
@@ -105,6 +106,49 @@ describe('the upgrade screen', () => {
     );
     // The platform half is a platform administrator's; it is absent, not just inactive.
     expect(screen.queryByRole('tab', { name: '平台升级' })).toBeNull();
+  });
+
+  it('loads the remaining roster pages in bounded batches', async () => {
+    let releaseSecond = () => {};
+    const second = new Promise<Response>((resolve) => {
+      releaseSecond = () =>
+        resolve(
+          json({
+            records: [{ ...AGENT, id: 'ag-2', name: 'edge-2' }],
+            total: 5,
+            size: 100,
+            current: 2,
+            pages: 5,
+          }),
+        );
+    });
+    answer = async (url) => {
+      if (!url.startsWith('/api/v1/agents?')) return json([]);
+      const current = Number(new URL(url, 'http://localhost').searchParams.get('current'));
+      if (current === 2) return second;
+      return json({
+        records: [{ ...AGENT, id: `ag-${current}`, name: `edge-${current}` }],
+        total: 5,
+        size: 100,
+        current,
+        pages: 5,
+      });
+    };
+    renderWith({ platformAdmin: false });
+
+    try {
+      await waitFor(() => {
+        expect(calls.some((call) => call.url === '/api/v1/agents?current=3&size=100')).toBe(true);
+        expect(calls.some((call) => call.url === '/api/v1/agents?current=4&size=100')).toBe(true);
+        expect(calls.some((call) => call.url === '/api/v1/agents?current=5&size=100')).toBe(false);
+      });
+      releaseSecond();
+      await waitFor(() => {
+        expect(calls.some((call) => call.url === '/api/v1/agents?current=5&size=100')).toBe(true);
+      });
+    } finally {
+      releaseSecond();
+    }
   });
 
   it('refuses a caller who may use neither half', async () => {

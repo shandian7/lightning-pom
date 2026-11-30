@@ -1,9 +1,10 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Progress, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { isFailure, listUpgradeJobs, type UpgradeJobView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import { when } from '../../utils/time';
 
@@ -25,31 +26,34 @@ export function UpgradeJobsCard(props: {
   const onFailure = props.report('upgrade-jobs');
   const [rows, setRows] = useState<UpgradeJobView[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const targetRef = useRef(props.target);
+  targetRef.current = props.target;
+  const generation = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
+    const target = props.target;
+    const current = ++generation.current;
     setLoading(true);
-    const answer = await listUpgradeJobs(props.target);
+    const answer = await listUpgradeJobs(target);
+    if (generation.current !== current || targetRef.current !== target) {
+      return false;
+    }
     setLoading(false);
     if (isFailure(answer)) {
       onFailure(answer);
-      return;
+      return false;
     }
     onFailure(null);
     setRows(answer);
+    return true;
   }, [onFailure, props.target]);
 
-  useEffect(() => {
-    void load();
-  }, [load, props.refresh]);
-
   const moving = rows?.some((row) => row.inFlight) ?? false;
-  useEffect(() => {
-    if (!moving) {
-      return undefined;
-    }
-    const timer = window.setInterval(() => void load(), 3_000);
-    return () => window.clearInterval(timer);
-  }, [moving, load]);
+  useLiveRefresh(load, {
+    subject: `${props.target}:${props.refresh ?? 0}`,
+    active: moving,
+    pollMillis: 3_000,
+  });
 
   const columns: TableProps<UpgradeJobView>['columns'] = [
     {

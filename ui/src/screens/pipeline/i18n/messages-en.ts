@@ -56,6 +56,8 @@ export const pipelineEn = {
   'pipelines.logs': 'Stage logs',
   'pipelines.noScriptOutput':
     'Stdout and stderr are collected; output beyond the retention limit is marked truncated.',
+  'pipelines.logs.tailTruncated':
+    'The log is large; the interface is keeping only the tail window. {count} earlier entries are not shown.',
   'pipelines.artifacts': 'Build artifacts',
   'pipelines.manifest': 'Manifest',
   'pipelines.download': 'Download',

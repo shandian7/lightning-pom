@@ -111,6 +111,8 @@ export function BatchDrawer(props: {
   onFailureRef.current = onFailure;
   const [scripts, setScripts] = useState<ScriptView[] | null>(null);
   const [batch, setBatch] = useState<CommandBatchView | null>(null);
+  const batchIdRef = useRef<string | null>(null);
+  batchIdRef.current = batch?.id ?? null;
   const [history, setHistory] = useState<Page<CommandBatchView> | null>(null);
   const [dispatching, setDispatching] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -146,22 +148,71 @@ export function BatchDrawer(props: {
   }, [props.open, reloadHistory]);
 
   // The running batch is polled, not streamed: the same one-second cadence the single-command result uses.
+  const batchId = batch?.id ?? null;
+  const batchStatus = batch?.status ?? null;
   useEffect(() => {
-    if (batch === null || batch.status !== 'RUNNING') {
+    if (!props.open || batchId === null || batchStatus !== 'RUNNING') {
       return;
     }
-    const id = batch.id;
-    const timer = window.setInterval(() => {
-      void (async () => {
-        const answer = await getCommandBatch(id);
+    let cancelled = false;
+    let reading = false;
+    let timer: number | null = null;
+    const clearTimer = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const schedule = () => {
+      if (!cancelled) {
+        timer = window.setTimeout(() => {
+          timer = null;
+          void poll();
+        }, 1_000);
+      }
+    };
+    const poll = async () => {
+      if (cancelled || reading || !props.open || document.visibilityState !== 'visible') {
+        return;
+      }
+      reading = true;
+      let retry = true;
+      try {
+        const answer = await getCommandBatch(batchId);
+        if (cancelled || !props.open || batchIdRef.current !== batchId) {
+          return;
+        }
         if (answer === null || isFailure(answer)) {
           return;
         }
         setBatch(answer);
-      })();
-    }, 1_000);
-    return () => window.clearInterval(timer);
-  }, [batch]);
+        retry = answer.status === 'RUNNING';
+      } finally {
+        reading = false;
+        if (retry && !cancelled) {
+          schedule();
+        }
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        clearTimer();
+        if (!reading) {
+          void poll();
+        }
+      } else {
+        clearTimer();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    schedule();
+    return () => {
+      cancelled = true;
+      clearTimer();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [batchId, batchStatus, props.open]);
 
   const onDispatch = useCallback(
     async (values: DispatchForm) => {

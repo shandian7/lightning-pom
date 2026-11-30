@@ -55,6 +55,7 @@ export const pipelineZh = {
   'pipelines.retryStage': '重试阶段',
   'pipelines.logs': '阶段日志',
   'pipelines.noScriptOutput': '采集该阶段的标准输出与标准错误；超过保留上限时会标记截断。',
+  'pipelines.logs.tailTruncated': '日志较多，界面只保留尾部窗口；已有 {count} 条更早日志未显示。',
   'pipelines.artifacts': '构建产物',
   'pipelines.manifest': '文件清单',
   'pipelines.download': '下载',

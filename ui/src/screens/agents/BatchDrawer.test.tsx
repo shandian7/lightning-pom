@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BatchDrawer, buildBatchDispatch } from './BatchDrawer';
@@ -29,7 +29,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, 'visibilityState');
 });
 
 const AGENTS: Agent[] = [
@@ -174,6 +176,76 @@ describe('the batch drawer', () => {
     await user.click(screen.getByRole('button', { name: /查\s*看/ }));
     await screen.findByText('已请求取消');
     expect(screen.queryByRole('button', { name: /取消/ })).toBeNull();
+  });
+
+  it('stops polling while closed and pauses while the tab is hidden', async () => {
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    let detailReads = 0;
+    handler = async (url, init) => {
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (url === '/api/v1/command-batches' && init?.method === undefined) {
+        return answered(200, { records: [RUNNING], total: 1, size: 20, current: 1, pages: 1 });
+      }
+      if (url === '/api/v1/command-batches/batch-1' && init?.method === undefined) {
+        detailReads += 1;
+        return answered(200, RUNNING);
+      }
+      return answered(404, {});
+    };
+    const view = (open: boolean) => (
+      <PermissionProvider tenant="t-1" loader={async () => PERMISSIONS}>
+        <BatchDrawer open={open} agents={AGENTS} onClose={() => {}} report={reporter()} />
+      </PermissionProvider>
+    );
+    const { rerender } = render(view(true));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /查\s*看/ }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(detailReads).toBe(1);
+
+    rerender(view(false));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(detailReads).toBe(1);
+
+    rerender(view(true));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /查\s*看/ }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(detailReads).toBe(3);
+
+    visibility = 'hidden';
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(detailReads).toBe(3);
+
+    visibility = 'visible';
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(detailReads).toBe(4);
   });
 
   it('asks the backend to cancel a running batch that has no cancel requested yet', async () => {

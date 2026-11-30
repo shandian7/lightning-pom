@@ -1,5 +1,5 @@
 import { Form, Modal } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isFailure,
   listAgents,
@@ -94,6 +94,8 @@ export function ReleaseModal(props: {
   const [scripts, setScripts] = useState<ScriptView[]>([]);
   const [recent, setRecent] = useState<RecentTarget[]>([]);
   const [releaseId, setReleaseId] = useState<string | null>(null);
+  const releaseIdRef = useRef<string | null>(null);
+  releaseIdRef.current = releaseId;
   const [release, setRelease] = useState<BuildReleaseView | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
@@ -151,6 +153,9 @@ export function ReleaseModal(props: {
   const read = useCallback(
     async (id: string): Promise<BuildReleaseView | null> => {
       const answer = await viewBuildRelease(props.config.id, props.run.id, id);
+      if (releaseIdRef.current !== id) {
+        return null;
+      }
       if (isFailure(answer)) {
         onReadFailure(answer);
         return null;
@@ -167,24 +172,36 @@ export function ReleaseModal(props: {
       return undefined;
     }
     let timer: ReturnType<typeof setInterval> | undefined;
+    let reading = false;
+    let cancelled = false;
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
     const poll = () => {
-      if (document.visibilityState === 'visible') {
-        void read(releaseId).then((answer) => {
+      if (cancelled || reading || document.visibilityState !== 'visible') {
+        return;
+      }
+      reading = true;
+      void read(releaseId)
+        .then((answer) => {
           // A settled batch has nothing left to report: stop asking rather than polling behind a finished
           // modal for as long as the operator leaves it open.
-          if (answer !== null && answer.status !== 'RUNNING' && timer !== undefined) {
-            clearInterval(timer);
-            timer = undefined;
+          if (!cancelled && answer !== null && answer.status !== 'RUNNING') {
+            clearTimer();
           }
+        })
+        .finally(() => {
+          reading = false;
         });
-      }
     };
     poll();
     timer = setInterval(poll, RELEASE_POLL_MILLIS);
     return () => {
-      if (timer !== undefined) {
-        clearInterval(timer);
-      }
+      cancelled = true;
+      clearTimer();
     };
   }, [read, releaseId]);
 
@@ -269,7 +286,6 @@ export function ReleaseModal(props: {
       setRecent(trimmed);
       store(RECENT_TARGETS_KEY, trimmed);
       setReleaseId(answer.releaseId);
-      void read(answer.releaseId);
     },
     [agentName, onWriteFailure, props.config.id, props.run.id, read, recent],
   );

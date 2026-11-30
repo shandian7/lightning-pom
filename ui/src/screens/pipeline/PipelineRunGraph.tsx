@@ -158,6 +158,19 @@ export function PipelineRunGraph(props: {
     () => graph.edges.filter((edge) => visibleIds.has(edge.from) && visibleIds.has(edge.to)),
     [graph.edges, visibleIds],
   );
+  const canvasEdges = useMemo(
+    () =>
+      visibleEdges.map((edge) => ({
+        id: edge.id,
+        from: edge.from,
+        to: edge.to,
+        label: edgeLabel(edge),
+        state: edge.state,
+      })),
+    [visibleEdges],
+  );
+  const selectedIds = useMemo(() => (selectedId ? [selectedId] : []), [selectedId]);
+  const selectNode = useCallback((ids: string[]) => setSelectedId(ids[0] ?? null), []);
   const selected = graph.nodes.find((node) => node.id === selectedId) ?? null;
   const path = useMemo(() => {
     const stages: PipelineStageWrite[] = (props.snapshot?.stages ?? []).map((stage) => ({
@@ -167,9 +180,10 @@ export function PipelineRunGraph(props: {
     }));
     return criticalPath(stages);
   }, [props.snapshot]);
-  const criticalIds = graph.nodes
-    .filter((node) => path.includes(node.stageKey))
-    .map((node) => node.id);
+  const criticalIds = useMemo(
+    () => graph.nodes.filter((node) => path.includes(node.stageKey)).map((node) => node.id),
+    [graph.nodes, path],
+  );
   const selectedStageDefinition = selected
     ? ((props.snapshot?.stages ?? []).find((stage) => stage.stageKey === selected.stageKey) ?? null)
     : null;
@@ -254,15 +268,9 @@ export function PipelineRunGraph(props: {
         ) : null}
         <PipelineGraphCanvas
           nodes={nodes}
-          edges={visibleEdges.map((edge) => ({
-            id: edge.id,
-            from: edge.from,
-            to: edge.to,
-            label: edgeLabel(edge),
-            state: edge.state,
-          }))}
-          selectedIds={selectedId ? [selectedId] : []}
-          onSelect={(ids) => setSelectedId(ids[0] ?? null)}
+          edges={canvasEdges}
+          selectedIds={selectedIds}
+          onSelect={selectNode}
           criticalPathIds={criticalIds}
           readOnly
           label={`${t('pipelines.graph.title')} · ${t('pipelines.graph.criticalPath')}: ${path.join(' → ')}`}

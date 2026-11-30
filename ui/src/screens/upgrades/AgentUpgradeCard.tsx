@@ -9,6 +9,7 @@ import { UpgradePanel } from '../agents/UpgradePanel';
 /** The picker loads the tenant's roster a page at a time, bounded so a huge fleet cannot spin forever. */
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
+const PAGE_BATCH_SIZE = 3;
 
 /**
  * The agent half of the upgrade screen: pick a machine, then drive its signed self-upgrade. The machine page
@@ -18,6 +19,7 @@ const MAX_PAGES = 20;
 export function AgentUpgradeCard(props: { report: Reporter }) {
   const onFailure = props.report('upgrades.agent');
   const [agents, setAgents] = useState<Agent[] | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -29,17 +31,32 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
       onFailure(first);
       return;
     }
-    let all = first.records;
-    const pages = Math.min(first.pages, MAX_PAGES);
-    for (let current = 2; current <= pages; current += 1) {
-      const next = await listAgents(current, PAGE_SIZE);
-      if (isFailure(next)) {
-        onFailure(next);
-        break;
-      }
-      all = all.concat(next.records);
-    }
+    let all = [...first.records];
     setAgents(all);
+    setTotal(first.total);
+    const pages = Math.min(first.pages, MAX_PAGES);
+    for (let start = 2; start <= pages; start += PAGE_BATCH_SIZE) {
+      const requests = [];
+      for (
+        let current = start;
+        current < Math.min(start + PAGE_BATCH_SIZE, pages + 1);
+        current += 1
+      ) {
+        requests.push(listAgents(current, PAGE_SIZE));
+      }
+      const batch = await Promise.all(requests);
+      const nextRecords: Agent[] = [];
+      for (const answer of batch) {
+        if (isFailure(answer)) {
+          setLoading(false);
+          onFailure(answer);
+          return;
+        }
+        nextRecords.push(...answer.records);
+      }
+      all = all.concat(nextRecords);
+      setAgents(all);
+    }
     setLoading(false);
     onFailure(null);
   }, [onFailure]);
@@ -64,23 +81,32 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
       <Flex align="center" gap={12} wrap>
         <Select
           style={{ minWidth: 300 }}
-          showSearch
+          showSearch={{
+            filterOption: (input, option) =>
+              String(option?.label ?? '')
+                .toLowerCase()
+                .includes(input.toLowerCase()),
+          }}
           allowClear
           placeholder={t('upgrade.agentPicker.placeholder')}
           loading={loading}
           options={options}
           value={selectedId}
           onChange={(value) => setSelectedId(typeof value === 'string' ? value : null)}
-          filterOption={(input, option) =>
-            String(option?.label ?? '')
-              .toLowerCase()
-              .includes(input.toLowerCase())
-          }
         />
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
           {t('common.refresh')}
         </Button>
       </Flex>
+      {agents !== null && loading ? (
+        <Typography.Text type="secondary">
+          {t('upgrade.agentPicker.loadedCount', {
+            shown: agents.length,
+            total: total ?? agents.length,
+            limit: MAX_PAGES * PAGE_SIZE,
+          })}
+        </Typography.Text>
+      ) : null}
       {loading ? (
         <Spin description={t('common.loadingAgents')} />
       ) : selected === null ? (

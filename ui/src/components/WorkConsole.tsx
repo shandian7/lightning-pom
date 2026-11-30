@@ -1,5 +1,5 @@
 import { Alert, Button, Drawer, Grid, Layout, Result, Spin } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { Failure, Principal } from '../api/api';
 import { useTabVisibility } from '../hooks/useTabVisibility';
 import { t } from '../i18n/i18n';
@@ -84,26 +84,24 @@ function ConsoleBody(props: {
   const compact = screens.lg === false; // below 992: the sidebar keeps its icons but drops its labels
   const permissions = usePermissions();
   const canOpen = useTabVisibility(permissions);
+  const hasPermissions = permissions.permissions !== null;
   const visible = (tab: Tab) => canOpen(tab);
+  const preferenceScope = useMemo(
+    () => ({ userId: props.who.id, tenant: props.who.tenant }),
+    [props.who.id, props.who.tenant],
+  );
 
   // The URL fragment is not an authorization, but a hidden page should not be the landing screen either.
   // A fallback is a replacement, not a push: otherwise Back returns to the denied fragment and bounces again.
   useEffect(() => {
-    if (!permissions.loaded || !permissions.permissions || canOpen(props.tab)) {
+    if (!permissions.loaded || !hasPermissions || canOpen(props.tab)) {
       return;
     }
     const first = TABS.find((tab) => canOpen(tab));
     if (first !== undefined) {
       props.onSelectTab(first, true);
     }
-  }, [
-    permissions.loaded,
-    permissions.permissions,
-    props.tab,
-    props.onSelectTab,
-    permissions,
-    canOpen,
-  ]);
+  }, [permissions.loaded, hasPermissions, props.tab, props.onSelectTab, canOpen]);
 
   if (!permissions.loaded) {
     return (
@@ -161,7 +159,7 @@ function ConsoleBody(props: {
             report={props.report}
             reconnecting={props.reconnecting}
           />
-          <PreferenceScopeProvider value={{ userId: props.who.id, tenant: props.who.tenant }}>
+          <PreferenceScopeProvider value={preferenceScope}>
             <ScreenOutlet
               key={props.revision}
               tab={props.tab}

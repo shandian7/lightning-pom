@@ -47,4 +47,4 @@ HTMLCanvasElement.prototype.getContext = (() => ({
 
 // The locale store reads once at module load; the tests below assume the default reading unless one
 // names another locale, so every run starts from the same place.
-window.localStorage.setItem('lightningpom-locale', 'zh');
+window.localStorage.setItem('lightningpom:v1:locale', 'zh');

@@ -1,9 +1,11 @@
 import { type ThemeConfig, theme as antdTheme } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { readStoredValue, writeStoredValue } from './utils/storage';
 
 export type ThemeMode = 'light' | 'dark';
 
-const STORAGE_KEY = 'lightningpom-theme';
+const STORAGE_KEY = 'lightningpom:v1:theme';
+const LEGACY_STORAGE_KEY = 'lightningpom-theme';
 
 /**
  * The console's typefaces, repeated from `styles.css` because antd derives its own type scale from the
@@ -23,11 +25,14 @@ export const FONT_MONO =
  * frame for an operator whose machine is dark.
  */
 export function initialThemeMode(): ThemeMode {
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+  const stored = readStoredValue(STORAGE_KEY, LEGACY_STORAGE_KEY);
   if (stored === 'light' || stored === 'dark') {
     return stored;
   }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
 }
 
 /**
@@ -211,23 +216,42 @@ export function themeTokens(mode: ThemeMode): ThemeConfig {
   return CONTRAST_TOKENS[mode];
 }
 
+let currentMode: ThemeMode = initialThemeMode();
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function setMode(next: ThemeMode): void {
+  if (next === currentMode) {
+    return;
+  }
+  currentMode = next;
+  writeStoredValue(STORAGE_KEY, next);
+  // The stylesheet's painted surfaces (page grid, header, paper rail) are CSS variables keyed on this
+  // attribute, so the React preference and the document's colour scheme cannot drift apart.
+  document.documentElement.dataset.theme = next;
+  listeners.forEach((listener) => {
+    listener();
+  });
+}
+
 /**
  * The console starts in the mode the machine is in and remembers the operator's choice: an operations screen
  * stays open for hours, so "follow the system until told otherwise" is the only default that does not require
- * a click before first reading.
+ * a click before first reading. One module store keeps the shell and every chart on the same mode.
  *
  * Compact is not a preference here. The screens are dense - machine lists, running commands, audit rows -
  * and Ant Design's compact algorithm is what keeps a page of them inside one viewport.
  */
 export function useUiTheme() {
-  const [mode, setMode] = useState<ThemeMode>(initialThemeMode);
-
-  useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, mode);
-    // The stylesheet's painted surfaces (page grid, header, paper rail) are CSS variables keyed on this
-    // attribute, so the React preference and the document's colour scheme cannot drift apart.
-    document.documentElement.dataset.theme = mode;
-  }, [mode]);
+  const mode = useSyncExternalStore(
+    subscribe,
+    () => currentMode,
+    () => currentMode,
+  );
 
   const algorithm = useMemo(
     () =>
@@ -238,7 +262,7 @@ export function useUiTheme() {
   );
 
   const toggle = useCallback(() => {
-    setMode((current) => (current === 'dark' ? 'light' : 'dark'));
+    setMode(currentMode === 'dark' ? 'light' : 'dark');
   }, []);
 
   return { mode, algorithm, toggle };

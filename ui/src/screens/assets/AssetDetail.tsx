@@ -12,7 +12,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   deleteAsset,
   isFailure,
@@ -27,7 +27,10 @@ import { t } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
 import { AssetFilesScreen } from '../AssetFiles';
 import { AssetDrawer, assetWriteRequest, type AssetForm } from './AssetDrawer';
-import { TerminalPanel } from './TerminalPanel';
+
+const TerminalPanel = lazy(() =>
+  import('./TerminalPanel').then((module) => ({ default: module.TerminalPanel })),
+);
 
 export const ASSET_SECTIONS = ['connection', 'terminal', 'files'] as const;
 export type AssetSection = (typeof ASSET_SECTIONS)[number];
@@ -334,12 +337,14 @@ export function AssetDetail(props: {
                       key: 'terminal',
                       label: t('assets.section.terminal'),
                       children: (
-                        <TerminalPanel
-                          asset={asset}
-                          canProbe={permissions.canButton('assets.create')}
-                          onProbe={onProbe}
-                          onOpenConnection={() => props.onSection('connection')}
-                        />
+                        <Suspense fallback={<Spin description={t('app.loadingScreen')} />}>
+                          <TerminalPanel
+                            asset={asset}
+                            canProbe={permissions.canButton('assets.create')}
+                            onProbe={onProbe}
+                            onOpenConnection={() => props.onSection('connection')}
+                          />
+                        </Suspense>
                       ),
                     },
                   ]

@@ -1,12 +1,22 @@
 import { localeTag } from '../i18n/i18n';
 
+const FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(locale: string, timeStyle: 'medium' | 'short'): Intl.DateTimeFormat {
+  const key = `${locale}|${timeStyle}`;
+  let cached = FORMATTERS.get(key);
+  if (cached === undefined) {
+    cached = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle });
+    FORMATTERS.set(key, cached);
+  }
+  return cached;
+}
+
 function format(value: string | number | null, timeStyle: 'medium' | 'short'): string {
   if (value === null) {
     return '—';
   }
-  return new Intl.DateTimeFormat(localeTag(), { dateStyle: 'medium', timeStyle }).format(
-    new Date(value),
-  );
+  return formatter(localeTag(), timeStyle).format(new Date(value));
 }
 
 /** Server-generated instants (epoch millis), read in the browser's zone. Absolute, because a console is audited by time. */

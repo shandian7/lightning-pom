@@ -1,29 +1,54 @@
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { theme as antdTheme } from 'antd';
-import { afterEach, describe, expect, it } from 'vitest';
-import { themeTokens, useUiTheme, type ThemeMode } from './theme';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { initialThemeMode, themeTokens, useUiTheme, type ThemeMode } from './theme';
 
-/**
- * The theme and the locale are the two operator preferences kept in localStorage, and the README says the
- * keys are the same shape. The theme key once carried a Unicode ellipsis where "next-t" belonged: reads
- * and writes agreed with each other, so nothing broke at runtime, but the name on disk was not the name
- * the documentation and every future reader expected.
- */
+/** The theme is one shared preference: every hook sees the same mode and one versioned key. */
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.localStorage.clear();
 });
 
 describe('the remembered theme', () => {
-  it('writes the choice under the same-shaped key as the locale', () => {
+  it('writes the choice under the versioned key', () => {
     const { result } = renderHook(() => useUiTheme());
-    expect(window.localStorage.getItem('lightningpom-theme')).toBe(result.current.mode);
+    act(() => result.current.toggle());
+    expect(window.localStorage.getItem('lightningpom:v1:theme')).toBe(result.current.mode);
+    expect(document.documentElement.dataset.theme).toBe(result.current.mode);
   });
 
-  it('reads a choice the operator made in an earlier session', () => {
+  it('reads versioned and legacy choices from an earlier session', () => {
     window.localStorage.setItem('lightningpom-theme', 'dark');
+    expect(initialThemeMode()).toBe('dark');
+    window.localStorage.setItem('lightningpom:v1:theme', 'light');
+    expect(initialThemeMode()).toBe('light');
+  });
+
+  it('falls back to the system scheme when storage refuses the read', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('storage denied', 'SecurityError');
+    });
+    expect(initialThemeMode()).toBe('light');
+  });
+
+  it('keeps every mounted hook on the same mode', () => {
+    const first = renderHook(() => useUiTheme());
+    const second = renderHook(() => useUiTheme());
+    const before = first.result.current.mode;
+    act(() => first.result.current.toggle());
+    expect(first.result.current.mode).not.toBe(before);
+    expect(second.result.current.mode).toBe(first.result.current.mode);
+  });
+
+  it('still changes the in-memory theme when storage refuses the write', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('storage denied', 'SecurityError');
+    });
     const { result } = renderHook(() => useUiTheme());
-    expect(result.current.mode).toBe('dark');
+    const before = result.current.mode;
+    expect(() => act(() => result.current.toggle())).not.toThrow();
+    expect(result.current.mode).not.toBe(before);
   });
 });
 

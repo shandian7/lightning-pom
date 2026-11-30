@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   RAIL_DEFAULT_WIDTH,
   RAIL_MAX_WIDTH,
@@ -15,6 +15,7 @@ import {
  */
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.localStorage.clear();
   document.body.classList.remove('lp-resizing');
 });
@@ -26,12 +27,12 @@ describe('the navigation rail width', () => {
   });
 
   it('restores a remembered width and clamps one that predates the current bounds', () => {
-    window.localStorage.setItem('lightningpom-rail-width', '240');
+    window.localStorage.setItem('lightningpom:v1:rail-width', '240');
     const remembered = renderHook(() => useRailWidth());
     expect(remembered.result.current.width).toBe(240);
     cleanup();
 
-    window.localStorage.setItem('lightningpom-rail-width', '9999');
+    window.localStorage.setItem('lightningpom:v1:rail-width', '9999');
     const stale = renderHook(() => useRailWidth());
     expect(stale.result.current.width).toBe(RAIL_MAX_WIDTH);
   });
@@ -47,11 +48,26 @@ describe('the navigation rail width', () => {
 
     act(() => result.current.commit(260));
     expect(result.current.width).toBe(260);
-    expect(window.localStorage.getItem('lightningpom-rail-width')).toBe('260');
+    expect(window.localStorage.getItem('lightningpom:v1:rail-width')).toBe('260');
 
     act(() => result.current.commit(9999));
     expect(result.current.width).toBe(RAIL_MAX_WIDTH);
-    expect(window.localStorage.getItem('lightningpom-rail-width')).toBe(String(RAIL_MAX_WIDTH));
+    expect(window.localStorage.getItem('lightningpom:v1:rail-width')).toBe(String(RAIL_MAX_WIDTH));
+  });
+
+  it('reads the legacy key when no versioned preference exists', () => {
+    window.localStorage.setItem('lightningpom-rail-width', '220');
+    const { result } = renderHook(() => useRailWidth());
+    expect(result.current.width).toBe(220);
+  });
+
+  it('keeps the committed in-memory width when storage refuses the write', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('storage denied', 'SecurityError');
+    });
+    const { result } = renderHook(() => useRailWidth());
+    expect(() => act(() => result.current.commit(260))).not.toThrow();
+    expect(result.current.width).toBe(260);
   });
 
   it('marks the body while dragging so the console cannot paint a text selection', () => {

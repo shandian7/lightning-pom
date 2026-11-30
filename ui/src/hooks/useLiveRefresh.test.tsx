@@ -13,8 +13,19 @@ import {
  * flight - and the one thing it deliberately does not do: poll a settled screen or a hidden tab.
  */
 
-function Harness(props: { read: () => Promise<boolean>; active?: boolean }) {
-  const live = useLiveRefresh(props.read, { active: props.active });
+function Harness(props: {
+  read: () => Promise<boolean>;
+  active?: boolean;
+  pollRead?: () => Promise<boolean>;
+  pollMillis?: number;
+  subject?: string | null;
+}) {
+  const live = useLiveRefresh(props.read, {
+    active: props.active,
+    pollRead: props.pollRead,
+    pollMillis: props.pollMillis,
+    subject: props.subject,
+  });
   return (
     <div>
       <span data-testid="at">{live.lastReadAt === null ? '' : live.lastReadAt.toISOString()}</span>
@@ -132,6 +143,86 @@ describe('a reading that follows the operator', () => {
     expect(read).toHaveBeenCalledTimes(2);
     await advance(LIVE_POLL_MILLIS);
     expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses the lightweight read only for interval ticks', async () => {
+    const read = vi.fn(async () => true);
+    const pollRead = vi.fn(async () => true);
+    const { rerender } = render(
+      <Harness read={read} pollRead={pollRead} pollMillis={1_000} active subject="one" />,
+    );
+    await flush();
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(pollRead).not.toHaveBeenCalled();
+
+    await advance(1_000);
+    expect(pollRead).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'manual' }).click();
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(pollRead).toHaveBeenCalledTimes(1);
+
+    await focus();
+    expect(read).toHaveBeenCalledTimes(3);
+
+    rerender(<Harness read={read} pollRead={pollRead} pollMillis={1_000} active subject="two" />);
+    await flush();
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(pollRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a full refresh supersede a poll and ignores poll ticks during a full read', async () => {
+    let finishPoll: ((ok: boolean) => void) | null = null;
+    let finishFull: ((ok: boolean) => void) | null = null;
+    const read = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishFull = resolve;
+        }),
+    );
+    const pollRead = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishPoll = resolve;
+        }),
+    );
+    const { unmount } = render(
+      <Harness read={read} pollRead={pollRead} pollMillis={1_000} active />,
+    );
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishFull?.(true);
+      await Promise.resolve();
+    });
+    await advance(1_000);
+    expect(pollRead).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'manual' }).click();
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishPoll?.(true);
+      await Promise.resolve();
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await advance(1_000);
+    expect(pollRead).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishFull?.(true);
+      await Promise.resolve();
+    });
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('marks a reading possibly stale when nothing has been read for a while, and clears it on the next read', async () => {

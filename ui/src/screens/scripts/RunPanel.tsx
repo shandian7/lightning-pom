@@ -101,6 +101,8 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
   // The poll chain outlives a render, so it carries its own life: leaving the tab or opening another
   // script must stop the timer rather than keep writing into the panel that replaced this one.
   const mounted = useRef(true);
+  const pollTimer = useRef<number | null>(null);
+  const pendingPoll = useRef<{ runId: string; after: number } | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -110,6 +112,11 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
 
   const pollRun = useCallback(
     async (runId: string, after = 0) => {
+      if (pollTimer.current !== null) {
+        window.clearTimeout(pollTimer.current);
+        pollTimer.current = null;
+      }
+      pendingPoll.current = null;
       const answer = await getScriptRun(props.script.id, runId, after);
       if (!mounted.current) {
         return;
@@ -123,11 +130,40 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
       if (!isTerminal(answer.status)) {
         const last = answer.events.at(-1);
         const nextAfter = last ? last.sequence : after;
-        window.setTimeout(() => void pollRun(runId, nextAfter), 1_000);
+        pendingPoll.current = { runId, after: nextAfter };
+        if (document.visibilityState === 'visible' && pollTimer.current === null) {
+          pollTimer.current = window.setTimeout(() => {
+            pollTimer.current = null;
+            const pending = pendingPoll.current;
+            pendingPoll.current = null;
+            if (pending) void pollRun(pending.runId, pending.after);
+          }, 1_000);
+        }
       }
     },
     [onRunFailure, props.script.id],
   );
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        pendingPoll.current !== null &&
+        pollTimer.current === null
+      ) {
+        const pending = pendingPoll.current;
+        pendingPoll.current = null;
+        void pollRun(pending.runId, pending.after);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (pollTimer.current !== null) {
+        window.clearTimeout(pollTimer.current);
+      }
+    };
+  }, [pollRun]);
 
   const onSubmit = useCallback(
     async (values: RunForm) => {

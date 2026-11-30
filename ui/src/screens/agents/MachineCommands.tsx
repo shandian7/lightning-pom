@@ -46,6 +46,15 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
   const mounted = useRef(true);
   const liveAgent = useRef(agent.id);
   liveAgent.current = agent.id;
+  const pollTimer = useRef<number | null>(null);
+  const pendingPoll = useRef<{ runId: string; after: number } | null>(null);
+  useEffect(() => {
+    if (pollTimer.current !== null) {
+      window.clearTimeout(pollTimer.current);
+      pollTimer.current = null;
+    }
+    pendingPoll.current = null;
+  }, [agent.id]);
 
   useEffect(() => {
     mounted.current = true;
@@ -114,6 +123,11 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
 
   const pollRun = useCallback(
     async (runId: string, after = 0) => {
+      if (pollTimer.current !== null) {
+        window.clearTimeout(pollTimer.current);
+        pollTimer.current = null;
+      }
+      pendingPoll.current = null;
       const answer = await getCommandRun(agent.id, runId, after);
       if (!mounted.current || liveAgent.current !== agent.id) {
         return;
@@ -127,11 +141,40 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       if (!isTerminal(answer.status)) {
         const last = answer.events.at(-1);
         const nextAfter = last ? last.sequence : after;
-        window.setTimeout(() => void pollRun(runId, nextAfter), 1_000);
+        pendingPoll.current = { runId, after: nextAfter };
+        if (document.visibilityState === 'visible' && pollTimer.current === null) {
+          pollTimer.current = window.setTimeout(() => {
+            pollTimer.current = null;
+            const pending = pendingPoll.current;
+            pendingPoll.current = null;
+            if (pending) void pollRun(pending.runId, pending.after);
+          }, 1_000);
+        }
       }
     },
     [agent.id, onFailure],
   );
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        pendingPoll.current !== null &&
+        pollTimer.current === null
+      ) {
+        const pending = pendingPoll.current;
+        pendingPoll.current = null;
+        void pollRun(pending.runId, pending.after);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (pollTimer.current !== null) {
+        window.clearTimeout(pollTimer.current);
+      }
+    };
+  }, [pollRun]);
 
   const onDispatch = useCallback(
     async (values: {

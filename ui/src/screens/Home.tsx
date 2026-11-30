@@ -86,6 +86,7 @@ function Pending(props: { loading: boolean; rows?: number; children: ReactNode }
  */
 export function HomeScreen(props: { report: Reporter }) {
   const onFailure = props.report('home');
+  const onLiveFailure = props.report('home-live');
   const { segments, navigate } = useHashRoute('home');
   const windowDays = windowOf(segments[1]);
   // The KPI icons are text-level marks, so they take the text tokens rather than the seeds: those are the
@@ -101,7 +102,7 @@ export function HomeScreen(props: { report: Reporter }) {
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [chain, setChain] = useState<AuditHealth | null>(null);
   const [loading, setLoading] = useState(true);
-  const reload = useCallback(async () => {
+  const reloadFull = useCallback(async () => {
     setLoading(true);
     const [
       summaryAnswer,
@@ -178,11 +179,37 @@ export function HomeScreen(props: { report: Reporter }) {
     return good;
   }, [onFailure, windowDays]);
 
-  const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
+  const pollActive = useCallback(async () => {
+    const [summaryAnswer, deliveriesAnswer] = await Promise.all([
+      readOpsSummary(15),
+      listAlertDeliveries(1, 200),
+    ]);
+    let good = true;
+    if (isFailure(summaryAnswer)) {
+      onLiveFailure(summaryAnswer);
+      good = false;
+    } else {
+      setSummary(summaryAnswer);
+    }
+    if (isFailure(deliveriesAnswer)) {
+      onLiveFailure(deliveriesAnswer);
+      good = false;
+    } else {
+      setDeliveries(deliveriesAnswer.records);
+    }
+    if (good) {
+      onLiveFailure(null);
+    }
+    return good;
+  }, [onLiveFailure]);
+
+  const { refresh, lastReadAt, stale } = useLiveRefresh(reloadFull, {
     // Only a tenant with work in flight is worth polling; a settled front page is read on focus.
+    subject: String(windowDays),
     active:
       (summary?.inFlightTransfers ?? 0) > 0 ||
       (deliveries?.some((delivery) => delivery.status === 'PENDING') ?? false),
+    pollRead: pollActive,
   });
 
   const go = (tab: string, section?: string) => {

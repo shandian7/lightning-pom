@@ -14,7 +14,7 @@ import {
   Timeline,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   approvePipelineStage,
   cancelPipelineRun,
@@ -95,6 +95,14 @@ export function PipelineRunDetail(props: {
   );
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
+  const definitionByKey = useMemo(
+    () => new Map((run?.definitionSnapshot.stages ?? []).map((stage) => [stage.stageKey, stage])),
+    [run?.definitionSnapshot.stages],
+  );
+  const stageByRunId = useMemo(
+    () => new Map(stages.map((stage) => [stage.stageRunId, stage])),
+    [stages],
+  );
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -196,23 +204,15 @@ export function PipelineRunDetail(props: {
       stages
         .filter((stage) => stage.rowRole === 'AGGREGATE')
         .sort((left, right) => {
-          const leftPosition =
-            run?.definitionSnapshot.stages.find((stage) => stage.stageKey === left.stageKey)
-              ?.positionIndex ?? 0;
-          const rightPosition =
-            run?.definitionSnapshot.stages.find((stage) => stage.stageKey === right.stageKey)
-              ?.positionIndex ?? 0;
+          const leftPosition = definitionByKey.get(left.stageKey)?.positionIndex ?? 0;
+          const rightPosition = definitionByKey.get(right.stageKey)?.positionIndex ?? 0;
           return leftPosition - rightPosition || left.instanceIndex - right.instanceIndex;
         })
         .map((stage) => {
-          const definition = run?.definitionSnapshot.stages.find(
-            (candidate) => candidate.stageKey === stage.stageKey,
-          );
+          const definition = definitionByKey.get(stage.stageKey);
           const upstream = definition?.config.upstreamStageKey
-            ? run?.definitionSnapshot.stages.find(
-                (candidate) => candidate.stageKey === definition.config.upstreamStageKey,
-              )
-            : null;
+            ? definitionByKey.get(definition.config.upstreamStageKey)
+            : undefined;
           const configId =
             definition?.kind === 'BUILD'
               ? definition.config.buildConfigId
@@ -398,19 +398,22 @@ export function PipelineRunDetail(props: {
             ),
           };
         }),
-    [stages, run, busy, retryStage],
+    [stages, definitionByKey, busy, retryStage],
   );
 
   const timeline = useMemo(() => {
-    const byId = new Map(
-      stageItems.map((item) => [item.key, stages.find((stage) => stage.stageRunId === item.key)]),
-    );
-    const children = (parentId: string) =>
-      stageItems.filter((item) => byId.get(item.key)?.parentStageRunId === parentId);
+    const childrenByParent = new Map<string, typeof stageItems>();
+    for (const item of stageItems) {
+      const parentId = stageByRunId.get(item.key)?.parentStageRunId;
+      if (!parentId) continue;
+      const siblings = childrenByParent.get(parentId) ?? [];
+      siblings.push(item);
+      childrenByParent.set(parentId, siblings);
+    }
     return stageItems.flatMap((item) => {
-      const stage = byId.get(item.key);
+      const stage = stageByRunId.get(item.key);
       if (!stage || stage.parentStageRunId) return [];
-      const instances = children(stage.stageRunId);
+      const instances = childrenByParent.get(stage.stageRunId) ?? [];
       if (!instances.length) return [item];
       return [
         {
@@ -433,7 +436,7 @@ export function PipelineRunDetail(props: {
         },
       ];
     });
-  }, [stageItems, stages]);
+  }, [stageItems, stageByRunId]);
 
   if (!run && !loading) {
     return (
@@ -593,6 +596,23 @@ export function PipelineRunDetail(props: {
   );
 }
 
+const LOG_PAGE_LIMIT = 200;
+const LOG_POLL_MILLIS = 1_500;
+const LOG_BURST_PAGES = 5;
+const LOG_TAIL_ENTRIES = 2_000;
+const LOG_TAIL_BYTES = 512 * 1024;
+const logEncoder = new TextEncoder();
+
+type LogReadResult = 'page' | 'caught' | 'done' | 'failed' | 'stale';
+
+function logLine(entry: PipelineLogEntry): string {
+  return `[${entry.seq}] ${entry.stream} ${entry.text}`;
+}
+
+function logEntryBytes(entry: PipelineLogEntry): number {
+  return logEncoder.encode(logLine(entry)).byteLength;
+}
+
 function StageLogModal(props: {
   stage: PipelineStageView;
   runId: string;
@@ -600,28 +620,149 @@ function StageLogModal(props: {
   report: Reporter;
 }) {
   const [entries, setEntries] = useState<PipelineLogEntry[]>([]);
-  const [nextSeq, setNextSeq] = useState(1);
   const [done, setDone] = useState(false);
   const [truncated, setTruncated] = useState(false);
+  const [dropped, setDropped] = useState(0);
+  const cursor = useRef(1);
+  const lastSeq = useRef(0);
+  const entriesRef = useRef<PipelineLogEntry[]>([]);
+  const bytes = useRef(0);
+  const droppedRef = useRef(0);
+  const generation = useRef(0);
+  const onFailureRef = useRef(props.report('pipeline-logs'));
+  onFailureRef.current = props.report('pipeline-logs');
 
-  const read = useCallback(async () => {
-    const answer = await getPipelineLogs(props.runId, props.stage.stageRunId, nextSeq, 200);
-    if (isFailure(answer)) {
-      props.report('pipeline-logs')(answer);
-      return;
-    }
-    setEntries((rows) => [...rows, ...answer.entries]);
-    setNextSeq(answer.nextSeq);
-    setDone(answer.done);
-    setTruncated(answer.truncated);
-  }, [props.runId, props.stage.stageRunId, nextSeq, props.report]);
+  const readPage = useCallback(
+    async (currentGeneration: number): Promise<LogReadResult> => {
+      const answer = await getPipelineLogs(
+        props.runId,
+        props.stage.stageRunId,
+        cursor.current,
+        LOG_PAGE_LIMIT,
+      );
+      if (generation.current !== currentGeneration) {
+        return 'stale';
+      }
+      if (isFailure(answer)) {
+        onFailureRef.current(answer);
+        return 'failed';
+      }
+      const fresh = answer.entries
+        .filter((entry) => entry.seq > lastSeq.current)
+        .sort((left, right) => left.seq - right.seq)
+        .filter((entry, index, all) => index === 0 || entry.seq !== all[index - 1]?.seq);
+      const merged = [...entriesRef.current, ...fresh];
+      let mergedBytes = bytes.current;
+      for (const entry of fresh) {
+        mergedBytes += logEntryBytes(entry);
+        lastSeq.current = Math.max(lastSeq.current, entry.seq);
+      }
+      cursor.current = Math.max(cursor.current, answer.nextSeq, lastSeq.current);
+      let removed = 0;
+      while (merged.length > LOG_TAIL_ENTRIES || mergedBytes > LOG_TAIL_BYTES) {
+        const oldest = merged.shift();
+        if (oldest === undefined) {
+          break;
+        }
+        mergedBytes -= logEntryBytes(oldest);
+        removed += 1;
+      }
+      entriesRef.current = merged;
+      bytes.current = mergedBytes;
+      if (removed > 0) {
+        droppedRef.current += removed;
+      }
+      setEntries(merged);
+      setDropped(droppedRef.current);
+      setDone(answer.done);
+      setTruncated(answer.truncated);
+      onFailureRef.current(null);
+      if (answer.done) {
+        return 'done';
+      }
+      return answer.entries.length < LOG_PAGE_LIMIT ? 'caught' : 'page';
+    },
+    [props.runId, props.stage.stageRunId],
+  );
 
   useEffect(() => {
-    void read();
-    if (done) return;
-    const timer = window.setInterval(() => void read(), 1500);
-    return () => window.clearInterval(timer);
-  }, [done, read]);
+    const currentGeneration = ++generation.current;
+    cursor.current = 1;
+    lastSeq.current = 0;
+    entriesRef.current = [];
+    bytes.current = 0;
+    droppedRef.current = 0;
+    setEntries([]);
+    setDone(false);
+    setTruncated(false);
+    setDropped(0);
+
+    let cancelled = false;
+    let pumping = false;
+    let timer: number | null = null;
+    const clearTimer = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const schedule = (delay: number) => {
+      if (!cancelled) {
+        timer = window.setTimeout(() => {
+          timer = null;
+          void pump();
+        }, delay);
+      }
+    };
+    const pump = async () => {
+      if (cancelled || pumping || document.visibilityState !== 'visible') {
+        return;
+      }
+      pumping = true;
+      try {
+        for (let page = 0; page < LOG_BURST_PAGES; page += 1) {
+          if (cancelled || document.visibilityState !== 'visible') {
+            return;
+          }
+          const result = await readPage(currentGeneration);
+          if (cancelled || result === 'stale' || result === 'done') {
+            return;
+          }
+          if (result === 'failed' || result === 'caught') {
+            schedule(LOG_POLL_MILLIS);
+            return;
+          }
+        }
+        schedule(0);
+      } finally {
+        pumping = false;
+      }
+    };
+    const onVisibility = () => {
+      if (cancelled) {
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        clearTimer();
+        if (!pumping) {
+          void pump();
+        }
+      } else {
+        clearTimer();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    void pump();
+    return () => {
+      cancelled = true;
+      generation.current += 1;
+      clearTimer();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [readPage, props.runId, props.stage.stageRunId]);
+
+  const text = useMemo(() => entries.map(logLine).join('\n'), [entries]);
 
   return (
     <Modal
@@ -635,7 +776,10 @@ function StageLogModal(props: {
         <Alert type="info" title={t('pipelines.noScriptOutput')} />
       ) : null}
       {truncated ? <Alert type="warning" title={t('common.truncated')} /> : null}
-      <pre>{entries.map((entry) => `[${entry.seq}] ${entry.stream} ${entry.text}`).join('\n')}</pre>
+      {dropped > 0 ? (
+        <Alert type="warning" title={t('pipelines.logs.tailTruncated', { count: dropped })} />
+      ) : null}
+      <pre>{text}</pre>
       {!done ? <Typography.Text type="secondary">{t('app.loadingScreen')}</Typography.Text> : null}
     </Modal>
   );

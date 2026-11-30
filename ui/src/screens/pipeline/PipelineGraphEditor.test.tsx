@@ -1,10 +1,13 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PipelineStageWrite } from '../../api/api';
 import { PipelineGraphEditor, type EditorTemplateOption } from './PipelineGraphEditor';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function stage(
   stageKey: string,
@@ -41,6 +44,40 @@ describe('pipeline graph editor', () => {
       stage('build'),
       stage('test', [{ stageKey: 'build', when: 'SUCCESS' }]),
     ]);
+  });
+
+  it('coalesces pointer moves into one animation frame', () => {
+    let frame: FrameRequestCallback | null = null;
+    const request = vi.fn((callback: FrameRequestCallback) => {
+      frame = callback;
+      return 1;
+    });
+    vi.stubGlobal('requestAnimationFrame', request);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const { container } = render(
+      <PipelineGraphEditor
+        stages={[stage('build'), stage('test')]}
+        onChange={() => {}}
+        onInspect={() => {}}
+      />,
+    );
+    const svg = container.querySelector('.pipeline-graph-svg');
+    if (svg === null) throw new Error('missing graph svg');
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'build, BUILD' }), {
+      button: 0,
+      pointerId: 1,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(svg, { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(svg, { clientX: 20, clientY: 20 });
+    expect(request).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      frame?.(0);
+    });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
   });
 
   it('edits the condition of a selected edge', () => {

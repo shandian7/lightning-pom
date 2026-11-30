@@ -1,0 +1,160 @@
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listBuildReleaseRollbacks, type BuildReleaseView } from '../../api/api';
+import { RollbackModal } from './RollbackModal';
+
+vi.mock('../../api/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/api')>();
+  return {
+    ...actual,
+    listBuildReleaseRollbacks: vi.fn(),
+    rollbackBuildRelease: vi.fn(),
+  };
+});
+
+const RELEASE: BuildReleaseView = {
+  id: 'rel-1',
+  configId: 'cfg-1',
+  runId: 'run-1',
+  status: 'SUCCEEDED',
+  targetCount: 1,
+  succeededCount: 1,
+  failedCount: 0,
+  preScriptId: null,
+  postScriptId: null,
+  requestedBy: 'u-1',
+  requestedAtEpochMillis: 1,
+  finishedAtEpochMillis: 2,
+  artifactCount: 1,
+  artifactBytes: 4,
+  failureReason: null,
+  failureDetail: null,
+  targets: [
+    {
+      id: 'rt-1',
+      agentId: 'ag-1',
+      rootId: 'files',
+      targetPath: 'apps/widget',
+      replaceExisting: false,
+      status: 'SUCCEEDED',
+      artifactCount: 1,
+      artifactBytes: 4,
+      startedAtEpochMillis: 1,
+      finishedAtEpochMillis: 2,
+      failureReason: null,
+      failureDetail: null,
+    },
+  ],
+};
+
+const RUNNING = {
+  id: 'rollback-1',
+  batchId: RELEASE.id,
+  status: 'RUNNING' as const,
+  targetCount: 1,
+  succeededCount: 0,
+  failedCount: 0,
+  requestedBy: 'u-1',
+  requestedAtEpochMillis: 3,
+  finishedAtEpochMillis: null,
+};
+
+const SUCCEEDED = {
+  ...RUNNING,
+  status: 'SUCCEEDED' as const,
+  finishedAtEpochMillis: 4,
+  succeededCount: 1,
+};
+
+let visibility: DocumentVisibilityState;
+
+function rollbackPage<T>(records: T[]) {
+  return {
+    records,
+    total: records.length,
+    size: 20,
+    current: 1,
+    pages: records.length === 0 ? 0 : 1,
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  visibility = 'visible';
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  });
+  vi.mocked(listBuildReleaseRollbacks).mockResolvedValue(rollbackPage([]));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+  Reflect.deleteProperty(document, 'visibilityState');
+});
+
+async function flush() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+function renderModal() {
+  return render(
+    <RollbackModal
+      release={RELEASE}
+      agentName={(id) => id}
+      report={() => () => {}}
+      onClose={() => {}}
+      onDone={() => {}}
+    />,
+  );
+}
+
+describe('rollback history polling', () => {
+  it('does not poll when no rollback is running', async () => {
+    renderModal();
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(listBuildReleaseRollbacks).toHaveBeenCalledTimes(1);
+  });
+
+  it('polls while running and stops after a terminal answer', async () => {
+    vi.mocked(listBuildReleaseRollbacks)
+      .mockResolvedValueOnce(rollbackPage([RUNNING]))
+      .mockResolvedValueOnce(rollbackPage([SUCCEEDED]));
+    renderModal();
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(listBuildReleaseRollbacks).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(listBuildReleaseRollbacks).toHaveBeenCalledTimes(2);
+  });
+
+  it('pauses while hidden and refreshes once when visible again', async () => {
+    visibility = 'hidden';
+    vi.mocked(listBuildReleaseRollbacks).mockResolvedValue(rollbackPage([RUNNING]));
+    renderModal();
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(listBuildReleaseRollbacks).toHaveBeenCalledTimes(1);
+
+    visibility = 'visible';
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(listBuildReleaseRollbacks).toHaveBeenCalledTimes(2);
+  });
+});

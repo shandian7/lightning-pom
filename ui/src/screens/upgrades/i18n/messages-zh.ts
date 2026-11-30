@@ -25,6 +25,7 @@ export const upgradesZh = {
   'upgrade.agentPicker.placeholder': '选择要升级的机器',
   'upgrade.agentPicker.hint': '先选一台机器，再填目标版本做预检。',
   'upgrade.agentPicker.empty': '这个租户没有机器可升级',
+  'upgrade.agentPicker.loadedCount': '已加载 {shown} / {total} 台机器（最多 {limit} 台）。',
   'upgrade.denied': '你没有可用的升级功能',
   'upgrades.check.startConfirm': '开始安装会重启平台，确定继续？',
 };

@@ -7,6 +7,7 @@ import {
   findCycle,
   isTerminalEdgeWhen,
   layoutGraph,
+  reconcileLayout,
   removeDependency,
   setDependencyWhen,
   stageBadges,
@@ -38,6 +39,22 @@ describe('pipeline graph model', () => {
     expect(nodes.map((node) => node.id)).toEqual(['build', 'lint', 'test', 'deploy']);
     expect(nodes.map((node) => node.x)).toEqual([0, 256, 256, 512]);
     expect(nodes.map((node) => node.y)).toEqual([0, 0, 96, 0]);
+  });
+
+  it('keeps dragged positions when only stage config changes', () => {
+    const current = layoutGraph([stage('build'), stage('test', [{ stageKey: 'build' }])]);
+    const first = current[0];
+    if (first === undefined) throw new Error('missing build node');
+    current[0] = { ...first, x: 999, y: 888 };
+    const changed: PipelineStageWrite[] = [
+      { ...stage('build'), config: { buildConfigId: 'cfg-1' } },
+      stage('test', [{ stageKey: 'build' }]),
+    ];
+    const next = reconcileLayout(changed, current);
+    expect(next[0]?.x).toBe(999);
+    expect(next[0]?.y).toBe(888);
+    expect(next[0]?.stage.config).toEqual({ buildConfigId: 'cfg-1' });
+    expect(reconcileLayout([...changed, stage('deploy')], next)).toHaveLength(3);
   });
 
   it('keeps cyclic graphs renderable while validation rejects them', () => {

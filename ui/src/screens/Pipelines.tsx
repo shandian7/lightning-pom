@@ -29,7 +29,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   copyPipeline,
@@ -761,29 +761,42 @@ function PipelineEditor(props: {
   const [concurrencyEnabled, setConcurrencyEnabled] = useState(Boolean(props.initial?.concurrency));
 
   useEffect(() => {
+    let alive = true;
     void Promise.all([
       listBuildConfigs(1, 200),
       listScripts(1, 200),
       listAgents(1, 200),
       listAlertChannels(1, 200),
     ]).then(([builds, scripts, agents, channels]) => {
-      if ([builds, scripts, agents, channels].every((answer) => !isFailure(answer))) {
-        setReferences({
-          builds: (builds as Page<BuildConfigView>).records,
-          scripts: (scripts as Page<ScriptView>).records,
-          agents: (agents as Page<Agent>).records,
-          channels: (channels as Page<AlertChannelView>).records,
-        });
+      if (!alive || ![builds, scripts, agents, channels].every((answer) => !isFailure(answer))) {
+        return;
       }
+      setReferences({
+        builds: (builds as Page<BuildConfigView>).records,
+        scripts: (scripts as Page<ScriptView>).records,
+        agents: (agents as Page<Agent>).records,
+        channels: (channels as Page<AlertChannelView>).records,
+      });
     });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
+    if (!props.graphEditorEnabled) {
+      return;
+    }
+    let alive = true;
     void listPipelineTemplates(1, 200).then((answer) => {
-      if (!isFailure(answer) && answer && Array.isArray(answer.records))
+      if (alive && !isFailure(answer) && answer && Array.isArray(answer.records)) {
         setTemplates(answer.records.filter((template) => !template.shared));
+      }
     });
-  }, []);
+    return () => {
+      alive = false;
+    };
+  }, [props.graphEditorEnabled]);
 
   const updateStage = (index: number, patch: Partial<PipelineStageWrite>) => {
     const previous = stages[index];
@@ -822,14 +835,15 @@ function PipelineEditor(props: {
     }));
   };
 
-  const setStages = (
-    next: PipelineStageWrite[] | ((rows: PipelineStageWrite[]) => PipelineStageWrite[]),
-  ) => {
-    history.update((current) => ({
-      ...current,
-      stages: typeof next === 'function' ? next(current.stages) : next,
-    }));
-  };
+  const setStages = useCallback(
+    (next: PipelineStageWrite[] | ((rows: PipelineStageWrite[]) => PipelineStageWrite[])) => {
+      history.update((current) => ({
+        ...current,
+        stages: typeof next === 'function' ? next(current.stages) : next,
+      }));
+    },
+    [history.update],
+  );
 
   const patchDraft = (patch: Partial<typeof draft>) => {
     history.update((current) => ({ ...current, ...patch }));
@@ -848,6 +862,22 @@ function PipelineEditor(props: {
       },
     });
   };
+
+  const templateOptions = useMemo(
+    () => templates.map((template) => ({ id: template.id, name: template.name })),
+    [templates],
+  );
+  const loadTemplateStages = useCallback(
+    async (templateId: string) => {
+      const answer = await getPipelineTemplate(templateId);
+      if (isFailure(answer)) {
+        onWriteFailure(answer);
+        return [];
+      }
+      return (answer as PipelineTemplateView).stages;
+    },
+    [onWriteFailure],
+  );
 
   const insertTemplate = async () => {
     if (!selectedTemplateId) return;
@@ -1197,18 +1227,8 @@ function PipelineEditor(props: {
             stages={stages}
             onChange={setStages}
             onInspect={setSelectedStageKey}
-            templates={templates.map((template) => ({
-              id: template.id,
-              name: template.name,
-            }))}
-            onLoadTemplateStages={async (templateId) => {
-              const answer = await getPipelineTemplate(templateId);
-              if (isFailure(answer)) {
-                onWriteFailure(answer);
-                return [];
-              }
-              return (answer as PipelineTemplateView).stages;
-            }}
+            templates={templateOptions}
+            onLoadTemplateStages={loadTemplateStages}
           />
         ) : null}
         {selectedStageKey ? (
@@ -1595,8 +1615,13 @@ function JsonMapInput(props: {
   value?: Record<string, string>;
   onChange: (value: Record<string, string>) => void;
 }) {
-  const [text, setText] = useState(JSON.stringify(props.value ?? {}, null, 2));
-  useEffect(() => setText(JSON.stringify(props.value ?? {}, null, 2)), [props.value]);
+  const incoming = useMemo(() => JSON.stringify(props.value ?? {}), [props.value]);
+  const [text, setText] = useState(() => JSON.stringify(props.value ?? {}, null, 2));
+  const [source, setSource] = useState(incoming);
+  if (incoming !== source) {
+    setSource(incoming);
+    setText(JSON.stringify(props.value ?? {}, null, 2));
+  }
   return (
     <>
       <Typography.Text>{props.label}</Typography.Text>
@@ -1604,11 +1629,14 @@ function JsonMapInput(props: {
         aria-label={props.label}
         value={text}
         onChange={(event) => {
-          setText(event.target.value);
+          const raw = event.target.value;
+          setText(raw);
           try {
-            const value = JSON.parse(event.target.value) as unknown;
+            const value = JSON.parse(raw) as unknown;
             if (value && typeof value === 'object' && !Array.isArray(value)) {
-              props.onChange(value as Record<string, string>);
+              const record = value as Record<string, string>;
+              setSource(JSON.stringify(record));
+              props.onChange(record);
             }
           } catch {
             // The save path reports malformed JSON below.
@@ -1620,12 +1648,15 @@ function JsonMapInput(props: {
 }
 
 function JsonInput(props: { label: string; value: unknown; onChange: (value: unknown) => void }) {
+  const incoming = useMemo(() => JSON.stringify(props.value ?? null), [props.value]);
   const [text, setText] = useState(() => JSON.stringify(props.value ?? null, null, 2));
+  const [source, setSource] = useState(incoming);
   const [invalid, setInvalid] = useState(false);
-  useEffect(() => {
+  if (incoming !== source) {
+    setSource(incoming);
     setText(JSON.stringify(props.value ?? null, null, 2));
     setInvalid(false);
-  }, [props.value]);
+  }
   return (
     <>
       <Typography.Text>{props.label}</Typography.Text>
@@ -1634,9 +1665,12 @@ function JsonInput(props: { label: string; value: unknown; onChange: (value: unk
         value={text}
         status={invalid ? 'error' : undefined}
         onChange={(event) => {
-          setText(event.target.value);
+          const raw = event.target.value;
+          setText(raw);
           try {
-            props.onChange(JSON.parse(event.target.value) as unknown);
+            const value = JSON.parse(raw) as unknown;
+            setSource(JSON.stringify(value));
+            props.onChange(value);
             setInvalid(false);
           } catch {
             setInvalid(true);

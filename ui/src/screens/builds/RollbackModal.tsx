@@ -1,6 +1,6 @@
 import { Alert, Button, Checkbox, Input, Modal, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isFailure,
   listBuildReleaseRollbacks,
@@ -9,6 +9,7 @@ import {
   type BuildReleaseView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
@@ -48,27 +49,39 @@ export function RollbackModal(props: {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<BuildReleaseRollbackView[] | null>(null);
+  const alive = useRef(true);
+  const releaseIdRef = useRef(props.release.id);
+  releaseIdRef.current = props.release.id;
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const expected = selected.join(',');
   const ready = selected.length > 0 && echo.trim() === expected;
 
-  const loadHistory = useCallback(async () => {
-    const answer = await listBuildReleaseRollbacks(props.release.id, 1, 20);
+  const loadHistory = useCallback(async (): Promise<boolean> => {
+    const releaseId = props.release.id;
+    const answer = await listBuildReleaseRollbacks(releaseId, 1, 20);
+    if (!alive.current || releaseIdRef.current !== releaseId) {
+      return false;
+    }
     if (isFailure(answer)) {
       onHistoryFailure(answer);
-      return;
+      return false;
     }
     onHistoryFailure(null);
     setHistory(answer.records);
+    return true;
   }, [onHistoryFailure, props.release.id]);
 
-  useEffect(() => {
-    void loadHistory();
-    const timer = window.setInterval(() => {
-      void loadHistory();
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [loadHistory]);
+  useLiveRefresh(loadHistory, {
+    subject: props.release.id,
+    active: history?.some((row) => row.status === 'RUNNING') === true,
+    pollMillis: 2_000,
+  });
 
   const submit = useCallback(async () => {
     if (!ready) {

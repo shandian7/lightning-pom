@@ -64,6 +64,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
   const [registries, setRegistries] = useState<RegistryView[]>([]);
   const [form] = Form.useForm<{ image: string; registryHost?: string }>();
   const pollRef = useRef<number | null>(null);
+  const readingRef = useRef(false);
 
   const reload = useCallback(async () => {
     const answer = await listImages(agent.id);
@@ -104,6 +105,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
       if (pollRef.current !== null) {
         window.clearInterval(pollRef.current);
       }
+      readingRef.current = false;
     };
   }, [agent.id]);
 
@@ -113,21 +115,29 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
         window.clearInterval(pollRef.current);
       }
       pollRef.current = window.setInterval(() => {
+        if (readingRef.current || document.visibilityState !== 'visible') {
+          return;
+        }
+        readingRef.current = true;
         void (async () => {
-          const answer = await readPull(agent.id, pullId);
-          if (isFailure(answer)) {
-            window.clearInterval(pollRef.current ?? undefined);
-            pollRef.current = null;
-            setPulling(null);
-            onFailure(answer);
-            return;
-          }
-          onFailure(null);
-          setPulling(answer);
-          if (answer.state !== 'RUNNING') {
-            window.clearInterval(pollRef.current ?? undefined);
-            pollRef.current = null;
-            void reload();
+          try {
+            const answer = await readPull(agent.id, pullId);
+            if (isFailure(answer)) {
+              window.clearInterval(pollRef.current ?? undefined);
+              pollRef.current = null;
+              setPulling(null);
+              onFailure(answer);
+              return;
+            }
+            onFailure(null);
+            setPulling(answer);
+            if (answer.state !== 'RUNNING') {
+              window.clearInterval(pollRef.current ?? undefined);
+              pollRef.current = null;
+              void reload();
+            }
+          } finally {
+            readingRef.current = false;
           }
         })();
       }, 1000);

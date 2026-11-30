@@ -23,11 +23,17 @@ export type LiveReading = {
 };
 
 export type LiveRefreshOptions = {
-  /** Poll every LIVE_POLL_MILLIS while true and the tab is visible. */
+  /** Poll every `pollMillis` while true and the tab is visible. */
   active?: boolean;
   /** Run the initial read again whenever this value changes. */
   subject?: string | null;
+  /** A smaller read for interval ticks; mount, focus and manual refresh still use `read`. */
+  pollRead?: () => Promise<boolean>;
+  /** Interval between poll reads. Defaults to `LIVE_POLL_MILLIS`. */
+  pollMillis?: number;
 };
+
+type RefreshPass = 'full' | 'poll';
 
 /**
  * The reads on these screens are pulled, not pushed: no screen has a stream that tells it the ledger or the
@@ -46,20 +52,24 @@ export function useLiveRefresh(
 ): LiveReading {
   const active = options.active === true;
   const subject = options.subject ?? null;
+  const pollMillis = options.pollMillis ?? LIVE_POLL_MILLIS;
   const readRef = useRef(read);
   readRef.current = read;
+  const pollReadRef = useRef(options.pollRead);
+  pollReadRef.current = options.pollRead;
 
   const [lastReadAt, setLastReadAt] = useState<Date | null>(null);
   const [stale, setStale] = useState(false);
   const inFlight = useRef<Promise<void> | null>(null);
-  const queued = useRef(false);
+  const queued = useRef<RefreshPass | null>(null);
   const mounted = useRef(true);
   const staleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const pass = useCallback(async () => {
+  const pass = useCallback(async (kind: RefreshPass) => {
+    const reader = kind === 'poll' ? (pollReadRef.current ?? readRef.current) : readRef.current;
     let succeeded = false;
     try {
-      succeeded = await readRef.current();
+      succeeded = await reader();
     } catch {
       // A read that throws is a failed read: keep the previous stamp and let the screen's own slot show it.
       succeeded = false;
@@ -81,24 +91,36 @@ export function useLiveRefresh(
     }, LIVE_STALE_AFTER_MILLIS);
   }, []);
 
-  const refresh = useCallback(async () => {
-    if (inFlight.current !== null) {
-      queued.current = true;
-      return inFlight.current;
-    }
-    const run = (async () => {
-      try {
-        do {
-          queued.current = false;
-          await pass();
-        } while (queued.current && mounted.current);
-      } finally {
-        inFlight.current = null;
+  const run = useCallback(
+    (initial: RefreshPass): Promise<void> => {
+      if (inFlight.current !== null) {
+        // A full refresh is newer than any poll. Poll ticks during an existing pass are redundant:
+        // the pass already in flight will leave the screen with a newer answer than the tick asked for.
+        if (initial === 'full') {
+          queued.current = 'full';
+        }
+        return inFlight.current;
       }
-    })();
-    inFlight.current = run;
-    return run;
-  }, [pass]);
+      const promise = (async () => {
+        try {
+          let next: RefreshPass | null = initial;
+          while (next !== null && mounted.current) {
+            queued.current = null;
+            await pass(next);
+            next = queued.current;
+          }
+        } finally {
+          inFlight.current = null;
+        }
+      })();
+      inFlight.current = promise;
+      return promise;
+    },
+    [pass],
+  );
+
+  const refresh = useCallback(() => run('full'), [run]);
+  const poll = useCallback(() => run(pollReadRef.current === undefined ? 'full' : 'poll'), [run]);
 
   // The first read lives here rather than in every screen: mount, the screen coming back into view, and a
   // change of subject (another machine) all mean the reading on screen is not about what the operator sees.
@@ -126,12 +148,12 @@ export function useLiveRefresh(
     }
     const tick = () => {
       if (document.visibilityState === 'visible') {
-        void refresh();
+        void poll();
       }
     };
-    const timer = setInterval(tick, LIVE_POLL_MILLIS);
+    const timer = setInterval(tick, pollMillis);
     return () => clearInterval(timer);
-  }, [active, refresh]);
+  }, [active, poll, pollMillis]);
 
   // The timer belongs to the reading, not to the screen: unmounting must not leave it to fire into a hook that
   // no longer exists, and a read that settles after unmount must not schedule a new one nobody will clear.

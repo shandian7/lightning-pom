@@ -25,6 +25,7 @@ export const upgradesEn = {
   'upgrade.agentPicker.placeholder': 'Choose a machine to upgrade',
   'upgrade.agentPicker.hint': 'Pick a machine, then enter a target version to precheck it.',
   'upgrade.agentPicker.empty': 'No machines to upgrade in this tenant',
+  'upgrade.agentPicker.loadedCount': 'Loaded {shown} of {total} machines (up to {limit}).',
   'upgrade.denied': 'No upgrade feature is available to you',
   'upgrades.check.startConfirm': 'Starting the install restarts the platform. Continue?',
 };

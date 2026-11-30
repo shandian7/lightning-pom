@@ -225,39 +225,25 @@ public final class ManagePipelineGrantsUseCase {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         PipelineGrant own = grants.find(tenant.value(), grantId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline grant not found"));
-        PipelineGrant counterparty =
-                grants.find(own.counterpartyTenantId(), grantId).orElse(null);
-        PipelineGrant revokedOwn = new PipelineGrant(
-                own.id(),
-                own.tenantId(),
-                own.direction(),
-                own.counterpartyTenantId(),
-                own.upstreamDefinitionId(),
-                own.downstreamDefinitionId(),
-                own.scopes(),
-                false,
-                own.expiresAt(),
-                own.createdBy(),
-                own.approvedBy(),
-                own.createdAt(),
-                now);
-        unitOfWork.run(() -> {
+        UUID counterpartyTenantId = own.counterpartyTenantId();
+        return unitOfWork.run(() -> {
+            PipelineGrant lockedOwn;
+            PipelineGrant lockedCounterparty;
+            if (tenant.value().compareTo(counterpartyTenantId) <= 0) {
+                lockedOwn = grants.findForUpdate(tenant.value(), grantId)
+                        .orElseThrow(() -> new PipelineNotFoundException("pipeline grant not found"));
+                lockedCounterparty =
+                        grants.findForUpdate(counterpartyTenantId, grantId).orElse(null);
+            } else {
+                lockedCounterparty =
+                        grants.findForUpdate(counterpartyTenantId, grantId).orElse(null);
+                lockedOwn = grants.findForUpdate(tenant.value(), grantId)
+                        .orElseThrow(() -> new PipelineNotFoundException("pipeline grant not found"));
+            }
+            PipelineGrant revokedOwn = disabled(lockedOwn, now);
             grants.update(revokedOwn);
-            if (counterparty != null && counterparty.enabled()) {
-                grants.update(new PipelineGrant(
-                        counterparty.id(),
-                        counterparty.tenantId(),
-                        counterparty.direction(),
-                        counterparty.counterpartyTenantId(),
-                        counterparty.upstreamDefinitionId(),
-                        counterparty.downstreamDefinitionId(),
-                        counterparty.scopes(),
-                        false,
-                        counterparty.expiresAt(),
-                        counterparty.createdBy(),
-                        counterparty.approvedBy(),
-                        counterparty.createdAt(),
-                        now));
+            if (lockedCounterparty != null && lockedCounterparty.enabled()) {
+                grants.update(disabled(lockedCounterparty, now));
             }
             audit.append(AuditEvent.of(
                     tenant,
@@ -266,11 +252,12 @@ public final class ManagePipelineGrantsUseCase {
                     AuditTargets.PIPELINE_GRANT + grantId,
                     AuditDetails.of(
                             "grantId", grantId.toString(),
-                            "counterpartyTenantId", own.counterpartyTenantId().toString()),
+                            "counterpartyTenantId",
+                                    lockedOwn.counterpartyTenantId().toString()),
                     now));
-            if (counterparty != null) {
+            if (lockedCounterparty != null) {
                 audit.append(AuditEvent.of(
-                        new TenantId(counterparty.tenantId()),
+                        new TenantId(lockedCounterparty.tenantId()),
                         caller.id(),
                         REVOKE,
                         AuditTargets.PIPELINE_GRANT + grantId,
@@ -279,9 +266,25 @@ public final class ManagePipelineGrantsUseCase {
                                 "counterpartyTenantId", tenant.value().toString()),
                         now));
             }
-            return null;
+            return revokedOwn;
         });
-        return revokedOwn;
+    }
+
+    private static PipelineGrant disabled(PipelineGrant grant, Instant now) {
+        return new PipelineGrant(
+                grant.id(),
+                grant.tenantId(),
+                grant.direction(),
+                grant.counterpartyTenantId(),
+                grant.upstreamDefinitionId(),
+                grant.downstreamDefinitionId(),
+                grant.scopes(),
+                false,
+                grant.expiresAt(),
+                grant.createdBy(),
+                grant.approvedBy(),
+                grant.createdAt(),
+                now);
     }
 
     /** Expiry is read lazily at dispatch; a grant past its expiresAt is reported, never extended. */

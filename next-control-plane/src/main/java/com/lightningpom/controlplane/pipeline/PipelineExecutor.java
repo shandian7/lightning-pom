@@ -31,11 +31,16 @@ import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
+import com.lightningpom.core.pipeline.PipelineChildRunResolver;
 import com.lightningpom.core.pipeline.PipelineCompiledExpression;
 import com.lightningpom.core.pipeline.PipelineConcurrency;
 import com.lightningpom.core.pipeline.PipelineConcurrencyPolicy;
 import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLink;
+import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLinkStore;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineDagDisabledException;
 import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
@@ -48,6 +53,9 @@ import com.lightningpom.core.pipeline.PipelineExpressionScope;
 import com.lightningpom.core.pipeline.PipelineExpressionType;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
+import com.lightningpom.core.pipeline.PipelineGrantExpiredException;
+import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
+import com.lightningpom.core.pipeline.PipelineGrantRequiredException;
 import com.lightningpom.core.pipeline.PipelineGraphPlanner;
 import com.lightningpom.core.pipeline.PipelineInstancePlan;
 import com.lightningpom.core.pipeline.PipelineInstancePlanner;
@@ -79,6 +87,7 @@ import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipeline;
+import com.lightningpom.core.pipeline.PipelineSubPipelineCallResolver;
 import com.lightningpom.core.pipeline.PipelineSubPipelineResolver;
 import com.lightningpom.core.pipeline.PipelineSubRunEvent;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
@@ -177,6 +186,10 @@ public class PipelineExecutor implements ApplicationRunner {
     private PipelineDefinitionRevisionStore revisionStore;
     private PipelineSubRunEventStore subRunEvents;
     private RunPipelineUseCase runPipelines;
+    private PipelineSubPipelineCallResolver callResolver;
+    private PipelineCrossTenantRunLinkStore crossTenantRuns;
+    private PipelineCrossTenantArtifactLinkStore crossTenantArtifacts;
+    private PipelineChildRunResolver childRuns;
     private PipelineChainOutbox chainOutbox;
     private PipelineFeatures features = PipelineFeatures.disabled();
     private Duration expressionTimeout = Duration.ofMillis(100);
@@ -204,6 +217,17 @@ public class PipelineExecutor implements ApplicationRunner {
         this.revisionStore = revisionStore;
         this.subRunEvents = subRunEvents;
         this.runPipelines = runPipelines;
+    }
+
+    @Autowired(required = false)
+    void configureCrossTenant(
+            PipelineSubPipelineCallResolver callResolver,
+            PipelineCrossTenantRunLinkStore crossTenantRuns,
+            PipelineCrossTenantArtifactLinkStore crossTenantArtifacts) {
+        this.callResolver = callResolver;
+        this.crossTenantRuns = crossTenantRuns;
+        this.crossTenantArtifacts = crossTenantArtifacts;
+        this.childRuns = new PipelineChildRunResolver(crossTenantRuns);
     }
 
     @Autowired(required = false)
@@ -319,6 +343,7 @@ public class PipelineExecutor implements ApplicationRunner {
         for (PipelineRun candidate : queued) {
             driveCandidate(candidate);
         }
+        replayCrossTenantLinks(now);
         long cursor = 0;
         UUID cursorId = null;
         while (true) {
@@ -3194,10 +3219,20 @@ public class PipelineExecutor implements ApplicationRunner {
                     null);
             return;
         }
+        if (crossTenantRuns != null) {
+            PipelineCrossTenantRunLink existing =
+                    crossTenantRuns.find(run.tenantId(), run.id(), stage.id()).orElse(null);
+            if (existing != null) {
+                observeSubPipeline(run, definition, stage);
+                return;
+            }
+        }
         try {
-            PipelineDefinitionSnapshot childSnapshot = childSnapshot(run.tenantId(), call);
+            PipelineSubPipelineCallResolver.ResolvedCall resolved = resolveSubPipelineCall(run, call);
+            UUID targetDefinitionId = UUID.fromString(call.definitionId());
             int depth = run.execution().callDepth() + 1;
-            if (depth > 8 || ancestorDefinitions(run).contains(UUID.fromString(call.definitionId()))) {
+            DefinitionRef target = new DefinitionRef(resolved.tenant().value(), targetDefinitionId);
+            if (depth > 8 || ancestorDefinitions(run).contains(target)) {
                 throw new PipelineConditionInvalidException("sub-pipeline cycle or depth limit");
             }
             List<PipelineStageRun> stageRuns = store.stages(run.tenantId(), run.id());
@@ -3222,38 +3257,93 @@ public class PipelineExecutor implements ApplicationRunner {
                     expressionTimeout);
             String key = "sub:" + run.id() + ":" + stage.id() + ":"
                     + stage.execution().instanceKey();
-            PipelineStartResult started = identity.run(
-                    run,
-                    () -> runPipelines.startSubPipeline(
-                            TenantId.parse(run.tenantId().toString()),
-                            UUID.fromString(call.definitionId()),
-                            childSnapshot,
-                            PipelineJson.writeSnapshot(childSnapshot),
-                            parameters,
-                            run.execution().priority(),
-                            key,
-                            run.triggeredBy(),
-                            run.id(),
-                            run.execution().rootRunId(),
-                            stage.id(),
-                            depth,
-                            run.execution().chainDepth(),
-                            clock.instant()));
-            if (!store.linkStageSubRun(
-                    run.tenantId(),
-                    stage.id(),
-                    run.fencingToken(),
-                    started.run().id(),
-                    clock.instant())) {
+            PipelineStartResult started;
+            if (resolved.crossTenant()) {
+                RunPipelineUseCase.CrossTenantParent parent = new RunPipelineUseCase.CrossTenantParent(
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        run.definitionId(),
+                        resolved.grantId(),
+                        stage.execution().instanceKey(),
+                        depth,
+                        run.execution().chainDepth(),
+                        PipelineCrossTenantRunLink.Mode.valueOf(call.mode().name()));
+                started = identity.run(
+                        run,
+                        () -> runPipelines.startCrossTenantSubPipeline(
+                                resolved.tenant(),
+                                targetDefinitionId,
+                                resolved.snapshot(),
+                                PipelineJson.writeSnapshot(resolved.snapshot()),
+                                parameters,
+                                run.execution().priority(),
+                                key,
+                                parent,
+                                clock.instant()));
+            } else {
+                started = identity.run(
+                        run,
+                        () -> runPipelines.startSubPipeline(
+                                resolved.tenant(),
+                                targetDefinitionId,
+                                resolved.snapshot(),
+                                PipelineJson.writeSnapshot(resolved.snapshot()),
+                                parameters,
+                                run.execution().priority(),
+                                key,
+                                run.triggeredBy(),
+                                run.id(),
+                                run.execution().rootRunId(),
+                                stage.id(),
+                                depth,
+                                run.execution().chainDepth(),
+                                clock.instant()));
+            }
+            boolean cached;
+            try {
+                cached = store.linkStageSubRun(
+                        run.tenantId(),
+                        stage.id(),
+                        run.fencingToken(),
+                        started.run().id(),
+                        clock.instant());
+            } catch (DataAccessException failure) {
+                if (!resolved.crossTenant()) {
+                    throw failure;
+                }
+                LOG.warn(
+                        "cross-tenant sub-run cache write failed parentTenant={} parentRun={} stage={} childTenant={} childRun={}",
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        started.run().tenantId(),
+                        started.run().id(),
+                        failure);
+                cached = false;
+            }
+            if (!cached && !resolved.crossTenant()) {
                 throw new PipelineConflictException("parent stage left its active state", null);
+            }
+            if (!cached) {
+                LOG.warn(
+                        "cross-tenant sub-run cache was not linked parentTenant={} parentRun={} stage={} childTenant={} childRun={}",
+                        run.tenantId(),
+                        run.id(),
+                        stage.id(),
+                        started.run().tenantId(),
+                        started.run().id());
             }
             logs.write(
                     run,
                     stage,
                     BuildLogStream.STDOUT,
-                    "sub-run=" + started.run().id() + " mode=" + call.mode() + "\n");
+                    "sub-run=" + started.run().id() + " childTenant="
+                            + started.run().tenantId() + " mode=" + call.mode() + "\n");
             if (call.mode() == PipelineSubPipeline.Mode.ASYNC) {
-                ensureSubRunEvent(run, stage, started.run());
+                if (!resolved.crossTenant()) {
+                    ensureSubRunEvent(run, stage, started.run());
+                }
                 finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
             }
         } catch (RuntimeException failure) {
@@ -3262,19 +3352,19 @@ public class PipelineExecutor implements ApplicationRunner {
                     definition,
                     stage,
                     PipelineStageStatus.FAILED,
-                    "SUBPIPELINE_SUBMIT_FAILED",
+                    subPipelineSubmitError(failure),
                     bounded(failure.getMessage()),
                     null);
         }
     }
 
     private void observeSubPipeline(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
-        if (stage.execution().subRunId() == null) {
+        PipelineChildRunResolver.ChildRun childRef = resolveChildRun(run, stage).orElse(null);
+        if (childRef == null) {
             execute(run, definition, stage, resolve(run, definition, store.stages(run.tenantId(), run.id())));
             return;
         }
-        PipelineRun child =
-                store.findRun(run.tenantId(), stage.execution().subRunId()).orElse(null);
+        PipelineRun child = store.findRun(childRef.tenantId(), childRef.runId()).orElse(null);
         if (child == null) {
             finishStage(
                     run,
@@ -3288,27 +3378,15 @@ public class PipelineExecutor implements ApplicationRunner {
         }
         PipelineSubPipeline call = definition.orchestration().pipeline();
         if (call.mode() == PipelineSubPipeline.Mode.ASYNC) {
-            ensureSubRunEvent(run, stage, child);
+            if (childRef.crossTenant()) {
+                finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
+            } else {
+                ensureSubRunEvent(run, stage, child);
+            }
             return;
         }
         if (!child.isTerminal()) {
             return;
-        }
-        if (child.status() == PipelineRunStatus.SUCCEEDED) {
-            try {
-                applyChildMappings(run, definition, stage, child);
-                stage = store.findStage(run.tenantId(), stage.id()).orElseThrow();
-            } catch (RuntimeException failure) {
-                finishStage(
-                        run,
-                        definition,
-                        stage,
-                        PipelineStageStatus.FAILED,
-                        "SUBPIPELINE_OUTPUT_INVALID",
-                        bounded(failure.getMessage()),
-                        null);
-                return;
-            }
         }
         PipelineStageStatus status = switch (child.status()) {
             case SUCCEEDED -> PipelineStageStatus.SUCCEEDED;
@@ -3318,14 +3396,149 @@ public class PipelineExecutor implements ApplicationRunner {
             case ABNORMAL -> PipelineStageStatus.ABNORMAL;
             default -> PipelineStageStatus.FAILED;
         };
-        finishStage(
+        if (!childRef.crossTenant()) {
+            if (child.status() == PipelineRunStatus.SUCCEEDED) {
+                try {
+                    applyChildMappings(run, definition, stage, child);
+                    stage = store.findStage(run.tenantId(), stage.id()).orElseThrow();
+                } catch (RuntimeException failure) {
+                    finishStage(
+                            run,
+                            definition,
+                            stage,
+                            PipelineStageStatus.FAILED,
+                            "SUBPIPELINE_OUTPUT_INVALID",
+                            bounded(failure.getMessage()),
+                            null);
+                    return;
+                }
+            }
+            finishStage(
+                    run,
+                    definition,
+                    stage,
+                    status,
+                    status == PipelineStageStatus.SUCCEEDED ? null : "SUBPIPELINE_" + child.status(),
+                    status == PipelineStageStatus.SUCCEEDED ? null : bounded(child.errorMessage()),
+                    null);
+            return;
+        }
+        if (child.status() == PipelineRunStatus.SUCCEEDED) {
+            String outputs;
+            Map<UUID, List<UUID>> artifacts;
+            try {
+                outputs = mappedOutputs(definition, stage, child);
+                artifacts = mappedArtifacts(definition, child);
+            } catch (RuntimeException failure) {
+                finishCrossTenantSubPipeline(
+                        run,
+                        definition,
+                        stage,
+                        childRef,
+                        PipelineStageStatus.FAILED,
+                        "SUBPIPELINE_OUTPUT_INVALID",
+                        bounded(failure.getMessage()),
+                        null,
+                        Map.of());
+                return;
+            }
+            finishCrossTenantSubPipeline(run, definition, stage, childRef, status, null, null, outputs, artifacts);
+            return;
+        }
+        finishCrossTenantSubPipeline(
                 run,
                 definition,
                 stage,
+                childRef,
                 status,
-                status == PipelineStageStatus.SUCCEEDED ? null : "SUBPIPELINE_" + child.status(),
-                status == PipelineStageStatus.SUCCEEDED ? null : bounded(child.errorMessage()),
-                null);
+                "SUBPIPELINE_" + child.status(),
+                bounded(child.errorMessage()),
+                null,
+                Map.of());
+    }
+
+    private void finishCrossTenantSubPipeline(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            PipelineStageRun stage,
+            PipelineChildRunResolver.ChildRun childRef,
+            PipelineStageStatus status,
+            String errorCode,
+            String errorMessage,
+            String outputs,
+            Map<UUID, List<UUID>> artifacts) {
+        unitOfWork.run(() -> {
+            PipelineStageRun currentStage = stage;
+            if (outputs != null) {
+                if (!store.setStageOutputsIfActive(
+                        run.tenantId(), run.id(), currentStage.id(), run.fencingToken(), outputs, clock.instant())) {
+                    if (store.findStage(run.tenantId(), currentStage.id())
+                            .filter(PipelineStageRun::isTerminal)
+                            .isPresent()) {
+                        crossTenantRuns.markApplied(run.tenantId(), run.id(), currentStage.id(), clock.instant());
+                        return null;
+                    }
+                    throw new PipelineConflictException("parent stage is no longer active", null);
+                }
+                currentStage =
+                        store.findStage(run.tenantId(), currentStage.id()).orElseThrow();
+                linkCrossTenantArtifacts(
+                        childRef.linkId(),
+                        childRef.tenantId(),
+                        childRef.runId(),
+                        run.tenantId(),
+                        run.id(),
+                        currentStage.id(),
+                        artifacts,
+                        clock.instant());
+            }
+            if (!finishStage(run, definition, currentStage, status, errorCode, errorMessage, null)) {
+                if (store.findStage(run.tenantId(), currentStage.id())
+                        .filter(PipelineStageRun::isTerminal)
+                        .isPresent()) {
+                    crossTenantRuns.markApplied(run.tenantId(), run.id(), currentStage.id(), clock.instant());
+                    return null;
+                }
+                throw new PipelineConflictException("parent stage left its active state", null);
+            }
+            crossTenantRuns.markApplied(run.tenantId(), run.id(), currentStage.id(), clock.instant());
+            return null;
+        });
+    }
+
+    private Optional<PipelineChildRunResolver.ChildRun> resolveChildRun(PipelineRun run, PipelineStageRun stage) {
+        if (childRuns != null) {
+            return childRuns.resolve(
+                    run.tenantId(), run.id(), stage.id(), stage.execution().subRunId());
+        }
+        return stage.execution().subRunId() == null
+                ? Optional.empty()
+                : Optional.of(new PipelineChildRunResolver.ChildRun(
+                        run.tenantId(), stage.execution().subRunId(), false, null));
+    }
+
+    private PipelineSubPipelineCallResolver.ResolvedCall resolveSubPipelineCall(
+            PipelineRun run, PipelineSubPipeline call) {
+        if (callResolver != null) {
+            return callResolver.resolve(
+                    TenantId.parse(run.tenantId().toString()),
+                    run.definitionId(),
+                    UUID.fromString(call.definitionId()),
+                    call.version());
+        }
+        TenantId tenant = TenantId.parse(run.tenantId().toString());
+        return new PipelineSubPipelineCallResolver.ResolvedCall(
+                tenant, childSnapshot(run.tenantId(), call), null, false);
+    }
+
+    private static String subPipelineSubmitError(RuntimeException failure) {
+        if (failure instanceof PipelineGrantExpiredException) {
+            return "SUBPIPELINE_GRANT_EXPIRED";
+        }
+        if (failure instanceof PipelineGrantRequiredException || failure instanceof PipelineGrantInvalidException) {
+            return "SUBPIPELINE_GRANT_REQUIRED";
+        }
+        return "SUBPIPELINE_SUBMIT_FAILED";
     }
 
     private PipelineDefinitionSnapshot childSnapshot(UUID tenantId, PipelineSubPipeline call) {
@@ -3350,18 +3563,32 @@ public class PipelineExecutor implements ApplicationRunner {
         return snapshot;
     }
 
-    private Set<UUID> ancestorDefinitions(PipelineRun run) {
-        Set<UUID> definitions = new HashSet<>();
+    private Set<DefinitionRef> ancestorDefinitions(PipelineRun run) {
+        Set<DefinitionRef> definitions = new HashSet<>();
         PipelineRun current = run;
         for (int depth = 0; current != null && depth <= 8; depth++) {
-            definitions.add(current.definitionId());
-            current = current.execution().parentRunId() == null
-                    ? null
-                    : store.findRun(current.tenantId(), current.execution().parentRunId())
-                            .orElse(null);
+            if (!definitions.add(new DefinitionRef(current.tenantId(), current.definitionId()))) {
+                break;
+            }
+            if (current.execution().parentRunId() != null) {
+                current = store.findRun(current.tenantId(), current.execution().parentRunId())
+                        .orElse(null);
+            } else if (crossTenantRuns != null) {
+                PipelineCrossTenantRunLink link = crossTenantRuns
+                        .findByChild(current.tenantId(), current.id())
+                        .orElse(null);
+                current = link == null
+                        ? null
+                        : store.findRun(link.parentTenantId(), link.parentRunId())
+                                .orElse(null);
+            } else {
+                current = null;
+            }
         }
         return definitions;
     }
+
+    private record DefinitionRef(UUID tenantId, UUID definitionId) {}
 
     private Set<String> ancestorKeys(PipelineDefinitionSnapshot snapshot, String stageKey) {
         Map<String, PipelineStageSnapshot> byKey = new HashMap<>();
@@ -3471,6 +3698,85 @@ public class PipelineExecutor implements ApplicationRunner {
         }
     }
 
+    private void replayCrossTenantLinks(Instant now) {
+        if (crossTenantRuns == null || crossTenantArtifacts == null) {
+            return;
+        }
+        for (PipelineCrossTenantRunLink link : crossTenantRuns.due(now, 200)) {
+            String token = UUID.randomUUID().toString();
+            if (!crossTenantRuns.claim(
+                    link.parentTenantId(),
+                    link.parentRunId(),
+                    link.parentStageRunId(),
+                    token,
+                    now.plusSeconds(30),
+                    now)) {
+                continue;
+            }
+            try {
+                PipelineRun child = store.findRun(link.childTenantId(), link.childRunId())
+                        .orElseThrow(
+                                () -> new PipelineConflictException("cross-tenant child run no longer exists", null));
+                PipelineRun parent = store.findRun(link.parentTenantId(), link.parentRunId())
+                        .orElseThrow(
+                                () -> new PipelineConflictException("cross-tenant parent run no longer exists", null));
+                PipelineStageRun stage = store.findStage(link.parentTenantId(), link.parentStageRunId())
+                        .orElseThrow(() ->
+                                new PipelineConflictException("cross-tenant parent stage no longer exists", null));
+                PipelineStageSnapshot definition = definition(definitionSnapshot(parent), stage.stageKey());
+                if (definition == null || definition.orchestration().pipeline() == null) {
+                    throw new PipelineConflictException("cross-tenant parent stage is no longer a sub-pipeline", null);
+                }
+                boolean applied = unitOfWork.run(() -> {
+                    if (!crossTenantRuns.applied(
+                            link.parentTenantId(), link.parentRunId(), link.parentStageRunId(), token, now)) {
+                        return false;
+                    }
+                    String outputs = mappedOutputs(definition, stage, child);
+                    store.setStageOutputs(link.parentTenantId(), stage.id(), outputs, now);
+                    if (stage.aggregateStageRunId() != null) {
+                        store.setStageOutputs(link.parentTenantId(), stage.aggregateStageRunId(), outputs, now);
+                    }
+                    linkCrossTenantArtifacts(
+                            link.id(),
+                            link.childTenantId(),
+                            link.childRunId(),
+                            link.parentTenantId(),
+                            link.parentRunId(),
+                            link.parentStageRunId(),
+                            mappedArtifacts(definition, child),
+                            now);
+                    return true;
+                });
+                if (applied) {
+                    metrics.crossTenantLinkApplied(child.status());
+                }
+            } catch (RuntimeException failure) {
+                String error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+                if (link.attempts() + 1 >= 8) {
+                    if (crossTenantRuns.failed(
+                            link.parentTenantId(), link.parentRunId(), link.parentStageRunId(), token, error, now)) {
+                        metrics.crossTenantLinkFailed();
+                    }
+                    LOG.warn("cross-tenant sub-run replay failed permanently for {}", link.id(), failure);
+                } else {
+                    long delaySeconds = Math.min(300, 1L << Math.min(link.attempts(), 8));
+                    if (crossTenantRuns.retry(
+                            link.parentTenantId(),
+                            link.parentRunId(),
+                            link.parentStageRunId(),
+                            token,
+                            error,
+                            now.plusSeconds(delaySeconds),
+                            now)) {
+                        metrics.crossTenantLinkRetried();
+                    }
+                    LOG.warn("cross-tenant sub-run replay failed for {}; retry scheduled", link.id(), failure);
+                }
+            }
+        }
+    }
+
     private void applyChildMappings(
             PipelineRun parent, PipelineStageSnapshot definition, PipelineStageRun stage, PipelineRun child) {
         String outputs = mappedOutputs(definition, stage, child);
@@ -3526,6 +3832,32 @@ public class PipelineExecutor implements ApplicationRunner {
             }
         }
         return links;
+    }
+
+    private void linkCrossTenantArtifacts(
+            UUID runLinkId,
+            UUID childTenantId,
+            UUID childRunId,
+            UUID parentTenantId,
+            UUID parentRunId,
+            UUID parentStageRunId,
+            Map<UUID, List<UUID>> artifacts,
+            Instant now) {
+        for (Map.Entry<UUID, List<UUID>> entry : artifacts.entrySet()) {
+            for (UUID artifactId : entry.getValue()) {
+                crossTenantArtifacts.link(new PipelineCrossTenantArtifactLink(
+                        UUID.randomUUID(),
+                        runLinkId,
+                        parentTenantId,
+                        parentRunId,
+                        parentStageRunId,
+                        childTenantId,
+                        childRunId,
+                        entry.getKey(),
+                        artifactId,
+                        now));
+            }
+        }
     }
 
     private ChildArtifacts childArtifacts(PipelineRun child) {
@@ -4184,7 +4516,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 clock.instant()));
     }
 
-    private void finishStage(
+    private boolean finishStage(
             PipelineRun run,
             PipelineStageSnapshot definition,
             PipelineStageRun stage,
@@ -4193,7 +4525,7 @@ public class PipelineExecutor implements ApplicationRunner {
             String message,
             String reason) {
         if (stage.isTerminal()) {
-            return;
+            return true;
         }
         Instant now = clock.instant();
         boolean graphAttempt =
@@ -4279,6 +4611,7 @@ public class PipelineExecutor implements ApplicationRunner {
             }
             driveRun(run);
         }
+        return written;
     }
 
     private boolean shouldRetryGraph(

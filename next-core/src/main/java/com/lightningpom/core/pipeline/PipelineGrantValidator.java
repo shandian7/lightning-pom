@@ -83,10 +83,52 @@ public final class PipelineGrantValidator {
         return Optional.empty();
     }
 
+    /** Read authorization for a child run created by the same A OUTBOUND / B INBOUND CALL pair. */
+    public static Optional<String> childReadBlocker(
+            PipelineGrant outbound,
+            PipelineGrant inbound,
+            UUID upstreamTenantId,
+            UUID upstreamDefinitionId,
+            UUID downstreamDefinitionId,
+            PipelineGrant.Scope required,
+            Instant now) {
+        if (outbound == null
+                || inbound == null
+                || !outbound.id().equals(inbound.id())
+                || outbound.direction() != PipelineGrant.Direction.OUTBOUND
+                || inbound.direction() != PipelineGrant.Direction.INBOUND) {
+            return Optional.of("GRANT_REQUIRED");
+        }
+        if (!outbound.tenantId().equals(upstreamTenantId)
+                || !outbound.counterpartyTenantId().equals(inbound.tenantId())
+                || !inbound.counterpartyTenantId().equals(outbound.tenantId())) {
+            return Optional.of("GRANT_REQUIRED");
+        }
+        if (!outbound.upstreamDefinitionId().equals(upstreamDefinitionId)
+                || !outbound.downstreamDefinitionId().equals(downstreamDefinitionId)
+                || !inbound.upstreamDefinitionId().equals(upstreamDefinitionId)
+                || !inbound.downstreamDefinitionId().equals(downstreamDefinitionId)) {
+            return Optional.of("GRANT_REQUIRED");
+        }
+        if (outbound.expiredAt(now) || inbound.expiredAt(now)) {
+            return Optional.of("GRANT_EXPIRED");
+        }
+        return readableAt(outbound, required, now) && readableAt(inbound, required, now)
+                ? Optional.empty()
+                : Optional.of("GRANT_REQUIRED");
+    }
+
     private static boolean callableAt(PipelineGrant grant, Instant now) {
         return grant.enabled()
                 && grant.approvedBy() != null
                 && !grant.expiredAt(now)
                 && grant.scopes().contains(PipelineGrant.Scope.CALL);
+    }
+
+    private static boolean readableAt(PipelineGrant grant, PipelineGrant.Scope required, Instant now) {
+        return grant.enabled()
+                && grant.approvedBy() != null
+                && !grant.expiredAt(now)
+                && grant.scopes().contains(required);
     }
 }

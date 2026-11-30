@@ -37,10 +37,8 @@ public final class PipelineGraphValidator {
 
     private final PipelineValidator references;
     private final PipelineStore definitions;
-    private final PipelineDefinitionRevisionStore revisions;
-    private final PipelineGrantStore grants;
+    private final PipelineSubPipelineCallResolver callResolver;
     private final PipelineFeatures features;
-    private final Clock clock;
 
     public PipelineGraphValidator(PipelineValidator references, PipelineStore definitions, PipelineFeatures features) {
         this(references, definitions, null, features);
@@ -63,10 +61,10 @@ public final class PipelineGraphValidator {
             Clock clock) {
         this.references = references;
         this.definitions = definitions;
-        this.revisions = revisions;
-        this.grants = grants;
         this.features = features == null ? PipelineFeatures.disabled() : features;
-        this.clock = clock == null ? Clock.systemUTC() : clock;
+        Clock effectiveClock = clock == null ? Clock.systemUTC() : clock;
+        this.callResolver =
+                new PipelineSubPipelineCallResolver(definitions, revisions, grants, this.features, effectiveClock);
     }
 
     public void validate(TenantId tenant, PipelineDraft draft) {
@@ -692,7 +690,8 @@ public final class PipelineGraphValidator {
         if (depth > 8) {
             throw new PipelineLimitExceededException("sub-pipeline call depth exceeds 8");
         }
-        ResolvedSubPipeline resolved = resolveSubPipeline(tenant, currentDefinitionId, targetId, version);
+        PipelineSubPipelineCallResolver.ResolvedCall resolved =
+                callResolver.resolve(tenant, currentDefinitionId, targetId, version);
         DefinitionRef targetRef = new DefinitionRef(resolved.tenant().value(), targetId);
         if (!path.add(targetRef)) {
             throw new PipelineGraphInvalidException("sub-pipeline call graph contains a cycle");
@@ -717,70 +716,7 @@ public final class PipelineGraphValidator {
         }
     }
 
-    /**
-     * A sub-pipeline id resolves inside the caller's tenant first. A foreign id needs this tenant's
-     * OUTBOUND grant for exactly the caller/callee pair, the counterparty's INBOUND mirror, and the
-     * {@code CALL} scope on both sides; the grant row names the tenant the callee lives in.
-     */
-    private ResolvedSubPipeline resolveSubPipeline(
-            TenantId tenant, UUID currentDefinitionId, UUID targetId, Long version) {
-        PipelineDefinition local =
-                definitions.findDefinition(tenant.value(), targetId).orElse(null);
-        if (local != null) {
-            return new ResolvedSubPipeline(tenant, snapshot(tenant, targetId, version, local));
-        }
-        if (!features.crossTenant()) {
-            throw new PipelineGraphInvalidException("sub-pipeline definition does not exist");
-        }
-        if (grants == null || currentDefinitionId == null) {
-            throw new PipelineGrantInvalidException("cross-tenant sub-pipeline requires a CALL grant");
-        }
-        PipelineGrant outbound = grants.findOutbound(tenant.value(), currentDefinitionId, targetId)
-                .orElseThrow(
-                        () -> new PipelineGrantInvalidException("cross-tenant sub-pipeline requires a CALL grant"));
-        PipelineGrant inbound =
-                grants.find(outbound.counterpartyTenantId(), outbound.id()).orElse(null);
-        var blocker = PipelineGrantValidator.callBlocker(
-                outbound, inbound, tenant.value(), currentDefinitionId, targetId, clock.instant());
-        if (blocker.isPresent()) {
-            if ("GRANT_EXPIRED".equals(blocker.get())) {
-                throw new PipelineGrantExpiredException("pipeline grant has expired");
-            }
-            throw new PipelineGrantInvalidException("pipeline grant does not cover this sub-pipeline call");
-        }
-        TenantId targetTenant = new TenantId(outbound.counterpartyTenantId());
-        PipelineDefinition foreign = definitions
-                .findDefinition(targetTenant.value(), targetId)
-                .orElseThrow(() -> new PipelineGraphInvalidException("sub-pipeline definition does not exist"));
-        return new ResolvedSubPipeline(targetTenant, snapshot(targetTenant, targetId, version, foreign));
-    }
-
-    private PipelineDefinitionSnapshot snapshot(
-            TenantId tenant, UUID targetId, Long version, PipelineDefinition current) {
-        if (!current.enabled()) {
-            throw new PipelineGraphInvalidException("sub-pipeline definition is disabled");
-        }
-        PipelineDefinitionSnapshot target;
-        if (version != null) {
-            if (version < 1 || revisions == null) {
-                throw new PipelineFormatUnsupportedException("requested sub-pipeline version is unavailable");
-            }
-            target = revisions
-                    .findSnapshot(tenant.value(), targetId, version.intValue())
-                    .orElseThrow(() ->
-                            new PipelineFormatUnsupportedException("requested sub-pipeline version is unavailable"));
-        } else {
-            target = PipelineDefinitionSnapshot.ofAll(current);
-        }
-        if (!target.enabled()) {
-            throw new PipelineGraphInvalidException("sub-pipeline revision is disabled");
-        }
-        return target;
-    }
-
     private record DefinitionRef(UUID tenantId, UUID definitionId) {}
-
-    private record ResolvedSubPipeline(TenantId tenant, PipelineDefinitionSnapshot snapshot) {}
 
     private void validateSubPipelineMappings(
             PipelineDraft.Stage stage,

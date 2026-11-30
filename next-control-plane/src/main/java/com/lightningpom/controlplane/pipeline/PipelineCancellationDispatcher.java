@@ -14,6 +14,8 @@ import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
+import com.lightningpom.core.pipeline.PipelineChildRunResolver;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
@@ -42,6 +44,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -66,6 +69,12 @@ public class PipelineCancellationDispatcher {
     private final Clock clock;
     private static final Logger LOG = LoggerFactory.getLogger(PipelineCancellationDispatcher.class);
     private final ObjectMapper mapper = new ObjectMapper();
+    private PipelineChildRunResolver childRuns;
+
+    @Autowired(required = false)
+    void configureCrossTenant(PipelineCrossTenantRunLinkStore crossTenantRuns) {
+        this.childRuns = new PipelineChildRunResolver(crossTenantRuns);
+    }
 
     public PipelineCancellationDispatcher(
             PipelineStore store,
@@ -197,12 +206,12 @@ public class PipelineCancellationDispatcher {
             return;
         }
         PipelineSubPipeline call = definition.get().orchestration().pipeline();
-        if (call == null || !call.cancelChildren() || stage.execution().subRunId() == null) {
+        PipelineChildRunResolver.ChildRun childRef = resolveChildRun(run, stage);
+        if (call == null || !call.cancelChildren() || childRef == null) {
             finish(run, stage, PipelineStageStatus.CANCELLED, null, "CANCELLED_BEFORE_START");
             return;
         }
-        PipelineRun child =
-                store.findRun(run.tenantId(), stage.execution().subRunId()).orElse(null);
+        PipelineRun child = store.findRun(childRef.tenantId(), childRef.runId()).orElse(null);
         if (child == null || child.isTerminal()) {
             finish(run, stage, PipelineStageStatus.CANCELLED, null, "CANCELLED_BEFORE_START");
             return;
@@ -213,6 +222,22 @@ public class PipelineCancellationDispatcher {
                     : run.cancelDeadlineAt();
             store.requestRunCancel(child.tenantId(), child.id(), deadline, clock.instant());
         }
+    }
+
+    private PipelineChildRunResolver.ChildRun resolveChildRun(PipelineRun run, PipelineStageRun stage) {
+        if (childRuns != null) {
+            return childRuns
+                    .resolve(
+                            run.tenantId(),
+                            run.id(),
+                            stage.id(),
+                            stage.execution().subRunId())
+                    .orElse(null);
+        }
+        return stage.execution().subRunId() == null
+                ? null
+                : new PipelineChildRunResolver.ChildRun(
+                        run.tenantId(), stage.execution().subRunId(), false, null);
     }
 
     private void cancelBuild(PipelineRun run, PipelineStageRun stage) {

@@ -279,7 +279,7 @@ class ManagePipelineGrantsUseCaseTest {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             return switch (method.getName()) {
-                case "find" ->
+                case "find", "findForUpdate" ->
                     rows.getOrDefault(args[1], List.of()).stream()
                             .filter(grant -> grant.tenantId().equals(args[0]))
                             .findFirst();

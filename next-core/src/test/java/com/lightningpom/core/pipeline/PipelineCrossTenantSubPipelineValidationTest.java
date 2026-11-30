@@ -292,6 +292,11 @@ class PipelineCrossTenantSubPipelineValidationTest {
         }
 
         @Override
+        public Optional<PipelineGrant> findForUpdate(UUID tenantId, UUID grantId) {
+            return find(tenantId, grantId);
+        }
+
+        @Override
         public Optional<PipelineGrant> findByScope(
                 UUID tenantId,
                 PipelineGrant.Direction direction,

@@ -181,6 +181,11 @@ export const pipelineEn = {
   'pipelines.grants.scope.READ_OUTPUT': 'Read output',
   'pipelines.grants.scope.READ_ARTIFACT': 'Read artifact',
   'pipelines.grants.scope.READ_LOG': 'Read log',
+  'pipelines.crossTenant.title': 'Cross-tenant run',
+  'pipelines.crossTenant.outputsHidden':
+    'The current grant does not allow reading cross-tenant outputs.',
+  'pipelines.crossTenant.backToPipelines': 'Back to pipelines',
+  'pipelines.graph.block.SUBPIPELINE_CALLBACK_FAILED': 'Cross-tenant child result delivery failed',
   'pipelines.graph.title': 'Pipeline graph',
   'pipelines.graph.dryRun': 'Dry run',
   'pipelines.graph.parentRun': 'Parent run',

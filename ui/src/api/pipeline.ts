@@ -396,6 +396,24 @@ export interface PipelineSimulationRequest {
   dryRun?: boolean;
 }
 
+export interface CrossTenantRunView {
+  id: string;
+  definitionId: string;
+  status: PipelineRunStatus;
+  errorCode: string | null;
+  errorMessage: string | null;
+  startedAtEpochMillis: number | null;
+  endedAtEpochMillis: number | null;
+  outputsAllowed: boolean;
+  outputs: Record<string, unknown>;
+}
+
+export function isCrossTenantRunView(
+  run: PipelineRunView | CrossTenantRunView,
+): run is CrossTenantRunView {
+  return !('definitionSnapshot' in run);
+}
+
 export interface PipelineRunView {
   id: string;
   definitionId: string;
@@ -456,6 +474,8 @@ export interface PipelineGraphNode {
   queueState: PipelineQueueState | null;
   concurrencyKey: string | null;
   subRunId: string | null;
+  subRunTenantId: string | null;
+  subRunDefinitionId: string | null;
   blockingReason: string | null;
   outputs: Record<string, unknown>;
 }
@@ -840,11 +860,13 @@ export async function listPipelineRuns(
   return (await jsonOrFail(response)) as PipelineRunHistoryView | Failure;
 }
 
-export async function getPipelineRun(id: string): Promise<PipelineRunView | Failure> {
+export async function getPipelineRun(
+  id: string,
+): Promise<PipelineRunView | CrossTenantRunView | Failure> {
   const response = await call(runPath(id));
   if (isFailure(response)) return response;
   if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunView | Failure;
+  return (await jsonOrFail(response)) as PipelineRunView | CrossTenantRunView | Failure;
 }
 
 export async function getPipelineGraph(id: string): Promise<PipelineGraphView | Failure> {

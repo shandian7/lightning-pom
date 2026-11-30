@@ -424,6 +424,51 @@ class JdbcPipelineStoreTest {
     }
 
     @Test
+    void mappedStageOutputsRequireAnActiveAttemptAndCurrentRunFence(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("active-stage-outputs.db"))) {
+            PipelineStore store = store(fixture);
+            PipelineDefinition definition = createDefinition(store, v2Definition());
+            PipelineRun run = createRun(store, definition, v2Run(definition, 1, "deploy-prod"));
+            assertTrue(store.claimRun(TENANT, run.id(), 0, "instance-a", AT.plusSeconds(90), AT));
+            PipelineStageRun aggregate = graphAggregate(run, "build-app", 3);
+            PipelineStageRun attempt = graphAttempt(run, aggregate, 1);
+            store.createStage(aggregate, 1);
+            store.createStage(attempt, 1);
+            assertTrue(store.queueStage(
+                    TENANT,
+                    attempt.id(),
+                    PipelineQueueState.WAITING,
+                    AT,
+                    AT.plusSeconds(60),
+                    "claim",
+                    AT.plusSeconds(30),
+                    AT));
+
+            assertTrue(store.setStageOutputsIfActive(TENANT, run.id(), attempt.id(), 1, "{\"ok\":true}", AT));
+            assertFalse(store.setStageOutputsIfActive(TENANT, run.id(), attempt.id(), 0, "{\"stale\":true}", AT));
+            assertTrue(store.startStage(TENANT, attempt.id(), 1, AT, AT.plusSeconds(60)));
+            assertTrue(store.finishStage(
+                    TENANT,
+                    run.id(),
+                    attempt.id(),
+                    1,
+                    PipelineStageStatus.SUCCEEDED,
+                    null,
+                    null,
+                    null,
+                    AT.plusSeconds(1)));
+            assertFalse(store.setStageOutputsIfActive(
+                    TENANT, run.id(), attempt.id(), 1, "{\"late\":true}", AT.plusSeconds(2)));
+            assertEquals(
+                    "{\"ok\":true}",
+                    store.findStage(TENANT, attempt.id())
+                            .orElseThrow()
+                            .execution()
+                            .outputsJson());
+        }
+    }
+
+    @Test
     void v2PauseResumeTimeoutAndStageGraphStateRoundTrip(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("v2-state.db"))) {
             PipelineStore store = store(fixture);

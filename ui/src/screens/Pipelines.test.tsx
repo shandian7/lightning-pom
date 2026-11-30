@@ -206,6 +206,35 @@ function renderWith(actions: string[] = PERMISSIVE.actions, platformAdmin = true
 }
 
 describe('pipeline screens', () => {
+  it('renders a cross-tenant run summary without requesting stages or artifacts', async () => {
+    setHash('#/pipelines/runs/child-definition/child-run');
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url === '/api/v1/pipeline-runs/child-run') {
+        return json({
+          id: 'child-run',
+          definitionId: 'child-definition',
+          status: 'SUCCEEDED',
+          errorCode: null,
+          errorMessage: null,
+          startedAtEpochMillis: 1,
+          endedAtEpochMillis: 2,
+          outputsAllowed: false,
+          outputs: {},
+        });
+      }
+      return json([]);
+    };
+
+    renderWith();
+
+    expect(await screen.findByText('跨租户运行')).toBeTruthy();
+    expect(screen.getByText('当前授权不包含跨租户输出读取权限。')).toBeTruthy();
+    expect(calls.some((call) => call.url.endsWith('/stages'))).toBe(false);
+    expect(calls.some((call) => call.url.endsWith('/artifacts'))).toBe(false);
+    expect(calls.some((call) => call.url.includes('/logs?'))).toBe(false);
+  });
+
   it('offers global admission management to a caller holding MANAGE_PIPELINE_QUOTA without tenant read rights', async () => {
     setHash('#/pipelines');
     renderWith(['MANAGE_PIPELINE_QUOTA']);

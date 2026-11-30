@@ -595,10 +595,11 @@ test('the run detail expands a matrix instance and retries only that instance', 
     });
     const content = page.locator('.ant-layout-content');
     const runGraph = content.locator('.pipeline-graph-canvas');
-    await runGraph.waitFor({ timeout: 15_000 });
+    await runGraph.locator('.pipeline-graph-node').first().waitFor({ timeout: 15_000 });
     assert.equal(await runGraph.locator('.pipeline-graph-node').count(), 1);
     await runGraph.getByRole('button', { name: 'build-app, BUILD' }).click();
     await content.getByRole('button', { name: '展开实例' }).click();
+    await runGraph.locator('.pipeline-graph-node').nth(1).waitFor();
     assert.equal(await runGraph.locator('.pipeline-graph-node').count(), 2);
     await runGraph.getByRole('button', { name: /build-app, 实例 0 · RUNNING/ }).click();
     await content.getByText(/尝试\s*1\/2|Attempt\s*1\/2/).waitFor();

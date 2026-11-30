@@ -267,7 +267,10 @@ class ArchitectureTest {
             "RunPipelineUseCase.startChain",
             // A child run is created by the executor from an already-authorized parent run; its actor is the
             // parent trigger's recorded actor, not a new operator session.
-            "RunPipelineUseCase.startSubPipeline");
+            "RunPipelineUseCase.startSubPipeline",
+            // The cross-tenant child is authorized by the parent's bilateral CALL grant inside the creation
+            // transaction; no operator session exists in the callee tenant.
+            "RunPipelineUseCase.startCrossTenantSubPipeline");
 
     @ArchTest
     static final ArchRule operator_use_cases_name_their_caller = classes()

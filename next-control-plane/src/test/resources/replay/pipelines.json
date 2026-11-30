@@ -595,6 +595,8 @@
         "$.nodes[].startedAtEpochMillis:null",
         "$.nodes[].status:string",
         "$.nodes[].subRunId:null",
+        "$.nodes[].subRunDefinitionId:null",
+        "$.nodes[].subRunTenantId:null",
         "$.nodes[].targetKey:string"
       ]
     },

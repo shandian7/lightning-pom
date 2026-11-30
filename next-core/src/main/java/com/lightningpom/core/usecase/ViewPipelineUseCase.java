@@ -9,9 +9,12 @@ import com.lightningpom.core.pipeline.ArtifactExpiredException;
 import com.lightningpom.core.pipeline.LogCursorInvalidException;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineArtifactStatus;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
+import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGrant;
 import com.lightningpom.core.pipeline.PipelineGrantStore;
+import com.lightningpom.core.pipeline.PipelineGrantValidator;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineStageKind;
@@ -24,8 +27,11 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -39,12 +45,13 @@ public final class ViewPipelineUseCase {
 
     private final PipelineStore store;
     private final PipelineGrantStore grants;
+    private final PipelineCrossTenantRunLinkStore crossTenantRuns;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
     private final Clock clock;
 
     public ViewPipelineUseCase(PipelineStore store) {
-        this(store, null, PipelineFeatures.disabled(), null, Clock.systemUTC());
+        this(store, null, PipelineFeatures.disabled(), null, Clock.systemUTC(), null);
     }
 
     public ViewPipelineUseCase(
@@ -53,8 +60,19 @@ public final class ViewPipelineUseCase {
             PipelineFeatures features,
             AuditRecorder audit,
             Clock clock) {
+        this(store, grants, features, audit, clock, null);
+    }
+
+    public ViewPipelineUseCase(
+            PipelineStore store,
+            PipelineGrantStore grants,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            Clock clock,
+            PipelineCrossTenantRunLinkStore crossTenantRuns) {
         this.store = store;
         this.grants = grants;
+        this.crossTenantRuns = crossTenantRuns;
         this.features = features;
         this.audit = audit;
         this.clock = clock;
@@ -68,7 +86,18 @@ public final class ViewPipelineUseCase {
         }
         PipelineRun run = store.findRunGlobally(runId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
-        PipelineGrant grant = authorizeCrossTenant(caller, run, PipelineGrant.Scope.READ_STATUS);
+        PipelineGrant grant;
+        try {
+            grant = authorizeCrossTenant(caller, run, PipelineGrant.Scope.READ_STATUS);
+        } catch (PipelineNotFoundException noChainGrant) {
+            PipelineCrossTenantRunLink childLink = childLink(caller, run);
+            if (childLink == null) {
+                throw noChainGrant;
+            }
+            authorizeChildGrant(caller, childLink, PipelineGrant.Scope.READ_STATUS);
+            boolean outputs = childGrantAllows(caller, childLink, PipelineGrant.Scope.READ_OUTPUT);
+            return new RunAccess(run, true, outputs);
+        }
         boolean outputs = grant.scopes().contains(PipelineGrant.Scope.READ_OUTPUT)
                 || hasCrossTenantScope(caller, run, PipelineGrant.Scope.READ_OUTPUT);
         return new RunAccess(run, true, outputs);
@@ -266,12 +295,122 @@ public final class ViewPipelineUseCase {
                 && inbound.scopes().contains(required);
     }
 
+    public List<ChildLinkAccess> crossTenantChildren(Principal caller, TenantId tenant, UUID parentRunId) {
+        RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        requireLocalRun(tenant, parentRunId);
+        if (crossTenantRuns == null) {
+            return List.of();
+        }
+        List<PipelineCrossTenantRunLink> links = crossTenantRuns.linksByParent(tenant.value(), parentRunId);
+        if (grants == null || !features.crossTenant()) {
+            return links.stream()
+                    .map(link -> new ChildLinkAccess(link.parentStageRunId(), null, null, null, false, link.state()))
+                    .toList();
+        }
+        Map<UUID, PipelineGrant> outbound = new HashMap<>();
+        Map<UUID, PipelineGrant> inbound = new HashMap<>();
+        List<ChildLinkAccess> access = new ArrayList<>(links.size());
+        for (PipelineCrossTenantRunLink link : links) {
+            PipelineGrant upstream = outbound.computeIfAbsent(
+                    link.grantId(), id -> grants.find(link.parentTenantId(), id).orElse(null));
+            PipelineGrant downstream = inbound.computeIfAbsent(
+                    link.grantId(), id -> grants.find(link.childTenantId(), id).orElse(null));
+            boolean readable = childReadBlocker(caller, link, upstream, downstream, PipelineGrant.Scope.READ_STATUS)
+                    .isEmpty();
+            access.add(new ChildLinkAccess(
+                    link.parentStageRunId(),
+                    readable ? link.childTenantId() : null,
+                    readable ? link.childRunId() : null,
+                    readable ? link.childDefinitionId() : null,
+                    readable,
+                    link.state()));
+        }
+        return List.copyOf(access);
+    }
+
+    private PipelineCrossTenantRunLink childLink(Principal caller, PipelineRun run) {
+        if (crossTenantRuns == null || grants == null || !features.crossTenant()) {
+            return null;
+        }
+        return crossTenantRuns
+                .findByChild(run.tenantId(), run.id())
+                .filter(link -> link.parentTenantId().equals(caller.tenant().value()))
+                .orElse(null);
+    }
+
+    private PipelineGrant authorizeChildGrant(
+            Principal caller, PipelineCrossTenantRunLink link, PipelineGrant.Scope required) {
+        PipelineGrant outbound =
+                grants.find(link.parentTenantId(), link.grantId()).orElse(null);
+        PipelineGrant inbound =
+                grants.find(link.childTenantId(), link.grantId()).orElse(null);
+        if (childReadBlocker(caller, link, outbound, inbound, required).isPresent()) {
+            throw new PipelineNotFoundException("pipeline run " + link.childRunId() + " not found");
+        }
+        auditChildGrantRead(caller, link, required);
+        return outbound;
+    }
+
+    private boolean childGrantAllows(Principal caller, PipelineCrossTenantRunLink link, PipelineGrant.Scope required) {
+        PipelineGrant outbound =
+                grants.find(link.parentTenantId(), link.grantId()).orElse(null);
+        PipelineGrant inbound =
+                grants.find(link.childTenantId(), link.grantId()).orElse(null);
+        boolean allowed =
+                childReadBlocker(caller, link, outbound, inbound, required).isEmpty();
+        if (allowed) {
+            auditChildGrantRead(caller, link, required);
+        }
+        return allowed;
+    }
+
+    private void auditChildGrantRead(Principal caller, PipelineCrossTenantRunLink link, PipelineGrant.Scope required) {
+        if (audit == null) {
+            return;
+        }
+        audit.append(AuditEvent.of(
+                caller.tenant(),
+                caller.id(),
+                GRANT_READ,
+                AuditTargets.PIPELINE_GRANT + link.grantId(),
+                AuditDetails.of(
+                        "grantId", link.grantId().toString(),
+                        "runId", link.childRunId().toString(),
+                        "kind", required.name(),
+                        "outcome", "read"),
+                clock.instant()));
+    }
+
+    private Optional<String> childReadBlocker(
+            Principal caller,
+            PipelineCrossTenantRunLink link,
+            PipelineGrant outbound,
+            PipelineGrant inbound,
+            PipelineGrant.Scope required) {
+        return PipelineGrantValidator.childReadBlocker(
+                outbound,
+                inbound,
+                caller.tenant().value(),
+                link.parentDefinitionId(),
+                link.childDefinitionId(),
+                required,
+                clock.instant());
+    }
+
     private PipelineRun requireLocalRun(TenantId tenant, UUID runId) {
         return store.findRun(tenant.value(), runId)
                 .orElseThrow(() -> new PipelineNotFoundException("pipeline run " + runId + " not found"));
     }
 
     public record RunAccess(PipelineRun run, boolean crossTenant, boolean outputsAllowed) {}
+
+    public record ChildLinkAccess(
+            UUID parentStageRunId,
+            UUID childTenantId,
+            UUID childRunId,
+            UUID childDefinitionId,
+            boolean readable,
+            PipelineCrossTenantRunLink.State linkState) {}
 
     public record LogRead(
             List<PipelineStageLogChunk> chunks, long nextSeq, boolean done, boolean truncated, boolean crossTenant) {

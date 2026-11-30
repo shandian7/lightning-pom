@@ -46,6 +46,28 @@ public class PipelineMetrics {
                 .increment();
     }
 
+    public void crossTenantLinkApplied(PipelineRunStatus status) {
+        Counter.builder("pipeline_cross_tenant_subrun_total")
+                .description("cross-tenant child results applied to their parent stage")
+                .tag("status", status.name())
+                .register(registry)
+                .increment();
+    }
+
+    public void crossTenantLinkRetried() {
+        Counter.builder("pipeline_cross_tenant_replay_retry_total")
+                .description("cross-tenant child result replays scheduled for retry")
+                .register(registry)
+                .increment();
+    }
+
+    public void crossTenantLinkFailed() {
+        Counter.builder("pipeline_cross_tenant_replay_failed_total")
+                .description("cross-tenant child result replays that exhausted their retries")
+                .register(registry)
+                .increment();
+    }
+
     public void stageFinished(PipelineStageKind kind, PipelineStageStatus status, Duration elapsed) {
         Counter.builder("pipeline_stage_total")
                 .description("terminal pipeline stages")

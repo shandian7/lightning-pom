@@ -197,6 +197,7 @@ export function RolesCard(props: { report: Reporter }) {
             onRetry={() => void reload()}
           />
           <ReadableTable<RoleView>
+            tableId="org-roles"
             rowKey="id"
             size="small"
             pagination={false}

@@ -20,7 +20,7 @@ import {
   theme,
   Typography,
 } from 'antd';
-import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   isFailure,
   listAgentLabels,
@@ -50,13 +50,41 @@ import { t } from '../i18n/i18n';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { ReadStamp, useLiveRefresh } from '../hooks/useLiveRefresh';
 import { when } from '../utils/time';
-import {
-  AlertSeverityChart,
-  DeliveryStatusChart,
-  FleetByLabelChart,
-  HeartbeatChart,
-  TrendChart,
-} from '../components/charts/HomeCharts';
+
+// The five charts are the only reason this screen pulls in the ECharts chunk (~133 kB gzip). Loading them
+// statically put the library on the landing screen's critical path: the KPI row and the activity table waited
+// behind a chart module they do not use. Each chart now arrives on its own behind a skeleton of the same
+// height, so the numbers paint first and the canvases fill in.
+const TrendChart = lazy(() =>
+  import('../components/charts/HomeCharts').then((module) => ({ default: module.TrendChart })),
+);
+const FleetByLabelChart = lazy(() =>
+  import('../components/charts/HomeCharts').then((module) => ({
+    default: module.FleetByLabelChart,
+  })),
+);
+const HeartbeatChart = lazy(() =>
+  import('../components/charts/HomeCharts').then((module) => ({ default: module.HeartbeatChart })),
+);
+const AlertSeverityChart = lazy(() =>
+  import('../components/charts/HomeCharts').then((module) => ({
+    default: module.AlertSeverityChart,
+  })),
+);
+const DeliveryStatusChart = lazy(() =>
+  import('../components/charts/HomeCharts').then((module) => ({
+    default: module.DeliveryStatusChart,
+  })),
+);
+
+/** Holds a chart's place while its module loads, with the same skeleton the first read uses. */
+function LazyChart(props: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<Skeleton active title={false} paragraph={{ rows: 6 }} />}>
+      {props.children}
+    </Suspense>
+  );
+}
 
 const WINDOWS = [7, 30] as const;
 type HomeRead =
@@ -371,7 +399,14 @@ export function HomeScreen(props: { report: Reporter }) {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" className="lp-kpi-card" onClick={() => go('alerts', 'rules')}>
+          <Card
+            size="small"
+            className="lp-kpi-card"
+            role="link"
+            tabIndex={0}
+            onClick={() => go('alerts', 'rules')}
+            onKeyDown={(event) => onKpiKeyDown(event, () => go('alerts', 'rules'))}
+          >
             <Pending loading={rules === null && loading}>
               <Statistic
                 title={
@@ -389,7 +424,14 @@ export function HomeScreen(props: { report: Reporter }) {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" className="lp-kpi-card" onClick={() => go('builds', 'configs')}>
+          <Card
+            size="small"
+            className="lp-kpi-card"
+            role="link"
+            tabIndex={0}
+            onClick={() => go('builds', 'configs')}
+            onKeyDown={(event) => onKpiKeyDown(event, () => go('builds', 'configs'))}
+          >
             <Pending loading={usage === null && loading}>
               <Statistic
                 title={
@@ -404,7 +446,14 @@ export function HomeScreen(props: { report: Reporter }) {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" className="lp-kpi-card" onClick={() => go('audit', 'chain')}>
+          <Card
+            size="small"
+            className="lp-kpi-card"
+            role="link"
+            tabIndex={0}
+            onClick={() => go('audit', 'chain')}
+            onKeyDown={(event) => onKpiKeyDown(event, () => go('audit', 'chain'))}
+          >
             <Pending loading={chain === null && loading}>
               <Statistic
                 title={
@@ -449,7 +498,9 @@ export function HomeScreen(props: { report: Reporter }) {
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
           </Pending>
         ) : (
-          <TrendChart timeline={usage.timeline} days={windowDays} />
+          <LazyChart>
+            <TrendChart timeline={usage.timeline} days={windowDays} />
+          </LazyChart>
         )}
       </Card>
 
@@ -468,7 +519,9 @@ export function HomeScreen(props: { report: Reporter }) {
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
               </Pending>
             ) : (
-              <FleetByLabelChart labels={labels} />
+              <LazyChart>
+                <FleetByLabelChart labels={labels} />
+              </LazyChart>
             )}
           </Card>
         </Col>
@@ -479,7 +532,9 @@ export function HomeScreen(props: { report: Reporter }) {
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
               </Pending>
             ) : (
-              <HeartbeatChart agents={agents} staleMinutes={summary?.staleMinutes ?? 15} />
+              <LazyChart>
+                <HeartbeatChart agents={agents} staleMinutes={summary?.staleMinutes ?? 15} />
+              </LazyChart>
             )}
           </Card>
         </Col>
@@ -500,7 +555,9 @@ export function HomeScreen(props: { report: Reporter }) {
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
               </Pending>
             ) : (
-              <AlertSeverityChart rules={rules} />
+              <LazyChart>
+                <AlertSeverityChart rules={rules} />
+              </LazyChart>
             )}
           </Card>
         </Col>
@@ -518,7 +575,9 @@ export function HomeScreen(props: { report: Reporter }) {
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
               </Pending>
             ) : (
-              <DeliveryStatusChart deliveries={deliveries} />
+              <LazyChart>
+                <DeliveryStatusChart deliveries={deliveries} />
+              </LazyChart>
             )}
           </Card>
         </Col>
@@ -531,6 +590,7 @@ export function HomeScreen(props: { report: Reporter }) {
           </Pending>
         ) : (
           <ReadableTable<AuditEntry>
+            tableId="home-activity"
             rowKey="seq"
             size="small"
             pagination={false}

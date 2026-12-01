@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Progress, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Progress, Space, Spin, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useRef, useState } from 'react';
 import { isFailure, listUpgradeJobs, type Failure, type UpgradeJobView } from '../../api/api';
@@ -113,7 +113,13 @@ export function UpgradeJobsCard(props: {
     >
       <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       {rows === null ? (
-        <Typography.Text type="secondary">{t('upgrades.job.empty')}</Typography.Text>
+        // Before the first answer the card used to say "no upgrade jobs", which is the sentence for a
+        // real empty answer; an unread first paint now says it is still reading.
+        loading ? (
+          <Spin description={t('upgrades.job.unread')} />
+        ) : (
+          <Typography.Text type="secondary">{t('upgrades.job.unread')}</Typography.Text>
+        )
       ) : (
         <Table<UpgradeJobView>
           rowKey="id"

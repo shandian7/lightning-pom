@@ -337,6 +337,7 @@ export function SystemScreen(props: { report: Reporter }) {
                     {t('system.action.backup')}
                   </Button>
                   <ReadableTable
+                    tableId="system-backups"
                     rowKey="id"
                     size="small"
                     reading={backups}
@@ -373,6 +374,7 @@ export function SystemScreen(props: { report: Reporter }) {
                     {t('system.action.addCertificate')}
                   </Button>
                   <ReadableTable
+                    tableId="system-certificates"
                     rowKey="id"
                     size="small"
                     reading={certificates}

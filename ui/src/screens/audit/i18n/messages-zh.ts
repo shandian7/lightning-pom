@@ -20,8 +20,9 @@ export const auditZh = {
   'ops.watchExplainer':
     '监控面去掉了成员、可用 OWNER、不能登录、欠改口令这四项账号数；它是给监控进程轮询的机器面，刷新才更新，不是推送。',
   'ops.staleMinutes': '静默多少分钟算停滞',
-  'ops.stalledMax': '停滞传输上限（空=不判）',
-  'ops.cancelRequestedMax': '待取消上限（空=不判）',
+  'ops.stalledMax': '停滞传输条数上限（超过即告警；留空不判）',
+  'ops.cancelRequestedMax': '待取消条数上限（超过即告警；留空不判）',
+  'ops.flag': '平台自检发现一处异常',
   'ops.submit': '取这份摘要',
   'ops.loading': '正在问控制面自己…',
   'ops.noReading': '还没有读数',

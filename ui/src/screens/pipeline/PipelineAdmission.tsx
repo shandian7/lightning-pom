@@ -15,7 +15,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   admitPipelineQueueItem,
@@ -45,8 +45,16 @@ const QUEUE_STATES: PipelineQueueItemState[] = [
   'CANCELLED',
 ];
 
-function shortId(id: string | null): string {
-  return id ? `${id.slice(0, 8)}…` : '—';
+/** The whole id, copyable and allowed to wrap: a shortened one cannot be pasted where it is needed. */
+function idCell(id: string | null): ReactNode {
+  if (id === null) {
+    return '—';
+  }
+  return (
+    <Typography.Text code copyable={{ text: id }} style={{ wordBreak: 'break-all' }}>
+      {id}
+    </Typography.Text>
+  );
 }
 
 function queueColour(state: PipelineQueueItemState): string {
@@ -88,7 +96,7 @@ function QueueActionModal(props: {
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         <Typography.Text>
-          {props.item.subjectType} · {shortId(props.item.subjectId)}
+          {props.item.subjectType} · {idCell(props.item.subjectId)}
         </Typography.Text>
         <Input.TextArea
           value={reason}
@@ -143,13 +151,13 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
       title: t('pipelines.admission.id'),
       dataIndex: 'id',
       key: 'id',
-      render: (value: string) => <Typography.Text code>{shortId(value)}</Typography.Text>,
+      render: (value: string) => idCell(value),
     },
     {
       title: t('pipelines.admission.tenant'),
       dataIndex: 'tenantId',
       key: 'tenantId',
-      render: (value: string) => shortId(value),
+      render: (value: string) => idCell(value),
     },
     {
       title: t('pipelines.admission.subject'),
@@ -157,14 +165,14 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
       render: (_: unknown, row: PipelineQueueItemView) => (
         <Space orientation="vertical" size={0}>
           <span>{row.subjectType}</span>
-          <Typography.Text code>{shortId(row.subjectId)}</Typography.Text>
+          {idCell(row.subjectId)}
         </Space>
       ),
     },
     {
       title: t('pipelines.admission.run'),
       key: 'run',
-      render: (_: unknown, row: PipelineQueueItemView) => shortId(row.runId),
+      render: (_: unknown, row: PipelineQueueItemView) => idCell(row.runId),
     },
     {
       title: t('pipelines.admission.key'),
@@ -390,7 +398,7 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
       title: t('pipelines.admission.tenant'),
       dataIndex: 'tenantId',
       key: 'tenantId',
-      render: (value: string) => shortId(value),
+      render: (value: string) => idCell(value),
     },
     {
       title: t('pipelines.admission.maxActiveRuns'),

@@ -21,6 +21,8 @@ export const meEn = {
   'signIn.oidc': 'Sign in with {name}',
   'signIn.oidcFailed':
     'The external sign-in did not complete. Try again, or use the password form above.',
+  'signIn.optionsUnread':
+    'The sign-in options (external sign-in / tenant list) could not be read; password sign-in still works, or retry the read.',
   'mfaVerify.title': 'Finish the second factor',
   'mfaVerify.explainer':
     'The external issuer proved who you are; this account still requires the six-digit code from your authenticator.',

@@ -1,16 +1,17 @@
-import type { TableProps } from 'antd';
+import { Spin, type TableProps } from 'antd';
 import type { ReactNode } from 'react';
 import { t } from '../i18n/i18n';
 
 /** The card view of a list table (F13): the same columns, read as labelled rows on one card per record. */
 export function TableViewCards<T extends object>(props: {
   reading: readonly T[] | null;
+  loading?: boolean;
   unreadText?: ReactNode;
   emptyText: ReactNode;
   columns: NonNullable<TableProps<T>['columns']>;
   rowKey?: TableProps<T>['rowKey'];
 }) {
-  const { reading, unreadText, emptyText, columns, rowKey } = props;
+  const { reading, loading = false, unreadText, emptyText, columns, rowKey } = props;
   if (reading === null) {
     return <div className="lp-table-cards-state">{unreadText ?? t('app.loadingScreen')}</div>;
   }
@@ -45,36 +46,40 @@ export function TableViewCards<T extends object>(props: {
   };
 
   return (
-    <div className="lp-table-cards">
-      {reading.map((record, index) => (
-        <div className="lp-table-card" key={keyOf(record, index)}>
-          {columns.map((column, columnIndex) => {
-            if (!column || 'children' in column) {
-              return null;
-            }
-            const rawTitle = column.title;
-            const label: ReactNode =
-              typeof rawTitle === 'function'
-                ? (column.key ?? String(column.dataIndex ?? ''))
-                : (rawTitle as ReactNode);
-            const raw = cellValue(record, column.dataIndex);
-            const rendered = column.render ? column.render(raw, record, index) : raw;
-            const shown: ReactNode =
-              typeof rendered === 'string' || typeof rendered === 'number'
-                ? rendered
-                : ((rendered ?? '—') as ReactNode);
-            return (
-              <div
-                className="lp-table-card-row"
-                key={column.key ?? String(column.dataIndex) ?? columnIndex}
-              >
-                <span className="lp-table-card-label">{label}</span>
-                <span className="lp-table-card-value">{shown}</span>
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </div>
+    // The cards are what a refresh is refreshing, so the overlay belongs on them rather than nowhere: a
+    // polling re-read used to swap the rows under the operator with no sign a read was in flight at all.
+    <Spin spinning={loading}>
+      <div className="lp-table-cards">
+        {reading.map((record, index) => (
+          <div className="lp-table-card" key={keyOf(record, index)}>
+            {columns.map((column, columnIndex) => {
+              if (!column || 'children' in column) {
+                return null;
+              }
+              const rawTitle = column.title;
+              const label: ReactNode =
+                typeof rawTitle === 'function'
+                  ? (column.key ?? String(column.dataIndex ?? ''))
+                  : (rawTitle as ReactNode);
+              const raw = cellValue(record, column.dataIndex);
+              const rendered = column.render ? column.render(raw, record, index) : raw;
+              const shown: ReactNode =
+                typeof rendered === 'string' || typeof rendered === 'number'
+                  ? rendered
+                  : ((rendered ?? '—') as ReactNode);
+              return (
+                <div
+                  className="lp-table-card-row"
+                  key={column.key ?? String(column.dataIndex) ?? columnIndex}
+                >
+                  <span className="lp-table-card-label">{label}</span>
+                  <span className="lp-table-card-value">{shown}</span>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </Spin>
   );
 }

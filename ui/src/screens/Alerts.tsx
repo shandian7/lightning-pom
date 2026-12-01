@@ -1,6 +1,6 @@
 import { AlertOutlined } from '@ant-design/icons';
 import { Card, Modal, Space } from 'antd';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteAlertChannel,
   deleteAlertRule,
@@ -38,6 +38,8 @@ import { SilenceDialog } from './alerts/SilenceDialog';
 
 const ALERT_SECTIONS = ['rules', 'events', 'channels', 'deliveries'] as const;
 type AlertSection = (typeof ALERT_SECTIONS)[number];
+/** The events filter needs the whole rule list, not the rules table's current page. */
+const RULE_FILTER_LIMIT = 200;
 
 function alertSectionOf(value: string | undefined): AlertSection {
   return (ALERT_SECTIONS as readonly string[]).includes(value ?? '')
@@ -107,6 +109,28 @@ export function AlertsScreen(props: { report: Reporter }) {
     enabled: tab === 'deliveries',
   });
   const rules = rulesRead.page;
+  // The rule filter used to be built from the rules table's current page, so every rule past the tenth
+  // could not be chosen at all. The filter now reads its own, much larger page and says when that is all.
+  const [ruleFilter, setRuleFilter] = useState<{
+    records: AlertRuleView[];
+    total: number;
+  } | null>(null);
+  useEffect(() => {
+    if (tab !== 'events') {
+      return;
+    }
+    let live = true;
+    listAlertRules(1, RULE_FILTER_LIMIT).then((answer) => {
+      if (!live || isFailure(answer)) {
+        return;
+      }
+      setRuleFilter({ records: answer.records, total: answer.total });
+    });
+    return () => {
+      live = false;
+    };
+    // Re-read when the rules list itself was reloaded (a create or a delete), so the options follow it.
+  }, [tab, rules]);
   const channels = channelsRead.page;
   const events = eventsRead.page;
   const deliveries = deliveriesRead.page;
@@ -321,6 +345,8 @@ export function AlertsScreen(props: { report: Reporter }) {
             setEventRule(ruleId);
             eventsRead.setPageNo(1);
           }}
+          ruleOptions={ruleFilter?.records ?? rules?.records ?? []}
+          ruleOptionsTruncated={ruleFilter !== null && ruleFilter.total > ruleFilter.records.length}
           channels={channels}
           channelColumns={channelColumns}
           onChannelsPage={(current, size) => {

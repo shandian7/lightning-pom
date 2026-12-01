@@ -23,6 +23,7 @@ function state(view: Partial<PermissionView>): PermissionState {
     permissions: snapshot,
     loaded: true,
     failed: false,
+    failure: null,
     can: (action) => snapshot.actions.includes(action),
     canMenu: (code) => snapshot.menus.includes(code),
     canButton: (code) => snapshot.buttons.includes(code),

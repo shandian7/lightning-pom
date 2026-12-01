@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DockerCard } from './DockerCard';
 import type { Reporter } from '../../../components/FailureAlert';
@@ -87,6 +87,16 @@ async function flush(): Promise<void> {
   });
 }
 
+/** The confirm of an open Popconfirm: stop/restart/pause ask before they write. */
+async function confirmPopconfirm(): Promise<void> {
+  const pop = await waitFor(() => {
+    const element = document.querySelector('.ant-popconfirm');
+    expect(element).not.toBeNull();
+    return element as HTMLElement;
+  });
+  fireEvent.click(within(pop).getByRole('button', { name: /确\s*认/ }));
+}
+
 /** The docker panes and the machine panel both render a container-id field; index it by the pane that owns it. */
 function containerInput(index: number): HTMLElement {
   const field = screen.getAllByPlaceholderText('容器 id（从容器的列表里复制）')[index];
@@ -166,6 +176,7 @@ describe('the containers tab', () => {
     );
     await screen.findByText('web');
     fireEvent.click(screen.getByRole('button', { name: /停\s*止/ }));
+    await confirmPopconfirm();
     await flush();
     expect(reads).toBe(2);
     expect(

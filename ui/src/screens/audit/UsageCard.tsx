@@ -85,6 +85,7 @@ export function UsageCard(props: { report: Reporter }) {
           </Descriptions>
           <TrendChart timeline={view.timeline} days={days} height={260} />
           <ReadableTable
+            tableId="audit-usage"
             rowKey="day"
             size="small"
             pagination={false}

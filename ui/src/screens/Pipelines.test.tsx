@@ -760,6 +760,13 @@ describe('pipeline screens', () => {
 
     await screen.findByText(/build-app/);
     await user.click(screen.getByRole('button', { name: /取\s*消/ }));
+    // Cancelling a run interrupts its stages, so the console asks first.
+    const pop = await waitFor(() => {
+      const element = document.querySelector('.ant-popconfirm');
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    fireEvent.click(within(pop).getByRole('button', { name: /取消运行/ }));
     await waitFor(() =>
       expect(calls.some((call) => call.url.endsWith('/cancel') && call.method === 'POST')).toBe(
         true,

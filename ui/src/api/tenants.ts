@@ -26,6 +26,13 @@ import type { Principal } from './session';
 
 export const TENANT_ROLES = ['OWNER', 'OPERATOR', 'OBSERVER'] as const;
 
+/**
+ * The one password rule the control plane enforces (`AccountPolicy.MIN_PASSWORD_LENGTH`): length, no
+ * composition. The console checks the same number so a typed password is refused in the form rather than by
+ * the server after submit; inventing stricter rules here would refuse passwords the server accepts.
+ */
+export const MIN_PASSWORD_LENGTH = 12;
+
 export interface RoleView {
   id: string;
   slug: string;

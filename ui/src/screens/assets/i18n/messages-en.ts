@@ -123,8 +123,12 @@ export const assetsEn = {
     'A deleted file cannot be recovered; the audit chain keeps only the record.',
   'assets.files.deleteDirTitle': 'Delete directory {name} recursively?',
   'assets.files.deleteDirBody': 'Everything inside will be deleted and cannot be recovered.',
+  'assets.files.deleteDirTypeName': 'Type the directory name',
   'assets.files.deleted': 'Deleted {name}',
   'assets.files.save': 'Save',
+  'assets.files.discardTitle': 'Discard the unsaved changes?',
+  'assets.files.discardBody': 'Closing now will not save this edit.',
+  'assets.files.discardOk': 'Discard',
   'assets.files.saved': 'Saved {path}',
   'assets.files.conflict':
     'Somebody else changed this file; your text is kept. Read again and merge.',

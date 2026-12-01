@@ -46,6 +46,7 @@ export const organizationEn = {
   'org.roles.editor.save': 'Save role',
   'org.roles.editor.saved': 'Role saved',
   'org.tenant.title': 'Tenants',
+  'org.tenant.currentName': 'Current tenant: {name}',
   'org.tenant.explainer':
     'This lists only the tenants this account can stand in, not a fleet-wide directory. Switching changes the session id and re-reads roles for that tenant; founding a tenant does not move the current session.',
   'org.tenant.id': 'Tenant id',
@@ -175,11 +176,16 @@ export const organizationEn = {
     'The secret is shown once and cannot be read again after this dialog closes; the link carries it.',
   'org.invitations.copy': 'Copy link',
   'org.invitations.copied': 'Link copied',
+  'org.invitations.copyFailed':
+    'The browser refused the clipboard; select the link below and copy it by hand.',
   'org.invitations.empty': 'This tenant has no pending invitations',
   'org.invitations.unread': 'The pending invitations could not be read',
 
   'org.password': 'Password',
   'org.password.need': 'Enter a password',
+  'org.password.tooShort': 'A password is at least {min} characters',
+  'org.password.confirm': 'Repeat the password',
+  'org.password.mismatch': 'The two passwords do not match',
   'org.accounts.title': 'Accounts',
   'org.accounts.explainer':
     'Creating an account also grants the chosen roles in the current tenant. The operator supplies the first password; that person must change it on first sign-in. No password is echoed back.',
@@ -191,6 +197,7 @@ export const organizationEn = {
   'org.accounts.created': '{name} created',
   'org.accounts.createdBody':
     'id {id}, roles {roles}; the roster above will show them on its next read.',
+  'org.accounts.createdPassword': 'Initial password (shown only here; it cannot be read again):',
 
   'variables.title': 'Tenant environment variables',
   'variables.explainer':
@@ -212,6 +219,9 @@ export const organizationEn = {
   'variables.deleteMissing': 'That variable was already gone',
   'variables.deleteConfirmTitle': 'Delete this variable?',
   'variables.deleteConfirmBody': 'After {key} is deleted, the next run no longer receives it.',
+  'variables.deleteSealedNote':
+    'This is a sealed variable: its value is never shown, and there is no copy to look up after deletion.',
+  'variables.deleteOk': 'Delete variable',
   'variables.needKey': 'Give the variable a name',
   'variables.needValue': 'Give the variable a value',
   'variables.keyHint':

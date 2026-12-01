@@ -234,7 +234,8 @@ export function OpsCard(props: { report: Reporter }) {
                     key={flag}
                     type="warning"
                     showIcon
-                    title={flag}
+                    title={t('ops.flag')}
+                    description={<Typography.Text code>{flag}</Typography.Text>}
                     style={{ marginBottom: 8 }}
                   />
                 ))

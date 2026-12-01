@@ -79,7 +79,7 @@ export function SimpleListsPane(props: {
     { title: t('docker.networks.driver'), dataIndex: 'driver', width: 140 },
     { title: t('docker.networks.scope'), dataIndex: 'scope', width: 120 },
     {
-      title: 'id',
+      title: t('common.id'),
       dataIndex: 'id',
       ellipsis: true,
       render: (id: string) => (
@@ -109,6 +109,7 @@ export function SimpleListsPane(props: {
       <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       {kind === 'networks' ? (
         <ReadableTable
+          tableId="docker-networks"
           rowKey="id"
           size="small"
           pagination={false}
@@ -120,6 +121,7 @@ export function SimpleListsPane(props: {
         />
       ) : (
         <ReadableTable
+          tableId="docker-volumes"
           rowKey="name"
           size="small"
           pagination={false}

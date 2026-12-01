@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { PermissionView } from '../api/api';
+import type { Failure, PermissionView } from '../api/api';
 import { Can, PermissionProvider, usePermissions } from './PermissionProvider';
 
 const snapshot: PermissionView = {
@@ -35,7 +35,11 @@ function Probe() {
   );
 }
 
-const failing = async (): Promise<{ kind: string }> => ({ kind: 'forbidden' });
+const failing = async (): Promise<Failure> => ({
+  kind: 'forbidden',
+  code: null,
+  message: { key: 'permission.unavailable' },
+});
 
 afterEach(cleanup);
 

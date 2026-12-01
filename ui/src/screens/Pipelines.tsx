@@ -417,7 +417,14 @@ function PipelineList(props: {
       {editor ? (
         <PipelineEditor
           initial={editor === 'new' ? null : editor}
-          graphEditorEnabled={page?.records[0]?.graphEditorEnabled ?? true}
+          // The edited definition's own switch, not the first row of the list: a list page can hold
+          // definitions whose graph-editor flags differ, and the row the operator opened is the one that
+          // counts. A brand-new definition has no row of its own, so the list's answer stays the proxy.
+          graphEditorEnabled={
+            editor === 'new'
+              ? (page?.records[0]?.graphEditorEnabled ?? true)
+              : editor.graphEditorEnabled
+          }
           onCancel={() => setEditor(null)}
           onSaved={() => {
             setEditor(null);
@@ -922,8 +929,27 @@ function PipelineEditor(props: {
 
   const dryRun = async () => {
     if (!props.initial) return;
+    // The simulator answers for the saved definition, but the parameter values the draft declares are
+    // input to that run, and they used to be dropped: every trial ran with an empty parameter set.
+    let parameters: Record<string, unknown> | undefined;
+    if (formatVersion === 2 && parametersText.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(parametersText);
+        if (!Array.isArray(parsed)) throw new Error('not an array');
+        const defaults = (parsed as PipelineParameter[])
+          .filter((parameter) => parameter.default !== undefined)
+          .map((parameter) => [parameter.name, parameter.default] as const);
+        parameters = defaults.length === 0 ? undefined : Object.fromEntries(defaults);
+      } catch {
+        setError(t('pipelines.options.parametersInvalid'));
+        return;
+      }
+    }
     setSimulating(true);
-    const answer = await simulatePipeline(props.initial.id, {});
+    const answer = await simulatePipeline(
+      props.initial.id,
+      parameters === undefined ? { dryRun: true } : { dryRun: true, parameters },
+    );
     setSimulating(false);
     if (isFailure(answer)) return onWriteFailure(answer);
     onWriteFailure(null);
@@ -1036,6 +1062,9 @@ function PipelineEditor(props: {
           <Button disabled={!props.initial} loading={simulating} onClick={() => void dryRun()}>
             {t('pipelines.orchestration.dryRun')}
           </Button>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('pipelines.orchestration.dryRunSavedOnly')}
+          </Typography.Text>
         </Space>
         {simulation ? (
           <Card
@@ -1256,6 +1285,10 @@ function PipelineEditor(props: {
             onInspect={setSelectedStageKey}
             templates={templateOptions}
             onLoadTemplateStages={loadTemplateStages}
+            onUndo={history.undo}
+            onRedo={history.redo}
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
           />
         ) : null}
         {selectedStageKey ? (

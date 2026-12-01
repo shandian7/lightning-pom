@@ -6,7 +6,7 @@ import { AppHeader } from './components/AppHeader';
 import { WorkConsole } from './components/WorkConsole';
 import { useReconnect } from './hooks/useReconnect';
 import { useSessionMachine } from './hooks/useSessionMachine';
-import { t, useUiLocale, type Locale } from './i18n/i18n';
+import { t, useUiLocale, type Locale, type MessageKey } from './i18n/i18n';
 import { PermissionProvider } from './permissions/PermissionProvider';
 import { SignInGate } from './screens/SignInGate';
 import { themeTokens, useUiTheme } from './theme';
@@ -14,6 +14,23 @@ import { type Tab, tabFromHash } from './tabs';
 
 export { TABS, tabFromHash } from './tabs';
 export type { Tab } from './tabs';
+
+/** Each screen's own name for the document title; upgrades has no nav entry of its own. */
+const TAB_TITLE: Record<Tab, MessageKey> = {
+  home: 'nav.home',
+  agents: 'nav.agents',
+  assets: 'nav.assets',
+  scripts: 'nav.scripts',
+  builds: 'nav.builds',
+  pipelines: 'nav.pipelines',
+  registries: 'nav.registries',
+  alerts: 'nav.alerts',
+  audit: 'nav.audit',
+  org: 'nav.org',
+  upgrades: 'upgrade.menu',
+  system: 'nav.system',
+  me: 'nav.me',
+};
 
 /**
  * The console's assembly, and nothing else: the theme and language providers around one session, a header
@@ -60,6 +77,9 @@ function Console(props: {
     failures: machine.failures,
     onRecovered: () => {
       machine.clearUnreachable();
+      // "Reachable" is not "signed in": the first probe may have been lost to the restart, so replay it. A
+      // tab that still holds its session returns to its screen instead of the gate asking for the password.
+      void machine.onReconnected();
       setRevision((count) => count + 1);
     },
   });
@@ -87,6 +107,13 @@ function Console(props: {
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
+
+  // The tab is part of the document's identity: browser history, tabs and bookmarks all lean on the
+  // title, and every screen used to share the console's one name. The locale re-runs this so a language
+  // switch never leaves a stale title behind.
+  useEffect(() => {
+    document.title = `${t(TAB_TITLE[tab])} · ${t('app.title')}`;
+  }, [tab, props.locale]);
 
   const clearFailures = machine.clearFailures;
   const onSelectTab = useCallback(

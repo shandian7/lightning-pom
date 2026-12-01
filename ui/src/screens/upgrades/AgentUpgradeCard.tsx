@@ -114,6 +114,13 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
           })}
         </Typography.Text>
       ) : null}
+      {!loading && agents !== null && total !== null && total > agents.length ? (
+        // The picker stops at MAX_PAGES; once the read settles the count stays visible, so the operator
+        // knows the roster on offer is a capped prefix and the rest is reachable only by narrowing the fleet.
+        <Typography.Text type="secondary">
+          {t('upgrade.agentPicker.capped', { shown: agents.length, total })}
+        </Typography.Text>
+      ) : null}
       {loading ? (
         <Spin description={t('common.loadingAgents')} />
       ) : selected === null ? (

@@ -114,6 +114,12 @@ export const buildsEn = {
   'builds.runs.failure': 'Reason',
   'builds.runs.logs': 'Logs',
   'builds.runs.cancel': 'Stop',
+  'builds.steps.tailTruncated':
+    'The drawer keeps a tail window; {count} earlier steps are not shown.',
+  'builds.runs.cancelConfirm': 'Stop this run?',
+  'builds.runs.cancelConfirmBody':
+    'Stages already started are interrupted; the run stays in the history as cancelled.',
+  'builds.runs.cancelConfirmOk': 'Stop run',
   'builds.runs.started': 'One run started',
   'builds.runs.empty': 'This configuration has not been built yet',
   'builds.runs.unread': 'The build history could not be read',
@@ -210,8 +216,7 @@ export const buildsEn = {
   'builds.rollback.targets': 'Machines to roll back',
   'builds.rollback.echo': 'Target echo',
   'builds.rollback.echoHint':
-    'Type the selected target ids joined by commas; the control plane refuses a mismatch, so a slip cannot roll back other machines.',
-  'builds.rollback.copyEcho': 'Fill in target ids',
+    'Type the target ids from the ticked rows above, joined by commas; the control plane refuses a mismatch, so a slip cannot roll back other machines.',
   'builds.rollback.submit': 'Start rollback',
   'builds.rollback.filed': 'Rollback filed; progress appears below',
   'builds.rollback.history': 'Rollback history',

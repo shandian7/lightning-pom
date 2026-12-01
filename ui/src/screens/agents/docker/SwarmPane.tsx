@@ -228,7 +228,8 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         loading={!loaded}
         dataSource={nodes ?? []}
         columns={nodeColumns}
-        pagination={false}
+        pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+        locale={{ emptyText: t('docker.swarm.nodes.empty') }}
         scroll={{ x: 780 }}
       />
 
@@ -253,7 +254,8 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         loading={!loaded}
         dataSource={services ?? []}
         columns={serviceColumns}
-        pagination={false}
+        pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+        locale={{ emptyText: t('docker.swarm.services.empty') }}
         scroll={{ x: 700 }}
       />
 
@@ -267,7 +269,8 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         loading={!loaded}
         dataSource={tasks ?? []}
         columns={taskColumns}
-        pagination={false}
+        pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+        locale={{ emptyText: t('docker.swarm.tasks.empty') }}
         scroll={{ x: 620 }}
       />
 

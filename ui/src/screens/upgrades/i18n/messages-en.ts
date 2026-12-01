@@ -20,6 +20,9 @@ export const upgradesEn = {
   'upgrades.job.progress': 'Progress',
   'upgrades.job.version': 'Version',
   'upgrades.job.empty': 'No upgrade jobs yet',
+  'upgrades.job.unread': 'Reading upgrade jobs…',
+  'upgrade.agentPicker.capped':
+    'Showing the first {shown} of {total} machines; search the dropdown by name.',
   'upgrade.section.platform': 'Platform upgrade',
   'upgrade.section.agent': 'Agent upgrades',
   'upgrade.agentPicker.placeholder': 'Choose a machine to upgrade',

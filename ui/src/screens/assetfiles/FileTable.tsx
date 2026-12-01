@@ -1,6 +1,7 @@
 import { DownloadOutlined } from '@ant-design/icons';
-import { Button, Popconfirm, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Button, Input, Modal, Popconfirm, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import type { TableProps } from 'antd';
+import { useState } from 'react';
 import type { AssetFileEntry, AssetFileType, AssetListing } from '../../api/api';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
@@ -45,6 +46,11 @@ export function FileTable(props: {
     onRemove,
   } = props;
   const directory = listing?.path ?? '/';
+  // A recursive delete is the one action on this table whose blast radius is not visible from the row, so it
+  // gets the console's name-echo confirmation (the same pattern the service screens use) instead of the file
+  // case's one-click Popconfirm.
+  const [deletingDir, setDeletingDir] = useState<AssetFileEntry | null>(null);
+  const [typedName, setTypedName] = useState('');
 
   const columns: TableProps<AssetFileEntry>['columns'] = [
     {
@@ -158,23 +164,32 @@ export function FileTable(props: {
                 {t('assets.files.chmod')}
               </Button>
             )}
-            <Popconfirm
-              title={t(
-                entry.type === 'DIR' ? 'assets.files.deleteDirTitle' : 'assets.files.deleteTitle',
-                { name: entry.name },
-              )}
-              description={t(
-                entry.type === 'DIR' ? 'assets.files.deleteDirBody' : 'assets.files.deleteBody',
-              )}
-              okText={t('assets.files.delete')}
-              cancelText={t('common.rethink')}
-              okButtonProps={{ danger: true }}
-              onConfirm={() => onRemove(entry)}
-            >
-              <Button size="small" danger loading={busy === `delete:${entry.name}`}>
+            {entry.type === 'DIR' ? (
+              <Button
+                size="small"
+                danger
+                loading={busy === `delete:${entry.name}`}
+                onClick={() => {
+                  setTypedName('');
+                  setDeletingDir(entry);
+                }}
+              >
                 {t('assets.files.delete')}
               </Button>
-            </Popconfirm>
+            ) : (
+              <Popconfirm
+                title={t('assets.files.deleteTitle', { name: entry.name })}
+                description={t('assets.files.deleteBody')}
+                okText={t('assets.files.delete')}
+                cancelText={t('common.rethink')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => onRemove(entry)}
+              >
+                <Button size="small" danger loading={busy === `delete:${entry.name}`}>
+                  {t('assets.files.delete')}
+                </Button>
+              </Popconfirm>
+            )}
           </Space>
         );
       },
@@ -182,37 +197,71 @@ export function FileTable(props: {
   ];
 
   return (
-    <Table
-      rowKey="name"
-      size="small"
-      // Controlled: a directory's entries are read whole, so a page number left over from the previous
-      // directory would survive the swap and come back when a larger directory returns. The screen owns
-      // the page and resets it on navigation; this table only reports what the operator picked.
-      // The page length is a DOM window, not the project's list default: this is one whole directory read
-      // back and cut here, and a directory may hold ten thousand names - ten rows to a page would mean a
-      // thousand pages to walk. The asset listing refuses a directory over its cap rather than cutting it,
-      // so a short list here means the directory itself is short.
-      pagination={{
-        current: page,
-        pageSize,
-        onChange: onPageChange,
-        showSizeChanger: true,
-        pageSizeOptions: ['100', '200', '500'],
-      }}
-      loading={loading}
-      columns={columns}
-      dataSource={listing?.entries ?? []}
-      scroll={{ x: 1180 }}
-      rowSelection={{
-        selectedRowKeys: selected,
-        onChange: (keys) => onSelected(keys.map(String)),
-        getCheckboxProps: (entry) => ({
-          disabled: entry.type === 'LINK' || entry.type === 'OTHER',
-        }),
-      }}
-      locale={{
-        emptyText: listing === null ? t('assets.files.unread') : t('assets.files.empty'),
-      }}
-    />
+    <>
+      <Table
+        rowKey="name"
+        size="small"
+        // Controlled: a directory's entries are read whole, so a page number left over from the previous
+        // directory would survive the swap and come back when a larger directory returns. The screen owns
+        // the page and resets it on navigation; this table only reports what the operator picked.
+        // The page length is a DOM window, not the project's list default: this is one whole directory read
+        // back and cut here, and a directory may hold ten thousand names - ten rows to a page would mean a
+        // thousand pages to walk. The asset listing refuses a directory over its cap rather than cutting it,
+        // so a short list here means the directory itself is short.
+        pagination={{
+          current: page,
+          pageSize,
+          onChange: onPageChange,
+          showSizeChanger: true,
+          pageSizeOptions: ['100', '200', '500'],
+        }}
+        loading={loading}
+        columns={columns}
+        dataSource={listing?.entries ?? []}
+        scroll={{ x: 1180 }}
+        rowSelection={{
+          selectedRowKeys: selected,
+          onChange: (keys) => onSelected(keys.map(String)),
+          getCheckboxProps: (entry) => ({
+            disabled: entry.type === 'LINK' || entry.type === 'OTHER',
+          }),
+        }}
+        locale={{
+          emptyText: listing === null ? t('assets.files.unread') : t('assets.files.empty'),
+        }}
+      />
+      <Modal
+        open={deletingDir !== null}
+        title={t('assets.files.deleteDirTitle', { name: deletingDir?.name ?? '' })}
+        okText={t('assets.files.delete')}
+        cancelText={t('common.rethink')}
+        okButtonProps={{
+          danger: true,
+          disabled: deletingDir === null || typedName.trim() !== deletingDir.name,
+        }}
+        onOk={() => {
+          const entry = deletingDir;
+          setDeletingDir(null);
+          setTypedName('');
+          if (entry !== null) {
+            onRemove(entry);
+          }
+        }}
+        onCancel={() => {
+          setDeletingDir(null);
+          setTypedName('');
+        }}
+      >
+        <Typography.Paragraph type="secondary">
+          {t('assets.files.deleteDirBody')}
+        </Typography.Paragraph>
+        <Input
+          value={typedName}
+          placeholder={t('assets.files.deleteDirTypeName')}
+          aria-label={t('assets.files.deleteDirTypeName')}
+          onChange={(event) => setTypedName(event.target.value)}
+        />
+      </Modal>
+    </>
   );
 }

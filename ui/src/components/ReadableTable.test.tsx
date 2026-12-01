@@ -88,8 +88,11 @@ function renderTable(ui = true) {
 }
 
 describe('the shared table experience', () => {
-  it('shows the toolbar with the table view by default', () => {
+  it('keeps density, view and columns behind one display button', async () => {
+    const user = userEvent.setup();
     renderTable();
+    expect(screen.getByText('显示设置')).toBeTruthy();
+    await user.click(screen.getByText('显示设置'));
     expect(screen.getByText('紧凑')).toBeTruthy(); // density options
     expect(screen.getByText('列设置')).toBeTruthy();
     expect(document.querySelector('table')).not.toBeNull();
@@ -98,6 +101,7 @@ describe('the shared table experience', () => {
   it('switches to the card view and back', async () => {
     const user = userEvent.setup();
     renderTable();
+    await user.click(screen.getByText('显示设置'));
     await user.click(screen.getByText('卡片'));
     expect(document.querySelector('.lp-table-cards')).not.toBeNull();
     expect(screen.getByText('agent-1')).toBeTruthy();
@@ -107,17 +111,55 @@ describe('the shared table experience', () => {
 
   it('lets the toolbar be turned off for a small table', () => {
     renderTable(false);
-    expect(screen.queryByText('列设置')).toBeNull();
+    expect(screen.queryByText('显示设置')).toBeNull();
     expect(screen.getByText('agent-1')).toBeTruthy();
   });
 
   it('changes density through the toolbar and persists it scoped', async () => {
     const user = userEvent.setup();
     renderTable();
+    await user.click(screen.getByText('显示设置'));
     await user.click(screen.getByText('宽松'));
     const stored = JSON.parse(
       localStorage.getItem('lightningpom.table.prefs.t-1.u-1.test-table') ?? '{}',
     );
     expect(stored.density).toBe('large');
+  });
+
+  it('shows the in-flight flag in the card view too', async () => {
+    const user = userEvent.setup();
+    render(
+      <PreferenceScopeProvider value={{ userId: 'u-1', tenant: 't-1' }}>
+        <ReadableTable<TwoCol>
+          rowKey="name"
+          reading={twoRows}
+          loading
+          emptyText="没有数据"
+          columns={twoColumns}
+          tableId="test-table-loading"
+        />
+      </PreferenceScopeProvider>,
+    );
+    await user.click(screen.getByText('显示设置'));
+    await user.click(screen.getByText('卡片'));
+    expect(document.querySelector('.lp-table-cards')).not.toBeNull();
+    expect(document.querySelector('.ant-spin-spinning')).not.toBeNull();
+  });
+
+  it('refuses to hide the last visible column instead of silently showing them all again', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await user.click(screen.getByText('显示设置'));
+
+    const name = screen.getByRole('checkbox', { name: '名称' }) as HTMLInputElement;
+    const version = screen.getByRole('checkbox', { name: '版本' }) as HTMLInputElement;
+    await user.click(version);
+
+    expect(version.checked).toBe(false);
+    expect(name.disabled).toBe(true);
+    const headers = Array.from(document.querySelectorAll('.ant-table-thead th')).map(
+      (cell) => cell.textContent,
+    );
+    expect(headers).toEqual(['名称']);
   });
 });

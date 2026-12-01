@@ -31,6 +31,27 @@ describe('accepting an invitation', () => {
     expect(onAccept).not.toHaveBeenCalled();
   });
 
+  it('refuses a password the control plane would reject for being too short', async () => {
+    const user = userEvent.setup();
+    const onAccept = vi.fn(async () => 'failed' as const);
+
+    render(
+      <AcceptInviteCard
+        code="secret-code-abcdef"
+        busy={false}
+        onAccept={onAccept}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await user.type(screen.getByLabelText('设置口令'), 'too-short');
+    await user.type(screen.getByLabelText('再输一次'), 'too-short');
+    await user.click(screen.getByRole('button', { name: '接受并登录' }));
+
+    await screen.findByText('口令至少 12 个字符');
+    expect(onAccept).not.toHaveBeenCalled();
+  });
+
   it('hands the password to the caller once both fields agree', async () => {
     const user = userEvent.setup();
     const onAccept = vi.fn(async () => 'signedIn' as const);

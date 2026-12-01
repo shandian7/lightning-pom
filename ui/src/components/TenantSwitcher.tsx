@@ -201,7 +201,10 @@ export function TenantSwitcher(props: {
           <Button
             type="text"
             className="lp-tenant-compact"
-            aria-label={t('org.tenant.title')}
+            // The icon-only rail still has to say which tenant it stands in: the name used to live only
+            // in the popover's title, one click away from the operator looking at a collapsed sidebar.
+            aria-label={t('org.tenant.currentName', { name: currentLabel })}
+            title={currentLabel}
             icon={<ApartmentOutlined />}
           />
         </Popover>

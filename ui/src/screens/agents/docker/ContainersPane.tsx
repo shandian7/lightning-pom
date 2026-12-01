@@ -22,9 +22,10 @@ import { t } from '../../../i18n/i18n';
 /**
  * The machine's containers and the lifecycle writes. The six actions are the backend's six verbs with no
  * client-side reinvention: each answers 204 and the list reloads, because the row the operator just acted on
- * may have changed shape (a stopped container reads differently than a running one). Remove asks first - it
- * is the one action whose answer is not "try again" - and its `force` stays off unless the operator asks for
- * it, since force is what removes a container the engine still holds a reference to.
+ * may have changed shape (a stopped container reads differently than a running one). Every disruptive action
+ * asks first - stop, restart and pause interrupt whatever the container is serving, and remove is not
+ * "try again" at all - and `force` stays off unless the operator asks for it, since force is what removes a
+ * container the engine still holds a reference to.
  */
 export function ContainersPane(props: { agent: Agent; report: Reporter }) {
   const { agent } = props;
@@ -121,31 +122,43 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
             {running ? (
               <>
                 <Can action="MANAGE_DOCKER">
-                  <Button
-                    size="small"
-                    disabled={busyId !== null}
-                    onClick={() => void onAction(row.id, 'stop', false)}
+                  <Popconfirm
+                    title={t('docker.stopConfirmTitle')}
+                    description={t('docker.stopConfirmBody')}
+                    okText={t('docker.confirmOk')}
+                    cancelText={t('common.rethink')}
+                    onConfirm={() => void onAction(row.id, 'stop', false)}
                   >
-                    {t('docker.action.stop')}
-                  </Button>
+                    <Button size="small" disabled={busyId !== null}>
+                      {t('docker.action.stop')}
+                    </Button>
+                  </Popconfirm>
                 </Can>
                 <Can action="MANAGE_DOCKER">
-                  <Button
-                    size="small"
-                    disabled={busyId !== null}
-                    onClick={() => void onAction(row.id, 'restart', false)}
+                  <Popconfirm
+                    title={t('docker.restartConfirmTitle')}
+                    description={t('docker.restartConfirmBody')}
+                    okText={t('docker.confirmOk')}
+                    cancelText={t('common.rethink')}
+                    onConfirm={() => void onAction(row.id, 'restart', false)}
                   >
-                    {t('docker.action.restart')}
-                  </Button>
+                    <Button size="small" disabled={busyId !== null}>
+                      {t('docker.action.restart')}
+                    </Button>
+                  </Popconfirm>
                 </Can>
                 <Can action="MANAGE_DOCKER">
-                  <Button
-                    size="small"
-                    disabled={busyId !== null}
-                    onClick={() => void onAction(row.id, 'pause', false)}
+                  <Popconfirm
+                    title={t('docker.pauseConfirmTitle')}
+                    description={t('docker.pauseConfirmBody')}
+                    okText={t('docker.confirmOk')}
+                    cancelText={t('common.rethink')}
+                    onConfirm={() => void onAction(row.id, 'pause', false)}
                   >
-                    {t('docker.action.pause')}
-                  </Button>
+                    <Button size="small" disabled={busyId !== null}>
+                      {t('docker.action.pause')}
+                    </Button>
+                  </Popconfirm>
                 </Can>
               </>
             ) : (
@@ -201,6 +214,7 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
       </Space>
       <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       <ReadableTable
+        tableId="docker-containers"
         rowKey="id"
         size="small"
         pagination={false}

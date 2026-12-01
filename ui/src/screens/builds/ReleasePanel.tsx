@@ -1,7 +1,7 @@
 import { PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Empty, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelBuildRelease,
   DEFAULT_PAGE_SIZE,
@@ -251,14 +251,19 @@ export function ReleasePanel(props: {
     pollRead: pollBatch,
   });
 
-  const agentName = useCallback(
-    (id: string) => agents.find((agent) => agent.id === id)?.name ?? id,
+  // Both lookups run once per rendered cell for every batch, and this table polls while a release is in
+  // flight. A Map built once per read turns those repeated O(n) scans into O(1) reads.
+  const agentNames = useMemo(
+    () => new Map(agents.map((agent) => [agent.id, agent.name])),
     [agents],
   );
+  const buildNos = useMemo(() => new Map(runs.map((run) => [run.id, run.buildNo])), [runs]);
+
+  const agentName = useCallback((id: string) => agentNames.get(id) ?? id, [agentNames]);
 
   const buildNoOf = useCallback(
-    (runId: string): number | undefined => runs.find((run) => run.id === runId)?.buildNo,
-    [runs],
+    (runId: string): number | undefined => buildNos.get(runId),
+    [buildNos],
   );
 
   const prefill = useCallback(
@@ -366,7 +371,7 @@ export function ReleasePanel(props: {
       dataIndex: 'requestedAtEpochMillis',
       key: 'requestedAtEpochMillis',
       width: 170,
-      render: (millis: number) => when(new Date(millis).toISOString()),
+      render: (millis: number) => when(millis),
     },
     {
       title: t('builds.history.buildNo'),
@@ -632,7 +637,7 @@ export function ReleasePanel(props: {
             {
               title: t('builds.runs.requestedAt'),
               dataIndex: 'requestedAtEpochMillis',
-              render: (millis: number) => when(new Date(millis).toISOString()),
+              render: (millis: number) => when(millis),
             },
             {
               title: t('common.actions'),

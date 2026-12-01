@@ -1,5 +1,5 @@
 import { Alert, Button, Drawer, Grid, Layout, Result, Spin } from 'antd';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Failure, Principal } from '../api/api';
 import { useTabVisibility } from '../hooks/useTabVisibility';
 import { t } from '../i18n/i18n';
@@ -91,6 +91,13 @@ function ConsoleBody(props: {
     [props.who.id, props.who.tenant],
   );
 
+  // Switching tabs replaces the whole content subtree. Without moving focus with it, a keyboard or
+  // screen-reader operator stays on the menu item and the new screen announces nothing.
+  const contentRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    contentRef.current?.focus({ preventScroll: true });
+  }, [props.tab]);
+
   // The URL fragment is not an authorization, but a hidden page should not be the landing screen either.
   // A fallback is a replacement, not a push: otherwise Back returns to the denied fragment and bounces again.
   useEffect(() => {
@@ -103,6 +110,18 @@ function ConsoleBody(props: {
     }
   }, [permissions.loaded, hasPermissions, props.tab, props.onSelectTab, canOpen]);
 
+  // The permission read is the console's own gate, so its refusal travels into the console's one alert
+  // region: a platform that cannot answer must not look like an account that may not look. `unreachable`
+  // also drives the reconnect wait, which is what turns the failure into a banner and a retry.
+  useEffect(() => {
+    const owner = props.report('permissions');
+    owner(
+      permissions.loaded && permissions.permissions === null && permissions.failure !== null
+        ? permissions.failure
+        : null,
+    );
+  }, [permissions.failure, permissions.loaded, permissions.permissions, props.report]);
+
   if (!permissions.loaded) {
     return (
       <Layout.Content className="lp-content" style={{ padding: 32 }}>
@@ -112,18 +131,29 @@ function ConsoleBody(props: {
   }
 
   if (permissions.failed || permissions.permissions === null) {
+    // The alert region and the reconnect banner stay: the reason this page is closed is exactly what the
+    // operator needs to read, and a bare 403 would make an outage indistinguishable from a refusal.
     return (
-      <Layout.Content className="lp-content" style={{ padding: 32 }}>
-        <Result
-          status="403"
-          title={t('permission.unavailable')}
-          extra={
-            <Button type="primary" onClick={() => void permissions.reload()}>
-              {t('common.refresh')}
-            </Button>
-          }
-        />
-      </Layout.Content>
+      <Layout className="lp-console">
+        <Layout.Content className="lp-content">
+          <div className="lp-page">
+            <FailureAlerts
+              failures={props.failures}
+              report={props.report}
+              reconnecting={props.reconnecting}
+            />
+            <Result
+              status="403"
+              title={t('permission.unavailable')}
+              extra={
+                <Button type="primary" onClick={() => void permissions.reload()}>
+                  {t('common.refresh')}
+                </Button>
+              }
+            />
+          </div>
+        </Layout.Content>
+      </Layout>
     );
   }
 
@@ -141,6 +171,8 @@ function ConsoleBody(props: {
         />
       )}
       <Layout.Content
+        ref={contentRef}
+        tabIndex={-1}
         className={`lp-content ${WIDE_TABS.has(props.tab) ? 'lp-content--wide' : ''}`}
       >
         <div className="lp-page">

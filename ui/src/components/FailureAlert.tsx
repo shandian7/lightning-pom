@@ -48,6 +48,8 @@ export function FailureAlert(props: {
   const [copied, setCopied] = useState(false);
   // The failure object is the trigger, not an input: a new failure has to scroll again, and the effect body
   // reads nothing else. Biome's "unnecessary dependency" half is off in biome.json for exactly this shape.
+  // `block: 'nearest'` brings the alert itself into view with the smallest scroll that can do it: an operator
+  // reading the middle of a long page is moved to the new failure, not yanked back to the top of the page.
   useEffect(() => {
     const alert = alertRef.current;
     if (alert !== null) {
@@ -55,8 +57,8 @@ export function FailureAlert(props: {
       if (rect.bottom >= 0 && rect.top <= window.innerHeight) {
         return;
       }
+      alert.scrollIntoView({ block: 'nearest' });
     }
-    window.scrollTo({ top: 0 });
   }, [failure]);
   useEffect(
     () => () => {

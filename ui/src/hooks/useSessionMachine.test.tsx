@@ -107,6 +107,42 @@ describe('the session machine', () => {
     expect(result.current.failures.session?.kind).toBe('agent');
   });
 
+  it('replays the session after a restart so the gate does not ask for the password again', async () => {
+    handler = async () => {
+      throw new Error('connection refused');
+    };
+    const { result } = renderHook(() => useSessionMachine());
+    await waitFor(() => expect(result.current.screen.stage).toBe('signedOut'));
+    expect(result.current.failures.session?.kind).toBe('unreachable');
+
+    // The platform is back, and the session cookie was never revoked by a restart.
+    handler = signedIn;
+    await act(async () => {
+      await result.current.onReconnected();
+    });
+
+    expect(result.current.screen.stage).toBe('signedIn');
+    expect(result.current.failures.session).toBeUndefined();
+  });
+
+  it('keeps a signed-in shell on its screen when the re-read is still unanswered', async () => {
+    handler = signedIn;
+    const { result } = renderHook(() => useSessionMachine());
+    await waitFor(() => expect(result.current.screen.stage).toBe('signedIn'));
+
+    handler = async () => {
+      throw new Error('connection refused');
+    };
+    await act(async () => {
+      await result.current.onReconnected();
+    });
+
+    // Reachability came back but the session read did not: that is the wait continuing, not a refusal,
+    // and the screen the operator is working on must not be thrown away for it.
+    expect(result.current.screen.stage).toBe('signedIn');
+    expect(result.current.failures.session?.kind).toBe('unreachable');
+  });
+
   it('puts a session that owes an MFA enrollment on the enrollment card, not in the console', async () => {
     handler = async (url) =>
       url === '/api/v1/session'

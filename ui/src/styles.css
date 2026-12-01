@@ -310,13 +310,13 @@ body {
 .lp-rail-resizer {
   position: absolute;
   top: 0;
-  right: -13px;
+  right: -17px;
   bottom: 0;
   z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
+  width: 24px;
   margin: 0;
   padding: 0;
   background: transparent;
@@ -524,6 +524,14 @@ body.lp-resizing {
   background: var(--lp-panel);
   border: 1px solid var(--lp-line);
   border-radius: var(--lp-radius-canvas);
+}
+
+/* The lazy screen's fallback keeps the page's height, so the arriving chunk does not shift the layout. */
+.lp-screen-loading {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  padding: 32px;
 }
 
 .lp-page {
@@ -1019,6 +1027,21 @@ body.lp-resizing {
   font-size: 12px;
 }
 
+/* Below the phone breakpoint the console's compact controls are touch targets, not mouse targets. The
+   theme's global 24px small height is right for a dense desktop table and wrong for a thumb, so the phone
+   shape raises what the theme cannot: a media query cannot live in an Ant Design token. */
+@media (max-width: 767px) {
+  .lp-shell .ant-btn-sm,
+  .lp-gate .ant-btn-sm {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .lp-shell .ant-table-wrapper .ant-table-tbody > tr > td {
+    padding-block: 10px;
+  }
+}
+
 .lp-shell,
 .lp-gate {
   scrollbar-width: thin;
@@ -1052,10 +1075,13 @@ body.lp-resizing {
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* `safe` is what keeps the card reachable on a short viewport: plain centring clips the top of an
+     overflowing column, which on a phone is the part of the sign-in form holding the submit button. */
+  justify-content: safe center;
   min-height: 0;
   padding: clamp(24px, 7vh, 88px) 20px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .lp-gate-inner {

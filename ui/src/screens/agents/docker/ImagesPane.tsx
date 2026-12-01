@@ -22,6 +22,7 @@ import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t, type MessageKey } from '../../../i18n/i18n';
+import { whenDate } from '../../../utils/time';
 
 /** Megabyte-scale sizes read better as units than as thirteen digits; the engine reports bytes. */
 function humanSize(bytes: number): string {
@@ -211,7 +212,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
       title: t('docker.images.created'),
       dataIndex: 'createdEpochSeconds',
       width: 130,
-      render: (seconds: number) => new Date(seconds * 1000).toLocaleDateString(),
+      render: (seconds: number) => whenDate(seconds * 1000),
     },
     {
       title: t('docker.containers.actions'),
@@ -299,6 +300,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
       </Space>
       <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       <ReadableTable
+        tableId="docker-images"
         rowKey="id"
         size="small"
         pagination={false}

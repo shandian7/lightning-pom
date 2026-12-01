@@ -204,6 +204,7 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
         </Space>
         <InlineFailures failures={[readFailures.ledger]} onRetry={() => void refreshLedger()} />
         <ReadableTable
+          tableId="transfers"
           rowKey="transferId"
           size="small"
           pagination={false}

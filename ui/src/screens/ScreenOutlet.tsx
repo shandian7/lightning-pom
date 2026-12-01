@@ -102,7 +102,15 @@ export const ScreenOutlet = memo(function ScreenOutlet(props: ScreenOutletProps)
   }
   const Screen = SCREENS[props.tab];
   return (
-    <Suspense fallback={<Spin description={t('app.loadingScreen')} />}>
+    <Suspense
+      fallback={
+        // The fallback reserves the page's height: a bare spinner collapsed the layout, and the arriving
+        // screen then pushed everything below it into a new place.
+        <div className="lp-screen-loading">
+          <Spin description={t('app.loadingScreen')} />
+        </div>
+      }
+    >
       <ErrorBoundary key={props.tab}>
         {/* The shell owns the screens' vertical rhythm: one Flex here is why the screens themselves no
             longer carry a full-width Space wrapper of their own. */}

@@ -1,5 +1,6 @@
 import { MailOutlined } from '@ant-design/icons';
 import { Button, Card, Form, Input, Space, Typography } from 'antd';
+import { MIN_PASSWORD_LENGTH } from '../../api/api';
 import { t } from '../../i18n/i18n';
 
 /**
@@ -37,7 +38,13 @@ export function AcceptInviteCard(props: {
         <Form.Item
           name="password"
           label={t('acceptInvite.password')}
-          rules={[{ required: true, message: t('org.password.need') }]}
+          rules={[
+            { required: true, message: t('org.password.need') },
+            {
+              min: MIN_PASSWORD_LENGTH,
+              message: t('org.password.tooShort', { min: MIN_PASSWORD_LENGTH }),
+            },
+          ]}
         >
           <Input.Password autoComplete="new-password" />
         </Form.Item>

@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Popconfirm, Space, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   cancelBuildRun,
@@ -166,17 +166,13 @@ export function RunLogDrawer(props: {
                   {run.requestedBy}
                 </Descriptions.Item>
                 <Descriptions.Item label={t('builds.runs.requestedAt')}>
-                  {when(new Date(run.requestedAtEpochMillis).toISOString())}
+                  {when(run.requestedAtEpochMillis)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t('builds.run.startedAt')}>
-                  {run.startedAtEpochMillis === null
-                    ? '—'
-                    : when(new Date(run.startedAtEpochMillis).toISOString())}
+                  {run.startedAtEpochMillis === null ? '—' : when(run.startedAtEpochMillis)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t('builds.run.finishedAt')}>
-                  {run.finishedAtEpochMillis === null
-                    ? '—'
-                    : when(new Date(run.finishedAtEpochMillis).toISOString())}
+                  {run.finishedAtEpochMillis === null ? '—' : when(run.finishedAtEpochMillis)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t('builds.run.failure')}>
                   {run.failureReason ?? '—'}
@@ -188,9 +184,18 @@ export function RunLogDrawer(props: {
               <Space>
                 {inFlight ? (
                   <Can button="builds.cancel">
-                    <Button danger loading={cancelling} onClick={() => void onCancel()}>
-                      {t('builds.run.cancel')}
-                    </Button>
+                    <Popconfirm
+                      title={t('builds.runs.cancelConfirm')}
+                      description={t('builds.runs.cancelConfirmBody')}
+                      okText={t('builds.runs.cancelConfirmOk')}
+                      cancelText={t('common.rethink')}
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void onCancel()}
+                    >
+                      <Button danger loading={cancelling}>
+                        {t('builds.run.cancel')}
+                      </Button>
+                    </Popconfirm>
                   </Can>
                 ) : null}
                 {run.status === 'SUCCEEDED' ? (

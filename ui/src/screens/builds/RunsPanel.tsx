@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Flex, Space, Tag, Typography } from 'antd';
+import { Button, Card, Flex, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { PageBar } from '../../components/PageBar';
@@ -121,7 +121,7 @@ export function RunsPanel(props: {
       dataIndex: 'requestedAtEpochMillis',
       key: 'requestedAtEpochMillis',
       width: 170,
-      render: (millis: number) => when(new Date(millis).toISOString()),
+      render: (millis: number) => when(millis),
     },
     {
       title: t('builds.runs.failure'),
@@ -140,14 +140,18 @@ export function RunsPanel(props: {
           </Button>
           {isRunInFlight(run.status) ? (
             <Can button="builds.cancel">
-              <Button
-                size="small"
-                danger
-                loading={cancelling === run.id}
-                onClick={() => void onCancel(run)}
+              <Popconfirm
+                title={t('builds.runs.cancelConfirm')}
+                description={t('builds.runs.cancelConfirmBody')}
+                okText={t('builds.runs.cancelConfirmOk')}
+                cancelText={t('common.rethink')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void onCancel(run)}
               >
-                {t('builds.runs.cancel')}
-              </Button>
+                <Button size="small" danger loading={cancelling === run.id}>
+                  {t('builds.runs.cancel')}
+                </Button>
+              </Popconfirm>
             </Can>
           ) : null}
         </Space>
@@ -176,6 +180,7 @@ export function RunsPanel(props: {
         <Flex vertical gap={12}>
           <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
           <ReadableTable
+            tableId="build-runs"
             rowKey="id"
             size="small"
             pagination={false}

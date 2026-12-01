@@ -8,6 +8,7 @@ import {
   Empty,
   Input,
   Modal,
+  Popconfirm,
   Space,
   Table,
   Tag,
@@ -49,14 +50,8 @@ import { PipelineRunGraph } from './PipelineRunGraph';
 import { PipelineStatusTag } from './PipelineStatusTag';
 
 const ACTIVE: PipelineRunStatus[] = ['QUEUED', 'RUNNING', 'PAUSED'];
-const TERMINAL_STAGES: PipelineStageView['status'][] = [
-  'SUCCEEDED',
-  'FAILED',
-  'SKIPPED',
-  'CANCELLED',
-  'PARTIAL',
-  'ABNORMAL',
-];
+/** Only a stage that did not finish its work can be retried; a success has nothing to redo. */
+const RETRYABLE_STAGES: PipelineStageView['status'][] = ['FAILED', 'ABNORMAL', 'PARTIAL'];
 
 function instanceLabel(stage: PipelineStageView): string {
   try {
@@ -160,6 +155,8 @@ export function PipelineRunDetail(props: {
   );
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The stage whose retry is in flight; the other retry buttons disable rather than spin. */
+  const [retryingStage, setRetryingStage] = useState<string | null>(null);
   const definitionByKey = useMemo(
     () => new Map((run?.definitionSnapshot.stages ?? []).map((stage) => [stage.stageKey, stage])),
     [run?.definitionSnapshot.stages],
@@ -242,14 +239,16 @@ export function PipelineRunDetail(props: {
 
   const retryStage = useCallback(
     async (stage: PipelineStageView) => {
-      setBusy(true);
+      // The spinner belongs to the stage being retried: a shared flag used to spin every retry button
+      // on the screen at once, which said "all of these are running" about one click.
+      setRetryingStage(stage.stageRunId);
       const answer = await retryPipelineStage(
         props.runId,
         stage.stageRunId,
         stage.parentStageRunId ? stage.instanceKey : undefined,
         stage.targetKey || undefined,
       );
-      setBusy(false);
+      setRetryingStage(null);
       if (isFailure(answer)) return onWriteFailure(answer);
       onWriteFailure(null);
       void refresh();
@@ -331,9 +330,14 @@ export function PipelineRunDetail(props: {
                   <Button size="small" onClick={() => setLogStage(stage)}>
                     {t('pipelines.logs')}
                   </Button>
-                  {TERMINAL_STAGES.includes(stage.status) ? (
+                  {RETRYABLE_STAGES.includes(stage.status) ? (
                     <Can action="RUN_PIPELINES">
-                      <Button size="small" loading={busy} onClick={() => void retryStage(stage)}>
+                      <Button
+                        size="small"
+                        loading={retryingStage === stage.stageRunId}
+                        disabled={retryingStage !== null && retryingStage !== stage.stageRunId}
+                        onClick={() => void retryStage(stage)}
+                      >
                         {t('pipelines.retryStage')}
                       </Button>
                     </Can>
@@ -481,7 +485,7 @@ export function PipelineRunDetail(props: {
             ),
           };
         }),
-    [stages, definitionByKey, busy, retryStage],
+    [stages, definitionByKey, busy, retryingStage, retryStage],
   );
 
   const timeline = useMemo(() => {
@@ -569,9 +573,18 @@ export function PipelineRunDetail(props: {
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
           <Can action="CANCEL_PIPELINES">
             {run && ACTIVE.includes(run.status) ? (
-              <Button danger loading={busy} onClick={() => void cancel()}>
-                {t('pipelines.cancel')}
-              </Button>
+              <Popconfirm
+                title={t('pipelines.cancelConfirm')}
+                description={t('pipelines.cancelConfirmBody')}
+                okText={t('pipelines.cancelConfirmOk')}
+                cancelText={t('common.rethink')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void cancel()}
+              >
+                <Button danger loading={busy}>
+                  {t('pipelines.cancel')}
+                </Button>
+              </Popconfirm>
             ) : null}
           </Can>
           <Can action="RUN_PIPELINES">
@@ -687,6 +700,7 @@ export function PipelineRunDetail(props: {
       {logStage ? (
         <StageLogModal
           stage={logStage}
+          scriptStage={definitionByKey.get(logStage.stageKey)?.kind === 'SCRIPT'}
           runId={props.runId}
           onClose={() => setLogStage(null)}
           report={props.report}
@@ -724,6 +738,9 @@ function logEntryBytes(entry: PipelineLogEntry): number {
 
 function StageLogModal(props: {
   stage: PipelineStageView;
+  /** The definition says this stage is a script, which is a fact about the definition, not a guess from
+   *  the config's text: a script's output lives in its own run record, not in this transcript. */
+  scriptStage: boolean;
   runId: string;
   onClose: () => void;
   report: Reporter;
@@ -877,6 +894,24 @@ function StageLogModal(props: {
 
   const text = useMemo(() => entries.map(logLine).join('\n'), [entries]);
 
+  const copyLogs = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Clipboard access can be refused; the transcript stays selectable in the pre below.
+    }
+  }, [text]);
+
+  const downloadLogs = useCallback(() => {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${props.stage.stageKey}.log`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }, [props.stage.stageKey, text]);
+
   return (
     <Modal
       title={`${t('pipelines.logs')} · ${props.stage.stageKey}`}
@@ -886,14 +921,22 @@ function StageLogModal(props: {
       width={900}
     >
       <InlineFailures failures={[readFailure]} onRetry={() => setReadEpoch((value) => value + 1)} />
-      {props.stage.configJson.includes('scriptId') ? (
-        <Alert type="info" title={t('pipelines.noScriptOutput')} />
-      ) : null}
+      {props.scriptStage ? <Alert type="info" title={t('pipelines.noScriptOutput')} /> : null}
       {truncated ? <Alert type="warning" title={t('common.truncated')} /> : null}
       {dropped > 0 ? (
         <Alert type="warning" title={t('pipelines.logs.tailTruncated', { count: dropped })} />
       ) : null}
-      <pre>{text}</pre>
+      {/* A transcript can be a few thousand lines; an unbounded <pre> pushes the close button off screen
+          and makes the page itself the scroll container. The toolbar is what makes a long log usable. */}
+      <Space size={8} wrap style={{ marginBottom: 8 }}>
+        <Button size="small" onClick={() => void copyLogs()}>
+          {t('common.copy')}
+        </Button>
+        <Button size="small" onClick={() => downloadLogs()}>
+          {t('common.download')}
+        </Button>
+      </Space>
+      <pre style={{ maxHeight: 420, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{text}</pre>
       {!done ? <Typography.Text type="secondary">{t('app.loadingScreen')}</Typography.Text> : null}
     </Modal>
   );

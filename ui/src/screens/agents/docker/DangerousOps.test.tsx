@@ -166,12 +166,15 @@ function rowButton(name: RegExp, index = 0): HTMLElement {
   return button;
 }
 
-/** The confirm of an open Popconfirm, reached the way the existing console tests reach it. */
+/**
+ * The confirm of the newest open Popconfirm. A popover that has just been confirmed keeps its DOM through
+ * the closing animation, so matching the first `.ant-popconfirm` would click the previous row's overlay.
+ */
 async function confirmPopconfirm(): Promise<void> {
   const pop = await waitFor(() => {
-    const el = document.querySelector('.ant-popconfirm');
-    expect(el).not.toBeNull();
-    return el as HTMLElement;
+    const all = document.querySelectorAll<HTMLElement>('.ant-popconfirm');
+    expect(all.length).toBeGreaterThan(0);
+    return all[all.length - 1] as HTMLElement;
   });
   fireEvent.click(within(pop).getByRole('button', { name: /确\s*认/ }));
   await flush();
@@ -215,6 +218,7 @@ describe('the container lifecycle writes', () => {
     // Each write disables the row while it is in flight; the next click waits for the previous
     // request to have landed, which is also the observable that the busy state has cleared.
     fireEvent.click(rowButton(/暂\s*停/));
+    await confirmPopconfirm();
     await waitFor(() =>
       expect(
         calls.find((call) => call.url.endsWith(`/docker/containers/${CONTAINER_ID}/pause`)),
@@ -222,6 +226,7 @@ describe('the container lifecycle writes', () => {
     );
     await flush();
     fireEvent.click(rowButton(/重\s*启/));
+    await confirmPopconfirm();
     await waitFor(() =>
       expect(
         calls.find((call) => call.url.endsWith(`/docker/containers/${CONTAINER_ID}/restart`)),

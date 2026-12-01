@@ -68,6 +68,7 @@ export const scriptsEn = {
   'scripts.timeoutRange': 'The timeout must be between 1 and 600000 milliseconds',
   'scripts.badLine': 'That line is not shaped correctly; write NAME=value',
   'scripts.runNeedsAgent': 'Pick a machine first',
+  'scripts.runTarget': 'Runs on: {name}',
   'scripts.runSubmit': 'Run the script',
   'scripts.runSync': 'Starts asynchronously',
   'scripts.runBodyHint':

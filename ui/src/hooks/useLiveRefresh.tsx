@@ -60,6 +60,10 @@ export function useLiveRefresh(
 
   const [lastReadAt, setLastReadAt] = useState<Date | null>(null);
   const [stale, setStale] = useState(false);
+  // A read is running, so the old answer is being replaced rather than merely old. Returning to a hidden
+  // tab starts a refresh immediately; without this flag the "possibly stale" tag flashed for as long as
+  // that read took, and a successful read then erased it a moment later.
+  const [refreshing, setRefreshing] = useState(false);
   const inFlight = useRef<Promise<void> | null>(null);
   const queued = useRef<RefreshPass | null>(null);
   const mounted = useRef(true);
@@ -102,6 +106,7 @@ export function useLiveRefresh(
         return inFlight.current;
       }
       const promise = (async () => {
+        setRefreshing(true);
         try {
           let next: RefreshPass | null = initial;
           while (next !== null && mounted.current) {
@@ -111,6 +116,9 @@ export function useLiveRefresh(
           }
         } finally {
           inFlight.current = null;
+          if (mounted.current) {
+            setRefreshing(false);
+          }
         }
       })();
       inFlight.current = promise;
@@ -168,7 +176,9 @@ export function useLiveRefresh(
     };
   }, []);
 
-  return { refresh, lastReadAt, stale };
+  // "Possibly stale" is suppressed while a read is resolving it: the screen is already showing an
+  // in-flight state, and the warning would appear and vanish within the same second.
+  return { refresh, lastReadAt, stale: stale && !refreshing };
 }
 
 /**

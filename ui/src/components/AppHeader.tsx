@@ -35,12 +35,16 @@ export function AppHeader(props: {
   onNavigate?: (route: string) => void;
 }) {
   const narrow = Grid.useBreakpoint().md === false;
-  const canOpen = useTabVisibility(usePermissions());
+  const permissions = usePermissions();
+  const canOpen = useTabVisibility(permissions);
   const mayUpgrade = canOpen('upgrades');
+  // With no permission snapshot the console draws a gate, not a drawer: a hamburger that opens nothing is
+  // worse than no hamburger, so the button only exists when there is navigation behind it.
+  const mayOpenMenu = permissions.loaded && permissions.permissions !== null;
   return (
     <Layout.Header className="lp-header">
       <div className="lp-header-left">
-        {props.onOpenMenu && narrow ? (
+        {props.onOpenMenu && narrow && mayOpenMenu ? (
           <Button
             type="text"
             className="lp-nav-toggle"

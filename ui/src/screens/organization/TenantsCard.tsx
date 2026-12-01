@@ -101,6 +101,7 @@ export function TenantsCard(props: { report: Reporter }) {
         </Typography.Paragraph>
         <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         <ReadableTable
+          tableId="org-tenants"
           rowKey="tenant"
           className="lp-tenant-table"
           size="small"

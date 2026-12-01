@@ -66,6 +66,7 @@ export const scriptsZh = {
   'scripts.timeoutRange': '超时要在 1 到 600000 毫秒之间',
   'scripts.badLine': '这一行的形状不对，要写成 NAME=值',
   'scripts.runNeedsAgent': '先选一台机器',
+  'scripts.runTarget': '已选执行机器：{name}',
   'scripts.runSubmit': '执行脚本',
   'scripts.runSync': '异步运行',
   'scripts.runBodyHint': '执行的是下面这份正文；占位符在执行时替换，正文本身不改。',

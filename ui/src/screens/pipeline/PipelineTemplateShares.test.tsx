@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -32,6 +32,16 @@ const SHARE = {
 const calls: { url: string; method: string; body?: string }[] = [];
 let approvedByDefault = false;
 const report: Reporter = () => vi.fn();
+
+/** Approve and revoke ask first; this reaches the newest open confirmation's own button. */
+async function confirmPopconfirm(name: RegExp): Promise<void> {
+  const pop = await waitFor(() => {
+    const all = document.querySelectorAll<HTMLElement>('.ant-popconfirm');
+    expect(all.length).toBeGreaterThan(0);
+    return all[all.length - 1] as HTMLElement;
+  });
+  fireEvent.click(within(pop).getByRole('button', { name }));
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -116,6 +126,7 @@ describe('pipeline template shares', () => {
     renderWithPermissions(<PipelineTemplateShares report={report} />);
     expect(await screen.findByText('待批准')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /批\s*准/ }));
+    await confirmPopconfirm(/批\s*准/);
     await waitFor(() =>
       expect(
         calls.some((call) => call.url.endsWith('/pipeline-template-shares/share-1/approve')),
@@ -129,6 +140,7 @@ describe('pipeline template shares', () => {
     await userEvent.click(await screen.findByText('发出'));
     expect(await screen.findByText('已批准')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /撤\s*销/ }));
+    await confirmPopconfirm(/撤\s*销/);
     await waitFor(() =>
       expect(
         calls.some((call) => call.url.endsWith('/pipeline-template-shares/share-1/revoke')),

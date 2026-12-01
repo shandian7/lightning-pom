@@ -5,8 +5,9 @@ import { configure } from '@testing-library/react';
 // async queries a ceiling that still fails a genuinely stuck UI instead of a slow one.
 configure({ asyncUtilTimeout: 5_000 });
 
-// jsdom implements neither matchMedia nor scrollTo; Ant Design reads one at import and the FailureAlert
-// calls the other on every failure it shows. The scroll stub is inert for the assertions the tests make.
+// jsdom implements neither matchMedia nor scrollTo nor Element.scrollIntoView; Ant Design reads the first at
+// import and the FailureAlert scrolls an alert into view when it shows it. The scroll stubs are inert for the
+// assertions the tests make.
 // The media stub answers width queries against jsdom's own viewport (1024px), which lands on the desktop
 // shape - the layout the unit tests and the e2e viewport (1280×800) are both written against; without it
 // the breakpoint observer would report a sub-768 window and fold the navigation into its closed drawer.
@@ -26,6 +27,9 @@ if (typeof window.matchMedia === 'undefined') {
   }) as typeof window.matchMedia;
 }
 window.scrollTo = (() => {}) as typeof window.scrollTo;
+if (typeof Element.prototype.scrollIntoView === 'undefined') {
+  Element.prototype.scrollIntoView = () => {};
+}
 
 // Ant Design's Popconfirm mounts a resize observer when its overlay opens; jsdom has none. The stub is
 // inert for the assertions here - what matters is that opening the overlay does not throw before the

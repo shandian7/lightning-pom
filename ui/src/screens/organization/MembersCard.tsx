@@ -21,9 +21,9 @@ import {
   type RoleView,
 } from '../../api/api';
 import { PageBar } from '../../components/PageBar';
-import type { Reporter } from '../../components/FailureAlert';
+import { FailureAlert, type Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
-import { escalatedFailure } from '../../components/failurePolicy';
+import { escalatedFailure, shouldEscalate } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { FormerMembersCard } from './FormerMembersCard';
 import { MemberGrantCard, type MemberGrantValues } from './MemberGrantCard';
@@ -48,6 +48,9 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // A write's refusal belongs beside the row the operator acted on, not only in the shell's alert region
+  // at the top of the page; session-level refusals still travel up through `escalatedFailure`.
+  const [writeFailure, setWriteFailure] = useState<Failure | null>(null);
   const [grantForm] = Form.useForm<MemberGrantValues>();
   const [resetTarget, setResetTarget] = useState<Member | null>(null);
   const [unbindTarget, setUnbindTarget] = useState<Member | null>(null);
@@ -98,9 +101,11 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
       // A successful write is the literal `true`, not an object: narrowing this way keeps the Failure
       // branch typed without widening isFailure's parameter to primitives.
       if (answer !== true) {
-        onWrite(answer);
+        setWriteFailure(answer);
+        onWrite(escalatedFailure([answer]));
         return false;
       }
+      setWriteFailure(null);
       onWrite(null);
       setNotice(done);
       void reload();
@@ -238,13 +243,19 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
           onClose={() => setNotice(null)}
         />
       ) : null}
+      {writeFailure !== null && !shouldEscalate(writeFailure) ? (
+        <div style={{ marginBottom: 12 }}>
+          <FailureAlert failure={writeFailure} onClose={() => setWriteFailure(null)} />
+        </div>
+      ) : null}
       <InlineFailures failures={[readFailures.members]} onRetry={() => void reload()} />
       <ReadableTable
+        tableId="org-members"
         rowKey="id"
         size="small"
         pagination={false}
         loading={loading}
-        scroll={{ x: 1180 }}
+        scroll={{ x: 'max-content' }}
         columns={columns}
         reading={members?.records ?? null}
         unreadText={t('org.members.unread')}

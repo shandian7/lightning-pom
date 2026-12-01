@@ -1,6 +1,6 @@
 import { Button, Card, Divider, Form, Input, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import { readOwnEvents, type Failure, type OwnTrail } from '../../api/api';
+import { MIN_PASSWORD_LENGTH, readOwnEvents, type Failure, type OwnTrail } from '../../api/api';
 import { t } from '../../i18n/i18n';
 import { WhoMovedIt } from './WhoMovedIt';
 
@@ -48,7 +48,13 @@ export function RotateCard(props: {
         <Form.Item
           name="next"
           label={t('rotate.next')}
-          rules={[{ required: true, message: t('rotate.needNext') }]}
+          rules={[
+            { required: true, message: t('rotate.needNext') },
+            {
+              min: MIN_PASSWORD_LENGTH,
+              message: t('org.password.tooShort', { min: MIN_PASSWORD_LENGTH }),
+            },
+          ]}
         >
           <Input.Password autoComplete="new-password" />
         </Form.Item>

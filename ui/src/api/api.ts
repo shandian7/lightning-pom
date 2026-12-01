@@ -428,6 +428,7 @@ export { listMenus, readPermissions } from './permissions';
 export type { MenuView, PermissionView } from './permissions';
 
 export {
+  MIN_PASSWORD_LENGTH,
   TENANT_ROLES,
   acceptInvitation,
   createInvitation,

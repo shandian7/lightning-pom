@@ -43,6 +43,7 @@ export const organizationZh = {
   'org.roles.editor.save': '保存角色',
   'org.roles.editor.saved': '角色已保存',
   'org.tenant.title': '租户',
+  'org.tenant.currentName': '当前租户：{name}',
   'org.tenant.explainer':
     '这里只列这个账号自己能站的租户，不是全平台的租户目录。切换会换掉会话 id，并按新租户重读角色；新建租户不会把当前会话带过去。',
   'org.tenant.id': '租户 id',
@@ -167,11 +168,15 @@ export const organizationZh = {
   'org.invitations.secretExplainer': '邀请串只在这里出现一次，关闭后无法再读；链接里带的就是它。',
   'org.invitations.copy': '复制链接',
   'org.invitations.copied': '链接已复制',
+  'org.invitations.copyFailed': '浏览器拒绝了剪贴板写入；请手动选中下面的链接复制。',
   'org.invitations.empty': '这个租户没有待接受的邀请',
   'org.invitations.unread': '没读到待接受的邀请',
 
   'org.password': '口令',
   'org.password.need': '要填一个口令',
+  'org.password.tooShort': '口令至少 {min} 个字符',
+  'org.password.confirm': '再输一次口令',
+  'org.password.mismatch': '两次输入的口令不一样',
   'org.accounts.title': '账号',
   'org.accounts.explainer':
     '新建账号会同时把所选角色授到当前租户。初始口令由操作员给出，本人首次登录必须先改；口令不会回显在响应里。',
@@ -182,6 +187,7 @@ export const organizationZh = {
   'org.accounts.create': '新建账号',
   'org.accounts.created': '已建出 {name}',
   'org.accounts.createdBody': 'id {id}，角色 {roles}；上面的名册会在下一次读取里出现他。',
+  'org.accounts.createdPassword': '初始口令（只在这里显示，关闭后不再可取）：',
 
   'variables.title': '租户环境变量',
   'variables.explainer':
@@ -203,6 +209,8 @@ export const organizationZh = {
   'variables.deleteMissing': '这个变量之前已经不在了',
   'variables.deleteConfirmTitle': '删除这个变量？',
   'variables.deleteConfirmBody': '{key} 删除后，下一次运行就不再注入它。',
+  'variables.deleteSealedNote': '这是封存变量：值不会再显示，删除后也没有副本可查。',
+  'variables.deleteOk': '删除变量',
   'variables.needKey': '写一个变量名',
   'variables.needValue': '写一个值',
   'variables.keyHint': '变量名是字母、数字与下划线，且以字母或下划线开头',

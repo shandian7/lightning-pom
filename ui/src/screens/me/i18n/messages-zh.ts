@@ -20,6 +20,8 @@ export const meZh = {
   'signIn.oidcDivider': '或',
   'signIn.oidc': '使用 {name} 登录',
   'signIn.oidcFailed': '企业登录没有完成。可以重试，或用上面的口令登录。',
+  'signIn.optionsUnread':
+    '登录选项（企业登录 / 租户列表）没有读出来；可以先用口令登录，或重试这一读。',
   'mfaVerify.title': '完成二次验证',
   'mfaVerify.explainer': '企业登录已经确认了你是谁，这个账号还要求一次验证器里的六位码。',
   'mfaVerify.code': '六位验证码',

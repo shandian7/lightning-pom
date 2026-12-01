@@ -34,6 +34,10 @@ asset-credential.key
 # produced by a running control plane. Never source, and some of it is sensitive.
 /work/
 
+# Scratch root left behind when tests run with a redirected java.io.tmpdir (host keys,
+# rollback fixtures, per-run logs). Regenerated on demand; never source.
+.tmp-junit/
+
 # Local screenshots and assistant tool state: never part of the delivery.
 .screenshots/
 .meituan-catpaw/

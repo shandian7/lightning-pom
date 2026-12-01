@@ -53,6 +53,11 @@ export interface SessionMachine {
    * failed during it are stale rather than refused; the slots that carry a real answer stay where they are.
    */
   clearUnreachable: () => void;
+  /**
+   * Replays the `/session` read once the platform answers again, so a tab whose first probe was lost to the
+   * restart comes back to the screen it was on instead of the gate asking for a password it still holds.
+   */
+  onReconnected: () => Promise<void>;
   dismissOidcBound: () => void;
   onSignIn: (values: SignInCredentials, code?: string) => Promise<'signedIn' | 'mfa' | 'failed'>;
   onRotate: (values: { current: string; next: string }) => Promise<void>;
@@ -265,6 +270,20 @@ export function useSessionMachine(): SessionMachine {
     [landing, rememberTenant, report],
   );
 
+  /**
+   * The reconnect wait's second half. `clearUnreachable` has already dropped the alerts the restart caused;
+   * this re-reads the session itself. A server that still knows the session lands the tab back where it was,
+   * a refused one returns to the gate, and an unanswered one only reports - the wait is still running, and
+   * throwing away the screen the operator is reading would be a claim the probe did not make.
+   */
+  const onReconnected = useCallback(async () => {
+    try {
+      show(await readSession());
+    } catch (error) {
+      show(unreachableFailure(error));
+    }
+  }, [show]);
+
   const onSignIn = useCallback(
     async (values: SignInCredentials, code?: string): Promise<'signedIn' | 'mfa' | 'failed'> => {
       setBusy(true);
@@ -416,6 +435,7 @@ export function useSessionMachine(): SessionMachine {
     report,
     clearFailures,
     clearUnreachable,
+    onReconnected,
     dismissOidcBound,
     onSignIn,
     onRotate,

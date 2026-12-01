@@ -20,9 +20,22 @@ export function FailureAlerts(props: {
   reconnecting?: boolean;
 }) {
   const reconnecting = props.reconnecting ?? false;
-  const shown = Object.entries(props.failures).filter(
-    ([, answer]) => !(reconnecting && answer.kind === 'unreachable'),
-  );
+  // The same failure can arrive through several reads at once (one outage, one sentence). The inline
+  // regions already fold those into one alert; the global region used to draw the same sentence once per
+  // owner, which made a single fault look like several.
+  const seen = new Set<string>();
+  const shown = Object.entries(props.failures)
+    .filter(([, answer]) => !(reconnecting && answer.kind === 'unreachable'))
+    .filter(([, answer]) => {
+      const key = `${answer.kind}|${answer.code ?? ''}|${
+        'text' in answer.message ? answer.message.text : answer.message.key
+      }`;
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
   return (
     <>
       <ReconnectBanner reconnecting={reconnecting} />

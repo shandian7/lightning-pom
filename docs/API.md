@@ -1,7 +1,7 @@
 # 操作员 API 契约（前端进场用的那一份）
 > English rendering: `docs/API.en.md`. 两份写的是同一份契约；路由与错误码以代码为准，任何一边落后都以控制面的路由走查与 `UiContractFreshnessTest` 为准。
 
-**这份文件是什么**：把控制面对操作员暴露的每一个 HTTP 入口的形状一次写全，让前端不必读 Java 就能开工，也不必靠对话猜。**每一条都是当场从代码里读出来的**（`next-control-plane/src/main/java/com/lightningpom/controlplane/controller` 下共 50 个 `@RestController`：46 个操作员控制器 + 4 个机器/公开门（agent 注册、runner 注册、WebHook 接收、脚本触发器接收）；同目录另有 `ApiExceptionHandler`、`DockerLogStreamPump` 两个非控制器类。机器那四条的路由也列在下面，再加上 Spring Security 注册的那条登出），不是设计意图的复述。**它没有新的守手**：路由集合由 `next-control-plane` 测试册里那条路由走查管着（改一条路由不改那份名单，构建会红），这份文件本身是给人读的，所以它会漂——漂的第一信号是那条走查红没红。
+**这份文件是什么**：把控制面对操作员暴露的每一个 HTTP 入口的形状一次写全，让前端不必读 Java 就能开工，也不必靠对话猜。**每一条都是当场从代码里读出来的**（`next-control-plane/src/main/java/com/lightningpom/controlplane/controller` 下共 64 个 `@RestController`：58 个操作员控制器 + 6 个机器/公开门（agent 注册、runner 注册、构建 WebHook 接收、构建令牌触发、脚本触发器接收、流水线 WebHook 接收）；同目录另有 `ApiExceptionHandler`、`DockerLogStreamPump` 两个非控制器类。机器那四条的路由也列在下面，再加上 Spring Security 注册的那条登出），不是设计意图的复述。**它没有新的守手**：路由集合由 `next-control-plane` 测试册里那条路由走查管着（改一条路由不改那份名单，构建会红），这份文件本身是给人读的，所以它会漂——漂的第一信号是那条走查红没红。
 
 **它不管什么**：Agent 的 WebSocket 机器协议、内部实现细节和监控采集链路；这些由协议测试、架构门禁和代码负责。
 
@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 300 条是控制器上的全部入口，加上面那条登出。
+以下 301 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -272,6 +272,12 @@
 |---|---|---|---|---|
 | `GET` | `/api/v1/alert-deliveries` | `?current=1&size=20` | `{records:[{id,tenant,eventId,channelId,kind,status,attempts,resendCount,nextAttemptAtEpochMillis,lastAttemptAtEpochMillis,lastError,createdAtEpochMillis}], total, size, current, pages}` | 列投递；`kind` 是 `ALERT`/`TEST`，`status` 是 `PENDING`/`SENT`/`DEAD`。授到 `READ_ALERTS`。 |
 | `POST` | `/api/v1/alert-deliveries/{deliveryId}/resend` | — | 200 + 投递视图 | 原行重置为 `PENDING`、attempts 归零、`nextAttemptAtEpochMillis=now`、`resendCount+1`，保留 `lastError`；**OWNER/OPERATOR**（`MANAGE_ALERTS`），写 `alert.delivery.resend`。 |
+
+### 告警汇总
+
+| 方法 | 路径 | 请求 | 响应 | 语义 |
+|---|---|---|---|---|
+| `GET` | `/api/v1/alerts/summary` | — | `{rules:{total,enabled,bySeverity:{CRITICAL,WARNING,INFO}}, deliveries:{total,byStatus:{PENDING,SENT,DEAD}}}` | 本租户告警计数：规则总数/启用数按严重度分桶，投递总数按状态分桶；每个桶即使为零也出现，空租户与没读到不会长得一样。两条聚合 SQL 都在租户过滤内计数，不读行；授到 `READ_ALERTS`（三角色），租户取当前会话，读不入链。 |
 
 ### 证书管理（M11-3）
 
@@ -549,7 +555,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `GET /api/v1/audit/tail` | `?beforeSeq=<MAX>&limit=100`（limit 1–500） | `{entries[], intact, brokenAtSeq?, hasOlder}` | 反向读页底；`beforeSeq` 那个默认值是 `Long.MAX_VALUE`，作为 query 参数发出去要注意精度（JS number 装不下，**要么显式给一个真实 seq，要么用字符串**） |
 | `GET /api/v1/audit/health` | — | `{events, intact, brokenAtSeq?, complete}` | 链完整性一次读全 |
 | `GET /api/v1/ops/usage` | `?days=30`（1..90） | `{current:{agents,scripts,builds,transfers,alerts}, timeline:[{day,builds,transfers,alerts}]}` | 读时聚合，按 UTC 日；不是第二份计数表。读 `READ_AGENTS` |
-| `GET /api/v1/ops/summary` | `?staleMinutes=15&stalledMax=&cancelRequestedMax=` | `OpsView = {staleMinutes, members, activeOwners, cannotSignIn, owingPasswordChange, agents, revokedAgents, staleAgents, inFlightTransfers, cancelRequestedTransfers, stalledInFlightTransfers, expiredAbortInstructions, auditGaps, complete, judged, flags[]}` | 三个"窗口"型数字：`complete=false` 说明它们是**下界**不是准确值；`judged` 说的是"有没有人问过那两条阈值"，`flags` 是判定结果文本。`expiredAbortInstructions` 数的是**本实例最近一次清理**丢掉的中止指令条数，不是全集群总数（清理搭在下一次中止请求上），负载均衡后面要逐实例读。**`auditGaps` 是本实例自启动以来丢了审计行的次数**：命令已在机器上执行、记账事务却回滚，事件与链头一起消失，`seq` 仍连续、链校验四条不变式照旧全 0，因此这个数是唯一可见的证据；逐实例读、重启清零，事件级证据是服务日志里的 `AUDIT_GAP` WARN |
+| `GET /api/v1/ops/summary` | `?staleMinutes=15&stalledMax=&cancelRequestedMax=` | `OpsView = {staleMinutes, members, activeOwners, cannotSignIn, owingPasswordChange, agents, revokedAgents, staleAgents, neverSeenAgents, heartbeatStaleAgents, inFlightTransfers, cancelRequestedTransfers, stalledInFlightTransfers, expiredAbortInstructions, auditGaps, complete, judged, flags[]}` | 三个"窗口"型数字：`complete=false` 说明它们是**下界**不是准确值；`judged` 说的是"有没有人问过那两条阈值"，`flags` 是判定结果文本。`expiredAbortInstructions` 数的是**本实例最近一次清理**丢掉的中止指令条数，不是全集群总数（清理搭在下一次中止请求上），负载均衡后面要逐实例读。**`auditGaps` 是本实例自启动以来丢了审计行的次数**：命令已在机器上执行、记账事务却回滚，事件与链头一起消失，`seq` 仍连续、链校验四条不变式照旧全 0，因此这个数是唯一可见的证据；逐实例读、重启清零，事件级证据是服务日志里的 `AUDIT_GAP` WARN。`staleAgents` 保持原义：所有 `lastSeenAt` 早于窗口的机器，**包含已撤销与从未心跳**；新增的 `neverSeenAgents` 只数未撤销且 `lastSeenAt == enrolledAt` 的机器，`heartbeatStaleAgents` 只数未撤销、已见过心跳且早于窗口的机器。活跃数 = `agents - revokedAgents - neverSeenAgents - heartbeatStaleAgents` |
 | `GET /api/v1/ops/watch` | 同上 | `WatchView = {staleMinutes, agents, revokedAgents, staleAgents, inFlightTransfers, cancelRequestedTransfers, stalledInFlightTransfers, expiredAbortInstructions, auditGaps, complete, judged, flags[]}` | **去掉账号那四个数**（成员/可用 OWNER/不能登录/欠改口令）的机器面，本来给监控进程轮询用；界面直接用它也行，但它是**轮询面，不是推送**。判定参数同规则 |
 
 ---
@@ -610,5 +616,6 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-11-29 · 流水线并发槽位与跨租户 CALL（不占 T 格；**迁移 139 → 140**；动作/路由/帧/菜单/表/审计动词不变）· `sha256:0561e8f407f580a78b4e50cdd310221693c505c24884647dda16ce5b68976adf` · V140 把 `active_slot` 从生成列改为真实槽位号并恢复 `uq_pipeline_run_key_active`：QUEUED 不占槽，claim 时分配该并发键的最小空闲槽，终态与重开释放；子流水线幂等键改为 `sub:<parentRunId>:<stageRunId>:<instanceKey>`；跨租户子流水线保存时校验双边 `CALL` grant 并在两侧已授权定义集上检测环。
 - 2026-11-30 · P2 流水线能力补齐（不占 T 格；**路由 299 → 300、菜单 41 → 45、迁移 140 → 141**；动作/帧/表/审计动词不变）· `sha256:8ddb86db2c0c6a1d739ca49c1180cf7a83eadb203e9348ac67b71dc6c19ebfc6` · V141（双方言）新增 `pipelines.chains/grants/templates/quota` 四个按钮，并把前三项授予 OWNER；新增只读 `GET /api/v1/pipeline-chains/{chainId}/events`；前端补跨租户授权页、运行图 lineage 与大图窗口化、链表单 grant/对端租户/最近事件；表达式新增 SECRET `isAvailable/isSet`，stage configVersion 增加显式 v1→v2 纯转换器，MySQL 链事件 claim 改用 `FOR UPDATE SKIP LOCKED`。
 - 2026-11-30 · 跨租户子流水线执行（不占 T 格；**迁移 141 → 142、表 99 → 101**；路由/帧/动作/菜单/审计动词不变）· `sha256:4d28a033f7b7aa5db5c81204b7e2cbb7216212b068302557a1c40aa2cf2f2d21` · V142（双方言）新增 `pipeline_cross_tenant_run_link` 与 `pipeline_cross_tenant_artifact_link`：父租户通过双边 `CALL` grant 在子租户原子创建 run/queue/audit/link，子 run 的脚本、agent、secret、队列、配额与审计按子租户解析；SYNC 内联回传，ASYNC 使用 link lease/CAS outbox，取消与祖先回溯统一按 link 路由。grant 撤销/过期只阻止新提交，不中断已创建子 run。运行图节点新增 `subRunTenantId/subRunDefinitionId`，跨租户摘要新增 `outputsAllowed`；用户读取仍需双边 `READ_STATUS/READ_OUTPUT`。stage 错误码补充 `SUBPIPELINE_GRANT_REQUIRED/EXPIRED` 与 `SUBPIPELINE_CALLBACK_FAILED`。
+- 2026-12-01 · 首页任务优先与聚合读取（不占 T 格；**路由 300 → 301**；帧/动作/菜单/迁移/表/审计动词不变）· `sha256:7feb85f178a73c5b786f13d76266be39809f40912940d4a04dbd9e76f6300813` · 新增只读 `GET /api/v1/alerts/summary`：一次返回规则总数/启用数/严重度分桶与投递总数/状态分桶，固定零值，两条聚合 SQL 都在租户过滤内计数，授到 `READ_ALERTS`，租户取当前会话。`OpsView` 增加 `neverSeenAgents` 与 `heartbeatStaleAgents`（均排除已撤销；前者是 `lastSeenAt == enrolledAt`，后者是已心跳但超过 `staleMinutes`），`staleAgents` 语义不变。首页首屏从 8 个读取降为 6 个并移除 200 条列表读取，新增“当前需要关注”、概览/图表页签与原生链接 KPI；轮询只在有在途传输或待处理投递时读两个汇总。
 
 ---

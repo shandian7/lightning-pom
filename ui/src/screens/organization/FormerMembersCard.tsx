@@ -51,6 +51,7 @@ export function FormerMembersCard(props: {
         {t('org.members.formerExplainer')}
       </Typography.Paragraph>
       <ReadableTable
+        tableId="org-former-members"
         rowKey="id"
         size="small"
         // The roster of departed members reads from the audit trail and is bounded only by the server's

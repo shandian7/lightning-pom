@@ -36,21 +36,23 @@ function scopedKey(scope: string, tableId: string): string {
 }
 
 export function readTablePreferences(key: string): TablePreferences {
-  if (cache.has(key)) {
-    return cache.get(key) as TablePreferences;
+  const cached = cache.get(key);
+  if (cached !== undefined) {
+    return cached;
   }
   try {
     const raw = localStorage.getItem(key);
-    if (raw !== null) {
-      const parsed = JSON.parse(raw) as Partial<TablePreferences>;
-      cache.set(key, { ...DEFAULT_TABLE_PREFERENCES, ...parsed });
-      return cache.get(key) as TablePreferences;
-    }
+    const parsed =
+      raw === null
+        ? DEFAULT_TABLE_PREFERENCES
+        : { ...DEFAULT_TABLE_PREFERENCES, ...(JSON.parse(raw) as Partial<TablePreferences>) };
+    cache.set(key, parsed);
+    return parsed;
   } catch {
-    // A browser that refuses storage keeps the defaults for this session.
+    // A refused read keeps the defaults for this render but is not cached: pinning them for the life of
+    // the tab meant one transient storage error hid every saved preference until a reload.
+    return DEFAULT_TABLE_PREFERENCES;
   }
-  cache.set(key, DEFAULT_TABLE_PREFERENCES);
-  return DEFAULT_TABLE_PREFERENCES;
 }
 
 function subscribe(key: string, listener: Listener): () => void {
@@ -72,6 +74,30 @@ function write(key: string, prefs: TablePreferences): void {
   }
   listeners.get(key)?.forEach((listener) => {
     listener();
+  });
+}
+
+// Another tab changing the same preference is a fact this store has to hear: without the storage event the
+// module cache kept serving the value read at load, so two open consoles disagreed until one was reloaded.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === null) {
+      // `localStorage.clear()` reports a null key: every cached table is now unknown.
+      cache.clear();
+      for (const set of listeners.values()) {
+        for (const listener of set) {
+          listener();
+        }
+      }
+      return;
+    }
+    if (!event.key.startsWith('lightningpom.table.prefs.')) {
+      return;
+    }
+    cache.delete(event.key);
+    listeners.get(event.key)?.forEach((listener) => {
+      listener();
+    });
   });
 }
 

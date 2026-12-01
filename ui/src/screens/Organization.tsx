@@ -34,7 +34,10 @@ export function OrganizationScreen(props: { report: Reporter }) {
 
   const select = (next: string) => {
     navigate(next, true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // A JS scroll is outside CSS's reduced-motion reach; an operator who asked the system for less
+    // motion gets the jump without the animation.
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   return (
@@ -51,7 +54,8 @@ export function OrganizationScreen(props: { report: Reporter }) {
         className="lp-page-tabs"
         activeKey={section}
         onChange={select}
-        destroyOnHidden
+        // Tabs stay mounted: switching between members and invitations is not "leave this screen", and
+        // destroying the hidden pane dropped its page, its filters and any half-typed form.
         items={[
           {
             key: 'members',

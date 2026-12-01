@@ -37,6 +37,7 @@ GET	/api/v1/alert-channels	alert	fixture	alerts.json
 GET	/api/v1/alert-deliveries	alert	fixture	alerts.json
 GET	/api/v1/alert-events	alert	fixture	alerts.json
 GET	/api/v1/alert-rules	alert	fixture	alerts.json
+GET	/api/v1/alerts/summary	alert	fixture	alerts.json
 GET	/api/v1/assets	identity	fixture	identity_asset.json
 GET	/api/v1/assets/{assetId}/files	identity	fixture	identity_asset.json
 GET	/api/v1/assets/{assetId}/files/content	identity	fixture	identity_asset.json

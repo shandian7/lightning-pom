@@ -1,6 +1,7 @@
 import { Table, type TableProps } from 'antd';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTablePreferences } from '../hooks/useTablePreferences';
+import { t } from '../i18n/i18n';
 import { TableToolbar, type ColumnOption } from './TableToolbar';
 import { TableViewCards } from './TableViewCards';
 
@@ -34,7 +35,7 @@ function columnId(column: Column, index: number): string {
 
 function columnTitle(column: Column, index: number): string {
   if ('children' in column) {
-    return `第 ${index + 1} 组`;
+    return t('common.table.group', { n: index + 1 });
   }
   const title = column.title;
   if (typeof title === 'string' || typeof title === 'number') {
@@ -69,31 +70,52 @@ export function ReadableTable<T extends object>(
     toolbarExtra,
     ...rest
   } = props;
-  const declared = (columns ?? []) as Column[];
-  const ids = declared.map(columnId);
+  const declared = useMemo(() => (columns ?? []) as Column[], [columns]);
+  const ids = useMemo(() => declared.map(columnId), [declared]);
+  // Every screen passes its own `tableId`: a derived one is a function of the column key set alone, so
+  // two tables with the same shape shared one preference slot (density, view, hidden, order). The
+  // fallback stays for `tableUi={false}` dialog tables and for tests that only exercise rendering.
   const derivedId = tableId ?? ids.join('|');
   const { prefs, update, reset } = useTablePreferences(derivedId);
 
   // A caller's `size` used to win because rest was spread last; the density preference now wins instead, while
   // every other caller prop still passes through untouched.
   const { size: _ignoredSize, ...tableRest } = rest;
-  const byId = new Map(declared.map((column, index) => [ids[index], column]));
-  const order = prefs.order.length > 0 ? prefs.order.filter((id) => byId.has(id)) : ids;
-  const visible = order.filter((id) => !prefs.hidden.includes(id));
+  // The derivations below sit on every table's render path, including the ones a 5s poll re-renders. They are
+  // keyed by the caller's column identity, so a caller that builds its columns per render still gets fresh
+  // columns - only the polls, which pass the same array, reuse the previous answer.
+  const byId = useMemo(
+    () => new Map(declared.map((column, index) => [ids[index], column])),
+    [declared, ids],
+  );
+  const order = useMemo(
+    () => (prefs.order.length > 0 ? prefs.order.filter((id) => byId.has(id)) : ids),
+    [prefs.order, byId, ids],
+  );
+  const visible = useMemo(
+    () => order.filter((id) => !prefs.hidden.includes(id)),
+    [order, prefs.hidden],
+  );
   const effectiveIds = visible.length > 0 ? visible : ids; // never hide every column
-  const effectiveColumns = effectiveIds.map((id) => byId.get(id)) as NonNullable<
-    TableProps<T>['columns']
-  >;
+  const effectiveColumns = useMemo(
+    () => effectiveIds.map((id) => byId.get(id)) as NonNullable<TableProps<T>['columns']>,
+    [effectiveIds, byId],
+  );
 
-  const options: ColumnOption[] = declared.map((column, index) => ({
-    id: ids[index] ?? columnId(column, index),
-    title: columnTitle(column, index),
-  }));
+  const options = useMemo<ColumnOption[]>(
+    () =>
+      declared.map((column, index) => ({
+        id: ids[index] ?? columnId(column, index),
+        title: columnTitle(column, index),
+      })),
+    [declared, ids],
+  );
 
   const body =
     tableUi && prefs.view === 'cards' ? (
       <TableViewCards<T>
         reading={reading}
+        loading={loading}
         unreadText={unreadText}
         emptyText={emptyText}
         columns={effectiveColumns}

@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the fixtures quote the script placeholder syntax
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { Failure } from '../api/api';
@@ -296,7 +296,17 @@ describe('the script library', () => {
     await screen.findByRole('button', { name: /返\s*回\s*脚\s*本\s*库/ });
 
     await userEvent.setup().click(screen.getByRole('tab', { name: /运\s*行/ }));
-    await screen.findByText('edge-1');
+    // The target is an explicit choice: the form starts with no machine selected, so the machine is
+    // picked from the dropdown rather than arriving pre-selected.
+    const picker = await screen.findByRole('combobox', { name: '选一台机器' });
+    // rc-select opens on mousedown on its selector; a plain click on the inner input does not.
+    fireEvent.mouseDown(picker.closest('.ant-select-selector') ?? picker);
+    const agentOptions = await waitFor(() => {
+      const element = document.querySelector('.ant-select-dropdown');
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    fireEvent.click(within(agentOptions).getByTitle('edge-1'));
 
     await userEvent.setup().type(screen.getByPlaceholderText('例如 target=api-1'), 'target=api-1');
     await userEvent

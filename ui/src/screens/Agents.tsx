@@ -285,6 +285,7 @@ export function AgentsScreen(props: { report: Reporter }) {
           </Typography.Text>
         ) : null}
         <ReadableTable<Agent>
+          tableId="agents-roster"
           toolbarExtra={
             <PageBar
               page={agents}
@@ -318,6 +319,9 @@ export function AgentsScreen(props: { report: Reporter }) {
       <BatchDrawer
         open={batchOpen}
         agents={(agents?.records ?? []).filter((agent) => selectedIds.includes(agent.id))}
+        onRemoveAgent={(agentId) =>
+          setSelectedIds((current) => current.filter((id) => id !== agentId))
+        }
         onClose={() => setBatchOpen(false)}
         report={props.report}
       />

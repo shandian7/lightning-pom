@@ -138,8 +138,17 @@ export function TenantVariablesCard(props: { report: Reporter }) {
       render: (_: unknown, row: TenantVariableView) => (
         <Popconfirm
           title={t('variables.deleteConfirmTitle')}
-          description={t('variables.deleteConfirmBody', { key: row.key })}
-          okText={t('common.delete')}
+          description={
+            <Space orientation="vertical" size={4}>
+              <span>{t('variables.deleteConfirmBody', { key: row.key })}</span>
+              {row.secret ? (
+                <Typography.Text type="secondary">
+                  {t('variables.deleteSealedNote')}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          }
+          okText={t('variables.deleteOk')}
           cancelText={t('common.rethink')}
           onConfirm={() => void onDelete(row)}
         >
@@ -185,6 +194,7 @@ export function TenantVariablesCard(props: { report: Reporter }) {
         <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
 
         <ReadableTable
+          tableId="org-variables"
           rowKey="key"
           size="small"
           pagination={false}

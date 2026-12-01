@@ -77,7 +77,9 @@ export function memberColumns(handlers: {
     {
       title: t('common.actions'),
       key: 'actions',
-      width: 480,
+      // Six actions fit on two wrapped lines at this width; 480 made the row wider than the card's
+      // usable measure and forced a horizontal scrollbar on a desktop.
+      width: 320,
       render: (_: unknown, row: Member) => (
         <Space size={4} wrap>
           <Can button="org.roles">

@@ -8,6 +8,8 @@ export const agentsEn = {
     'No machine on this page carries that label; page through or clear the filter to see the rest.',
   'batch.title': 'Batch run ({count} machines)',
   'batch.open': 'Batch run ({count} machines)',
+  'batch.targetsTitle': 'Sends to {count} machines',
+  'batch.targetsHint': 'Use × to drop a machine from this dispatch.',
   'batch.script': 'Script template',
   'batch.scriptPlaceholder': 'Choose a script template',
   'batch.concurrency': 'Concurrency',
@@ -145,6 +147,9 @@ export const agentsEn = {
     'This machine has never advertised a running-commands report, so an empty list does not mean it is idle - it may be running something the platform cannot see',
   'agents.abort': 'Abort',
   'agents.abortReason': 'Abort reason (optional, goes into the audit chain)',
+  'agents.abortConfirm': 'Abort this command?',
+  'agents.abortConfirmBody':
+    'The command is told to stop; the reason below is filed with this abort.',
   'agents.abort.sent': 'This machine has been told to stop',
   'agents.abort.filed':
     "The instruction is filed and waits for this machine's next heartbeat to deliver it",

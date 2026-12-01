@@ -89,6 +89,15 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<PanState | null>(null);
+  // Touch is a first-class input on this canvas: one finger pans, two fingers pinch-zoom and pan
+  // together. Without these maps a finger drag drew a selection box, which is a mouse gesture.
+  const touches = useRef(new Map<number, GraphPoint>());
+  const pinchRef = useRef<{
+    distance: number;
+    zoom: number;
+    mid: GraphPoint;
+    pan: GraphPoint;
+  } | null>(null);
   const [preview, setPreview] = useState<Record<string, GraphPoint>>({});
   const [selectionBox, setSelectionBox] = useState<BoxState | null>(null);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
@@ -218,6 +227,26 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
   };
 
   const beginBackground = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.pointerType === 'touch') {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touches.current.size === 1) {
+        panRef.current = { start: { x: event.clientX, y: event.clientY }, origin: pan };
+        pinchRef.current = null;
+      } else if (touches.current.size === 2) {
+        const [first, second] = [...touches.current.values()];
+        if (first !== undefined && second !== undefined) {
+          pinchRef.current = {
+            distance: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)),
+            zoom,
+            mid: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+            pan,
+          };
+          panRef.current = null;
+        }
+      }
+      return;
+    }
     if (event.button === 1) {
       panRef.current = { start: { x: event.clientX, y: event.clientY }, origin: pan };
       event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -232,8 +261,30 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
   };
 
   const move = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.pointerType === 'touch' && touches.current.has(event.pointerId)) {
+      touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    const pinch = pinchRef.current;
+    if (pinch !== null && touches.current.size >= 2) {
+      const [first, second] = [...touches.current.values()];
+      if (first !== undefined && second !== undefined) {
+        const distance = Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
+        const mid = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+        const nextZoom = Math.min(2, Math.max(0.35, pinch.zoom * (distance / pinch.distance)));
+        setZoom(nextZoom);
+        // The viewBox width is WIDTH / zoom, so a screen pixel is that much graph space; the midpoint
+        // delta pans, which is what lets a two-finger gesture move and scale at the same time.
+        const scale = WIDTH / nextZoom / (svgRef.current?.clientWidth || WIDTH);
+        pendingFrame.current.pan = {
+          x: pinch.pan.x - (mid.x - pinch.mid.x) * scale,
+          y: pinch.pan.y - (mid.y - pinch.mid.y) * scale,
+        };
+        scheduleFrame();
+        return;
+      }
+    }
     if (panRef.current) {
-      const scale = WIDTH / (svgRef.current?.clientWidth || WIDTH);
+      const scale = WIDTH / zoom / (svgRef.current?.clientWidth || WIDTH);
       pendingFrame.current.pan = {
         x: panRef.current.origin.x - (event.clientX - panRef.current.start.x) * scale,
         y: panRef.current.origin.y - (event.clientY - panRef.current.start.y) * scale,
@@ -290,6 +341,22 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
       selectionBoxRef.current = null;
       setSelectionBox(null);
     }
+    if (event.pointerType === 'touch') {
+      touches.current.delete(event.pointerId);
+      if (touches.current.size < 2) {
+        pinchRef.current = null;
+      }
+      if (touches.current.size === 1) {
+        // Lifting one finger of a pinch leaves the other one panning, rather than dead until re-pressed.
+        const only = [...touches.current.values()][0];
+        if (only !== undefined) {
+          panRef.current = { start: only, origin: pan };
+        }
+      } else if (touches.current.size === 0) {
+        panRef.current = null;
+      }
+      return;
+    }
     panRef.current = null;
   };
 
@@ -298,6 +365,21 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
     const next = Math.min(2, Math.max(0.35, zoom - event.deltaY * 0.001));
     setZoom(next);
   };
+
+  // A connection mode with no way out but clicking a node is a trap: Esc is the one key every operator
+  // tries, and it used to do nothing here.
+  useEffect(() => {
+    if (connectFrom === null) {
+      return undefined;
+    }
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setConnectFrom(null);
+      }
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [connectFrom]);
 
   const edgePath = (edge: CanvasEdge) => {
     const from = displayNode(edge.from);

@@ -100,6 +100,8 @@ export function buildBatchDispatch(agents: Agent[], values: DispatchForm): Comma
 export function BatchDrawer(props: {
   open: boolean;
   agents: Agent[];
+  /** Drops one machine from the parent's selection; without it the list is read-only. */
+  onRemoveAgent?: (agentId: string) => void;
   onClose: () => void;
   report: Reporter;
 }) {
@@ -355,6 +357,37 @@ export function BatchDrawer(props: {
         {notice !== null ? (
           <Alert type="info" showIcon closable title={notice} onClose={() => setNotice(null)} />
         ) : null}
+
+        {/* Who receives the script is the one thing this form used to leave out: the title carried a count
+            and nothing named the machines, so a stale selection could not be noticed before submitting. */}
+        <Alert
+          type="info"
+          showIcon
+          title={t('batch.targetsTitle', { count: props.agents.length })}
+          description={
+            <Space orientation="vertical" size={4}>
+              <Space size={[4, 4]} wrap>
+                {props.agents.map((agent) => (
+                  <Tag
+                    key={agent.id}
+                    closable={props.onRemoveAgent !== undefined}
+                    onClose={(event) => {
+                      event.preventDefault();
+                      props.onRemoveAgent?.(agent.id);
+                    }}
+                  >
+                    {agent.name}
+                  </Tag>
+                ))}
+              </Space>
+              {props.onRemoveAgent === undefined ? null : (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('batch.targetsHint')}
+                </Typography.Text>
+              )}
+            </Space>
+          }
+        />
 
         <Form layout="vertical" onFinish={onDispatch} disabled={dispatching}>
           <Form.Item name="scriptId" label={t('batch.script')} rules={[{ required: true }]}>

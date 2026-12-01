@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../../api/api';
@@ -33,6 +33,16 @@ const RUNNING = {
 
 function answered(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status });
+}
+
+/** Abort asks first, with the reason beside the command it belongs to. */
+async function confirmAbort(): Promise<void> {
+  const pop = await waitFor(() => {
+    const element = document.querySelector('.ant-popconfirm');
+    expect(element).not.toBeNull();
+    return element as HTMLElement;
+  });
+  fireEvent.click(within(pop).getByRole('button', { name: /中\s*止/ }));
 }
 
 type Handler = (url: string, init?: RequestInit) => Promise<Response>;
@@ -111,6 +121,7 @@ describe('the running-command mirror', () => {
 
     await screen.findByText(/cmd-1/);
     await userEvent.setup().click(screen.getByRole('button', { name: /中\s*止/ }));
+    await confirmAbort();
 
     await waitFor(() =>
       expect(slot.mock.calls.some(([answer]) => answer?.code === 'COMMAND_NOT_RUNNING')).toBe(true),

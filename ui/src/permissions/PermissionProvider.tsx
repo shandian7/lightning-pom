@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { readPermissions, type PermissionView } from '../api/api';
+import { readPermissions, type Failure, type PermissionView } from '../api/api';
 
 /**
  * The console's view of the server's effective permission snapshot. Menu visibility is UX only: every route
@@ -19,6 +19,8 @@ export interface PermissionState {
   permissions: PermissionView | null;
   loaded: boolean;
   failed: boolean;
+  /** The refused read behind `failed`, kept whole so the shell can show the reason and offer a retry. */
+  failure: Failure | null;
   can: (action: string) => boolean;
   canMenu: (code: string) => boolean;
   canButton: (code: string) => boolean;
@@ -32,6 +34,7 @@ const FALLBACK: PermissionState = {
   permissions: null,
   loaded: false,
   failed: false,
+  failure: null,
   can: () => false,
   canMenu: () => false,
   canButton: () => false,
@@ -43,12 +46,13 @@ const PermissionContext = createContext<PermissionState>(FALLBACK);
 export function PermissionProvider(props: {
   children: ReactNode;
   tenant: string;
-  loader?: () => Promise<PermissionView | { kind: string }>;
+  loader?: () => Promise<PermissionView | Failure>;
 }) {
   const { tenant, loader = readPermissions } = props;
   const [permissions, setPermissions] = useState<PermissionView | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
   // Answers that arrive after this provider has left the tree must not write into it; the flag is
   // flipped by the one effect below, so both the mount read and an operator's reload share the guard.
   const mountedRef = useRef(true);
@@ -59,12 +63,14 @@ export function PermissionProvider(props: {
     };
   }, []);
 
-  const apply = useCallback((answer: PermissionView | { kind: string }) => {
+  const apply = useCallback((answer: PermissionView | Failure) => {
     if ('kind' in answer) {
       setPermissions(null);
+      setFailure(answer);
       setFailed(true);
     } else {
       setPermissions(answer);
+      setFailure(null);
       setFailed(false);
     }
     setLoaded(true);
@@ -83,7 +89,9 @@ export function PermissionProvider(props: {
         if (!isLive()) {
           return;
         }
-        apply({ kind: 'unavailable' });
+        // A loader that throws is the same fact as one that answers a Failure, so it becomes the sentence
+        // the console's alert region can show rather than a bare flag.
+        apply({ kind: 'unknown', code: null, message: { key: 'permission.unavailable' } });
       }
     },
     [apply, loader],
@@ -110,12 +118,13 @@ export function PermissionProvider(props: {
       permissions,
       loaded,
       failed,
+      failure,
       can: (action) => permissions?.actions.includes(action) ?? false,
       canMenu: (code) => permissions?.menus.includes(code) ?? false,
       canButton: (code) => permissions?.buttons.includes(code) ?? false,
       reload,
     }),
-    [failed, loaded, permissions, reload],
+    [failed, failure, loaded, permissions, reload],
   );
 
   return <PermissionContext.Provider value={value}>{props.children}</PermissionContext.Provider>;

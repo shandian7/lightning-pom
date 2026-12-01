@@ -153,6 +153,18 @@ class DeliverAlertsUseCaseTest {
         public PageResult<AlertDelivery> page(TenantId tenant, PageRequest request) {
             return PageResult.of(List.copyOf(rows), rows.size(), request);
         }
+
+        @Override
+        public Summary summary(TenantId tenant) {
+            List<AlertDelivery> visible = rows.stream()
+                    .filter(row -> row.tenant().equals(tenant))
+                    .toList();
+            return new Summary(
+                    visible.size(),
+                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.PENDING).count(),
+                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.SENT).count(),
+                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.DEAD).count());
+        }
     }
 
     private static final class Channels implements AlertChannelStore {
@@ -277,5 +289,10 @@ class DeliverAlertsUseCaseTest {
 
         @Override
         public void silence(TenantId tenant, UUID id, Instant silentUntil, String updatedBy, Instant now) {}
+
+        @Override
+        public Summary summary(TenantId tenant) {
+            return new Summary(0, 0, 0, 0, 0);
+        }
     }
 }

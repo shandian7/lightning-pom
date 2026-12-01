@@ -86,7 +86,9 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
       setReadFailures({});
       onAgentsFailure(null);
       setAgents(answer.records);
-      setAgentId(answer.records.find((agent) => agent.revokedAtEpochMillis === null)?.id ?? null);
+      // No silent default: the first unreleased machine used to be picked for the operator, and submitting
+      // the form ran the script on it. The target is a decision, so it starts as none.
+      setAgentId(null);
     });
     return () => {
       live = false;
@@ -178,14 +180,30 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         localFailure('scripts.runNeedsAgent');
         return;
       }
+      form.setFields([
+        { name: 'variables', errors: [] },
+        { name: 'secretRefs', errors: [] },
+      ]);
       const variables = parsePairs(values.variables);
       if ('badLine' in variables) {
-        localFailure('scripts.badLine', variables.badLine);
+        // The bad pair is marked where it was typed: a global banner above the form leaves the operator
+        // scanning two text areas to find the line the sentence is about.
+        form.setFields([
+          {
+            name: 'variables',
+            errors: [`${t('scripts.badLine')}：${variables.badLine}`],
+          },
+        ]);
         return;
       }
       const secretRefs = parsePairs(values.secretRefs);
       if ('badLine' in secretRefs) {
-        localFailure('scripts.badLine', secretRefs.badLine);
+        form.setFields([
+          {
+            name: 'secretRefs',
+            errors: [`${t('scripts.badLine')}：${secretRefs.badLine}`],
+          },
+        ]);
         return;
       }
       setExecuting(true);
@@ -204,7 +222,7 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
       void pollRun(answer.runId);
       props.onRan();
     },
-    [agentId, localFailure, onRunFailure, pollRun, props],
+    [agentId, form, localFailure, onRunFailure, pollRun, props],
   );
 
   return (
@@ -228,6 +246,7 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
       >
         <Form.Item label={t('scripts.pickAgent')} required>
           <Select
+            aria-label={t('scripts.pickAgent')}
             style={{ width: '100%' }}
             value={agentId ?? undefined}
             onChange={(value) => setAgentId(value)}
@@ -248,6 +267,13 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
             <Typography.Text type="warning">{t('scripts.runNoAgents')}</Typography.Text>
           ) : null}
         </Form.Item>
+        {agentId === null ? null : (
+          <Typography.Text type="secondary" style={{ marginTop: -12, display: 'block' }}>
+            {t('scripts.runTarget', {
+              name: agents?.find((agent) => agent.id === agentId)?.name ?? agentId,
+            })}
+          </Typography.Text>
+        )}
         <Form.Item name="variables" label={t('scripts.variables')}>
           <Input.TextArea rows={3} spellCheck={false} placeholder={t('scripts.variablesExample')} />
         </Form.Item>

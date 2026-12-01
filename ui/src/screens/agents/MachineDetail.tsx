@@ -1,8 +1,9 @@
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFailure, readAgent, revokeAgent, type Agent, type Failure } from '../../api/api';
 import { when } from '../../utils/time';
+import { ReadStamp } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -59,6 +60,9 @@ export function MachineDetail(props: {
   const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(agent === null);
   const [revoking, setRevoking] = useState(false);
+  // The detail header used to have no age and no way to re-read it: the only refresh lived inside each
+  // tab, so the machine's own record could be stale with nothing on screen saying so.
+  const [lastReadAt, setLastReadAt] = useState<Date | null>(null);
   const attempted = useRef<string | null>(null);
   // A newer read supersedes an older one: the roster walk can overlap with a retry or a re-render.
   const readSeq = useRef(0);
@@ -89,6 +93,7 @@ export function MachineDetail(props: {
     readReporter.current(null);
     setReadFailure(null);
     setAgent(answer);
+    setLastReadAt(new Date());
   }, [props.agentId]);
 
   useEffect(() => {
@@ -148,6 +153,15 @@ export function MachineDetail(props: {
               <Typography.Text type="secondary">
                 {t('common.lastHeartbeat')}: {when(agent.lastSeenAtEpochMillis)}
               </Typography.Text>
+              <ReadStamp lastReadAt={lastReadAt} stale={false} />
+              <Button
+                size="small"
+                icon={<ReloadOutlined />}
+                loading={loading}
+                onClick={() => void readOne()}
+              >
+                {t('common.refresh')}
+              </Button>
             </Space>
           </Flex>
         ) : null}

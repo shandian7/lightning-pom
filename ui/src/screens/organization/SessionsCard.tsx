@@ -146,7 +146,9 @@ export function SessionsCard(props: { report: Reporter }) {
         ) : null}
         <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         <ReadableTable
+          tableId="org-sessions"
           rowKey="id"
+          className="lp-tenant-table"
           size="small"
           pagination={false}
           loading={loading}

@@ -147,6 +147,7 @@ export function ScriptHistory(props: {
         <Alert type="info" showIcon title={t('scripts.history.caveat')} />
         <InlineFailures failures={[readFailures.history]} onRetry={() => void refresh()} />
         <ReadableTable
+          tableId="script-runs"
           rowKey="id"
           size="small"
           pagination={false}

@@ -1,6 +1,6 @@
 import { Button, Form, Input, Modal, Select, Typography } from 'antd';
 import { useEffect, useRef } from 'react';
-import type { Member, RoleView } from '../../api/api';
+import { MIN_PASSWORD_LENGTH, type Member, type RoleView } from '../../api/api';
 import { t } from '../../i18n/i18n';
 
 /**
@@ -32,7 +32,7 @@ export function ResetPasswordModal(props: {
   onSubmit: (values: { password: string }) => void;
   onClose: () => void;
 }) {
-  const [form] = Form.useForm<{ password: string }>();
+  const [form] = Form.useForm<{ password: string; confirm: string }>();
   useResetOnClose(form, props.target);
   return (
     <Modal
@@ -44,11 +44,33 @@ export function ResetPasswordModal(props: {
       onCancel={props.onClose}
     >
       <Typography.Paragraph type="secondary">{t('org.members.resetBody')}</Typography.Paragraph>
-      <Form form={form} layout="vertical" onFinish={props.onSubmit}>
+      <Form form={form} name="resetPassword" layout="vertical" onFinish={props.onSubmit}>
         <Form.Item
           name="password"
           label={t('org.password')}
-          rules={[{ required: true, message: t('org.password.need') }]}
+          rules={[
+            { required: true, message: t('org.password.need') },
+            {
+              min: MIN_PASSWORD_LENGTH,
+              message: t('org.password.tooShort', { min: MIN_PASSWORD_LENGTH }),
+            },
+          ]}
+        >
+          <Input.Password autoComplete="new-password" />
+        </Form.Item>
+        <Form.Item
+          name="confirm"
+          label={t('org.password.confirm')}
+          dependencies={['password']}
+          rules={[
+            { required: true, message: t('org.password.need') },
+            ({ getFieldValue }) => ({
+              validator: (_, value: string) =>
+                value === undefined || value === getFieldValue('password')
+                  ? Promise.resolve()
+                  : Promise.reject(new Error(t('org.password.mismatch'))),
+            }),
+          ]}
         >
           <Input.Password autoComplete="new-password" />
         </Form.Item>

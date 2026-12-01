@@ -128,18 +128,28 @@ export function InvitationsCard(props: { report: Reporter }) {
     [onWrite, reload],
   );
 
+  // The link is the same document plus a query parameter, resolved against wherever this console is
+  // served: `origin + '/?code='` dropped a deployment's own path prefix and produced a dead link.
   const inviteLink =
-    issued === null ? '' : `${window.location.origin}/?code=${encodeURIComponent(issued.code)}`;
+    issued === null
+      ? ''
+      : new URL(`?code=${encodeURIComponent(issued.code)}`, window.location.href).toString();
 
   const copyLink = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(inviteLink);
+      onWrite(null);
       setNotice(t('org.invitations.copied'));
     } catch {
-      // A browser that refuses the clipboard still shows the link in the field; selecting it is the fallback
-      // rather than a second dialog this console cannot keep in sync.
+      // A refused clipboard is a fact the operator needs: the link is still in the field, and the alert
+      // says to select it by hand instead of leaving the copy button looking successful or dead.
+      onWrite({
+        kind: 'unknown',
+        code: null,
+        message: { key: 'org.invitations.copyFailed' },
+      });
     }
-  }, [inviteLink]);
+  }, [inviteLink, onWrite]);
 
   const columns: TableProps<Invitation>['columns'] = [
     { title: t('org.invitations.loginName'), dataIndex: 'loginName', key: 'loginName' },
@@ -228,6 +238,7 @@ export function InvitationsCard(props: { report: Reporter }) {
         ) : null}
         <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         <ReadableTable<Invitation>
+          tableId="org-invitations"
           rowKey="id"
           size="small"
           columns={columns}

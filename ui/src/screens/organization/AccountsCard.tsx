@@ -1,6 +1,12 @@
 import { Alert, Button, Card, Form, Input, Select, Typography } from 'antd';
 import { useCallback, useState } from 'react';
-import { TENANT_ROLES, createUser, isFailure, type CreatedUser } from '../../api/api';
+import {
+  MIN_PASSWORD_LENGTH,
+  TENANT_ROLES,
+  createUser,
+  isFailure,
+  type CreatedUser,
+} from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 
@@ -8,10 +14,14 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
   const onWrite = props.report('org-account-write');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<CreatedUser | null>(null);
+  // The form is reset on success, so the password the operator just chose would be gone from the screen and
+  // from any way to tell the new account owner what it is. It is echoed once, beside the id, with a copy.
+  const [createdPassword, setCreatedPassword] = useState<string | null>(null);
   const [form] = Form.useForm<{
     loginName: string;
     displayName: string;
     password: string;
+    confirm: string;
     roles: string[];
   }>();
 
@@ -20,10 +30,16 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
       loginName: string;
       displayName: string;
       password: string;
+      confirm: string;
       roles: string[];
     }) => {
       setBusy(true);
-      const answer = await createUser(values);
+      const answer = await createUser({
+        loginName: values.loginName,
+        displayName: values.displayName,
+        password: values.password,
+        roles: values.roles,
+      });
       setBusy(false);
       if (isFailure(answer)) {
         onWrite(answer);
@@ -31,6 +47,7 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
       }
       onWrite(null);
       setCreated(answer);
+      setCreatedPassword(values.password);
       form.resetFields();
       props.onCreated();
     },
@@ -46,15 +63,32 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
           showIcon
           closable
           style={{ marginBottom: 12 }}
-          onClose={() => setCreated(null)}
+          onClose={() => {
+            setCreated(null);
+            setCreatedPassword(null);
+          }}
           title={t('org.accounts.created', { name: created.loginName })}
-          description={t('org.accounts.createdBody', {
-            id: created.id,
-            roles: created.roles.join(', '),
-          })}
+          description={
+            <div>
+              <div>
+                {t('org.accounts.createdBody', {
+                  id: created.id,
+                  roles: created.roles.join(', '),
+                })}
+              </div>
+              {createdPassword === null ? null : (
+                <div>
+                  {t('org.accounts.createdPassword')}
+                  <Typography.Text code copyable={{ text: createdPassword }}>
+                    {createdPassword}
+                  </Typography.Text>
+                </div>
+              )}
+            </div>
+          }
         />
       ) : null}
-      <Form form={form} layout="vertical" onFinish={onCreate} disabled={busy}>
+      <Form form={form} name="createAccount" layout="vertical" onFinish={onCreate} disabled={busy}>
         <Form.Item
           name="loginName"
           label={t('org.accounts.loginName')}
@@ -72,7 +106,29 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
         <Form.Item
           name="password"
           label={t('org.accounts.password')}
-          rules={[{ required: true, message: t('org.password.need') }]}
+          rules={[
+            { required: true, message: t('org.password.need') },
+            {
+              min: MIN_PASSWORD_LENGTH,
+              message: t('org.password.tooShort', { min: MIN_PASSWORD_LENGTH }),
+            },
+          ]}
+        >
+          <Input.Password autoComplete="new-password" />
+        </Form.Item>
+        <Form.Item
+          name="confirm"
+          label={t('org.password.confirm')}
+          dependencies={['password']}
+          rules={[
+            { required: true, message: t('org.password.need') },
+            ({ getFieldValue }) => ({
+              validator: (_, value: string) =>
+                value === undefined || value === getFieldValue('password')
+                  ? Promise.resolve()
+                  : Promise.reject(new Error(t('org.password.mismatch'))),
+            }),
+          ]}
         >
           <Input.Password autoComplete="new-password" />
         </Form.Item>

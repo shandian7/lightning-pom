@@ -127,7 +127,7 @@ export function configColumns(handlers: {
       dataIndex: 'updatedAtEpochMillis',
       key: 'updatedAtEpochMillis',
       width: 170,
-      render: (millis: number) => when(new Date(millis).toISOString()),
+      render: (millis: number) => when(millis),
     },
     {
       title: t('common.actions'),

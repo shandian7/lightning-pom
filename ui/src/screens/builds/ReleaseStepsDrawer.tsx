@@ -1,4 +1,4 @@
-import { Button, Drawer, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Drawer, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -45,6 +45,10 @@ export function ReleaseStepsDrawer(props: {
   const [loading, setLoading] = useState(true);
   const cursor = useRef(0);
   const reading = useRef(false);
+  // The tail window drops older steps; the count is kept so the drawer can say so instead of quietly
+  // showing a prefix-less list as if it were the whole release.
+  const droppedRef = useRef(0);
+  const [dropped, setDropped] = useState(0);
 
   const read = useCallback(async (): Promise<void> => {
     if (reading.current) {
@@ -76,8 +80,13 @@ export function ReleaseStepsDrawer(props: {
         }
         setSteps((held) => {
           const merged = [...(held ?? []), ...answer];
-          return merged.length > MAX_STEPS ? merged.slice(merged.length - MAX_STEPS) : merged;
+          if (merged.length <= MAX_STEPS) {
+            return merged;
+          }
+          droppedRef.current += merged.length - MAX_STEPS;
+          return merged.slice(merged.length - MAX_STEPS);
         });
+        setDropped(droppedRef.current);
         if (answer.length < PAGE_LIMIT) {
           return;
         }
@@ -114,7 +123,7 @@ export function ReleaseStepsDrawer(props: {
       dataIndex: 'occurredAtEpochMillis',
       key: 'occurredAtEpochMillis',
       width: 170,
-      render: (millis: number) => when(new Date(millis).toISOString()),
+      render: (millis: number) => when(millis),
     },
     {
       title: t('builds.steps.target'),
@@ -168,7 +177,15 @@ export function ReleaseStepsDrawer(props: {
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         <InlineFailures failures={[readFailure]} onRetry={() => void read()} />
+        {dropped > 0 ? (
+          <Alert
+            type="warning"
+            showIcon
+            title={t('builds.steps.tailTruncated', { count: dropped })}
+          />
+        ) : null}
         <ReadableTable
+          tableId="build-release-steps"
           rowKey="sequence"
           size="small"
           pagination={false}

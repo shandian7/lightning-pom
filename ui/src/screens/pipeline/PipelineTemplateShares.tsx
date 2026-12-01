@@ -9,6 +9,7 @@ import {
   InputNumber,
   Modal,
   Pagination,
+  Popconfirm,
   Radio,
   Space,
   Table,
@@ -163,13 +164,25 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
       title: t('pipelines.shares.template'),
       dataIndex: 'templateId',
       key: 'templateId',
-      render: (value: string) => <Typography.Text code>{value.slice(0, 8)}</Typography.Text>,
+      // The whole id, not a prefix: a cross-tenant identifier is something the operator copies into a
+      // ticket or a request, and eight characters of it cannot be pasted anywhere it matters.
+      render: (value: string) => (
+        <Typography.Text code copyable={{ text: value }} style={{ wordBreak: 'break-all' }}>
+          {value}
+        </Typography.Text>
+      ),
     },
     {
       title: t('pipelines.shares.counterparty'),
       key: 'counterparty',
-      render: (_: unknown, row: PipelineTemplateShareView) =>
-        (direction === 'INBOUND' ? row.tenantId : row.granteeTenantId).slice(0, 8),
+      render: (_: unknown, row: PipelineTemplateShareView) => {
+        const tenant = direction === 'INBOUND' ? row.tenantId : row.granteeTenantId;
+        return (
+          <Typography.Text code copyable={{ text: tenant }} style={{ wordBreak: 'break-all' }}>
+            {tenant}
+          </Typography.Text>
+        );
+      },
     },
     {
       title: t('pipelines.shares.scopes'),
@@ -210,18 +223,31 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
           <Can action="MANAGE_PIPELINE_TEMPLATES">
             <Space wrap>
               {direction === 'INBOUND' && state === 'PENDING' ? (
-                <Button
-                  type="primary"
-                  loading={busy === row.id}
-                  onClick={() => void act(row, 'approve')}
+                <Popconfirm
+                  title={t('pipelines.shares.approveConfirm')}
+                  description={t('pipelines.shares.approveConfirmBody')}
+                  okText={t('pipelines.shares.approve')}
+                  cancelText={t('common.rethink')}
+                  onConfirm={() => void act(row, 'approve')}
                 >
-                  {t('pipelines.shares.approve')}
-                </Button>
+                  <Button type="primary" loading={busy === row.id}>
+                    {t('pipelines.shares.approve')}
+                  </Button>
+                </Popconfirm>
               ) : null}
               {state === 'PENDING' || state === 'APPROVED' ? (
-                <Button danger loading={busy === row.id} onClick={() => void act(row, 'revoke')}>
-                  {t('pipelines.shares.revoke')}
-                </Button>
+                <Popconfirm
+                  title={t('pipelines.shares.revokeConfirm')}
+                  description={t('pipelines.shares.revokeConfirmBody')}
+                  okText={t('pipelines.shares.revoke')}
+                  cancelText={t('common.rethink')}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void act(row, 'revoke')}
+                >
+                  <Button danger loading={busy === row.id}>
+                    {t('pipelines.shares.revoke')}
+                  </Button>
+                </Popconfirm>
               ) : null}
             </Space>
           </Can>

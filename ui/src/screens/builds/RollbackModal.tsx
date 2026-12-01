@@ -32,9 +32,10 @@ const ROLLBACK_STATUS_COLOR: Record<BuildReleaseRollbackView['status'], string> 
  * "rollback" button in the history drawer ships an older successful run again; the two are deliberately
  * worded differently because they undo different things.
  *
- * <p>The echo is the confirmation. The operator has to type the selected target ids (or copy them), and
- * the control plane refuses anything else: on a screen where machines are small, "take this release back"
- * must not be one click away from "take those three machines back".
+ * <p>The echo is the confirmation. The operator has to type the selected target ids out of the checkbox
+ * labels above; neither the placeholder nor a fill-in button echoes the expected string, because a control
+ * that can be pasted from is not a confirmation. The control plane refuses anything else: on a screen where
+ * machines are small, "take this release back" must not be one click away from "take those three back".
  */
 export function RollbackModal(props: {
   release: BuildReleaseView;
@@ -179,18 +180,15 @@ export function RollbackModal(props: {
           </Space>
         </Checkbox.Group>
         <Typography.Text type="secondary">{t('builds.rollback.echoHint')}</Typography.Text>
-        <Space.Compact style={{ width: '100%' }}>
-          <Input
-            value={echo}
-            onChange={(event) => setEcho(event.target.value)}
-            placeholder={expected}
-            aria-label={t('builds.rollback.echo')}
-          />
-          <Button onClick={() => setEcho(expected)}>{t('builds.rollback.copyEcho')}</Button>
-        </Space.Compact>
+        <Input
+          value={echo}
+          onChange={(event) => setEcho(event.target.value)}
+          aria-label={t('builds.rollback.echo')}
+        />
         <Typography.Text type="secondary">{t('builds.rollback.history')}</Typography.Text>
         <InlineFailures failures={[readFailure]} onRetry={() => void loadHistory()} />
         <ReadableTable<BuildReleaseRollbackView>
+          tableId="build-rollback-history"
           rowKey="id"
           size="small"
           pagination={false}

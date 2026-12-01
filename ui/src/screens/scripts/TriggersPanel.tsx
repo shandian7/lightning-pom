@@ -258,6 +258,7 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
       />
 
       <ReadableTable
+        tableId="script-triggers"
         rowKey="id"
         size="small"
         pagination={false}

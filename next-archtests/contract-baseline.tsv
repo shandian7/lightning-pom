@@ -396,6 +396,7 @@ route	GET /api/v1/alert-channels
 route	GET /api/v1/alert-deliveries	
 route	GET /api/v1/alert-events	
 route	GET /api/v1/alert-rules	
+route	GET /api/v1/alerts/summary	
 route	GET /api/v1/assets	
 route	GET /api/v1/assets/{assetId}/files	
 route	GET /api/v1/assets/{assetId}/files/content	

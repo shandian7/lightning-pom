@@ -15,7 +15,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createPipelineChain,
   deletePipelineChain,
@@ -191,8 +191,18 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
     await reload();
   };
 
-  const definitionName = (id: string) =>
-    definitions.find((definition) => definition.id === id)?.name ?? id;
+  // Both names are resolved per rendered cell; scanning the definition and grant lists there made the
+  // table's cost grow with the tenant's catalogue. One Map per read keeps the cell lookups O(1).
+  const definitionNames = useMemo(
+    () => new Map(definitions.map((definition) => [definition.id, definition.name])),
+    [definitions],
+  );
+  const grantsById = useMemo(() => new Map(grants.map((grant) => [grant.id, grant])), [grants]);
+
+  const definitionName = useCallback(
+    (id: string) => definitionNames.get(id) ?? id,
+    [definitionNames],
+  );
 
   const now = Date.now();
   const selectableGrants = grants.filter(
@@ -203,8 +213,10 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
       (grant.expiresAtEpochMillis == null || grant.expiresAtEpochMillis > now),
   );
 
-  const grantFor = (chain: PipelineChainView) =>
-    chain.grantId ? (grants.find((grant) => grant.id === chain.grantId) ?? null) : null;
+  const grantFor = useCallback(
+    (chain: PipelineChainView) => (chain.grantId ? (grantsById.get(chain.grantId) ?? null) : null),
+    [grantsById],
+  );
 
   const grantState = (grant: PipelineGrantView) => {
     if (!grant.enabled) return t('pipelines.grants.revoked');

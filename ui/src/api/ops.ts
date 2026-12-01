@@ -19,6 +19,10 @@ export interface OpsSummary {
   agents: number;
   revokedAgents: number;
   staleAgents: number;
+  /** Machines that have never heartbeated since they were enrolled. */
+  neverSeenAgents: number;
+  /** Machines that have heartbeated before and have now been silent past the window; revoked excluded. */
+  heartbeatStaleAgents: number;
   inFlightTransfers: number;
   cancelRequestedTransfers: number;
   stalledInFlightTransfers: number;

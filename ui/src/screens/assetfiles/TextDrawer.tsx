@@ -1,5 +1,5 @@
 import { SaveOutlined } from '@ant-design/icons';
-import { Alert, Button, Drawer, Input, Space, Typography } from 'antd';
+import { Alert, Button, Drawer, Input, Modal, Space, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   isFailure,
@@ -83,12 +83,30 @@ export function TextDrawer(props: {
     onSaved(text.path);
   }, [assetId, draft, onSaved, onWrite, text]);
 
+  // A draft that differs from the read text is unsaved work; the X, the mask and Esc all land here, so
+  // none of them can silently throw an edit away.
+  const dirty = text !== null && draft !== text.content;
+  const requestClose = useCallback(() => {
+    if (!dirty) {
+      onClose();
+      return;
+    }
+    Modal.confirm({
+      title: t('assets.files.discardTitle'),
+      content: t('assets.files.discardBody'),
+      okText: t('assets.files.discardOk'),
+      okButtonProps: { danger: true },
+      cancelText: t('common.rethink'),
+      onOk: onClose,
+    });
+  }, [dirty, onClose]);
+
   return (
     <Drawer
       title={text?.path ?? path ?? t('assets.files.textTitle')}
       open={path !== null}
       size={820}
-      onClose={onClose}
+      onClose={requestClose}
       extra={
         text === null ? null : (
           <Button

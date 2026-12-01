@@ -1,5 +1,5 @@
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Select, Space, Tabs } from 'antd';
+import { Button, Select, Space, Tabs, Typography } from 'antd';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -38,6 +38,10 @@ export function AlertsTabs(props: {
   onEventsPage: PageSetter;
   eventRule: string | null;
   onEventRuleChange: (ruleId: string | null) => void;
+  /** The whole rule list behind the filter, not the rules table's page. */
+  ruleOptions: AlertRuleView[];
+  /** True when the rule list is longer than the filter's read; the scope is stated beside it. */
+  ruleOptionsTruncated: boolean;
   channels: PageOf<AlertChannelView> | null;
   channelColumns: TableProps<AlertChannelView>['columns'];
   onChannelsPage: PageSetter;
@@ -61,6 +65,7 @@ export function AlertsTabs(props: {
               />
               <AlertSeverityChart rules={props.rules?.records ?? []} />
               <ReadableTable<AlertRuleView>
+                tableId="alerts-rules"
                 rowKey="id"
                 size="small"
                 loading={props.rules === null}
@@ -86,19 +91,29 @@ export function AlertsTabs(props: {
                 failures={[props.failures.events]}
                 onRetry={() => props.onRetry('events')}
               />
-              <Select
-                allowClear
-                aria-label={t('alerts.filterRule')}
-                placeholder={t('alerts.filterRule')}
-                style={{ width: 320 }}
-                value={props.eventRule}
-                onChange={props.onEventRuleChange}
-                options={(props.rules?.records ?? []).map((rule) => ({
-                  value: rule.id,
-                  label: rule.name,
-                }))}
-              />
+              <Space size={8} wrap>
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  aria-label={t('alerts.filterRule')}
+                  placeholder={t('alerts.filterRule')}
+                  style={{ width: 320 }}
+                  value={props.eventRule}
+                  onChange={props.onEventRuleChange}
+                  options={props.ruleOptions.map((rule) => ({
+                    value: rule.id,
+                    label: rule.name,
+                  }))}
+                />
+                {props.ruleOptionsTruncated ? (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('alerts.filterRuleScope', { shown: props.ruleOptions.length })}
+                  </Typography.Text>
+                ) : null}
+              </Space>
               <ReadableTable<AlertEventView>
+                tableId="alerts-events"
                 rowKey="id"
                 size="small"
                 loading={props.events === null}
@@ -125,6 +140,7 @@ export function AlertsTabs(props: {
                 onRetry={() => props.onRetry('channels')}
               />
               <ReadableTable<AlertChannelView>
+                tableId="alerts-channels"
                 rowKey="id"
                 size="small"
                 loading={props.channels === null}
@@ -152,6 +168,7 @@ export function AlertsTabs(props: {
               />
               <DeliveryStatusChart deliveries={props.deliveries?.records ?? []} />
               <ReadableTable<AlertDeliveryView>
+                tableId="alerts-deliveries"
                 rowKey="id"
                 size="small"
                 loading={props.deliveries === null}

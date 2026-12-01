@@ -7,6 +7,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.alert.AlertDelivery;
 import com.lightningpom.core.alert.AlertDeliveryKind;
 import com.lightningpom.core.alert.AlertDeliveryStatus;
+import com.lightningpom.core.alert.AlertDeliveryStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import java.nio.file.Path;
@@ -67,6 +68,30 @@ class JdbcAlertDeliveryStoreTest {
     }
 
     @Test
+    void theSummaryCountsEachStatusAndStaysInsideTheTenant(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("deliveries.db"))) {
+            JdbcAlertDeliveryStore store = new JdbcAlertDeliveryStore(fixture.jdbc());
+            TenantId elsewhere = new TenantId(UUID.fromString("00000000-0000-0000-0000-0000000000ee"));
+            store.create(delivery(TENANT, AlertDeliveryStatus.PENDING));
+            store.create(delivery(TENANT, AlertDeliveryStatus.SENT));
+            store.create(delivery(TENANT, AlertDeliveryStatus.DEAD));
+            store.create(delivery(elsewhere, AlertDeliveryStatus.PENDING));
+
+            assertEquals(new AlertDeliveryStore.Summary(3, 1, 1, 1), store.summary(TENANT));
+            assertEquals(new AlertDeliveryStore.Summary(1, 1, 0, 0), store.summary(elsewhere));
+        }
+    }
+
+    @Test
+    void anEmptyQueueStillNamesEveryStatusAsZero(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("deliveries.db"))) {
+            JdbcAlertDeliveryStore store = new JdbcAlertDeliveryStore(fixture.jdbc());
+
+            assertEquals(new AlertDeliveryStore.Summary(0, 0, 0, 0), store.summary(TENANT));
+        }
+    }
+
+    @Test
     void aTestRowHasNoEventAndIsStillListed(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("deliveries.db"))) {
             JdbcAlertDeliveryStore store = new JdbcAlertDeliveryStore(fixture.jdbc());
@@ -85,5 +110,21 @@ class JdbcAlertDeliveryStoreTest {
                     AT));
             assertEquals(1, store.page(TENANT, PageRequest.of(1, 20)).total());
         }
+    }
+
+    private static AlertDelivery delivery(TenantId tenant, AlertDeliveryStatus status) {
+        return new AlertDelivery(
+                UUID.randomUUID(),
+                tenant,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                AlertDeliveryKind.ALERT,
+                status,
+                0,
+                0,
+                AT,
+                null,
+                null,
+                AT);
     }
 }

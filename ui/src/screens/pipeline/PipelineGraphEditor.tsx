@@ -1,4 +1,4 @@
-import { DeleteOutlined } from '@ant-design/icons';
+import { DeleteOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Select, Space, Typography } from 'antd';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { PipelineStageWrite } from '../../api/api';
@@ -31,6 +31,12 @@ export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
   onInspect: (stageKey: string | null) => void;
   templates?: EditorTemplateOption[];
   onLoadTemplateStages?: (templateId: string) => Promise<PipelineStageWrite[]>;
+  /** The editor's undo/redo, surfaced beside the graph: deleting a node is one keypress away, and the
+   *  undo lived in a toolbar above the graph where it was easy to miss. */
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }) {
   const [nodes, setNodes] = useState<GraphNode[]>(() => layoutGraph(props.stages));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -217,6 +223,12 @@ export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
         <Space wrap>
           <Button onClick={() => setNodes(layoutGraph(props.stages))}>
             {t('pipelines.graph.autoLayout')}
+          </Button>
+          <Button icon={<UndoOutlined />} disabled={!props.canUndo} onClick={props.onUndo}>
+            {t('common.undo')}
+          </Button>
+          <Button icon={<RedoOutlined />} disabled={!props.canRedo} onClick={props.onRedo}>
+            {t('common.redo')}
           </Button>
           <Button disabled={selectedIds.length === 0} onClick={copy}>
             {t('pipelines.graph.copy')}

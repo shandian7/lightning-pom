@@ -20,4 +20,10 @@ public interface AlertDeliveryStore {
     void update(AlertDelivery delivery);
 
     PageResult<AlertDelivery> page(TenantId tenant, PageRequest request);
+
+    /** Delivery counts per status, in one tenant-scoped aggregate row. */
+    Summary summary(TenantId tenant);
+
+    /** Zero-filled buckets, so an empty queue and an unread queue cannot look the same. */
+    record Summary(int total, int pending, int sent, int dead) {}
 }

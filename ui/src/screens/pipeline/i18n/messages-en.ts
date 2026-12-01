@@ -24,6 +24,10 @@ export const pipelineEn = {
   'pipelines.delete': 'Delete',
   'pipelines.run': 'Run',
   'pipelines.cancel': 'Cancel',
+  'pipelines.cancelConfirm': 'Cancel this run?',
+  'pipelines.cancelConfirmBody':
+    'Stages in flight are interrupted; the cancellation is recorded on this run.',
+  'pipelines.cancelConfirmOk': 'Cancel run',
   'pipelines.rerun': 'Rerun',
   'pipelines.enabled': 'Enabled',
   'pipelines.description': 'Description',
@@ -274,6 +278,8 @@ export const pipelineEn = {
   'pipelines.orchestration.addOutput': 'Add output',
   'pipelines.orchestration.invalidJson': 'Invalid JSON',
   'pipelines.orchestration.dryRun': 'Dry run',
+  'pipelines.orchestration.dryRunSavedOnly':
+    'The dry run uses the saved version; unsaved edits are not included.',
   'pipelines.orchestration.dryRunBadge': 'Dry run',
   'pipelines.orchestration.simulation': 'Simulation result',
   'pipelines.orchestration.matrixInstances': 'Matrix instances',
@@ -340,7 +346,13 @@ export const pipelineEn = {
   'pipelines.shares.state.REVOKED': 'Revoked',
   'pipelines.shares.state.EXPIRED': 'Expired',
   'pipelines.shares.approve': 'Approve',
+  'pipelines.shares.approveConfirm': 'Approve this share?',
+  'pipelines.shares.approveConfirmBody':
+    'Once approved, the other tenant can reference this template from its pipelines.',
   'pipelines.shares.revoke': 'Revoke',
+  'pipelines.shares.revokeConfirm': 'Revoke this share?',
+  'pipelines.shares.revokeConfirmBody':
+    'Revocation takes effect immediately; pipelines using the template may stop running.',
   'pipelines.shares.template': 'Template',
   'pipelines.shares.empty': 'No share records.',
   'pipelines.shares.hint':

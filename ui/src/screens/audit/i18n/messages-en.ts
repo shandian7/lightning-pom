@@ -21,8 +21,9 @@ export const auditEn = {
   'ops.watchExplainer':
     'The watch view drops the four account numbers - members, usable owners, accounts that cannot sign in, and passwords still owed. It is the machine-facing polling surface, so it updates when read, not by push.',
   'ops.staleMinutes': 'Minutes of silence that count as stale',
-  'ops.stalledMax': 'Stalled transfer ceiling (empty = not judged)',
-  'ops.cancelRequestedMax': 'Cancel-requested ceiling (empty = not judged)',
+  'ops.stalledMax': 'Stalled transfer count ceiling (alarms above it; empty = not judged)',
+  'ops.cancelRequestedMax': 'Cancel-requested count ceiling (alarms above it; empty = not judged)',
+  'ops.flag': 'The platform self-check found one anomaly',
   'ops.submit': 'Take this summary',
   'ops.loading': 'Asking the control plane about itself…',
   'ops.noReading': 'No reading yet',

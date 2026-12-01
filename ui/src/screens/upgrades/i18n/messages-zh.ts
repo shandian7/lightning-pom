@@ -20,6 +20,8 @@ export const upgradesZh = {
   'upgrades.job.progress': '进度',
   'upgrades.job.version': '版本',
   'upgrades.job.empty': '还没有升级任务',
+  'upgrades.job.unread': '正在读取升级任务…',
+  'upgrade.agentPicker.capped': '只列出前 {shown} 台（共 {total} 台）；可在下拉里按名称搜索。',
   'upgrade.section.platform': '平台升级',
   'upgrade.section.agent': 'Agent 升级',
   'upgrade.agentPicker.placeholder': '选择要升级的机器',

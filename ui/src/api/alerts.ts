@@ -84,6 +84,19 @@ export interface AlertDeliveryView {
   createdAtEpochMillis: number;
 }
 
+/** The aggregate the front page reads instead of two 200-row pages. */
+export interface AlertSummary {
+  rules: {
+    total: number;
+    enabled: number;
+    bySeverity: { CRITICAL: number; WARNING: number; INFO: number };
+  };
+  deliveries: {
+    total: number;
+    byStatus: { PENDING: number; SENT: number; DEAD: number };
+  };
+}
+
 export interface PageOf<T> {
   records: T[];
   total: number;
@@ -119,6 +132,25 @@ export async function listAlertRules(
   size = 20,
 ): Promise<PageOf<AlertRuleView> | Failure> {
   return page<AlertRuleView>(`/api/v1/alert-rules?current=${current}&size=${size}`, 'RuleView');
+}
+
+/**
+ * The front page's counts. One call replaces the two 200-row reads it used to make; the server fills every
+ * bucket, so a zero here means zero and not "the list stopped at its limit".
+ */
+export async function readAlertSummary(): Promise<AlertSummary | Failure> {
+  const response = await call('/api/v1/alerts/summary');
+  if (isFailure(response)) {
+    return response;
+  }
+  if (!response.ok) {
+    return classify(response, await answered(response));
+  }
+  const parsed = await jsonOrFail(response);
+  if (isFailure(parsed)) {
+    return parsed;
+  }
+  return checkRecord<AlertSummary>('AlertSummaryView', parsed);
 }
 
 export async function createAlertRule(

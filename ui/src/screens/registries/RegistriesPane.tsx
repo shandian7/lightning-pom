@@ -16,9 +16,9 @@ import {
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
-import { when } from '../../utils/time';
+import { when, whenDate } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
-import { localeTag, t } from '../../i18n/i18n';
+import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { BarChart } from '../../components/charts/HomeCharts';
 
@@ -58,7 +58,7 @@ export function RegistriesPane(props: { report: Reporter }) {
   const createdRows = useCallback(() => {
     const counts = new Map<string, number>();
     for (const row of rows ?? []) {
-      const day = new Date(row.createdAtEpochMillis).toLocaleDateString(localeTag());
+      const day = whenDate(row.createdAtEpochMillis);
       counts.set(day, (counts.get(day) ?? 0) + 1);
     }
     return [...counts.entries()]
@@ -177,6 +177,7 @@ export function RegistriesPane(props: { report: Reporter }) {
       <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       <BarChart rows={createdRows()} ariaLabel={t('registries.charts.created')} height={200} />
       <ReadableTable
+        tableId="registries"
         rowKey="id"
         size="small"
         pagination={false}

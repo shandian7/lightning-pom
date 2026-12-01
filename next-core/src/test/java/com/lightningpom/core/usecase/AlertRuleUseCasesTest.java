@@ -262,6 +262,19 @@ class AlertRuleUseCasesTest {
         }
 
         @Override
+        public Summary summary(TenantId tenant) {
+            List<AlertRule> visible = rows.values().stream()
+                    .filter(rule -> rule.tenant().equals(tenant))
+                    .toList();
+            return new Summary(
+                    visible.size(),
+                    (int) visible.stream().filter(AlertRule::enabled).count(),
+                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.CRITICAL).count(),
+                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.WARNING).count(),
+                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.INFO).count());
+        }
+
+        @Override
         public Optional<AlertRule> find(TenantId tenant, UUID id) {
             return Optional.ofNullable(rows.get(id))
                     .filter(rule -> rule.tenant().equals(tenant));

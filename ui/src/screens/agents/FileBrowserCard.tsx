@@ -65,6 +65,10 @@ export function FileBrowserCard(props: {
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<{ file: FileEntry; view: AgentFileText } | null>(null);
+  // A click on a file waits for a read and a click on download waits for a pull; both used to look like
+  // nothing happened, and the download button could be pressed again while the first one was in flight.
+  const [openingPath, setOpeningPath] = useState<string | null>(null);
+  const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
   // The file whose text read failed, so the inline retry re-asks that same file.
   const previewTarget = useRef<FileEntry | null>(null);
   // Controlled paging: the browser reads a whole directory, so a page number must belong to the directory
@@ -130,7 +134,9 @@ export function FileBrowserCard(props: {
         return;
       }
       previewTarget.current = entry;
+      setOpeningPath(entry.path);
       const answer = await readAgentFileText(props.agent.id, rootId, entry.path);
+      setOpeningPath(null);
       if (isFailure(answer)) {
         noteReadFailure('preview', answer);
         return;
@@ -156,7 +162,9 @@ export function FileBrowserCard(props: {
     if (rootId === null) {
       return;
     }
+    setDownloadingPath(entry.path);
     const answer = await pullFile(props.agent.id, rootId, entry.path);
+    setDownloadingPath(null);
     if (isFailure(answer)) {
       downloadReporter.current(answer);
       return;
@@ -177,7 +185,12 @@ export function FileBrowserCard(props: {
       title: t('files.name'),
       key: 'name',
       render: (_, entry) => (
-        <Button type="link" size="small" onClick={() => void open(entry)}>
+        <Button
+          type="link"
+          size="small"
+          loading={openingPath === entry.path}
+          onClick={() => void open(entry)}
+        >
           {entry.directory ? `${entry.name}/` : entry.name}
         </Button>
       ),
@@ -200,7 +213,12 @@ export function FileBrowserCard(props: {
       width: 90,
       render: (_, entry) =>
         entry.directory ? null : (
-          <Button size="small" onClick={() => void download(entry)}>
+          <Button
+            size="small"
+            loading={downloadingPath === entry.path}
+            disabled={downloadingPath !== null && downloadingPath !== entry.path}
+            onClick={() => void download(entry)}
+          >
             {t('files.download')}
           </Button>
         ),

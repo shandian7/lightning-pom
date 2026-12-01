@@ -196,11 +196,15 @@ export function RailPane(props: {
           <hr
             ref={railHandleRef}
             className="lp-rail-resizer"
+            // The handle carries slider semantics: without the role, the value attributes and the arrow
+            // keys below are invisible to a screen reader, which hears a generic separator instead.
+            role="slider"
             aria-label={t('nav.resize')}
             aria-orientation="vertical"
             aria-valuemin={RAIL_MIN_WIDTH}
             aria-valuemax={RAIL_MAX_WIDTH}
             aria-valuenow={dragging ? liveRailWidth.current : railWidth}
+            aria-valuetext={`${dragging ? liveRailWidth.current : railWidth}px`}
             tabIndex={0}
             data-dragging={dragging}
             onPointerDown={onPointerDown}

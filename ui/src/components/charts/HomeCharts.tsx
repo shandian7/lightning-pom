@@ -185,17 +185,15 @@ export function FleetByLabelChart(props: { labels: AgentLabel[] }) {
   );
 }
 
-/** Heartbeat freshness: active, stale, revoked and never-seen are four different answers, not one "down". */
-export function HeartbeatChart(props: { agents: Agent[]; staleMinutes: number }) {
-  const { mode } = useUiTheme();
-  const theme = chartTheme(mode);
+/** Tallies the four heartbeat states from machine rows; the list-shaped half of {@link HeartbeatChart}. */
+function freshnessOf(agents: Agent[], staleMinutes: number): HeartbeatCounts {
   const now = Date.now();
-  const floor = props.staleMinutes * 60_000;
+  const floor = staleMinutes * 60_000;
   let active = 0;
   let stale = 0;
   let never = 0;
   let revoked = 0;
-  for (const agent of props.agents) {
+  for (const agent of agents) {
     if (agent.revokedAtEpochMillis !== null) {
       revoked += 1;
     } else if (agent.lastSeenAtEpochMillis === null) {
@@ -206,6 +204,33 @@ export function HeartbeatChart(props: { agents: Agent[]; staleMinutes: number })
       stale += 1;
     }
   }
+  return { active, stale, never, revoked };
+}
+
+/** The four heartbeat answers, in the shape a summary can supply without its rows. */
+export type HeartbeatCounts = {
+  active: number;
+  stale: number;
+  never: number;
+  revoked: number;
+};
+
+/**
+ * Heartbeat freshness: active, stale, revoked and never-seen are four different answers, not one "down".
+ *
+ * <p>Two inputs, one chart. `Agents` holds the rows, so it sends them and this function tallies; the front
+ * page holds counts, because reading two hundred machines to draw four slices was the cost this screen set
+ * out to remove. The buckets mean the same thing either way.
+ */
+export function HeartbeatChart(props: {
+  agents?: Agent[];
+  staleMinutes?: number;
+  counts?: HeartbeatCounts;
+}) {
+  const { mode } = useUiTheme();
+  const theme = chartTheme(mode);
+  const counted = props.counts ?? freshnessOf(props.agents ?? [], props.staleMinutes ?? 15);
+  const { active, stale, never, revoked } = counted;
   // Heartbeat is a status read, so each slice is pinned to its semantic slot (active is well, stale
   // needs attention, never-seen is informational, revoked is dead) rather than eating the palette by index.
   const rows = (
@@ -252,18 +277,42 @@ export function HeartbeatChart(props: { agents: Agent[]; staleMinutes: number })
   );
 }
 
+/** The catalogue keys behind the alert enums, so a slice never shows a backend word in a Chinese screen. */
+const SEVERITY_KEY = {
+  CRITICAL: 'alerts.severity.CRITICAL',
+  WARNING: 'alerts.severity.WARNING',
+  INFO: 'alerts.severity.INFO',
+} as const;
+const DELIVERY_KEY = {
+  PENDING: 'alerts.delivery.PENDING',
+  SENT: 'alerts.delivery.SENT',
+  DEAD: 'alerts.delivery.DEAD',
+} as const;
+
+/** Rule counts per severity, the aggregate half of {@link AlertSeverityChart}. */
+export type SeverityCounts = { CRITICAL: number; WARNING: number; INFO: number };
+
 /** Rules by severity. Severity is the rule's own field, so this is a read of the roster, not a judgement. */
-export function AlertSeverityChart(props: { rules: AlertRuleView[] }) {
+export function AlertSeverityChart(props: { rules?: AlertRuleView[]; counts?: SeverityCounts }) {
   const { mode } = useUiTheme();
   const theme = chartTheme(mode);
   const order = ['CRITICAL', 'WARNING', 'INFO'] as const;
-  const counts = new Map<string, number>();
-  for (const rule of props.rules) {
-    counts.set(rule.severity, (counts.get(rule.severity) ?? 0) + 1);
+  const counts: SeverityCounts = props.counts ?? { CRITICAL: 0, WARNING: 0, INFO: 0 };
+  if (props.counts === undefined) {
+    for (const rule of props.rules ?? []) {
+      if (rule.severity === 'CRITICAL' || rule.severity === 'WARNING' || rule.severity === 'INFO') {
+        counts[rule.severity] += 1;
+      }
+    }
   }
   const rows = order
-    .filter((severity) => counts.has(severity))
-    .map((severity) => ({ severity, count: counts.get(severity) ?? 0 }));
+    .filter((severity) => counts[severity] > 0)
+    .map((severity) => ({
+      severity,
+      // The enum word is the backend's; the operator reads the catalogue's own name for it.
+      label: t(SEVERITY_KEY[severity]),
+      count: counts[severity],
+    }));
   // Severity is a status, so each slice is pinned to its semantic slot rather than eating the palette
   // by index; the palette reorder must not be able to move a colour onto the wrong severity.
   const severitySlot = { CRITICAL: 'error', WARNING: 'warning', INFO: 'info' } as const;
@@ -279,7 +328,7 @@ export function AlertSeverityChart(props: { rules: AlertRuleView[] }) {
         // The legend names the slices; a second label under each one only repeats it.
         label: { show: false },
         data: rows.map((row) => ({
-          name: row.severity,
+          name: row.label,
           value: row.count,
           itemStyle: { color: theme.semantic[severitySlot[row.severity]] },
         })),
@@ -294,7 +343,7 @@ export function AlertSeverityChart(props: { rules: AlertRuleView[] }) {
       ariaLabel={t('home.chart.severity')}
       data={{
         columns: [
-          { title: t('alerts.column.severity'), dataIndex: 'severity' },
+          { title: t('alerts.column.severity'), dataIndex: 'label' },
           { title: t('home.chart.count'), dataIndex: 'count' },
         ],
         rows,
@@ -303,25 +352,43 @@ export function AlertSeverityChart(props: { rules: AlertRuleView[] }) {
   );
 }
 
+/** Delivery counts per status, the aggregate half of {@link DeliveryStatusChart}. */
+export type DeliveryCounts = { PENDING: number; SENT: number; DEAD: number };
+
 /** Deliveries by status: pending is work not yet done, dead is work that will never finish on its own. */
-export function DeliveryStatusChart(props: { deliveries: AlertDeliveryView[] }) {
+export function DeliveryStatusChart(props: {
+  deliveries?: AlertDeliveryView[];
+  counts?: DeliveryCounts;
+}) {
   const { mode } = useUiTheme();
   const theme = chartTheme(mode);
   const order = ['PENDING', 'SENT', 'DEAD'] as const;
-  const counts = new Map<string, number>();
-  for (const delivery of props.deliveries) {
-    counts.set(delivery.status, (counts.get(delivery.status) ?? 0) + 1);
+  const counts: DeliveryCounts = props.counts ?? { PENDING: 0, SENT: 0, DEAD: 0 };
+  if (props.counts === undefined) {
+    for (const delivery of props.deliveries ?? []) {
+      if (
+        delivery.status === 'PENDING' ||
+        delivery.status === 'SENT' ||
+        delivery.status === 'DEAD'
+      ) {
+        counts[delivery.status] += 1;
+      }
+    }
   }
   const rows = order
-    .filter((status) => counts.has(status))
-    .map((status) => ({ status, count: counts.get(status) ?? 0 }));
+    .filter((status) => counts[status] > 0)
+    .map((status) => ({
+      status,
+      label: t(DELIVERY_KEY[status]),
+      count: counts[status],
+    }));
   // Delivery status is a status: sent is success, pending is work still waiting (warning), dead is
   // error. Pinned per slice so the palette reorder cannot shift a colour onto the wrong bucket.
   const statusSlot = { PENDING: 'warning', SENT: 'success', DEAD: 'error' } as const;
   const option: ChartOption = {
     grid: { left: 8, right: 16, top: 16, bottom: 28, containLabel: true },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: rows.map((row) => row.status), ...axes(theme).xAxis },
+    xAxis: { type: 'category', data: rows.map((row) => row.label), ...axes(theme).xAxis },
     yAxis: { type: 'value', minInterval: 1, ...axes(theme).yAxis },
     series: [
       {
@@ -343,7 +410,7 @@ export function DeliveryStatusChart(props: { deliveries: AlertDeliveryView[] }) 
       ariaLabel={t('home.chart.delivery')}
       data={{
         columns: [
-          { title: t('alerts.column.status'), dataIndex: 'status' },
+          { title: t('alerts.column.status'), dataIndex: 'label' },
           { title: t('home.chart.count'), dataIndex: 'count' },
         ],
         rows,

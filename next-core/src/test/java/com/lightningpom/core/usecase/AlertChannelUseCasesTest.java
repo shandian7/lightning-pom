@@ -231,6 +231,11 @@ class AlertChannelUseCasesTest {
         public PageResult<AlertDelivery> page(TenantId tenant, PageRequest request) {
             return PageResult.empty(request);
         }
+
+        @Override
+        public Summary summary(TenantId tenant) {
+            return new Summary(0, 0, 0, 0);
+        }
     }
 
     private static final class NoRules implements AlertRuleStore {
@@ -273,6 +278,11 @@ class AlertChannelUseCasesTest {
         @Override
         public void silence(TenantId tenant, UUID id, Instant silentUntil, String updatedBy, Instant now) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Summary summary(TenantId tenant) {
+            return new Summary(0, 0, 0, 0, 0);
         }
     }
 

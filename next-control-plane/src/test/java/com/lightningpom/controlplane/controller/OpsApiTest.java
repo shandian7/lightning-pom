@@ -138,12 +138,59 @@ class OpsApiTest {
                 .andExpect(jsonPath("$.owingPasswordChange").value(1))
                 .andExpect(jsonPath("$.agents").value(1))
                 .andExpect(jsonPath("$.revokedAgents").value(1))
-                // it was seen this second
+                // the only machine was retired before it ever spoke; retirement explains its silence, so
+                // neither of the two live buckets names it and the page does not ask anyone to look
                 .andExpect(jsonPath("$.staleAgents").value(0))
+                .andExpect(jsonPath("$.neverSeenAgents").value(0))
+                .andExpect(jsonPath("$.heartbeatStaleAgents").value(0))
                 .andExpect(jsonPath("$.inFlightTransfers").value(0))
                 // no command ran with a rolled-back audit row on this instance
                 .andExpect(jsonPath("$.auditGaps").value(0))
                 .andExpect(jsonPath("$.complete").value(true));
+    }
+
+    /**
+     * The three machine states the front page subtracts: a machine that never heartbeated since enrollment, one
+     * that did and has now gone quiet, and one that was retired. The retired row still counts as stale, because
+     * that field keeps its older meaning; the two new buckets exclude it so the subtraction cannot call a
+     * retired machine active or ask an operator to look at one that is gone on purpose.
+     */
+    @Test
+    void thePageSeparatesNeverSeenFromHeartbeatStaleAndRetired() throws Exception {
+        MockHttpSession admin = signIn(ADMIN, ADMIN_SECRET);
+        String tenantId = createTenant(admin, "ops heartbeats");
+        enter(admin, tenantId);
+        TenantId tenant = new TenantId(UUID.fromString(tenantId));
+        Instant now = Instant.now();
+
+        AgentId fresh = AgentId.random();
+        agents.save(new AgentRecord(
+                fresh, tenant, "never-spoke", "key-never", "1.0.0", now.minus(Duration.ofHours(2)), now.minus(Duration.ofHours(2)), null));
+        AgentId quiet = AgentId.random();
+        agents.save(new AgentRecord(
+                quiet, tenant, "quiet", "key-quiet", "1.0.0", now.minus(Duration.ofHours(2)), now.minus(Duration.ofMinutes(30)), null));
+        AgentId active = AgentId.random();
+        agents.save(new AgentRecord(
+                active, tenant, "active", "key-active", "1.0.0", now.minus(Duration.ofHours(2)), now.minusSeconds(30), null));
+        AgentId retired = AgentId.random();
+        agents.save(new AgentRecord(
+                retired,
+                tenant,
+                "retired",
+                "key-retired",
+                "1.0.0",
+                now.minus(Duration.ofHours(3)),
+                now.minus(Duration.ofHours(2)),
+                now.minus(Duration.ofHours(1))));
+
+        mvc.perform(get("/api/v1/ops/summary").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agents").value(4))
+                .andExpect(jsonPath("$.revokedAgents").value(1))
+                // stale keeps its older meaning: every old last-seen, revoked and never-seen included
+                .andExpect(jsonPath("$.staleAgents").value(3))
+                .andExpect(jsonPath("$.neverSeenAgents").value(1))
+                .andExpect(jsonPath("$.heartbeatStaleAgents").value(1));
     }
 
     /**

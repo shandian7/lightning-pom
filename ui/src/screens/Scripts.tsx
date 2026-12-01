@@ -241,6 +241,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
           ) : null}
           <InlineFailures failures={[readFailures.list]} onRetry={() => void refresh()} />
           <ReadableTable
+            tableId="scripts-library"
             rowKey="id"
             size="small"
             pagination={false}

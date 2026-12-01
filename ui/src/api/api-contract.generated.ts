@@ -71,6 +71,7 @@ export const API_ROUTES = [
   'GET /api/v1/alert-deliveries',
   'GET /api/v1/alert-events',
   'GET /api/v1/alert-rules',
+  'GET /api/v1/alerts/summary',
   'GET /api/v1/assets',
   'GET /api/v1/assets/{assetId}/files',
   'GET /api/v1/assets/{assetId}/files/content',
@@ -1021,6 +1022,10 @@ export const API_RECORD_FIELDS = {
     'evaluatedAtEpochMillis',
     'evaluatorInstance',
   ],
+  'AlertSummaryView': [
+    'rules',
+    'deliveries',
+  ],
   'AssetView': [
     'id',
     'name',
@@ -1376,6 +1381,10 @@ export const API_RECORD_FIELDS = {
     'id',
     'deleted',
   ],
+  'DeliverySummaryView': [
+    'total',
+    'byStatus',
+  ],
   'EmailBody': [
     'host',
     'port',
@@ -1642,6 +1651,8 @@ export const API_RECORD_FIELDS = {
     'agents',
     'revokedAgents',
     'staleAgents',
+    'neverSeenAgents',
+    'heartbeatStaleAgents',
     'inFlightTransfers',
     'cancelRequestedTransfers',
     'stalledInFlightTransfers',
@@ -2308,6 +2319,11 @@ export const API_RECORD_FIELDS = {
     'ownerUserIds',
     'channelIds',
   ],
+  'RuleSummaryView': [
+    'total',
+    'enabled',
+    'bySeverity',
+  ],
   'RuleView': [
     'id',
     'name',
@@ -2641,6 +2657,11 @@ export const API_RECORD_FIELDS = {
     'createdAtEpochMillis',
     'lastSeenAtEpochMillis',
   ],
+  'SeverityBuckets': [
+    'CRITICAL',
+    'WARNING',
+    'INFO',
+  ],
   'SilenceBody': [
     'silentUntilEpochMillis',
   ],
@@ -2668,6 +2689,11 @@ export const API_RECORD_FIELDS = {
   ],
   'StatusBody': [
     'status',
+  ],
+  'StatusBuckets': [
+    'PENDING',
+    'SENT',
+    'DEAD',
   ],
   'StatusView': [
     'enabled',
@@ -2957,6 +2983,10 @@ export const API_RECORD_TYPES = {
     'dataUntrusted': 'boolean',
     'evaluatedAtEpochMillis': 'number',
     'evaluatorInstance': 'string',
+  },
+  'AlertSummaryView': {
+    'rules': 'object',
+    'deliveries': 'object',
   },
   'AssetView': {
     'id': 'string',
@@ -3313,6 +3343,10 @@ export const API_RECORD_TYPES = {
     'id': 'string',
     'deleted': 'boolean',
   },
+  'DeliverySummaryView': {
+    'total': 'number',
+    'byStatus': 'object',
+  },
   'EmailBody': {
     'host': 'string',
     'port': 'number',
@@ -3579,6 +3613,8 @@ export const API_RECORD_TYPES = {
     'agents': 'number',
     'revokedAgents': 'number',
     'staleAgents': 'number',
+    'neverSeenAgents': 'number',
+    'heartbeatStaleAgents': 'number',
     'inFlightTransfers': 'number',
     'cancelRequestedTransfers': 'number',
     'stalledInFlightTransfers': 'number',
@@ -4245,6 +4281,11 @@ export const API_RECORD_TYPES = {
     'ownerUserIds': 'array',
     'channelIds': 'array',
   },
+  'RuleSummaryView': {
+    'total': 'number',
+    'enabled': 'number',
+    'bySeverity': 'object',
+  },
   'RuleView': {
     'id': 'string',
     'name': 'string',
@@ -4578,6 +4619,11 @@ export const API_RECORD_TYPES = {
     'createdAtEpochMillis': 'number',
     'lastSeenAtEpochMillis': 'number',
   },
+  'SeverityBuckets': {
+    'CRITICAL': 'number',
+    'WARNING': 'number',
+    'INFO': 'number',
+  },
   'SilenceBody': {
     'silentUntilEpochMillis': 'number',
   },
@@ -4605,6 +4651,11 @@ export const API_RECORD_TYPES = {
   },
   'StatusBody': {
     'status': 'string',
+  },
+  'StatusBuckets': {
+    'PENDING': 'number',
+    'SENT': 'number',
+    'DEAD': 'number',
   },
   'StatusView': {
     'enabled': 'boolean',

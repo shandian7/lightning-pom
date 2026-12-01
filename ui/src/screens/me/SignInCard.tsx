@@ -1,10 +1,11 @@
 import { ApartmentOutlined, KeyOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
-import { Button, Card, Divider, Form, Input, Select, Space, Typography } from 'antd';
+import { Alert, Button, Card, Divider, Form, Input, Select, Space, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import {
   isFailure,
   readLoginTenants,
   readOidcStatus,
+  type Failure,
   type LoginTenant,
   type SignInCredentials,
 } from '../../api/api';
@@ -43,23 +44,30 @@ export function SignInCard(props: {
   const [tenantChoices, setTenantChoices] = useState<LoginTenant[]>(() =>
     loginTenantChoices([], props.initialTenant),
   );
+  // A refused OIDC status or tenant list used to be swallowed: the SSO button simply did not appear and
+  // the dropdown stayed empty, which reads as "this deployment has neither" instead of "the read failed".
+  const [readWarning, setReadWarning] = useState<Failure | null>(null);
+  const [readEpoch, setReadEpoch] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    void readOidcStatus().then((answer) => {
-      if (alive && !isFailure(answer) && answer.enabled) {
-        setOidcDisplayName(answer.displayName);
+    void Promise.all([readOidcStatus(), readLoginTenants()]).then(([oidc, tenants]) => {
+      if (!alive) {
+        return;
       }
-    });
-    void readLoginTenants().then((answer) => {
-      if (alive && !isFailure(answer)) {
-        setTenantChoices(loginTenantChoices(answer.tenants, props.initialTenant));
+      const failed = [oidc, tenants].find((answer) => isFailure(answer));
+      setReadWarning(failed !== undefined && isFailure(failed) ? failed : null);
+      if (!isFailure(oidc) && oidc.enabled) {
+        setOidcDisplayName(oidc.displayName);
+      }
+      if (!isFailure(tenants)) {
+        setTenantChoices(loginTenantChoices(tenants.tenants, props.initialTenant));
       }
     });
     return () => {
       alive = false;
     };
-  }, [props.initialTenant]);
+  }, [props.initialTenant, readEpoch]);
 
   const onCredentials = async (values: SignInCredentials) => {
     const outcome = await props.onSignIn(values);
@@ -111,6 +119,19 @@ export function SignInCard(props: {
 
   return (
     <Card title={t('signIn')} style={{ maxWidth: 420 }}>
+      {readWarning !== null ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={t('signIn.optionsUnread')}
+          action={
+            <Button size="small" onClick={() => setReadEpoch((value) => value + 1)}>
+              {t('common.refresh')}
+            </Button>
+          }
+        />
+      ) : null}
       <Form<SignInCredentials>
         layout="vertical"
         initialValues={{ tenant: props.initialTenant ?? '' }}

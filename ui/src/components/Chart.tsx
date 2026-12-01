@@ -1,6 +1,6 @@
 import { Empty, Table } from 'antd';
 import type { TableProps } from 'antd';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { chartTheme, echarts, type ChartOption } from './echarts';
 import { useUiTheme } from '../theme';
 import { t } from '../i18n/i18n';
@@ -78,6 +78,9 @@ export function Chart(props: {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<echarts.ECharts | null>(null);
   const option = useStableOption(props.option);
+  // The collapsible data table is the canvas's keyboard-readable twin, not always-on content: mounting a
+  // real antd Table per chart on first paint put six hidden tables in the DOM before anyone asked for one.
+  const [dataOpen, setDataOpen] = useState(false);
 
   useEffect(() => {
     if (container.current === null) {
@@ -172,16 +175,21 @@ export function Chart(props: {
         ) : null}
       </div>
       {empty || props.data === undefined ? null : (
-        <details className="lp-chart-data">
+        <details
+          className="lp-chart-data"
+          onToggle={(event) => setDataOpen(event.currentTarget.open)}
+        >
           <summary>{t('chart.dataTable')}</summary>
-          <Table<Record<string, unknown>>
-            rowKey="_key"
-            size="small"
-            pagination={false}
-            columns={props.data.columns}
-            dataSource={props.data.rows.map((row, index) => ({ _key: index, ...row }))}
-            scroll={{ x: 'max-content' }}
-          />
+          {dataOpen ? (
+            <Table<Record<string, unknown>>
+              rowKey="_key"
+              size="small"
+              pagination={false}
+              columns={props.data.columns}
+              dataSource={props.data.rows.map((row, index) => ({ _key: index, ...row }))}
+              scroll={{ x: 'max-content' }}
+            />
+          ) : null}
         </details>
       )}
     </figure>

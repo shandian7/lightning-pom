@@ -1,5 +1,17 @@
 import { ReloadOutlined, StopOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Flex, Form, Input, InputNumber, Space, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Popconfirm,
+  Space,
+  Tag,
+  Typography,
+} from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -284,16 +296,34 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       key: 'abort',
       render: (_: unknown, row: RunningCommand) => (
         <Can button="agents.abort">
-          <Button
-            size="small"
-            danger
-            icon={<StopOutlined />}
-            loading={abortingId === row.commandId}
-            disabled={abortingId !== null}
-            onClick={() => void onAbort(row.commandId)}
+          <Popconfirm
+            title={t('agents.abortConfirm')}
+            description={
+              <Space orientation="vertical" size={4}>
+                <Typography.Text type="secondary">{t('agents.abortConfirmBody')}</Typography.Text>
+                <Input
+                  placeholder={t('agents.abortReason')}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  style={{ width: 260 }}
+                />
+              </Space>
+            }
+            okText={t('agents.abort')}
+            cancelText={t('common.rethink')}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void onAbort(row.commandId)}
           >
-            {t('agents.abort')}
-          </Button>
+            <Button
+              size="small"
+              danger
+              icon={<StopOutlined />}
+              loading={abortingId === row.commandId}
+              disabled={abortingId !== null}
+            >
+              {t('agents.abort')}
+            </Button>
+          </Popconfirm>
         </Can>
       ),
     },
@@ -374,15 +404,8 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
               ) : null}
             </Space>
           ) : null}
-          <Space>
-            <Input
-              placeholder={t('agents.abortReason')}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              style={{ width: 320 }}
-            />
-          </Space>
           <ReadableTable
+            tableId="agent-running-commands"
             rowKey="commandId"
             size="small"
             pagination={false}

@@ -135,10 +135,11 @@ export function RoleEditor(props: {
       setTemplate(null);
       return;
     }
-    const first = props.roles[0]?.id ?? '';
+    // No template is preselected: the template decides the new role's data scope, and a silent default
+    // would hand the role whatever range happens to sort first. The operator picks one explicitly.
     setManualActions(new Set());
-    form.setFieldsValue({ slug: '', menus: [], actions: [], template: first });
-    setTemplate(first);
+    form.setFieldsValue({ slug: '', menus: [], actions: [], template: undefined });
+    setTemplate(null);
   }, [form, props.open, props.role, props.roles, props.menus]);
 
   /** The actions the currently selected menus carry; these belong to the menus, never to the operator's hand. */
@@ -161,10 +162,7 @@ export function RoleEditor(props: {
   };
 
   const chosenTemplate =
-    props.role ??
-    props.roles.find((role) => role.id === (template ?? '')) ??
-    props.roles[0] ??
-    null;
+    props.role ?? props.roles.find((role) => role.id === (template ?? '')) ?? null;
 
   const pageOptions = props.menus
     .filter((menu) => menu.kind === 'PAGE')
@@ -193,8 +191,7 @@ export function RoleEditor(props: {
       .map((code) => menuByCode.get(code)?.actionCode ?? null)
       .filter((code): code is string => code !== null);
     const mergedActions = mergedRoleActions(required, values.actions);
-    const templateRole =
-      props.role ?? props.roles.find((role) => role.id === values.template) ?? props.roles[0];
+    const templateRole = props.role ?? props.roles.find((role) => role.id === values.template);
     if (templateRole === undefined) {
       return;
     }

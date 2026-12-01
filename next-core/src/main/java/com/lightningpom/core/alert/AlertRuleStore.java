@@ -13,6 +13,9 @@ public interface AlertRuleStore {
 
     PageResult<AlertRule> page(TenantId tenant, PageRequest request);
 
+    /** Rule counts per severity and enabled state, in one tenant-scoped aggregate row. */
+    Summary summary(TenantId tenant);
+
     Optional<AlertRule> find(TenantId tenant, UUID id);
 
     /** Enabled rules, the only rows an evaluation pass reads. */
@@ -29,4 +32,10 @@ public interface AlertRuleStore {
 
     /** Applies only the silence stamp; the rest of the row does not move. */
     void silence(TenantId tenant, UUID id, Instant silentUntil, String updatedBy, Instant now);
+
+    /**
+     * The summary row every adapter must return, even for a tenant with no rules: the buckets are zero rather
+     * than missing, so a caller never has to invent the difference between "no CRITICAL rules" and "no answer".
+     */
+    record Summary(int total, int enabled, int critical, int warning, int info) {}
 }

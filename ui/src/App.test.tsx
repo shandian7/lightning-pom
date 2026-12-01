@@ -173,7 +173,9 @@ describe('the rotation card says which way the account came to owe a change', ()
       if (url === '/api/v1/session') {
         return answered(200, { ...ME, passwordChangeRequired: false });
       }
-      if (url.startsWith('/api/v1/agents')) {
+      // The landing screen's first read is the ops summary; refusing it is what a session that owes a
+      // rotation sees on any work route, and the screen that answers it is the app shell, not Home.
+      if (url.startsWith('/api/v1/ops')) {
         return answered(403, { error: 'rotate first', code: 'PASSWORD_CHANGE_REQUIRED' });
       }
       if (url === '/api/v1/me/events') {

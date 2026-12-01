@@ -51,8 +51,13 @@ class BundleSizeInventoryTest {
      * they belong to on every screen, and every mapped error code gained a label, next step and scope. The
      * growth is about 30 KB over 2,985,226, in the shell's guidance table and the lazy screen chunks; vendor
      * chunks and the 388,816-byte largest chunk are unchanged.
+     *
+     * <p>3,050,000 -> 3,100,000 on 2026-12-01: measured 3,053,452 after the UX walkthrough changes - grouped
+     * navigation with a per-group icon and heavier head, a shared first-read list skeleton, the skip link,
+     * and tokenised spacing/z-index/radius in the shell CSS. The growth sits in the shell chunk plus one new
+     * lazy ListSkeleton chunk; vendor chunks and the 405,876-byte largest chunk are unchanged.
      */
-    private static final long JS_CEILING = 3_050_000L;
+    private static final long JS_CEILING = 3_100_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before
@@ -67,8 +72,12 @@ class BundleSizeInventoryTest {
      * <p>30,000 -> 32,000 on 2026-12-01: measured 30,804 after the task-first home added the attention list
      * (44px rows, severity marks) and the KPI links' focus styles. It is still one shell CSS file, so the
      * one-time download grew by about 1.5 KB rather than gaining a chunk.
+     *
+     * <p>32,000 -> 33,000 on 2026-12-01: measured 32,166 after the UX walkthrough changes added the nav group
+     * heads, skip link and compact-rail overlay styles to that same single shell CSS file; no new CSS chunk
+     * appeared.
      */
-    private static final long CSS_CEILING = 32_000L;
+    private static final long CSS_CEILING = 33_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

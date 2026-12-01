@@ -180,10 +180,8 @@ body {
   height: auto;
   min-height: 66px;
   padding-block: max(var(--lp-space-3), env(safe-area-inset-top)) var(--lp-space-3);
-  padding-inline: max(var(--lp-space-7), env(safe-area-inset-left)) max(
-    var(--lp-space-7),
-    env(safe-area-inset-right)
-  );
+  padding-inline: max(var(--lp-space-7), env(safe-area-inset-left))
+    max(var(--lp-space-7), env(safe-area-inset-right));
   line-height: normal;
   color: var(--lp-ink);
   background: var(--lp-header-bg);
@@ -310,10 +308,7 @@ body {
   width: 100%;
   min-height: 0;
   gap: var(--lp-space-5);
-  padding: var(--lp-space-5) var(--lp-space-6) max(
-    var(--lp-space-6),
-    env(safe-area-inset-bottom)
-  );
+  padding: var(--lp-space-5) var(--lp-space-6) max(var(--lp-space-6), env(safe-area-inset-bottom));
   background: transparent;
 }
 

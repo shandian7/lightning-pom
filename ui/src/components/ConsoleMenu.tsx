@@ -48,9 +48,7 @@ export function ConsoleMenu(props: {
   // peer of any group - and every screen including upgrades is reachable here, so no feature lives only
   // in the header.
   type NavLeaf = { key: Tab; label: string; icon: ReactNode };
-  type NavEntry =
-    | NavLeaf
-    | { type: 'group'; label: ReactNode; children: NavLeaf[] };
+  type NavEntry = NavLeaf | { type: 'group'; label: ReactNode; children: NavLeaf[] };
 
   /** Each grouping carries its own mark: the group heads are scanned before the items under them. */
   const groupLabel = (text: string, icon: ReactNode) => (
@@ -73,10 +71,7 @@ export function ConsoleMenu(props: {
     },
     {
       type: 'group',
-      label: groupLabel(
-        t('nav.group.delivery'),
-        <DeploymentUnitOutlined aria-hidden="true" />,
-      ),
+      label: groupLabel(t('nav.group.delivery'), <DeploymentUnitOutlined aria-hidden="true" />),
       children: [
         { key: 'scripts', label: t('nav.scripts'), icon: <CodeOutlined /> },
         { key: 'builds', label: t('nav.builds'), icon: <BuildOutlined /> },
@@ -130,9 +125,11 @@ export function ConsoleMenu(props: {
         inlineCollapsed={props.inlineCollapsed}
         selectedKeys={[props.selected]}
         onClick={({ key }) => props.onSelect(key as Tab)}
-        items={items
-          .map(filterVisible)
-          .filter((item): item is NavEntry => item !== null) as NonNullable<MenuProps['items']>}
+        items={
+          items.map(filterVisible).filter((item): item is NavEntry => item !== null) as NonNullable<
+            MenuProps['items']
+          >
+        }
       />
     </nav>
   );

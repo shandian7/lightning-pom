@@ -443,9 +443,7 @@ function PipelineList(props: {
             columns={columns}
             pagination={false}
             locale={{ emptyText: t('pipelines.empty') }}
-            caption={
-              <span className="lp-visually-hidden">{t('pipelines.title')}</span>
-            }
+            caption={<span className="lp-visually-hidden">{t('pipelines.title')}</span>}
           />
         )}
         <Space>

@@ -41,9 +41,7 @@ describe('the console header', () => {
   });
 
   it('leaves navigation to the menu: the header carries preferences only', () => {
-    render(
-      <AppHeader mode="light" onToggleTheme={() => {}} locale="zh" onSetLocale={() => {}} />,
-    );
+    render(<AppHeader mode="light" onToggleTheme={() => {}} locale="zh" onSetLocale={() => {}} />);
 
     // Every screen including upgrades is reached from the console menu; a second door in the header would
     // make the operator wonder which one counts.

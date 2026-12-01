@@ -32,9 +32,7 @@ describe('the console menu', () => {
   });
 
   it('drops a group whose screens this session may not open', () => {
-    render(
-      <ConsoleMenu selected="home" onSelect={() => {}} visible={(tab) => tab !== 'alerts'} />,
-    );
+    render(<ConsoleMenu selected="home" onSelect={() => {}} visible={(tab) => tab !== 'alerts'} />);
 
     expect(screen.queryByText('告警')).toBeNull();
     // The other two groups keep their members, so they keep their titles.

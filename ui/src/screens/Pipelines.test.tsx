@@ -455,7 +455,9 @@ describe('pipeline screens', () => {
     await waitFor(() =>
       expect(screen.getByRole('searchbox').getAttribute('placeholder')).toBe('名称'),
     );
-    await waitFor(() => expect(screen.getAllByRole('button', { name: '更多' }).length).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: '更多' }).length).toBeGreaterThan(0),
+    );
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
 

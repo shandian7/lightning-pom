@@ -27,7 +27,8 @@ export const assetsEn = {
     'SSH hosts in this tenant. The credential enters only on save and never comes back; the first probe pins the host key.',
   'assets.loading': 'Reading the asset list…',
   'assets.unread': 'The asset list could not be read',
-  'assets.empty': 'No assets in this tenant yet. Connected machines and cloud accounts appear here automatically.',
+  'assets.empty':
+    'No assets in this tenant yet. Connected machines and cloud accounts appear here automatically.',
   'assets.name': 'Name',
   'assets.address': 'Address',
   'assets.port': 'Port',

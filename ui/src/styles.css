@@ -879,7 +879,8 @@ body.lp-resizing {
 .lp-failure .ant-alert-title {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   padding-right: 26px;
   color: var(--lp-ink);
   font-size: 14px;
@@ -892,15 +893,96 @@ body.lp-resizing {
   min-width: 0;
 }
 
+.lp-failure .lp-failure-tag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--lp-danger);
+  background: var(--lp-panel-2);
+  border: 1px solid var(--lp-line);
+  border-radius: 4px;
+  padding: 0 6px;
+}
+
 .lp-failure .lp-failure-code {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
   font-family: var(--lp-font-mono);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--lp-ink-2);
   background: var(--lp-panel-2);
   border: 1px solid var(--lp-line);
   border-radius: 4px;
   padding: 1px 6px;
+}
+
+.lp-failure .lp-failure-copy {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--lp-accent);
+  font-family: var(--lp-font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.lp-failure .lp-failure-copy:hover {
+  text-decoration: underline;
+}
+
+.lp-failure .lp-failure-secondary {
+  color: var(--lp-ink-3);
+  font-size: 12px;
+}
+
+.lp-failure .lp-failure-hint {
+  margin-top: 6px;
+  color: var(--lp-ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.lp-failure .lp-failure-tech {
+  margin-top: 6px;
+  color: var(--lp-ink-3);
+  font-size: 12px;
+}
+
+.lp-failure .lp-failure-tech summary {
+  cursor: pointer;
+}
+
+.lp-failure .lp-failure-tech code {
+  display: block;
+  margin-top: 4px;
+  padding: 6px 8px;
+  background: var(--lp-panel-2);
+  border-radius: 4px;
+  color: var(--lp-ink-2);
+  font-family: var(--lp-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lp-failure .lp-failure-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lp-failure .lp-failure-scope {
+  margin-left: auto;
+  color: var(--lp-ink-3);
+  font-size: 12px;
 }
 
 .lp-failure .ant-alert-description {
@@ -912,6 +994,13 @@ body.lp-resizing {
 
 .lp-failure .ant-alert-close-icon {
   color: var(--lp-ink-3);
+}
+
+.lp-inline-failures {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
 }
 
 .lp-shell .ant-tabs .ant-tabs-tab {

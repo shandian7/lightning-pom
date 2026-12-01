@@ -8,12 +8,15 @@ import {
   createScript,
   isFailure,
   listScripts,
+  type Failure,
   type ScriptView,
   type Page,
 } from '../api/api';
 import { when } from '../utils/time';
 import { PageBar } from '../components/PageBar';
 import type { Reporter } from '../components/FailureAlert';
+import { InlineFailures } from '../components/InlineFailures';
+import { escalatedFailure } from '../components/failurePolicy';
 import { t, localeTag } from '../i18n/i18n';
 import { Can } from '../permissions/PermissionProvider';
 import { useHashRoute } from '../hooks/useHashRoute';
@@ -42,6 +45,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
   const locale = localeTag();
 
   const [scripts, setScripts] = useState<Page<ScriptView> | null>(null);
+  const [readFailures, setReadFailures] = useState<{ list?: Failure }>({});
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,12 +58,15 @@ export function ScriptsScreen(props: { report: Reporter }) {
   const reload = useCallback(async () => {
     setLoading(true);
     const answer = await listScripts(pageNo, pageSize);
+    const failures: { list?: Failure } = {};
     if (isFailure(answer)) {
-      onListFailure(answer);
+      failures.list = answer;
     } else {
-      onListFailure(null);
       setScripts(answer);
     }
+    setReadFailures(failures);
+    // A refused list stays beside the table; only a shell decision (sign-out, reconnect, rotation) travels.
+    onListFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
     return !isFailure(answer);
   }, [onListFailure, pageNo, pageSize, listEpoch]);
@@ -232,6 +239,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
               onClose={() => setNotice(null)}
             />
           ) : null}
+          <InlineFailures failures={[readFailures.list]} onRetry={() => void refresh()} />
           <ReadableTable
             rowKey="id"
             size="small"

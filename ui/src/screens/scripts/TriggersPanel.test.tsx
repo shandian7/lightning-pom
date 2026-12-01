@@ -118,6 +118,31 @@ describe('the trigger panel', () => {
     expect(screen.queryByText('st_abcdef', { exact: true })).toBeNull();
   });
 
+  it('keeps a refused trigger list on the panel and retries it there', async () => {
+    let reads = 0;
+    handler = async (url) => {
+      if (url.startsWith('/api/v1/scripts/s-1/triggers')) {
+        reads += 1;
+        return answered(403, { error: 'principal may not READ_SCRIPTS', code: 'FORBIDDEN' });
+      }
+      if (url.startsWith('/api/v1/agents')) {
+        return answered(200, page([]));
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+
+    render(<TriggersPanel script={SCRIPT} report={report} />);
+
+    await screen.findByText('没读到外部触发器');
+    expect(screen.getByText('权限不足')).toBeTruthy();
+    expect(slots.get('script-triggers')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    const before = reads;
+    await userEvent.setup().click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
   it('revokes a row through the confirm and reloads the list', async () => {
     let revoked = false;
     const calls: string[] = [];

@@ -109,6 +109,43 @@ describe('the system screen', () => {
     expect(screen.getByText('VALID')).toBeTruthy();
   });
 
+  it('keeps the backup inventory when only the certificate read fails', async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const base = fetchMock.getMockImplementation() as
+      | ((url: string | URL, init?: RequestInit) => Promise<Response>)
+      | undefined;
+    if (base === undefined) {
+      throw new Error('the system test has no base fetch route');
+    }
+    fetchMock.mockImplementation((url: string | URL, init?: RequestInit) => {
+      const text = String(url);
+      if (text.endsWith('/system/certificates')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: 'lightningpom.system.certificate-key is not configured',
+              code: 'SYSTEM_CERTIFICATE_UNAVAILABLE',
+            }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return base(url, init);
+    });
+
+    render(<SystemScreen report={report} />);
+
+    // The backup read succeeded, so its row stays on screen even though the certificate read did not.
+    await screen.findByText('1234 B');
+    expect(screen.queryByText('证书存储不可用')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: '证书' }));
+    await screen.findByText('证书存储不可用');
+    expect(screen.getByText(/系统未配置证书加密密钥/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
+    expect(screen.getByText('证书列表读取失败，见上方说明')).toBeTruthy();
+  });
+
   it('saves the typed settings', async () => {
     render(<SystemScreen report={report} />);
     await screen.findByText('1234 B');

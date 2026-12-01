@@ -7,12 +7,15 @@ import {
   isFailure,
   listMenus,
   listRoles,
+  type Failure,
   type MenuView,
   type RoleView,
 } from '../../api/api';
 import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { ReadableTable } from '../../components/ReadableTable';
 import { RoleEditor } from './RoleEditor';
 import { rolePageLabel } from './roleLabels';
@@ -23,14 +26,14 @@ import { rolePageLabel } from './roleLabels';
  * already exposes; built-in roles stay read-only, custom ones get the editor.
  */
 export function RolesCard(props: { report: Reporter }) {
-  const onRead = props.report('org-roles');
-  const onMenus = props.report('org-menus');
+  const onReadFailure = props.report('org-roles');
   const onWrite = props.report('org-role-write');
   const permissions = usePermissions();
   const canWrite = permissions.can('MANAGE_MEMBERSHIP');
   const narrow = Grid.useBreakpoint().md === false;
   const [roles, setRoles] = useState<RoleView[] | null>(null);
   const [menus, setMenus] = useState<MenuView[]>([]);
+  const [readFailures, setReadFailures] = useState<{ roles?: Failure; menus?: Failure }>({});
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ open: boolean; role: RoleView | null }>({
@@ -42,19 +45,20 @@ export function RolesCard(props: { report: Reporter }) {
     setLoading(true);
     const [rolesAnswer, menusAnswer] = await Promise.all([listRoles(), listMenus()]);
     setLoading(false);
+    const failures: { roles?: Failure; menus?: Failure } = {};
     if (isFailure(rolesAnswer)) {
-      onRead(rolesAnswer);
+      failures.roles = rolesAnswer;
     } else {
-      onRead(null);
       setRoles(rolesAnswer);
     }
     if (isFailure(menusAnswer)) {
-      onMenus(menusAnswer);
+      failures.menus = menusAnswer;
     } else {
-      onMenus(null);
       setMenus(menusAnswer);
     }
-  }, [onMenus, onRead]);
+    setReadFailures(failures);
+    onReadFailure(escalatedFailure(Object.values(failures)));
+  }, [onReadFailure]);
 
   useEffect(() => {
     void reload();
@@ -188,6 +192,10 @@ export function RolesCard(props: { report: Reporter }) {
           <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
             {t('org.roles.explainer')}
           </Typography.Paragraph>
+          <InlineFailures
+            failures={[readFailures.roles, readFailures.menus]}
+            onRetry={() => void reload()}
+          />
           <ReadableTable<RoleView>
             rowKey="id"
             size="small"

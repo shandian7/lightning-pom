@@ -2,7 +2,9 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Progress, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useRef, useState } from 'react';
-import { isFailure, listUpgradeJobs, type UpgradeJobView } from '../../api/api';
+import { isFailure, listUpgradeJobs, type Failure, type UpgradeJobView } from '../../api/api';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
@@ -25,6 +27,7 @@ export function UpgradeJobsCard(props: {
 }) {
   const onFailure = props.report('upgrade-jobs');
   const [rows, setRows] = useState<UpgradeJobView[] | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
   const targetRef = useRef(props.target);
   targetRef.current = props.target;
@@ -40,9 +43,11 @@ export function UpgradeJobsCard(props: {
     }
     setLoading(false);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailure(answer);
+      onFailure(escalatedFailure([answer]));
       return false;
     }
+    setReadFailure(null);
     onFailure(null);
     setRows(answer);
     return true;
@@ -106,6 +111,7 @@ export function UpgradeJobsCard(props: {
         </Button>
       }
     >
+      <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       {rows === null ? (
         <Typography.Text type="secondary">{t('upgrades.job.empty')}</Typography.Text>
       ) : (

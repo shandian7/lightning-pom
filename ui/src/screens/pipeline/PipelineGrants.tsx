@@ -24,6 +24,7 @@ import {
   isFailure,
   listPipelineGrants,
   revokePipelineGrant,
+  type Failure,
   type Page,
   type PipelineGrantDirection,
   type PipelineGrantScope,
@@ -31,6 +32,8 @@ import {
   type PipelineGrantWrite,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
@@ -64,6 +67,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
   const [direction, setDirection] = useState<PipelineGrantDirection>('INBOUND');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [page, setPage] = useState<Page<PipelineGrantView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -82,9 +86,10 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
     setLoading(true);
     const answer = await listPipelineGrants(direction, current, size);
     if (isFailure(answer)) {
-      setPage(null);
-      onReadFailureRef.current(answer);
+      setReadFailure(answer);
+      onReadFailureRef.current(escalatedFailure([answer]));
     } else {
+      setReadFailure(null);
       setPage(answer);
       onReadFailureRef.current(null);
     }
@@ -255,6 +260,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
         </Space>
         <Typography.Text type="secondary">{t('pipelines.grants.description')}</Typography.Text>
+        <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         {page && page.records.length === 0 ? (
           <Empty description={t('pipelines.grants.empty')} />
         ) : null}

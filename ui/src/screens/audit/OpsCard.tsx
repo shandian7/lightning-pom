@@ -19,9 +19,12 @@ import {
   isFailure,
   readOpsSummary,
   readOpsWatch,
+  type Failure,
   type OpsSummary,
   type OpsWatch,
 } from '../../api/api';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 
@@ -39,6 +42,7 @@ export function OpsCard(props: { report: Reporter }) {
   const onFailure = props.report('ops');
   const [view, setView] = useState<OpsView>('summary');
   const [reading, setReading] = useState<OpsReading | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm<OpsFormValues>();
 
@@ -55,9 +59,11 @@ export function OpsCard(props: { report: Reporter }) {
           values.cancelRequestedMax,
         );
         if (isFailure(answer)) {
-          onFailure(answer);
+          setReadFailure(answer);
+          onFailure(escalatedFailure([answer]));
           setReading((current) => (current?.view === nextView ? current : null));
         } else {
+          setReadFailure(null);
           onFailure(null);
           setReading({ view: 'summary', data: answer });
         }
@@ -68,9 +74,11 @@ export function OpsCard(props: { report: Reporter }) {
           values.cancelRequestedMax,
         );
         if (isFailure(answer)) {
-          onFailure(answer);
+          setReadFailure(answer);
+          onFailure(escalatedFailure([answer]));
           setReading((current) => (current?.view === nextView ? current : null));
         } else {
+          setReadFailure(null);
           onFailure(null);
           setReading({ view: 'watch', data: answer });
         }
@@ -114,6 +122,10 @@ export function OpsCard(props: { report: Reporter }) {
         </Space>
       }
     >
+      <InlineFailures
+        failures={[readFailure]}
+        onRetry={() => void load(form.getFieldsValue(), view)}
+      />
       <Form
         form={form}
         layout="inline"

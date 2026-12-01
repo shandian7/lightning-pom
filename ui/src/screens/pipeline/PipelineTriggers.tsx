@@ -25,12 +25,15 @@ import {
   type PipelineTriggerView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 
 export function PipelineTriggers(props: { definitionId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-triggers-read');
   const onWriteFailure = props.report('pipeline-triggers-write');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [triggers, setTriggers] = useState<PipelineTriggerView[]>([]);
   const [cronExpression, setCronExpression] = useState('*/5 * * * *');
   const [timezone, setTimezone] = useState('UTC');
@@ -44,9 +47,11 @@ export function PipelineTriggers(props: { definitionId: string; report: Reporter
   const reload = useCallback(async () => {
     const answer = await listPipelineTriggers(props.definitionId);
     if (isFailure(answer)) {
-      onReadFailure(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
       return;
     }
+    setReadFailure(null);
     setTriggers(answer);
     const cron = answer.find((trigger) => trigger.kind === 'CRON');
     const hook = answer.find((trigger) => trigger.kind === 'HOOK');
@@ -86,6 +91,7 @@ export function PipelineTriggers(props: { definitionId: string; report: Reporter
       extra={<Button icon={<ReloadOutlined />} loading={busy} onClick={() => void reload()} />}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         <Can action="READ_PIPELINE_DETAILS">
           <Descriptions
             column={2}

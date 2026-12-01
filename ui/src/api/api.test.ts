@@ -186,7 +186,7 @@ describe('an answered refusal without a machine code', () => {
     expect(answer.detail).toBeUndefined();
   });
 
-  it('falls back to the status: 503 is the machine, not the platform', async () => {
+  it('falls back to the status: an unlabelled 503 is a service outage', async () => {
     fetchMock.mockResolvedValueOnce(answered(503, {}));
 
     const answer = await readSession();
@@ -195,8 +195,30 @@ describe('an answered refusal without a machine code', () => {
     if (!isFailure(answer)) {
       return;
     }
-    expect(answer.kind).toBe('agent');
-    expect(answer.message).toEqual({ key: 'failure.noAgentSession' });
+    expect(answer.kind).toBe('unknown');
+    expect(answer.message).toEqual({ key: 'failure.unavailable' });
+  });
+
+  it('names a system certificate refusal instead of borrowing the machine sentence', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answered(503, {
+        error: 'lightningpom.system.certificate-key is not configured',
+        code: 'SYSTEM_CERTIFICATE_UNAVAILABLE',
+      }),
+    );
+
+    const answer = await readSession();
+
+    expect(isFailure(answer)).toBe(true);
+    if (!isFailure(answer)) {
+      return;
+    }
+    expect(answer.kind).toBe('unknown');
+    expect(answer.code).toBe('SYSTEM_CERTIFICATE_UNAVAILABLE');
+    expect(answer.message).toEqual({
+      text: 'lightningpom.system.certificate-key is not configured',
+    });
+    expect(answer.detail).toEqual({ key: 'failure.code.systemCertificateUnavailable' });
   });
 
   it('names a status the catalog has no dedicated sentence for', async () => {

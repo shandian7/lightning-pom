@@ -8,6 +8,7 @@ import {
   isFailure,
   listScriptRuns,
   type CommandRun,
+  type Failure,
   type Page,
   type ScriptRunRow,
   type ScriptRunStatus,
@@ -15,6 +16,8 @@ import {
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';
 import { t } from '../../i18n/i18n';
@@ -35,6 +38,7 @@ export function ScriptHistory(props: {
 }) {
   const onFailure = props.report('script-history');
   const [rowPage, setRowPage] = useState<Page<ScriptRunRow> | null>(null);
+  const [readFailures, setReadFailures] = useState<{ history?: Failure }>({});
   const [openRunId, setOpenRunId] = useState<string | null>(props.autoOpenRunId ?? null);
   const rows = rowPage?.records ?? null;
   const [pageNo, setPageNo] = useState(1);
@@ -49,10 +53,13 @@ export function ScriptHistory(props: {
     setLoading(true);
     const answer = await listScriptRuns(props.script.id, pageNo, pageSize);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailures({ history: answer });
+      // The history table keeps its rows and owns the refusal; only a shell decision goes further.
+      onFailure(escalatedFailure([answer]));
       setLoading(false);
       return false;
     }
+    setReadFailures({});
     onFailure(null);
     setRowPage(answer);
     setLoading(false);
@@ -138,6 +145,7 @@ export function ScriptHistory(props: {
     >
       <Flex vertical gap={12}>
         <Alert type="info" showIcon title={t('scripts.history.caveat')} />
+        <InlineFailures failures={[readFailures.history]} onRetry={() => void refresh()} />
         <ReadableTable
           rowKey="id"
           size="small"
@@ -182,6 +190,8 @@ function ScriptRunDrawer(props: {
   onClose: () => void;
 }) {
   const [run, setRun] = useState<CommandRun | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const onFailure = props.report('script-run');
 
@@ -192,16 +202,19 @@ function ScriptRunDrawer(props: {
       if (!live) return;
       setLoading(false);
       if (isFailure(answer)) {
-        onFailure(answer);
+        setReadFailure(answer);
+        // The run's drawer owns the refusal; only a shell decision still reaches the alert region.
+        onFailure(escalatedFailure([answer]));
         return;
       }
+      setReadFailure(null);
       onFailure(null);
       setRun(answer);
     });
     return () => {
       live = false;
     };
-  }, [onFailure, props.script.id, props.runId]);
+  }, [onFailure, props.script.id, props.runId, attempt]);
 
   return (
     <Drawer
@@ -209,6 +222,7 @@ function ScriptRunDrawer(props: {
       open
       onClose={props.onClose}
     >
+      <InlineFailures failures={[readFailure]} onRetry={() => setAttempt((value) => value + 1)} />
       {run === null ? (
         <Alert type="info" title={loading ? t('app.loadingScreen') : t('scripts.detail.unread')} />
       ) : (

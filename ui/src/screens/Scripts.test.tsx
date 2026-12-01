@@ -75,8 +75,10 @@ const AGENT = {
 
 describe('the script library', () => {
   it('does not claim the tenant has no scripts when the read was refused', async () => {
+    let reads = 0;
     handler = async (url) => {
       if (url === '/api/v1/scripts') {
+        reads += 1;
         return answered(403, { error: 'principal may not READ_SCRIPTS', code: 'FORBIDDEN' });
       }
       return answered(404, {});
@@ -87,9 +89,13 @@ describe('the script library', () => {
 
     await screen.findByText('没读到脚本列表');
     expect(screen.queryByText('这个租户还没有脚本')).toBeNull();
-    expect(slots.get('script-list')?.mock.calls.at(-1)?.[0]).toMatchObject({
-      code: 'FORBIDDEN',
-    });
+    // The refusal sits beside the library; the shell is only told about decisions it must act on.
+    expect(screen.getByText('权限不足')).toBeTruthy();
+    expect(slots.get('script-list')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    const before = reads;
+    await userEvent.setup().click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
   it('sends the updatedAt it read as the optimistic snapshot on an edit', async () => {

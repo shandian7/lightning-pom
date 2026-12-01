@@ -10,9 +10,12 @@ import {
   readAgentFileText,
   type Agent,
   type AgentFileText,
+  type Failure,
   type FileEntry,
 } from '../../api/api';
 import { TruncationNotice } from '../../components/TruncationNotice';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 
 function when(millis: number): string {
@@ -35,12 +38,25 @@ export function FileBrowserCard(props: {
   report: import('../../components/FailureAlert').Reporter;
 }) {
   // The reporter is a fresh closure each render; keeping it in a ref stops the load effect from looping.
-  const onFailureRef = useRef(props.report('agent-files'));
-  onFailureRef.current = props.report('agent-files');
-  const reportFailure = useCallback(
-    (failure: import('../../api/api').Failure | null) => onFailureRef.current(failure),
-    [],
-  );
+  const readReporter = useRef(props.report('agent-files'));
+  readReporter.current = props.report('agent-files');
+  // A download is a one-off fetch with a browser side effect, not panel data: its refusal stays a shell
+  // alert rather than an inline stack that could not meaningfully retry it.
+  const downloadReporter = useRef(props.report('agent-files-download'));
+  downloadReporter.current = props.report('agent-files-download');
+  const [readFailures, setReadFailures] = useState<{ listing?: Failure; preview?: Failure }>({});
+  const readFailuresRef = useRef<{ listing?: Failure; preview?: Failure }>({});
+  const noteReadFailure = useCallback((key: 'listing' | 'preview', failure: Failure | null) => {
+    const next = { ...readFailuresRef.current };
+    if (failure === null) {
+      delete next[key];
+    } else {
+      next[key] = failure;
+    }
+    readFailuresRef.current = next;
+    setReadFailures(next);
+    readReporter.current(escalatedFailure(Object.values(next)));
+  }, []);
   const [roots, setRoots] = useState<FileEntry[]>([]);
   const [rootId, setRootId] = useState<string | null>(null);
   const [path, setPath] = useState('');
@@ -49,6 +65,8 @@ export function FileBrowserCard(props: {
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<{ file: FileEntry; view: AgentFileText } | null>(null);
+  // The file whose text read failed, so the inline retry re-asks that same file.
+  const previewTarget = useRef<FileEntry | null>(null);
   // Controlled paging: the browser reads a whole directory, so a page number must belong to the directory
   // it was chosen in. antd's own state would keep it and clamp it into the next directory instead.
   const [paging, setPaging] = useState({ current: 1, pageSize: 10 });
@@ -58,13 +76,13 @@ export function FileBrowserCard(props: {
   const loadRoots = useCallback(async () => {
     const answer = await listAgentFileRoots(props.agent.id);
     if (isFailure(answer)) {
-      reportFailure(answer);
+      noteReadFailure('listing', answer);
       return;
     }
-    reportFailure(null);
+    noteReadFailure('listing', null);
     setRoots(answer);
     setRootId((current) => current ?? answer[0]?.name ?? null);
-  }, [reportFailure, props.agent.id]);
+  }, [noteReadFailure, props.agent.id]);
 
   const loadPath = useCallback(
     async (root: string, nextPath: string) => {
@@ -75,10 +93,10 @@ export function FileBrowserCard(props: {
       const answer = await browseAgentFiles(props.agent.id, root, nextPath);
       setLoading(false);
       if (isFailure(answer)) {
-        reportFailure(answer);
+        noteReadFailure('listing', answer);
         return;
       }
-      reportFailure(null);
+      noteReadFailure('listing', null);
       shownRef.current = { root, path: nextPath };
       setPath(nextPath);
       setEntries(answer.entries);
@@ -93,7 +111,7 @@ export function FileBrowserCard(props: {
             ),
       }));
     },
-    [reportFailure, props.agent.id],
+    [noteReadFailure, props.agent.id],
   );
 
   useEffect(() => {
@@ -106,6 +124,23 @@ export function FileBrowserCard(props: {
     }
   }, [loadPath, rootId]);
 
+  const openText = useCallback(
+    async (entry: FileEntry) => {
+      if (rootId === null) {
+        return;
+      }
+      previewTarget.current = entry;
+      const answer = await readAgentFileText(props.agent.id, rootId, entry.path);
+      if (isFailure(answer)) {
+        noteReadFailure('preview', answer);
+        return;
+      }
+      noteReadFailure('preview', null);
+      setPreview({ file: entry, view: answer });
+    },
+    [noteReadFailure, props.agent.id, rootId],
+  );
+
   const open = async (entry: FileEntry) => {
     if (rootId === null) {
       return;
@@ -114,13 +149,7 @@ export function FileBrowserCard(props: {
       void loadPath(rootId, entry.path);
       return;
     }
-    const answer = await readAgentFileText(props.agent.id, rootId, entry.path);
-    if (isFailure(answer)) {
-      reportFailure(answer);
-      return;
-    }
-    reportFailure(null);
-    setPreview({ file: entry, view: answer });
+    await openText(entry);
   };
 
   const download = async (entry: FileEntry) => {
@@ -129,9 +158,10 @@ export function FileBrowserCard(props: {
     }
     const answer = await pullFile(props.agent.id, rootId, entry.path);
     if (isFailure(answer)) {
-      reportFailure(answer);
+      downloadReporter.current(answer);
       return;
     }
+    downloadReporter.current(null);
     const url = URL.createObjectURL(answer.blob);
     const link = document.createElement('a');
     link.href = url;
@@ -204,6 +234,19 @@ export function FileBrowserCard(props: {
         </Space>
       }
     >
+      <InlineFailures
+        failures={[readFailures.listing, readFailures.preview]}
+        onRetry={() => {
+          void loadRoots();
+          if (rootId !== null) {
+            void loadPath(rootId, path);
+          }
+          const entry = previewTarget.current;
+          if (entry !== null && readFailures.preview !== undefined) {
+            void openText(entry);
+          }
+        }}
+      />
       <Space size={4} wrap style={{ marginBottom: 8 }}>
         <Button
           size="small"

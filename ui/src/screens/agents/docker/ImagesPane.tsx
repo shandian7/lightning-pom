@@ -11,11 +11,14 @@ import {
   readPull,
   removeImage,
   type Agent,
+  type Failure,
   type ImageView,
   type PullView,
   type RegistryView,
 } from '../../../api/api';
 import type { Reporter } from '../../../components/FailureAlert';
+import { InlineFailures } from '../../../components/InlineFailures';
+import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t, type MessageKey } from '../../../i18n/i18n';
@@ -55,7 +58,12 @@ export function pullStateKey(state: PullView['state']): MessageKey {
  */
 export function ImagesPane(props: { agent: Agent; report: Reporter }) {
   const { agent } = props;
-  const onFailure = props.report('docker.images');
+  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
+  const readReporter = useRef(props.report('docker.images'));
+  readReporter.current = props.report('docker.images');
+  // Pulls, deletes and the pull watch are operations; their refusals keep going to the shell.
+  const onWriteFailure = props.report('docker.images-write');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [rows, setRows] = useState<ImageView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [truncated, setTruncated] = useState(false);
@@ -70,14 +78,16 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
     const answer = await listImages(agent.id);
     setLoaded(true);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailure(answer);
+      readReporter.current(escalatedFailure([answer]));
       return false;
     }
-    onFailure(null);
+    readReporter.current(null);
+    setReadFailure(null);
     setRows(answer.rows);
     setTruncated(answer.truncated);
     return true;
-  }, [agent.id, onFailure]);
+  }, [agent.id]);
 
   const reloadRegistries = useCallback(async () => {
     const answer = await listRegistries(1, 200);
@@ -126,10 +136,10 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
               window.clearInterval(pollRef.current ?? undefined);
               pollRef.current = null;
               setPulling(null);
-              onFailure(answer);
+              onWriteFailure(answer);
               return;
             }
-            onFailure(null);
+            onWriteFailure(null);
             setPulling(answer);
             if (answer.state !== 'RUNNING') {
               window.clearInterval(pollRef.current ?? undefined);
@@ -142,7 +152,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
         })();
       }, 1000);
     },
-    [agent.id, onFailure, reload],
+    [agent.id, onWriteFailure, reload],
   );
 
   const onPull = useCallback(
@@ -151,13 +161,13 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
       const answer = await pullImage(agent.id, values.image.trim(), values.registryHost);
       setBusy(false);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWriteFailure(answer);
         return;
       }
-      onFailure(null);
+      onWriteFailure(null);
       watch(answer.pullId);
     },
-    [agent.id, onFailure, watch],
+    [agent.id, onWriteFailure, watch],
   );
 
   const onRemove = useCallback(
@@ -166,13 +176,13 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
       const answer = await removeImage(agent.id, image, false);
       setBusy(false);
       if (answer !== true) {
-        onFailure(answer);
+        onWriteFailure(answer);
         return;
       }
-      onFailure(null);
+      onWriteFailure(null);
       void reload();
     },
-    [agent.id, onFailure, reload],
+    [agent.id, onWriteFailure, reload],
   );
 
   const columns: TableProps<ImageView>['columns'] = [
@@ -287,6 +297,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
         </Button>
         <TruncationNotice truncated={truncated} shown={rows?.length} />
       </Space>
+      <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       <ReadableTable
         rowKey="id"
         size="small"

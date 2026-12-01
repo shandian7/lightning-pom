@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Reporter } from '../../components/FailureAlert';
 import { TenantsCard } from './TenantsCard';
@@ -50,5 +51,26 @@ describe('the own-tenants card', () => {
     expect(screen.getByText(/未命名/)).toBeTruthy();
     expect(screen.getAllByText('t-1').length).toBeGreaterThan(0);
     expect(listOwnTenants).toHaveBeenCalled();
+  });
+
+  it('keeps a refused read beside the table and re-reads it on retry', async () => {
+    listOwnTenants.mockImplementationOnce(
+      async () =>
+        ({
+          kind: 'forbidden',
+          code: 'FORBIDDEN',
+          message: { text: 'principal may not READ_TENANTS' },
+        }) as never,
+    );
+    const user = userEvent.setup();
+
+    render(<TenantsCard report={reporter()} />);
+
+    await screen.findByText('FORBIDDEN');
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('运营租户');
+    expect(listOwnTenants).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('FORBIDDEN')).toBeNull();
   });
 });

@@ -13,9 +13,18 @@ import {
   Typography,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { deleteScript, isFailure, readScript, updateScript, type ScriptView } from '../../api/api';
+import {
+  deleteScript,
+  isFailure,
+  readScript,
+  updateScript,
+  type Failure,
+  type ScriptView,
+} from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { BODY_STYLE } from './constants';
@@ -31,6 +40,14 @@ export function scriptSectionOf(value: string | undefined): ScriptSection {
   return (SCRIPT_SECTIONS as readonly string[]).includes(value ?? '')
     ? (value as ScriptSection)
     : 'content';
+}
+
+/**
+ * A {@link ScriptView} carries a `kind` of its own (`SHELL` / `ARGV`), and the shared guard keys on that one
+ * word. The sentence is what actually separates a refusal from a script, so this read checks for it too.
+ */
+function isRefusal(answer: ScriptView | Failure): answer is Failure {
+  return isFailure(answer) && 'message' in answer;
 }
 
 /**
@@ -58,6 +75,8 @@ export function ScriptDetail(props: {
       : null,
   );
   const [loading, setLoading] = useState(script === null);
+  const [readFailures, setReadFailures] = useState<{ script?: Failure }>({});
+  const [readEpoch, setReadEpoch] = useState(0);
   const attempted = useRef<string | null>(null);
 
   // The list already holds the row when the operator clicked it. A direct link has no row, so it reads the
@@ -87,18 +106,27 @@ export function ScriptDetail(props: {
         return;
       }
       setLoading(false);
-      if (isFailure(answer)) {
-        onRead(answer);
+      if (isRefusal(answer)) {
+        setReadFailures({ script: answer });
+        // The page keeps the refusal beside its own card; only a shell decision goes further.
+        onRead(escalatedFailure([answer]));
         setScript(null);
         return;
       }
+      setReadFailures({});
       onRead(null);
       setScript(answer);
     });
     return () => {
       live = false;
     };
-  }, [script, onRead, props.scriptId]);
+  }, [script, onRead, props.scriptId, readEpoch]);
+
+  // The retry is the same read asked again, so the one-per-id guard is what it has to lift first.
+  const retryRead = () => {
+    attempted.current = null;
+    setReadEpoch((value) => value + 1);
+  };
 
   return (
     <>
@@ -128,6 +156,8 @@ export function ScriptDetail(props: {
           </Flex>
         ) : null}
       </div>
+
+      <InlineFailures failures={[readFailures.script]} onRetry={retryRead} />
 
       {loading ? (
         <Card>

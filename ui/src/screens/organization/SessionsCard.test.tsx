@@ -85,7 +85,53 @@ describe('the online sessions read', () => {
 
     await screen.findByText('没读到在线会话');
     expect(screen.queryByText('这个租户最近 30 分钟没有活动中的会话')).toBeNull();
-    expect(slots.get('org-sessions')?.mock.calls.at(-1)?.[0]).toMatchObject({ code: 'FORBIDDEN' });
+    // The refusal is rendered beside the table; the shell owns only session-level refusals.
+    await screen.findByText('FORBIDDEN');
+    expect(slots.get('org-sessions')?.mock.calls.at(-1)?.[0]).toBeNull();
+  });
+
+  it('sends a session-level refusal to the shell rather than the table', async () => {
+    handler = async (url) => {
+      if (url === '/api/v1/sessions') {
+        return answered(401, { error: 'not signed in', code: 'NOT_SIGNED_IN' });
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+
+    const { container } = render(<SessionsCard report={report} />);
+
+    await waitFor(() =>
+      expect(slots.get('org-sessions')?.mock.calls.at(-1)?.[0]).toMatchObject({
+        kind: 'credentials',
+      }),
+    );
+    // The shell owns sign-out, so the card must not also paint the refusal.
+    expect(container.querySelector('.lp-inline-failures')).toBeNull();
+  });
+
+  it('reads the list again when the inline retry is pressed', async () => {
+    let reads = 0;
+    handler = async (url) => {
+      if (url === '/api/v1/sessions') {
+        reads += 1;
+        return reads === 1
+          ? answered(403, { error: 'principal may not READ_SESSIONS', code: 'FORBIDDEN' })
+          : answered(200, { records: [SESSION], truncated: false, total: 1 });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+    const user = userEvent.setup();
+
+    render(<SessionsCard report={report} />);
+
+    await screen.findByText('FORBIDDEN');
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('owner-login');
+    expect(reads).toBe(2);
+    expect(screen.queryByText('FORBIDDEN')).toBeNull();
   });
 });
 

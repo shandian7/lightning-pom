@@ -9,9 +9,12 @@ import {
   deleteRegistry,
   isFailure,
   listRegistries,
+  type Failure,
   type Page,
   type RegistryView,
 } from '../../api/api';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
@@ -25,8 +28,10 @@ import { BarChart } from '../../components/charts/HomeCharts';
  * and a response that did carry one would have nowhere to render.
  */
 export function RegistriesPane(props: { report: Reporter }) {
-  const onFailure = props.report('docker.registries');
+  const onReadFailure = props.report('docker.registries');
+  const onWriteFailure = props.report('docker.registries-write');
   const [rowPage, setRowPage] = useState<Page<RegistryView> | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const rows = rowPage?.records ?? null;
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -36,13 +41,15 @@ export function RegistriesPane(props: { report: Reporter }) {
   const reload = useCallback(async () => {
     const answer = await listRegistries(pageNo, pageSize);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
       return false;
     }
-    onFailure(null);
+    setReadFailure(null);
+    onReadFailure(null);
     setRowPage(answer);
     return true;
-  }, [onFailure, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize]);
 
   useEffect(() => {
     void reload();
@@ -69,14 +76,14 @@ export function RegistriesPane(props: { report: Reporter }) {
       );
       setBusy(false);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWriteFailure(answer);
         return;
       }
-      onFailure(null);
+      onWriteFailure(null);
       form.resetFields();
       void reload();
     },
-    [form, onFailure, reload],
+    [form, onWriteFailure, reload],
   );
 
   const onDelete = useCallback(
@@ -85,13 +92,13 @@ export function RegistriesPane(props: { report: Reporter }) {
       const answer = await deleteRegistry(id);
       setBusy(false);
       if (answer !== true) {
-        onFailure(answer);
+        onWriteFailure(answer);
         return;
       }
-      onFailure(null);
+      onWriteFailure(null);
       void reload();
     },
-    [onFailure, reload],
+    [onWriteFailure, reload],
   );
 
   const columns: TableProps<RegistryView>['columns'] = [
@@ -167,6 +174,7 @@ export function RegistriesPane(props: { report: Reporter }) {
           {t('docker.registries.caveat')}
         </Typography.Text>
       </Space>
+      <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       <BarChart rows={createdRows()} ariaLabel={t('registries.charts.created')} height={200} />
       <ReadableTable
         rowKey="id"

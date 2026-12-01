@@ -7,8 +7,11 @@ import {
   type BuildChunk,
   type BuildConfigView,
   type BuildRunView,
+  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
@@ -37,6 +40,7 @@ export function RunLogDrawer(props: {
   const onReadFailure = props.report('build-log');
   const onCancelFailure = props.report('build-cancel');
 
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [run, setRun] = useState<BuildRunView | null>(null);
   const [chunks, setChunks] = useState<BuildChunk[]>([]);
   const [cancelling, setCancelling] = useState(false);
@@ -71,9 +75,11 @@ export function RunLogDrawer(props: {
         return;
       }
       if (isFailure(answer)) {
-        onReadFailure(answer);
+        setReadFailure(answer);
+        onReadFailure(escalatedFailure([answer]));
         return;
       }
+      setReadFailure(null);
       onReadFailure(null);
       setRun(answer);
       const fresh = answer.chunks.filter((chunk) => chunk.sequence > cursor.current);
@@ -139,6 +145,7 @@ export function RunLogDrawer(props: {
         onClose={props.onClose}
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          <InlineFailures failures={[readFailure]} onRetry={() => void read()} />
           {run === null ? null : (
             <>
               <Descriptions column={2} size="small" bordered>

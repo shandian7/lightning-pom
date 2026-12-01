@@ -15,6 +15,7 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
+import { FailureAlert, type Reporter } from '../components/FailureAlert';
 import { ReadableTable } from '../components/ReadableTable';
 import {
   createBackup,
@@ -27,18 +28,30 @@ import {
   restoreBackup,
   systemConfig,
   systemInfo,
+  unreachableFailure,
   updateSystemConfig,
+  type Failure,
   type SystemBackup,
   type SystemCertificate,
   type SystemInfo,
 } from '../api/api';
-import type { Reporter } from '../components/FailureAlert';
 import { when } from '../utils/time';
 import { t } from '../i18n/i18n';
 import { useHashRoute } from '../hooks/useHashRoute';
 
 const SYSTEM_SECTIONS = ['backups', 'certificates', 'settings'] as const;
 type SystemSection = (typeof SYSTEM_SECTIONS)[number];
+type LoadKey = 'info' | 'config' | 'backups' | 'certificates';
+
+/** A settled read is either its value or a Failure; a rejected read is the same fact as an unanswered call. */
+function failureOf(result: PromiseSettledResult<unknown>): Failure {
+  if (result.status === 'rejected') {
+    return unreachableFailure(result.reason);
+  }
+  return isFailure(result.value)
+    ? result.value
+    : unreachableFailure(new Error('the control plane answered with an unexpected shape'));
+}
 
 function systemSectionOf(value: string | undefined): SystemSection {
   return (SYSTEM_SECTIONS as readonly string[]).includes(value ?? '')
@@ -58,31 +71,57 @@ export function SystemScreen(props: { report: Reporter }) {
   const [config, setConfig] = useState<Record<string, string>>({});
   const [backups, setBackups] = useState<SystemBackup[] | null>(null);
   const [certificates, setCertificates] = useState<SystemCertificate[] | null>(null);
+  const [loadFailures, setLoadFailures] = useState<Partial<Record<LoadKey, Failure>>>({});
   const [busy, setBusy] = useState(false);
   const [certOpen, setCertOpen] = useState(false);
   const [configForm] = Form.useForm();
   const [certForm] = Form.useForm();
 
   const load = useCallback(async () => {
-    const [i, c, b, certs] = await Promise.all([
+    const [i, c, b, certs] = await Promise.allSettled([
       systemInfo(),
       systemConfig(),
       listBackups(),
       listCertificates(),
     ]);
-    for (const answer of [i, c, b, certs]) {
-      if (isFailure(answer)) {
-        onFailure(answer);
-        return;
-      }
+    const failures: Partial<Record<LoadKey, Failure>> = {};
+    if (i.status === 'fulfilled' && !isFailure(i.value)) {
+      setInfo(i.value);
+    } else {
+      failures.info = failureOf(i);
     }
-    onFailure(null);
-    setInfo(i as SystemInfo);
-    setConfig(c as Record<string, string>);
-    setBackups(b as SystemBackup[]);
-    setCertificates(certs as SystemCertificate[]);
-    configForm.setFieldsValue(c as Record<string, string>);
+    if (c.status === 'fulfilled' && !isFailure(c.value)) {
+      setConfig(c.value);
+      configForm.setFieldsValue(c.value);
+    } else {
+      failures.config = failureOf(c);
+    }
+    if (b.status === 'fulfilled' && !isFailure(b.value)) {
+      setBackups(b.value);
+    } else {
+      failures.backups = failureOf(b);
+    }
+    if (certs.status === 'fulfilled' && !isFailure(certs.value)) {
+      setCertificates(certs.value);
+    } else {
+      failures.certificates = failureOf(certs);
+    }
+    setLoadFailures(failures);
+    if (Object.keys(failures).length === 0) {
+      onFailure(null);
+    }
   }, [configForm, onFailure]);
+
+  const dismissLoadFailure = useCallback((key: LoadKey) => {
+    setLoadFailures((current) => {
+      if (!(key in current)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     void load();
@@ -253,6 +292,10 @@ export function SystemScreen(props: { report: Reporter }) {
     },
   ];
 
+  const backupFailure = loadFailures.backups;
+  const certificateFailure = loadFailures.certificates;
+  const settingsFailure = loadFailures.info ?? loadFailures.config;
+
   return (
     <>
       <Card
@@ -277,6 +320,14 @@ export function SystemScreen(props: { report: Reporter }) {
               label: t('system.tab.backups'),
               children: (
                 <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                  {backupFailure ? (
+                    <FailureAlert
+                      failure={backupFailure}
+                      onClose={() => dismissLoadFailure('backups')}
+                      onRetry={() => void load()}
+                      closable={false}
+                    />
+                  ) : null}
                   <Button
                     type="primary"
                     icon={<PlusOutlined />}
@@ -289,7 +340,9 @@ export function SystemScreen(props: { report: Reporter }) {
                     rowKey="id"
                     size="small"
                     reading={backups}
-                    unreadText={t('system.backups.unread')}
+                    unreadText={
+                      backupFailure ? t('system.backups.failed') : t('system.backups.unread')
+                    }
                     emptyText={t('system.backups.empty')}
                     columns={backupColumns}
                     pagination={{
@@ -308,6 +361,14 @@ export function SystemScreen(props: { report: Reporter }) {
               label: t('system.tab.certificates'),
               children: (
                 <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                  {certificateFailure ? (
+                    <FailureAlert
+                      failure={certificateFailure}
+                      onClose={() => dismissLoadFailure('certificates')}
+                      onRetry={() => void load()}
+                      closable={false}
+                    />
+                  ) : null}
                   <Button type="primary" icon={<PlusOutlined />} onClick={() => setCertOpen(true)}>
                     {t('system.action.addCertificate')}
                   </Button>
@@ -315,7 +376,11 @@ export function SystemScreen(props: { report: Reporter }) {
                     rowKey="id"
                     size="small"
                     reading={certificates}
-                    unreadText={t('system.certificates.unread')}
+                    unreadText={
+                      certificateFailure
+                        ? t('system.certificates.failed')
+                        : t('system.certificates.unread')
+                    }
                     emptyText={t('system.certificates.empty')}
                     columns={certColumns}
                     pagination={{
@@ -337,6 +402,14 @@ export function SystemScreen(props: { report: Reporter }) {
               forceRender: true,
               children: (
                 <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+                  {settingsFailure ? (
+                    <FailureAlert
+                      failure={settingsFailure}
+                      onClose={() => dismissLoadFailure(loadFailures.info ? 'info' : 'config')}
+                      onRetry={() => void load()}
+                      closable={false}
+                    />
+                  ) : null}
                   <Descriptions size="small" column={3}>
                     <Descriptions.Item label={t('system.info.version')}>
                       {info?.version ?? '—'}

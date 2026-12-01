@@ -147,4 +147,36 @@ describe('pipeline admission administration', () => {
     expect(await screen.findByText('仅平台管理员可管理全局准入队列与配额')).toBeTruthy();
     expect(calls.some((call) => call.url.includes('/api/v1/pipeline-admin/'))).toBe(false);
   });
+
+  it('keeps a failed queue read in its panel and re-reads on retry', async () => {
+    let fail = true;
+    let queueReads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text.startsWith('/api/v1/pipeline-admin/queue?')) {
+          queueReads += 1;
+          if (fail) {
+            return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
+          }
+          return json({ records: [QUEUE_ITEM], total: 1, size: 10, current: 1, pages: 1 });
+        }
+        if (text.startsWith('/api/v1/pipeline-admin/limits?')) {
+          return json({ records: [POLICY], total: 1, size: 10, current: 1, pages: 1 });
+        }
+        return json(QUEUE_ITEM);
+      }),
+    );
+
+    renderWithPermissions(<PipelineAdmission report={report} onBack={vi.fn()} />);
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fail = false;
+    const before = queueReads;
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(await screen.findByText('deploy-prod')).toBeTruthy();
+    expect(queueReads).toBeGreaterThan(before);
+  });
 });

@@ -1,10 +1,12 @@
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
-import { useEffect, useRef, useState } from 'react';
-import { isFailure, readAgent, revokeAgent, type Agent } from '../../api/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isFailure, readAgent, revokeAgent, type Agent, type Failure } from '../../api/api';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { Can } from '../../permissions/PermissionProvider';
 import { DockerCard } from './docker/DockerCard';
 import { FileBrowserCard } from './FileBrowserCard';
@@ -44,15 +46,22 @@ export function MachineDetail(props: {
   onBack: () => void;
   report: Reporter;
 }) {
-  const onRead = props.report('machine-detail');
+  // The reporter is a fresh closure each render; the ref keeps the read effect from re-running on it.
+  const readReporter = useRef(props.report('machine-detail'));
+  readReporter.current = props.report('machine-detail');
+  // Revoking is a write, and its refusal is the shell's business, not this card's.
+  const onWriteFailure = props.report('machine-detail-write');
   const [agent, setAgent] = useState<Agent | null>(() =>
     props.initialAgent !== null && props.initialAgent.id === props.agentId
       ? props.initialAgent
       : null,
   );
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(agent === null);
   const [revoking, setRevoking] = useState(false);
   const attempted = useRef<string | null>(null);
+  // A newer read supersedes an older one: the roster walk can overlap with a retry or a re-render.
+  const readSeq = useRef(0);
 
   // The list already holds the row when the operator clicked it. A direct link has no row, so it walks the
   // roster pages once; either way the refreshed list can hand a newer copy of the same machine.
@@ -62,6 +71,25 @@ export function MachineDetail(props: {
       setLoading(false);
     }
   }, [props.agentId, props.initialAgent]);
+
+  const readOne = useCallback(async () => {
+    const seq = ++readSeq.current;
+    setLoading(true);
+    const answer = await readAgent(props.agentId);
+    if (seq !== readSeq.current) {
+      return;
+    }
+    setLoading(false);
+    if (isFailure(answer)) {
+      setReadFailure(answer);
+      readReporter.current(escalatedFailure([answer]));
+      setAgent(null);
+      return;
+    }
+    readReporter.current(null);
+    setReadFailure(null);
+    setAgent(answer);
+  }, [props.agentId]);
 
   useEffect(() => {
     if (agent !== null && agent.id === props.agentId) {
@@ -74,25 +102,8 @@ export function MachineDetail(props: {
       return;
     }
     attempted.current = props.agentId;
-    let live = true;
-    setLoading(true);
-    void readAgent(props.agentId).then((answer) => {
-      if (!live) {
-        return;
-      }
-      setLoading(false);
-      if (isFailure(answer)) {
-        onRead(answer);
-        setAgent(null);
-        return;
-      }
-      onRead(null);
-      setAgent(answer);
-    });
-    return () => {
-      live = false;
-    };
-  }, [agent, onRead, props.agentId]);
+    void readOne();
+  }, [agent, props.agentId, readOne]);
 
   const onRevoke = async () => {
     if (agent === null) {
@@ -102,10 +113,10 @@ export function MachineDetail(props: {
     const answer = await revokeAgent(agent.id);
     setRevoking(false);
     if (isFailure(answer)) {
-      onRead(answer);
+      onWriteFailure(answer);
       return;
     }
-    onRead(null);
+    onWriteFailure(null);
     setAgent(answer);
   };
 
@@ -141,6 +152,14 @@ export function MachineDetail(props: {
           </Flex>
         ) : null}
       </div>
+
+      <InlineFailures
+        failures={[readFailure]}
+        onRetry={() => {
+          attempted.current = props.agentId;
+          void readOne();
+        }}
+      />
 
       {loading ? (
         <Card>

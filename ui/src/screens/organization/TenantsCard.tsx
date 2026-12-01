@@ -1,11 +1,14 @@
 import { ApartmentOutlined, ReloadOutlined } from '@ant-design/icons';
+import { useCallback, useState } from 'react';
 import { Button, Card, Flex, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
 import { PageBar } from '../../components/PageBar';
 import { usePagedRead } from '../../hooks/usePagedRead';
 import type { Reporter } from '../../components/FailureAlert';
-import { listOwnTenants, type TenantOption } from '../../api/api';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
+import { listOwnTenants, type Failure, type TenantOption } from '../../api/api';
 import { t } from '../../i18n/i18n';
 
 /**
@@ -14,7 +17,15 @@ import { t } from '../../i18n/i18n';
  * need an id or want to confirm the roles they hold here, so it has no competing switch button.
  */
 export function TenantsCard(props: { report: Reporter }) {
-  const onRead = props.report('org-tenants');
+  const onReadFailure = props.report('org-tenants');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const handleFailure = useCallback(
+    (failure: Failure | null) => {
+      setReadFailure(failure);
+      onReadFailure(escalatedFailure([failure]));
+    },
+    [onReadFailure],
+  );
   const {
     page: tenants,
     setPageNo,
@@ -23,7 +34,7 @@ export function TenantsCard(props: { report: Reporter }) {
     reload,
   } = usePagedRead<TenantOption>({
     fetch: listOwnTenants,
-    onFailure: onRead,
+    onFailure: handleFailure,
   });
 
   const columns: TableProps<TenantOption>['columns'] = [
@@ -88,6 +99,7 @@ export function TenantsCard(props: { report: Reporter }) {
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
           {t('org.tenant.explainer')}
         </Typography.Paragraph>
+        <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         <ReadableTable
           rowKey="tenant"
           className="lp-tenant-table"

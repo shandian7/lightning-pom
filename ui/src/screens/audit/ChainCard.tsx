@@ -26,8 +26,11 @@ import {
   readAuditTail,
   type AuditEntry,
   type AuditHealth,
+  type Failure,
 } from '../../api/api';
 import { when } from '../../utils/time';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -99,7 +102,8 @@ function segmentLabel(reading: { first: number; last: number; total: number | nu
 }
 
 export function ChainCard(props: { report: Reporter }) {
-  const onFailure = props.report('chain');
+  const onReadFailure = props.report('chain');
+  const onOperationFailure = props.report('chain-op');
   const [mode, setMode] = useState<ChainMode>('tail');
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [intact, setIntact] = useState(true);
@@ -108,6 +112,25 @@ export function ChainCard(props: { report: Reporter }) {
   const [possiblyMore, setPossiblyMore] = useState(false);
   const [unread, setUnread] = useState(false);
   const [health, setHealth] = useState<AuditHealth | null>(null);
+  const [readFailures, setReadFailures] = useState<{
+    window?: Failure;
+    health?: Failure;
+  }>({});
+  const readFailuresRef = useRef<{ window?: Failure; health?: Failure }>({});
+  const noteRead = useCallback(
+    (key: 'window' | 'health', failure: Failure | null) => {
+      const next = { ...readFailuresRef.current };
+      if (failure === null) {
+        delete next[key];
+      } else {
+        next[key] = failure;
+      }
+      readFailuresRef.current = next;
+      setReadFailures(next);
+      onReadFailure(escalatedFailure(Object.values(next)));
+    },
+    [onReadFailure],
+  );
   const [loading, setLoading] = useState(true);
   // A jump moves the cursor, not the window's size: the tail keeps reading backwards from the page that
   // ends at the jumped seq, and the head keeps walking forward from the segment that holds it.
@@ -128,7 +151,7 @@ export function ChainCard(props: { report: Reporter }) {
     if (mode === 'head') {
       const [page, check] = await Promise.all([readAuditPage(headStart, PAGE), readAuditHealth()]);
       if (isFailure(page)) {
-        onFailure(page);
+        noteRead('window', page);
         setUnread(true);
         setLoading(false);
         return false;
@@ -138,8 +161,11 @@ export function ChainCard(props: { report: Reporter }) {
       setBrokenAtSeq(page.brokenAtSeq);
       setPossiblyMore(page.possiblyMore);
       setUnread(false);
-      onFailure(null);
-      if (!isFailure(check)) {
+      noteRead('window', null);
+      if (isFailure(check)) {
+        noteRead('health', check);
+      } else {
+        noteRead('health', null);
         setHealth(check);
       }
       setLoading(false);
@@ -147,7 +173,7 @@ export function ChainCard(props: { report: Reporter }) {
     }
     const [tail, check] = await Promise.all([readAuditTail(tailAnchor, PAGE), readAuditHealth()]);
     if (isFailure(tail)) {
-      onFailure(tail);
+      noteRead('window', tail);
       setUnread(true);
       setLoading(false);
       return false;
@@ -169,13 +195,16 @@ export function ChainCard(props: { report: Reporter }) {
     setBrokenAtSeq(tail.brokenAtSeq);
     setHasOlder(tail.hasOlder);
     setUnread(false);
-    onFailure(null);
-    if (!isFailure(check)) {
+    noteRead('window', null);
+    if (isFailure(check)) {
+      noteRead('health', check);
+    } else {
+      noteRead('health', null);
       setHealth(check);
     }
     setLoading(false);
     return true;
-  }, [headStart, mode, onFailure, tailAnchor]);
+  }, [headStart, mode, noteRead, tailAnchor]);
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload, { subject: mode });
 
@@ -184,7 +213,7 @@ export function ChainCard(props: { report: Reporter }) {
     // starts at its own Long.MAX_VALUE, which is a number this side cannot represent and must never invent.
     const held = entriesRef.current;
     if (held === null || held.length === 0) {
-      onFailure({
+      onOperationFailure({
         kind: 'unknown',
         code: null,
         message: { key: 'chain.noCursor' },
@@ -201,7 +230,7 @@ export function ChainCard(props: { report: Reporter }) {
     try {
       const answer = await readAuditTail(oldest, PAGE);
       if (isFailure(answer)) {
-        onFailure(answer);
+        noteRead('window', answer);
       } else {
         setEntries((current) => {
           if (current === null) {
@@ -216,18 +245,18 @@ export function ChainCard(props: { report: Reporter }) {
         setIntact(answer.intact);
         setBrokenAtSeq(answer.brokenAtSeq);
         setHasOlder(answer.hasOlder);
-        onFailure(null);
+        noteRead('window', null);
       }
     } finally {
       pageInFlight.current = false;
       setLoading(false);
     }
-  }, [onFailure]);
+  }, [noteRead, onOperationFailure]);
 
   const loadNext = useCallback(async () => {
     const held = entriesRef.current;
     if (held === null || held.length === 0) {
-      onFailure({
+      onOperationFailure({
         kind: 'unknown',
         code: null,
         message: { key: 'chain.noCursor' },
@@ -244,7 +273,7 @@ export function ChainCard(props: { report: Reporter }) {
     try {
       const answer = await readAuditPage(newest, PAGE);
       if (isFailure(answer)) {
-        onFailure(answer);
+        noteRead('window', answer);
       } else {
         setEntries((current) => {
           if (current === null) {
@@ -255,13 +284,13 @@ export function ChainCard(props: { report: Reporter }) {
         setIntact(answer.intact);
         setBrokenAtSeq(answer.brokenAtSeq);
         setPossiblyMore(answer.possiblyMore);
-        onFailure(null);
+        noteRead('window', null);
       }
     } finally {
       pageInFlight.current = false;
       setLoading(false);
     }
-  }, [onFailure]);
+  }, [noteRead, onOperationFailure]);
 
   /**
    * Replaces the window instead of extending it, because a jump is "show me that part of the chain", not
@@ -294,7 +323,7 @@ export function ChainCard(props: { report: Reporter }) {
       if (mode === 'tail') {
         const answer = await readAuditTail(jumpSeq + 1, PAGE);
         if (isFailure(answer)) {
-          onFailure(answer);
+          noteRead('window', answer);
         } else {
           setEntries(answer.entries);
           setIntact(answer.intact);
@@ -302,14 +331,14 @@ export function ChainCard(props: { report: Reporter }) {
           setHasOlder(answer.hasOlder);
           setTailAnchor(jumpSeq + 1);
           setBeforeJump(previous);
-          onFailure(null);
+          noteRead('window', null);
         }
         return;
       }
       const start = Math.floor((jumpSeq - 1) / PAGE) * PAGE;
       const answer = await readAuditPage(start, PAGE);
       if (isFailure(answer)) {
-        onFailure(answer);
+        noteRead('window', answer);
       } else {
         setEntries(answer.entries);
         setIntact(answer.intact);
@@ -317,7 +346,7 @@ export function ChainCard(props: { report: Reporter }) {
         setPossiblyMore(answer.possiblyMore);
         setHeadStart(start);
         setBeforeJump(previous);
-        onFailure(null);
+        noteRead('window', null);
       }
     } finally {
       pageInFlight.current = false;
@@ -331,7 +360,7 @@ export function ChainCard(props: { report: Reporter }) {
     intact,
     jumpSeq,
     mode,
-    onFailure,
+    noteRead,
     possiblyMore,
     tailAnchor,
     unread,
@@ -496,6 +525,10 @@ export function ChainCard(props: { report: Reporter }) {
         </Space>
       }
     >
+      <InlineFailures
+        failures={[readFailures.window, readFailures.health]}
+        onRetry={() => void refresh()}
+      />
       <Space size={8} wrap style={{ marginBottom: 12 }}>
         {intact ? (
           <Tag color="green">{t('chain.pageIntact')}</Tag>

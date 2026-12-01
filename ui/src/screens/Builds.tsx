@@ -11,9 +11,12 @@ import {
   repositoryUrl,
   type BuildConfigView,
   type BuildRepositoryView,
+  type Failure,
   type Page,
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { InlineFailures } from '../components/InlineFailures';
+import { escalatedFailure } from '../components/failurePolicy';
 import { t } from '../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
@@ -51,6 +54,10 @@ export function BuildsScreen(props: { report: Reporter }) {
   const onWriteFailure = props.report('build-write');
   const { segments, navigate } = useHashRoute('builds');
 
+  const [readFailures, setReadFailures] = useState<{
+    configs?: Failure;
+    repositories?: Failure;
+  }>({});
   const [repositoryPage, setRepositoryPage] = useState<Page<BuildRepositoryView> | null>(null);
   const [configPage, setConfigPage] = useState<Page<BuildConfigView> | null>(null);
   const repositories = repositoryPage?.records ?? null;
@@ -72,24 +79,21 @@ export function BuildsScreen(props: { report: Reporter }) {
       listBuildRepositories(repositoryPageNo, repositoryPageSize),
       listBuildConfigs(configPageNo, configPageSize),
     ]);
-    let good = true;
+    const failures: { configs?: Failure; repositories?: Failure } = {};
     if (isFailure(repositoryAnswer)) {
-      onReadFailure(repositoryAnswer);
-      good = false;
+      failures.repositories = repositoryAnswer;
     } else {
       setRepositoryPage(repositoryAnswer);
     }
     if (isFailure(configAnswer)) {
-      onReadFailure(configAnswer);
-      good = false;
+      failures.configs = configAnswer;
     } else {
       setConfigPage(configAnswer);
     }
-    if (good) {
-      onReadFailure(null);
-    }
+    setReadFailures(failures);
+    onReadFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-    return good;
+    return Object.keys(failures).length === 0;
   }, [
     onReadFailure,
     repositoryPageNo,
@@ -209,6 +213,10 @@ export function BuildsScreen(props: { report: Reporter }) {
 
   return (
     <>
+      <InlineFailures
+        failures={[readFailures.configs, readFailures.repositories]}
+        onRetry={() => void refresh()}
+      />
       <Card title={t('builds.charts.title')}>
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={12}>

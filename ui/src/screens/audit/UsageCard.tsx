@@ -2,7 +2,9 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Descriptions, Empty, Segmented, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isFailure, readUsage, type UsageDay, type UsageView } from '../../api/api';
+import { isFailure, readUsage, type Failure, type UsageDay, type UsageView } from '../../api/api';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { ReadableTable } from '../../components/ReadableTable';
 import { TrendChart } from '../../components/charts/HomeCharts';
@@ -14,6 +16,7 @@ export function UsageCard(props: { report: Reporter }) {
   onFailureRef.current = props.report('usage');
   const [days, setDays] = useState(30);
   const [view, setView] = useState<UsageView | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async (window: number) => {
@@ -21,9 +24,11 @@ export function UsageCard(props: { report: Reporter }) {
     const answer = await readUsage(window);
     setLoading(false);
     if (isFailure(answer)) {
-      onFailureRef.current(answer);
+      setReadFailure(answer);
+      onFailureRef.current(escalatedFailure([answer]));
       return;
     }
+    setReadFailure(null);
     onFailureRef.current(null);
     setView(answer);
   }, []);
@@ -64,6 +69,7 @@ export function UsageCard(props: { report: Reporter }) {
         </Space>
       }
     >
+      <InlineFailures failures={[readFailure]} onRetry={() => void load(days)} />
       {view === null ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('usage.empty')} />
       ) : (

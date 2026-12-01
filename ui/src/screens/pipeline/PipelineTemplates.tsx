@@ -13,7 +13,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   createPipelineTemplate,
@@ -23,6 +23,7 @@ import {
   isFailure,
   listPipelineTemplates,
   updatePipelineTemplate,
+  type Failure,
   type Page,
   type PipelineStageWrite,
   type PipelineTemplatePortableView,
@@ -32,6 +33,8 @@ import {
   type PipelineTemplateView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { Can } from '../../permissions/PermissionProvider';
@@ -91,6 +94,8 @@ export function PipelineTemplates(props: {
 }) {
   const onReadFailure = props.report('pipeline-templates-read');
   const onWriteFailure = props.report('pipeline-templates-write');
+  const [readFailures, setReadFailures] = useState<{ list?: Failure; template?: Failure }>({});
+  const retryOpenRef = useRef<(() => void) | null>(null);
   const [page, setPage] = useState<Page<PipelineTemplateSummaryView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -112,9 +117,17 @@ export function PipelineTemplates(props: {
     setLoading(true);
     const answer = await listPipelineTemplates(current, size, name || undefined);
     if (isFailure(answer)) {
-      setPage(null);
-      onReadFailure(answer);
+      setReadFailures((current) => ({ ...current, list: answer }));
+      onReadFailure(escalatedFailure([answer]));
     } else {
+      setReadFailures((current) => {
+        if (current.list === undefined) {
+          return current;
+        }
+        const next = { ...current };
+        delete next.list;
+        return next;
+      });
       setPage(answer);
       onReadFailure(null);
     }
@@ -139,7 +152,21 @@ export function PipelineTemplates(props: {
 
   const openTemplate = async (row: PipelineTemplateSummaryView) => {
     const answer = await getPipelineTemplate(row.id);
-    if (isFailure(answer)) return onReadFailure(answer);
+    if (isFailure(answer)) {
+      retryOpenRef.current = () => void openTemplate(row);
+      setReadFailures((current) => ({ ...current, template: answer }));
+      onReadFailure(escalatedFailure([answer]));
+      return;
+    }
+    setReadFailures((current) => {
+      if (current.template === undefined) {
+        return current;
+      }
+      const next = { ...current };
+      delete next.template;
+      return next;
+    });
+    onReadFailure(null);
     if (row.shared) setPortable(answer as PipelineTemplatePortableView);
     else setEditor(answer as PipelineTemplateView);
   };
@@ -157,9 +184,20 @@ export function PipelineTemplates(props: {
     setBusy(null);
     if (isFailure(answer)) {
       setInstantiating(null);
-      onReadFailure(answer);
+      retryOpenRef.current = () => void openInstantiate(row);
+      setReadFailures((current) => ({ ...current, template: answer }));
+      onReadFailure(escalatedFailure([answer]));
       return;
     }
+    setReadFailures((current) => {
+      if (current.template === undefined) {
+        return current;
+      }
+      const next = { ...current };
+      delete next.template;
+      return next;
+    });
+    onReadFailure(null);
     setInstantiatingPortable(answer as PipelineTemplatePortableView);
   };
 
@@ -253,6 +291,13 @@ export function PipelineTemplates(props: {
   return (
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <InlineFailures
+          failures={[readFailures.list, readFailures.template]}
+          onRetry={() => {
+            retryOpenRef.current?.();
+            void refresh();
+          }}
+        />
         <Space wrap>
           <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
           <Typography.Title level={3}>{t('pipelines.templates.title')}</Typography.Title>

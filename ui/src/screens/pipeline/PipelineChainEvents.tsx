@@ -4,17 +4,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isFailure,
   listPipelineChainEvents,
+  type Failure,
   type Page,
   type PipelineChainEventState,
   type PipelineChainEventView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 
 export function PipelineChainEvents(props: { runId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-chain-events-read');
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [page, setPage] = useState<Page<PipelineChainEventView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
@@ -24,9 +28,10 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
     setLoading(true);
     const answer = await listPipelineChainEvents(props.runId, current, size);
     if (isFailure(answer)) {
-      onReadFailureRef.current(answer);
-      setPage(null);
+      setReadFailure(answer);
+      onReadFailureRef.current(escalatedFailure([answer]));
     } else {
+      setReadFailure(null);
       setPage(answer);
       onReadFailureRef.current(null);
     }
@@ -86,6 +91,7 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
       extra={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => void reload()} />}
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         {page?.records?.length === 0 ? (
           <Empty description={t('pipelines.chains.events.empty')} />
         ) : null}

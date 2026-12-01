@@ -1,11 +1,15 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../api/api';
 import { FailureAlert } from './FailureAlert';
-import { useUiLocale } from '../i18n/i18n';
+import { setLocale, useUiLocale } from '../i18n/i18n';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // The language-switch test leaves the module-level locale in English; later cases assert Chinese copy.
+  setLocale('zh');
+});
 
 /**
  * The harness subscribes to the locale the way the real screens do: a language switch re-renders the
@@ -32,6 +36,13 @@ const UNREACHABLE: Failure = {
   detail: { text: 'connection refused' },
 };
 
+const CERTIFICATE_DOWN: Failure = {
+  kind: 'unknown',
+  code: 'SYSTEM_CERTIFICATE_UNAVAILABLE',
+  message: { text: 'lightningpom.system.certificate-key is not configured' },
+  detail: { key: 'failure.code.systemCertificateUnavailable' },
+};
+
 describe('a failure on screen', () => {
   it('shows the machine code as itself, the one line that is the same in every language', () => {
     render(<Harness failure={{ ...UNREACHABLE, code: 'AGENT_UNREACHABLE' }} />);
@@ -48,5 +59,33 @@ describe('a failure on screen', () => {
       screen.getByText('The control plane did not answer; check that it is running'),
     ).toBeTruthy();
     expect(screen.getByText('connection refused')).toBeTruthy();
+  });
+
+  it('leads with our sentence and folds the contract text into technical details', () => {
+    render(<FailureAlert failure={CERTIFICATE_DOWN} onClose={() => {}} />);
+
+    expect(screen.getByText('证书存储不可用')).toBeTruthy();
+    expect(screen.getByText('配置问题')).toBeTruthy();
+    expect(screen.getByText(/系统未配置证书加密密钥/)).toBeTruthy();
+    expect(screen.getByText(/影响范围：证书页/)).toBeTruthy();
+    expect(screen.getByText('技术详情')).toBeTruthy();
+    expect(screen.getByText('lightningpom.system.certificate-key is not configured')).toBeTruthy();
+  });
+
+  it('offers an inline retry without taking over the close affordance', async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(
+      <FailureAlert
+        failure={CERTIFICATE_DOWN}
+        onClose={() => {}}
+        onRetry={retry}
+        closable={false}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('button.ant-alert-close-icon')).toBeNull();
   });
 });

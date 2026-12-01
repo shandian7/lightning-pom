@@ -30,6 +30,7 @@ import {
   rejectPipelineStage,
   retryPipelineStage,
   type CrossTenantRunView,
+  type Failure,
   type PipelineArtifactView,
   type PipelineLogEntry,
   type PipelineManifestEntry,
@@ -38,6 +39,8 @@ import {
   type PipelineStageView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { Can } from '../../permissions/PermissionProvider';
@@ -140,6 +143,11 @@ export function PipelineRunDetail(props: {
 }) {
   const onReadFailure = props.report('pipeline-run');
   const onWriteFailure = props.report('pipeline-write');
+  const [readFailures, setReadFailures] = useState<{
+    run?: Failure;
+    stages?: Failure;
+    artifacts?: Failure;
+  }>({});
   const [run, setRun] = useState<PipelineRunView | null>(null);
   const [crossTenantRun, setCrossTenantRun] = useState<CrossTenantRunView | null>(null);
   const [stages, setStages] = useState<PipelineStageView[]>([]);
@@ -165,11 +173,13 @@ export function PipelineRunDetail(props: {
     setLoading(true);
     const runAnswer = await getPipelineRun(props.runId);
     if (isFailure(runAnswer)) {
-      onReadFailure(runAnswer);
+      setReadFailures((current) => ({ ...current, run: runAnswer }));
+      onReadFailure(escalatedFailure([runAnswer]));
       setLoading(false);
       return false;
     }
     if (isCrossTenantRunView(runAnswer)) {
+      setReadFailures({});
       setCrossTenantRun(runAnswer);
       setRun(null);
       setStages([]);
@@ -184,18 +194,21 @@ export function PipelineRunDetail(props: {
       listPipelineStages(props.runId),
       listPipelineArtifacts(props.runId),
     ]);
-    let good = true;
+    const failures: { stages?: Failure; artifacts?: Failure } = {};
     if (isFailure(stageAnswer)) {
-      onReadFailure(stageAnswer);
-      good = false;
-    } else setStages(stageAnswer);
+      failures.stages = stageAnswer;
+    } else {
+      setStages(stageAnswer);
+    }
     if (isFailure(artifactAnswer)) {
-      onReadFailure(artifactAnswer);
-      good = false;
-    } else setArtifacts(artifactAnswer);
-    if (good) onReadFailure(null);
+      failures.artifacts = artifactAnswer;
+    } else {
+      setArtifacts(artifactAnswer);
+    }
+    setReadFailures(failures);
+    onReadFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-    return good;
+    return Object.keys(failures).length === 0;
   }, [props.runId, onReadFailure]);
 
   const currentStatus = run?.status ?? crossTenantRun?.status;
@@ -519,6 +532,17 @@ export function PipelineRunDetail(props: {
     );
   }
 
+  if (!run && !loading && readFailures.run !== undefined) {
+    return (
+      <Card>
+        <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+          <InlineFailures failures={[readFailures.run]} onRetry={() => void refresh()} />
+          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+        </Space>
+      </Card>
+    );
+  }
+
   if (!run && !loading) {
     return (
       <Alert
@@ -532,6 +556,10 @@ export function PipelineRunDetail(props: {
   return (
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <InlineFailures
+          failures={[readFailures.run, readFailures.stages, readFailures.artifacts]}
+          onRetry={() => void refresh()}
+        />
         <Space wrap>
           <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
           <Typography.Title level={3}>
@@ -700,6 +728,8 @@ function StageLogModal(props: {
   onClose: () => void;
   report: Reporter;
 }) {
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readEpoch, setReadEpoch] = useState(0);
   const [entries, setEntries] = useState<PipelineLogEntry[]>([]);
   const [done, setDone] = useState(false);
   const [truncated, setTruncated] = useState(false);
@@ -725,9 +755,11 @@ function StageLogModal(props: {
         return 'stale';
       }
       if (isFailure(answer)) {
-        onFailureRef.current(answer);
+        setReadFailure(answer);
+        onFailureRef.current(escalatedFailure([answer]));
         return 'failed';
       }
+      setReadFailure(null);
       const fresh = answer.entries
         .filter((entry) => entry.seq > lastSeq.current)
         .sort((left, right) => left.seq - right.seq)
@@ -841,7 +873,7 @@ function StageLogModal(props: {
       clearTimer();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [readPage, props.runId, props.stage.stageRunId]);
+  }, [readPage, props.runId, props.stage.stageRunId, readEpoch]);
 
   const text = useMemo(() => entries.map(logLine).join('\n'), [entries]);
 
@@ -853,6 +885,7 @@ function StageLogModal(props: {
       footer={<Button onClick={props.onClose}>{t('common.close')}</Button>}
       width={900}
     >
+      <InlineFailures failures={[readFailure]} onRetry={() => setReadEpoch((value) => value + 1)} />
       {props.stage.configJson.includes('scriptId') ? (
         <Alert type="info" title={t('pipelines.noScriptOutput')} />
       ) : null}
@@ -873,15 +906,24 @@ function ManifestModal(props: {
   onDownload: (entry: PipelineManifestEntry) => void;
   report: Reporter;
 }) {
+  const onReadFailureRef = useRef(props.report('pipeline-manifest'));
+  onReadFailureRef.current = props.report('pipeline-manifest');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [entries, setEntries] = useState<PipelineManifestEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
     setLoading(true);
     const answer = await getPipelineManifest(props.runId, props.artifact.id, undefined, 200);
     setLoading(false);
-    if (isFailure(answer)) return props.report('pipeline-manifest')(answer);
+    if (isFailure(answer)) {
+      setReadFailure(answer);
+      onReadFailureRef.current(escalatedFailure([answer]));
+      return;
+    }
+    setReadFailure(null);
+    onReadFailureRef.current(null);
     setEntries(answer.entries);
-  }, [props.runId, props.artifact.id, props.report]);
+  }, [props.runId, props.artifact.id]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -893,6 +935,7 @@ function ManifestModal(props: {
       footer={<Button onClick={props.onClose}>{t('common.close')}</Button>}
       width={800}
     >
+      <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       <Table
         rowKey="name"
         loading={loading}

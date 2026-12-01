@@ -210,6 +210,36 @@ describe('the upgrade executor', () => {
     updatedAtEpochMillis: Date.parse('2026-11-18T00:00:00Z'),
   };
 
+  it('keeps a refused update check on its card and retries it there', async () => {
+    let refused = true;
+    answer = async (url) => {
+      if (url.startsWith('/api/v1/updates/check')) {
+        if (refused) {
+          refused = false;
+          return json({ error: 'principal may not CHECK_UPDATES', code: 'FORBIDDEN' }, 403);
+        }
+        return json(CHECK_AVAILABLE);
+      }
+      if (url.startsWith('/api/v1/updates/jobs') || url.endsWith('/system/upgrades')) {
+        return json([]);
+      }
+      return json({ records: [], truncated: false });
+    };
+    const user = userEvent.setup();
+    renderWith({ platformAdmin: true });
+
+    expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
+    const reads = calls.filter((call) => call.url.startsWith('/api/v1/updates/check')).length;
+
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    expect(await screen.findByText('有更新')).not.toBeNull();
+    expect(calls.filter((call) => call.url.startsWith('/api/v1/updates/check')).length).toBe(
+      reads + 1,
+    );
+    expect(screen.queryByText('这个账号在当前租户里做不了这件事')).toBeNull();
+  });
+
   it('checks for updates when asked and shows the platform answer', async () => {
     answer = async (url) => {
       if (url.startsWith('/api/v1/updates/check')) {

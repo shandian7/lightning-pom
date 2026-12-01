@@ -370,4 +370,59 @@ describe('the audit and operations screen', () => {
     expect(screen.getByText('第 2 段 / 共 3 段')).toBeTruthy();
     expect(headUrls.at(-1)).toBe('/api/v1/audit?afterSeq=50&limit=50');
   });
+
+  it('keeps a refused chain read on the card and retries it there', async () => {
+    let refused = true;
+    handler = async (url) => {
+      if (url === '/api/v1/audit/health') {
+        return answered(200, HEALTH);
+      }
+      if (url.startsWith('/api/v1/audit/tail')) {
+        if (refused) {
+          refused = false;
+          return answered(403, { error: 'principal may not READ_AUDIT', code: 'FORBIDDEN' });
+        }
+        return answered(200, {
+          entries: [entry(10, 'tail-event')],
+          intact: true,
+          brokenAtSeq: null,
+          hasOlder: false,
+        });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(<ChainCard report={report} />);
+
+    expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
+    await userEvent.setup({ delay: 0 }).click(screen.getByRole('button', { name: /重\s*试/ }));
+    await screen.findByText('tail-event');
+    expect(screen.queryByText('这个账号在当前租户里做不了这件事')).toBeNull();
+  });
+
+  it('keeps a refused ops read on the summary card and retries it there', async () => {
+    let refused = true;
+    handler = async (url) => {
+      if (url.startsWith('/api/v1/ops/summary')) {
+        if (refused) {
+          refused = false;
+          return answered(403, { error: 'principal may not READ_OPS', code: 'FORBIDDEN' });
+        }
+        return answered(200, SUMMARY);
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+    window.history.replaceState({}, '', '/#/audit/ops');
+
+    render(<AuditScreen report={report} />);
+
+    expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
+    expect(screen.queryByText('成员')).toBeNull();
+
+    await userEvent.setup({ delay: 0 }).click(screen.getByRole('button', { name: /重\s*试/ }));
+    await screen.findByText('成员');
+    expect(screen.queryByText('这个账号在当前租户里做不了这件事')).toBeNull();
+  });
 });

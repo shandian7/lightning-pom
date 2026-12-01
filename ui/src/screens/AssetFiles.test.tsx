@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssetFilesScreen } from './AssetFiles';
@@ -398,8 +398,10 @@ describe('the read-only file view', () => {
   });
 
   it('does not claim a refused directory is empty', async () => {
+    let reads = 0;
     handler = async (url) => {
       if (url === '/api/v1/assets/a-1/files?path=%2F') {
+        reads += 1;
         return answered(403, { error: 'principal may not READ_FILES', code: 'FORBIDDEN' });
       }
       return answered(404, {});
@@ -410,7 +412,13 @@ describe('the read-only file view', () => {
 
     await screen.findByText('没读到目录');
     expect(screen.queryByText('这个目录是空的')).toBeNull();
-    expect(slots.get('asset-files')?.mock.calls.at(-1)?.[0]).toMatchObject({ code: 'FORBIDDEN' });
+    // The directory panel owns the refusal and its retry; only a shell decision would travel further.
+    expect(screen.getByText('权限不足')).toBeTruthy();
+    expect(slots.get('asset-files')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    const before = reads;
+    await userEvent.setup().click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
   // Two 200-row directories under coverage exceed the default budget on slower CI workers.

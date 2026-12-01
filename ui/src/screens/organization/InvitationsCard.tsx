@@ -25,10 +25,13 @@ import {
   listInvitations,
   revokeInvitation,
   type CreatedInvitation,
+  type Failure,
   type Invitation,
   type Page,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
@@ -43,9 +46,10 @@ import { Can } from '../../permissions/PermissionProvider';
  * after they have sent the link.
  */
 export function InvitationsCard(props: { report: Reporter }) {
-  const onRead = props.report('org-invitations');
+  const onReadFailure = props.report('org-invitations');
   const onWrite = props.report('org-invitation-write');
   const [rows, setRows] = useState<Page<Invitation> | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -66,13 +70,15 @@ export function InvitationsCard(props: { report: Reporter }) {
     setLoading(true);
     const answer = await listInvitations(pageNo, pageSize);
     if (isFailure(answer)) {
-      onRead(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
     } else {
-      onRead(null);
       setRows(answer);
+      setReadFailure(null);
+      onReadFailure(null);
     }
     setLoading(false);
-  }, [onRead, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize]);
 
   useEffect(() => {
     void reload();
@@ -220,6 +226,7 @@ export function InvitationsCard(props: { report: Reporter }) {
         {notice !== null ? (
           <Alert type="success" showIcon closable title={notice} onClose={() => setNotice(null)} />
         ) : null}
+        <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         <ReadableTable<Invitation>
           rowKey="id"
           size="small"

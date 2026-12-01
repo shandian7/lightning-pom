@@ -7,8 +7,11 @@ import {
   rollbackBuildRelease,
   type BuildReleaseRollbackView,
   type BuildReleaseView,
+  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
@@ -48,6 +51,7 @@ export function RollbackModal(props: {
   const [echo, setEcho] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [history, setHistory] = useState<BuildReleaseRollbackView[] | null>(null);
   const alive = useRef(true);
   const releaseIdRef = useRef(props.release.id);
@@ -69,9 +73,11 @@ export function RollbackModal(props: {
       return false;
     }
     if (isFailure(answer)) {
-      onHistoryFailure(answer);
+      setReadFailure(answer);
+      onHistoryFailure(escalatedFailure([answer]));
       return false;
     }
+    setReadFailure(null);
     onHistoryFailure(null);
     setHistory(answer.records);
     return true;
@@ -183,6 +189,7 @@ export function RollbackModal(props: {
           <Button onClick={() => setEcho(expected)}>{t('builds.rollback.copyEcho')}</Button>
         </Space.Compact>
         <Typography.Text type="secondary">{t('builds.rollback.history')}</Typography.Text>
+        <InlineFailures failures={[readFailure]} onRetry={() => void loadHistory()} />
         <ReadableTable<BuildReleaseRollbackView>
           rowKey="id"
           size="small"

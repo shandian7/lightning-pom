@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileBrowserCard } from './FileBrowserCard';
@@ -150,6 +150,57 @@ describe('the agent file browser', () => {
     await screen.findByText('g00.txt');
     expect(screen.queryByText('g10.txt')).toBeNull();
     expect(document.querySelector('.ant-pagination-item-active')?.textContent).toBe('1');
+  });
+
+  it('keeps a refused root read beside the table and re-reads on retry', async () => {
+    let rootsReads = 0;
+    handler = async (url) => {
+      if (url === '/api/v1/agents/agent-1/files/roots') {
+        rootsReads += 1;
+        return rootsReads === 1
+          ? new Response(JSON.stringify({ error: 'boom', code: 'INTERNAL_ERROR' }), {
+              status: 503,
+            })
+          : new Response(
+              JSON.stringify([
+                {
+                  name: 'files',
+                  path: 'files',
+                  directory: true,
+                  sizeBytes: 0,
+                  modifiedAtEpochMillis: 0,
+                },
+              ]),
+              { status: 200 },
+            );
+      }
+      if (url.startsWith('/api/v1/agents/agent-1/files/browse')) {
+        return new Response(
+          JSON.stringify([
+            {
+              name: 'hello.txt',
+              path: 'hello.txt',
+              directory: false,
+              sizeBytes: 5,
+              modifiedAtEpochMillis: 1,
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const slot = vi.fn();
+
+    render(<FileBrowserCard agent={AGENT} report={() => slot} />);
+
+    await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
+    expect(slot.mock.calls.some(([answer]) => answer !== null)).toBe(false);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    expect(await screen.findByText('hello.txt')).toBeTruthy();
+    expect(rootsReads).toBeGreaterThan(1);
   });
 
   it('says so when the agent cut the directory at its window', async () => {

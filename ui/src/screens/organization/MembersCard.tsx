@@ -22,6 +22,8 @@ import {
 } from '../../api/api';
 import { PageBar } from '../../components/PageBar';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { FormerMembersCard } from './FormerMembersCard';
 import { MemberGrantCard, type MemberGrantValues } from './MemberGrantCard';
@@ -35,11 +37,14 @@ import { memberColumns } from './memberColumns';
  * every write goes through.
  */
 export function MembersCard(props: { report: Reporter; epoch: number }) {
-  const onRoster = props.report('org-members');
-  const onFormer = props.report('org-former');
+  const onReadFailure = props.report('org-members');
   const onWrite = props.report('org-member-write');
   const [members, setMembers] = useState<Page<Member> | null>(null);
   const [former, setFormer] = useState<FormerMembers | null>(null);
+  const [readFailures, setReadFailures] = useState<{
+    members?: Failure;
+    former?: Failure;
+  }>({});
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -56,26 +61,28 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    // Two reads, two slots: a 403 on the chain-derived former list must not erase a readable roster,
-    // and a readable former list must not erase a refused roster.
+    // Two reads, two local slots: a 403 on the chain-derived former list must not erase a readable roster,
+    // and a readable former list must not erase a refused roster. Only session-level refusals reach the
+    // shell, which owns sign-out and reconnect.
     const [roster, removed] = await Promise.all([
       listMembers(pageNo, pageSize),
       listFormerMembers(),
     ]);
+    const failures: { members?: Failure; former?: Failure } = {};
     if (isFailure(roster)) {
-      onRoster(roster);
+      failures.members = roster;
     } else {
-      onRoster(null);
       setMembers(roster);
     }
     if (isFailure(removed)) {
-      onFormer(removed);
+      failures.former = removed;
     } else {
-      onFormer(null);
       setFormer(removed);
     }
+    setReadFailures(failures);
+    onReadFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-  }, [onRoster, onFormer, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize]);
 
   // The tenant epoch is the trigger, not an input: reload() reads the current rows itself, and a switch must
   // refetch even when the callback identity holds.
@@ -231,6 +238,7 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
           onClose={() => setNotice(null)}
         />
       ) : null}
+      <InlineFailures failures={[readFailures.members]} onRetry={() => void reload()} />
       <ReadableTable
         rowKey="id"
         size="small"
@@ -255,6 +263,7 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
 
       <MemberGrantCard form={grantForm} acting={acting} onGrant={onGrant} />
 
+      <InlineFailures failures={[readFailures.former]} onRetry={() => void reload()} />
       <FormerMembersCard
         former={former}
         onFill={(row) =>

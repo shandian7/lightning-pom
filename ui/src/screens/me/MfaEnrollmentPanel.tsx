@@ -5,9 +5,12 @@ import {
   beginMfaEnrollment,
   confirmMfaEnrollment,
   isFailure,
+  type Failure,
   type MfaEnrollment,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure, shouldEscalate } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 
 /**
@@ -26,6 +29,7 @@ export function MfaEnrollmentPanel(props: {
   const onRead = props.report('mfa-enroll-read');
   const onWrite = props.report('mfa-enroll-write');
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [started, setStarted] = useState(autoStart);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(autoStart);
@@ -56,8 +60,10 @@ export function MfaEnrollmentPanel(props: {
         return;
       }
       if (isFailure(answer)) {
-        onRead(answer);
+        setReadFailure(answer);
+        onRead(escalatedFailure([answer]));
       } else {
+        setReadFailure(null);
         onRead(null);
         setEnrollment(answer);
       }
@@ -93,10 +99,13 @@ export function MfaEnrollmentPanel(props: {
     return <Spin description={t('mfa.loading')} />;
   }
   if (enrollment === null) {
+    const localReadFailure =
+      readFailure !== null && !shouldEscalate(readFailure) ? readFailure : null;
     return (
       <>
+        <InlineFailures failures={[localReadFailure]} onRetry={begin} />
         <Typography.Paragraph type="secondary">{t('mfa.unread')}</Typography.Paragraph>
-        <Button onClick={begin}>{t('mfa.retry')}</Button>
+        {localReadFailure === null ? <Button onClick={begin}>{t('mfa.retry')}</Button> : null}
       </>
     );
   }

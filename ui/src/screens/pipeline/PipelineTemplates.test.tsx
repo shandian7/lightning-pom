@@ -321,4 +321,35 @@ describe('pipeline templates', () => {
       ).toBe(true),
     );
   });
+
+  it('keeps a failed template list in the panel and re-reads on retry', async () => {
+    let fail = true;
+    let listReads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text.startsWith('/api/v1/pipeline-template-shares?'))
+          return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+        if (text.startsWith('/api/v1/pipeline-templates?')) {
+          listReads += 1;
+          if (fail) {
+            return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
+          }
+          return json({ records: [TEMPLATE], total: 1, size: 10, current: 1, pages: 1 });
+        }
+        return json(TEMPLATE);
+      }),
+    );
+
+    renderTemplates();
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fail = false;
+    const before = listReads;
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(await screen.findByText('release-template')).toBeTruthy();
+    expect(listReads).toBeGreaterThan(before);
+  });
 });

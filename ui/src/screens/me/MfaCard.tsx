@@ -1,8 +1,10 @@
 import { SafetyOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Flex, Form, Input, Space, Spin, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { disableMfa, isFailure, readOwnMfa, type MfaStatus } from '../../api/api';
+import { disableMfa, isFailure, readOwnMfa, type Failure, type MfaStatus } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { MfaEnrollmentPanel } from './MfaEnrollmentPanel';
 
@@ -13,9 +15,10 @@ import { MfaEnrollmentPanel } from './MfaEnrollmentPanel';
  * not offered only when an explicit deployment policy requires the factor.
  */
 export function MfaCard(props: { report: Reporter }) {
-  const onRead = props.report('mfa-status');
+  const onReadFailure = props.report('mfa-status');
   const onWrite = props.report('mfa-write');
   const [status, setStatus] = useState<MfaStatus | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -24,13 +27,15 @@ export function MfaCard(props: { report: Reporter }) {
     setLoading(true);
     const answer = await readOwnMfa();
     if (isFailure(answer)) {
-      onRead(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
     } else {
-      onRead(null);
       setStatus(answer);
+      setReadFailure(null);
+      onReadFailure(null);
     }
     setLoading(false);
-  }, [onRead]);
+  }, [onReadFailure]);
 
   useEffect(() => {
     void reload();
@@ -74,6 +79,7 @@ export function MfaCard(props: { report: Reporter }) {
           onClose={() => setNotice(null)}
         />
       ) : null}
+      <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       {loading && status === null ? (
         <Spin description={t('mfa.loading')} />
       ) : status === null ? (

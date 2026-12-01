@@ -11,9 +11,12 @@ import {
   listBuildRuns,
   type BuildConfigView,
   type BuildRunSummary,
+  type Failure,
   type Page,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
@@ -34,6 +37,7 @@ export function RunsPanel(props: {
   const onHistoryFailure = props.report('build-history');
   const onCancelFailure = props.report('build-cancel');
 
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [runPage, setRunPage] = useState<Page<BuildRunSummary> | null>(null);
   const runs = runPage?.records ?? null;
   const [pageNo, setPageNo] = useState(1);
@@ -54,10 +58,12 @@ export function RunsPanel(props: {
     setLoading(true);
     const answer = await listBuildRuns(props.config.id, pageNo, pageSize);
     if (isFailure(answer)) {
-      onHistoryFailure(answer);
+      setReadFailure(answer);
+      onHistoryFailure(escalatedFailure([answer]));
     } else {
-      onHistoryFailure(null);
+      setReadFailure(null);
       setRunPage(answer);
+      onHistoryFailure(null);
     }
     setLoading(false);
     return !isFailure(answer);
@@ -168,6 +174,7 @@ export function RunsPanel(props: {
         }
       >
         <Flex vertical gap={12}>
+          <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
           <ReadableTable
             rowKey="id"
             size="small"

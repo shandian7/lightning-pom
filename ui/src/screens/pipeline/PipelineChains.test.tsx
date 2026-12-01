@@ -223,4 +223,53 @@ describe('pipeline chain screens', () => {
       '#/pipelines/runs/pipe-2/run-2',
     );
   });
+
+  it('keeps a failed chain read in the panel and re-reads on retry', async () => {
+    let fail = true;
+    let chainReads = 0;
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.startsWith('/api/v1/pipelines?'))
+        return json(page([{ id: 'pipe-1', name: 'upstream' }]));
+      if (url.startsWith('/api/v1/pipeline-grants?')) return json(page([]));
+      if (url.includes('/chains?')) {
+        chainReads += 1;
+        if (fail) {
+          fail = false;
+          return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
+        }
+        return json(page([]));
+      }
+      return json({});
+    };
+    render(<PipelineChains definitionId="pipe-1" report={report} />);
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(screen.queryByText('control plane down')).toBeNull());
+    expect(chainReads).toBe(2);
+  });
+
+  it('keeps a failed chain-event read beside the table and retries it', async () => {
+    let fail = true;
+    let reads = 0;
+    answer = async (url) => {
+      if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (url.includes('/chain-events?')) {
+        reads += 1;
+        if (fail) {
+          fail = false;
+          return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
+        }
+        return json(page([]));
+      }
+      return json(page([]));
+    };
+    render(<PipelineChainEvents runId="run-1" report={report} />);
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(screen.queryByText('control plane down')).toBeNull());
+    expect(reads).toBe(2);
+  });
 });

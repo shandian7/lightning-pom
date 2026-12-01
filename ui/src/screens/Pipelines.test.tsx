@@ -888,7 +888,7 @@ describe('pipeline screens', () => {
     expect(revoke).toHaveBeenCalledWith('blob:pipeline');
   });
 
-  it('reports read and write failures instead of rendering an empty successful screen', {
+  it('keeps a failed detail read next to the pipeline instead of the shell slot', {
     timeout: 15_000,
   }, async () => {
     setHash('#/pipelines');
@@ -904,7 +904,8 @@ describe('pipeline screens', () => {
         ? json({ token: 'csrf', headerName: 'X-CSRF' })
         : json({ error: 'not found', code: 'NOT_FOUND' }, 404);
     fireEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
-    await waitFor(() => expect(reporter).toHaveBeenCalled());
+    expect(await screen.findByText('对象不存在')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
   });
 });
 

@@ -21,8 +21,11 @@ import {
   resetAssetHostKey,
   updateAsset,
   type AssetView,
+  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
 import { AssetFilesScreen } from '../AssetFiles';
@@ -64,6 +67,8 @@ export function AssetDetail(props: {
       : null,
   );
   const [loading, setLoading] = useState(asset === null);
+  const [readFailures, setReadFailures] = useState<{ asset?: Failure }>({});
+  const [readEpoch, setReadEpoch] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -97,17 +102,26 @@ export function AssetDetail(props: {
       }
       setLoading(false);
       if (isFailure(answer)) {
-        onRead(answer);
+        setReadFailures({ asset: answer });
+        // The page keeps its own copy of the refusal; only a shell decision goes further.
+        onRead(escalatedFailure([answer]));
         setAsset(null);
         return;
       }
+      setReadFailures({});
       onRead(null);
       setAsset(answer);
     });
     return () => {
       live = false;
     };
-  }, [asset, onRead, props.assetId]);
+  }, [asset, onRead, props.assetId, readEpoch]);
+
+  // A retry is the same read, asked again: the one-per-id guard is what a retry has to lift.
+  const retryRead = () => {
+    attempted.current = null;
+    setReadEpoch((value) => value + 1);
+  };
 
   const onProbe = async () => {
     if (asset === null) {
@@ -210,6 +224,8 @@ export function AssetDetail(props: {
           </Flex>
         ) : null}
       </div>
+
+      <InlineFailures failures={[readFailures.asset]} onRetry={retryRead} />
 
       {loading ? (
         <Card>

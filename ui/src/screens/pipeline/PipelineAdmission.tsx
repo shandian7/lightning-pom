@@ -24,12 +24,15 @@ import {
   listPipelineConcurrencyPolicies,
   listPipelineQueue,
   updatePipelineConcurrencyPolicy,
+  type Failure,
   type Page,
   type PipelineConcurrencyPolicyView,
   type PipelineQueueItemState,
   type PipelineQueueItemView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
@@ -103,6 +106,7 @@ function QueueActionModal(props: {
 function PipelineQueueAdmin(props: { report: Reporter }) {
   const onReadFailure = props.report('pipeline-admission-read');
   const onWriteFailure = props.report('pipeline-admission-write');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [page, setPage] = useState<Page<PipelineQueueItemView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -117,9 +121,10 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
     setLoading(true);
     const answer = await listPipelineQueue(tenantId.trim() || undefined, state, current, size);
     if (isFailure(answer)) {
-      setPage(null);
-      onReadFailure(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
     } else {
+      setReadFailure(null);
       setPage(answer);
       onReadFailure(null);
     }
@@ -230,6 +235,7 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
           />
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
         </Space>
+        <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         {page?.records?.length === 0 ? (
           <Empty description={t('pipelines.admission.empty')} />
         ) : null}
@@ -341,6 +347,7 @@ function PolicyModal(props: {
 
 function PipelineLimitsAdmin(props: { report: Reporter }) {
   const onReadFailure = props.report('pipeline-admission-read');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [page, setPage] = useState<Page<PipelineConcurrencyPolicyView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -351,9 +358,10 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
     setLoading(true);
     const answer = await listPipelineConcurrencyPolicies(current, size);
     if (isFailure(answer)) {
-      setPage(null);
-      onReadFailure(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
     } else {
+      setReadFailure(null);
       setPage(answer);
       onReadFailure(null);
     }
@@ -417,6 +425,7 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
     <Card title={t('pipelines.admission.limitsTitle')}>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
+        <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         {page?.records?.length === 0 ? (
           <Empty description={t('pipelines.admission.empty')} />
         ) : null}

@@ -46,16 +46,25 @@ class BundleSizeInventoryTest {
      * workbench (SVG editor, run graph, revision diff, import/export) and 3E.1 registered the three
      * cross-tenant grant error codes. The growth stays in the lazy Pipelines chunk; vendor chunks and
      * the 388,816-byte largest chunk are unchanged.
+     *
+     * <p>3,000,000 -> 3,050,000 on 2026-12-01: measured 3,015,448 after read failures moved beside the data
+     * they belong to on every screen, and every mapped error code gained a label, next step and scope. The
+     * growth is about 30 KB over 2,985,226, in the shell's guidance table and the lazy screen chunks; vendor
+     * chunks and the 388,816-byte largest chunk are unchanged.
      */
-    private static final long JS_CEILING = 3_000_000L;
+    private static final long JS_CEILING = 3_050_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before
      * antd's cssinjs extraction grew with the console's component set (the theme, the chart data tables, the
      * upgrade cards); 20 KB of it is the single index file. CSS is a one-time download with the shell, so the
      * ceiling tracks growth rather than budget - the number to watch is the per-file split.
+     *
+     * <p>28,000 -> 30,000 on 2026-12-01: measured 29,312 after the inline failure stack, its tag/code/details
+     * and action row joined the shared alert styles. The per-file split still carries the shell's index CSS;
+     * no new CSS chunk was introduced.
      */
-    private static final long CSS_CEILING = 28_000L;
+    private static final long CSS_CEILING = 30_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

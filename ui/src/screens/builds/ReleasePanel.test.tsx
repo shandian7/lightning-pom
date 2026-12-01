@@ -267,6 +267,42 @@ describe('the release panel', () => {
     expect(screen.getByText('PUSH_FAILED: no such root')).toBeTruthy();
   });
 
+  it('keeps a failed history read beside the release table and retries it', async () => {
+    let fail = true;
+    handler = async (url) => {
+      if (url === '/api/v1/build-configs/cfg-1/releases') {
+        if (fail) {
+          fail = false;
+          return answered(503, {
+            error: 'no runner is connected and advertising build',
+            code: 'BUILD_RUNNER_NO_RUNNER',
+          });
+        }
+        return answered(200, page([PARTIAL_BATCH]));
+      }
+      if (url === '/api/v1/build-configs/cfg-1/releases?current=1&size=200') {
+        return answered(200, page([PARTIAL_BATCH]));
+      }
+      if (url === '/api/v1/build-configs/cfg-1/runs?current=1&size=200') {
+        return answered(200, page([RUN]));
+      }
+      if (url === '/api/v1/agents') {
+        return answered(200, { records: [AGENT_ONE], truncated: false, total: 1 });
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+
+    render(<ReleasePanel config={CONFIG} report={report} />);
+
+    expect(await screen.findByText('构建资源')).toBeTruthy();
+    // The shell slot is told there is no session-level failure; the local stack owns this one.
+    expect(slots.get('build-release-history')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(await screen.findByText('PARTIAL')).toBeTruthy();
+  });
+
   it('offers cancel only while running and posts the flat stop route', async () => {
     let cancelUrl: string | null = null;
     handler = baseHandler(

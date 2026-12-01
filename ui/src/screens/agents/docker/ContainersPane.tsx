@@ -10,8 +10,11 @@ import {
   type Agent,
   type ContainerAction,
   type ContainerView,
+  type Failure,
 } from '../../../api/api';
 import type { Reporter } from '../../../components/FailureAlert';
+import { InlineFailures } from '../../../components/InlineFailures';
+import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t } from '../../../i18n/i18n';
@@ -25,7 +28,12 @@ import { t } from '../../../i18n/i18n';
  */
 export function ContainersPane(props: { agent: Agent; report: Reporter }) {
   const { agent } = props;
-  const onFailure = props.report('docker.containers');
+  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
+  const readReporter = useRef(props.report('docker.containers'));
+  readReporter.current = props.report('docker.containers');
+  // A lifecycle write's refusal stays with the shell, not beside the list it was asked to change.
+  const onWriteFailure = props.report('docker.containers-write');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [rows, setRows] = useState<ContainerView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [truncated, setTruncated] = useState(false);
@@ -44,14 +52,16 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
     // loading condition is "nothing has been read" and a refusal never puts rows on screen.
     setLoaded(true);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailure(answer);
+      readReporter.current(escalatedFailure([answer]));
       return false;
     }
-    onFailure(null);
+    readReporter.current(null);
+    setReadFailure(null);
     setRows(answer.rows);
     setTruncated(answer.truncated);
     return true;
-  }, [agent.id, onFailure]);
+  }, [agent.id]);
 
   useEffect(() => {
     setRows(null);
@@ -65,13 +75,13 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
       const answer = await containerAction(agent.id, containerId, action, force);
       setBusyId(null);
       if (answer !== true) {
-        onFailure(answer);
+        onWriteFailure(answer);
         return;
       }
-      onFailure(null);
+      onWriteFailure(null);
       void reload();
     },
-    [agent.id, onFailure, reload],
+    [agent.id, onWriteFailure, reload],
   );
 
   const columns: TableProps<ContainerView>['columns'] = [
@@ -189,6 +199,7 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
         </Button>
         <TruncationNotice truncated={truncated} shown={rows?.length} />
       </Space>
+      <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       <ReadableTable
         rowKey="id"
         size="small"

@@ -10,9 +10,12 @@ import {
   listAssets,
   type AssetAuthType,
   type AssetView,
+  type Failure,
   type Page,
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { InlineFailures } from '../components/InlineFailures';
+import { escalatedFailure } from '../components/failurePolicy';
 import { PageBar } from '../components/PageBar';
 import { AssetDrawer, assetWriteRequest, type AssetForm } from './assets/AssetDrawer';
 import { AssetDetail, assetSectionOf } from './assets/AssetDetail';
@@ -35,6 +38,7 @@ export function AssetsScreen(props: { report: Reporter }) {
   const onWrite = props.report('asset-write');
   const { segments, navigate } = useHashRoute('assets');
   const [assets, setAssets] = useState<Page<AssetView> | null>(null);
+  const [readFailures, setReadFailures] = useState<{ list?: Failure }>({});
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,12 +51,15 @@ export function AssetsScreen(props: { report: Reporter }) {
   const reload = useCallback(async () => {
     setLoading(true);
     const answer = await listAssets(pageNo, pageSize);
+    const failures: { list?: Failure } = {};
     if (isFailure(answer)) {
-      onRead(answer);
+      failures.list = answer;
     } else {
-      onRead(null);
       setAssets(answer);
     }
+    setReadFailures(failures);
+    // Only a shell decision (sign-out, reconnect, password rotation) still travels beyond the list.
+    onRead(escalatedFailure(Object.values(failures)));
     setLoading(false);
     return !isFailure(answer);
   }, [onRead, pageNo, pageSize, listEpoch]);
@@ -256,6 +263,7 @@ export function AssetsScreen(props: { report: Reporter }) {
               onClose={() => setNotice(null)}
             />
           ) : null}
+          <InlineFailures failures={[readFailures.list]} onRetry={() => void reload()} />
           <ReadableTable<AssetView>
             rowKey="id"
             size="small"

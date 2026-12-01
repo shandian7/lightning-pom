@@ -102,7 +102,7 @@ describe('the second-factor card in my account', () => {
     await screen.findByText('已开启');
   });
 
-  it('shows the refusal sentence instead of claiming the state could not be read', async () => {
+  it('shows the refusal beside the card instead of pushing it into the shell', async () => {
     handler = async (url) => {
       if (url === '/api/v1/session/mfa') {
         return answered(403, { error: 'principal may not', code: 'FORBIDDEN' });
@@ -114,6 +114,32 @@ describe('the second-factor card in my account', () => {
     render(<MfaCard report={report} />);
 
     await screen.findByText('没读到二次验证状态');
-    expect(slots.get('mfa-status')).toBeDefined();
+    // A refusal this card can show itself stays here; only session-level refusals reach the shell.
+    expect(screen.getByText('FORBIDDEN')).toBeTruthy();
+    expect(slots.get('mfa-status')).toHaveBeenLastCalledWith(null);
+  });
+
+  it('reads the state again when the inline retry is pressed', async () => {
+    let reads = 0;
+    handler = async (url) => {
+      if (url === '/api/v1/session/mfa') {
+        reads += 1;
+        return reads === 1
+          ? answered(403, { error: 'principal may not', code: 'FORBIDDEN' })
+          : answered(200, NOT_ENROLLED);
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+    const user = userEvent.setup();
+
+    render(<MfaCard report={report} />);
+
+    await screen.findByText('FORBIDDEN');
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('未开启');
+    expect(reads).toBe(2);
+    expect(screen.queryByText('FORBIDDEN')).toBeNull();
   });
 });

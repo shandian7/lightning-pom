@@ -13,7 +13,7 @@ import {
   Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearServiceLogs,
   createService,
@@ -26,6 +26,7 @@ import {
   stopService,
   updateService,
   type Agent,
+  type Failure,
   type Page,
   type ServiceActualState,
   type ServiceHealth,
@@ -36,6 +37,8 @@ import {
 } from '../../api/api';
 import { Can } from '../../permissions/PermissionProvider';
 import { t } from '../../i18n/i18n';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { ServiceFormDrawer, type ServiceFormValues } from './ServiceFormDrawer';
 
 /** The machine panel's constant-service card (M14-6). Read is READ_AGENTS; every write is MANAGE_SERVICES. */
@@ -43,8 +46,25 @@ export function ServiceCard(props: {
   agent: Agent;
   report: import('../../components/FailureAlert').Reporter;
 }) {
-  const onFailure = props.report('agent-services');
+  // The reporter is a fresh closure each render; the ref keeps the load effect from looping on it.
+  const readReporter = useRef(props.report('agent-services'));
+  readReporter.current = props.report('agent-services');
+  // Every service write (start/stop/restart/create/update/delete/clear) stays a shell alert.
+  const onWriteFailure = props.report('agent-services-write');
   const [page, setPage] = useState<Page<ConstantServiceView> | null>(null);
+  const [readFailures, setReadFailures] = useState<{ list?: Failure; logs?: Failure }>({});
+  const readFailuresRef = useRef<{ list?: Failure; logs?: Failure }>({});
+  const noteReadFailure = useCallback((key: 'list' | 'logs', failure: Failure | null) => {
+    const next = { ...readFailuresRef.current };
+    if (failure === null) {
+      delete next[key];
+    } else {
+      next[key] = failure;
+    }
+    readFailuresRef.current = next;
+    setReadFailures(next);
+    readReporter.current(escalatedFailure(Object.values(next)));
+  }, []);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ConstantServiceView | 'new' | null>(null);
@@ -54,6 +74,8 @@ export function ServiceCard(props: {
     null,
   );
   const [logsLoading, setLogsLoading] = useState(false);
+  // The row whose log read failed, so the inline retry re-opens that same service.
+  const logsTarget = useRef<ConstantServiceView | null>(null);
   const [clearing, setClearing] = useState<ConstantServiceView | null>(null);
   const [clearConfirm, setClearConfirm] = useState('');
 
@@ -62,12 +84,12 @@ export function ServiceCard(props: {
     const answer = await listServices(1, 200);
     setLoading(false);
     if (isFailure(answer)) {
-      onFailure(answer);
+      noteReadFailure('list', answer);
       return;
     }
-    onFailure(null);
+    noteReadFailure('list', null);
     setPage(answer);
-  }, [onFailure]);
+  }, [noteReadFailure]);
 
   useEffect(() => {
     void load();
@@ -83,10 +105,10 @@ export function ServiceCard(props: {
     const answer = await action();
     setBusyId(null);
     if (typeof answer !== 'boolean') {
-      onFailure(answer);
+      onWriteFailure(answer);
       return;
     }
-    onFailure(null);
+    onWriteFailure(null);
     await load();
   };
 
@@ -120,23 +142,25 @@ export function ServiceCard(props: {
     const answer =
       editing === 'new' ? await createService(body) : await updateService(editing.id, body);
     if (isFailure(answer)) {
-      onFailure(answer);
+      onWriteFailure(answer);
       return false;
     }
-    onFailure(null);
+    onWriteFailure(null);
     setEditing(null);
     await load();
     return true;
   };
 
   const openLogs = async (service: ConstantServiceView) => {
+    logsTarget.current = service;
     setLogsLoading(true);
     const answer = await readServiceLogs(service.id, 200);
     setLogsLoading(false);
     if (isFailure(answer)) {
-      onFailure(answer);
+      noteReadFailure('logs', answer);
       return;
     }
+    noteReadFailure('logs', null);
     setLogs({ service, view: answer });
   };
 
@@ -237,6 +261,16 @@ export function ServiceCard(props: {
         </Space>
       }
     >
+      <InlineFailures
+        failures={[readFailures.list, readFailures.logs]}
+        onRetry={() => {
+          void load();
+          const service = logsTarget.current;
+          if (service !== null && readFailures.logs !== undefined) {
+            void openLogs(service);
+          }
+        }}
+      />
       <Table
         rowKey="id"
         size="small"
@@ -272,7 +306,7 @@ export function ServiceCard(props: {
           const answer = await deleteService(deleting.id, confirmName);
           setBusyId(null);
           if (typeof answer !== 'boolean') {
-            onFailure(answer);
+            onWriteFailure(answer);
             return;
           }
           setDeleting(null);
@@ -294,7 +328,7 @@ export function ServiceCard(props: {
           }
           const answer = await clearServiceLogs(clearing.id, clearConfirm);
           if (typeof answer !== 'boolean') {
-            onFailure(answer);
+            onWriteFailure(answer);
             return;
           }
           setClearing(null);

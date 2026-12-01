@@ -7,6 +7,7 @@ import {
   viewBuildRelease,
   type BuildConfigView,
   type BuildReleaseView,
+  type Failure,
 } from '../../api/api';
 import { ReleaseModal } from './ReleaseModal';
 
@@ -150,5 +151,47 @@ describe('release progress polling', () => {
       await new Promise((resolve) => window.setTimeout(resolve, 1_600));
     });
     expect(viewBuildRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a failed agent read in the modal and re-reads it on retry', async () => {
+    const failure: Failure = {
+      kind: 'unknown',
+      code: 'INTERNAL_ERROR',
+      message: { text: 'control plane down' },
+    };
+    vi.mocked(listAgents)
+      .mockResolvedValueOnce(failure)
+      .mockResolvedValueOnce({
+        records: [
+          {
+            id: 'ag-1',
+            name: 'edge-1',
+            publicKeyFingerprint: 'SHA-256:one',
+            agentVersion: '1.0.0',
+            enrolledAtEpochMillis: 1,
+            lastSeenAtEpochMillis: 1,
+            revokedAtEpochMillis: null,
+          },
+        ],
+        total: 1,
+        size: 10,
+        current: 1,
+        pages: 1,
+      });
+
+    render(
+      <ReleaseModal
+        config={CONFIG}
+        run={{ id: 'run-1', buildNo: 8 }}
+        report={report}
+        onClose={() => {}}
+        onDone={() => {}}
+      />,
+    );
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(screen.queryByText('control plane down')).toBeNull());
+    expect(listAgents).toHaveBeenCalledTimes(2);
   });
 });

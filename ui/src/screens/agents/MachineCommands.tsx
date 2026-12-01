@@ -12,6 +12,7 @@ import {
   type AbortAnswer,
   type Agent,
   type CommandRun,
+  type Failure,
   type FiledInstruction,
   type RunningCommand,
   type RunningCommandsPage,
@@ -21,6 +22,8 @@ import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { Can } from '../../permissions/PermissionProvider';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { ResultView } from './ResultView';
@@ -32,8 +35,28 @@ import { instructionStateKey, runningEmptyKey } from './runKeys';
  */
 export function MachineCommands(props: { agent: Agent; report: Reporter }) {
   const { agent } = props;
-  const onFailure = props.report('machine');
+  // The reporter is a fresh closure each render; the ref keeps the read callbacks from looping on it.
+  const readReporter = useRef(props.report('machine'));
+  readReporter.current = props.report('machine');
+  // Abort, dispatch and the run poll are operations: their refusals keep going to the shell.
+  const onWriteFailure = props.report('machine-write');
   const [running, setRunning] = useState<RunningCommandsPage | null>(null);
+  const [readFailures, setReadFailures] = useState<{
+    running?: Failure;
+    instruction?: Failure;
+  }>({});
+  const readFailuresRef = useRef<{ running?: Failure; instruction?: Failure }>({});
+  const noteReadFailure = useCallback((key: 'running' | 'instruction', failure: Failure | null) => {
+    const next = { ...readFailuresRef.current };
+    if (failure === null) {
+      delete next[key];
+    } else {
+      next[key] = failure;
+    }
+    readFailuresRef.current = next;
+    setReadFailures(next);
+    readReporter.current(escalatedFailure(Object.values(next)));
+  }, []);
   const [reason, setReason] = useState('');
   const [dispatching, setDispatching] = useState(false);
   // Which row's abort is in flight, so one abort does not put every row into a loading state.
@@ -41,6 +64,8 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
   const [outcome, setOutcome] = useState<AbortAnswer | null>(null);
   const [instruction, setInstruction] = useState<FiledInstruction | null>(null);
   const [result, setResult] = useState<CommandRun | null>(null);
+  // The row whose filed stop the panel last asked about, so the inline retry re-asks that same row.
+  const askedInstruction = useRef<string | null>(null);
   // The poll chain is self-scheduled, so it needs its own life: a tab switched away or a machine switched
   // underneath must stop the timer and stop writing into the new machine's view.
   const mounted = useRef(true);
@@ -66,18 +91,22 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
   const reloadRunning = useCallback(async () => {
     const answer = await listRunningCommands(agent.id);
     if (isFailure(answer)) {
-      onFailure(answer);
+      noteReadFailure('running', answer);
       return false;
     }
-    onFailure(null);
+    noteReadFailure('running', null);
     setRunning(answer);
     return true;
-  }, [agent.id, onFailure]);
+  }, [agent.id, noteReadFailure]);
 
   useEffect(() => {
     setResult(null);
     setOutcome(null);
     setInstruction(null);
+    askedInstruction.current = null;
+    readFailuresRef.current = {};
+    setReadFailures({});
+    readReporter.current(null);
   }, [agent.id]);
 
   const {
@@ -91,15 +120,16 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
 
   const askInstruction = useCallback(
     async (commandId: string) => {
+      askedInstruction.current = commandId;
       const answer = await readFiledInstruction(agent.id, commandId);
       if (isFailure(answer)) {
-        onFailure(answer);
+        noteReadFailure('instruction', answer);
         return;
       }
-      onFailure(null);
+      noteReadFailure('instruction', null);
       setInstruction(answer);
     },
-    [agent.id, onFailure],
+    [agent.id, noteReadFailure],
   );
 
   const onAbort = useCallback(
@@ -107,9 +137,9 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       setAbortingId(commandId);
       const answer = await abortCommand(agent.id, commandId, reason);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWriteFailure(answer);
       } else {
-        onFailure(null);
+        onWriteFailure(null);
         setOutcome(answer);
         setInstruction(null);
         if (answer.outcome === 'recorded') {
@@ -118,7 +148,7 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       }
       setAbortingId(null);
     },
-    [agent.id, askInstruction, onFailure, reason],
+    [agent.id, askInstruction, onWriteFailure, reason],
   );
 
   const pollRun = useCallback(
@@ -133,10 +163,10 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
         return;
       }
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWriteFailure(answer);
         return;
       }
-      onFailure(null);
+      onWriteFailure(null);
       setResult(answer);
       if (!isTerminal(answer.status)) {
         const last = answer.events.at(-1);
@@ -152,7 +182,7 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
         }
       }
     },
-    [agent.id, onFailure],
+    [agent.id, onWriteFailure],
   );
 
   useEffect(() => {
@@ -185,7 +215,7 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
     }) => {
       const argv = values.argv.split('\n').filter((line) => line.length > 0);
       if (argv.length === 0) {
-        onFailure({
+        onWriteFailure({
           kind: 'unknown',
           code: null,
           message: { key: 'agents.dispatch.needFirstArg' },
@@ -197,7 +227,7 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       for (const line of (values.environment ?? '').split('\n').filter((l) => l.length > 0)) {
         const at = line.indexOf('=');
         if (at <= 0) {
-          onFailure({
+          onWriteFailure({
             kind: 'unknown',
             code: null,
             message: { key: 'agents.dispatch.badEnvLine' },
@@ -216,14 +246,14 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       });
       setDispatching(false);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWriteFailure(answer);
         return;
       }
-      onFailure(null);
+      onWriteFailure(null);
       void pollRun(answer.runId);
       void refreshRunning();
     },
-    [agent.id, onFailure, pollRun, refreshRunning],
+    [agent.id, onWriteFailure, pollRun, refreshRunning],
   );
 
   const runningColumns: TableProps<RunningCommand>['columns'] = [
@@ -283,6 +313,16 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
         }
       >
         <Flex vertical gap={12}>
+          <InlineFailures
+            failures={[readFailures.running, readFailures.instruction]}
+            onRetry={() => {
+              void refreshRunning();
+              const id = askedInstruction.current;
+              if (id !== null && readFailures.instruction !== undefined) {
+                void askInstruction(id);
+              }
+            }}
+          />
           <Alert
             type="info"
             showIcon

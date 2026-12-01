@@ -112,6 +112,58 @@ describe('the tenant variable card', () => {
     await waitFor(() => expect(calls).toContain('PUT /api/v1/tenant-variables/DB_HOST'));
   });
 
+  it('keeps a refused read beside the table and re-reads it on retry', async () => {
+    let reads = 0;
+    handler = async (url) => {
+      if (url.startsWith('/api/v1/tenant-variables')) {
+        reads += 1;
+        return reads === 1
+          ? answered(403, { error: 'principal may not READ_VARIABLES', code: 'FORBIDDEN' })
+          : answered(200, page(ROWS));
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+    const user = userEvent.setup();
+
+    render(<TenantVariablesCard report={report} />);
+
+    await screen.findByText('FORBIDDEN');
+    expect(slots.get('tenant-variables')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('API_TOKEN');
+    expect(reads).toBe(2);
+    expect(screen.queryByText('FORBIDDEN')).toBeNull();
+  });
+
+  it('keeps a write refusal in the shell slot', async () => {
+    handler = async (url, init) => {
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (init?.method === 'PUT') {
+        return answered(403, { error: 'principal may not WRITE_VARIABLES', code: 'FORBIDDEN' });
+      }
+      return answered(200, page([]));
+    };
+    const { report, slots } = reporter();
+    const user = userEvent.setup();
+
+    render(<TenantVariablesCard report={report} />);
+    await waitFor(() => expect(screen.getByLabelText('变量名')).toBeTruthy());
+    await user.type(screen.getByLabelText('变量名'), 'DB_HOST');
+    await user.type(screen.getByLabelText('值'), 'db.internal');
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
+
+    await waitFor(() =>
+      expect(slots.get('tenant-variable-write')?.mock.calls.at(-1)?.[0]).toMatchObject({
+        code: 'FORBIDDEN',
+      }),
+    );
+  });
+
   it('deletes through the confirm and reloads the list', async () => {
     const calls: string[] = [];
     handler = async (url, init) => {

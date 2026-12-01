@@ -14,6 +14,8 @@ import {
   type SwarmTaskView,
 } from '../../../api/api';
 import type { Reporter } from '../../../components/FailureAlert';
+import { InlineFailures } from '../../../components/InlineFailures';
+import { escalatedFailure } from '../../../components/failurePolicy';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t } from '../../../i18n/i18n';
 import { NodeActions } from './SwarmNodeDialogs';
@@ -27,7 +29,19 @@ import { SwarmLogsDrawer } from './SwarmLogsDrawer';
 
 export function SwarmPane(props: { agent: Agent; report: Reporter }) {
   const { agent } = props;
-  const onFailure = props.report('docker.swarm');
+  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
+  const readReporter = useRef(props.report('docker.swarm'));
+  readReporter.current = props.report('docker.swarm');
+  const [readFailures, setReadFailures] = useState<{
+    nodes?: Failure;
+    services?: Failure;
+    tasks?: Failure;
+  }>({});
+  const readFailuresRef = useRef<{
+    nodes?: Failure;
+    services?: Failure;
+    tasks?: Failure;
+  }>({});
   const [nodes, setNodes] = useState<SwarmNodeView[] | null>(null);
   const [services, setServices] = useState<SwarmServiceView[] | null>(null);
   const [tasks, setTasks] = useState<SwarmTaskView[] | null>(null);
@@ -62,24 +76,26 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
       return;
     }
     setLoaded(true);
-    let refused: Failure | null = null;
+    const next: { nodes?: Failure; services?: Failure; tasks?: Failure } = {};
     if (isFailure(nodeAnswer)) {
-      refused = nodeAnswer;
+      next.nodes = nodeAnswer;
     } else {
       setNodes(nodeAnswer.rows);
     }
     if (isFailure(serviceAnswer)) {
-      refused = refused ?? serviceAnswer;
+      next.services = serviceAnswer;
     } else {
       setServices(serviceAnswer.rows);
     }
     if (isFailure(taskAnswer)) {
-      refused = refused ?? taskAnswer;
+      next.tasks = taskAnswer;
     } else {
       setTasks(taskAnswer.rows);
     }
-    onFailure(refused);
-  }, [agent.id, onFailure]);
+    readFailuresRef.current = next;
+    setReadFailures(next);
+    readReporter.current(escalatedFailure(Object.values(next)));
+  }, [agent.id]);
 
   useEffect(() => {
     setLoaded(false);
@@ -205,6 +221,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
       <Typography.Title level={5} style={{ margin: 0 }}>
         {t('docker.swarm.nodes')}
       </Typography.Title>
+      <InlineFailures failures={[readFailures.nodes]} onRetry={() => void reload()} />
       <Table<SwarmNodeView>
         rowKey="id"
         size="small"
@@ -229,6 +246,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
           </Button>
         </Can>
       </Space>
+      <InlineFailures failures={[readFailures.services]} onRetry={() => void reload()} />
       <Table<SwarmServiceView>
         rowKey="id"
         size="small"
@@ -242,6 +260,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
       <Typography.Title level={5} style={{ margin: 0 }}>
         {t('docker.swarm.tasks')}
       </Typography.Title>
+      <InlineFailures failures={[readFailures.tasks]} onRetry={() => void reload()} />
       <Table<SwarmTaskView>
         rowKey="id"
         size="small"

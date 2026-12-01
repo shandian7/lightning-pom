@@ -21,6 +21,7 @@ import {
   listScriptTriggers,
   revokeScriptTrigger,
   type Agent,
+  type Failure,
   type Page,
   type ScriptTriggerState,
   type ScriptTriggerView,
@@ -28,6 +29,8 @@ import {
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 
@@ -40,9 +43,12 @@ import { Can } from '../../permissions/PermissionProvider';
  * from becoming an arbitrary command: the form collects them once, and the table then only reads them back.
  */
 export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
-  const onFailure = props.report('script-triggers');
+  const onRead = props.report('script-triggers');
+  // Minting and revoking a door are writes: their refusals still belong to the console's alert region.
+  const onWrite = props.report('script-trigger-write');
   const [rows, setRows] = useState<Page<ScriptTriggerView> | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [readFailures, setReadFailures] = useState<{ triggers?: Failure; agents?: Failure }>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [minted, setMinted] = useState<{ name: string; token: string } | null>(null);
@@ -52,25 +58,29 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const answer = await listScriptTriggers(props.script.id);
-    if (isFailure(answer)) {
-      onFailure(answer);
+    const [triggerAnswer, agentAnswer] = await Promise.all([
+      listScriptTriggers(props.script.id),
+      listAgents(1, 200),
+    ]);
+    const failures: { triggers?: Failure; agents?: Failure } = {};
+    if (isFailure(triggerAnswer)) {
+      failures.triggers = triggerAnswer;
     } else {
-      onFailure(null);
-      setRows(answer);
+      setRows(triggerAnswer);
     }
+    if (isFailure(agentAnswer)) {
+      failures.agents = agentAnswer;
+    } else {
+      setAgents(agentAnswer.records.filter((agent) => agent.revokedAtEpochMillis === null));
+    }
+    setReadFailures(failures);
+    // The doors and the machine picker keep their refusals here; only a shell decision goes further.
+    onRead(escalatedFailure(Object.values(failures)));
     setLoading(false);
-  }, [onFailure, props.script.id]);
+  }, [onRead, props.script.id]);
 
   useEffect(() => {
     void reload();
-    void (async () => {
-      const answer = await listAgents(1, 200);
-      if (isFailure(answer)) {
-        return;
-      }
-      setAgents(answer.records.filter((agent) => agent.revokedAtEpochMillis === null));
-    })();
   }, [reload]);
 
   const onCreate = useCallback(
@@ -96,16 +106,16 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
       });
       setBusy(null);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWrite(answer);
         return;
       }
-      onFailure(null);
+      onWrite(null);
       setMinted({ name: answer.trigger.name, token: answer.token });
       setNotice(t('scripts.triggers.created', { name: answer.trigger.name }));
       form.resetFields();
       void reload();
     },
-    [form, onFailure, props.script.id, reload],
+    [form, onWrite, props.script.id, reload],
   );
 
   const onRevoke = useCallback(
@@ -114,10 +124,10 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
       const answer = await revokeScriptTrigger(props.script.id, trigger.id);
       setBusy(null);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWrite(answer);
         return;
       }
-      onFailure(null);
+      onWrite(null);
       setNotice(
         t(answer.revoked ? 'scripts.triggers.revoked' : 'scripts.triggers.alreadyRevoked', {
           name: trigger.name,
@@ -125,7 +135,7 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
       );
       void reload();
     },
-    [onFailure, props.script.id, reload],
+    [onWrite, props.script.id, reload],
   );
 
   const columns: TableProps<ScriptTriggerView>['columns'] = [
@@ -241,6 +251,11 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
           {t('common.refresh')}
         </Button>
       </Space>
+
+      <InlineFailures
+        failures={[readFailures.triggers, readFailures.agents]}
+        onRetry={() => void reload()}
+      />
 
       <ReadableTable
         rowKey="id"

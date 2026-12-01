@@ -26,7 +26,7 @@ export const scriptsZh = {
   'scripts.argvTooLong': 'argv 最多 65536 字',
   'scripts.loading': '正在取脚本库…',
   'scripts.unread': '没读到脚本列表',
-  'scripts.empty': '这个租户还没有脚本',
+  'scripts.empty': '这个租户还没有脚本。新建后即可在流水线里调用。',
   'scripts.description': '说明',
   'scripts.updatedAt': '最近保存',
   'scripts.updatedBy': '保存人',

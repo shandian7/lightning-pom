@@ -26,7 +26,7 @@ export const scriptsEn = {
   'scripts.argvTooLong': 'The argv body is at most 65536 characters',
   'scripts.loading': 'Reading the script library…',
   'scripts.unread': 'The script list could not be read',
-  'scripts.empty': 'This tenant has no scripts yet',
+  'scripts.empty': 'No scripts in this tenant yet. Create one to call it from a pipeline.',
   'scripts.description': 'Description',
   'scripts.updatedAt': 'Last saved',
   'scripts.updatedBy': 'Saved by',

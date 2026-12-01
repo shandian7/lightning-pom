@@ -1,5 +1,12 @@
 import { Layout } from 'antd';
-import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import {
   RAIL_DEFAULT_WIDTH,
   RAIL_MAX_WIDTH,
@@ -14,6 +21,10 @@ import { ConsoleMenu } from './ConsoleMenu';
 import { TenantSwitcher } from './TenantSwitcher';
 
 const RAIL_KEYBOARD_STEP = 16;
+
+/** The compact tier's width, and how far it opens when the operator hovers or tabs into it. */
+const RAIL_COMPACT_WIDTH = 64;
+const RAIL_FLYOUT_WIDTH = 208;
 
 type RailRect = { left: number; top: number; height: number };
 
@@ -44,6 +55,8 @@ export function RailPane(props: {
   const railDrag = useRef<{ startX: number } | null>(null);
   const railFrame = useRef<number | null>(null);
   const pendingWidth = useRef<number | null>(null);
+  /** The compact tier hides the labels; hovering or focusing the rail opens them without a click. */
+  const [flyout, setFlyout] = useState(false);
 
   /** Move the guide with a composited transform; the rail itself stays where it is. */
   const paintGuide = useCallback((width: number) => {
@@ -87,6 +100,14 @@ export function RailPane(props: {
     },
     [],
   );
+
+  // Widening out of the compact tier closes the flyout again: an opened icon rail on a wide screen would
+  // sit beside the full-width rail it had replaced for no reason.
+  useEffect(() => {
+    if (!props.compact) {
+      setFlyout(false);
+    }
+  }, [props.compact]);
 
   // A drag cannot survive the sidebar collapsing (the handle disappears with it). Drop the gesture and
   // leave the rail at its remembered width rather than stranding a guide over the drawer layout.
@@ -174,24 +195,55 @@ export function RailPane(props: {
     commit(next);
   };
 
+  // The opened-labels affordance belongs to the compact tier only. Hovering a full-width rail must leave
+  // it exactly as it is: treating every hover as "opened" would put the overlay styles on the wide rail
+  // and drag its splitter out from under the pointer.
+  const flyoutOpen = props.compact && flyout;
+  const collapsed = props.compact && !flyout;
+  const siderWidth = collapsed ? RAIL_COMPACT_WIDTH : flyoutOpen ? RAIL_FLYOUT_WIDTH : railWidth;
+
   return (
     <>
       <Layout.Sider
         ref={railRef}
         theme="light"
-        className="lp-rail"
-        width={railWidth}
-        collapsedWidth={64}
-        collapsed={props.compact}
+        className={`lp-rail${collapsed ? ' lp-rail--compact' : ''}${flyoutOpen ? ' lp-rail--flyout' : ''}`}
+        width={siderWidth}
+        collapsedWidth={RAIL_COMPACT_WIDTH}
+        collapsed={false}
         trigger={null}
+        onMouseEnter={() => {
+          if (props.compact) {
+            setFlyout(true);
+          }
+        }}
+        onMouseLeave={() => setFlyout(false)}
+        onFocusCapture={() => {
+          if (props.compact) {
+            setFlyout(true);
+          }
+        }}
+        onBlurCapture={(event) => {
+          if (
+            event.relatedTarget instanceof Node &&
+            !event.currentTarget.contains(event.relatedTarget)
+          ) {
+            setFlyout(false);
+          }
+        }}
       >
         <TenantSwitcher
           tenant={props.tenant}
-          compact={props.compact}
+          compact={collapsed}
           report={props.report}
           onTenantChanged={props.onTenantChanged}
         />
-        <ConsoleMenu selected={props.selected} onSelect={props.onSelect} visible={props.visible} />
+        <ConsoleMenu
+          selected={props.selected}
+          onSelect={props.onSelect}
+          visible={props.visible}
+          inlineCollapsed={collapsed}
+        />
         {props.compact ? null : (
           <hr
             ref={railHandleRef}

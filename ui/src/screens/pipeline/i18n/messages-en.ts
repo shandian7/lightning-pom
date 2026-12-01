@@ -22,6 +22,8 @@ export const pipelineEn = {
   'pipelines.edit': 'Edit',
   'pipelines.copy': 'Copy',
   'pipelines.delete': 'Delete',
+  'pipelines.copySaved': 'Copied as "{name}".',
+  'pipelines.deleteDone': '"{name}" was deleted.',
   'pipelines.run': 'Run',
   'pipelines.cancel': 'Cancel',
   'pipelines.cancelConfirm': 'Cancel this run?',

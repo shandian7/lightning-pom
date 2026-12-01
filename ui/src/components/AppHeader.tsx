@@ -1,6 +1,5 @@
 import { MenuOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Button, Grid, Layout, Segmented, Typography } from 'antd';
-import { useTabVisibility } from '../hooks/useTabVisibility';
 import { t, type Locale } from '../i18n/i18n';
 import { usePermissions } from '../permissions/PermissionProvider';
 import type { ThemeMode } from '../theme';
@@ -20,11 +19,8 @@ import type { ThemeMode } from '../theme';
  * sidebar is gone - the nav hamburger appears here. Both halves wrap onto the next line instead of clipping,
  * so the header may grow taller below 768px but nothing in it becomes unreachable.
  *
- * <p>The right half also carries the one entry that is not a screen of its own: the upgrade entry. It is a
- * single link to the screen, not a picker - that screen already has the platform and agent sections as tabs,
- * and offering the same choice twice (once here, once there) makes the operator wonder which one counts. It is
- * rendered only when the session may use one of the sections, so a signed-in operator with neither grant never
- * sees a door to a 403.
+ * <p>The right half is deliberately only preferences: every screen, upgrades included, is reached through
+ * the console's navigation, so the header never competes with the menu for the same destination.
  */
 export function AppHeader(props: {
   mode: ThemeMode;
@@ -32,12 +28,9 @@ export function AppHeader(props: {
   locale: Locale;
   onSetLocale: (next: Locale) => void;
   onOpenMenu?: () => void;
-  onNavigate?: (route: string) => void;
 }) {
   const narrow = Grid.useBreakpoint().md === false;
   const permissions = usePermissions();
-  const canOpen = useTabVisibility(permissions);
-  const mayUpgrade = canOpen('upgrades');
   // With no permission snapshot the console draws a gate, not a drawer: a hamburger that opens nothing is
   // worse than no hamburger, so the button only exists when there is navigation behind it.
   const mayOpenMenu = permissions.loaded && permissions.permissions !== null;
@@ -71,17 +64,6 @@ export function AppHeader(props: {
         </div>
       </div>
       <div className="lp-header-right">
-        {/* The upgrade entry is the header's one functional entry, and a link rather than a picker: the
-            screen it opens already carries the platform/agent tabs. */}
-        {props.onNavigate !== undefined && mayUpgrade ? (
-          <Button
-            type="text"
-            icon={<ThunderboltOutlined />}
-            onClick={() => props.onNavigate?.('#/upgrades')}
-          >
-            {t('upgrade.menu')}
-          </Button>
-        ) : null}
         {/* Each language is named in its own language, not translated: an operator who cannot read the screen
             they are on must still be able to find their own. These two captions are therefore the only text
             in the console that does not come from the catalog. */}

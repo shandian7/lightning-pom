@@ -1,7 +1,8 @@
 import { Table, type TableProps } from 'antd';
 import { useMemo, type ReactNode } from 'react';
 import { useTablePreferences } from '../hooks/useTablePreferences';
-import { t } from '../i18n/i18n';
+import { t, type MessageKey } from '../i18n/i18n';
+import { ListSkeleton } from './ListSkeleton';
 import { TableToolbar, type ColumnOption } from './TableToolbar';
 import { TableViewCards } from './TableViewCards';
 
@@ -57,6 +58,8 @@ export function ReadableTable<T extends object>(
     tableUi?: boolean;
     /** Right-hand slot in the toolbar, normally the pager: controls left, paging right, one row. */
     toolbarExtra?: ReactNode;
+    /** Catalogue key naming the list for a screen reader; rendered as a visually hidden caption. */
+    tableLabelKey?: MessageKey;
   } & Omit<TableProps<T>, 'columns' | 'dataSource' | 'locale' | 'loading'>,
 ) {
   const {
@@ -68,6 +71,7 @@ export function ReadableTable<T extends object>(
     tableId,
     tableUi = true,
     toolbarExtra,
+    tableLabelKey,
     ...rest
   } = props;
   const declared = useMemo(() => (columns ?? []) as Column[], [columns]);
@@ -111,6 +115,11 @@ export function ReadableTable<T extends object>(
     [declared, ids],
   );
 
+  // A first read in flight is neither an empty answer nor a spinner floating over one: the rows are on
+  // their way. Six placeholder lines borrow the height of a real page so the arriving table does not jump
+  // the screen, and no false "no data" shows under the spinner.
+  const firstReadPending = reading === null && loading;
+
   const body =
     tableUi && prefs.view === 'cards' ? (
       <TableViewCards<T>
@@ -126,6 +135,11 @@ export function ReadableTable<T extends object>(
         loading={loading}
         columns={effectiveColumns}
         dataSource={reading ?? []}
+        caption={
+          tableLabelKey === undefined ? undefined : (
+            <span className="lp-visually-hidden">{t(tableLabelKey)}</span>
+          )
+        }
         locale={{
           emptyText: reading === null && unreadText !== undefined ? unreadText : emptyText,
         }}
@@ -135,7 +149,7 @@ export function ReadableTable<T extends object>(
     );
 
   if (!tableUi) {
-    return body;
+    return firstReadPending ? <ListSkeleton /> : body;
   }
   return (
     <>
@@ -146,7 +160,7 @@ export function ReadableTable<T extends object>(
         reset={reset}
         extra={toolbarExtra}
       />
-      {body}
+      {firstReadPending ? <ListSkeleton /> : body}
     </>
   );
 }

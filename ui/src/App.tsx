@@ -15,7 +15,7 @@ import { type Tab, tabFromHash } from './tabs';
 export { TABS, tabFromHash } from './tabs';
 export type { Tab } from './tabs';
 
-/** Each screen's own name for the document title; upgrades has no nav entry of its own. */
+/** Each screen's own name for the document title. */
 const TAB_TITLE: Record<Tab, MessageKey> = {
   home: 'nav.home',
   agents: 'nav.agents',
@@ -128,20 +128,9 @@ function Console(props: {
     },
     [clearFailures],
   );
-  // A deep link from the header's upgrade menu names a screen and one of its sections (`#/upgrades/agent`),
-  // so it cannot go through `onSelectTab`, which only knows a whole tab.
-  const onNavigate = useCallback(
-    (route: string) => {
-      window.location.hash = route;
-      setTab(tabFromHash(route));
-      clearFailures();
-    },
-    [clearFailures],
-  );
-
   // The permission snapshot is read by the header as well as the console, so it wraps both. Keyed by the
   // tenant: a tenant switch must refetch rather than carry the old tenant's grants into the new one. Before
-  // a session there is no tenant to ask about, and the header's own gate keeps its upgrade entry hidden.
+  // a session there is no tenant to ask about, so the shell stays renderable without a snapshot.
   const who = 'who' in screen ? screen.who : null;
   const shell = (
     <Layout className="lp-shell">
@@ -151,11 +140,10 @@ function Console(props: {
         locale={props.locale}
         onSetLocale={props.onSetLocale}
         onOpenMenu={screen.stage === 'signedIn' ? () => setNavOpen(true) : undefined}
-        onNavigate={screen.stage === 'signedIn' ? onNavigate : undefined}
       />
 
       {screen.stage === 'checking' ? (
-        <Layout.Content style={{ padding: 32 }}>
+        <Layout.Content className="lp-standby">
           <Spin description={t('app.checkingSession')} />
         </Layout.Content>
       ) : null}

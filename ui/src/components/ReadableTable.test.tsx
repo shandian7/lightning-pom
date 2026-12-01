@@ -51,12 +51,26 @@ describe('a readable table', () => {
     expect(screen.queryByText('没有数据')).toBeNull();
   });
 
-  it('overlays its in-flight flag', () => {
+  it('draws a skeleton for a first read in flight, never a false empty state', () => {
     render(
       <ReadableTable<Row>
         reading={null}
         loading
         unreadText="正在读取…"
+        emptyText="没有数据"
+        columns={columns}
+      />,
+    );
+    expect(document.querySelector('.ant-skeleton')).not.toBeNull();
+    expect(screen.queryByText('没有数据')).toBeNull();
+  });
+
+  it('overlays its in-flight flag on the rows already on screen', () => {
+    render(
+      <ReadableTable<Row>
+        rowKey="name"
+        reading={[{ name: 'agent-1' }]}
+        loading
         emptyText="没有数据"
         columns={columns}
       />,

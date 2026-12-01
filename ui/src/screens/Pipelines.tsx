@@ -3,6 +3,7 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
+  EllipsisOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -12,10 +13,11 @@ import {
 } from '@ant-design/icons';
 import {
   Alert,
+  App as AntApp,
   Button,
   Card,
   Descriptions,
-  Empty,
+  Dropdown,
   Input,
   InputNumber,
   Modal,
@@ -29,7 +31,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   copyPipeline,
@@ -76,6 +78,7 @@ import {
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import { InlineFailures } from '../components/InlineFailures';
+import { ListSkeleton } from '../components/ListSkeleton';
 import { escalatedFailure } from '../components/failurePolicy';
 import { t, type MessageKey } from '../i18n/i18n';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
@@ -202,6 +205,9 @@ function PipelineList(props: {
   const [copying, setCopying] = useState<PipelineDefinitionSummaryView | null>(null);
   const [copyName, setCopyName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  // Write actions close silently otherwise; a short confirmation is the difference between "did it work"
+  // and a refreshed table nobody trusts.
+  const { message } = AntApp.useApp();
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -247,12 +253,13 @@ function PipelineList(props: {
     props.onOpen(`runs/${id}/${answer.id}`);
   };
 
-  const remove = async (id: string) => {
-    setBusy(id);
-    const answer = await deletePipeline(id);
+  const remove = async (row: PipelineDefinitionSummaryView) => {
+    setBusy(row.id);
+    const answer = await deletePipeline(row.id);
     setBusy(null);
     if (isFailure(answer)) return onWriteFailure(answer);
     onWriteFailure(null);
+    message.success(t('pipelines.deleteDone', { name: row.name }));
     void refresh();
   };
 
@@ -272,6 +279,7 @@ function PipelineList(props: {
     setBusy(null);
     if (isFailure(answer)) return onWriteFailure(answer);
     onWriteFailure(null);
+    message.success(t('pipelines.copySaved', { name: copyName }));
     setCopying(null);
     setCopyName('');
     void refresh();
@@ -302,58 +310,84 @@ function PipelineList(props: {
     {
       title: t('common.actions'),
       key: 'actions',
-      render: (_: unknown, row: PipelineDefinitionSummaryView) => (
-        <Space wrap>
-          <Can action="READ_PIPELINE_DETAILS">
-            <Button onClick={() => props.onOpen(row.id)}>{t('common.detail')}</Button>
-          </Can>
-          <Can action="RUN_PIPELINES">
-            <Button
-              type="primary"
-              icon={<PlayCircleOutlined />}
-              loading={busy === row.id}
-              disabled={!row.enabled}
-              onClick={() => void run(row.id)}
-            >
-              {t('pipelines.run')}
-            </Button>
-            <Button
-              loading={busy === row.id}
-              disabled={!row.enabled}
-              onClick={() => void dryRun(row.id)}
-            >
-              {t('pipelines.dryRunAction')}
-            </Button>
-          </Can>
-          <Can action="MANAGE_PIPELINES">
-            <Button
-              icon={<EditOutlined />}
-              aria-label={t('pipelines.edit')}
-              onClick={() =>
-                void getPipeline(row.id).then((answer) => {
-                  if (!isFailure(answer)) setEditor(answer);
-                })
-              }
-            />
-            <Button
-              icon={<CopyOutlined />}
-              aria-label={t('pipelines.copy')}
-              onClick={() => {
-                setCopying(row);
-                setCopyName(`${row.name}-copy`);
-              }}
-            />
-            <Popconfirm title={`${t('pipelines.delete')}?`} onConfirm={() => void remove(row.id)}>
+      render: (_: unknown, row: PipelineDefinitionSummaryView) => {
+        // The two actions an operator reaches for sit in the row; the occasional ones (dry run, edit,
+        // copy) sit behind one menu. Delete stays out of that menu on purpose - a destructive step should
+        // not hide behind the same affordance as a routine one.
+        const moreItems: { key: string; icon: ReactNode; label: string; disabled?: boolean }[] = [];
+        if (permissions.can('RUN_PIPELINES')) {
+          moreItems.push({
+            key: 'dry-run',
+            // The icon is decoration: without aria-hidden its own aria-label ("redo") would be read
+            // out before the item's label.
+            icon: <RedoOutlined aria-hidden="true" />,
+            label: t('pipelines.dryRunAction'),
+            disabled: !row.enabled || busy === row.id,
+          });
+        }
+        if (permissions.can('MANAGE_PIPELINES')) {
+          moreItems.push({
+            key: 'edit',
+            icon: <EditOutlined aria-hidden="true" />,
+            label: t('pipelines.edit'),
+          });
+          moreItems.push({
+            key: 'copy',
+            icon: <CopyOutlined aria-hidden="true" />,
+            label: t('pipelines.copy'),
+          });
+        }
+        return (
+          <Space wrap>
+            <Can action="READ_PIPELINE_DETAILS">
+              <Button onClick={() => props.onOpen(row.id)}>{t('common.detail')}</Button>
+            </Can>
+            <Can action="RUN_PIPELINES">
               <Button
-                danger
-                icon={<DeleteOutlined />}
-                aria-label={t('pipelines.delete')}
+                type="primary"
+                icon={<PlayCircleOutlined />}
                 loading={busy === row.id}
-              />
-            </Popconfirm>
-          </Can>
-        </Space>
-      ),
+                disabled={!row.enabled}
+                onClick={() => void run(row.id)}
+              >
+                {t('pipelines.run')}
+              </Button>
+            </Can>
+            {moreItems.length > 0 ? (
+              <Dropdown
+                trigger={['hover', 'click']}
+                menu={{
+                  items: moreItems,
+                  onClick: ({ key }) => {
+                    if (key === 'dry-run') {
+                      void dryRun(row.id);
+                    } else if (key === 'edit') {
+                      void getPipeline(row.id).then((answer) => {
+                        if (!isFailure(answer)) setEditor(answer);
+                      });
+                    } else if (key === 'copy') {
+                      setCopying(row);
+                      setCopyName(`${row.name}-copy`);
+                    }
+                  },
+                }}
+              >
+                <Button icon={<EllipsisOutlined />} aria-label={t('common.more')} />
+              </Dropdown>
+            ) : null}
+            <Can action="MANAGE_PIPELINES">
+              <Popconfirm title={`${t('pipelines.delete')}?`} onConfirm={() => void remove(row)}>
+                <Button
+                  danger
+                  icon={<DeleteOutlined />}
+                  aria-label={t('pipelines.delete')}
+                  loading={busy === row.id}
+                />
+              </Popconfirm>
+            </Can>
+          </Space>
+        );
+      },
     },
   ];
 
@@ -361,40 +395,57 @@ function PipelineList(props: {
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
-        <Space wrap>
-          <Typography.Title level={3}>{t('pipelines.title')}</Typography.Title>
-          <Can action="MANAGE_PIPELINES">
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor('new')}>
-              {t('pipelines.create')}
-            </Button>
-          </Can>
-          <Can action="READ_PIPELINE_DETAILS">
-            <Button onClick={props.onOpenTemplates}>{t('pipelines.templates.title')}</Button>
-          </Can>
-          <Can action="MANAGE_PIPELINE_GRANTS">
-            <Button onClick={props.onOpenGrants}>{t('pipelines.grants.title')}</Button>
-          </Can>
-          {permissions.permissions?.platformAdmin === true ||
-          permissions.can('MANAGE_PIPELINE_QUOTA') ? (
-            <Button onClick={props.onOpenAdmission}>{t('pipelines.admission.title')}</Button>
-          ) : null}
-          <Input.Search
-            allowClear
-            placeholder={t('common.name')}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            onSearch={() => void refresh()}
+        <div className="lp-toolbar">
+          <Space wrap>
+            <Typography.Title level={3}>{t('pipelines.title')}</Typography.Title>
+            <Can action="MANAGE_PIPELINES">
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor('new')}>
+                {t('pipelines.create')}
+              </Button>
+            </Can>
+          </Space>
+          <Space wrap>
+            <Can action="READ_PIPELINE_DETAILS">
+              <Button onClick={props.onOpenTemplates}>{t('pipelines.templates.title')}</Button>
+            </Can>
+            <Can action="MANAGE_PIPELINE_GRANTS">
+              <Button onClick={props.onOpenGrants}>{t('pipelines.grants.title')}</Button>
+            </Can>
+            {permissions.permissions?.platformAdmin === true ||
+            permissions.can('MANAGE_PIPELINE_QUOTA') ? (
+              <Button onClick={props.onOpenAdmission}>{t('pipelines.admission.title')}</Button>
+            ) : null}
+            <Input.Search
+              allowClear
+              placeholder={t('common.name')}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onSearch={() => void refresh()}
+            />
+            <Button
+              icon={<ReloadOutlined />}
+              aria-label={t('common.refresh')}
+              loading={loading}
+              onClick={() => void refresh()}
+            />
+          </Space>
+        </div>
+        {/* The first read in flight is a skeleton, not a spinner over an empty table that reads as "no
+            pipelines yet" before the answer has landed. When the answer lands empty, the table's own
+            empty slot carries the sentence - one illustration, not two stacked. */}
+        {loading && page === null ? (
+          <ListSkeleton />
+        ) : (
+          <Table
+            rowKey="id"
+            loading={loading}
+            dataSource={page?.records ?? []}
+            columns={columns}
+            pagination={false}
+            locale={{ emptyText: t('pipelines.empty') }}
+            caption={<span className="lp-visually-hidden">{t('pipelines.title')}</span>}
           />
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
-        </Space>
-        {page && page.records.length === 0 ? <Empty description={t('pipelines.empty')} /> : null}
-        <Table
-          rowKey="id"
-          loading={loading}
-          dataSource={page?.records ?? []}
-          columns={columns}
-          pagination={false}
-        />
+        )}
         <Space>
           <Pagination
             current={current}

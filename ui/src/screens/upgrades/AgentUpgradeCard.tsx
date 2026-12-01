@@ -1,7 +1,9 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Flex, Select, Space, Spin, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { isFailure, listAgents, type Agent } from '../../api/api';
+import { isFailure, listAgents, type Agent, type Failure } from '../../api/api';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { UpgradePanel } from '../agents/UpgradePanel';
@@ -20,6 +22,7 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
   const onFailure = props.report('upgrades.agent');
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -28,7 +31,8 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
     const first = await listAgents(1, PAGE_SIZE);
     if (isFailure(first)) {
       setLoading(false);
-      onFailure(first);
+      setReadFailure(first);
+      onFailure(escalatedFailure([first]));
       return;
     }
     let all = [...first.records];
@@ -49,7 +53,8 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
       for (const answer of batch) {
         if (isFailure(answer)) {
           setLoading(false);
-          onFailure(answer);
+          setReadFailure(answer);
+          onFailure(escalatedFailure([answer]));
           return;
         }
         nextRecords.push(...answer.records);
@@ -58,6 +63,7 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
       setAgents(all);
     }
     setLoading(false);
+    setReadFailure(null);
     onFailure(null);
   }, [onFailure]);
 
@@ -78,6 +84,7 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+      <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       <Flex align="center" gap={12} wrap>
         <Select
           style={{ minWidth: 300 }}

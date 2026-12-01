@@ -30,7 +30,7 @@ export function NewDirModal(props: {
   onCreated: (name: string) => void;
 }) {
   const { assetId, directory, open, report, onClose, onCreated } = props;
-  const onRead = report('asset-files');
+  const onWrite = report('asset-files-write');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -54,12 +54,12 @@ export function NewDirModal(props: {
     const answer = await mkdirAssetDirectory(assetId, join(directory, trimmed));
     setBusy(false);
     if (answer !== true) {
-      onRead(answer);
+      onWrite(answer);
       return;
     }
-    onRead(null);
+    onWrite(null);
     onCreated(trimmed);
-  }, [assetId, busy, directory, name, onCreated, onRead]);
+  }, [assetId, busy, directory, name, onCreated, onWrite]);
 
   return (
     <Modal
@@ -90,7 +90,7 @@ export function RenameModal(props: {
   onRenamed: (from: string, to: string) => void;
 }) {
   const { assetId, directory, entry, report, onClose, onRenamed } = props;
-  const onRead = report('asset-files');
+  const onWrite = report('asset-files-write');
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -111,12 +111,12 @@ export function RenameModal(props: {
     const answer = await renameAssetEntry(assetId, join(directory, entry.name), newName.trim());
     setBusy(false);
     if (answer !== true) {
-      onRead(answer);
+      onWrite(answer);
       return;
     }
-    onRead(null);
+    onWrite(null);
     onRenamed(entry.name, newName.trim());
-  }, [assetId, busy, directory, entry, newName, onRead, onRenamed]);
+  }, [assetId, busy, directory, entry, newName, onWrite, onRenamed]);
 
   return (
     <Modal
@@ -147,7 +147,7 @@ export function ChmodModal(props: {
   onDone: (name: string, mode: string) => void;
 }) {
   const { assetId, directory, entry, report, onClose, onDone } = props;
-  const onRead = report('asset-files');
+  const onWrite = report('asset-files-write');
   const [mode, setMode] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -168,12 +168,12 @@ export function ChmodModal(props: {
     const answer = await chmodAssetEntry(assetId, join(directory, entry.name), `0${mode}`);
     setBusy(false);
     if (answer !== true) {
-      onRead(answer);
+      onWrite(answer);
       return;
     }
-    onRead(null);
+    onWrite(null);
     onDone(entry.name, `0${mode}`);
-  }, [assetId, busy, directory, entry, mode, onDone, onRead]);
+  }, [assetId, busy, directory, entry, mode, onDone, onWrite]);
 
   return (
     <Modal
@@ -218,7 +218,7 @@ export function ExtractModal(props: {
   onDone: (report: AssetExtractReport) => void;
 }) {
   const { assetId, directory, entry, report, onClose, onDone } = props;
-  const onRead = report('asset-files');
+  const onWrite = report('asset-files-write');
   const [target, setTarget] = useState('');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -248,12 +248,12 @@ export function ExtractModal(props: {
     );
     setBusy(false);
     if (isFailure(answer)) {
-      onRead(answer);
+      onWrite(answer);
       return;
     }
-    onRead(null);
+    onWrite(null);
     onDone(answer);
-  }, [assetId, busy, directory, entry, onDone, onRead, replace, target]);
+  }, [assetId, busy, directory, entry, onDone, onWrite, replace, target]);
 
   return (
     <Modal
@@ -293,7 +293,7 @@ export function CompressModal(props: {
   onDone: (written: AssetWritten) => void;
 }) {
   const { assetId, directory, open, entries, report, onClose, onDone } = props;
-  const onRead = report('asset-files');
+  const onWrite = report('asset-files-write');
   const [target, setTarget] = useState('');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -323,12 +323,12 @@ export function CompressModal(props: {
     );
     setBusy(false);
     if (isFailure(answer)) {
-      onRead(answer);
+      onWrite(answer);
       return;
     }
-    onRead(null);
+    onWrite(null);
     onDone(answer);
-  }, [assetId, busy, directory, entries, onDone, onRead, replace, target]);
+  }, [assetId, busy, directory, entries, onDone, onWrite, replace, target]);
 
   return (
     <Modal

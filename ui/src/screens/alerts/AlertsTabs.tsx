@@ -2,12 +2,14 @@ import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button, Select, Space, Tabs } from 'antd';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';
+import { InlineFailures } from '../../components/InlineFailures';
 import type { TableProps } from 'antd';
 import type {
   AlertChannelView,
   AlertDeliveryView,
   AlertEventView,
   AlertRuleView,
+  Failure,
   PageOf,
 } from '../../api/api';
 import { t } from '../../i18n/i18n';
@@ -15,14 +17,19 @@ import { AlertSeverityChart, DeliveryStatusChart } from '../../components/charts
 
 type PageSetter = (current: number, size: number) => void;
 
+export type AlertTabKey = 'rules' | 'events' | 'channels' | 'deliveries';
+
 /**
  * The four alert tabs. Each pane is the same shape - a table over one server page plus its pager - and
  * the events pane adds the rule filter in front. The columns arrive prebuilt; the pagers write straight
- * back into the screen's page state, which is what re-reads from the server.
+ * back into the screen's page state, which is what re-reads from the server. A refused read stays beside
+ * the table it emptied, with the retry that re-issues that same read.
  */
 export function AlertsTabs(props: {
   tab: string;
   onTab: (key: string) => void;
+  failures: Partial<Record<AlertTabKey, Failure>>;
+  onRetry: (key: AlertTabKey) => void;
   rules: PageOf<AlertRuleView> | null;
   ruleColumns: TableProps<AlertRuleView>['columns'];
   onRulesPage: PageSetter;
@@ -48,6 +55,10 @@ export function AlertsTabs(props: {
           label: t('alerts.tab.rules'),
           children: (
             <>
+              <InlineFailures
+                failures={[props.failures.rules]}
+                onRetry={() => props.onRetry('rules')}
+              />
               <AlertSeverityChart rules={props.rules?.records ?? []} />
               <ReadableTable<AlertRuleView>
                 rowKey="id"
@@ -71,6 +82,10 @@ export function AlertsTabs(props: {
           label: t('alerts.tab.events'),
           children: (
             <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+              <InlineFailures
+                failures={[props.failures.events]}
+                onRetry={() => props.onRetry('events')}
+              />
               <Select
                 allowClear
                 aria-label={t('alerts.filterRule')}
@@ -105,6 +120,10 @@ export function AlertsTabs(props: {
           label: t('alerts.tab.channels'),
           children: (
             <>
+              <InlineFailures
+                failures={[props.failures.channels]}
+                onRetry={() => props.onRetry('channels')}
+              />
               <ReadableTable<AlertChannelView>
                 rowKey="id"
                 size="small"
@@ -127,6 +146,10 @@ export function AlertsTabs(props: {
           label: t('alerts.tab.deliveries'),
           children: (
             <>
+              <InlineFailures
+                failures={[props.failures.deliveries]}
+                onRetry={() => props.onRetry('deliveries')}
+              />
               <DeliveryStatusChart deliveries={props.deliveries?.records ?? []} />
               <ReadableTable<AlertDeliveryView>
                 rowKey="id"

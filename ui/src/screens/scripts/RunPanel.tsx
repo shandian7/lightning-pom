@@ -19,11 +19,14 @@ import {
   getScriptRun,
   type Agent,
   type CommandRun,
+  type Failure,
   type ScriptView,
 } from '../../api/api';
 import { isTerminal } from '../../api/runs';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { BODY_STYLE, COMMAND_RUN_STATUS_COLOR } from './constants';
@@ -60,6 +63,8 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
 
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [agentsUnread, setAgentsUnread] = useState(false);
+  const [agentsAttempt, setAgentsAttempt] = useState(0);
+  const [readFailures, setReadFailures] = useState<{ agents?: Failure }>({});
   const [agentId, setAgentId] = useState<string | null>(null);
   const [executing, setExecuting] = useState(false);
   const [result, setResult] = useState<CommandRun | null>(null);
@@ -72,11 +77,13 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         return;
       }
       if (isFailure(answer)) {
-        onAgentsFailure(answer);
+        setReadFailures({ agents: answer });
         setAgents([]);
         setAgentsUnread(true);
+        onAgentsFailure(escalatedFailure([answer]));
         return;
       }
+      setReadFailures({});
       onAgentsFailure(null);
       setAgents(answer.records);
       setAgentId(answer.records.find((agent) => agent.revokedAtEpochMillis === null)?.id ?? null);
@@ -84,7 +91,7 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
     return () => {
       live = false;
     };
-  }, [onAgentsFailure]);
+  }, [onAgentsFailure, agentsAttempt]);
 
   const localFailure = useCallback(
     (key: 'scripts.badLine' | 'scripts.runNeedsAgent', detail?: string) => {
@@ -206,6 +213,11 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         {t(props.script.kind === 'ARGV' ? 'scripts.runArgvHint' : 'scripts.runBodyHint')}
       </Typography.Paragraph>
       <pre style={{ ...BODY_STYLE, maxHeight: 180 }}>{props.script.body}</pre>
+
+      <InlineFailures
+        failures={[readFailures.agents]}
+        onRetry={() => setAgentsAttempt((value) => value + 1)}
+      />
 
       <Form
         form={form}

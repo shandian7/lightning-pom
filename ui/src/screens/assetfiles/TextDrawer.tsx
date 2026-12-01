@@ -6,8 +6,11 @@ import {
   readAssetFileText,
   writeAssetFileText,
   type AssetTextFile,
+  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 
 /**
@@ -24,8 +27,11 @@ export function TextDrawer(props: {
   onLoaded: () => void;
 }) {
   const { assetId, path, report, onClose, onSaved, onLoaded } = props;
-  const onText = report('asset-file');
+  const onRead = report('asset-file');
+  // The save is a write and keeps the global slot; only the file's own read stays in the drawer.
+  const onWrite = report('asset-file-write');
   const [text, setText] = useState<AssetTextFile | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [draft, setDraft] = useState('');
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -35,20 +41,23 @@ export function TextDrawer(props: {
       const answer = await readAssetFileText(assetId, target);
       onLoaded();
       if (isFailure(answer)) {
-        onText(answer);
+        setReadFailure(answer);
+        onRead(escalatedFailure([answer]));
         return;
       }
-      onText(null);
+      setReadFailure(null);
+      onRead(null);
       setText(answer);
       setDraft(answer.content);
       setConflict(false);
     },
-    [assetId, onLoaded, onText],
+    [assetId, onLoaded, onRead],
   );
 
   useEffect(() => {
     if (path === null) {
       setText(null);
+      setReadFailure(null);
       return;
     }
     void readText(path);
@@ -62,22 +71,22 @@ export function TextDrawer(props: {
     const answer = await writeAssetFileText(assetId, text.path, draft, text.sha256);
     setSaving(false);
     if (isFailure(answer)) {
-      onText(answer);
+      onWrite(answer);
       if (answer.code === 'CONFLICT') {
         setConflict(true);
       }
       return;
     }
-    onText(null);
+    onWrite(null);
     setConflict(false);
     setText({ ...text, content: draft, sha256: answer.sha256, size: answer.size });
     onSaved(text.path);
-  }, [assetId, draft, onSaved, onText, text]);
+  }, [assetId, draft, onSaved, onWrite, text]);
 
   return (
     <Drawer
-      title={text?.path ?? t('assets.files.textTitle')}
-      open={text !== null}
+      title={text?.path ?? path ?? t('assets.files.textTitle')}
+      open={path !== null}
       size={820}
       onClose={onClose}
       extra={
@@ -94,7 +103,12 @@ export function TextDrawer(props: {
         )
       }
     >
-      {text === null ? null : (
+      {text === null ? (
+        // The drawer opened on the path, so a refused read has a place to say so and a retry beside it.
+        path === null ? null : (
+          <InlineFailures failures={[readFailure]} onRetry={() => void readText(path)} />
+        )
+      ) : (
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <Space size={12} wrap>
             <Typography.Text type="secondary">

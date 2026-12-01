@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DockerCard } from './DockerCard';
 import type { Reporter } from '../../../components/FailureAlert';
@@ -477,13 +477,19 @@ describe('the images tab', () => {
 
   /**
    * A machine without docker answers 409, and a refusal is an answer: the table settles on its empty state
-   * and the reason travels through the failure slot. Before this, the spinner's condition was "nothing has
-   * been read", so any refusal - 409, 502, 504, 503 - left the pane spinning forever.
+   * and the reason stays beside the table it belongs to. Before this, the spinner's condition was "nothing
+   * has been read", so any refusal - 409, 502, 504, 503 - left the pane spinning forever. The retry is the
+   * same read, not a second request path.
    */
   it('settles the containers table when the engine refuses the read', async () => {
+    write.mockClear();
+    let reads = 0;
     handler = async (url) => {
       if (url.includes('/docker/containers')) {
-        return json({ error: 'docker is not supported', code: 'DOCKER_NOT_SUPPORTED' }, 409);
+        reads += 1;
+        return reads === 1
+          ? json({ error: 'docker is not supported', code: 'DOCKER_NOT_SUPPORTED' }, 409)
+          : containers('running');
       }
       return json([]);
     };
@@ -493,14 +499,93 @@ describe('the images tab', () => {
       </GrantAll>,
     );
 
-    await waitFor(() =>
-      expect(
-        write.mock.calls.some(
-          (call) => (call[0] as { code?: string })?.code === 'DOCKER_NOT_SUPPORTED',
-        ),
-      ).toBe(true),
-    );
-    await screen.findByText('这台机器的引擎没有列出任何容器');
+    await screen.findByText('DOCKER_NOT_SUPPORTED');
+    expect(document.querySelector('.lp-inline-failures')).not.toBeNull();
     expect(document.querySelector('.ant-table-loading')).toBeNull();
+    // A read-level refusal is not the shell's: nothing reaches the global slot.
+    expect(
+      write.mock.calls.some(
+        (call) => (call[0] as { code?: string })?.code === 'DOCKER_NOT_SUPPORTED',
+      ),
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('web');
+    expect(reads).toBeGreaterThan(1);
+    expect(document.querySelector('.lp-inline-failures')).toBeNull();
+  });
+});
+
+describe('the networks tab', () => {
+  it('keeps a refused network read beside its table and re-reads on retry', async () => {
+    let reads = 0;
+    handler = async (url) => {
+      if (url.endsWith('/docker/networks')) {
+        reads += 1;
+        return reads === 1
+          ? json({ error: 'no engine', code: 'DOCKER_NOT_SUPPORTED' }, 409)
+          : json([{ id: 'n1', name: 'bridge', driver: 'bridge', scope: 'local' }]);
+      }
+      if (url.includes('/docker/containers')) {
+        return containers('running');
+      }
+      return json([]);
+    };
+    render(
+      <GrantAll>
+        <DockerCard agent={AGENT} report={report} />
+      </GrantAll>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: '网络' }));
+    await screen.findByText('DOCKER_NOT_SUPPORTED');
+    expect(document.querySelector('.lp-inline-failures')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    expect((await screen.findAllByText('bridge')).length).toBeGreaterThan(0);
+    expect(reads).toBeGreaterThan(1);
+  });
+});
+
+describe('the image list', () => {
+  it('keeps a refused image read beside its table and re-reads on retry', async () => {
+    let reads = 0;
+    handler = async (url) => {
+      if (url.endsWith('/docker/images')) {
+        reads += 1;
+        return reads === 1
+          ? json({ error: 'no engine', code: 'DOCKER_NOT_SUPPORTED' }, 409)
+          : json([
+              {
+                id: 'i-1',
+                repoTags: ['nginx:1.27'],
+                sizeBytes: 1,
+                createdEpochSeconds: 1_700_000_000,
+              },
+            ]);
+      }
+      if (url.includes('/docker/containers')) {
+        return containers('running');
+      }
+      if (url.startsWith('/api/v1/docker-registries')) {
+        return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+      }
+      return json([]);
+    };
+    render(
+      <GrantAll>
+        <DockerCard agent={AGENT} report={report} />
+      </GrantAll>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: '镜像' }));
+    await screen.findByText('DOCKER_NOT_SUPPORTED');
+
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('nginx:1.27');
+    expect(reads).toBeGreaterThan(1);
   });
 });

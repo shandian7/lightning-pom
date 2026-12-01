@@ -113,13 +113,26 @@ describe('the machine resource history', () => {
     expect(to - from).toBe(7 * 24 * 60 * 60 * 1000);
   });
 
-  it('hands a refusal to its slot and keeps the card quiet', async () => {
-    handler = async () => answered(503, { error: 'no history', code: 'INTERNAL_ERROR' });
+  it('keeps a refusal beside the chart and re-reads on retry', async () => {
+    let reads = 0;
+    handler = async () => {
+      reads += 1;
+      return reads === 1
+        ? answered(503, { error: 'no history', code: 'INTERNAL_ERROR' })
+        : answered(200, history([point(Date.now(), 10, 50, 60)]));
+    };
     const { report, slot } = reporter();
     render(<MetricHistoryCard agent={AGENT} report={report} />);
 
-    await waitFor(() => expect(slot).toHaveBeenCalled());
-    expect(slot.mock.calls.some(([answer]) => answer !== null)).toBe(true);
+    await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
+    // A read-level refusal is not the shell's: only the cleared answer reaches the global slot.
+    expect(slot.mock.calls.every(([answer]) => answer === null)).toBe(true);
     expect(screen.queryByLabelText('CPU 历史曲线')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    expect(await screen.findByLabelText('CPU 历史曲线')).not.toBeNull();
+    expect(reads).toBeGreaterThan(1);
+    expect(document.querySelector('.lp-inline-failures')).toBeNull();
   });
 });

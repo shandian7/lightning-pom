@@ -7,8 +7,11 @@ import {
   type BuildConfigView,
   type BuildReleaseStepView,
   type BuildReleaseView,
+  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
@@ -37,6 +40,7 @@ export function ReleaseStepsDrawer(props: {
   onClose: () => void;
 }) {
   const onReadFailure = props.report('build-release-steps');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [steps, setSteps] = useState<BuildReleaseStepView[] | null>(null);
   const [loading, setLoading] = useState(true);
   const cursor = useRef(0);
@@ -54,9 +58,11 @@ export function ReleaseStepsDrawer(props: {
           limit: PAGE_LIMIT,
         });
         if (isFailure(answer)) {
-          onReadFailure(answer);
+          setReadFailure(answer);
+          onReadFailure(escalatedFailure([answer]));
           return;
         }
+        setReadFailure(null);
         onReadFailure(null);
         if (answer.length === 0) {
           // An empty first answer is a real read, not "not read yet": it must leave the unread
@@ -161,6 +167,7 @@ export function ReleaseStepsDrawer(props: {
       }
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <InlineFailures failures={[readFailure]} onRetry={() => void read()} />
         <ReadableTable
           rowKey="sequence"
           size="small"

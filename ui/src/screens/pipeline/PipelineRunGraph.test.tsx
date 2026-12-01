@@ -311,4 +311,46 @@ describe('pipeline run graph', () => {
     await userEvent.click(screen.getByRole('button', { name: '显示全部' }));
     expect(screen.getByText(/可见 151 \/ 共 151 个阶段/)).toBeTruthy();
   });
+
+  it('keeps a failed graph read in the card and re-reads on retry', async () => {
+    let fail = true;
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') {
+          return new Response(JSON.stringify({ token: 'csrf', headerName: 'X-CSRF' }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        reads += 1;
+        if (fail) {
+          fail = false;
+          return new Response(
+            JSON.stringify({ error: 'control plane down', code: 'INTERNAL_ERROR' }),
+            { status: 500, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ nodes: [NODE], edges: [] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+
+    render(
+      <PipelineRunGraph
+        runId="run-1"
+        active
+        snapshot={null}
+        report={report}
+        onInspectStage={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(screen.queryByText('control plane down')).toBeNull());
+    expect(reads).toBe(2);
+  });
 });

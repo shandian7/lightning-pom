@@ -148,4 +148,34 @@ describe('the machine service card', () => {
     expect(await screen.findByText(/line one/)).not.toBeNull();
     expect(screen.getByText('本次返回 2 行')).not.toBeNull();
   });
+
+  it('keeps a refused list beside the table and re-reads on retry', async () => {
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url, method: init?.method ?? 'GET' });
+        if (url.startsWith('/api/v1/services?')) {
+          reads += 1;
+          return reads === 1
+            ? json({ error: 'boom', code: 'INTERNAL_ERROR' }, 503)
+            : json(page(listRecords));
+        }
+        return json({ error: 'not found', code: 'NOT_FOUND' }, 404);
+      }),
+    );
+    const { report, slot } = reporter();
+    render(<ServiceCard agent={AGENT} report={report} />);
+
+    await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
+    // A read-level refusal is not the shell's: only the cleared answer reaches the global slot.
+    expect(slot.mock.calls.some(([answer]) => answer !== null)).toBe(false);
+
+    await userEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    expect(await screen.findByText('worker')).not.toBeNull();
+    expect(reads).toBeGreaterThan(1);
+    expect(document.querySelector('.lp-inline-failures')).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 import { AlertOutlined } from '@ant-design/icons';
 import { Card, Modal, Space } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   deleteAlertChannel,
   deleteAlertRule,
@@ -16,7 +16,9 @@ import {
   type AlertDeliveryView,
   type AlertEventView,
   type AlertRuleView,
+  type Failure,
 } from '../api/api';
+import { escalatedFailure } from '../components/failurePolicy';
 import type { Reporter } from '../components/FailureAlert';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { usePagedRead } from '../hooks/usePagedRead';
@@ -52,7 +54,8 @@ function alertSectionOf(value: string | undefined): AlertSection {
  * keeps it.
  */
 export function AlertsScreen(props: { report: Reporter }) {
-  const onFailure = props.report('alerts');
+  const onReadFailure = props.report('alerts');
+  const onWriteFailure = props.report('alerts-write');
   const permissions = usePermissions();
   const { segments, navigate } = useHashRoute('alerts');
   const tab = alertSectionOf(segments[1]);
@@ -63,23 +66,44 @@ export function AlertsScreen(props: { report: Reporter }) {
   const canWriteRules = permissions.can('MANAGE_ALERTS');
   const canWriteChannels = permissions.can('MANAGE_ALERT_CHANNELS');
   const [eventRule, setEventRule] = useState<string | null>(null);
-  // Four server-paged reads, one per tab. Rules and channels feed the header actions and the rule
-  // editor, so they read with the screen; the transition log and the delivery queue only read once
-  // their tab is opened, which is what `enabled` preserves.
-  const rulesRead = usePagedRead<AlertRuleView>({ fetch: listAlertRules, onFailure });
-  const channelsRead = usePagedRead<AlertChannelView>({ fetch: listAlertChannels, onFailure });
+  // Each tab's read keeps its answer next to its own table: rules and channels read with the screen, the
+  // transition log and the delivery queue once their tab is opened, which is what `enabled` preserves.
+  const [readFailures, setReadFailures] = useState<Partial<Record<AlertSection, Failure>>>({});
+  const readFailuresRef = useRef<Partial<Record<AlertSection, Failure>>>({});
+  const noteRead = useCallback(
+    (key: AlertSection, failure: Failure | null) => {
+      const next = { ...readFailuresRef.current };
+      if (failure === null) {
+        delete next[key];
+      } else {
+        next[key] = failure;
+      }
+      readFailuresRef.current = next;
+      setReadFailures(next);
+      onReadFailure(escalatedFailure(Object.values(next)));
+    },
+    [onReadFailure],
+  );
+  const rulesRead = usePagedRead<AlertRuleView>({
+    fetch: listAlertRules,
+    onFailure: (failure) => noteRead('rules', failure),
+  });
+  const channelsRead = usePagedRead<AlertChannelView>({
+    fetch: listAlertChannels,
+    onFailure: (failure) => noteRead('channels', failure),
+  });
   const eventsFetch = useCallback(
     (current: number, size: number) => listAlertEvents(eventRule, current, size),
     [eventRule],
   );
   const eventsRead = usePagedRead<AlertEventView>({
     fetch: eventsFetch,
-    onFailure,
+    onFailure: (failure) => noteRead('events', failure),
     enabled: tab === 'events',
   });
   const deliveriesRead = usePagedRead<AlertDeliveryView>({
     fetch: listAlertDeliveries,
-    onFailure,
+    onFailure: (failure) => noteRead('deliveries', failure),
     enabled: tab === 'deliveries',
   });
   const rules = rulesRead.page;
@@ -104,16 +128,16 @@ export function AlertsScreen(props: { report: Reporter }) {
       try {
         const answer = await deleteAlertRule(rule.id);
         if (answer !== true) {
-          onFailure(answer);
+          onWriteFailure(answer);
           return;
         }
-        onFailure(null);
+        onWriteFailure(null);
         void rulesRead.reload();
       } finally {
         setBusy(false);
       }
     },
-    [onFailure, rulesRead.reload],
+    [onWriteFailure, rulesRead.reload],
   );
 
   const removeChannel = useCallback(
@@ -122,16 +146,16 @@ export function AlertsScreen(props: { report: Reporter }) {
       try {
         const answer = await deleteAlertChannel(channel.id);
         if (answer !== true) {
-          onFailure(answer);
+          onWriteFailure(answer);
           return;
         }
-        onFailure(null);
+        onWriteFailure(null);
         void channelsRead.reload();
       } finally {
         setBusy(false);
       }
     },
-    [channelsRead.reload, onFailure],
+    [channelsRead.reload, onWriteFailure],
   );
 
   const testChannel = useCallback(
@@ -140,10 +164,10 @@ export function AlertsScreen(props: { report: Reporter }) {
       try {
         const answer = await testAlertChannel(channel.id);
         if (isFailure(answer)) {
-          onFailure(answer);
+          onWriteFailure(answer);
           return;
         }
-        onFailure(null);
+        onWriteFailure(null);
         Modal.info({
           title: t('alerts.testResult'),
           content: answer.sent ? t('alerts.testSent') : answer.detail,
@@ -152,7 +176,7 @@ export function AlertsScreen(props: { report: Reporter }) {
         setBusy(false);
       }
     },
-    [onFailure],
+    [onWriteFailure],
   );
 
   const resend = useCallback(
@@ -161,16 +185,16 @@ export function AlertsScreen(props: { report: Reporter }) {
       try {
         const answer = await resendAlertDelivery(delivery.id);
         if (isFailure(answer)) {
-          onFailure(answer);
+          onWriteFailure(answer);
           return;
         }
-        onFailure(null);
+        onWriteFailure(null);
         void deliveriesRead.reload();
       } finally {
         setBusy(false);
       }
     },
-    [deliveriesRead.reload, onFailure],
+    [deliveriesRead.reload, onWriteFailure],
   );
 
   const runPreview = useCallback(
@@ -184,10 +208,10 @@ export function AlertsScreen(props: { report: Reporter }) {
       try {
         const answer = await previewAlertRule(rule.id);
         if (isFailure(answer)) {
-          onFailure(answer);
+          onWriteFailure(answer);
           return;
         }
-        onFailure(null);
+        onWriteFailure(null);
         setPreview({
           rule,
           complete: answer.complete,
@@ -197,7 +221,7 @@ export function AlertsScreen(props: { report: Reporter }) {
         setBusy(false);
       }
     },
-    [busy, onFailure],
+    [busy, onWriteFailure],
   );
 
   const ruleColumns = useMemo(
@@ -268,6 +292,18 @@ export function AlertsScreen(props: { report: Reporter }) {
         <AlertsTabs
           tab={tab}
           onTab={selectTab}
+          failures={readFailures}
+          onRetry={(key) => {
+            if (key === 'rules') {
+              void rulesRead.reload();
+            } else if (key === 'events') {
+              void eventsRead.reload();
+            } else if (key === 'channels') {
+              void channelsRead.reload();
+            } else {
+              void deliveriesRead.reload();
+            }
+          }}
           rules={rules}
           ruleColumns={ruleColumns}
           onRulesPage={(current, size) => {

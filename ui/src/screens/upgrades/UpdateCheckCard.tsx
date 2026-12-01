@@ -2,7 +2,14 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Popconfirm, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { checkUpdates, startPlatformUpgrade, type UpdateCheckView } from '../../api/api';
+import {
+  checkUpdates,
+  startPlatformUpgrade,
+  type Failure,
+  type UpdateCheckView,
+} from '../../api/api';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { whenShort } from '../../utils/time';
@@ -19,8 +26,10 @@ import { whenShort } from '../../utils/time';
  * turn the progress card towards that job.
  */
 export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => void }) {
-  const onFailure = props.report('update-check');
+  const onReadFailure = props.report('update-check');
+  const onWriteFailure = props.report('update-check-write');
   const [view, setView] = useState<UpdateCheckView | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
@@ -28,13 +37,14 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
     const answer = await checkUpdates();
     setLoading(false);
     if (answer && typeof answer === 'object' && 'platform' in answer) {
-      onFailure(null);
+      setReadFailure(null);
+      onReadFailure(null);
       setView(answer as UpdateCheckView);
       return;
     }
-    setView(null);
-    onFailure(answer);
-  }, [onFailure]);
+    setReadFailure(answer);
+    onReadFailure(escalatedFailure([answer]));
+  }, [onReadFailure]);
 
   useEffect(() => {
     void load();
@@ -46,13 +56,13 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
     const answer = await startPlatformUpgrade();
     setLoading(false);
     if (answer !== null && typeof answer === 'object' && 'id' in answer) {
-      onFailure(null);
+      onWriteFailure(null);
       onStarted?.();
       await load();
       return;
     }
-    onFailure(answer);
-  }, [load, onFailure, onStarted]);
+    onWriteFailure(answer);
+  }, [load, onStarted, onWriteFailure]);
 
   const platform = view?.platform;
   const statusTag =
@@ -112,6 +122,7 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
         </Space>
       }
     >
+      <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       {platform === undefined ? (
         <Typography.Text type="secondary">{t('upgrades.check.empty')}</Typography.Text>
       ) : (

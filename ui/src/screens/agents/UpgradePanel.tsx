@@ -1,7 +1,7 @@
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Button, Flex, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   agentUpgradeTarget,
   isFailure,
@@ -11,8 +11,11 @@ import {
   type Agent,
   type AgentUpgrade,
   type AgentUpgradeTarget,
+  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
@@ -27,8 +30,13 @@ import { Can } from '../../permissions/PermissionProvider';
  */
 export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
   const { agent } = props;
-  const onFailure = props.report('agent-upgrade');
+  // The reporter is a fresh closure each render; the ref keeps the load effect from looping on it.
+  const readReporter = useRef(props.report('agent-upgrade'));
+  readReporter.current = props.report('agent-upgrade');
+  // The precheck and the start are writes: their refusals stay with the shell.
+  const onWriteFailure = props.report('agent-upgrade-write');
   const [rows, setRows] = useState<AgentUpgrade[] | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [target, setTarget] = useState<AgentUpgradeTarget | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,12 +46,14 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
     const answer = await listAgentUpgrades(agent.id);
     setLoading(false);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailure(answer);
+      readReporter.current(escalatedFailure([answer]));
       return;
     }
-    onFailure(null);
+    setReadFailure(null);
+    readReporter.current(null);
     setRows(answer);
-  }, [agent.id, onFailure]);
+  }, [agent.id]);
 
   useEffect(() => {
     void load();
@@ -70,16 +80,16 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
     const checked = await precheckAgentUpgrade(agent.id);
     if (isFailure(checked)) {
       setBusy(false);
-      onFailure(checked);
+      onWriteFailure(checked);
       return;
     }
     const answer = await startAgentUpgrade(agent.id, checked.id);
     setBusy(false);
     if (isFailure(answer)) {
-      onFailure(answer);
+      onWriteFailure(answer);
       return;
     }
-    onFailure(null);
+    onWriteFailure(null);
     await load();
   };
 
@@ -131,6 +141,7 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
           {t('common.refresh')}
         </Button>
       </Flex>
+      <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       {rows === null ? null : (
         <Table
           rowKey="id"

@@ -123,6 +123,45 @@ describe('the machine panel', () => {
   });
 });
 
+describe('the roster read', () => {
+  /**
+   * A refused roster stays beside its table instead of taking over the shell's alert region, and the retry
+   * is the same read the refresh button makes - not a second request path that can drift.
+   */
+  it('keeps a refused roster beside the table and re-reads on retry', async () => {
+    let reads = 0;
+    let failing = true;
+    handler = async (url) => {
+      if (url === '/api/v1/agents' || url.startsWith('/api/v1/agents?')) {
+        reads += 1;
+        return failing
+          ? answered(503, { error: 'boom', code: 'INTERNAL_ERROR' })
+          : answered(200, { records: [AGENT], truncated: false });
+      }
+      if (url === '/api/v1/agent-labels') {
+        return answered(200, []);
+      }
+      return answered(404, {});
+    };
+    const slot = vi.fn();
+    const report: Reporter = () => slot;
+
+    render(<AgentsScreen report={report} />);
+
+    await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
+    // Only the cleared answer reaches the shell: a read-level refusal is the page's.
+    expect(slot.mock.calls.some(([answer]) => answer !== null)).toBe(false);
+
+    const before = reads;
+    failing = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    expect(await screen.findByText('edge-1')).toBeTruthy();
+    expect(reads).toBeGreaterThan(before);
+    expect(document.querySelector('.lp-inline-failures')).toBeNull();
+  });
+});
+
 describe("the roster's own actions", () => {
   /** The enrollment code is shown once; the roster is where the code is minted from. */
   it('mints an enrollment code from the roster', async () => {

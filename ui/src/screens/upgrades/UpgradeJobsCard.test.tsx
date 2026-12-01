@@ -1,6 +1,6 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listUpgradeJobs, type UpgradeJobView } from '../../api/api';
+import { listUpgradeJobs, type Failure, type UpgradeJobView } from '../../api/api';
 import { UpgradeJobsCard } from './UpgradeJobsCard';
 
 vi.mock('../../api/api', async (importOriginal) => {
@@ -54,6 +54,26 @@ async function flush() {
 }
 
 describe('upgrade job polling', () => {
+  it('keeps a refused read on the card and retries it there', async () => {
+    const failure: Failure = {
+      kind: 'forbidden',
+      code: 'FORBIDDEN',
+      message: { text: 'principal may not READ_UPGRADES' },
+      detail: { key: 'failure.forbidden' },
+    };
+    vi.mocked(listUpgradeJobs).mockResolvedValueOnce(failure).mockResolvedValueOnce([JOB]);
+    render(<UpgradeJobsCard target="AGENT" report={report} />);
+    await flush();
+
+    expect(screen.getByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await flush();
+
+    expect(listUpgradeJobs).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('这个账号在当前租户里做不了这件事')).toBeNull();
+    expect(screen.getByText('DOWNLOAD')).toBeTruthy();
+  });
+
   it('polls while a job is in flight and stops after it settles', async () => {
     vi.mocked(listUpgradeJobs).mockResolvedValueOnce([JOB]).mockResolvedValueOnce([DONE]);
     render(<UpgradeJobsCard target="AGENT" report={report} />);

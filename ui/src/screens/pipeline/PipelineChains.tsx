@@ -25,6 +25,7 @@ import {
   listPipelineChains,
   listPipelineGrants,
   updatePipelineChain,
+  type Failure,
   type Page,
   type PipelineChainEventView,
   type PipelineChainOnBusy,
@@ -35,6 +36,8 @@ import {
   type PipelineGrantView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
 
@@ -53,6 +56,11 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
   const onWriteFailure = props.report('pipeline-chains-write');
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
+  const [readFailures, setReadFailures] = useState<{
+    chains?: Failure;
+    definitions?: Failure;
+    grants?: Failure;
+  }>({});
   const [page, setPage] = useState<Page<PipelineChainView> | null>(null);
   const [definitions, setDefinitions] = useState<PipelineDefinitionSummaryView[]>([]);
   const [grants, setGrants] = useState<PipelineGrantView[]>([]);
@@ -79,25 +87,28 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
       listPipelines(1, 200),
       mayReadGrants ? listPipelineGrants('OUTBOUND', 1, 200) : Promise.resolve(null),
     ]);
-    let good = true;
+    const failures: { chains?: Failure; definitions?: Failure; grants?: Failure } = {};
     if (isFailure(chainAnswer)) {
-      onReadFailureRef.current(chainAnswer);
-      good = false;
+      failures.chains = chainAnswer;
     } else {
       setPage(chainAnswer);
     }
     if (isFailure(definitionAnswer)) {
-      onReadFailureRef.current(definitionAnswer);
-      good = false;
+      failures.definitions = definitionAnswer;
     } else {
       setDefinitions(definitionAnswer.records);
     }
-    if (grantAnswer && !isFailure(grantAnswer) && Array.isArray(grantAnswer.records)) {
-      setGrants(
-        grantAnswer.records.filter((grant) => grant.upstreamDefinitionId === props.definitionId),
-      );
+    if (grantAnswer !== null) {
+      if (isFailure(grantAnswer)) {
+        failures.grants = grantAnswer;
+      } else if (Array.isArray(grantAnswer.records)) {
+        setGrants(
+          grantAnswer.records.filter((grant) => grant.upstreamDefinitionId === props.definitionId),
+        );
+      }
     }
-    if (good) onReadFailureRef.current(null);
+    setReadFailures(failures);
+    onReadFailureRef.current(escalatedFailure(Object.values(failures)));
     setLoading(false);
   }, [props.definitionId, current, size, mayReadGrants]);
 
@@ -303,6 +314,10 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Typography.Text type="secondary">{t('pipelines.chains.description')}</Typography.Text>
+        <InlineFailures
+          failures={[readFailures.chains, readFailures.definitions, readFailures.grants]}
+          onRetry={() => void reload()}
+        />
         {page?.records?.length === 0 ? <Empty description={t('pipelines.chains.empty')} /> : null}
         <Table
           rowKey="id"
@@ -442,6 +457,8 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-chain-events');
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readEpoch, setReadEpoch] = useState(0);
   const [page, setPage] = useState<Page<PipelineChainEventView> | null>(null);
 
   useEffect(() => {
@@ -449,9 +466,10 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
     void listPipelineChainEventsForChain(props.chainId, 1, 5).then((answer) => {
       if (!live) return;
       if (isFailure(answer)) {
-        onReadFailureRef.current(answer);
-        setPage({ records: [], total: 0, current: 1, size: 5, pages: 0 });
+        setReadFailure(answer);
+        onReadFailureRef.current(escalatedFailure([answer]));
       } else if (Array.isArray(answer.records)) {
+        setReadFailure(null);
         setPage(answer);
         onReadFailureRef.current(null);
       } else {
@@ -461,57 +479,62 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
     return () => {
       live = false;
     };
-  }, [props.chainId]);
+  }, [props.chainId, readEpoch]);
 
   return (
-    <Table
-      size="small"
-      rowKey="id"
-      loading={page === null}
-      dataSource={page?.records ?? []}
-      pagination={false}
-      columns={[
-        {
-          title: t('pipelines.chains.events.state'),
-          dataIndex: 'state',
-          key: 'state',
-          render: (state: string) => (
-            <Tag color={state === 'STARTED' ? 'success' : state === 'FAILED' ? 'error' : 'default'}>
-              {state}
-            </Tag>
-          ),
-        },
-        {
-          title: t('pipelines.chains.events.reason'),
-          dataIndex: 'reason',
-          key: 'reason',
-          render: (reason: string | null) => reason ?? '—',
-        },
-        {
-          title: t('pipelines.chains.events.downstream'),
-          dataIndex: 'downstreamRunId',
-          key: 'downstreamRunId',
-          render: (runId: string | null, event: PipelineChainEventView) =>
-            runId ? (
-              <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
-                {runId}
-              </Typography.Link>
-            ) : (
-              '—'
+    <>
+      <InlineFailures failures={[readFailure]} onRetry={() => setReadEpoch((value) => value + 1)} />
+      <Table
+        size="small"
+        rowKey="id"
+        loading={page === null}
+        dataSource={page?.records ?? []}
+        pagination={false}
+        columns={[
+          {
+            title: t('pipelines.chains.events.state'),
+            dataIndex: 'state',
+            key: 'state',
+            render: (state: string) => (
+              <Tag
+                color={state === 'STARTED' ? 'success' : state === 'FAILED' ? 'error' : 'default'}
+              >
+                {state}
+              </Tag>
             ),
-        },
-        {
-          title: t('pipelines.chains.events.attempts'),
-          dataIndex: 'attempts',
-          key: 'attempts',
-        },
-        {
-          title: t('pipelines.chains.events.created'),
-          dataIndex: 'createdAtEpochMillis',
-          key: 'createdAtEpochMillis',
-          render: (value: number) => new Date(value).toLocaleString(),
-        },
-      ]}
-    />
+          },
+          {
+            title: t('pipelines.chains.events.reason'),
+            dataIndex: 'reason',
+            key: 'reason',
+            render: (reason: string | null) => reason ?? '—',
+          },
+          {
+            title: t('pipelines.chains.events.downstream'),
+            dataIndex: 'downstreamRunId',
+            key: 'downstreamRunId',
+            render: (runId: string | null, event: PipelineChainEventView) =>
+              runId ? (
+                <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
+                  {runId}
+                </Typography.Link>
+              ) : (
+                '—'
+              ),
+          },
+          {
+            title: t('pipelines.chains.events.attempts'),
+            dataIndex: 'attempts',
+            key: 'attempts',
+          },
+          {
+            title: t('pipelines.chains.events.created'),
+            dataIndex: 'createdAtEpochMillis',
+            key: 'createdAtEpochMillis',
+            render: (value: number) => new Date(value).toLocaleString(),
+          },
+        ]}
+      />
+    </>
   );
 }

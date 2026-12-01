@@ -16,9 +16,12 @@ import {
   type BuildReleaseView,
   type BuildReleaseWrite,
   type BuildRunSummary,
+  type Failure,
   type Page,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -49,6 +52,12 @@ export function ReleasePanel(props: {
 }) {
   const onHistoryFailure = props.report('build-release-history');
   const onWriteFailure = props.report('build-release');
+  const [readFailures, setReadFailures] = useState<{
+    batch?: Failure;
+    runs?: Failure;
+    agents?: Failure;
+    history?: Failure;
+  }>({});
   const [batchPage, setBatchPage] = useState<Page<BuildReleaseView> | null>(null);
   const batches = batchPage?.records ?? null;
   // The rollback door looks for the newest earlier success anywhere in the configuration's history, not
@@ -102,41 +111,71 @@ export function ReleasePanel(props: {
       listBuildRuns(props.config.id, 1, 200),
       listAgents(),
     ]);
-    let good = true;
+    const failures: { batch?: Failure; runs?: Failure; agents?: Failure } = {};
     if (isFailure(batchAnswer)) {
-      onHistoryFailure(batchAnswer);
-      good = false;
+      failures.batch = batchAnswer;
     } else {
       setBatchPage(batchAnswer);
     }
-    if (isFailure(runsAnswer) || isFailure(agentAnswer)) {
-      good = false;
+    if (isFailure(runsAnswer)) {
+      failures.runs = runsAnswer;
     } else {
       applyRuns(runsAnswer.records);
+    }
+    if (isFailure(agentAnswer)) {
+      failures.agents = agentAnswer;
+    } else {
       setAgents(agentAnswer.records);
     }
-    if (good) {
-      onHistoryFailure(null);
-    }
+    setReadFailures((current) => {
+      const next = { ...current };
+      for (const key of ['batch', 'runs', 'agents'] as const) {
+        if (failures[key] === undefined) {
+          delete next[key];
+        } else {
+          next[key] = failures[key];
+        }
+      }
+      return next;
+    });
+    onHistoryFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-    return good;
+    return Object.keys(failures).length === 0;
   }, [applyRuns, onHistoryFailure, props.config.id, pageNo, pageSize]);
 
   const pollBatch = useCallback(async (): Promise<boolean> => {
     const answer = await listConfigBuildReleases(props.config.id, pageNo, pageSize);
     if (isFailure(answer)) {
-      onHistoryFailure(answer);
+      setReadFailures((current) => ({ ...current, batch: answer }));
+      onHistoryFailure(escalatedFailure([answer]));
       return false;
     }
     setBatchPage(answer);
+    setReadFailures((current) => {
+      if (current.batch === undefined) {
+        return current;
+      }
+      const next = { ...current };
+      delete next.batch;
+      return next;
+    });
     const hasNewRun = answer.records.some((batch) => !runsRef.current.has(batch.runId));
     if (hasNewRun) {
       const runsAnswer = await listBuildRuns(props.config.id, 1, 200);
       if (isFailure(runsAnswer)) {
-        onHistoryFailure(runsAnswer);
+        setReadFailures((current) => ({ ...current, runs: runsAnswer }));
+        onHistoryFailure(escalatedFailure([runsAnswer]));
         return false;
       }
       applyRuns(runsAnswer.records);
+      setReadFailures((current) => {
+        if (current.runs === undefined) {
+          return current;
+        }
+        const next = { ...current };
+        delete next.runs;
+        return next;
+      });
     }
     onHistoryFailure(null);
     return true;
@@ -154,7 +193,8 @@ export function ReleasePanel(props: {
         return;
       }
       if (isFailure(first)) {
-        onHistoryFailure(first);
+        setReadFailures((current) => ({ ...current, history: first }));
+        onHistoryFailure(escalatedFailure([first]));
         return;
       }
       let all = first.records;
@@ -176,7 +216,11 @@ export function ReleasePanel(props: {
       for (let current = 2; current <= pages; current += 1) {
         const next = results[current];
         if (!next || isFailure(next)) {
-          if (next) onHistoryFailure(next);
+          if (next) {
+            const failure = next;
+            setReadFailures((current) => ({ ...current, history: failure }));
+            onHistoryFailure(escalatedFailure([failure]));
+          }
           return;
         }
         all = all.concat(next.records);
@@ -185,6 +229,14 @@ export function ReleasePanel(props: {
         return;
       }
       setHistory(all);
+      setReadFailures((current) => {
+        if (current.history === undefined) {
+          return current;
+        }
+        const next = { ...current };
+        delete next.history;
+        return next;
+      });
       onHistoryFailure(null);
     };
     void load();
@@ -500,6 +552,18 @@ export function ReleasePanel(props: {
               onClose={() => setNotice(null)}
             />
           )}
+          <InlineFailures
+            failures={[
+              readFailures.batch,
+              readFailures.runs,
+              readFailures.agents,
+              readFailures.history,
+            ]}
+            onRetry={() => {
+              setHistoryEpoch((value) => value + 1);
+              void refresh();
+            }}
+          />
           <Typography.Text type="secondary">{t('builds.history.explainer')}</Typography.Text>
           <PageBar
             page={batchPage}

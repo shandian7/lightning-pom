@@ -135,4 +135,33 @@ describe('pipeline template shares', () => {
       ).toBe(true),
     );
   });
+
+  it('keeps a failed share read in the panel and re-reads on retry', async () => {
+    let fail = true;
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text.startsWith('/api/v1/pipeline-template-shares?')) {
+          reads += 1;
+          if (fail) {
+            return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
+          }
+          return json({ records: [SHARE], total: 1, size: 10, current: 1, pages: 1 });
+        }
+        return json(SHARE);
+      }),
+    );
+
+    renderWithPermissions(<PipelineTemplateShares report={report} />);
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fail = false;
+    const before = reads;
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(await screen.findByText('待批准')).toBeTruthy();
+    expect(reads).toBeGreaterThan(before);
+  });
 });

@@ -21,11 +21,14 @@ import {
   isFailure,
   listTenantVariables,
   setTenantVariable,
+  type Failure,
   type Page,
   type TenantVariableView,
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
 
@@ -38,8 +41,10 @@ import { t } from '../../i18n/i18n';
  * one on this page needs to know which layer won.
  */
 export function TenantVariablesCard(props: { report: Reporter }) {
-  const onFailure = props.report('tenant-variables');
+  const onReadFailure = props.report('tenant-variables');
+  const onWrite = props.report('tenant-variable-write');
   const [rows, setRows] = useState<Page<TenantVariableView> | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -53,13 +58,15 @@ export function TenantVariablesCard(props: { report: Reporter }) {
     setLoading(true);
     const answer = await listTenantVariables(pageNo, pageSize);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
     } else {
-      onFailure(null);
       setRows(answer);
+      setReadFailure(null);
+      onReadFailure(null);
     }
     setLoading(false);
-  }, [onFailure, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize]);
 
   useEffect(() => {
     void reload();
@@ -74,15 +81,15 @@ export function TenantVariablesCard(props: { report: Reporter }) {
       });
       setBusy(null);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWrite(answer);
         return;
       }
-      onFailure(null);
+      onWrite(null);
       setNotice(t('variables.saved', { key: answer.key }));
       form.resetFields();
       void reload();
     },
-    [form, onFailure, reload],
+    [form, onWrite, reload],
   );
 
   const onDelete = useCallback(
@@ -91,16 +98,16 @@ export function TenantVariablesCard(props: { report: Reporter }) {
       const answer = await deleteTenantVariable(row.key);
       setBusy(null);
       if (isFailure(answer)) {
-        onFailure(answer);
+        onWrite(answer);
         return;
       }
-      onFailure(null);
+      onWrite(null);
       setNotice(
         answer.removed ? t('variables.deleted', { key: row.key }) : t('variables.deleteMissing'),
       );
       void reload();
     },
-    [onFailure, reload],
+    [onWrite, reload],
   );
 
   const columns: TableProps<TenantVariableView>['columns'] = [
@@ -174,6 +181,8 @@ export function TenantVariablesCard(props: { report: Reporter }) {
         {notice !== null ? (
           <Alert type="success" showIcon closable title={notice} onClose={() => setNotice(null)} />
         ) : null}
+
+        <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
 
         <ReadableTable
           rowKey="key"

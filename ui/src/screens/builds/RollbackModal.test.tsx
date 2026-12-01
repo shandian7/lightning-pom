@@ -1,6 +1,6 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listBuildReleaseRollbacks, type BuildReleaseView } from '../../api/api';
+import { listBuildReleaseRollbacks, type BuildReleaseView, type Failure } from '../../api/api';
 import { RollbackModal } from './RollbackModal';
 
 vi.mock('../../api/api', async (importOriginal) => {
@@ -154,6 +154,26 @@ describe('rollback history polling', () => {
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await Promise.resolve();
+    });
+    expect(listBuildReleaseRollbacks).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a failed history read in the modal and re-reads on retry', async () => {
+    const failure: Failure = {
+      kind: 'unknown',
+      code: 'INTERNAL_ERROR',
+      message: { text: 'control plane down' },
+    };
+    vi.mocked(listBuildReleaseRollbacks)
+      .mockResolvedValueOnce(failure)
+      .mockResolvedValue(rollbackPage([]));
+    renderModal();
+    await flush();
+
+    expect(screen.getByText('control plane down')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(listBuildReleaseRollbacks).toHaveBeenCalledTimes(2);
   });

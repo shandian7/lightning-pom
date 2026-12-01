@@ -55,6 +55,7 @@ import {
   type Agent,
   type AlertChannelView,
   type BuildConfigView,
+  type Failure,
   type Page,
   type PipelineDefinitionSummaryView,
   type PipelineDefinitionView,
@@ -74,6 +75,8 @@ import {
   type ScriptView,
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { InlineFailures } from '../components/InlineFailures';
+import { escalatedFailure } from '../components/failurePolicy';
 import { t, type MessageKey } from '../i18n/i18n';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
@@ -189,6 +192,7 @@ function PipelineList(props: {
   const mayReadPipelines = permissions.can('READ_PIPELINES');
   const onReadFailure = props.report('pipeline-list');
   const onWriteFailure = props.report('pipeline-write');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [page, setPage] = useState<Page<PipelineDefinitionSummaryView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -203,18 +207,20 @@ function PipelineList(props: {
     setLoading(true);
     if (!mayReadPipelines) {
       setPage({ records: [], total: 0, current, size, pages: 0 });
+      setReadFailure(null);
       onReadFailure(null);
       setLoading(false);
       return true;
     }
     const answer = await listPipelines(current, size, name || undefined);
     if (isFailure(answer)) {
-      onReadFailure(answer);
+      setReadFailure(answer);
       setPage(null);
     } else {
       setPage(answer);
-      onReadFailure(null);
+      setReadFailure(null);
     }
+    onReadFailure(escalatedFailure([isFailure(answer) ? answer : null]));
     setLoading(false);
     return !isFailure(answer);
   }, [current, size, name, mayReadPipelines, onReadFailure]);
@@ -354,6 +360,7 @@ function PipelineList(props: {
   return (
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         <Space wrap>
           <Typography.Title level={3}>{t('pipelines.title')}</Typography.Title>
           <Can action="MANAGE_PIPELINES">
@@ -441,6 +448,10 @@ function PipelineDefinitionDetail(props: {
 }) {
   const onReadFailure = props.report('pipeline-detail');
   const onWriteFailure = props.report('pipeline-write');
+  const [readFailures, setReadFailures] = useState<{
+    definition?: Failure;
+    history?: Failure;
+  }>({});
   const [definition, setDefinition] = useState<PipelineDefinitionView | null>(null);
   const [history, setHistory] = useState<PipelineRunSummaryView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -455,20 +466,21 @@ function PipelineDefinitionDetail(props: {
       getPipeline(props.id),
       listPipelineRuns(props.id, undefined, 20),
     ]);
-    let good = true;
+    const failures: { definition?: Failure; history?: Failure } = {};
     if (isFailure(definitionAnswer)) {
-      onReadFailure(definitionAnswer);
-      good = false;
-    } else setDefinition(definitionAnswer);
+      failures.definition = definitionAnswer;
+    } else {
+      setDefinition(definitionAnswer);
+    }
     if (isFailure(historyAnswer)) {
-      onReadFailure(historyAnswer);
-      good = false;
+      failures.history = historyAnswer;
     } else {
       setHistory(historyAnswer.records);
     }
-    if (good) onReadFailure(null);
+    setReadFailures(failures);
+    onReadFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-    return good;
+    return Object.keys(failures).length === 0;
   }, [props.id, onReadFailure]);
 
   const { refresh } = useLiveRefresh(reload);
@@ -524,6 +536,17 @@ function PipelineDefinitionDetail(props: {
     URL.revokeObjectURL(url);
   };
 
+  if (!definition && !loading && readFailures.definition !== undefined) {
+    return (
+      <Card>
+        <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+          <InlineFailures failures={[readFailures.definition]} onRetry={() => void refresh()} />
+          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+        </Space>
+      </Card>
+    );
+  }
+
   if (!definition && !loading) {
     return (
       <Alert
@@ -537,6 +560,10 @@ function PipelineDefinitionDetail(props: {
   return (
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <InlineFailures
+          failures={[readFailures.definition, readFailures.history]}
+          onRetry={() => void refresh()}
+        />
         <Space wrap>
           <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
           <Typography.Title level={3}>{definition?.name ?? props.id}</Typography.Title>

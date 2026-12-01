@@ -77,6 +77,32 @@ describe('the pending invitation list', () => {
     expect(screen.queryByRole('button', { name: '加载更多' })).toBeNull();
     expect(slots.get('org-invitations')).toHaveBeenCalledWith(null);
   });
+
+  it('keeps a refused read beside the table and re-reads it on retry', async () => {
+    let reads = 0;
+    handler = async (url) => {
+      if (url === '/api/v1/invitations' || url.startsWith('/api/v1/invitations?')) {
+        reads += 1;
+        return reads === 1
+          ? answered(403, { error: 'principal may not READ_INVITATIONS', code: 'FORBIDDEN' })
+          : answered(200, { records: [INVITATION], total: 1, size: 20, current: 1, pages: 1 });
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+    const user = userEvent.setup();
+
+    render(<InvitationsCard report={report} />);
+
+    await screen.findByText('FORBIDDEN');
+    expect(slots.get('org-invitations')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('new-operator');
+    expect(reads).toBe(2);
+    expect(screen.queryByText('FORBIDDEN')).toBeNull();
+  });
 });
 
 describe('creating an invitation', () => {

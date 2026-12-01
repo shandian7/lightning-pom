@@ -72,9 +72,114 @@ export const commonEn = {
   'failure.forbidden': 'This account cannot do that in the current tenant',
   'failure.throttled': 'Too many sign-in attempts; try again later',
   'failure.noAgentSession': 'That machine has no active session right now',
+  'failure.unavailable': 'The service is temporarily unavailable; try again shortly',
   'failure.status': 'The control plane answered {status}',
   'failure.csrfDetail':
     'The CSRF token in this session does not pair with the control plane; submit once more. There is no need to sign in again.',
+  'failure.retry': 'Retry',
+  'failure.copyCode': 'Copy',
+  'failure.copied': 'Copied',
+  'failure.technicalDetails': 'Technical details',
+  'failure.tag.config': 'Configuration',
+  'failure.tag.session': 'Session',
+  'failure.tag.mfa': 'MFA',
+  'failure.tag.permission': 'Permission',
+  'failure.tag.notFound': 'Not found',
+  'failure.tag.conflict': 'Conflict',
+  'failure.tag.partial': 'Partial',
+  'failure.tag.capacity': 'Capacity',
+  'failure.tag.connection': 'Connection',
+  'failure.tag.credential': 'Credential',
+  'failure.tag.security': 'Security',
+  'failure.tag.docker': 'Docker',
+  'failure.tag.build': 'Build',
+  'failure.tag.pipeline': 'Pipeline',
+  'failure.tag.input': 'Request',
+  'failure.tag.machine': 'Machine',
+  'failure.tag.system': 'System',
+  'failure.hint.signIn': 'Sign in again; if you just changed your password, use the new one.',
+  'failure.hint.csrf': 'Submit once more; you do not need to sign in again.',
+  'failure.hint.passwordChange': 'Change the password before using anything else.',
+  'failure.hint.wrongPassword':
+    'Enter the current password again; repeated failures trigger sign-in throttling.',
+  'failure.hint.mfaSetup':
+    'Follow the prompt to enroll an authenticator, then enter its six-digit code.',
+  'failure.hint.mfaCode':
+    'Wait for the authenticator to refresh, then enter the new six-digit code; repeated failures require a wait.',
+  'failure.hint.mfaKey':
+    'Ask a platform administrator to configure LIGHTNINGPOM_MFA_KEY, then retry.',
+  'failure.hint.mfaEnrollmentState':
+    'Reset the existing authenticator, or start enrollment again and confirm the new key.',
+  'failure.hint.sso': 'Check the OIDC/SSO configuration, or sign in with a local account.',
+  'failure.hint.permission':
+    'Check the current tenant and role permissions, or ask an administrator for access.',
+  'failure.hint.notFound':
+    'Refresh the list and confirm the object still exists in the current tenant.',
+  'failure.hint.conflict': 'Reload the latest state before acting; do not submit twice.',
+  'failure.hint.partial': 'Review the details and retry only the parts that failed.',
+  'failure.hint.capacity': 'Wait for existing sessions or tasks to finish, then retry.',
+  'failure.hint.pipelineQueue':
+    'Wait for in-flight runs to finish, or raise the concurrency and queue limits.',
+  'failure.hint.agentOffline':
+    'Confirm the machine is online and its agent session has not dropped, then retry.',
+  'failure.hint.assetNetwork':
+    'Check the asset address, port and network reachability, then retry.',
+  'failure.hint.sshCredential': 'Update the SSH credential for this asset, then retry.',
+  'failure.hint.hostKeyChanged':
+    'Confirm this is an expected key rotation; otherwise stop and investigate a possible man-in-the-middle.',
+  'failure.hint.hostKeyUnpinned': 'Probe the asset once, verify the fingerprint, then pin it.',
+  'failure.hint.dockerUnsupported':
+    'Confirm Docker is installed and running on this machine, or use a machine that supports Docker.',
+  'failure.hint.docker':
+    'Check the Docker service, resources and Swarm state on this machine, then retry.',
+  'failure.hint.buildRunner':
+    'Start a runner that advertises build capacity, or name an online runner in the configuration.',
+  'failure.hint.buildConfigInUse':
+    'Keep this configuration; resolve its build history first, because it cannot be deleted directly.',
+  'failure.hint.buildReleaseState':
+    'Check the build/release state and logs, wait for the current task to finish, then retry.',
+  'failure.hint.buildRollback':
+    'Check the rollback targets, confirmation echo and backup retention, then retry.',
+  'failure.hint.artifactExpired':
+    'Rebuild to produce a new artifact; downloads for the old artifact are closed.',
+  'failure.hint.logCursor': 'Reopen the log window and read from the new cursor.',
+  'failure.hint.pipelineDisabled':
+    'Enable the pipeline, chain or declarative orchestration first, then retry.',
+  'failure.hint.pipelineDefinition':
+    'Open the pipeline editor and check the marked stages, conditions and upstream references.',
+  'failure.hint.pipelineGrant':
+    'Ask the grantor to approve the cross-tenant trigger again and confirm the grant has not expired.',
+  'failure.hint.pipelineState':
+    'Wait until the run reaches an actionable state, or start a new run.',
+  'failure.hint.input':
+    'Refresh the page and retry; if it persists, give the error code to an administrator.',
+  'failure.hint.upload': 'Compress or split the file, then upload it again.',
+  'failure.hint.nameTaken': 'Choose a different name or identifier and submit again.',
+  'failure.hint.invitation':
+    'Ask an administrator to send a new invitation; the old link may have expired.',
+  'failure.hint.scriptTrigger':
+    'Check the script trigger parameters and run conditions, then retry.',
+  'failure.hint.notDispatchable':
+    'This machine is a build runner and cannot run ordinary commands; use a dispatchable machine.',
+  'failure.hint.internal':
+    'Retry once; if it still fails, give the error code and time to an administrator.',
+  'failure.hint.systemBackupUnsupported':
+    'This deployment does not support that backup operation; use a supported method.',
+  'failure.scope.account': 'Scope: the current account or tenant.',
+  'failure.scope.machine': 'Scope: the current machine and its sessions.',
+  'failure.scope.asset': 'Scope: the current asset connection.',
+  'failure.scope.build': 'Scope: the current build and release operations.',
+  'failure.scope.pipeline': 'Scope: the current pipeline and its runs.',
+  'failure.scope.request': 'Scope: this request.',
+  'failure.scope.system': 'Scope: the system features of this deployment.',
+  'failure.hint.systemBackupUnavailable':
+    'This deployment has no usable backup storage, so the backup list cannot be read. Ask a platform administrator to check the backup configuration, then retry.',
+  'failure.scope.systemBackupUnavailable':
+    'Scope: backups; certificates and settings remain available.',
+  'failure.hint.systemCertificateUnavailable':
+    'The deployment has no certificate encryption key, so the certificate list cannot be read. Ask a platform administrator to set lightningpom.system.certificate-key (environment variable LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY), then retry.',
+  'failure.scope.systemCertificateUnavailable':
+    'Scope: certificates; backups and settings remain available.',
   'failure.code.notSignedIn': 'This session is no longer signed in; sign in again',
   'failure.code.passwordChange':
     'This account still owes a password change: change it before using anything else',
@@ -239,6 +344,9 @@ export const commonEn = {
   'failure.code.buildRollbackBackupExpired':
     'Some kept content is past its retention window; the whole rollback was refused and the missing files are named.',
   'failure.code.buildRollbackNothingToDo': 'This release has no file left to roll back.',
+  'failure.code.systemBackupUnavailable': 'The backup service is unavailable',
+  'failure.code.systemBackupUnsupported': 'This deployment does not support that backup operation',
+  'failure.code.systemCertificateUnavailable': 'Certificate storage is unavailable',
   'failure.nonJson': 'The control plane answered with a body that is not JSON.',
   'failure.timeoutDetail': 'The control plane did not answer within {timeout} ms.',
   'failure.terminalFailed': 'The terminal session failed.',

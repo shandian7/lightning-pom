@@ -96,4 +96,31 @@ describe('pipeline triggers', () => {
       ).toBe(true),
     );
   });
+
+  it('keeps a failed trigger read beside the panel and re-reads on retry', async () => {
+    let fail = true;
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text.endsWith('/triggers') && (!init?.method || init.method === 'GET')) {
+          reads += 1;
+          if (fail) {
+            fail = false;
+            return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
+          }
+          return json([]);
+        }
+        return json([]);
+      }),
+    );
+    renderTriggers();
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(screen.queryByText('control plane down')).toBeNull());
+    expect(reads).toBe(2);
+  });
 });

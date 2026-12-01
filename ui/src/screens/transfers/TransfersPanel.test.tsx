@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Page, TransferRow } from '../../api/api';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import type { Failure, Page, TransferRow } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { LIVE_POLL_MILLIS } from '../../hooks/useLiveRefresh';
 import { GrantAll } from '../../test/permissions';
@@ -156,6 +156,45 @@ describe('the machine transfer ledger', () => {
       await vi.advanceTimersByTimeAsync(LIVE_POLL_MILLIS);
     });
     expect(reads()).toBe(3);
+  });
+
+  it('keeps a refused ledger read on the card and retries it there', async () => {
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.startsWith(`/api/v1/agents/${AGENT_ID}/transfers`)) {
+          reads += 1;
+          return json({ error: 'principal may not READ_TRANSFERS', code: 'FORBIDDEN' }, 403);
+        }
+        return json({ error: 'not found', code: 'NOT_FOUND' }, 404);
+      }),
+    );
+    const slots = new Map<string, Mock<(answer: Failure | null) => void>>();
+    const ownReport: Reporter = (owner) => {
+      let slot = slots.get(owner);
+      if (slot === undefined) {
+        slot = vi.fn<(answer: Failure | null) => void>();
+        slots.set(owner, slot);
+      }
+      return slot;
+    };
+
+    render(
+      <GrantAll>
+        <TransfersPanel agentId={AGENT_ID} report={ownReport} />
+      </GrantAll>,
+    );
+
+    await screen.findByText('权限不足');
+    // The ledger does not read as an empty machine, and the shell slot is left with nothing to act on.
+    expect(screen.queryByText('这台机器的台账里还没有传输')).toBeNull();
+    expect(slots.get('transfers-ledger')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    const before = reads;
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
   it('cancels through the confirm and sends the typed reason', async () => {

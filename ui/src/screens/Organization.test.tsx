@@ -13,8 +13,9 @@ import type { Reporter } from '../components/FailureAlert';
 
 /**
  * Two decisions the sixth screen was built on, in front of a mocked control plane:
- *  - the roster and the former-members read own separate failure slots, so a refused read cannot be
- *    erased by an answered one inside the same React batch (the third screen's measured defect);
+ *  - the roster and the former-members read keep separate answers, so a refused read cannot be erased by
+ *    an answered one inside the same React batch (the third screen's measured defect), and a refusal is
+ *    rendered beside its table rather than pushed into the shell's alert region;
  *  - a successful tenant switch hands control back to App, which re-reads /session; the console does
  *    not keep showing the old tenant's Principal while the server enforces the new one.
  */
@@ -63,7 +64,7 @@ const MEMBER = {
   mfaEnrolled: false,
 };
 
-describe('the reads keep their own answer slots', () => {
+describe('a refused read stays beside its own table', () => {
   it('shows the roster while the former-members read is refused with FORBIDDEN', async () => {
     handler = async (url) => {
       if (url === '/api/v1/tenants') {
@@ -92,10 +93,49 @@ describe('the reads keep their own answer slots', () => {
     await screen.findByText('owner-login');
     await waitFor(() => {
       expect(slots.get('org-members')?.mock.calls.length).toBeGreaterThan(0);
-      expect(slots.get('org-former')?.mock.calls.length).toBeGreaterThan(0);
     });
+    // A FORBIDDEN read is a card-sized problem now: the shell keeps only session-level refusals.
     expect(slots.get('org-members')?.mock.calls.at(-1)?.[0]).toBeNull();
-    expect(slots.get('org-former')?.mock.calls.at(-1)?.[0]).toMatchObject({ code: 'FORBIDDEN' });
+    expect(slots.get('org-former')).toBeUndefined();
+    await screen.findByText('FORBIDDEN');
+    expect(screen.getByText('owner-login')).toBeTruthy();
+  });
+
+  it('re-reads the refused table when the inline retry is pressed', async () => {
+    let formerCalls = 0;
+    handler = async (url) => {
+      if (url === '/api/v1/tenants') {
+        return answered(200, {
+          records: [
+            { tenant: 't-1', displayName: null, roles: ['OWNER'], current: true, status: 'ACTIVE' },
+          ],
+          truncated: false,
+        });
+      }
+      if (url === '/api/v1/tenants/members') {
+        return answered(200, { records: [MEMBER], truncated: false });
+      }
+      if (url === '/api/v1/tenants/members/former') {
+        formerCalls += 1;
+        return formerCalls === 1
+          ? answered(403, { error: 'principal may not READ_MEMBERSHIP', code: 'FORBIDDEN' })
+          : answered(200, { members: [], complete: true, eventsRead: 0 });
+      }
+      if (url === '/api/v1/sessions') {
+        return answered(200, { records: [], truncated: false, total: 0 });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+    const user = userEvent.setup();
+
+    render(<OrganizationScreen report={report} />);
+
+    await screen.findByText('FORBIDDEN');
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await waitFor(() => expect(formerCalls).toBe(2));
+    await waitFor(() => expect(screen.queryByText('FORBIDDEN')).toBeNull());
   });
 });
 

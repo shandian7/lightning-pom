@@ -11,9 +11,12 @@ import {
   type BuildReleaseTargetWrite,
   type BuildReleaseView,
   type BuildReleaseWrite,
+  type Failure,
   type ScriptView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { ReleaseFormBody, type ReleaseTargetForm } from './ReleaseFormBody';
 import { ReleaseProgress, releaseModalFooter } from './ReleaseProgress';
@@ -90,6 +93,12 @@ export function ReleaseModal(props: {
   const onReadFailure = props.report('build-release-read');
   const onWriteFailure = props.report('build-release');
 
+  const [readFailures, setReadFailures] = useState<{
+    agents?: Failure;
+    scripts?: Failure;
+    release?: Failure;
+  }>({});
+  const [readEpoch, setReadEpoch] = useState(0);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [scripts, setScripts] = useState<ScriptView[]>([]);
   const [recent, setRecent] = useState<RecentTarget[]>([]);
@@ -112,11 +121,28 @@ export function ReleaseModal(props: {
       if (!live) {
         return;
       }
+      const failures: { agents?: Failure; scripts?: Failure } = {};
       if (isFailure(agentAnswer)) {
-        onReadFailure(agentAnswer);
+        failures.agents = agentAnswer;
+      }
+      if (isFailure(scriptAnswer)) {
+        failures.scripts = scriptAnswer;
+      }
+      setReadFailures((current) => {
+        const next = { ...current };
+        for (const key of ['agents', 'scripts'] as const) {
+          if (failures[key] === undefined) {
+            delete next[key];
+          } else {
+            next[key] = failures[key];
+          }
+        }
+        return next;
+      });
+      onReadFailure(escalatedFailure(Object.values(failures)));
+      if (isFailure(agentAnswer)) {
         return;
       }
-      onReadFailure(null);
       const targets = agentAnswer.records.filter((agent) => agent.revokedAtEpochMillis === null);
       setAgents(targets);
       const stored = readStored<ReleaseForm>(LAST_FORM_KEY);
@@ -148,7 +174,7 @@ export function ReleaseModal(props: {
     return () => {
       live = false;
     };
-  }, [form, onReadFailure, props.initial]);
+  }, [form, onReadFailure, props.initial, readEpoch]);
 
   const read = useCallback(
     async (id: string): Promise<BuildReleaseView | null> => {
@@ -157,15 +183,31 @@ export function ReleaseModal(props: {
         return null;
       }
       if (isFailure(answer)) {
-        onReadFailure(answer);
+        setReadFailures((current) => ({ ...current, release: answer }));
+        onReadFailure(escalatedFailure([answer]));
         return null;
       }
+      setReadFailures((current) => {
+        if (current.release === undefined) {
+          return current;
+        }
+        const next = { ...current };
+        delete next.release;
+        return next;
+      });
       onReadFailure(null);
       setRelease(answer);
       return answer;
     },
     [onReadFailure, props.config.id, props.run.id],
   );
+
+  const retryReads = useCallback(() => {
+    setReadEpoch((value) => value + 1);
+    if (releaseIdRef.current !== null) {
+      void read(releaseIdRef.current);
+    }
+  }, [read]);
 
   useEffect(() => {
     if (releaseId === null) {
@@ -311,6 +353,10 @@ export function ReleaseModal(props: {
         onClose: close,
       })}
     >
+      <InlineFailures
+        failures={[readFailures.agents, readFailures.scripts, readFailures.release]}
+        onRetry={retryReads}
+      />
       {releaseId === null ? (
         <Form form={form} layout="vertical" onFinish={onSubmit} disabled={submitting}>
           <ReleaseFormBody

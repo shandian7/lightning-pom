@@ -242,13 +242,15 @@ describe('the build screen', () => {
       }
       return answered(404, {});
     };
-    const { report, slots } = reporter();
+    const { report } = reporter();
 
     render(<BuildsScreen report={report} />);
 
     await screen.findByText('没读到构建配置');
     expect(screen.queryByText('这个租户还没有构建配置')).toBeNull();
-    expect(slots.get('build-list')?.mock.calls.at(-1)?.[0]).toMatchObject({ code: 'FORBIDDEN' });
+    expect(screen.getByText('权限不足')).toBeTruthy();
+    expect(screen.getByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
   });
 
   it('creates a configuration with the artifact paths parsed one per line', async () => {

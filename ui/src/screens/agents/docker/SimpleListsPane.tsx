@@ -2,16 +2,19 @@ import { ReadableTable } from '../../../components/ReadableTable';
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isFailure,
   listNetworks,
   listVolumes,
   type Agent,
+  type Failure,
   type NetworkView,
   type VolumeView,
 } from '../../../api/api';
 import type { Reporter } from '../../../components/FailureAlert';
+import { InlineFailures } from '../../../components/InlineFailures';
+import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
 import { t } from '../../../i18n/i18n';
 
@@ -26,7 +29,10 @@ export function SimpleListsPane(props: {
   kind: 'networks' | 'volumes';
 }) {
   const { agent, kind } = props;
-  const onFailure = props.report(`docker.${kind}`);
+  // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
+  const readReporter = useRef(props.report(`docker.${kind}`));
+  readReporter.current = props.report(`docker.${kind}`);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [networks, setNetworks] = useState<NetworkView[] | null>(null);
   const [volumes, setVolumes] = useState<VolumeView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -34,28 +40,32 @@ export function SimpleListsPane(props: {
 
   const reload = useCallback(async () => {
     if (kind === 'networks') {
-      const answer = await listNetworks(agent.id);
+      const answered = await listNetworks(agent.id);
       setLoaded(true);
-      if (isFailure(answer)) {
-        onFailure(answer);
+      if (isFailure(answered)) {
+        setReadFailure(answered);
+        readReporter.current(escalatedFailure([answered]));
         return false;
       }
-      onFailure(null);
-      setNetworks(answer.rows);
-      setTruncated(answer.truncated);
+      readReporter.current(null);
+      setReadFailure(null);
+      setNetworks(answered.rows);
+      setTruncated(answered.truncated);
       return true;
     }
-    const answer = await listVolumes(agent.id);
+    const answered = await listVolumes(agent.id);
     setLoaded(true);
-    if (isFailure(answer)) {
-      onFailure(answer);
+    if (isFailure(answered)) {
+      setReadFailure(answered);
+      readReporter.current(escalatedFailure([answered]));
       return false;
     }
-    onFailure(null);
-    setVolumes(answer.rows);
-    setTruncated(answer.truncated);
+    readReporter.current(null);
+    setReadFailure(null);
+    setVolumes(answered.rows);
+    setTruncated(answered.truncated);
     return true;
-  }, [agent.id, kind, onFailure]);
+  }, [agent.id, kind]);
 
   useEffect(() => {
     setNetworks(null);
@@ -96,6 +106,7 @@ export function SimpleListsPane(props: {
         </Button>
         <TruncationNotice truncated={truncated} />
       </Space>
+      <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
       {kind === 'networks' ? (
         <ReadableTable
           rowKey="id"

@@ -17,8 +17,11 @@ import {
   type AssetListing,
   type AssetView,
   type AssetWritten,
+  type Failure,
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
+import { InlineFailures } from '../components/InlineFailures';
+import { escalatedFailure } from '../components/failurePolicy';
 import { t } from '../i18n/i18n';
 import {
   ChmodModal,
@@ -54,7 +57,10 @@ export function AssetFilesScreen(props: {
 }) {
   const { asset, report, onBack } = props;
   const onRead = report('asset-files');
+  // Upload, download and delete are actions on the directory, not its answer: their refusals stay global.
+  const onWrite = report('asset-files-write');
   const [listing, setListing] = useState<AssetListing | null>(null);
+  const [readFailures, setReadFailures] = useState<{ listing?: Failure }>({});
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -85,9 +91,13 @@ export function AssetFilesScreen(props: {
         return;
       }
       if (isFailure(answer)) {
-        onRead(answer);
-        setListing(null);
+        setReadFailures({ listing: answer });
+        // A refresh of the directory already on screen keeps its rows; a directory that was never read has
+        // nothing to keep, and the panel says so instead of showing another directory's files.
+        setListing((current) => (current !== null && current.path === path ? current : null));
+        onRead(escalatedFailure([answer]));
       } else {
+        setReadFailures({});
         onRead(null);
         setListing(answer);
         // A delete or a refresh can shrink the directory under the page the operator stands on; clamp so
@@ -124,10 +134,10 @@ export function AssetFilesScreen(props: {
       const answer = await downloadAssetFile(asset.id, path);
       setBusy(null);
       if (isFailure(answer)) {
-        onRead(answer);
+        onWrite(answer);
         return;
       }
-      onRead(null);
+      onWrite(null);
       const url = URL.createObjectURL(answer.blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -137,7 +147,7 @@ export function AssetFilesScreen(props: {
       // taken the object URL, which loses the file on some engines.
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     },
-    [asset.id, directory, onRead],
+    [asset.id, directory, onWrite],
   );
 
   const upload = useCallback(
@@ -147,14 +157,14 @@ export function AssetFilesScreen(props: {
       const answer = await uploadAssetFile(asset.id, path, file, replaceExisting);
       setBusy(null);
       if (isFailure(answer)) {
-        onRead(answer);
+        onWrite(answer);
         return;
       }
-      onRead(null);
+      onWrite(null);
       setNotice(t('assets.files.uploadDone', { path: answer.path, size: answer.size }));
       void load(directory);
     },
-    [asset.id, directory, load, onRead, replaceExisting],
+    [asset.id, directory, load, onWrite, replaceExisting],
   );
 
   const remove = useCallback(
@@ -167,14 +177,14 @@ export function AssetFilesScreen(props: {
       );
       setBusy(null);
       if (answer !== true) {
-        onRead(answer);
+        onWrite(answer);
         return;
       }
-      onRead(null);
+      onWrite(null);
       setNotice(t('assets.files.deleted', { name: entry.name }));
       void load(directory);
     },
-    [asset.id, directory, load, onRead],
+    [asset.id, directory, load, onWrite],
   );
 
   const openText = useCallback(
@@ -318,6 +328,7 @@ export function AssetFilesScreen(props: {
           ),
         }))}
       />
+      <InlineFailures failures={[readFailures.listing]} onRetry={() => void load(directory)} />
       <FileTable
         listing={listing}
         loading={loading}

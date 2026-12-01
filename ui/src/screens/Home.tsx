@@ -37,12 +37,15 @@ import {
   type AlertRuleView,
   type AuditEntry,
   type AuditHealth,
+  type Failure,
   type OpsSummary,
   type UsageView,
 } from '../api/api';
+import { InlineFailures } from '../components/InlineFailures';
 import { ReadableTable } from '../components/ReadableTable';
-import type { TableProps } from 'antd';
 import type { Reporter } from '../components/FailureAlert';
+import { escalatedFailure } from '../components/failurePolicy';
+import type { TableProps } from 'antd';
 import { t } from '../i18n/i18n';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { ReadStamp, useLiveRefresh } from '../hooks/useLiveRefresh';
@@ -56,6 +59,15 @@ import {
 } from '../components/charts/HomeCharts';
 
 const WINDOWS = [7, 30] as const;
+type HomeRead =
+  | 'summary'
+  | 'usage'
+  | 'agents'
+  | 'labels'
+  | 'rules'
+  | 'deliveries'
+  | 'entries'
+  | 'chain';
 
 function windowOf(value: string | undefined): number {
   const parsed = Number(value);
@@ -101,6 +113,7 @@ export function HomeScreen(props: { report: Reporter }) {
   const [deliveries, setDeliveries] = useState<AlertDeliveryView[] | null>(null);
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [chain, setChain] = useState<AuditHealth | null>(null);
+  const [readFailures, setReadFailures] = useState<Partial<Record<HomeRead, Failure>>>({});
   const [loading, setLoading] = useState(true);
   const reloadFull = useCallback(async () => {
     setLoading(true);
@@ -123,60 +136,51 @@ export function HomeScreen(props: { report: Reporter }) {
       readAuditTail(null, 12),
       readAuditHealth(),
     ]);
-    let good = true;
+    const failures: Partial<Record<HomeRead, Failure>> = {};
     if (isFailure(summaryAnswer)) {
-      onFailure(summaryAnswer);
-      good = false;
+      failures.summary = summaryAnswer;
     } else {
       setSummary(summaryAnswer);
     }
     if (isFailure(usageAnswer)) {
-      onFailure(usageAnswer);
-      good = false;
+      failures.usage = usageAnswer;
     } else {
       setUsage(usageAnswer);
     }
     if (isFailure(agentsAnswer)) {
-      onFailure(agentsAnswer);
-      good = false;
+      failures.agents = agentsAnswer;
     } else {
       setAgents(agentsAnswer.records);
     }
     if (isFailure(labelsAnswer)) {
-      onFailure(labelsAnswer);
-      good = false;
+      failures.labels = labelsAnswer;
     } else {
       setLabels(labelsAnswer);
     }
     if (isFailure(rulesAnswer)) {
-      onFailure(rulesAnswer);
-      good = false;
+      failures.rules = rulesAnswer;
     } else {
       setRules(rulesAnswer.records);
     }
     if (isFailure(deliveriesAnswer)) {
-      onFailure(deliveriesAnswer);
-      good = false;
+      failures.deliveries = deliveriesAnswer;
     } else {
       setDeliveries(deliveriesAnswer.records);
     }
     if (isFailure(tailAnswer)) {
-      onFailure(tailAnswer);
-      good = false;
+      failures.entries = tailAnswer;
     } else {
       setEntries(tailAnswer.entries);
     }
     if (isFailure(chainAnswer)) {
-      onFailure(chainAnswer);
-      good = false;
+      failures.chain = chainAnswer;
     } else {
       setChain(chainAnswer);
     }
-    if (good) {
-      onFailure(null);
-    }
+    setReadFailures(failures);
+    onFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-    return good;
+    return Object.keys(failures).length === 0;
   }, [onFailure, windowDays]);
 
   const pollActive = useCallback(async () => {
@@ -184,23 +188,35 @@ export function HomeScreen(props: { report: Reporter }) {
       readOpsSummary(15),
       listAlertDeliveries(1, 200),
     ]);
-    let good = true;
-    if (isFailure(summaryAnswer)) {
-      onLiveFailure(summaryAnswer);
-      good = false;
-    } else {
+    if (!isFailure(summaryAnswer)) {
       setSummary(summaryAnswer);
     }
-    if (isFailure(deliveriesAnswer)) {
-      onLiveFailure(deliveriesAnswer);
-      good = false;
-    } else {
+    if (!isFailure(deliveriesAnswer)) {
       setDeliveries(deliveriesAnswer.records);
     }
-    if (good) {
-      onLiveFailure(null);
+    const polled: Failure[] = [];
+    if (isFailure(summaryAnswer)) {
+      polled.push(summaryAnswer);
     }
-    return good;
+    if (isFailure(deliveriesAnswer)) {
+      polled.push(deliveriesAnswer);
+    }
+    onLiveFailure(escalatedFailure(polled));
+    setReadFailures((current) => {
+      const next = { ...current };
+      if (isFailure(summaryAnswer)) {
+        next.summary = summaryAnswer;
+      } else {
+        delete next.summary;
+      }
+      if (isFailure(deliveriesAnswer)) {
+        next.deliveries = deliveriesAnswer;
+      } else {
+        delete next.deliveries;
+      }
+      return next;
+    });
+    return !isFailure(summaryAnswer) && !isFailure(deliveriesAnswer);
   }, [onLiveFailure]);
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reloadFull, {
@@ -270,6 +286,8 @@ export function HomeScreen(props: { report: Reporter }) {
           </Button>
         </Space>
       </div>
+
+      <InlineFailures failures={Object.values(readFailures)} onRetry={() => void refresh()} />
 
       <Row gutter={[16, 16]} align="stretch">
         <Col xs={24} sm={12} lg={8} xl={4}>

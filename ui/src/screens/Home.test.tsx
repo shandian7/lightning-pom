@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Failure } from '../api/api';
 import {
   listAgentLabels,
   listAgents,
@@ -109,6 +110,25 @@ describe('home refresh scope', () => {
 
     expect(readUsage).toHaveBeenCalledTimes(2);
     expect(readUsage).toHaveBeenLastCalledWith(7);
+  });
+
+  it('keeps a failed read on the page and retries it there', async () => {
+    vi.useRealTimers();
+    const failure: Failure = {
+      kind: 'forbidden',
+      code: 'FORBIDDEN',
+      message: { text: 'principal may not READ_OPS' },
+      detail: { key: 'failure.forbidden' },
+    };
+    vi.mocked(readOpsSummary).mockResolvedValueOnce(failure);
+    renderHome();
+
+    expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(readOpsSummary).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('这个账号在当前租户里做不了这件事')).toBeNull());
   });
 
   it('polls only the live summary and deliveries while work is in flight', async () => {

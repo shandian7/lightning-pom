@@ -135,4 +135,32 @@ describe('pipeline grants', () => {
     expect(screen.queryByRole('button', { name: /新建授权/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /批\s*准/ })).toBeNull();
   });
+
+  it('keeps a failed grant read in the panel and re-reads on retry', async () => {
+    let fail = true;
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text.startsWith('/api/v1/pipeline-grants?') && (init?.method ?? 'GET') === 'GET') {
+          reads += 1;
+          if (fail) {
+            fail = false;
+            return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
+          }
+          return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
+        }
+        return json(GRANT);
+      }),
+    );
+
+    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+
+    expect(await screen.findByText('control plane down')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(await screen.findByText('tenant-b')).toBeTruthy();
+    expect(reads).toBe(2);
+  });
 });

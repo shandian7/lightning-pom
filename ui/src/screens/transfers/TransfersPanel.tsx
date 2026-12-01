@@ -11,6 +11,7 @@ import {
   pullFile,
   pushFile,
   type CancelTransferAnswer,
+  type Failure,
   type Page,
   type PushAnswer,
   type TransferRow,
@@ -18,6 +19,8 @@ import {
 import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { ledgerColumns } from './ledgerColumns';
@@ -38,6 +41,7 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
   const onCancelFailure = props.report('transfers-cancel');
 
   const [rowPage, setRowPage] = useState<Page<TransferRow> | null>(null);
+  const [readFailures, setReadFailures] = useState<{ ledger?: Failure }>({});
   const rows = rowPage?.records ?? null;
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -56,10 +60,13 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
     setLoading(true);
     const answer = await listTransfers(agentId, pageNo, pageSize);
     if (isFailure(answer)) {
-      onLedgerFailure(answer);
+      setReadFailures({ ledger: answer });
+      // The ledger keeps its rows and carries its own refusal; only a shell decision goes further.
+      onLedgerFailure(escalatedFailure([answer]));
       setLoading(false);
       return false;
     }
+    setReadFailures({});
     onLedgerFailure(null);
     setRowPage(answer);
     setLoading(false);
@@ -195,6 +202,7 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
             style={{ width: 320 }}
           />
         </Space>
+        <InlineFailures failures={[readFailures.ledger]} onRetry={() => void refreshLedger()} />
         <ReadableTable
           rowKey="transferId"
           size="small"

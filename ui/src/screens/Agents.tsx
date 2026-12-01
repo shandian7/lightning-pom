@@ -8,11 +8,14 @@ import {
   listAgents,
   type Agent,
   type AgentLabel,
+  type Failure,
   type Page,
 } from '../api/api';
 import { when } from '../utils/time';
 import { PageBar } from '../components/PageBar';
 import { ReadableTable } from '../components/ReadableTable';
+import { InlineFailures } from '../components/InlineFailures';
+import { escalatedFailure } from '../components/failurePolicy';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { usePagedRead } from '../hooks/usePagedRead';
 import type { Reporter } from '../components/FailureAlert';
@@ -37,15 +40,32 @@ export { instructionStateKey, runningEmptyKey } from './agents/runKeys';
  */
 
 export function AgentsScreen(props: { report: Reporter }) {
-  const onFailure = props.report('agents');
-  const onFailureRef = useRef(onFailure);
-  onFailureRef.current = onFailure;
+  // The reporter is a fresh closure each render; the ref keeps the label loader from looping on it.
+  const readReporter = useRef(props.report('agents'));
+  readReporter.current = props.report('agents');
   const { segments, navigate } = useHashRoute('agents');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [labels, setLabels] = useState<AgentLabel[]>([]);
   const [labelFilter, setLabelFilter] = useState<string | undefined>();
+
+  // The roster and the labels are two reads with two answers: a refused one stays beside the table it
+  // belongs to, while a session-level refusal (401, unreachable, password change) still travels to the
+  // shell. Successful data is kept - one refused read never blanks the other.
+  const [readFailures, setReadFailures] = useState<{ roster?: Failure; labels?: Failure }>({});
+  const readFailuresRef = useRef<{ roster?: Failure; labels?: Failure }>({});
+  const noteReadFailure = useCallback((key: 'roster' | 'labels', failure: Failure | null) => {
+    const next = { ...readFailuresRef.current };
+    if (failure === null) {
+      delete next[key];
+    } else {
+      next[key] = failure;
+    }
+    readFailuresRef.current = next;
+    setReadFailures(next);
+    readReporter.current(escalatedFailure(Object.values(next)));
+  }, []);
 
   // A fresh read can retire rows the operator still has selected; the selection is re-synced after
   // the page settles, rather than letting stale ids ride into the batch drawer.
@@ -63,7 +83,7 @@ export function AgentsScreen(props: { report: Reporter }) {
     reload,
   } = usePagedRead<Agent>({
     fetch: listAgents,
-    onFailure,
+    onFailure: (failure) => noteReadFailure('roster', failure),
     onLoaded: syncSelection,
   });
 
@@ -76,11 +96,12 @@ export function AgentsScreen(props: { report: Reporter }) {
     const answer = await listAgentLabels();
     if (isFailure(answer)) {
       labelsLoaded.current = false;
-      onFailureRef.current(answer);
+      noteReadFailure('labels', answer);
       return;
     }
+    noteReadFailure('labels', null);
     setLabels(answer);
-  }, []);
+  }, [noteReadFailure]);
 
   // The fleet chart reads the same labels as the filter, so they are loaded with the screen rather than
   // only when an operator opens the filter.
@@ -245,6 +266,13 @@ export function AgentsScreen(props: { report: Reporter }) {
           </Space>
         }
       >
+        <InlineFailures
+          failures={[readFailures.roster, readFailures.labels]}
+          onRetry={() => {
+            void loadLabels();
+            void refresh();
+          }}
+        />
         {/* The list endpoint has no label parameter, so the filter reads only the loaded page. Saying so
             keeps the count honest: the total is the server's, the matches are this page's, and the two
             numbers must never be allowed to blur into one. */}

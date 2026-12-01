@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   getPipelineGraph,
   isFailure,
+  type Failure,
   type PipelineDefinitionSnapshot,
   type PipelineGraphEdge,
   type PipelineGraphNode,
@@ -12,6 +13,8 @@ import {
 } from '../../api/api';
 import type { MessageKey } from '../../i18n/i18n';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import { criticalPath, isTerminalEdgeWhen } from './graphModel';
@@ -110,6 +113,7 @@ export function PipelineRunGraph(props: {
   onInspectStage: (stageKey: string) => void;
 }) {
   const onReadFailure = props.report('pipeline-graph');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [graph, setGraph] = useState<PipelineGraphView>({ nodes: [], edges: [] });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -123,15 +127,19 @@ export function PipelineRunGraph(props: {
       !Array.isArray(answer.nodes) ||
       !Array.isArray(answer.edges)
     ) {
-      if (answer && isFailure(answer)) onReadFailure(answer);
+      if (answer && isFailure(answer)) {
+        setReadFailure(answer);
+        onReadFailure(escalatedFailure([answer]));
+      }
       return false;
     }
+    setReadFailure(null);
     setGraph(answer);
     onReadFailure(null);
     return true;
   }, [props.runId, onReadFailure]);
 
-  useLiveRefresh(reload, { active: props.active, subject: props.runId });
+  const { refresh } = useLiveRefresh(reload, { active: props.active, subject: props.runId });
 
   useEffect(() => {
     setWindowStart(0);
@@ -203,6 +211,7 @@ export function PipelineRunGraph(props: {
   return (
     <Card size="small" title={t('pipelines.graph.title')}>
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         {props.run ? (
           <Space wrap size={8}>
             <Tag>{props.run.triggerSource}</Tag>

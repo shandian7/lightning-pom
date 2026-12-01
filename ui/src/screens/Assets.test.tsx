@@ -103,8 +103,10 @@ describe('the asset list', () => {
   });
 
   it('does not claim the tenant has no assets when the read was refused', async () => {
+    let reads = 0;
     handler = async (url) => {
       if (url === '/api/v1/assets') {
+        reads += 1;
         return answered(403, { error: 'principal may not READ_ASSETS', code: 'FORBIDDEN' });
       }
       return answered(404, {});
@@ -115,7 +117,40 @@ describe('the asset list', () => {
 
     await screen.findByText('没读到资产列表');
     expect(screen.queryByText('这个租户还没有资产')).toBeNull();
-    expect(slots.get('assets')?.mock.calls.at(-1)?.[0]).toMatchObject({ code: 'FORBIDDEN' });
+    // A refusal stays beside the table; the shell's slot is told nothing it has to act on.
+    expect(screen.getByText('权限不足')).toBeTruthy();
+    expect(slots.get('assets')?.mock.calls.at(-1)?.[0]).toBeNull();
+
+    const before = reads;
+    await userEvent.setup().click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it('retries a refused detail read on the page it failed on', async () => {
+    window.location.hash = '#/assets/a-1/connection';
+    let reads = 0;
+    handler = async (url) => {
+      if (url === '/api/v1/assets') {
+        return answered(200, { records: [], truncated: false });
+      }
+      if (url === '/api/v1/assets/a-1') {
+        reads += 1;
+        return answered(500, { error: 'boom', code: 'INTERNAL' });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(<AssetsScreen report={report} />);
+
+    await screen.findByText('没读到这个资产');
+    // The retry only exists because the refusal is rendered on the page, not only in the alert region.
+    const retry = screen.getByRole('button', { name: /重\s*试/ });
+
+    // The one-read-per-id guard must lift for a retry, or the page would stay unread forever.
+    const before = reads;
+    await userEvent.setup().click(retry);
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
   it('offers a page per slice of the tenant total', async () => {

@@ -8,11 +8,14 @@ import {
   evictSession,
   isFailure,
   listSessions,
+  type Failure,
   type OperatorSession,
   type Page,
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
 
@@ -24,9 +27,10 @@ import { t } from '../../i18n/i18n';
  * The list is read, not pushed: `lastSeenAt` is the freshness the operator sees, and refreshing is a click.
  */
 export function SessionsCard(props: { report: Reporter }) {
-  const onRead = props.report('org-sessions');
+  const onReadFailure = props.report('org-sessions');
   const onWrite = props.report('org-session-write');
   const [sessions, setSessions] = useState<Page<OperatorSession> | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);
   const [evicting, setEvicting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,13 +42,15 @@ export function SessionsCard(props: { report: Reporter }) {
     setLoading(true);
     const answer = await listSessions(pageNo, pageSize);
     if (isFailure(answer)) {
-      onRead(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
     } else {
-      onRead(null);
       setSessions(answer);
+      setReadFailure(null);
+      onReadFailure(null);
     }
     setLoading(false);
-  }, [onRead, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize]);
 
   useEffect(() => {
     void reload();
@@ -138,6 +144,7 @@ export function SessionsCard(props: { report: Reporter }) {
         {notice !== null ? (
           <Alert type="success" showIcon closable title={notice} onClose={() => setNotice(null)} />
         ) : null}
+        <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
         <ReadableTable
           rowKey="id"
           size="small"

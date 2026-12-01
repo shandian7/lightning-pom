@@ -1,15 +1,18 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Col, Empty, Row, Segmented, Space, Typography } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isFailure,
   readMetricHistory,
   type Agent,
+  type Failure,
   type MetricHistoryView,
   type MetricKind,
   type MetricPointView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { localeTag } from '../../i18n/i18n';
 import { t } from '../../i18n/i18n';
 
@@ -36,9 +39,12 @@ const CHART_METRICS = [
  * zero line. The realtime cards are untouched; this is the historical view.
  */
 export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
-  const onFailure = useMemo(() => props.report('agent-metrics'), [props.report]);
+  // The reporter is a fresh closure each render; the ref keeps the load effect from looping on it.
+  const readReporter = useRef(props.report('agent-metrics'));
+  readReporter.current = props.report('agent-metrics');
   const [windowKey, setWindowKey] = useState<WindowKey>('1h');
   const [history, setHistory] = useState<MetricHistoryView | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
 
@@ -57,12 +63,14 @@ export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
     }
     setLoading(false);
     if (isFailure(answer)) {
-      onFailure(answer);
+      setReadFailure(answer);
+      readReporter.current(escalatedFailure([answer]));
       return;
     }
-    onFailure(null);
+    setReadFailure(null);
+    readReporter.current(null);
     setHistory(answer);
-  }, [onFailure, props.agent.id, windowKey]);
+  }, [props.agent.id, windowKey]);
 
   useEffect(() => {
     void load();
@@ -95,6 +103,7 @@ export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
         </Space>
       }
     >
+      <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       <Typography.Text type="secondary">
         {range === null
           ? ''

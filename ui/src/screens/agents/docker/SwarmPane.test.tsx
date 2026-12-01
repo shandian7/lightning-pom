@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SwarmPane } from './SwarmPane';
 import type { Reporter } from '../../../components/FailureAlert';
@@ -170,6 +170,44 @@ describe('the Swarm tab', () => {
     expect(screen.getByText('web.1')).toBeTruthy();
     expect(screen.getByText('READY')).toBeTruthy();
     expect(screen.getAllByText('RUNNING').length).toBeGreaterThan(0);
+  });
+
+  it('keeps a refused node list beside its table and re-reads on retry', async () => {
+    let nodeReads = 0;
+    handler = (url) => {
+      if (url === '/api/v1/csrf') {
+        return Promise.resolve(json({ token: 't1', headerName: 'X-CSRF' }));
+      }
+      if (url.endsWith('/docker/swarm/nodes')) {
+        nodeReads += 1;
+        return Promise.resolve(
+          nodeReads === 1 ? json({ error: 'boom', code: 'INTERNAL_ERROR' }, 503) : json([NODE]),
+        );
+      }
+      if (url.endsWith('/docker/swarm/services')) {
+        return Promise.resolve(json([SERVICE]));
+      }
+      if (url.endsWith('/docker/swarm/tasks')) {
+        return Promise.resolve(json([TASK]));
+      }
+      throw new Error(`unrouted fetch: ${url}`);
+    };
+
+    render(
+      <GrantAll>
+        <SwarmPane agent={AGENT} report={report} />
+      </GrantAll>,
+    );
+
+    // One refused route does not blank the other two: the services table still shows its row.
+    await screen.findByText('web');
+    expect(screen.getByText('nginx:1.27')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    expect(await screen.findByText('10.0.0.1:2377')).toBeTruthy();
+    expect(nodeReads).toBeGreaterThan(1);
   });
 
   it('requires the service name before removing it and posts that echo', async () => {

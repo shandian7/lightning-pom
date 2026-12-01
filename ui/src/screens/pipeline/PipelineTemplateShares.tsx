@@ -23,6 +23,7 @@ import {
   isFailure,
   listPipelineTemplateShares,
   revokePipelineTemplateShare,
+  type Failure,
   type Page,
   type PipelineTemplateShareScope,
   type PipelineTemplateShareState,
@@ -30,6 +31,8 @@ import {
   type PipelineTemplateSummaryView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
@@ -115,6 +118,7 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
   const onReadFailure = props.report('pipeline-template-shares-read');
   const onWriteFailure = props.report('pipeline-template-shares-write');
   const [direction, setDirection] = useState<'INBOUND' | 'OUTBOUND'>('INBOUND');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [page, setPage] = useState<Page<PipelineTemplateShareView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -125,9 +129,10 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
     setLoading(true);
     const answer = await listPipelineTemplateShares(direction, undefined, current, size);
     if (isFailure(answer)) {
-      setPage(null);
-      onReadFailure(answer);
+      setReadFailure(answer);
+      onReadFailure(escalatedFailure([answer]));
     } else {
+      setReadFailure(null);
       setPage(answer);
       onReadFailure(null);
     }
@@ -245,6 +250,7 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
           <span>{lastReadAt?.toLocaleString() ?? ''}</span>
         </Space>
+        <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         {page?.records?.length === 0 ? <Empty description={t('pipelines.shares.empty')} /> : null}
         <Table
           rowKey="id"

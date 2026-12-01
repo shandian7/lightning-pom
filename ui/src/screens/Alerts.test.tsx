@@ -1,4 +1,11 @@
-import { act, cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { GrantAll } from '../test/permissions';
 
@@ -44,6 +51,7 @@ const CHANNEL = {
 const write = vi.fn();
 const report: Reporter = () => write;
 let calls: { url: string; method: string }[] = [];
+let refuseRules = false;
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -58,6 +66,8 @@ function pageOf(records: unknown[]): object {
 
 beforeEach(() => {
   calls = [];
+  refuseRules = false;
+  write.mockClear();
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string | URL, init?: RequestInit) => {
@@ -67,6 +77,15 @@ beforeEach(() => {
         return Promise.resolve(json({ token: 't1', headerName: 'X-CSRF' }));
       }
       if (text.includes('/alert-rules?') && !text.includes('/preview')) {
+        if (refuseRules) {
+          refuseRules = false;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ error: 'principal may not READ_ALERTS', code: 'FORBIDDEN' }),
+              { status: 403, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
         return Promise.resolve(json(pageOf([RULE])));
       }
       if (text.includes('/alert-channels?')) {
@@ -175,5 +194,22 @@ describe('the alert console', () => {
       await Promise.resolve();
     });
     expect(calls.some((call) => call.url.includes('/resend'))).toBe(true);
+  });
+
+  it('keeps a refused rules read on the rules pane and retries it there', async () => {
+    refuseRules = true;
+    render(<AlertsScreen report={report} />);
+
+    expect(await screen.findByText('这个账号在当前租户里做不了这件事')).toBeTruthy();
+    const reads = calls.filter((call) => call.url.includes('/alert-rules?')).length;
+    expect(reads).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+
+    await screen.findByText('agents stale');
+    await waitFor(() =>
+      expect(calls.filter((call) => call.url.includes('/alert-rules?')).length).toBe(reads + 1),
+    );
+    expect(screen.queryByText('这个账号在当前租户里做不了这件事')).toBeNull();
   });
 });

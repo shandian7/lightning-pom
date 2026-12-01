@@ -171,7 +171,9 @@ function defaultSentence(status: number): Sentence {
     case 429:
       return { key: 'failure.throttled' };
     case 503:
-      return { key: 'failure.noAgentSession' };
+      // A 503 with no machine code is the deployment or one of its services, not necessarily a machine
+      // session. AGENT_UNREACHABLE carries the machine-specific sentence in CODED below.
+      return { key: 'failure.unavailable' };
     default:
       return { key: 'failure.status', params: { status } };
   }
@@ -314,6 +316,18 @@ const CODED = {
   MALFORMED_PARAMETER: { kind: 'unknown', detail: 'failure.code.malformedParameter' },
   UNREADABLE_BODY: { kind: 'unknown', detail: 'failure.code.unreadableBody' },
   UNKNOWN_PATH: { kind: 'unknown', detail: 'failure.code.unknownPath' },
+  SYSTEM_BACKUP_UNAVAILABLE: {
+    kind: 'unknown',
+    detail: 'failure.code.systemBackupUnavailable',
+  },
+  SYSTEM_BACKUP_UNSUPPORTED: {
+    kind: 'unknown',
+    detail: 'failure.code.systemBackupUnsupported',
+  },
+  SYSTEM_CERTIFICATE_UNAVAILABLE: {
+    kind: 'unknown',
+    detail: 'failure.code.systemCertificateUnavailable',
+  },
 } satisfies Record<string, { kind: FailureKind; detail: MessageKey }>;
 
 /**
@@ -335,7 +349,9 @@ type LocallyEmittedCode =
   | 'MALFORMED_PARAMETER'
   | 'SSO_UNAVAILABLE';
 
-type CodedKey = keyof typeof CODED;
+/** Every code with a hand-written sentence; the guidance registry is bounded by the same set. */
+export type CodedCode = keyof typeof CODED;
+type CodedKey = CodedCode;
 type ContractCode = (typeof API_ANSWER_CODES)[number] | LocallyEmittedCode;
 
 /**
@@ -384,11 +400,7 @@ type DeliberatelyUnmappedCode =
   | 'ROLE_VERSION_CONFLICT'
   | 'LAST_FULL_ROLE'
   | 'PLATFORM_ADMIN_ALREADY_EXISTS'
-  | 'LAST_PLATFORM_ADMIN'
-  // M11-1 has no console yet; the backup endpoint's two refusals travel in the contract.
-  | 'SYSTEM_BACKUP_UNAVAILABLE'
-  | 'SYSTEM_BACKUP_UNSUPPORTED'
-  | 'SYSTEM_CERTIFICATE_UNAVAILABLE';
+  | 'LAST_PLATFORM_ADMIN';
 /**
  * The reverse direction of the witness above, the one it lacked for a round: the generated list
  * growing a code this console neither maps nor registers used to compile clean and fall through to
@@ -485,11 +497,11 @@ function kindOfStatus(status: number): FailureKind {
       return 'forbidden';
     case 429:
       return 'throttled';
-    // 503 is the machine's silence, not the platform's: the contract answers it when no session is open for
-    // that agent. It is a different kind from `unreachable` on purpose - measured, because the two arrived at
-    // the same branch until a browser run put both sentences on the same screen.
+    // An unlabelled 503 is a service-level outage, not proof that a machine has no session. AGENT_UNREACHABLE
+    // carries the machine-specific kind and sentence in CODED; without that code, the generic service sentence
+    // is the only claim the console can safely make.
     case 503:
-      return 'agent';
+      return 'unknown';
     default:
       return 'unknown';
   }

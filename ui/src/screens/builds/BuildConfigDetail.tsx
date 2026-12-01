@@ -1,6 +1,6 @@
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   deleteBuildConfig,
   isFailure,
@@ -9,9 +9,12 @@ import {
   startBuildRun,
   type BuildConfigView,
   type BuildRepositoryView,
+  type Failure,
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { InlineFailures } from '../../components/InlineFailures';
+import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { ConfigDrawer } from './ConfigDrawer';
@@ -48,6 +51,9 @@ export function BuildConfigDetail(props: {
   report: Reporter;
 }) {
   const onRead = props.report('build-detail');
+  const onWriteFailure = props.report('build-write');
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readEpoch, setReadEpoch] = useState(0);
   const [config, setConfig] = useState<BuildConfigView | null>(() =>
     props.initialConfig !== null && props.initialConfig.id === props.configId
       ? props.initialConfig
@@ -61,7 +67,6 @@ export function BuildConfigDetail(props: {
   const [push, setPush] = useState(false);
   const [starting, setStarting] = useState(false);
   const [openRunId, setOpenRunId] = useState<string | null>(props.autoOpenRunId ?? null);
-  const attempted = useRef<string | null>(null);
 
   useEffect(() => {
     setOpenRunId(props.autoOpenRunId ?? null);
@@ -79,10 +84,6 @@ export function BuildConfigDetail(props: {
       setLoading(false);
       return;
     }
-    if (attempted.current === props.configId) {
-      return;
-    }
-    attempted.current = props.configId;
     let live = true;
     setLoading(true);
     void readBuildConfig(props.configId).then((answer) => {
@@ -91,17 +92,19 @@ export function BuildConfigDetail(props: {
       }
       setLoading(false);
       if (isFailure(answer)) {
-        onRead(answer);
+        setReadFailure(answer);
+        onRead(escalatedFailure([answer]));
         setConfig(null);
         return;
       }
+      setReadFailure(null);
       onRead(null);
       setConfig(answer);
     });
     return () => {
       live = false;
     };
-  }, [config, onRead, props.configId]);
+  }, [config, onRead, props.configId, readEpoch]);
 
   const repository = config?.repositoryId
     ? props.repositories.find((row) => row.id === config.repositoryId)
@@ -117,10 +120,10 @@ export function BuildConfigDetail(props: {
     const answer = await startBuildRun(config.id, { push: push && config.type === 'DOCKER' });
     setStarting(false);
     if (isFailure(answer)) {
-      onRead(answer);
+      onWriteFailure(answer);
       return;
     }
-    onRead(null);
+    onWriteFailure(null);
     setRunTarget(false);
     setPush(false);
     setNotice(t('builds.runs.started'));
@@ -136,10 +139,10 @@ export function BuildConfigDetail(props: {
     const answer = await deleteBuildConfig(config.id);
     setBusy(null);
     if (isFailure(answer)) {
-      onRead(answer);
+      onWriteFailure(answer);
       return;
     }
-    onRead(null);
+    onWriteFailure(null);
     props.onListChanged();
     props.onBack();
   };
@@ -189,7 +192,13 @@ export function BuildConfigDetail(props: {
         </Card>
       ) : config === null ? (
         <Card>
-          <Typography.Text type="secondary">{t('builds.detail.unread')}</Typography.Text>
+          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+            <InlineFailures
+              failures={[readFailure]}
+              onRetry={() => setReadEpoch((value) => value + 1)}
+            />
+            <Typography.Text type="secondary">{t('builds.detail.unread')}</Typography.Text>
+          </Space>
         </Card>
       ) : (
         <>

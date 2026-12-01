@@ -494,6 +494,24 @@ body.lp-resizing {
   overflow-y: auto;
 }
 
+/* The grouping is the map, the items are the destinations: the head is heavier (600) but one step smaller
+   than the items under it, so weight says "section" while size keeps the items primary. Same size plus
+   bold would read as an item that happens to have no page behind it. */
+.lp-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--lp-ink-3);
+}
+
+.lp-nav-group .anticon {
+  font-size: 11px;
+  color: var(--lp-ink-4);
+}
+
 /* The tenant is global context, so it sits above the screens rather than in one of them. */
 .lp-tenant-switcher {
   padding: 12px 12px 10px;

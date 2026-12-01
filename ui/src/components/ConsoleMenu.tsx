@@ -5,7 +5,10 @@ import {
   CloudServerOutlined,
   ClusterOutlined,
   CodeOutlined,
+  ControlOutlined,
+  DashboardOutlined,
   DatabaseOutlined,
+  DeploymentUnitOutlined,
   HomeOutlined,
   ProfileOutlined,
   NodeIndexOutlined,
@@ -45,13 +48,23 @@ export function ConsoleMenu(props: {
   // peer of any group - and every screen including upgrades is reachable here, so no feature lives only
   // in the header.
   type NavLeaf = { key: Tab; label: string; icon: ReactNode };
-  type NavEntry = NavLeaf | { type: 'group'; label: string; children: NavLeaf[] };
+  type NavEntry =
+    | NavLeaf
+    | { type: 'group'; label: ReactNode; children: NavLeaf[] };
+
+  /** Each grouping carries its own mark: the group heads are scanned before the items under them. */
+  const groupLabel = (text: string, icon: ReactNode) => (
+    <span className="lp-nav-group">
+      {icon}
+      {text}
+    </span>
+  );
 
   const items: NavEntry[] = [
     { key: 'home', label: t('nav.home'), icon: <HomeOutlined /> },
     {
       type: 'group',
-      label: t('nav.group.ops'),
+      label: groupLabel(t('nav.group.ops'), <DashboardOutlined aria-hidden="true" />),
       children: [
         { key: 'agents', label: t('nav.agents'), icon: <ClusterOutlined /> },
         { key: 'assets', label: t('nav.assets'), icon: <CloudServerOutlined /> },
@@ -60,7 +73,10 @@ export function ConsoleMenu(props: {
     },
     {
       type: 'group',
-      label: t('nav.group.delivery'),
+      label: groupLabel(
+        t('nav.group.delivery'),
+        <DeploymentUnitOutlined aria-hidden="true" />,
+      ),
       children: [
         { key: 'scripts', label: t('nav.scripts'), icon: <CodeOutlined /> },
         { key: 'builds', label: t('nav.builds'), icon: <BuildOutlined /> },
@@ -70,7 +86,7 @@ export function ConsoleMenu(props: {
     },
     {
       type: 'group',
-      label: t('nav.group.platform'),
+      label: groupLabel(t('nav.group.platform'), <ControlOutlined aria-hidden="true" />),
       children: [
         { key: 'audit', label: t('nav.audit'), icon: <ProfileOutlined /> },
         { key: 'org', label: t('nav.org'), icon: <ApartmentOutlined /> },

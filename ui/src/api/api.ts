@@ -397,6 +397,7 @@ export {
   listAlertEvents,
   listAlertRules,
   previewAlertRule,
+  readAlertSummary,
   resendAlertDelivery,
   silenceAlertRule,
   testAlertChannel,
@@ -409,6 +410,7 @@ export type {
   AlertEventView,
   AlertRuleParams,
   AlertRuleView,
+  AlertSummary,
   PageOf,
 } from './alerts';
 

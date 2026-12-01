@@ -9,6 +9,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.alert.AlertDelivery;
+import com.lightningpom.core.alert.AlertDeliveryStatus;
 import com.lightningpom.core.alert.AlertDeliveryStore;
 import com.lightningpom.core.alert.AlertEvent;
 import com.lightningpom.core.alert.AlertEventState;
@@ -371,6 +372,19 @@ class EvaluateAlertsUseCaseTest {
 
         @Override
         public void silence(TenantId tenant, UUID id, Instant silentUntil, String updatedBy, Instant now) {}
+
+        @Override
+        public Summary summary(TenantId tenant) {
+            List<AlertRule> visible = rows.values().stream()
+                    .filter(rule -> rule.tenant().equals(tenant))
+                    .toList();
+            return new Summary(
+                    visible.size(),
+                    (int) visible.stream().filter(AlertRule::enabled).count(),
+                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.CRITICAL).count(),
+                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.WARNING).count(),
+                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.INFO).count());
+        }
     }
 
     private static final class Deliveries implements AlertDeliveryStore {
@@ -398,6 +412,18 @@ class EvaluateAlertsUseCaseTest {
         @Override
         public PageResult<AlertDelivery> page(TenantId tenant, PageRequest request) {
             return PageResult.of(List.copyOf(rows), rows.size(), request);
+        }
+
+        @Override
+        public Summary summary(TenantId tenant) {
+            List<AlertDelivery> visible = rows.stream()
+                    .filter(row -> row.tenant().equals(tenant))
+                    .toList();
+            return new Summary(
+                    visible.size(),
+                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.PENDING).count(),
+                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.SENT).count(),
+                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.DEAD).count());
         }
     }
 

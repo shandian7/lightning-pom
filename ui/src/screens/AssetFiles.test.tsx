@@ -421,7 +421,7 @@ describe('the read-only file view', () => {
     await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
-  // Two 200-row directories under coverage exceed the default budget on slower CI workers.
+  // Two 11-row directories exercise the same page-reset behaviour without exceeding the default budget on slower CI workers.
   it('opens a directory on its first page even when the previous one was left on its last', {
     timeout: 30_000,
   }, async () => {
@@ -456,11 +456,11 @@ describe('the read-only file view', () => {
         return answered(200, {
           path: '/big',
           parent: '/',
-          entries: [...files('f', 200), { ...big, name: 'deeper' }],
+          entries: [...files('f', 10), { ...big, name: 'deeper' }],
         });
       }
       if (url === '/api/v1/assets/a-1/files?path=%2Fbig%2Fdeeper') {
-        return answered(200, { path: '/big/deeper', parent: '/big', entries: files('g', 201) });
+        return answered(200, { path: '/big/deeper', parent: '/big', entries: files('g', 11) });
       }
       return answered(404, {});
     };
@@ -480,7 +480,7 @@ describe('the read-only file view', () => {
 
     // The larger previous directory must not hand its page down: two pages here, and the first is shown.
     await screen.findByText('g000.txt');
-    expect(screen.queryByText('g200.txt')).toBeNull();
+    expect(screen.queryByText('g010.txt')).toBeNull();
     expect(document.querySelector('.ant-pagination-item-active')?.textContent).toBe('1');
   });
 });

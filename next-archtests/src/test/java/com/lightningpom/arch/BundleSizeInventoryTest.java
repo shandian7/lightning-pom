@@ -63,8 +63,12 @@ class BundleSizeInventoryTest {
      * <p>28,000 -> 30,000 on 2026-12-01: measured 29,312 after the inline failure stack, its tag/code/details
      * and action row joined the shared alert styles. The per-file split still carries the shell's index CSS;
      * no new CSS chunk was introduced.
+     *
+     * <p>30,000 -> 32,000 on 2026-12-01: measured 30,804 after the task-first home added the attention list
+     * (44px rows, severity marks) and the KPI links' focus styles. It is still one shell CSS file, so the
+     * one-time download grew by about 1.5 KB rather than gaining a chunk.
      */
-    private static final long CSS_CEILING = 30_000L;
+    private static final long CSS_CEILING = 32_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

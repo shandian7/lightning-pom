@@ -74,7 +74,7 @@ export function AssetFilesScreen(props: {
   const [compressOpen, setCompressOpen] = useState(false);
   // The table's paging is controlled here because a listing is one directory read whole: antd would keep
   // its own page number across a directory swap and resurrect it in a later, larger directory.
-  const [paging, setPaging] = useState({ current: 1, pageSize: 200 });
+  const [paging, setPaging] = useState({ current: 1, pageSize: 10 });
 
   const directory = listing?.path ?? '/';
 

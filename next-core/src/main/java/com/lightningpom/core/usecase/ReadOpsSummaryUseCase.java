@@ -37,6 +37,13 @@ import java.util.Objects;
  * different hat. What it is good for is whether a hand has been in the database: a non-zero {@code agents} with
  * {@code activeOwners == 0} is a tenant nobody can administer from inside it.
  *
+ * <p><b>Silence has two names, and the old one is unchanged.</b> {@code staleAgents} still means "last seen
+ * before the caller's window", revoked machines included, because a retired row keeps its last-seen date by
+ * design. The front page also needs to separate the two reasons a live machine is not active: a machine whose
+ * {@code lastSeenAt} never moved past {@code enrolledAt} has never heartbeated, and one that did speak but
+ * fell silent is heartbeat-stale. Both new buckets exclude revoked machines, so subtracting the three known
+ * buckets from {@code agents} leaves the active count without a fourth definition of "active".
+ *
  * <p><b>The transfer numbers come from windows, so {@code complete} says when they are floors.</b> The ledger
  * answers "the recent transfers of one agent", not "every in-flight transfer in a tenant", so a fleet read is
  * one bounded window per machine. If any window filled up, the counts stop being totals and the flag flips —
@@ -156,6 +163,8 @@ public final class ReadOpsSummaryUseCase {
                 fleet.count(),
                 fleet.revoked(),
                 fleet.stale(),
+                fleet.neverSeen(),
+                fleet.heartbeatStale(),
                 fleet.inFlight(),
                 fleet.cancelRequested(),
                 fleet.stalled(),
@@ -177,14 +186,27 @@ public final class ReadOpsSummaryUseCase {
         Instant staleBefore = now.minus(staleAfter);
         int revoked = 0;
         int stale = 0;
+        int neverSeen = 0;
+        int heartbeatStale = 0;
         // Revoked machines are counted rather than skipped: the page reports what is there, and a retired
-        // agent that keeps a last-seen date is the documented shape of that field.
+        // agent that keeps a last-seen date is the documented shape of that field. The two new buckets are
+        // disjoint from revoked by construction: a machine that was retired before it ever spoke is retired,
+        // not never-seen; its silence is already explained by the revocation.
         for (AgentRecord agent : agents) {
             if (agent.isRevoked()) {
                 revoked++;
             }
             if (agent.lastSeenAt().isBefore(staleBefore)) {
                 stale++;
+            }
+            if (!agent.isRevoked()) {
+                if (agent.lastSeenAt().equals(agent.enrolledAt())) {
+                    // Enrollment stamps both fields with the same instant; a machine whose last-seen never
+                    // moved past it has never heartbeated at all.
+                    neverSeen++;
+                } else if (agent.lastSeenAt().isBefore(staleBefore)) {
+                    heartbeatStale++;
+                }
             }
         }
 
@@ -213,7 +235,16 @@ public final class ReadOpsSummaryUseCase {
                 }
             }
         }
-        return new Fleet(agents.size(), revoked, stale, inFlight, cancelRequested, stalled, complete);
+        return new Fleet(
+                agents.size(),
+                revoked,
+                stale,
+                neverSeen,
+                heartbeatStale,
+                inFlight,
+                cancelRequested,
+                stalled,
+                complete);
     }
 
     /**
@@ -250,7 +281,15 @@ public final class ReadOpsSummaryUseCase {
 
     /** The counts one fleet read produces; shared by the page an operator reads and the one a monitor reads. */
     private record Fleet(
-            int count, int revoked, int stale, int inFlight, int cancelRequested, int stalled, boolean complete) {}
+            int count,
+            int revoked,
+            int stale,
+            int neverSeen,
+            int heartbeatStale,
+            int inFlight,
+            int cancelRequested,
+            int stalled,
+            boolean complete) {}
 
     /**
      * What a monitor is allowed to ask without being told who is in the tenant. Deliberately the same field
@@ -351,6 +390,8 @@ public final class ReadOpsSummaryUseCase {
             int agents,
             int revokedAgents,
             int staleAgents,
+            int neverSeenAgents,
+            int heartbeatStaleAgents,
             int inFlightTransfers,
             int cancelRequestedTransfers,
             int stalledInFlightTransfers,

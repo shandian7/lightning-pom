@@ -5,6 +5,6 @@
     "method" : "GET",
     "path" : "/api/v1/ops/summary",
     "status" : 200,
-    "shape" : [ "$.activeOwners:number", "$.agents:number", "$.auditGaps:number", "$.cancelRequestedTransfers:number", "$.cannotSignIn:number", "$.complete:boolean", "$.expiredAbortInstructions:number", "$.flags:array", "$.inFlightTransfers:number", "$.judged:boolean", "$.members:number", "$.owingPasswordChange:number", "$.revokedAgents:number", "$.staleAgents:number", "$.staleMinutes:number", "$.stalledInFlightTransfers:number" ]
+    "shape" : [ "$.activeOwners:number", "$.agents:number", "$.auditGaps:number", "$.cancelRequestedTransfers:number", "$.cannotSignIn:number", "$.complete:boolean", "$.expiredAbortInstructions:number", "$.flags:array", "$.heartbeatStaleAgents:number", "$.inFlightTransfers:number", "$.judged:boolean", "$.members:number", "$.neverSeenAgents:number", "$.owingPasswordChange:number", "$.revokedAgents:number", "$.staleAgents:number", "$.staleMinutes:number", "$.stalledInFlightTransfers:number" ]
   } ]
 }

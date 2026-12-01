@@ -58,7 +58,11 @@ class OpsSurfaceInventoryTest {
             Map.entry("owingPasswordChange", "accounts still using the password somebody else typed for them"),
             Map.entry("agents", "machines on this tenant's roster"),
             Map.entry("revokedAgents", "roster entries retired but still visible"),
-            Map.entry("staleAgents", "machines nobody has heard from in a while"),
+            Map.entry("staleAgents", "machines nobody has heard from in a while, revoked included"),
+            Map.entry("neverSeenAgents", "machines that have never heartbeated since enrollment"),
+            Map.entry(
+                    "heartbeatStaleAgents",
+                    "machines that did heartbeat and have since gone silent; revoked machines excluded"),
             Map.entry("inFlightTransfers", "transfers the ledger still thinks are running"),
             Map.entry("cancelRequestedTransfers", "in-flight rows with an instruction left on them"),
             Map.entry("stalledInFlightTransfers", "in-flight rows whose bytes have not moved recently"),

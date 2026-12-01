@@ -41,6 +41,7 @@ import com.lightningpom.core.usecase.ListAlertDeliveriesUseCase;
 import com.lightningpom.core.usecase.ListAlertEventsUseCase;
 import com.lightningpom.core.usecase.ListAlertRulesUseCase;
 import com.lightningpom.core.usecase.PreviewAlertRuleUseCase;
+import com.lightningpom.core.usecase.ReadAlertSummaryUseCase;
 import com.lightningpom.core.usecase.ResendAlertDeliveryUseCase;
 import com.lightningpom.core.usecase.SilenceAlertRuleUseCase;
 import com.lightningpom.core.usecase.TestAlertChannelUseCase;
@@ -118,6 +119,11 @@ public class AlertConfiguration {
     @Bean
     ListAlertChannelsUseCase listAlertChannelsUseCase(AlertChannelStore channels) {
         return new ListAlertChannelsUseCase(channels);
+    }
+
+    @Bean
+    ReadAlertSummaryUseCase readAlertSummaryUseCase(AlertRuleStore rules, AlertDeliveryStore deliveries) {
+        return new ReadAlertSummaryUseCase(rules, deliveries);
     }
 
     @Bean

@@ -64,6 +64,11 @@
     "status" : 200,
     "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.size:number", "$.total:number" ]
   }, {
+    "method" : "GET",
+    "path" : "/api/v1/alerts/summary",
+    "status" : 200,
+    "shape" : [ "$.deliveries.byStatus.DEAD:number", "$.deliveries.byStatus.PENDING:number", "$.deliveries.byStatus.SENT:number", "$.deliveries.total:number", "$.rules.bySeverity.CRITICAL:number", "$.rules.bySeverity.INFO:number", "$.rules.bySeverity.WARNING:number", "$.rules.enabled:number", "$.rules.total:number" ]
+  }, {
     "method" : "DELETE",
     "path" : "/api/v1/alert-rules/{{ruleId}}",
     "status" : 204

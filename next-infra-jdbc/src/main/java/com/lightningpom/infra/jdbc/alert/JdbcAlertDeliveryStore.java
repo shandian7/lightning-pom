@@ -36,6 +36,13 @@ public class JdbcAlertDeliveryStore implements AlertDeliveryStore {
             + " WHERE tenant_id = ? AND status = 'PENDING' AND next_attempt_at_epoch_millis <= ?"
             + " ORDER BY next_attempt_at_epoch_millis LIMIT ?";
 
+    /** One row, one tenant, four numbers, with the empty queue still naming every status as zero. */
+    private static final String SUMMARY = "SELECT COUNT(*) AS total,"
+            + " COALESCE(SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pending,"
+            + " COALESCE(SUM(CASE WHEN status = 'SENT' THEN 1 ELSE 0 END), 0) AS sent,"
+            + " COALESCE(SUM(CASE WHEN status = 'DEAD' THEN 1 ELSE 0 END), 0) AS dead"
+            + " FROM alert_delivery WHERE tenant_id = ?";
+
     private final JdbcTemplate jdbc;
 
     public JdbcAlertDeliveryStore(JdbcTemplate jdbc) {
@@ -65,6 +72,18 @@ public class JdbcAlertDeliveryStore implements AlertDeliveryStore {
     @Override
     public List<AlertDelivery> due(TenantId tenant, Instant now, int limit) {
         return jdbc.query(DUE, MAPPER, tenant.toString(), now.toEpochMilli(), limit);
+    }
+
+    @Override
+    public Summary summary(TenantId tenant) {
+        return jdbc.queryForObject(
+                SUMMARY,
+                (row, _) -> new Summary(
+                        row.getInt("total"),
+                        row.getInt("pending"),
+                        row.getInt("sent"),
+                        row.getInt("dead")),
+                tenant.toString());
     }
 
     @Override

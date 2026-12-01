@@ -43,3 +43,4 @@ asset-credential.key
 
 # IDE-local project state (IntelliJ): never part of the code changeset.
 .openidea/
+/.trae/

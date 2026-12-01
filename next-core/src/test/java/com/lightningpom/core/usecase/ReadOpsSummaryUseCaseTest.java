@@ -161,6 +161,44 @@ class ReadOpsSummaryUseCaseTest {
                 "the boundary belongs to the clock's resolution, not to a coin flip in the comparison");
     }
 
+    /**
+     * The two buckets the front page subtracts to reach "active": a machine that has never heartbeated and a
+     * machine that used to and stopped. They are disjoint, they exclude revoked rows, and {@code staleAgents}
+     * keeps its older, wider meaning (every row whose last-seen is old, revoked included) for every existing
+     * caller. A retired machine that never spoke is retired, not never-seen: its silence needs no attention.
+     */
+    @Test
+    void neverSeenAndHeartbeatStaleAreDisjointAndExcludeRetiredMachines() {
+        Roster users = new Roster();
+        users.put(HOME, Set.of(Role.OWNER), UserAccount.Status.ACTIVE, false);
+        Fleet fleet = new Fleet();
+        fleet.put(HOME, "just-enrolled", NOW.minusSeconds(30));
+        fleet.putSeen(HOME, "quiet", NOW.minus(Duration.ofHours(2)), NOW.minus(Duration.ofMinutes(30)));
+        fleet.putSeen(HOME, "fresh", NOW.minus(Duration.ofHours(2)), NOW.minusSeconds(30));
+        fleet.putRevokedSeen(
+                HOME,
+                "retired",
+                NOW.minus(Duration.ofHours(3)),
+                NOW.minus(Duration.ofHours(2)),
+                NOW.minus(Duration.ofHours(1)));
+
+        ReadOpsSummaryUseCase.OpsSummary summary =
+                new ReadOpsSummaryUseCase(users, fleet, new Ledger()).read(owner, FIFTEEN, NOW);
+
+        assertEquals(4, summary.agents());
+        assertEquals(1, summary.revokedAgents());
+        assertEquals(2, summary.staleAgents(), "quiet and retired are old; the just-enrolled and fresh are not");
+        assertEquals(1, summary.neverSeenAgents(), "enrollment stamped last-seen and nothing moved it");
+        assertEquals(1, summary.heartbeatStaleAgents(), "quiet spoke once, then went silent; retired is excluded");
+        assertEquals(
+                1,
+                summary.agents()
+                        - summary.revokedAgents()
+                        - summary.neverSeenAgents()
+                        - summary.heartbeatStaleAgents(),
+                "the subtraction the page performs leaves exactly the fresh machine");
+    }
+
     @Test
     void aRevokedMachineIsCountedAndStaysInTheFleet() {
         Roster users = new Roster();
@@ -716,16 +754,26 @@ class ReadOpsSummaryUseCaseTest {
         private final List<AgentRecord> records = new ArrayList<>();
 
         AgentId put(TenantId tenant, String name, Instant lastSeenAt) {
-            return put(tenant, name, lastSeenAt, null);
+            return put(tenant, name, lastSeenAt, lastSeenAt, null);
         }
 
         AgentId putRevoked(TenantId tenant, String name, Instant lastSeenAt) {
-            return put(tenant, name, lastSeenAt, lastSeenAt.plusSeconds(1));
+            return put(tenant, name, lastSeenAt, lastSeenAt, lastSeenAt.plusSeconds(1));
         }
 
-        private AgentId put(TenantId tenant, String name, Instant lastSeenAt, Instant revokedAt) {
+        AgentId putSeen(TenantId tenant, String name, Instant enrolledAt, Instant lastSeenAt) {
+            return put(tenant, name, enrolledAt, lastSeenAt, null);
+        }
+
+        AgentId putRevokedSeen(
+                TenantId tenant, String name, Instant enrolledAt, Instant lastSeenAt, Instant revokedAt) {
+            return put(tenant, name, enrolledAt, lastSeenAt, revokedAt);
+        }
+
+        private AgentId put(
+                TenantId tenant, String name, Instant enrolledAt, Instant lastSeenAt, Instant revokedAt) {
             AgentId id = AgentId.random();
-            records.add(new AgentRecord(id, tenant, name, "key-" + name, "1.0.0", lastSeenAt, lastSeenAt, revokedAt));
+            records.add(new AgentRecord(id, tenant, name, "key-" + name, "1.0.0", enrolledAt, lastSeenAt, revokedAt));
             return id;
         }
 

@@ -45,6 +45,16 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
     private static final String DELETE_CHANNELS = "DELETE FROM alert_rule_channel WHERE tenant_id = ? AND rule_id = ?";
     private static final String COUNT_REFERENCED =
             "SELECT COUNT(*) FROM alert_rule_channel WHERE tenant_id = ? AND channel_id = ?";
+    /**
+     * One row, one tenant, five numbers. COALESCE keeps the empty tenant at zero instead of NULL: the caller
+     * must not have to distinguish a missing row from an aggregate that found nothing.
+     */
+    private static final String SUMMARY = "SELECT COUNT(*) AS total,"
+            + " COALESCE(SUM(CASE WHEN enabled = TRUE THEN 1 ELSE 0 END), 0) AS enabled,"
+            + " COALESCE(SUM(CASE WHEN severity = 'CRITICAL' THEN 1 ELSE 0 END), 0) AS critical,"
+            + " COALESCE(SUM(CASE WHEN severity = 'WARNING' THEN 1 ELSE 0 END), 0) AS warning,"
+            + " COALESCE(SUM(CASE WHEN severity = 'INFO' THEN 1 ELSE 0 END), 0) AS info"
+            + " FROM alert_rule WHERE tenant_id = ?";
     private static final String SILENCE = "UPDATE alert_rule SET silent_until_epoch_millis = ?, updated_by = ?,"
             + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
     private static final String INSERT_OWNER =
@@ -82,6 +92,19 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
         return jdbc.query(ENABLED, MAPPER, tenant.toString()).stream()
                 .map(this::withLinks)
                 .toList();
+    }
+
+    @Override
+    public Summary summary(TenantId tenant) {
+        return jdbc.queryForObject(
+                SUMMARY,
+                (row, _) -> new Summary(
+                        row.getInt("total"),
+                        row.getInt("enabled"),
+                        row.getInt("critical"),
+                        row.getInt("warning"),
+                        row.getInt("info")),
+                tenant.toString());
     }
 
     @Override

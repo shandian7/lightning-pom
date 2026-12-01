@@ -11,6 +11,7 @@ import com.lightningpom.core.alert.AlertChannelKind;
 import com.lightningpom.core.alert.AlertChannelProvider;
 import com.lightningpom.core.alert.AlertRule;
 import com.lightningpom.core.alert.AlertRuleParams;
+import com.lightningpom.core.alert.AlertRuleStore;
 import com.lightningpom.core.alert.AlertRuleTakenException;
 import com.lightningpom.core.alert.AlertRuleType;
 import com.lightningpom.core.alert.AlertSeverity;
@@ -92,6 +93,34 @@ class JdbcAlertRuleStoreTest {
             store.create(rule(channel.id()));
 
             assertThrows(AlertRuleTakenException.class, () -> store.create(rule(channel.id())));
+        }
+    }
+
+    /**
+     * One row, every bucket, and the other tenant's rule is nowhere in it. The store is the only layer that can
+     * prove the tenant predicate and the CASE buckets in the same statement; the use case above it only shapes
+     * the answer.
+     */
+    @Test
+    void theSummaryCountsEachBucketAndStaysInsideTheTenant(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rules.db"))) {
+            JdbcAlertRuleStore store = new JdbcAlertRuleStore(fixture.jdbc());
+            TenantId elsewhere = new TenantId(UUID.fromString("00000000-0000-0000-0000-0000000000ee"));
+            store.create(rule(TENANT, "critical-enabled", AlertSeverity.CRITICAL, true));
+            store.create(rule(TENANT, "info-disabled", AlertSeverity.INFO, false));
+            store.create(rule(elsewhere, "warning-elsewhere", AlertSeverity.WARNING, true));
+
+            assertEquals(new AlertRuleStore.Summary(2, 1, 1, 0, 1), store.summary(TENANT));
+            assertEquals(new AlertRuleStore.Summary(1, 1, 0, 1, 0), store.summary(elsewhere));
+        }
+    }
+
+    @Test
+    void anEmptyTenantStillNamesEveryBucketAsZero(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rules.db"))) {
+            JdbcAlertRuleStore store = new JdbcAlertRuleStore(fixture.jdbc());
+
+            assertEquals(new AlertRuleStore.Summary(0, 0, 0, 0, 0), store.summary(TENANT));
         }
     }
 
@@ -179,6 +208,27 @@ class JdbcAlertRuleStoreTest {
                 null,
                 List.of(OWNER),
                 List.of(channelId),
+                "operator",
+                AT,
+                "operator",
+                AT);
+    }
+
+    private static AlertRule rule(TenantId tenant, String name, AlertSeverity severity, boolean enabled) {
+        return new AlertRule(
+                UUID.randomUUID(),
+                tenant,
+                name,
+                AlertRuleType.AGENT_STALE,
+                severity,
+                enabled,
+                new AlertRuleParams.AgentStale(15),
+                60,
+                2,
+                true,
+                null,
+                List.of(),
+                List.of(),
                 "operator",
                 AT,
                 "operator",

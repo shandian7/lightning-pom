@@ -26,7 +26,7 @@ export const assetsZh = {
     '租户内的 SSH 主机。凭据只在保存时进来，读面永远不回显；第一次探测会钉住主机指纹。',
   'assets.loading': '正在取资产列表…',
   'assets.unread': '没读到资产列表',
-  'assets.empty': '这个租户还没有资产',
+  'assets.empty': '这个租户还没有资产。接入的机器或云账号会自动出现在这里。',
   'assets.name': '名称',
   'assets.address': '地址',
   'assets.port': '端口',

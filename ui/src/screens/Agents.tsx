@@ -286,6 +286,7 @@ export function AgentsScreen(props: { report: Reporter }) {
         ) : null}
         <ReadableTable<Agent>
           tableId="agents-roster"
+          tableLabelKey="nav.agents"
           toolbarExtra={
             <PageBar
               page={agents}

@@ -266,6 +266,7 @@ export function AssetsScreen(props: { report: Reporter }) {
           <InlineFailures failures={[readFailures.list]} onRetry={() => void reload()} />
           <ReadableTable<AssetView>
             tableId="assets"
+            tableLabelKey="nav.assets"
             rowKey="id"
             size="small"
             pagination={false}

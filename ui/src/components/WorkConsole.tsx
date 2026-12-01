@@ -1,5 +1,5 @@
 import { Alert, Button, Drawer, Grid, Layout, Result, Spin } from 'antd';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import type { Failure, Principal } from '../api/api';
 import { useTabVisibility } from '../hooks/useTabVisibility';
 import { t } from '../i18n/i18n';
@@ -98,6 +98,18 @@ function ConsoleBody(props: {
     contentRef.current?.focus({ preventScroll: true });
   }, [props.tab]);
 
+  // The skip link focuses the content region directly. Following the href would write `#lp-main` into the
+  // fragment, and the router reads every fragment as a screen name - the jump would bounce to Home.
+  const skipToContent = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const main = contentRef.current;
+    if (main === null) {
+      return;
+    }
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: 'start' });
+  };
+
   // The URL fragment is not an authorization, but a hidden page should not be the landing screen either.
   // A fallback is a replacement, not a push: otherwise Back returns to the denied fragment and bounces again.
   useEffect(() => {
@@ -124,7 +136,7 @@ function ConsoleBody(props: {
 
   if (!permissions.loaded) {
     return (
-      <Layout.Content className="lp-content" style={{ padding: 32 }}>
+      <Layout.Content className="lp-content lp-standby">
         <Spin description={t('permission.loading')} />
       </Layout.Content>
     );
@@ -159,6 +171,13 @@ function ConsoleBody(props: {
 
   return (
     <Layout className="lp-console">
+      {/* The first tab stop: a keyboard operator jumps straight past the navigation to the screen on
+          display, and the target is the content region below. */}
+      {/* A button, not an anchor: the target is focused in place, so there is no navigation for an href
+          to name (and Biome's a11y rule agrees). */}
+      <button type="button" className="lp-skip-link" onClick={skipToContent}>
+        {t('nav.skipToContent')}
+      </button>
       {narrow ? null : (
         <RailPane
           selected={props.tab}
@@ -172,6 +191,7 @@ function ConsoleBody(props: {
       )}
       <Layout.Content
         ref={contentRef}
+        id="lp-main"
         tabIndex={-1}
         className={`lp-content ${WIDE_TABS.has(props.tab) ? 'lp-content--wide' : ''}`}
       >
@@ -183,7 +203,7 @@ function ConsoleBody(props: {
               closable
               title={t('me.oidc.boundNotice')}
               onClose={props.onDismissOidcBound}
-              style={{ marginBottom: 16 }}
+              className="lp-alert-block"
             />
           ) : null}
           <FailureAlerts

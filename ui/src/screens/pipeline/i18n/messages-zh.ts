@@ -22,6 +22,8 @@ export const pipelineZh = {
   'pipelines.edit': '编辑',
   'pipelines.copy': '复制',
   'pipelines.delete': '删除',
+  'pipelines.copySaved': '已创建副本「{name}」。',
+  'pipelines.deleteDone': '已删除「{name}」。',
   'pipelines.run': '运行',
   'pipelines.cancel': '取消',
   'pipelines.cancelConfirm': '取消这次运行？',

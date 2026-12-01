@@ -2,7 +2,6 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppHeader } from './AppHeader';
-import { GrantAll } from '../test/permissions';
 
 afterEach(cleanup);
 
@@ -41,37 +40,13 @@ describe('the console header', () => {
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
-  it('offers one upgrade link to a session that may use the screen, and lands on the screen itself', async () => {
-    const onNavigate = vi.fn();
-    const user = userEvent.setup();
+  it('leaves navigation to the menu: the header carries preferences only', () => {
     render(
-      <GrantAll>
-        <AppHeader
-          mode="light"
-          onToggleTheme={() => {}}
-          locale="zh"
-          onSetLocale={() => {}}
-          onNavigate={onNavigate}
-        />
-      </GrantAll>,
+      <AppHeader mode="light" onToggleTheme={() => {}} locale="zh" onSetLocale={() => {}} />,
     );
 
-    await user.click(await screen.findByText('升级'));
-
-    expect(onNavigate).toHaveBeenCalledWith('#/upgrades');
-  });
-
-  it('hides the upgrade entry from a session that may use neither section', () => {
-    render(
-      <AppHeader
-        mode="light"
-        onToggleTheme={() => {}}
-        locale="zh"
-        onSetLocale={() => {}}
-        onNavigate={() => {}}
-      />,
-    );
-
-    expect(screen.queryByText('升级')).toBeNull();
+    // Every screen including upgrades is reached from the console menu; a second door in the header would
+    // make the operator wonder which one counts.
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

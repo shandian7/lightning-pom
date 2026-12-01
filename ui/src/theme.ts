@@ -78,8 +78,10 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       colorWarningText: '#874d00',
       colorError: '#cf1322',
       colorErrorText: '#cf1322',
-      colorTextTertiary: 'rgba(0, 0, 0, 0.62)',
-      colorTextQuaternary: 'rgba(0, 0, 0, 0.55)',
+      // The antd-level text steps point at the same ink ramp the console paints, so a component that
+      // reads its colour from the theme (tooltips, breadcrumbs) matches one that reads the CSS variable.
+      colorTextTertiary: 'var(--lp-ink-3)',
+      colorTextQuaternary: 'var(--lp-ink-4)',
     },
     components: {
       Layout: {
@@ -163,8 +165,8 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       colorSuccessText: '#95de64',
       colorWarningText: '#ffc53d',
       colorErrorText: '#ff7875',
-      colorTextTertiary: 'rgba(255, 255, 255, 0.62)',
-      colorTextQuaternary: 'rgba(255, 255, 255, 0.55)',
+      colorTextTertiary: 'var(--lp-ink-3)',
+      colorTextQuaternary: 'var(--lp-ink-4)',
     },
     components: {
       Layout: {

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { App as AntApp } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
@@ -198,10 +199,14 @@ function setHash(hash: string) {
 
 function renderWith(actions: string[] = PERMISSIVE.actions, platformAdmin = true) {
   const permissions: PermissionView = { ...PERMISSIVE, actions, platformAdmin };
+  // The screen reads message/modal through antd's App context for its write confirmations, so the test
+  // wraps it the way the real shell does.
   return render(
-    <PermissionProvider tenant="t-1" loader={async () => permissions}>
-      <PipelinesScreen report={report} />
-    </PermissionProvider>,
+    <AntApp>
+      <PermissionProvider tenant="t-1" loader={async () => permissions}>
+        <PipelinesScreen report={report} />
+      </PermissionProvider>
+    </AntApp>,
   );
 }
 
@@ -263,15 +268,17 @@ describe('pipeline screens', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('shows run and dry run to an operator without definition write', async () => {
+  it('shows run in the row and dry run behind the row menu to an operator without definition write', async () => {
     setHash('#/pipelines');
     renderWith(['READ_PIPELINES', 'READ_PIPELINE_DETAILS', 'RUN_PIPELINES'], false);
 
     expect(await screen.findByText('release')).toBeTruthy();
     expect(screen.getByRole('button', { name: /运\s*行/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /干\s*跑/ })).toBeTruthy();
+    // Hover is the primary trigger (click toggles), so the test opens the menu the way a pointer does.
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '更多' }));
+    expect(await screen.findByRole('menuitem', { name: /干\s*跑/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: '复制' })).toBeNull();
     expect(screen.queryByRole('button', { name: '新建流水线' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '复制' })).toBeNull();
   });
 
   it('sends dryRun=true from the dry-run action', async () => {
@@ -280,7 +287,8 @@ describe('pipeline screens', () => {
     renderWith(['READ_PIPELINES', 'READ_PIPELINE_DETAILS', 'RUN_PIPELINES'], false);
 
     await screen.findByText('release');
-    await user.click(screen.getByRole('button', { name: /干\s*跑/ }));
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '更多' }));
+    await user.click(await screen.findByRole('menuitem', { name: /干\s*跑/ }));
     await waitFor(() => {
       const post = calls.find((call) => call.url.endsWith('/runs') && call.method === 'POST');
       expect(post?.body).toContain('"dryRun":true');
@@ -430,9 +438,11 @@ describe('pipeline screens', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/pipelines/pipe-1'));
     fireEvent.click(screen.getByRole('button', { name: '← 流水线' }));
     await waitFor(() => expect(window.location.hash).toBe('#/pipelines'));
-    await waitFor(() => expect(screen.getByRole('button', { name: '复制' })).toBeTruthy());
-
-    fireEvent.click(screen.getByRole('button', { name: '复制' }));
+    // Copy is a routine-but-occasional action, so it sits behind the row's 更多 menu rather than in the
+    // row itself; delete stays directly visible because it is destructive.
+    const more = (await screen.findAllByRole('button', { name: '更多' }))[0] as HTMLElement;
+    await user.hover(more);
+    fireEvent.click(await screen.findByRole('menuitem', { name: '复制' }));
     const copy = await waitFor(() => screen.getByDisplayValue('release-copy'));
     expect(window.location.hash).toBe('#/pipelines');
     expect(screen.getByRole('table').textContent).toContain('release');
@@ -445,7 +455,7 @@ describe('pipeline screens', () => {
     await waitFor(() =>
       expect(screen.getByRole('searchbox').getAttribute('placeholder')).toBe('名称'),
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: '复制' })).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: '更多' }).length).toBeGreaterThan(0));
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
 

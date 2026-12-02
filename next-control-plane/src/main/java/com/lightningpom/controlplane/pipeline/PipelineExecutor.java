@@ -2279,6 +2279,13 @@ public class PipelineExecutor implements ApplicationRunner {
                 .lowCardinalityKeyValue("kind", definition.kind().name())
                 .lowCardinalityKeyValue("stage", definition.stageKey())
                 .lowCardinalityKeyValue("attempt", Integer.toString(attempt.currentAttempt()));
+        /*
+         * Start explicitly before opening the scope. Relying on openScope() to start a not-started observation
+         * leaves the meter handler without its Timer.Sample in some nested-observation paths, and onStop then
+         * fails the whole sweep with "Context does not have an entry for key [Timer$Sample]" - which stopped a
+         * retried stage from ever being advanced.
+         */
+        observation.start();
         try (Observation.Scope scope = observation.openScope()) {
             execute(run, definition, attempt, resolved, advance);
         } finally {

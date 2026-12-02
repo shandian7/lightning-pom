@@ -17,9 +17,13 @@
 #   * each .sha256 (when present) matches the bytes;
 #   * the archive root is bin/current/releases and nothing else;
 #   * the release directory exists, carries the version, and its start.sh/stop.sh are executable
-#     POSIX shell.
+#     POSIX shell;
+#   * with --require-attestation, attestation.json verifies against the key, names a full commit SHA,
+#     and its artifact and SBOM hashes are the bytes in the directory (both directions: an unlisted
+#     archive and a listed-but-absent one are both failures).
 #
-# It needs openssl, tar, sh and one of shasum/sha256sum. Remote mode also needs curl and python3.
+# It needs openssl, tar, sh and one of shasum/sha256sum. Remote mode also needs curl and python3, and
+# --require-attestation needs python3 in local mode too.
 # The token, when set, is GITEE_TOKEN; it is only used for the release list and the downloads.
 set -euo pipefail
 
@@ -32,11 +36,12 @@ key=""
 dir=""
 remote=""
 require_sha=false
+require_attestation=false
 
 usage() {
   cat >&2 <<'EOF'
-usage: tools/release-verify.sh --key <public-key.pem> [<dir>]
-       tools/release-verify.sh --key <public-key.pem> --remote <owner/repo@vX.Y.Z> [--require-sha256]
+usage: tools/release-verify.sh --key <public-key.pem> [<dir>] [--require-sha256] [--require-attestation]
+       tools/release-verify.sh --key <public-key.pem> --remote <owner/repo@vX.Y.Z> [--require-sha256] [--require-attestation]
 EOF
 }
 
@@ -61,6 +66,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --require-sha256)
       require_sha=true
+      shift
+      ;;
+    --require-attestation)
+      require_attestation=true
       shift
       ;;
     -h|--help)
@@ -94,6 +103,89 @@ hash_of() {
   else
     fail "neither shasum nor sha256sum is on PATH"
   fi
+}
+
+# The attestation is the only part of this check that names a commit: the signature says the document is
+# ours, and the document says which tree produced these bytes. Both directions are asserted - an archive
+# the document does not list is a package nobody attested, and an entry with no file is a claim the
+# directory cannot back.
+verify_attestation() {
+  local dir="$1" version="$2"
+  local attestation="$dir/attestation.json" sig="$dir/attestation.json.sig"
+  [ -f "$attestation" ] || fail "missing attestation.json (--require-attestation)"
+  [ -f "$sig" ] || fail "missing attestation.json.sig (--require-attestation)"
+  if ! base64 -d < "$sig" > "$work/attestation.raw.sig" 2>/dev/null; then
+    cp "$sig" "$work/attestation.raw.sig"
+  fi
+  if ! openssl pkeyutl -verify -pubin -inkey "$key" -rawin -in "$attestation" \
+      -sigfile "$work/attestation.raw.sig" >/dev/null 2>&1; then
+    fail "attestation.json.sig does not verify against $key"
+  fi
+  python3 - "$attestation" "$dir" "$version" <<'PY'
+import hashlib
+import json
+import os
+import re
+import sys
+
+path, directory, version = sys.argv[1], sys.argv[2], sys.argv[3]
+document = json.load(open(path, encoding="utf-8"))
+problems = []
+
+if document.get("version") != version:
+    problems.append(f"the document says version {document.get('version')}, the directory serves {version}")
+
+source = document.get("source") or {}
+commit = source.get("commit", "")
+if not re.fullmatch(r"[0-9a-f]{40}", commit):
+    problems.append(f"source.commit is '{commit}', not a full 40-hex SHA")
+if source.get("tree") not in ("clean", "dirty"):
+    problems.append(f"source.tree is '{source.get('tree')}', not clean or dirty")
+
+listed = {entry.get("name"): entry for entry in document.get("artifacts", [])}
+present = {
+    name
+    for name in os.listdir(directory)
+    if name.endswith(".tar.gz") and not name.endswith("-recheck.tar.gz")
+}
+for name in sorted(set(listed) - present):
+    problems.append(f"the document lists {name}, which is not in the directory")
+for name in sorted(present - set(listed)):
+    problems.append(f"{name} is in the directory but the document does not attest it")
+
+
+def sha256(path):
+    sha = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            sha.update(block)
+    return sha.hexdigest()
+
+
+for name in sorted(set(listed) & present):
+    path = os.path.join(directory, name)
+    entry = listed[name]
+    if entry.get("sha256") != sha256(path):
+        problems.append(f"{name}: the document records a different sha256")
+    if entry.get("bytes") != os.path.getsize(path):
+        problems.append(f"{name}: the document records a different size")
+
+sbom = document.get("sbom") or {}
+if not sbom.get("name"):
+    problems.append("the document names no SBOM")
+else:
+    sbom_path = os.path.join(directory, sbom["name"])
+    if not os.path.isfile(sbom_path):
+        problems.append(f"the SBOM {sbom['name']} is absent")
+    elif sbom.get("sha256") != sha256(sbom_path):
+        problems.append(f"{sbom['name']}: the document records a different sha256")
+
+if problems:
+    sys.exit("[release-verify] attestation is not usable: " + "; ".join(problems))
+
+print(f"[release-verify] attestation: commit {commit} tree {source.get('tree')} "
+      f"artifacts {len(listed)} sbom {sbom['name']}")
+PY
 }
 
 verify_dir() {
@@ -184,6 +276,10 @@ verify_dir() {
     done
     note "$(basename "$f"): layout and scripts verified"
   done
+
+  if [ "$require_attestation" = true ]; then
+    verify_attestation "$dir" "$version"
+  fi
 }
 
 download_asset() {
@@ -217,8 +313,10 @@ download_release() {
   fi
   "${list[@]}" "${GITEE_API:-https://gitee.com/api/v5}/repos/$repo/releases?per_page=100" -o "$json" \
     || fail "the release list could not be read from $repo"
-  python3 - "$json" "$tag" "$version" "${components[@]}" > "$work/assets.tsv" <<'PY'
+  REQUIRE_ATTESTATION="${require_attestation}" python3 - "$json" "$tag" "$version" "${components[@]}" \
+    > "$work/assets.tsv" <<'PY'
 import json
+import os
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -237,6 +335,12 @@ for component in components:
     for suffix in ("", ".sig", ".sha256"):
         if name + suffix in assets and assets[name + suffix]:
             print(f"{name}{suffix}\t{assets[name + suffix]}")
+# The attestation names the commit; when the caller requires it, its absence is a failed check rather
+# than a quieter release, so the names are listed here and the download below fails loudly.
+if os.environ.get("REQUIRE_ATTESTATION") == "true":
+    for name in ("attestation.json", "attestation.json.sig"):
+        if name in assets and assets[name]:
+            print(f"{name}\t{assets[name]}")
 PY
 
   mkdir -p "$work/downloads"
@@ -251,6 +355,12 @@ PY
     grep -Fq "$name"$'\t' "$work/assets.tsv" || fail "release $tag has no $name"
     grep -Fq "$name.sig"$'\t' "$work/assets.tsv" || fail "release $tag has no $name.sig"
   done
+  if [ "$require_attestation" = true ]; then
+    grep -Fq "attestation.json"$'\t' "$work/assets.tsv" \
+      || fail "release $tag has no attestation.json (--require-attestation)"
+    grep -Fq "attestation.json.sig"$'\t' "$work/assets.tsv" \
+      || fail "release $tag has no attestation.json.sig (--require-attestation)"
+  fi
   verify_dir "$work/downloads"
 }
 

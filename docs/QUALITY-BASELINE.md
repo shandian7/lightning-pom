@@ -26,6 +26,7 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 | Documentation | Public API/roadmap/quality claims and repository-path references |
 | Frontend | Biome, TypeScript, Vitest coverage, production build and chunk budgets |
 | Secrets | Full-history and tracked-tree scans with SHA-256-pinned test-only exceptions |
+| Release evidence | CycloneDX SBOM, commit attestation and Ed25519 signatures; the release script verifies the directory it publishes |
 
 ## Current baselines
 
@@ -34,6 +35,18 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 - Console coverage: 70.3% lines, 67.76% functions, 62.53% branches and 71.57% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements).
 - Console bundle: 3,053,452 bytes across 49 chunks; largest chunk 405,876 bytes.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
+
+## Release evidence
+
+A release is produced by one command, `tools/release-batch.sh <private-key>`, and is not uploaded until
+that command's own verifier (`--require-sha256 --require-attestation`) passes on the directory being
+shipped. The directory carries three packages, a CycloneDX 1.6 SBOM of the reactor (119 components, 105
+with hashes on the current tree), `attestation.json` binding the packages to a full commit SHA, and a
+`.sig`/`.sha256` beside every one of those files. `.github/workflows/release.yml` runs the same command
+on `v*` tags with the key from `RELEASE_SIGNING_KEY`; Gitee Go has no release stage yet, so that channel
+is still an operator running the same command. `ReleaseEvidenceInventoryTest` fails when the entry point
+stops verifying what it signs, when the attestation grows its own signing path, or when the workflow
+re-implements the sequence instead of calling it.
 
 ## Real-engine gates
 

@@ -145,6 +145,18 @@ lightningpom:
     # Prometheus may scrape /actuator/prometheus with "Authorization: Bearer <token>". Blank keeps the
     # operator-session door only; the token never enters the database, the audit chain or the logs.
     token: ${LIGHTNINGPOM_METRICS_TOKEN:}
+  audit:
+    # Where the chain's outside witnesses are appended, one file per tenant. Blank (the default) disables
+    # anchoring: the product does not start writing state beside the database on its own, and the scheduler
+    # logs at warning once per start so a deployment never believes it is anchoring when nothing is written.
+    # Point this at a volume the database administrator does not control, or the witness shares the fate of
+    # the rows it is supposed to outlive. See docs/runbooks/audit-anchoring.md.
+    anchor-directory: ${LIGHTNINGPOM_AUDIT_ANCHOR_DIRECTORY:}
+    # How often each tenant's head is witnessed, and how long after start the first pass runs. Fifteen
+    # minutes bounds how much of the tail a rewrite can cover before a witness exists; a shorter interval
+    # costs one append and one fsync per tenant per pass.
+    anchor-scan-millis: ${LIGHTNINGPOM_AUDIT_ANCHOR_SCAN_MILLIS:900000}
+    anchor-initial-delay-millis: ${LIGHTNINGPOM_AUDIT_ANCHOR_INITIAL_DELAY_MILLIS:120000}
   db:
     migration:
       # Where the schema is migrated from, when that is not the connection the application runs on.

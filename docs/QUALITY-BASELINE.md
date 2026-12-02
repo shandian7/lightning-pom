@@ -42,7 +42,9 @@ The default gate still skips live MySQL, live Nacos and real-browser cases visib
 ```bash
 bash tools/real-engines.sh mysql     # 22 MySQL-conditional classes; needs MySQL 26 on 127.0.0.1:3306
 bash tools/real-engines.sh browser   # ui-tests profile + headless Chrome; needs pnpm and Chrome
+bash tools/real-engines.sh docker    # live daemon; image is LIGHTNINGPOM_TEST_DOCKER_IMAGE (default alpine:latest)
+bash tools/real-engines.sh svn       # real svnserve on loopback; needs svn, svnadmin and svnserve
 bash tools/real-engines.sh nacos     # ClusterConfigOnNacosTest; needs LIGHTNINGPOM_NACOS_ADDR/NAMESPACE
 ```
 
-`.github/workflows/real-engines.yml` runs the MySQL and browser gates on every push and pull request, using a MySQL 26 service container and the runner's Chrome. Nacos needs an operator-owned namespace and therefore runs only on manual dispatch with `LIGHTNINGPOM_NACOS_ADDR` and `LIGHTNINGPOM_NACOS_NAMESPACE`. Gitee Go has no service containers or browser in its image, so its push gate does not claim these engines; the same script is the local and hosted entry point. Docker and SVN have no real-engine suites: their adapters are exercised through mocks and `ProcessBuilder` fakes.
+`.github/workflows/real-engines.yml` runs the MySQL, browser, Docker and SVN gates on every push and pull request, using a MySQL 26 service container, the runner's Chrome and Docker daemon, and an `apt`-installed Subversion client. The SVN suite creates its own `svnadmin` repository and serves it with `svnserve` on loopback, so no external endpoint is required. Nacos needs an operator-owned namespace and therefore runs only on manual dispatch with `LIGHTNINGPOM_NACOS_ADDR` and `LIGHTNINGPOM_NACOS_NAMESPACE`. Gitee Go has no service containers or browser in its image, so its push gate does not claim these engines; the same script is the local and hosted entry point.

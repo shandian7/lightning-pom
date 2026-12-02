@@ -34,7 +34,8 @@ class LocalDockerDaemonBuildTest {
     void theBuildCarriesTheTagAndTheDockerfileAndReturnsTheEnginesId(@TempDir Path dir) throws Exception {
         try (Engine engine = Engine.answeringBuild()) {
             try (LocalDockerDaemon daemon = engine.daemon()) {
-                Files.writeString(dir.resolve("Dockerfile"), "FROM alpine\n");
+                Files.createDirectories(dir.resolve("docker"));
+                Files.writeString(dir.resolve("docker/Dockerfile"), "FROM alpine\n");
                 List<String> lines = new CopyOnWriteArrayList<>();
 
                 String imageId = daemon.buildImage(
@@ -85,6 +86,7 @@ class LocalDockerDaemonBuildTest {
 
     @Test
     void anEngineThatAnswersWithAnErrorIsTheUnavailableAnswer(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("Dockerfile"), "FROM alpine\n");
         try (Engine engine = Engine.answeringBuild("{\"error\":\"no space left on device\"}\n")) {
             try (LocalDockerDaemon daemon = engine.daemon()) {
                 DockerUnavailableException e = assertThrows(
@@ -111,13 +113,32 @@ class LocalDockerDaemonBuildTest {
     }
 
     @Test
+    void aContextWithoutTheNamedDockerfileIsRefusedBeforeTheEngineIsAsked(@TempDir Path dir) throws Exception {
+        try (Engine engine = Engine.answeringBuild()) {
+            try (LocalDockerDaemon daemon = engine.daemon()) {
+                DockerUnavailableException e = assertThrows(
+                        DockerUnavailableException.class,
+                        () -> daemon.buildImage(dir, "docker/Dockerfile", "team/app", 60_000, p -> {}, () -> false));
+                assertTrue(
+                        causes(e).contains("Dockerfile does not exist"),
+                        "the archive step names the missing file: " + causes(e));
+                assertTrue(engine.queries().isEmpty(), "a context that cannot be archived never reaches the engine");
+            }
+        }
+    }
+
+    @Test
     void aCancelledBuildStopsReadingTheEngineStream(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("Dockerfile"), "FROM alpine\n");
         try (Engine engine = Engine.answeringBuild()) {
             try (LocalDockerDaemon daemon = engine.daemon()) {
                 AtomicBoolean cancelled = new AtomicBoolean(true);
                 assertThrows(
                         DockerUnavailableException.class,
                         () -> daemon.buildImage(dir, "Dockerfile", "team/app", 60_000, p -> {}, cancelled::get));
+                assertTrue(
+                        engine.queries().stream().anyMatch(query -> query.contains("t=team/app")),
+                        "the cancellation is the answer to a request the engine did receive: " + engine.queries());
             }
         }
     }

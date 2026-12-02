@@ -533,12 +533,22 @@ public final class LocalDockerDaemon implements DockerDaemon, DockerBuildDaemon,
             }
             long ceiling = Math.min(
                     timeoutMillis <= 0 ? BUILD_TIMEOUT_CEILING_MILLIS : timeoutMillis, BUILD_TIMEOUT_CEILING_MILLIS);
-            // The engine resolves the Dockerfile inside the context; the caller already refused traversal, and
-            // the engine's own resolution is the second check - it will simply not find a file outside.
+            /*
+             * The Dockerfile has to travel as a file inside the context, not as a path string: withDockerfilePath
+             * only sets a query parameter and leaves the request body empty, which a fake engine that ignores the
+             * body cannot notice and a real engine answers with "Cannot locate specified Dockerfile".
+             * withDockerfile(File) makes docker-java archive the context around it.
+             *
+             * The path is deliberately not stat-ed here. Core's BuildConfig already refuses an absolute or
+             * traversal-bearing dockerfile, and the architecture gate keeps Files out of this package so that no
+             * adapter grows a second admission point the file face never sees. A context that does not contain
+             * the named file is answered by the engine, and that answer is translated like any other refusal.
+             */
+            Path context = contextDir.toAbsolutePath().normalize();
             var command = clients.build()
                     .buildImageCmd()
-                    .withBaseDirectory(contextDir.toFile())
-                    .withDockerfilePath(dockerfile)
+                    .withBaseDirectory(context.toFile())
+                    .withDockerfile(context.resolve(dockerfile).toFile())
                     .withTags(Set.of(imageTag))
                     .withRemove(true);
             var failure = new AtomicReference<String>();

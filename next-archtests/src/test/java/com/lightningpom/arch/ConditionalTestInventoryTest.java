@@ -241,6 +241,20 @@ class ConditionalTestInventoryTest {
                         + " cross-instance session read, logout and eviction it drives are the A-8 claim, and §10's"
                         + " cluster reactor is where the MySQL half runs"));
         out.add(new Row(
+                "next-agent.DockerRealEngineTest",
+                ASSUMPTION,
+                1,
+                "the suite needs a live Docker engine, which the default gates must not require; it runs"
+                        + " under `tools/real-engines.sh docker` and the real-engines workflow, where the engine"
+                        + " is a declared input rather than a machine accident"));
+        out.add(new Row(
+                "next-runner.SvnRealEngineTest",
+                ASSUMPTION,
+                1,
+                "the suite starts its own svnserve and needs svn, svnadmin and svnserve on PATH; the default"
+                        + " gates keep no Subversion installation, so the checkout, poll and failure-classification"
+                        + " claims wait for `tools/real-engines.sh svn`"));
+        out.add(new Row(
                 "next-agent.CommandRunnerTest",
                 ASSUMPTION,
                 2,
@@ -404,7 +418,7 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                35,
+                37,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
@@ -414,7 +428,7 @@ class ConditionalTestInventoryTest {
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");
         assertEquals(
-                10,
+                12,
                 assumptions,
                 "the assumption-gated set moved; this is the family that explains why two"
                         + " build machines report different totals for the same tree");
@@ -471,6 +485,11 @@ class ConditionalTestInventoryTest {
      * cross-tenant link lease, fencing token and immutable artifact reference on InnoDB. The SQLite
      * witness beside it cannot prove Connector/J contention or the clustered foreign keys; §10 supplies
      * the server for this class.
+     *
+     * <p>35 -> 37 and 10 -> 12 on 2026-12-02: the two real-engine suites the backlog named. {@code
+     * DockerRealEngineTest} needs a live daemon and is opted in with {@code -Dlightningpom.test.docker=true};
+     * {@code SvnRealEngineTest} starts its own svnserve and needs the Subversion client tools on PATH. Both
+     * assertions are the visible handoff to {@code tools/real-engines.sh}, not a way to pass without measuring.
      */
     private static Map<String, Set<String>> scan() throws IOException {
         Map<String, Set<String>> out = new TreeMap<>();

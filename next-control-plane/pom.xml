@@ -341,23 +341,31 @@
                   adapter classes out, so a post-split total can only be smaller than the pre-split one,
                   and a fresh verify compiles 12,171. That reading therefore described a partial tree,
                   and the floor it justified sat twelve points under what the path actually measures.
-                  Measured 59.18% on the cluster path at the 2026-12-02 real-engines batch (7,203 of
-                  12,171 lines), without a MySQL or Nacos server: that is the conservative direction,
-                  because those conditional suites can only add coverage, never remove it. The floor is
-                  this reading minus two points, truncated to two decimals.
+                  Measured 81.29% on the cluster path at the 2026-12-02 pipeline-delivery batch (9,895 of
+                  12,172 lines),
+                  still without a MySQL or Nacos server: the same suites run here as on the standalone
+                  path, so nothing about this reading depends on an external service. The floor is this
+                  reading minus two points, truncated to two decimals.
 
-                  Why this path stays about twenty-two points under the standalone one, and what would
-                  actually close it: 39 test classes carry the standalone-delivery tag and are excluded
-                  here, and they are the ones that drive the controller package - 83.52% of those lines
-                  on the standalone reactor against 22.13% on this path. The gap is therefore a test
-                  selection, not an untested behaviour: the same routes are asserted, just not on this
-                  path. Closing it means making those suites boot on a delivery-neutral datasource,
-                  which is design work nobody has done; adding cluster-only duplicates of the same
-                  assertions would move the number without testing anything the standalone path does
-                  not already test. The floor stays where the honest selection puts it until that
-                  redesign happens.
+                  0.57 -> 0.79 on 2026-12-02, and what closing it took. Until now this path stayed about
+                  twenty-two points under the standalone one because the 39 suites tagged
+                  standalone-delivery - the ones that drive the controller package (83.52% of its lines on
+                  the standalone reactor) - were excluded here. They now run on this classpath too, so the
+                  same routes are asserted on both paths rather than duplicated:
+                    * application.yml carries `spring.config.import: optional:nacos:lightningpom.yaml`,
+                      which satisfies nacos-config's import check for a default-profile context;
+                    * this profile adds next-infra-standalone in test scope, supplying the in-memory
+                      instruction/transfer ledgers that only next-infra-jdbc (cluster) or that module
+                      (standalone) registers;
+                    * the config client is disabled for these JVMs, so a green machine needs no server;
+                    * StandaloneAssemblyTest.noAlibabaBeansAreAssembled defers on this classpath: "no
+                      Alibaba beans" is a property of the standalone artifact, and here they exist by
+                      construction. TestClassCoverageInventoryTest likewise accepts a tag that a gate
+                      selects by execution, not only one that changes a gate's choice.
+                  Adding cluster-only duplicates of the same assertions was rejected: it would move the
+                  number without testing anything new.
                 -->
-                <jacoco.bundle.line.minimum>0.57</jacoco.bundle.line.minimum>
+                <jacoco.bundle.line.minimum>0.79</jacoco.bundle.line.minimum>
             </properties>
             <dependencies>
                 <dependency>
@@ -383,6 +391,17 @@
                     <artifactId>sqlite-jdbc</artifactId>
                     <scope>test</scope>
                 </dependency>
+                <!--
+                  Suites that boot the default (standalone) profile need that delivery's in-memory pieces -
+                  the filed instruction ledger and the transfer ledger - which live in next-infra-standalone.
+                  That module is deliberately absent from a cluster distribution, so here it is a
+                  test-scoped edge: the way those suites can run on the cluster classpath at all.
+                -->
+                <dependency>
+                    <groupId>com.lightningpom</groupId>
+                    <artifactId>next-infra-standalone</artifactId>
+                    <scope>test</scope>
+                </dependency>
                 <dependency>
                     <!--
                       Boot 4 splits Spring Session's auto-configuration into spring-boot-session and
@@ -405,12 +424,16 @@
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
                             <!--
-                                These tests boot the default profile, and the cluster classpath carries
-                                nacos-config, whose import check refuses a context without
-                                spring.config.import (that key lives in application-cluster.yml). The
-                                cluster-delivery equivalents assert the same things with the profile on.
+                                The 39 suites tagged standalone-delivery now run here too: the two blockers
+                                were the nacos import check (key moved to application.yml) and the missing
+                                standalone memory ledgers (test dependency above). The config client stays off
+                                for these JVMs - nothing they assert needs a server, and a green machine must
+                                not depend on one. What this path cannot keep is the standalone *classpath*
+                                claim in StandaloneAssemblyTest, which steps aside rather than pretending.
                             -->
-                            <excludedGroups>standalone-delivery</excludedGroups>
+                            <systemPropertyVariables>
+                                <spring.cloud.nacos.config.enabled>false</spring.cloud.nacos.config.enabled>
+                            </systemPropertyVariables>
                         </configuration>
                     </plugin>
                 </plugins>

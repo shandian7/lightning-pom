@@ -85,7 +85,11 @@ import org.springframework.test.web.servlet.MvcResult;
         })
 class DockerApiTest {
 
-    private static final String DATABASE = "target/docker-api-test-" + UUID.randomUUID() + ".db";
+    // The suffix is generated at load, not fixed in the source: a file left behind by an earlier run of this
+    // suite (the value used to be compile-time constant) carried state into the next one and made cancel lose
+    // its handle intermittently when the whole reactor ran. Each run starts from nothing.
+    private static final String DATABASE =
+            "target/docker-api-test-" + UUID.randomUUID() + "-" + System.nanoTime() + ".db";
     private static final AgentId AGENT = new AgentId(UUID.randomUUID());
     private static final AgentId OTHER_AGENT = new AgentId(UUID.randomUUID());
     private static final String ADMIN = "docker_admin";

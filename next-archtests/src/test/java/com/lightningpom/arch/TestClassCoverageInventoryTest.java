@@ -133,11 +133,18 @@ class TestClassCoverageInventoryTest {
 
     /**
      * A known tag is not enough: {@code T12c} removed one that sat in a module which never filtered
-     * tags, so it decided nothing. The witness here is the selection itself - removing the tags from
-     * the class has to change what at least one full gate would pick up.
+     * tags, so it decided nothing. The witness here is the selection itself: a tag has to be a decision
+     * some full gate actually makes - either it changes what the gate picks up, or the gate selects the
+     * class by it.
+     *
+     * <p>The two halves are not redundant since the standalone-delivery suites started running on the
+     * cluster classpath too. There, dropping the tag no longer changes the cluster gate's choice (the
+     * exclusion is gone), but the tag is still the reason the standalone gate executes them and the
+     * cluster gate admits them; calling that decoration would punish exactly the sharing this tree moved
+     * towards. A typo or an unread tag still decides nothing anywhere and still lands here.
      */
     @Test
-    void everyDeliveryTagActuallyMovesItsClassOutOfAGate() {
+    void everyDeliveryTagActuallyDecidesSomethingAtAGate() {
         Analysis analysis = analyse();
         List<String> decorative = new ArrayList<>();
         for (Source source : analysis.candidates()) {
@@ -145,16 +152,22 @@ class TestClassCoverageInventoryTest {
             if (tags.isEmpty() || !analysis.knownTags().containsAll(tags)) {
                 continue;
             }
-            boolean moves = false;
+            boolean changesSelection = false;
+            boolean selectedByAGate = false;
             for (Gate gate : analysis.gates()) {
                 if (!gate.modules().contains(source.module())) {
                     continue;
                 }
-                if (selected(source, gate.executions(), tags) != selected(source, gate.executions(), Set.of())) {
-                    moves = true;
+                boolean withTags = selected(source, gate.executions(), tags);
+                boolean without = selected(source, gate.executions(), Set.of());
+                if (withTags != without) {
+                    changesSelection = true;
+                }
+                if (withTags) {
+                    selectedByAGate = true;
                 }
             }
-            if (!moves) {
+            if (!changesSelection && !selectedByAGate) {
                 decorative.add(source.module() + "/" + source.className() + " " + tags);
             }
         }

@@ -1,6 +1,11 @@
 spring:
   application:
     name: lightningpom-control-plane
+  # Read by every path: the cluster classpath carries nacos-config, whose import check refuses a
+  # context without this key - including the suites that boot the default (standalone) profile on
+  # that classpath. The standalone delivery has no nacos starter at all, so there it is unused.
+  config:
+    import: "optional:nacos:lightningpom.yaml"
   threads:
     virtual:
       enabled: true

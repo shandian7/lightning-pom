@@ -243,10 +243,12 @@ class ConditionalTestInventoryTest {
         out.add(new Row(
                 "next-agent.DockerRealEngineTest",
                 ASSUMPTION,
-                1,
+                3,
                 "the suite needs a live Docker engine, which the default gates must not require; it runs"
                         + " under `tools/real-engines.sh docker` and the real-engines workflow, where the engine"
-                        + " is a declared input rather than a machine accident"));
+                        + " is a declared input rather than a machine accident. Two of the sites are the mid-flight"
+                        + " socket-loss cases: each also steps aside unless the engine is reached through a unix socket"
+                        + " this process can stand a cuttable front in front of"));
         out.add(new Row(
                 "next-runner.SvnRealEngineTest",
                 ASSUMPTION,
@@ -254,6 +256,21 @@ class ConditionalTestInventoryTest {
                 "the suite starts its own svnserve and needs svn, svnadmin and svnserve on PATH; the default"
                         + " gates keep no Subversion installation, so the checkout, poll and failure-classification"
                         + " claims wait for `tools/real-engines.sh svn`"));
+        out.add(new Row(
+                "next-contract-tests.PipelineBuildRetryRealEngineTest",
+                ASSUMPTION,
+                1,
+                "the retry contract starts a real svnserve and drives a real runner against a real control"
+                        + " plane; the default gates have no Subversion installation, so it defers rather"
+                        + " than faking the engine fault"));
+        out.add(new Row(
+                "next-control-plane.StandaloneAssemblyTest",
+                ASSUMPTION,
+                1,
+                "noAlibabaBeansAreAssembled asserts a property of the standalone delivery's classpath; on the"
+                        + " cluster path the same default profile runs with the cloud starters present, so the"
+                        + " premise does not hold there and the case steps aside instead of failing on a"
+                        + " different shape"));
         out.add(new Row(
                 "next-agent.CommandRunnerTest",
                 ASSUMPTION,
@@ -418,7 +435,7 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                37,
+                39,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
@@ -428,7 +445,7 @@ class ConditionalTestInventoryTest {
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");
         assertEquals(
-                12,
+                14,
                 assumptions,
                 "the assumption-gated set moved; this is the family that explains why two"
                         + " build machines report different totals for the same tree");
@@ -490,6 +507,23 @@ class ConditionalTestInventoryTest {
      * DockerRealEngineTest} needs a live daemon and is opted in with {@code -Dlightningpom.test.docker=true};
      * {@code SvnRealEngineTest} starts its own svnserve and needs the Subversion client tools on PATH. Both
      * assertions are the visible handoff to {@code tools/real-engines.sh}, not a way to pass without measuring.
+     *
+     * <p>The same day, {@code DockerRealEngineTest}'s own site count moved 1 -> 3: it gained the mid-flight
+     * socket-loss cases the backlog named (a build and an exec cut off halfway), and each carries its own
+     * assumption. The fault is injected in front of a live engine through its unix socket, so a machine whose
+     * engine is not reached that way defers the claim instead of pretending the cable was cut. No row was added
+     * or dropped - one class now steps aside for three reasons rather than one.
+     *
+     * <p>38 -> 39 and 13 -> 14 on 2026-12-02: {@code StandaloneAssemblyTest} gained one assumption. The 39
+     * standalone-delivery suites now also run on the cluster classpath, where the assembled graph includes
+     * Alibaba's auto-configurations by construction; the claim that a shipped standalone artifact carries none
+     * is about that artifact's classpath, so on this path it is a premise that does not hold and the case
+     * defers rather than reporting a failure that belongs to a different shape.
+     *
+     * <p>37 -> 38 and 12 -> 13 on 2026-12-02: {@code PipelineBuildRetryRealEngineTest} joins the account. It
+     * runs the shipped runner against a real control plane over a real svnserve, so it steps aside unless the
+     * Subversion tools are on PATH; the whole point is a real engine failure, and a machine without one cannot
+     * reproduce it honestly.
      */
     private static Map<String, Set<String>> scan() throws IOException {
         Map<String, Set<String>> out = new TreeMap<>();

@@ -444,8 +444,22 @@ class AgentSessionFrameRoutingTest {
         ErrorFrame refused = CODEC.body(CODEC.decode(rig.sent.getLast()), ErrorFrame.class);
         assertEquals(MsgType.ERROR, CODEC.decode(rig.sent.getLast()).type());
         assertEquals(ErrorCode.NOT_SUPPORTED, refused.code());
-        assertTrue(refused.message().contains("and its build answers only"));
+        assertTrue(refused.message().contains("its build answers and its file replies only"));
         assertEquals(before, Integer.toString(rig.sent.size() - 1), "one refusal frame, nothing else");
+    }
+
+    /**
+     * A runner that serves file roots answers a pull with these frames. Reading them as agent-only closed the
+     * session mid-pull, which failed the stage as ARTIFACT_UNAVAILABLE even though the build had succeeded.
+     */
+    @Test
+    void aRunnerFileReplyIsNotAProtocolViolation() throws Exception {
+        Rig rig = new Rig(SubjectKind.RUNNER);
+        int before = rig.sent.size();
+
+        pump(rig, MsgType.FILE_PULL_AVAILABLE, new FilePullAvailable("t-1", 16, OpaqueBytes.of(new byte[32]), 8));
+
+        assertEquals(before, rig.sent.size(), "a file reply is routed, not refused");
     }
 
     @Test

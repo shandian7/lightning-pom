@@ -184,6 +184,14 @@ class ConditionalTestInventoryTest {
                 "the batch dispatcher against a real InnoDB schema: two instances race to claim one lease"
                         + " and one target must still be dispatched once; §10"));
         out.add(new Row(
+                "next-infra-jdbc.MysqlLockContentionTest",
+                MYSQL_URL,
+                1,
+                "the two lock shapes only InnoDB has: a writer queued behind another writer's uncommitted row"
+                        + " (1205) and two transactions taking the same rows in opposite order (1213), each"
+                        + " repeated to completion by the retry wrapper, plus the eight-writer append whose"
+                        + " sequence must have no hole; §10 supplies the server"));
+        out.add(new Row(
                 "next-infra-jdbc.MysqlRepositoryReferenceRaceTest",
                 MYSQL_URL,
                 1,
@@ -435,12 +443,12 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                39,
+                40,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
         assertEquals(
-                22,
+                23,
                 mysql,
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");
@@ -519,6 +527,12 @@ class ConditionalTestInventoryTest {
      * Alibaba's auto-configurations by construction; the claim that a shipped standalone artifact carries none
      * is about that artifact's classpath, so on this path it is a premise that does not hold and the case
      * defers rather than reporting a failure that belongs to a different shape.
+     *
+     * <p>39 -> 40 and 22 -> 23 on 2026-12-03: {@code MysqlLockContentionTest} joins the account. The SQLite
+     * write-lock suite beside it runs in the default gate, but a row lock wait and a deadlock are shapes only
+     * InnoDB produces: one writer queued behind another's uncommitted update, and two transactions each holding
+     * what the other wants. Both claims are about the cluster engine, so the class steps aside until §10 supplies
+     * the server - and the accounting moves with it rather than being tallied by hand.
      *
      * <p>37 -> 38 and 12 -> 13 on 2026-12-02: {@code PipelineBuildRetryRealEngineTest} joins the account. It
      * runs the shipped runner against a real control plane over a real svnserve, so it steps aside unless the

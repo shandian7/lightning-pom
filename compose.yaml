@@ -1,0 +1,45 @@
+services:
+  control-plane:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lightningpom-control-plane:local
+    restart: unless-stopped
+    # Reap orphaned children and forward SIGTERM to the JVM so Spring Boot's
+    # graceful shutdown gets the full window.
+    init: true
+    stop_grace_period: 35s
+    ports:
+      - "${LIGHTNINGPOM_PORT:-18081}:18081"
+    environment:
+      SERVER_PORT: "18081"
+      # Everything mutable lives on the named volume mounted at /data.
+      LIGHTNINGPOM_DB: jdbc:sqlite:/data/lightningpom.db
+      LIGHTNINGPOM_LOG_FILE: /data/logs/lightningpom.log
+      LIGHTNINGPOM_SYSTEM_BACKUP_DIR: /data/backups
+      # The bootstrap account is created only while the user table is empty.
+      LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN: ${LIGHTNINGPOM_ADMIN_LOGIN:-admin}
+      LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD: ${LIGHTNINGPOM_ADMIN_PASSWORD:-admin1234567}
+      # The default password is published, so the first sign-in must replace it.
+      LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE: ${LIGHTNINGPOM_REQUIRE_PASSWORD_CHANGE:-true}
+      LIGHTNINGPOM_COOKIE_SECURE: ${LIGHTNINGPOM_COOKIE_SECURE:-false}
+      # Optional keys; blank leaves the corresponding feature disabled.
+      # The asset key is generated at /data/asset-credential.key when blank.
+      LIGHTNINGPOM_ASSET_CREDENTIAL_KEY: ${LIGHTNINGPOM_ASSET_CREDENTIAL_KEY:-}
+      LIGHTNINGPOM_MFA_KEY: ${LIGHTNINGPOM_MFA_KEY:-}
+      LIGHTNINGPOM_SYSTEM_BACKUP_KEY: ${LIGHTNINGPOM_SYSTEM_BACKUP_KEY:-}
+      LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY: ${LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY:-}
+    volumes:
+      - lightningpom-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18081/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  lightningpom-data:
+    # Fixed name so `docker run -v lightningpom-data:/data` and Compose share
+    # the same volume instead of Compose creating a project-prefixed one.
+    name: lightningpom-data

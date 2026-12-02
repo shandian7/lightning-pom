@@ -94,6 +94,24 @@ pnpm dev
 
 浏览器打开 <http://127.0.0.1:5173>，用 `admin` 登录。
 
+## 快速开始（Docker）
+
+镜像会从源码编译控制面，并直接提供仓库里已提交的控制台静态资源。
+
+```bash
+cp .env.example .env     # 默认 admin / admin1234567，首次登录强制改密
+docker compose up -d --build
+```
+
+浏览器打开 <http://127.0.0.1:18081>，用 `admin` / `admin1234567` 登录。这个口令是公开的，
+所以首次登录必须先改密：在改完之前，其他接口一律返回 `403 PASSWORD_CHANGE_REQUIRED`。
+运行状态都在 `lightningpom-data` 卷挂载的 `/data` 下（SQLite 库、资产密钥、日志、备份、
+spool），替换容器不会丢数据。
+
+`LIGHTNINGPOM_ADMIN_PASSWORD` 只在用户表为空时生效。想一开始就用自己选的口令，在第一次
+`up` 之前改好 `.env`，并把 `LIGHTNINGPOM_REQUIRE_PASSWORD_CHANGE` 设为 `false`。Docker
+不会重新构建控制台：改过 `ui/` 源码后，先执行 `pnpm build`，再 `docker compose up --build`。
+
 ## 构建与测试
 
 ```bash

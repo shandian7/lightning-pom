@@ -53,6 +53,15 @@ public final class BootstrapAdminAccount {
     }
 
     public Outcome run(String loginName, char[] password, TenantId tenant, Instant at) {
+        return run(loginName, password, tenant, at, false);
+    }
+
+    /**
+     * @param requireRotation whether the first sign-in has to replace this secret. A deployment that ships a
+     *     known default (the Docker image does) sets this, so the account is usable exactly once with the
+     *     published password and the console sends the operator to the rotate screen before anything else.
+     */
+    public Outcome run(String loginName, char[] password, TenantId tenant, Instant at, boolean requireRotation) {
         if (users.hasAnyUser()) {
             return Outcome.SKIPPED_ACCOUNTS_EXIST;
         }
@@ -64,7 +73,9 @@ public final class BootstrapAdminAccount {
         }
 
         String hash = hasher.hash(password);
-        UserAccount admin = UserAccount.local(UUID.randomUUID(), loginName, loginName, hash, at);
+        UserAccount admin = requireRotation
+                ? UserAccount.localAwaitingRotation(UUID.randomUUID(), loginName, loginName, hash, at)
+                : UserAccount.local(UUID.randomUUID(), loginName, loginName, hash, at);
         try {
             unitOfWork.run(() -> {
                 users.save(admin, tenant, Role.ownerOnly(), at);

@@ -1,6 +1,7 @@
 package com.lightningpom.runner;
 
 import com.lightningpom.agent.AgentLogging;
+import java.util.Map;
 
 /**
  * Entry point of the build runner.
@@ -9,7 +10,7 @@ import com.lightningpom.agent.AgentLogging;
  * {@code ws://} URL is accepted only for a loopback host; see {@link RunnerSettings} for why. The runner
  * speaks the agent session protocol with a runner's identity: it enrolls at the runner's door, handshakes
  * like an agent, and until the build frames exist (M7-4) answers nothing but its heartbeat. The empty
- * Spring Boot shell this module used to carry is gone — the runner is a plain jar like the agent, because
+ * Spring Boot shell this module used to carry is gone - the runner is a plain jar like the agent, because
  * it holds no HTTP surface of its own.
  */
 public final class RunnerApplication {
@@ -18,13 +19,24 @@ public final class RunnerApplication {
 
     public static void main(String[] args) {
         AgentLogging.install(System.getenv());
+        System.exit(run(args, System.getenv()));
+    }
+
+    /**
+     * Everything after the logging install, returning the process status instead of calling
+     * {@link System#exit} itself: the shell sees the same contract (a refused start is still status 2),
+     * while the entry becomes measurable in-process. A child JVM was the alternative and its coverage never
+     * lands in this module's JaCoCo reading, which is how the whole class sat at 0%.
+     *
+     * @return 2 when the command line cannot produce settings, 0 once the daemon runs and returns
+     */
+    static int run(String[] args, Map<String, String> environment) {
         RunnerSettings settings;
         try {
-            settings = RunnerSettings.from(args, System.getenv());
+            settings = RunnerSettings.from(args, environment);
         } catch (IllegalArgumentException e) {
             System.err.println("lightningpom runner: " + e.getMessage());
-            System.exit(2);
-            return;
+            return 2;
         }
 
         Thread current = Thread.currentThread();
@@ -32,5 +44,6 @@ public final class RunnerApplication {
                 .addShutdownHook(Thread.ofPlatform().name("runner-shutdown").unstarted(current::interrupt));
 
         new RunnerDaemon(settings).run();
+        return 0;
     }
 }

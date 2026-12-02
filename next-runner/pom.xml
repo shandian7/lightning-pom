@@ -52,6 +52,13 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-credential</artifactId>
         </dependency>
+        <!-- The entry-point test's fake peer speaks the shipped session protocol (FrameCodec/DecodedFrame);
+             it is a test-only edge, declared rather than reached through next-agent's transitive jar. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-session</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

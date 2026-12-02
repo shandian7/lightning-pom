@@ -13,13 +13,19 @@
     <name>LightningPom execution plane</name>
 
     <!--
-      Measured 65.69% on the standalone reactor at the 2026-11-20 tech-debt cleanup batch; the floor is
-      this reading minus two points, truncated to two decimals. Re-measured after the big-class split and
-      the shared launch-args extraction lifted this bundle; the daemon's reconnect loop and the application
-      entry point are process scaffolding, so the reading is carried by the build daemon and its settings.
+      0.63 -> 0.64 on 2026-12-02: two behaviours the suite asserted nowhere - the svn checkout forwarding a
+      narrowing depth as the client's own option (and staying silent on infinity, which is the default) and
+      an engine that dies without a cancel classifying as DOCKER_FAILED instead of CANCELLED - now have
+      their own cases, and the bundle moved with them. Measured 66.09% on the standalone reactor at the 2026-12-02
+      real-engines batch; the floor is this reading minus two points, truncated to two decimals.
+
+      What the floor does not hide: RunnerDaemon and RunnerApplication remain at zero, and deliberately so -
+      they are the process entry point and the reconnect loop, whose only honest test would be a fake control
+      plane speaking the session protocol. The reconnect semantics themselves are covered where they live
+      (AgentSessionRetryTest, ReconnectPolicyTest in next-agent); the daemon is wiring around them.
     -->
     <properties>
-        <jacoco.bundle.line.minimum>0.63</jacoco.bundle.line.minimum>
+        <jacoco.bundle.line.minimum>0.64</jacoco.bundle.line.minimum>
     </properties>
 
     <dependencies>
@@ -45,6 +51,13 @@
         <dependency>
             <groupId>com.lightningpom</groupId>
             <artifactId>next-credential</artifactId>
+        </dependency>
+        <!-- The entry-point test's fake peer speaks the shipped session protocol (FrameCodec/DecodedFrame);
+             it is a test-only edge, declared rather than reached through next-agent's transitive jar. -->
+        <dependency>
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-session</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

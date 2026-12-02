@@ -85,7 +85,11 @@ import org.springframework.test.web.servlet.MvcResult;
         })
 class DockerApiTest {
 
-    private static final String DATABASE = "target/docker-api-test-" + UUID.randomUUID() + ".db";
+    // The suffix is generated at load, not fixed in the source: a file left behind by an earlier run of this
+    // suite (the value used to be compile-time constant) carried state into the next one and made cancel lose
+    // its handle intermittently when the whole reactor ran. Each run starts from nothing.
+    private static final String DATABASE =
+            "target/docker-api-test-" + UUID.randomUUID() + "-" + System.nanoTime() + ".db";
     private static final AgentId AGENT = new AgentId(UUID.randomUUID());
     private static final AgentId OTHER_AGENT = new AgentId(UUID.randomUUID());
     private static final String ADMIN = "docker_admin";
@@ -544,6 +548,18 @@ class DockerApiTest {
                         .session(owner)
                         .with(csrf()))
                 .andExpect(status().isNoContent());
+        // Releasing the machine's handle happens on its own thread, by design: closing a transport can wait on
+        // a socket and this one belongs to an HTTP request. The 204 is the decision, the close is its
+        // consequence - so wait for the consequence instead of reading a flag another thread has not set yet.
+        long released = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (!docker.execClosed && System.nanoTime() < released) {
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
         assertTrue(docker.execClosed, "cancel must release the machine's handle");
 
         String ended = view(owner, AGENT, "c1", execId, 0);

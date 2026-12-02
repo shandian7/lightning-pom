@@ -1,0 +1,82 @@
+# Runbook：容量规划
+
+**适用**：运维评估一台控制面能扛多少租户/runner/并发，以及磁盘该配多大。**不适用**：压测结论（本文件是
+从配置读出的**静态上限与增长来源**，不是实测吞吐；soak 尚未做，见清单第 3 项）。
+
+数字全部来自 `next-control-plane/src/main/resources/application.yml`、`application-cluster.yml` 与
+`next-runner` 的启动参数，改动时以代码为准。
+
+## 1. 控制面单实例上限（读配置得出）
+
+| 维度 | 值 | 配置项 |
+| --- | --- | --- |
+| 数据库连接池（SQLite） | **1** | `spring.datasource.hikari.maximum-pool-size` |
+| 数据库连接池（cluster/MySQL） | 10 | `application-cluster.yml` |
+| 会话空闲超时 | 8h | `LIGHTNINGPOM_SESSION_TIMEOUT` |
+| 审计链写入模型 | 单写者 + 冲突重试 | 同上 pool=1 / MySQL 10 |
+| 终端：每用户 / 每租户 | 2 / 8 | `lightningpom.terminal.max-per-user` / `max-per-tenant` |
+| 终端：空闲 / 最长 | 600s / 14400s（4h） | `idle-timeout-seconds` / `max-duration-seconds` |
+| 传输块大小 | 128 KiB | `lightningpom.transfer.chunk-bytes` |
+| 单文件上限 | 256 MiB | `lightningpom.transfer.max-file-bytes` |
+| 暂存盘上限 | 1 GiB | `lightningpom.asset.files.staging-max-bytes` |
+| 归档并发 | 2 | `lightningpom.asset.files.max-concurrent-archives` |
+| 部分传输保留 | 4h | `lightningpom.transfer.expiry-hours` |
+| 控制面日志 | 20 MiB × 30，总 1 GiB | `logging.logback.rollingpolicy` |
+
+cluster 任务面（多实例共享）：扫描间隔 100ms、单次认领 32、消费工作线程 64、租约 30s、待处理命令上限 256、
+任务保留 24h（`application-cluster.yml`）。这些决定的是**整个集群**的任务吞吐，不是单实例。
+
+## 2. runner 与 agent
+
+- **一个 runner 同时只跑一个构建**：`RunnerDaemon` 持有一条会话，构建在会话上串行执行。要 N 个并发构建，
+  就上 N 台机器/N 个 runner，而不是调大某个参数。
+- runner 心跳间隔由控制面下发（默认 15s，`lightningpom.agent.heartbeat-interval-millis`）。
+- runner 数据目录布局：`build/`（工作区，每次 clone 前清空）+ `artifacts/`（发布阶段要拉取的制品树，
+  对外暴露为 serve-only 文件根）+ 身份密钥。
+- runner 的可执行依赖按需在本地：`svn`（否则 SVN 构建如实答 `SVN_UNAVAILABLE`）、Docker daemon
+  （否则容器构建答 `DOCKER_UNAVAILABLE`）——能力是探测出来的，缺了不会拒绝启动。
+- runner 的构建尝试超时默认 15s（`RunnerSettings.from`），超时以 `TIMED_OUT` 结束；更长任务需要在
+  构建定义侧调整超时，不是调 runner。
+
+## 3. 磁盘增长来源
+
+按需要预留的空间从大到小：
+
+1. **制品与工作区**：`runner:data/{artifacts,build}/<configId>/<buildNo>/…`。每次构建成功后，runner 会按该构建配置的
+   `retentionDays`（合法区间 1–365 天）清掉本配置下更早的工作区与制品目录（见 `BuildWorkspace.pruneOldRuns`），
+   当前构建号不动；`retentionDays<=0` 的历史配置不参与清理。要留更久或更短，改构建配置而不是手工挪文件。
+2. **数据库**：SQLite 库 + `-wal`/`-shm`。审计链只追加，日志类增长来自运行记录；WAL 在 checkpoint 后回落，
+   但峰值受 `busy_timeout`（默认 5s）内的事务量影响。
+3. **备份**：`backups/` 下每个 `.lightningpombak` 约等于一次全库快照大小。**没有保留策略与自动清理**，
+   保留多久要自己定。
+4. **传输暂存**：`spool/`（pull）与归档 staging，硬上限 1 GiB；超限的请求以 503 拒绝而非排队。
+5. **应用日志**：滚动 20 MiB × 30，总 1 GiB 封顶。
+6. **run/releases**：pid、升级结果、历史版本目录。旧 release 是回滚前提，确认新版本稳定前不要删。
+
+粗算建议：生产至少按「3 × 数据库稳态 + 全部保留备份 + 制品保留期 + 2 GiB」准备，并给 `/data` 单独挂卷。
+
+## 4. 数据库选择对容量的影响
+
+| | SQLite（standalone） | MySQL（cluster） |
+| --- | --- | --- |
+| 写模型 | 单连接、单写者（WAL + busy_timeout 5s） | 连接池 10，审计链并发追加走冲突重试 |
+| 水平扩展 | 不支持 | 多实例共享同一库 |
+| 会话存储 | 进程内 | Spring Session JDBC（同一库） |
+| 典型瓶颈 | 单个大事务、WAL 峰值 | 连接数、行锁/死锁重试 |
+
+SQLite 的读写比越高越合适（控制台读多写少）；一旦出现频繁 `SQLITE_BUSY` 或审计重试激增，就是该切
+MySQL 的信号，而不是去调大连接池——单写者是设计约束。
+
+## 5. 建议监控的指标
+
+- `/actuator/health`、`/actuator/metrics`（Prometheus 可抓 `/actuator/prometheus`，token 可选）。
+- 磁盘：`/data` 使用率、`artifacts/`、`backups/`、`spool/`、WAL 文件大小。
+- 数据库：连接池活跃数、`SQLITE_BUSY`/审计冲突重试计数。
+- 任务面（cluster）：`agent_session_task` 中 PENDING/LEASED 积压、租约过期次数。
+- runner 在线数与能力（`build.svn`/`build.docker`）是否符合预期。
+
+## 6. 边界
+
+- 本文件不含实测 QPS/并发数：soak 与压力测试尚未执行（清单第 3 项），不要把表里的上限当吞吐承诺。
+- 终端、传输、归档的数字是**上限**，不是推荐值；按实际使用收紧只会更安全。
+- 制品有 `retentionDays`（1–365 天）约束；**备份没有任何保留/清理策略**，容量规划必须给备份单独定纪律。

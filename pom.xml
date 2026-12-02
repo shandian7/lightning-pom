@@ -89,6 +89,13 @@
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <spotless-maven-plugin.version>3.10.4</spotless-maven-plugin.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+        <!--
+          The SBOM generator is deliberately not in pluginManagement with an execution: binding it to
+          `package` would make the four default gates download a plugin they never consume, which is the
+          one thing this build refuses. tools/sbom.sh runs it as a direct goal and reads this property,
+          so the version still lives in one place instead of a script literal that drifts.
+        -->
+        <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
 
         <!--
           Coverage is opt-in per module: the executions live in pluginManagement, and a module that

@@ -339,16 +339,12 @@ public class AgentSessionHandler extends TextWebSocketHandler {
             if (known != null
                     && known.isAuthenticated()
                     && known.agent().kind() == SubjectKind.RUNNER
-                    && frame.type() != MsgType.HEARTBEAT
-                    && frame.type() != MsgType.BUILD_LOG_CHUNK
-                    && frame.type() != MsgType.BUILD_END
-                    && frame.type() != MsgType.STAGE_EXIT_ACK
-                    && frame.type() != MsgType.STAGE_ACTIVITY
-                    && frame.type() != MsgType.SVN_INFO_RESULT) {
+                    && !runnerMaySpeak(frame.type())) {
                 rejectSession(
                         known,
                         ErrorCode.NOT_SUPPORTED,
-                        "a build runner speaks the handshake, the heartbeat and its build answers only");
+                        "a build runner speaks the handshake, the heartbeat, its build answers and its file"
+                                + " replies only");
                 return;
             }
 
@@ -958,6 +954,32 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         } catch (IOException | InvalidFrameException _) {
             closeQuietly(transport);
         }
+    }
+
+    /**
+     * The frames a build runner may speak: its heartbeat, the build session's answers, and the replies of
+     * the file roots it serves. A release pulling an artifact is answered with exactly those file frames, so
+     * leaving them out of this set closed the session in the middle of the pull and failed the stage as
+     * {@code ARTIFACT_UNAVAILABLE}. Request frames ({@code FILE_PULL_REQUEST}, {@code FILE_OPEN}, ...) stay
+     * agent-side: a runner never dials one.
+     */
+    private static boolean runnerMaySpeak(MsgType type) {
+        return switch (type) {
+            case HEARTBEAT,
+                    BUILD_LOG_CHUNK,
+                    BUILD_END,
+                    STAGE_EXIT_ACK,
+                    STAGE_ACTIVITY,
+                    SVN_INFO_RESULT,
+                    FILE_PULL_AVAILABLE,
+                    FILE_CHUNK,
+                    FILE_CLOSE,
+                    FILE_FINISHED,
+                    FILE_MANAGE_RESULT,
+                    FILE_WRITE_RESULT,
+                    FILE_DELETE_RESULT -> true;
+            default -> false;
+        };
     }
 
     private void rejectSession(AgentSession session, ErrorCode code, String reason) {

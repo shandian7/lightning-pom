@@ -1,6 +1,11 @@
 spring:
   application:
     name: lightningpom-control-plane
+  # Read by every path: the cluster classpath carries nacos-config, whose import check refuses a
+  # context without this key - including the suites that boot the default (standalone) profile on
+  # that classpath. The standalone delivery has no nacos starter at all, so there it is unused.
+  config:
+    import: "optional:nacos:lightningpom.yaml"
   threads:
     virtual:
       enabled: true
@@ -140,6 +145,18 @@ lightningpom:
     # Prometheus may scrape /actuator/prometheus with "Authorization: Bearer <token>". Blank keeps the
     # operator-session door only; the token never enters the database, the audit chain or the logs.
     token: ${LIGHTNINGPOM_METRICS_TOKEN:}
+  audit:
+    # Where the chain's outside witnesses are appended, one file per tenant. Blank (the default) disables
+    # anchoring: the product does not start writing state beside the database on its own, and the scheduler
+    # logs at warning once per start so a deployment never believes it is anchoring when nothing is written.
+    # Point this at a volume the database administrator does not control, or the witness shares the fate of
+    # the rows it is supposed to outlive. See docs/runbooks/audit-anchoring.md.
+    anchor-directory: ${LIGHTNINGPOM_AUDIT_ANCHOR_DIRECTORY:}
+    # How often each tenant's head is witnessed, and how long after start the first pass runs. Fifteen
+    # minutes bounds how much of the tail a rewrite can cover before a witness exists; a shorter interval
+    # costs one append and one fsync per tenant per pass.
+    anchor-scan-millis: ${LIGHTNINGPOM_AUDIT_ANCHOR_SCAN_MILLIS:900000}
+    anchor-initial-delay-millis: ${LIGHTNINGPOM_AUDIT_ANCHOR_INITIAL_DELAY_MILLIS:120000}
   db:
     migration:
       # Where the schema is migrated from, when that is not the connection the application runs on.
@@ -232,6 +249,10 @@ lightningpom:
     # One name for this property: the YAML placeholder and Spring's relaxed binding read the same
     # environment variable, so no second, higher-priority spelling can silently win.
     bootstrap-admin-login: ${LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN:admin}
+    # Whether the first sign-in has to replace the bootstrap password. The default keeps a password the
+    # operator chose usable immediately; a delivery that ships a known default sets this true so the
+    # console sends the operator to the rotate screen before anything else.
+    bootstrap-admin-require-password-change: ${LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE:false}
     # No default for the password, and none belongs in this file. Supply it once with
     # LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD, then drop it: the account exists after that and
     # the bootstrap refuses to run again.

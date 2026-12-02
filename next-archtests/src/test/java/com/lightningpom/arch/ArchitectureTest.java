@@ -356,6 +356,7 @@ class ArchitectureTest {
                     "com.lightningpom.cloud..",
                     "com.lightningpom.controlplane.alert..",
                     "com.lightningpom.controlplane.asset..",
+                    "com.lightningpom.controlplane.audit..",
                     "com.lightningpom.controlplane.build..",
                     "com.lightningpom.controlplane.crypto..",
                     "com.lightningpom.controlplane.docker..",

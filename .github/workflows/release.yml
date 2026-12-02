@@ -1,0 +1,71 @@
+# Release pipeline: a tag is the trigger, and the tag is not the evidence - attestation.json names the
+# commit the packages were built from, so a moved tag cannot silently change what a customer installs.
+#
+# The job runs one script, tools/release-batch.sh, which is the same command an operator runs by hand:
+# build the three packages, generate the CycloneDX SBOM, write and sign the attestation, sign each
+# archive with Ed25519, then verify the directory with --require-sha256 and --require-attestation before
+# anything is uploaded. The gates are not repeated here: the four push gates already ran against this
+# commit, and re-running them inside the release job would only prove that a second build of the same
+# tree passes tests the first build already passed.
+#
+# The signing key is a secret, never a file in this repository: RELEASE_SIGNING_KEY holds the PKCS#8
+# PEM that tools/release-keygen.sh produced, and the step writes it with mode 0600 into $RUNNER_TEMP so
+# it lives no longer than the job. The public half is what a deployment carries as
+# lightningpom.system.upgrade-public-key.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  # A tag that has to be rebuilt (a broken runner, not a broken tree) is re-released by naming it here;
+  # the checkout uses the same ref the tag push would have used.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "tag to release (vX.Y.Z), already pushed"
+        required: true
+
+permissions:
+  # gh release create/upload writes the release this job publishes.
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so the checked-out commit is a real SHA with its parents, not a shallow tip:
+          # the attestation records it and tools/release-attest.sh refuses anything but a 40-hex HEAD.
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # Runtime probe before anything is generated: if this line is missing from the log, the failure is
+      # in the runner or the image, not in the release.
+      - run: ./mvnw -version
+      - name: load the release key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "RELEASE_SIGNING_KEY is not configured; a release is never signed with a generated key" >&2
+            exit 1
+          fi
+          install -m 600 /dev/null "$RUNNER_TEMP/ed25519.key"
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/ed25519.key"
+      # dist/ is gitignored, so the packages and the evidence they carry do not make the tree dirty -
+      # which matters because the attestation refuses a dirty tree by design.
+      - name: build, attest, sign and verify
+        run: bash tools/release-batch.sh "$RUNNER_TEMP/ed25519.key" --out dist
+      - name: publish the directory the verifier passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release create "$tag" dist/* --title "$tag" \
+            --notes "Signed LightningPom release $tag. attestation.json names the commit; every package carries a .sig and a .sha256, and the SBOM is lightningpom-*.cdx.json." \
+            || gh release upload "$tag" dist/* --clobber

@@ -171,6 +171,96 @@ class DocCurrentStateInventoryTest {
         assertTrue(bare.isEmpty(), String.join("\n", bare));
     }
 
+    /**
+     * A runbook that links a sibling which does not exist is worse than no link: the reader walks into it
+     * during an incident. The check is only about relative {@code *.md} targets inside {@code docs/runbooks},
+     * because that is the corpus the runbooks cross-reference.
+     */
+    @Test
+    void everyRunbookLinkResolves() throws IOException {
+        Path runbooks = repositoryRoot().resolve("docs/runbooks");
+        List<String> broken = new ArrayList<>();
+        try (Stream<Path> files = Files.list(runbooks)) {
+            for (Path file :
+                    files.filter(path -> path.toString().endsWith(".md")).toList()) {
+                for (String line :
+                        Files.readString(file, StandardCharsets.UTF_8).split("\n")) {
+                    Matcher link = RUNBOOK_LINK.matcher(line);
+                    while (link.find()) {
+                        String target = link.group(1);
+                        if (target.indexOf('#') >= 0) {
+                            target = target.substring(0, target.indexOf('#'));
+                        }
+                        if (!Files.exists(file.getParent().resolve(target))) {
+                            broken.add(file.getFileName() + " -> " + target);
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(broken.isEmpty(), "broken runbook links:\n" + String.join("\n", broken));
+    }
+
+    /**
+     * An environment variable a runbook tells the operator to set must exist somewhere in the shipped
+     * configuration. This is the shape that already rotted once: {@code .env.example} carried
+     * {@code LIGHTNINGPOM_REQUIRE_PASSWORD_CHANGE} while the application reads
+     * {@code LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE}, so the published template
+     * silently configured nothing. A key that is only ever spelled in prose drifts exactly this way.
+     */
+    @Test
+    void configurationKeysNamedByTheRunbooksExist() throws IOException {
+        Set<String> named = new TreeSet<>();
+        Path runbooks = repositoryRoot().resolve("docs/runbooks");
+        try (Stream<Path> files = Files.list(runbooks)) {
+            for (Path file :
+                    files.filter(path -> path.toString().endsWith(".md")).toList()) {
+                Matcher matcher = ENV_KEY.matcher(Files.readString(file, StandardCharsets.UTF_8));
+                while (matcher.find()) {
+                    named.add(matcher.group(0));
+                }
+            }
+        }
+        assertTrue(
+                named.size() >= 8,
+                "only " + named.size() + " LIGHTNINGPOM_* keys were read out of the runbooks,"
+                        + " below the 8 this was built against - the scan is broken, not the prose");
+        StringBuilder sources = new StringBuilder();
+        for (String relative : CONFIGURATION_SOURCES) {
+            Path path = repositoryRoot().resolve(relative);
+            if (Files.isRegularFile(path)) {
+                sources.append(Files.readString(path, StandardCharsets.UTF_8)).append('\n');
+            } else if (Files.isDirectory(path)) {
+                try (Stream<Path> walk = Files.walk(path)) {
+                    for (Path file : walk.filter(item -> item.toString().endsWith(".sh")
+                                    || item.toString().endsWith(".service"))
+                            .toList()) {
+                        sources.append(Files.readString(file, StandardCharsets.UTF_8))
+                                .append('\n');
+                    }
+                }
+            }
+        }
+        List<String> missing = named.stream()
+                .filter(key -> !sources.toString().contains(key))
+                .sorted()
+                .toList();
+        assertTrue(
+                missing.isEmpty(),
+                "these keys are named by a runbook but appear in no shipped configuration surface" + " ("
+                        + String.join(", ", CONFIGURATION_SOURCES) + "): " + missing);
+    }
+
+    private static final Pattern RUNBOOK_LINK = Pattern.compile("\\]\\(([a-z0-9._-]+\\.md)(?:#[a-z0-9-]+)?\\)");
+    private static final Pattern ENV_KEY = Pattern.compile("LIGHTNINGPOM_[A-Z0-9_]+");
+    private static final List<String> CONFIGURATION_SOURCES = List.of(
+            "next-control-plane/src/main/resources/application.yml",
+            "next-control-plane/src/main/resources/application-cluster.yml",
+            "compose.yaml",
+            "Dockerfile",
+            ".env.example",
+            "next-dist/src/main/distribution/bin");
+
     private static int numberOf(String token) {
         if (token.chars().allMatch(Character::isDigit)) {
             return Integer.parseInt(token);

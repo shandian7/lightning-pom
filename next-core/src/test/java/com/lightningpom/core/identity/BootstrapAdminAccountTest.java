@@ -1,6 +1,7 @@
 package com.lightningpom.core.identity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
@@ -49,12 +50,23 @@ class BootstrapAdminAccountTest {
         assertEquals(Set.of(Role.OWNER), admin.roles());
         assertEquals(UserAccount.Origin.LOCAL, admin.account().origin());
         assertTrue(admin.account().hasLocalSecret());
+        assertFalse(admin.account().passwordChangeRequired(), "an operator-chosen secret is settled");
         assertEquals(1, hasher.calls);
 
         assertEquals(1, audit.events.size());
         assertEquals(BootstrapAdminAccount.ACTION, audit.events.getFirst().action());
         assertEquals("system", audit.events.getFirst().actor());
         assertEquals(TenantId.STANDALONE, audit.events.getFirst().tenant());
+    }
+
+    @Test
+    void aPublishedDefaultCanRequireItsReplacementOnTheFirstSignIn() {
+        BootstrapAdminAccount.Outcome outcome = bootstrap.run("admin", GOOD_SECRET, TenantId.STANDALONE, at, true);
+
+        assertEquals(BootstrapAdminAccount.Outcome.CREATED, outcome);
+        assertTrue(
+                users.saved.getFirst().account().passwordChangeRequired(),
+                "a deployment that ships a known password must make the first sign-in replace it");
     }
 
     /**

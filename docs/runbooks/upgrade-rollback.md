@@ -70,22 +70,50 @@ result 文件记录的 `previous` 版本、删除刚解包的 release 目录、�
 
 ## 7. 发布前后回验
 
-签名后、上传前，对同一个目录跑一次离线检查：
+一条命令完成「构建 → SBOM → 来源证明 → 签名 → 回验」，顺序固定，不能拆开手动跑：
 
 ```
-tools/release-sign.sh <private-key> lightningpom-*.tar.gz
-tools/release-verify.sh --key upgrade-trust.pem --require-sha256 <dir>
+tools/release-batch.sh <private-key>                 # 默认输出到 target/release-<version>/
+tools/release-batch.sh <private-key> --out dist      # dist/ 已被 .gitignore 忽略，适合流水线
+```
+
+它依次做五件事：
+
+1. `-DskipTests -Pstandalone package` 生成三个 tar.gz。门禁已在本提交上跑过，发布构建不重复跑测试，
+   否则发出去的二进制与门禁测过的不是同一次构建。
+2. `tools/sbom.sh` 生成 CycloneDX 1.6 聚合 SBOM（当前 119 个组件、105 个带哈希），并校验 `specVersion`、
+   每个组件的 purl、三个交付件是否都在——只写文件不校验，等于把「有文件」当成「可用」。
+3. `tools/release-attest.sh` 写 `attestation.json`：提交 SHA（40 位十六进制）、分支、工作树是否干净、
+   每个包的 sha256 与字节数、SBOM 的 sha256、构建 JDK/Maven/主机/时间。脏树默认拒绝，本地演练用
+   `--allow-dirty`，此时文档里记 `tree: dirty` 而不是假装干净。
+4. `tools/release-sign.sh` 给三个包和 `attestation.json` 各写 `.sig` 与 `.sha256`。私钥只被这一个程序
+   使用，attestation 的签名也交给它，不另写一份签名逻辑。
+5. `tools/release-verify.sh --require-sha256 --require-attestation` 回验该目录，通过后才谈上传。
+
+上传的就是第 5 步验过的目录。GitHub 侧 `.github/workflows/release.yml` 在 `v*` 标签上执行同一条命令
+（私钥来自 `RELEASE_SIGNING_KEY` 机密，用完即弃），再把 `dist/*` 作为附件发布。**Gitee Go 目前没有发布
+阶段**，Gitee 渠道仍要人工执行这条命令——这是已知缺口，不是自动化已覆盖。
+
+手动分步（只用于排障，正常发布不要拆）：
+
+```
+tools/sbom.sh <dir>
+tools/release-sign.sh <private-key> <dir>/lightningpom-*.tar.gz
+tools/release-verify.sh --key upgrade-trust.pem --require-sha256 --require-attestation <dir>
 ```
 
 发布后，再用 Gitee 的同一套 URL 形状把附件下载回来验一遍：
 
 ```
-GITEE_TOKEN=... tools/release-verify.sh --key upgrade-trust.pem --remote owner/repo@v0.0.3 --require-sha256
+GITEE_TOKEN=... tools/release-verify.sh --key upgrade-trust.pem --remote owner/repo@v0.0.3 \
+  --require-sha256 --require-attestation
 ```
 
 检查项：三个 tar.gz 各一份（拒绝 `-recheck`）、版本一致、`.sig` 用公钥验通、`.sha256` 与字节
 一致、归档根只有 `bin/current/releases`、release 内的 `start.sh`/`stop.sh` 可执行且通过
-`sh -n`。这条回验覆盖的是「发出去的东西」，不是「构建机上的东西」。
+`sh -n`；加 `--require-attestation` 时再看：`attestation.json.sig` 用同一把公钥验通、`source.commit`
+是完整 SHA、每个包的哈希与字节数与目录一致、SBOM 哈希一致，且目录里每个 tar.gz 都必须被文档覆盖（反向
+也要成立：文档列了却不存在的文件同样失败）。这条回验覆盖的是「发出去的东西」，不是「构建机上的东西」。
 
 需要字节复现证据时（两个独立目录各做一次 clean 构建），再跑：
 
@@ -94,3 +122,24 @@ tools/dist-reproducibility.sh
 ```
 
 它比 push 门禁贵一个数量级，所以放在发布前/定时，而不是每次提交。
+
+## 8. 签名密钥轮换与吊销
+
+平台没有 CRL，也没有在线吊销查询：信任锚是每个部署的配置项
+`lightningpom.system.upgrade-public-key`，所以「吊销」只能通过换锚实现。轮换顺序不能反，否则会出现
+「新包没人信、旧包还能装」的窗口。
+
+1. 在离线机器上生成新密钥对：`tools/release-keygen.sh <新目录>`。它会拒绝覆盖已存在的私钥；旧的
+   `ed25519.key` 改名留存（例如 `ed25519-<日期>.key`），不要删除——旧包的验签记录要能追溯。
+2. 演练：用新私钥对一个已发布版本重新签一份副本，用新的 `upgrade-trust.pem` 跑
+   `tools/release-verify.sh --key <新 pem> --require-sha256 --require-attestation <副本目录>`，确认
+   验签链路可用，再进入下一步。
+3. 先换锚、后发版：把新公钥写入所有部署的 `upgrade-public-key`，滚动重启。这一步之后，旧钥匙签的包
+   会被拒绝——包括已经下载但还没安装的包，所以要在维护窗口内做。
+4. 用新钥匙发一次版本：`tools/release-batch.sh <新私钥> --out dist`。attestation 里的签名与包签名
+   都来自新钥匙，客户端的 `UpgradePackage.verify` 会同时校验 sha256 与 Ed25519。
+5. 记录：发布说明里写清轮换日期与新公钥指纹（`openssl pkey -pubin -in upgrade-trust.pem -outform DER
+   | openssl dgst -sha256`），这是部署侧核对锚是否换对的唯一凭据。
+
+私钥丢失按泄露处理：立即执行上面的 1–3，不要试图用旧锚继续发布。私钥泄露时，第 3 步之前签出的包在
+仍信任旧锚的部署上依旧可安装——这是本地信任锚模型的已知边界，只能靠尽快换锚缩短窗口。

@@ -103,6 +103,26 @@ pnpm dev
 
 Open <http://127.0.0.1:5173> and sign in as `admin`.
 
+## Quick start (Docker)
+
+The image compiles the control plane from source and serves the committed console assets.
+
+```bash
+cp .env.example .env     # defaults: admin / admin1234567, rotation forced on first sign-in
+docker compose up -d --build
+```
+
+Open <http://127.0.0.1:18081> and sign in with `admin` / `admin1234567`. That password is
+published, so the first sign-in must replace it: every other route answers
+`403 PASSWORD_CHANGE_REQUIRED` until the rotate screen is done. State lives in the
+`lightningpom-data` volume mounted at `/data` (SQLite database, asset key, logs, backups,
+spool), so replacing the container does not lose it.
+
+`LIGHTNINGPOM_ADMIN_PASSWORD` is read only while the user table is empty. To start with a
+secret of your own instead, set it in `.env` before the first `up` and set
+`LIGHTNINGPOM_REQUIRE_PASSWORD_CHANGE=false`. Docker does not rebuild the console: run
+`pnpm build` in `ui/` before `docker compose up --build` when its sources changed.
+
 ## Build and test
 
 ```bash
@@ -130,8 +150,8 @@ wire contract tests, migration parity, coverage gates and `next-dist` packaging.
 - `docs/API.md` / `docs/API.en.md` — HTTP contract (Chinese and English).
 - `docs/ROADMAP.md` — public feature boundary and next priorities.
 - `docs/QUALITY-BASELINE.md` — required checks, automated contracts and known limits.
-- `docs/runbooks/` — operational runbooks (backup/restore, upgrade rollback, certificate
-  rotation, system configuration, batch release).
+- `docs/runbooks/` — operational runbooks (deployment, backup/restore, upgrade rollback,
+  capacity planning, troubleshooting, certificate rotation, system configuration, batch release).
 
 ## Contributing
 

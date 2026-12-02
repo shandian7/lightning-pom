@@ -37,14 +37,29 @@ class CiCommandListInventoryTest {
     private static final Pattern GITEE_VERSION_GATE = Pattern.compile("^\\s*-\\s*(bash tools/version-bump-gate\\.sh)$");
     private static final String VERSION_GATE = "bash tools/version-bump-gate.sh";
 
+    /** Same reason as the version gate: a shell command whose spelling differs between the two surfaces. */
+    private static final Pattern GITHUB_PUSH_EVIDENCE =
+            Pattern.compile("^\\s*-\\s+run:\\s*(bash tools/push-evidence\\.sh)$");
+
+    private static final Pattern GITEE_PUSH_EVIDENCE = Pattern.compile("^\\s*-\\s*(bash tools/push-evidence\\.sh)$");
+    private static final String PUSH_EVIDENCE = "bash tools/push-evidence.sh";
+
     @Test
     void theTwoPipelinesRunTheSameGateCommands() throws IOException {
         Set<String> github = gateCommands(read(".github/workflows/build.yml"), GITHUB_RUN, false);
         Set<String> gitee = gateCommands(read(".workflow/build.yml"), GITEE_COMMAND, true);
         // The version gate is spelled differently on the two surfaces (`run:` against a bare command),
         // so it is normalised out of the build-command comparison and asserted on its own.
-        github.removeIf(command -> command.equals(VERSION_GATE));
-        gitee.removeIf(command -> command.equals(VERSION_GATE));
+        github.removeIf(command -> command.equals(VERSION_GATE) || command.equals(PUSH_EVIDENCE));
+        gitee.removeIf(command -> command.equals(VERSION_GATE) || command.equals(PUSH_EVIDENCE));
+        assertEquals(
+                Set.of(PUSH_EVIDENCE),
+                gateCommands(read(".github/workflows/build.yml"), GITHUB_PUSH_EVIDENCE, false),
+                "the GitHub pipeline must write the push evidence");
+        assertEquals(
+                Set.of(PUSH_EVIDENCE),
+                gateCommands(read(".workflow/build.yml"), GITEE_PUSH_EVIDENCE, true),
+                "the Gitee pipeline must write the push evidence");
         assertEquals(
                 Set.of(VERSION_GATE),
                 gateCommands(read(".github/workflows/build.yml"), GITHUB_VERSION_GATE, false),

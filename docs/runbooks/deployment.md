@@ -1,0 +1,174 @@
+# Runbook：生产部署
+
+**适用**：运维部署 LightningPom 控制面、runner（构建机）与 agent（被管主机）。**不适用**：本地开发（用
+`compose.yaml` 或直接 `mvn spring-boot:run` 即可，见 README）。
+
+本文只给「怎么把已经构建好的交付件放到生产」。包的生成与验签见[升级与回滚](upgrade-rollback.md) §7；
+备份恢复见[备份与恢复](backup-restore.md)。
+
+## 1. 组件与形态
+
+| 组件 | 监听端口 | 出站连接 | 进程模型 |
+| --- | --- | --- | --- |
+| 控制面 `next-control-plane` | `18081`（`SERVER_PORT`） | 无（仅 Nacos 配置导入） | 单进程，多实例共享 MySQL |
+| runner `next-runner` | **无** | `wss://<控制面>/api/v1/agent/session` | 单进程，**同时只跑一个构建** |
+| agent `next-agent` | 视配置 | 同上 | 单进程 |
+
+要点：runner/agent 没有自己的 HTTP 面，全部动作都由控制面发起、它们持有一条出站 WebSocket。因此**防火墙只需放行
+runner/agent 到控制面的出站长连接**，控制面对外只暴露 18081。
+
+## 2. 形态 A：systemd（推荐，随包提供）
+
+交付包已自带单元模板，**不要手写第二份**：
+
+```
+next-dist/src/main/distribution/bin/control-plane/lightningpom-control-plane.service
+next-dist/src/main/distribution/bin/agent/lightningpom-agent.service
+next-dist/src/main/distribution/bin/runner/lightningpom-runner.service
+```
+
+控制面（模板已是 drop-in，替换两个占位符即可）：
+
+```ini
+# /etc/systemd/system/lightningpom-control-plane.service
+[Service]
+Type=forking
+PIDFile=/opt/lightningpom/run/control-plane.pid
+Environment="JAVA_HOME=/usr/lib/jvm/java-25"
+WorkingDirectory=/opt/lightningpom
+ExecStart=/opt/lightningpom/bin/start.sh
+ExecStop=/opt/lightningpom/bin/stop.sh
+Restart=on-failure
+RestartSec=10
+```
+
+runner（单元里有两个 `REPLACE_ME`，**必须替换**）：
+
+```ini
+# /etc/systemd/system/lightningpom-runner.service
+[Service]
+Type=forking
+PIDFile=/opt/lightningpom-runner/run/runner.pid
+Environment="LIGHTNINGPOM_SERVER=wss://console.example.com/api/v1/agent/session"
+Environment="LIGHTNINGPOM_RUNNER_NAME=build-01"
+ExecStart=/opt/lightningpom-runner/bin/start.sh --server=${LIGHTNINGPOM_SERVER} --name=${LIGHTNINGPOM_RUNNER_NAME}
+ExecStop=/opt/lightningpom-runner/bin/stop.sh
+Restart=on-failure
+RestartSec=10
+```
+
+- `LIGHTNINGPOM_SERVER` 必须是**完整会话 URL**（带 scheme 和 `/api/v1/agent/session` 路径）；只给 host:port
+  会在注册后永远等不到会话，错误只在 `logs/runner.log` 里以 WARNING 出现。
+- 明文 `ws://` 仅允许回环地址；跨主机一律 `wss://`。
+- 安装步骤按单元头部注释：替换占位符 → 拷到 `/etc/systemd/system/` → `daemon-reload` → `enable --now`。
+
+## 3. 形态 B：容器（Compose）
+
+仓库根目录 `compose.yaml` + `Dockerfile` 提供单控制面容器，数据全在命名卷 `lightningpom-data`（挂 `/data`）。
+
+```bash
+cp .env.example .env          # 改掉默认口令
+docker compose up -d --build
+docker compose ps             # healthcheck 走 /actuator/health
+```
+
+`Dockerfile` 运行期把可写路径固定为 `/data/{logs,backups,spool}`，`/app` 只读。若用 bind mount 而非命名卷，
+把宿主机目录 `chown 10001:10001`（镜像内固定 uid/gid）。
+
+集群形态可以用镜像滚动替代目录切换，但升级执行器的契约不变（见[升级与回滚](upgrade-rollback.md) §6）。
+
+## 4. 形态 C：反向代理与 TLS
+
+TLS 在代理终止，容器/进程仍在明文 18081。**三个必须成对设置的开关**（漏一个都会以不同方式坏掉）：
+
+| 开关 | 值 | 为什么 |
+| --- | --- | --- |
+| `LIGHTNINGPOM_FORWARD_HEADERS` | `FRAMEWORK` | 让进程知道自己在 HTTPS 后面；默认 `none`，直连公网时**绝不能**开 |
+| `LIGHTNINGPOM_COOKIE_SECURE` | `true` | 会话 cookie 加 Secure；明文链路上浏览器根本不会回传它（表现为登录后立刻掉线） |
+| OIDC（可选） | `LIGHTNINGPOM_OIDC_REDIRECT_URI=https://…/api/v1/oidc/callback` | 回调是配置出来的，不是从请求推断——反代后推断出的会是内部地址 |
+
+nginx 片段（WebSocket 需要显式升级头，且超时给足）：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name console.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:18081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # agent/runner 会话是长连接，读超时按“心跳间隔的若干倍”给
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    location /api/v1/agent/session {
+        proxy_pass http://127.0.0.1:18081;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;   # 会话靠心跳维持，超时必须大于心跳间隔
+    }
+}
+```
+
+Caddy 等价写法更短（`reverse_proxy` 默认处理 Upgrade）：
+
+```caddyfile
+console.example.com {
+    reverse_proxy 127.0.0.1:18081 {
+        transport http {
+            read_timeout 3600s
+        }
+    }
+}
+```
+
+## 5. 数据与密钥布局
+
+| 路径 | 内容 | 备份责任 |
+| --- | --- | --- |
+| `lightningpom.db`（+ `-wal`/`-shm`） | 全部状态 | **必须**，用平台备份接口而非直接拷贝文件 |
+| `backups/` | 加密备份 `.lightningpombak` | 平台生成 |
+| `logs/` | 滚动日志 | 无需备份 |
+| `spool/` | 传输暂存（默认 JVM temp） | 无需 |
+| `run/` | pid、`upgrade-result.json` | 无需 |
+| `releases/` + `current` | 版本目录与文本指针 | 无需（回滚依赖它，别清） |
+
+密钥类环境变量（32 字节 Base64，`openssl rand -base64 32`）：`LIGHTNINGPOM_ASSET_CREDENTIAL_KEY`
+（standalone 可留空，首启在库旁生成）、`LIGHTNINGPOM_MFA_KEY`、`LIGHTNINGPOM_SYSTEM_BACKUP_KEY`、
+`LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY`。cluster 形态**必须**显式设置 asset key（各实例要能解开同一批行）。
+
+## 6. 首次启动
+
+1. 确认 1–5 的配置就绪，尤其是库可写、`current`/jar 就位；
+2. 启动并等待 `/actuator/health` 返回 200（匿名）；
+3. 用 bootstrap 账号登录：`LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN`（默认 `admin`）+
+   `LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD`。仅在用户表为空时创建，密码太短会被拒（≥12 字符）；
+4. 若交付使用发布默认口令，首登会被强制改密（`…_REQUIRE_PASSWORD_CHANGE=true`）；
+5. 建租户/纳管 runner：把 §2 的 `--code=<注册码>` 交给 `bin/start.sh`（或在控制台注册后把它交给 runner）。
+
+## 7. 验收
+
+```
+curl -fsS https://console.example.com/actuator/health          # 匿名，进程存活即可用
+curl -fsS https://console.example.com/actuator/prometheus \
+     -H "Authorization: Bearer $LIGHTNINGPOM_METRICS_TOKEN"    # token 未配置时该门不存在，仍需登录
+```
+
+- 控制面：`/actuator/health` 匿名；`/actuator/metrics` 与 `/actuator/prometheus` 面向已登录的操作员；
+  配置 `lightningpom.metrics.token` 后，Prometheus 还接受 bearer。其余 actuator 端点不暴露。
+- runner：控制台里应出现该 runner 且 `build.svn` / `build.docker` 能力与其机器相符；缺失能力会如实显示为
+  不可用，而不是假装在线。
+- 端到端：触发一次最小构建，确认构建记录成功、制品可被发布阶段拉取。
+
+## 8. 边界
+
+- 平台不做热恢复：恢复接口只解到 staging，必须停机替换库文件（见[备份与恢复](backup-restore.md)）。
+- 备份没有定时/保留/对象存储之外的下载上传 UI；S3 镜像是可选增强。
+- SQLite 形态只有一条 Hikari 连接（审计链要求单写者），**不要**把它当多写集群用；要多实例请切 cluster
+  （MySQL）。
+- runner 的 `attemptTimeout` 默认 15s，超时构建以 `TIMED_OUT` 结束并可按 stage 的 retry 策略重试。

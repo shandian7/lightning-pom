@@ -60,6 +60,14 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- The real-engine retry contract runs a shell build through the shipped SystemBuildDaemon,
+                 which lives in the runner. It is a test-scope edge only: the runner's own enforcer bans
+                 the control plane, not the reverse, and this module is all tests. -->
+            <groupId>com.lightningpom</groupId>
+            <artifactId>next-runner</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>

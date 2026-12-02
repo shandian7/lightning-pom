@@ -61,6 +61,40 @@ jobs:
       - run: google-chrome --version
       - run: bash tools/real-engines.sh browser
 
+  docker:
+    name: Docker engine (live daemon)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # The runner image carries a daemon; the probe makes a missing engine a setup failure
+      # instead of a failure inside the adapter.
+      - run: docker version
+      - run: bash tools/real-engines.sh docker
+
+  svn:
+    name: Subversion (svnserve on loopback)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # The suite creates its own repository and server; only the client tools are an input.
+      - run: sudo apt-get update && sudo apt-get install -y subversion
+      - run: svn --version --quiet && svnadmin --version --quiet && svnserve --version --quiet
+      - run: bash tools/real-engines.sh svn
+
   nacos:
     name: Nacos 3 (operator endpoint)
     if: github.event_name == 'workflow_dispatch'

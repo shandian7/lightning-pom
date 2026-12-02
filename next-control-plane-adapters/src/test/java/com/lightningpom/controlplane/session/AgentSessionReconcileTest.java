@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.session.FrameCodec;
@@ -111,6 +112,26 @@ class AgentSessionReconcileTest {
         assertEquals(List.of(), session.reconcile(List.of()));
 
         assertEquals(real, answer.getNow(null), "the real outcome must survive reports about a finished command");
+    }
+
+    /**
+     * The other way a result stops coming: the transport itself dies. Then waiting is over at once - every
+     * parked dispatch fails with the unreachable answer rather than hanging until some deadline, and none of
+     * their ids stays registered as drivable.
+     */
+    @Test
+    void losingTheTransportFailsEveryParkedDispatchAtOnce() {
+        AgentSession session = reporting();
+        CompletableFuture<CommandResult> first = session.stage("c-1");
+        CompletableFuture<CommandResult> second = session.stage("c-2");
+
+        session.abandonCommands();
+
+        ExecutionException lost = assertThrows(ExecutionException.class, () -> first.get(10, TimeUnit.SECONDS));
+        assertInstanceOf(AgentUnreachableException.class, lost.getCause());
+        assertTrue(second.isCompletedExceptionally(), "the whole batch goes, not only the first parked one");
+        assertFalse(session.isDriving("c-1"));
+        assertFalse(session.isDriving("c-2"));
     }
 
     private static AgentSession reporting() {

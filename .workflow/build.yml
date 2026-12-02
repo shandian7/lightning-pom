@@ -85,6 +85,10 @@ stages:
           # exposes no cache input), so the first scan on a runner is slower; it is still a real gate,
           # not a skipped case. An empty NVD_API_KEY means anonymous, rate-limited access.
           - ./mvnw -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+          # Push-side evidence, identical to the GitHub twin: writes work/gate-logs/push-<short-sha>/evidence.json
+          # binding this run's tests, coverage and route count to its commit. The GitHub job additionally uploads it;
+          # Gitee Go exposes no archive input here, so the file lives on the runner's workspace.
+          - bash tools/push-evidence.sh
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         strategy:

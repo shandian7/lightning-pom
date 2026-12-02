@@ -30,6 +30,8 @@ public final class BootstrapAdminRunner implements SmartInitializingSingleton {
     private static final String LOGIN_PROPERTY = "lightningpom.security.bootstrap-admin-login";
     private static final String PASSWORD_PROPERTY = "lightningpom.security.bootstrap-admin-password";
     private static final String TENANT_PROPERTY = "lightningpom.security.bootstrap-admin-tenant";
+    private static final String REQUIRE_PASSWORD_CHANGE_PROPERTY =
+            "lightningpom.security.bootstrap-admin-require-password-change";
 
     private final BootstrapAdminAccount bootstrap;
     private final Environment environment;
@@ -54,9 +56,11 @@ public final class BootstrapAdminRunner implements SmartInitializingSingleton {
         }
 
         TenantId tenant = tenant();
+        boolean requirePasswordChange = environment.getProperty(REQUIRE_PASSWORD_CHANGE_PROPERTY, Boolean.class, false);
         char[] secret = password.toCharArray();
         try {
-            BootstrapAdminAccount.Outcome outcome = bootstrap.run(login, secret, tenant, clock.instant());
+            BootstrapAdminAccount.Outcome outcome =
+                    bootstrap.run(login, secret, tenant, clock.instant(), requirePasswordChange);
             switch (outcome) {
                 case CREATED ->
                     log.info(

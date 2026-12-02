@@ -51,8 +51,26 @@ nacos_gate() {
     -Dspotless.ratchetFrom="$RATCHET"
 }
 
+docker_gate() {
+  cd "$ROOT"
+  "$MVN" -B -ntp -pl :next-agent -am test \
+    -Dtest=DockerRealEngineTest \
+    -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dlightningpom.test.docker=true \
+    -Dlightningpom.test.docker.image="${LIGHTNINGPOM_TEST_DOCKER_IMAGE:-alpine:latest}" \
+    -Dspotless.ratchetFrom="$RATCHET"
+}
+
+svn_gate() {
+  cd "$ROOT"
+  "$MVN" -B -ntp -pl :next-runner -am test \
+    -Dtest=SvnRealEngineTest \
+    -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dspotless.ratchetFrom="$RATCHET"
+}
+
 usage() {
-  echo "usage: bash tools/real-engines.sh {mysql|browser|nacos|all}" >&2
+  echo "usage: bash tools/real-engines.sh {mysql|browser|nacos|docker|svn|all}" >&2
   exit 2
 }
 
@@ -60,6 +78,8 @@ case "${1:-}" in
   mysql) mysql_gate ;;
   browser) browser_gate ;;
   nacos) nacos_gate ;;
-  all) mysql_gate; browser_gate; nacos_gate ;;
+  docker) docker_gate ;;
+  svn) svn_gate ;;
+  all) mysql_gate; browser_gate; nacos_gate; docker_gate; svn_gate ;;
   *) usage ;;
 esac

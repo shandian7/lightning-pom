@@ -1,0 +1,33 @@
+# Version control and IDE/tool state
+.git
+.gitignore
+.github
+.idea
+.vscode
+.crush
+.trae
+.workbuddy
+.workflow
+.meituan-catpaw
+.screenshots
+.open-backup
+
+# Build output and dependencies
+**/target
+**/node_modules
+ui/coverage
+ui/dist
+.tmp-junit
+
+# Local runtime state and secrets: never bake these into an image layer
+/work
+lightningpom.db*
+asset-credential.key
+*.log
+derby.log
+.env
+.env.*
+!.env.example
+
+# Documentation is not an input to the jar
+docs

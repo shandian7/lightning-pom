@@ -1,8 +1,14 @@
 package com.lightningpom.controlplane.config;
 
+import com.lightningpom.controlplane.application.AuditAnchorScheduler;
 import com.lightningpom.controlplane.application.UsageStatsService;
+import com.lightningpom.controlplane.audit.DisabledAuditAnchorSink;
+import com.lightningpom.controlplane.audit.FileAuditAnchorLog;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.audit.AuditAnchorKeeper;
+import com.lightningpom.core.audit.AuditAnchorSink;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.ExpiredInstructionCounter;
@@ -11,6 +17,9 @@ import com.lightningpom.core.system.UsageStatsStore;
 import com.lightningpom.core.usecase.ReadAuditChainUseCase;
 import com.lightningpom.core.usecase.ReadOpsSummaryUseCase;
 import com.lightningpom.core.usecase.VerifyAuditChainUseCase;
+import java.nio.file.Path;
+import java.time.Clock;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -43,6 +52,30 @@ public class AuditConfiguration {
     @Bean
     AuditGapCounter auditGapCounter() {
         return new AuditGapCounter();
+    }
+
+    /**
+     * Anchors are off unless a directory is named. That is the conservative default on purpose - the product
+     * does not start writing state beside the database because it can - and the scheduler says so at warning
+     * level once per start rather than letting a deployment believe it is anchoring.
+     */
+    @Bean
+    AuditAnchorSink auditAnchorSink(@Value("${lightningpom.audit.anchor-directory:}") String directory) {
+        if (directory == null || directory.isBlank()) {
+            return new DisabledAuditAnchorSink();
+        }
+        return new FileAuditAnchorLog(Path.of(directory));
+    }
+
+    @Bean
+    AuditAnchorKeeper auditAnchorKeeper(AuditRecorder audit, AuditAnchorSink anchors) {
+        return new AuditAnchorKeeper(audit, anchors);
+    }
+
+    @Bean
+    AuditAnchorScheduler auditAnchorScheduler(
+            TenantStore tenants, AuditAnchorKeeper keeper, AuditAnchorSink anchors, Clock clock) {
+        return new AuditAnchorScheduler(tenants, keeper, anchors, clock);
     }
 
     /**

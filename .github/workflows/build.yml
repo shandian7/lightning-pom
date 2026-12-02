@@ -42,6 +42,13 @@ jobs:
       # ~/.m2/repository/org/owasp/dependency-check-data, which setup-java's Maven cache already
       # covers; without NVD_API_KEY the scan is anonymous and rate-limited, not skipped.
       - run: ./mvnw -B -ntp -Pdependency-check verify -DskipTests -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -Dspotless.ratchetFrom="$(bash tools/format-ratchet-base.sh)"
+      # Push-side evidence: bind this green run to its commit and archive it. The release side has
+      # tools/release-attest.sh; this is the counterpart for every push, so a reading is traceable to a SHA.
+      - run: bash tools/push-evidence.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lightningpom-push-evidence
+          path: work/gate-logs/
 
 
   ui:

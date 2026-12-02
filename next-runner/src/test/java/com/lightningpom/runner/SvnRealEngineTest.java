@@ -2,6 +2,7 @@ package com.lightningpom.runner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,6 +16,9 @@ import com.lightningpom.core.build.SvnInfoJob;
 import com.lightningpom.core.port.BuildDaemon.Output;
 import com.lightningpom.protocol.BuildLogStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -24,7 +28,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -208,6 +214,53 @@ class SvnRealEngineTest {
                 "the client's own error code is what separates a dead host from a refused credential");
     }
 
+    /**
+     * The same loss, but while the checkout is already under way. The case above refuses before the client
+     * has asked anything; this one puts a loopback front in front of the very server this suite started and
+     * cuts it the moment the server's answer begins, which is the fault a long checkout meets when the engine
+     * disappears mid-transfer. What it proves is the classification: the client's own error code still names
+     * reachability, so an operator is not left with a generic failure.
+     */
+    @Test
+    void aCheckoutCutOffMidwayIsUnavailableRatherThanAGenericFailure() throws Exception {
+        try (SeveringProxy proxy = SeveringProxy.fronting(portOf(url))) {
+            String proxied = "svn://127.0.0.1:" + proxy.port() + "/acme";
+            SystemBuildDaemon daemon = daemon();
+            AtomicReference<BuildFailedException> failure = new AtomicReference<>();
+            Thread building = Thread.ofVirtual().start(() -> {
+                try {
+                    daemon.runSvn(
+                            new SvnBuildJob(
+                                    UUID.randomUUID().toString(),
+                                    1,
+                                    proxied,
+                                    "HEAD",
+                                    null,
+                                    null,
+                                    null,
+                                    "true",
+                                    60_000,
+                                    null,
+                                    List.of(),
+                                    0,
+                                    null),
+                            new Recorder(),
+                            () -> false);
+                } catch (BuildFailedException e) {
+                    failure.set(e);
+                }
+            });
+
+            assertTrue(building.join(Duration.ofSeconds(30)), "the checkout did not return");
+            assertNotNull(failure.get(), "losing the socket mid-checkout must fail the build");
+            assertEquals(
+                    SvnFailureClassifier.UNAVAILABLE,
+                    failure.get().reason(),
+                    "the client's own error code names reachability: "
+                            + failure.get().getMessage());
+        }
+    }
+
     @Test
     void aCancelledBuildStopsBeforeItChecksAnythingOut() {
         SystemBuildDaemon daemon = daemon();
@@ -294,6 +347,111 @@ class SvnRealEngineTest {
         assertTrue(process.waitFor(60, TimeUnit.SECONDS), command[0] + " did not finish");
         assertEquals(0, process.exitValue(), command[0] + " failed: " + output);
         return output;
+    }
+
+    /**
+     * A loopback TCP front for the real {@code svnserve} that severs every connection once the server's
+     * answer starts arriving.
+     *
+     * <p>The server is the same process this suite starts; only the path to it is cut. Each accepted
+     * connection is bridged by two copy threads, and the server-to-client direction trips {@link #sever()}
+     * after its first chunk, so the client is holding a half-delivered response when the cable goes.
+     */
+    private static final class SeveringProxy implements AutoCloseable {
+
+        private final ServerSocket server;
+        private final InetSocketAddress target;
+        private final List<Socket> accepted = new CopyOnWriteArrayList<>();
+        private volatile boolean severed;
+
+        private SeveringProxy(ServerSocket server, InetSocketAddress target) {
+            this.server = server;
+            this.target = target;
+            Thread.ofVirtual().name("svn-proxy-accept-", 0).start(this::acceptLoop);
+        }
+
+        static SeveringProxy fronting(int port) throws IOException {
+            ServerSocket server = new ServerSocket();
+            server.bind(new InetSocketAddress("127.0.0.1", 0));
+            return new SeveringProxy(server, new InetSocketAddress("127.0.0.1", port));
+        }
+
+        int port() {
+            return server.getLocalPort();
+        }
+
+        void sever() {
+            severed = true;
+            for (Socket socket : accepted) {
+                closeQuietly(socket);
+            }
+            closeQuietly(server);
+        }
+
+        @Override
+        public void close() {
+            sever();
+        }
+
+        private void acceptLoop() {
+            while (!severed) {
+                try {
+                    Socket socket = server.accept();
+                    if (severed) {
+                        closeQuietly(socket);
+                        return;
+                    }
+                    accepted.add(socket);
+                    Thread.ofVirtual().name("svn-proxy-pump-", 0).start(() -> pump(socket));
+                } catch (IOException _) {
+                    return;
+                }
+            }
+        }
+
+        private void pump(Socket front) {
+            try (front;
+                    Socket back = new Socket()) {
+                back.connect(target);
+                InputStream frontIn = front.getInputStream();
+                OutputStream frontOut = front.getOutputStream();
+                InputStream backIn = back.getInputStream();
+                OutputStream backOut = back.getOutputStream();
+                Thread upstream = Thread.ofVirtual().name("svn-proxy-up-", 0).start(() -> copy(frontIn, backOut, null));
+                copy(backIn, frontOut, this::sever);
+                upstream.join(Duration.ofSeconds(2));
+            } catch (IOException | InterruptedException _) {
+                closeQuietly(front);
+            }
+        }
+
+        private static void copy(InputStream in, OutputStream out, Runnable afterFirstChunk) {
+            byte[] buffer = new byte[8_192];
+            try {
+                boolean first = true;
+                int read;
+                while ((read = in.read(buffer)) >= 0) {
+                    if (first) {
+                        first = false;
+                        if (afterFirstChunk != null) {
+                            afterFirstChunk.run();
+                        }
+                    }
+                    out.write(buffer, 0, read);
+                    out.flush();
+                }
+            } catch (IOException _) {
+                // The cable was cut or the peer closed; the copy ends, which is the point.
+            }
+        }
+
+        private static void closeQuietly(AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception _) {
+                // Already closed, or just cut; nothing is copying either way.
+            }
+        }
     }
 
     private static final class Recorder implements Output {

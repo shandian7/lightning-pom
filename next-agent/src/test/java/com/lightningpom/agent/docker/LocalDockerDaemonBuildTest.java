@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -143,6 +144,30 @@ class LocalDockerDaemonBuildTest {
         }
     }
 
+    /**
+     * The deadline on a stream the engine never ends. A real build that sleeps proves the engine side; this
+     * one isolates the frame's own promise: when the engine has not finished inside the deadline, the caller
+     * gets the unavailable answer and the wait is over, instead of parking until the transport gives up.
+     */
+    @Test
+    void aBuildTheEngineNeverFinishesIsStoppedAtTheDeadline(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("Dockerfile"), "FROM alpine\n");
+        try (Engine engine = Engine.answeringBuildAndHanging()) {
+            try (LocalDockerDaemon daemon = engine.daemon()) {
+                long started = System.nanoTime();
+                DockerUnavailableException failure = assertThrows(
+                        DockerUnavailableException.class,
+                        () -> daemon.buildImage(dir, "Dockerfile", "team/app", 250, p -> {}, () -> false));
+                Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
+
+                assertTrue(
+                        causes(failure).contains("ran past 250ms"),
+                        "the refusal carries the deadline it enforced through the translation: " + causes(failure));
+                assertTrue(elapsed.compareTo(Duration.ofSeconds(5)) < 0, "the wait ended at once: " + elapsed);
+            }
+        }
+    }
+
     private static String causes(Throwable failure) {
         StringBuilder text = new StringBuilder();
         for (Throwable current = failure; current != null; current = current.getCause()) {
@@ -167,6 +192,42 @@ class LocalDockerDaemonBuildTest {
             return answeringBuild("{\"stream\":\"Step 1/2 : FROM alpine\\n\"}\n"
                     + "{\"stream\":\"Successfully built abc123\\n\"}\n"
                     + "{\"aux\":{\"ID\":\"sha256:abc123\"}}\n");
+        }
+
+        /**
+         * An engine that acknowledges the request and then never ends the stream. The client must decide on
+         * its own deadline rather than waiting for a completion that will not come.
+         */
+        static Engine answeringBuildAndHanging() throws IOException {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            Engine engine = new Engine(server);
+            server.createContext("/build", exchange -> {
+                engine.queries.add(
+                        exchange.getRequestURI().getQuery() == null
+                                ? ""
+                                : exchange.getRequestURI().getQuery());
+                try {
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    // Zero means a chunked body. Writing real chunks and flushing keeps the stream open,
+                    // which is the one thing a fixed-length response cannot imitate: the caller must decide
+                    // on its own deadline while the engine keeps talking and never finishes.
+                    exchange.sendResponseHeaders(200, 0);
+                    try (var out = exchange.getResponseBody()) {
+                        byte[] line = "{\"stream\":\"Step 1/1 : HOLD\\n\"}\n".getBytes(UTF_8);
+                        for (int tick = 0; tick < 600; tick++) {
+                            out.write(line);
+                            out.flush();
+                            Thread.sleep(50);
+                        }
+                    }
+                } catch (IOException _) {
+                    // The client closed the stream at its deadline; the case is over either way.
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            server.start();
+            return engine;
         }
 
         static Engine answeringPush() throws IOException {

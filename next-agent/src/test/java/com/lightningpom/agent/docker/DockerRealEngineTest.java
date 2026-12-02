@@ -8,11 +8,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.github.dockerjava.core.DefaultDockerClientConfig;
+import com.github.dockerjava.core.DockerClientConfig;
 import com.lightningpom.core.port.DockerDaemon;
 import com.lightningpom.core.port.DockerUnavailableException;
 import com.lightningpom.protocol.DockerContainerAction;
 import com.lightningpom.protocol.DockerExecExit;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.StandardProtocolFamily;
+import java.net.UnixDomainSocketAddress;
+import java.nio.channels.Channels;
+import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,6 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -218,6 +230,133 @@ class DockerRealEngineTest {
         images.remove(tag);
     }
 
+    /**
+     * The build's own deadline against the live engine. The fake-socket suite proves the request carries the
+     * tag and the Dockerfile; only a real engine can prove that a {@code RUN} that outlives the deadline is cut
+     * off at it, rather than being drained to completion while the caller has already given up. The message
+     * names the deadline that was enforced, which is what separates this from a generic transport failure.
+     */
+    @Test
+    void aBuildThatRunsPastItsDeadlineIsStopped() throws Exception {
+        Path context = Files.createDirectories(temp.resolve("timeout-context"));
+        Files.writeString(context.resolve("Dockerfile"), "FROM " + IMAGE + "\nRUN sleep 30\n");
+        String tag = "lightningpom-real-engine-timeout:" + UUID.randomUUID();
+        images.add(tag);
+
+        long started = System.nanoTime();
+        DockerUnavailableException failure = assertThrows(
+                DockerUnavailableException.class,
+                () -> daemon.buildImage(context, "Dockerfile", tag, 2_000, p -> {}, () -> false));
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
+
+        assertTrue(
+                causes(failure).contains("ran past 2000ms"),
+                "the refusal carries the deadline it enforced through the translation: " + causes(failure));
+        assertTrue(
+                elapsed.compareTo(Duration.ofSeconds(25)) < 0,
+                "the build was cut at its deadline rather than drained to completion: " + elapsed);
+    }
+
+    /**
+     * The other half of the same constant: a zero or negative deadline means "use the frame's ceiling", not
+     * "stop at once". A build that finishes well inside twenty-four hours must still succeed, which is what a
+     * caller that omits the deadline relies on.
+     */
+    @Test
+    void aBuildWithNoDeadlineUsesTheCeilingAndStillFinishes() throws Exception {
+        Path context = Files.createDirectories(temp.resolve("no-deadline-context"));
+        Files.writeString(context.resolve("Dockerfile"), "FROM " + IMAGE + "\nRUN sleep 2\n");
+        String tag = "lightningpom-real-engine-nodeadline:" + UUID.randomUUID();
+        images.add(tag);
+
+        String imageId = daemon.buildImage(context, "Dockerfile", tag, 0, p -> {}, () -> false);
+
+        assertFalse(imageId.isBlank(), "a zero deadline means the frame's ceiling, not an immediate stop");
+    }
+
+    /**
+     * A build whose socket dies halfway. The suite's other cases reach a live engine directly; this one puts a
+     * loopback front in between that can lose the connection on command, so "the engine vanished mid-build" is
+     * reproduced without restarting a daemon shared with everything else on the machine. What it proves is the
+     * translation: an unfinished build caused by a lost socket is the unavailable answer, not a success and not
+     * a swallowed failure.
+     */
+    @Test
+    void aBuildCutOffMidwayByALostSocketIsUnavailable() throws Exception {
+        Path engineSocket = engineSocket();
+        assumeTrue(Files.exists(engineSocket), "no engine unix socket to front: " + engineSocket);
+        Path context = Files.createDirectories(temp.resolve("sever-context"));
+        Files.writeString(context.resolve("Dockerfile"), "FROM " + IMAGE + "\nRUN echo building; sleep 30\n");
+        String tag = "lightningpom-real-engine-sever:" + UUID.randomUUID();
+        images.add(tag);
+
+        try (SeveringProxy proxy = SeveringProxy.fronting(engineSocket);
+                LocalDockerDaemon proxied = proxiedDaemon(proxy)) {
+            List<String> progress = new CopyOnWriteArrayList<>();
+            AtomicReference<DockerUnavailableException> failure = new AtomicReference<>();
+            Thread building = Thread.ofVirtual().start(() -> {
+                try {
+                    proxied.buildImage(context, "Dockerfile", tag, 60_000, p -> progress.add(p.status()), () -> false);
+                } catch (DockerUnavailableException e) {
+                    failure.set(e);
+                }
+            });
+
+            awaitProgress(progress);
+            proxy.sever();
+
+            assertTrue(
+                    building.join(Duration.ofSeconds(20)), "the build thread did not return after the socket was lost");
+            assertNotNull(failure.get(), "losing the socket mid-build is the unavailable answer, not a silent success");
+            assertTrue(
+                    failure.get().getMessage().contains("building"),
+                    "the refusal names the call that lost its engine: "
+                            + failure.get().getMessage());
+        }
+    }
+
+    /**
+     * The exec's twin of the case above: an interactive process is attached by a stream that can be silent for
+     * minutes while healthy, so the only thing that ends it early is a cancel or a lost socket. Cutting the
+     * cable here proves the second one reaches the caller as the unavailable answer rather than being mistaken
+     * for a process that merely went quiet.
+     */
+    @Test
+    void anExecCutOffMidwayByALostSocketIsUnavailable() throws Exception {
+        Path engineSocket = engineSocket();
+        assumeTrue(Files.exists(engineSocket), "no engine unix socket to front: " + engineSocket);
+        String name = "lp-exec-sever-" + UUID.randomUUID();
+
+        try (SeveringProxy proxy = SeveringProxy.fronting(engineSocket);
+                LocalDockerDaemon proxied = proxiedDaemon(proxy)) {
+            // The container is made through the CLI on purpose: only the exec under measurement travels the
+            // cuttable front, so what breaks is the attach and nothing about how the container came to exist.
+            String id = createContainer(name, "sleep 300");
+            AtomicInteger exit = new AtomicInteger(Integer.MIN_VALUE);
+            AtomicReference<DockerUnavailableException> failure = new AtomicReference<>();
+            DockerDaemon.ExecSession session =
+                    proxied.exec(id, null, List.of("/bin/sh", "-c", "sleep 60"), chunk -> {}, exit::set, () -> false);
+
+            Thread running = Thread.ofVirtual().start(() -> {
+                try {
+                    session.start();
+                } catch (DockerUnavailableException e) {
+                    failure.set(e);
+                }
+            });
+            Thread.sleep(400);
+            proxy.sever();
+
+            assertTrue(running.join(Duration.ofSeconds(20)), "the exec did not return after the socket was lost");
+            assertNotNull(failure.get(), "losing the socket mid-exec is the unavailable answer");
+            assertTrue(
+                    failure.get().getMessage().contains("exec"),
+                    "the refusal names the call that lost its engine: "
+                            + failure.get().getMessage());
+            session.close();
+        }
+    }
+
     @Test
     void aPullTheEngineCannotSatisfyIsUnavailableRatherThanSilent() {
         String missing = "lightningpom-does-not-exist:" + UUID.randomUUID();
@@ -273,6 +412,149 @@ class DockerRealEngineTest {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while waiting for the docker CLI", e);
+        }
+    }
+
+    /**
+     * Where the live engine's socket is: the daemon this suite already talks to, named the same way
+     * docker-java names it, so the front connects to the same engine the direct cases use.
+     */
+    private static Path engineSocket() {
+        String host = System.getenv("DOCKER_HOST");
+        if (host != null && host.startsWith("unix://")) {
+            return Path.of(host.substring("unix://".length()));
+        }
+        return Path.of("/var/run/docker.sock");
+    }
+
+    /** A daemon pointed at the proxy rather than at the engine, through the same seam the fake suite uses. */
+    private static LocalDockerDaemon proxiedDaemon(SeveringProxy proxy) {
+        DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
+                .withDockerHost("tcp://127.0.0.1:" + proxy.address().getPort())
+                .build();
+        return new LocalDockerDaemon(config);
+    }
+
+    /** Waits until the engine's own build lines have reached the caller, which is the signal to cut the cable. */
+    private static void awaitProgress(List<String> progress) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (!progress.isEmpty()) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    /** Every message in the cause chain: the adapter's own answer is the outer frame, the reason is inside it. */
+    private static String causes(Throwable failure) {
+        StringBuilder text = new StringBuilder();
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            text.append(current.getMessage()).append(' ');
+        }
+        return text.toString();
+    }
+
+    private static void closeQuietly(AutoCloseable closeable) {
+        try {
+            closeable.close();
+        } catch (Exception _) {
+            // The peer already closed it, or the cable was just cut; either way nothing is copying.
+        }
+    }
+
+    /**
+     * A loopback TCP front for the engine's unix socket that severs every connection on command.
+     *
+     * <p>The engine stays real and untouched; only the path to it is cut, which is exactly the fault a build
+     * or exec on a disappearing daemon meets. Each accepted connection is bridged to a freshly opened engine
+     * socket by two copy threads, so the bridge carries the engine's own framed stream unchanged and loses it
+     * the moment {@link #sever()} runs.
+     */
+    private static final class SeveringProxy implements AutoCloseable {
+
+        private final ServerSocket server;
+        private final UnixDomainSocketAddress target;
+        private final List<Socket> accepted = new CopyOnWriteArrayList<>();
+        private volatile boolean severed;
+
+        private SeveringProxy(ServerSocket server, UnixDomainSocketAddress target) {
+            this.server = server;
+            this.target = target;
+            Thread.ofVirtual().name("engine-proxy-accept-", 0).start(this::acceptLoop);
+        }
+
+        static SeveringProxy fronting(Path unixSocket) throws IOException {
+            ServerSocket server = new ServerSocket();
+            server.bind(new InetSocketAddress("127.0.0.1", 0));
+            return new SeveringProxy(server, UnixDomainSocketAddress.of(unixSocket));
+        }
+
+        InetSocketAddress address() {
+            return (InetSocketAddress) server.getLocalSocketAddress();
+        }
+
+        void sever() {
+            severed = true;
+            for (Socket socket : accepted) {
+                closeQuietly(socket);
+            }
+            closeQuietly(server);
+        }
+
+        @Override
+        public void close() {
+            sever();
+        }
+
+        private void acceptLoop() {
+            while (!severed) {
+                try {
+                    Socket socket = server.accept();
+                    if (severed) {
+                        closeQuietly(socket);
+                        return;
+                    }
+                    accepted.add(socket);
+                    Thread.ofVirtual().name("engine-proxy-pump-", 0).start(() -> pump(socket));
+                } catch (IOException _) {
+                    return;
+                }
+            }
+        }
+
+        private void pump(Socket front) {
+            try (front;
+                    SocketChannel back = SocketChannel.open(StandardProtocolFamily.UNIX)) {
+                back.connect(target);
+                InputStream frontIn = front.getInputStream();
+                OutputStream frontOut = front.getOutputStream();
+                InputStream backIn = Channels.newInputStream(back);
+                OutputStream backOut = Channels.newOutputStream(back);
+                Thread upstream = Thread.ofVirtual().name("engine-proxy-up-", 0).start(() -> copy(frontIn, backOut));
+                copy(backIn, frontOut);
+                upstream.join(Duration.ofSeconds(2).toMillis());
+            } catch (IOException | InterruptedException _) {
+                closeQuietly(front);
+            }
+        }
+
+        private static void copy(InputStream in, OutputStream out) {
+            byte[] buffer = new byte[8_192];
+            try {
+                int read;
+                while ((read = in.read(buffer)) >= 0) {
+                    out.write(buffer, 0, read);
+                    out.flush();
+                }
+            } catch (IOException _) {
+                // The cable was cut or the peer closed; the copy ends, which is the point.
+            }
         }
     }
 }

@@ -24,7 +24,9 @@
   ```
 
   账号只需 `SELECT`、`SHOW VIEW`、`TRIGGER`、`LOCK TABLES`、`RELOAD`（无 `--single-transaction` 之外的写权限）。
-- 备份目录可写且有空间：**至少为库大小的两倍**（dump 期间还会有 binlog 与临时空间）。
+- 备份目录可写且有空间：**至少为库大小的两倍**（dump 期间还会有 binlog 与临时空间）。下面脚本用自己的
+  `MYSQL_BACKUP_DIR`（默认 `/var/backups/lightningpom`）；它与平台的 `LIGHTNINGPOM_SYSTEM_BACKUP_DIR`
+  无关，后者是平台备份接口的目录，两者不要混用同一个值。
 
 ## 3. 取备份
 
@@ -32,7 +34,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-OUT="${LIGHTNINGPOM_BACKUP_DIR:-/var/backups/lightningpom}/mysql-${STAMP}.sql.gz"
+OUT="${MYSQL_BACKUP_DIR:-/var/backups/lightningpom}/mysql-${STAMP}.sql.gz"
 mkdir -p "$(dirname "$OUT")"
 
 mysqldump \

@@ -225,6 +225,84 @@ class SystemBuildDaemonTest {
                 temp.resolve("artifacts").resolve(configId).resolve("1").resolve(BuildArtifacts.MANIFEST_NAME)));
     }
 
+    /**
+     * The depth a job carries is a narrowing instruction, and the client's default is already infinity -
+     * so the daemon forwards {@code empty}, {@code files} and {@code immediates} and stays silent on
+     * {@code infinity}. Both halves are asserted because a daemon that always forwarded the flag would
+     * look identical on a narrowing job, and would send a redundant option on every ordinary checkout.
+     */
+    @Test
+    void anSvnCheckoutSendsTheDepthOnlyWhenItNarrowsTheTree() throws Exception {
+        Path fakeDir = Files.createDirectories(temp.resolve("fake-svn-depth"));
+        Path fakeSvn = fakeDir.resolve("svn");
+        Files.writeString(fakeSvn, """
+                #!/bin/sh
+                if [ "$1" = "checkout" ]; then
+                  for last in "$@"; do :; done
+                  mkdir -p "$last"
+                  printf '%s\n' "$@" > argv.txt
+                  exit 0
+                fi
+                if [ "$1" = "info" ]; then
+                  printf '42\n'
+                  exit 0
+                fi
+                exit 9
+                """);
+        assertTrue(fakeSvn.toFile().setExecutable(true));
+        SystemBuildDaemon daemon = new SystemBuildDaemon(buildRoot(), "git", null, fakeSvn.toString(), true);
+
+        String narrowed = UUID.randomUUID().toString();
+        daemon.runSvn(
+                new SvnBuildJob(
+                        narrowed,
+                        1,
+                        "svn://svn.example.com/acme/trunk",
+                        "42",
+                        null,
+                        null,
+                        null,
+                        "true",
+                        60_000,
+                        null,
+                        List.of(),
+                        0,
+                        "files",
+                        null),
+                new Recorder(),
+                () -> false);
+        String narrowedArgv =
+                Files.readString(buildRoot().resolve(narrowed).resolve("1").resolve("argv.txt"));
+        assertTrue(
+                narrowedArgv.contains("--depth\nfiles\n"),
+                "a narrowing depth must reach the client as its own option: " + narrowedArgv);
+
+        String infinite = UUID.randomUUID().toString();
+        daemon.runSvn(
+                new SvnBuildJob(
+                        infinite,
+                        1,
+                        "svn://svn.example.com/acme/trunk",
+                        "42",
+                        null,
+                        null,
+                        null,
+                        "true",
+                        60_000,
+                        null,
+                        List.of(),
+                        0,
+                        "infinity",
+                        null),
+                new Recorder(),
+                () -> false);
+        String infiniteArgv =
+                Files.readString(buildRoot().resolve(infinite).resolve("1").resolve("argv.txt"));
+        assertFalse(
+                infiniteArgv.contains("--depth"),
+                "infinity is the client's default and must not be sent as an option: " + infiniteArgv);
+    }
+
     @Test
     void theSvnTrustAnchorReachesTheClientAndIsRemovedWithTheBuild() throws Exception {
         Path fakeDir = Files.createDirectories(temp.resolve("fake-svn-anchor"));
@@ -774,6 +852,25 @@ if [ "$1" = "rev-parse" ]; then echo 0123456789abcdef0123456789abcdef01234567; e
         assertEquals("CANCELLED", e.reason());
     }
 
+    /**
+     * The other half of the same catch: an engine that dies without a cancel is a build failure, not a
+     * cancellation. Pinned because a daemon that answered CANCELLED for every engine error would read as
+     * correct on the cancelled case above while telling an operator the control plane stopped a build that
+     * nobody stopped.
+     */
+    @Test
+    void anEngineThatDiesWithoutACancelIsADockerFailureNotACancellation() throws Exception {
+        Path repo = repositoryWithDockerfile("main");
+        FakeEngine engine = new FakeEngine();
+        engine.fail = true;
+        SystemBuildDaemon daemon = new SystemBuildDaemon(buildRoot(), "git", engine);
+
+        BuildFailedException e = assertThrows(
+                BuildFailedException.class,
+                () -> daemon.run(dockerJob(repo, "main", "Dockerfile", "team/app"), new Recorder(), () -> false));
+        assertEquals("DOCKER_FAILED", e.reason());
+    }
+
     @Test
     void aPushRunsAfterTheBuildWithTheCredentialTheJobCarries() throws Exception {
         Path repo = repositoryWithDockerfile("main");
@@ -815,6 +912,7 @@ if [ "$1" = "rev-parse" ]; then echo 0123456789abcdef0123456789abcdef01234567; e
         private String tag;
         private boolean called;
         private boolean cancel;
+        private boolean fail;
         private String pushedTag;
         private String pushedHost;
         private String pushedUsername;
@@ -835,6 +933,9 @@ if [ "$1" = "rev-parse" ]; then echo 0123456789abcdef0123456789abcdef01234567; e
             progress.accept(new Progress("Step 1/1 : FROM alpine", 0, 0));
             if (cancel || cancelled.getAsBoolean()) {
                 throw new DockerUnavailableException("cancelled by the control plane", null);
+            }
+            if (fail) {
+                throw new DockerUnavailableException("the daemon is gone", null);
             }
             return "sha256:built";
         }

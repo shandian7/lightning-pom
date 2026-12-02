@@ -23,8 +23,10 @@
       The A-2 split moved the adapter classes (asset, crypto, docker, observation, oidc, session,
       terminal, transfer) out of this bundle, so the earlier readings described a denominator that no
       longer existed here and the floors were left untouched rather than guessed. The standalone path has
-      now been re-measured on the post-split bundle (85.53%) and its floor recalibrated; the cluster floor
-      stays at its audit-batch calibration until that path can be measured cleanly again.
+      now been re-measured on the post-split bundle (85.53%) and its floor recalibrated; the cluster path
+      has been measured on the current tree as well, and its floor moved from 0.47 to 0.57 - the reason
+      the old number was twelve points low, and why the path still reads about twenty-two points under
+      this one, is recorded next to that floor in the cluster profile.
 
       0.83 -> 0.79 on 2026-11-26: the pipeline console and executor landed in this bundle (about 1,500
       lines) after that reading. The executor, dispatcher, reconciler, artifact and file-channel paths now
@@ -334,14 +336,28 @@
             <id>cluster</id>
             <properties>
                 <!--
-                  The 2026-11-20 audit-remediation reading was 56.44% on the cluster path. The pipeline delivery
-                  changed this bundle's denominator, so the path was measured again with the real MySQL and Nacos
-                  gates enabled: Measured 49.45% on the cluster path at the 2026-11-26 pipeline-delivery batch
-                  (3,809 of 7,702 lines). The floor is this reading minus two points, truncated to two decimals.
-                  Thirteen standalone-delivery classes remain excluded here, which is why this path is genuinely
-                  poorer in tests than the standalone one.
+                  0.47 -> 0.57 on 2026-12-02: the 0.47 was derived from a 49.45% reading that counted
+                  7,702 lines, and 7,702 was never this bundle's denominator - the A-2 split moved the
+                  adapter classes out, so a post-split total can only be smaller than the pre-split one,
+                  and a fresh verify compiles 12,171. That reading therefore described a partial tree,
+                  and the floor it justified sat twelve points under what the path actually measures.
+                  Measured 59.18% on the cluster path at the 2026-12-02 real-engines batch (7,203 of
+                  12,171 lines), without a MySQL or Nacos server: that is the conservative direction,
+                  because those conditional suites can only add coverage, never remove it. The floor is
+                  this reading minus two points, truncated to two decimals.
+
+                  Why this path stays about twenty-two points under the standalone one, and what would
+                  actually close it: 39 test classes carry the standalone-delivery tag and are excluded
+                  here, and they are the ones that drive the controller package - 83.52% of those lines
+                  on the standalone reactor against 22.13% on this path. The gap is therefore a test
+                  selection, not an untested behaviour: the same routes are asserted, just not on this
+                  path. Closing it means making those suites boot on a delivery-neutral datasource,
+                  which is design work nobody has done; adding cluster-only duplicates of the same
+                  assertions would move the number without testing anything the standalone path does
+                  not already test. The floor stays where the honest selection puts it until that
+                  redesign happens.
                 -->
-                <jacoco.bundle.line.minimum>0.47</jacoco.bundle.line.minimum>
+                <jacoco.bundle.line.minimum>0.57</jacoco.bundle.line.minimum>
             </properties>
             <dependencies>
                 <dependency>

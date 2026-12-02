@@ -13,18 +13,25 @@
     <name>LightningPom control plane adapters</name>
 
     <!--
-      Coverage check skipped, and the skip is a calibration state rather than a claim that this bundle
-      is uninteresting: these classes were part of next-control-plane until this split, so every
-      recorded reading describes a different denominator. The first honest floor per path is the split
-      reactor's own report - `mvn -pl :next-control-plane-adapters -am verify` standalone and
-      `mvn -P cluster -pl :next-control-plane-adapters -am verify` - which this change cannot
-      produce. The calibration round replaces this property with the per-path
-      `jacoco.bundle.line.minimum` its report derives (reading minus two points, truncated, exactly
-      the derivation the other modules state), and the CoverageFloorInventoryTest holds every module
-      to either a floor or a stated skip, so leaving the decision out is not an option this pom took.
+      Coverage floor for this bundle. The A-2 split moved these classes (asset, crypto, docker,
+      observation, oidc, session, terminal, transfer) out of next-control-plane, so every reading
+      recorded before it described a denominator that no longer existed here and no floor could be
+      inherited from that history. The split bundle's own report is the first honest basis: Measured 65.00% on
+      the standalone reactor at the 2026-12-02 real-engines batch (3,624 of 5,575 lines); the floor is this
+      reading minus two points, truncated to two decimals.
+
+      One floor covers both paths because the two paths measure the same bundle here: this module
+      carries no cluster-delivery test and names no class the cluster profile adds to the reactor, so
+      the cluster verify produced the identical reading rather than a genuinely poorer one. A cluster
+      override would therefore be a second copy of the same number, not a per-path claim.
+
+      What the floor does not hide: the session package (52.53%, 1,200 missed lines) and the alert
+      package (36.00%, 224 missed) hold almost the whole gap. Both are covered through the console
+      and pipeline suites elsewhere rather than from this module, which is why the floor sits where
+      the bundle's own report put it instead of where the packages would ideally be.
     -->
     <properties>
-        <jacoco.check.skip>true</jacoco.check.skip>
+        <jacoco.bundle.line.minimum>0.63</jacoco.bundle.line.minimum>
     </properties>
 
     <dependencies>
@@ -186,4 +193,17 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!--
+                  Coverage is a claim each module makes about itself: declaring the plugin turns on the
+                  inherited check execution, which reads the floor named in this pom's properties.
+                -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>

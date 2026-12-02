@@ -51,7 +51,7 @@ class CoverageFloorInventoryTest {
     private static final Pattern READING =
             Pattern.compile("Measured ([0-9.]+)% on\\s+the (?:standalone reactor|cluster path) at\\s+"
                     + "(T[0-9]+[a-z]?|the \\d{4}-\\d{2}-\\d{2}\\s+"
-                    + "(?:audit-remediation|tech-debt cleanup|pipeline-delivery)\\s+batch)\\b");
+                    + "(?:audit-remediation|tech-debt cleanup|pipeline-delivery|real-engines)\\s+batch)\\b");
 
     /** Two points, the gap every floor keeps under the reading of the path it judges. */
     private static final BigDecimal GAP = new BigDecimal("0.02");
@@ -109,13 +109,14 @@ class CoverageFloorInventoryTest {
                 "floors outside [0.45, 1.0), which no measured reading has" + " ever honestly carried: "
                         + unmeasurableFloors);
         assertTrue(
-                measured >= 8,
-                "only " + measured + " modules measure their bundle, below the eight that"
-                        + " were measured at T130 - the claim is shrinking");
+                measured >= 9,
+                "only " + measured + " modules measure their bundle, below the nine that"
+                        + " were measured once the adapter bundle calibrated - the claim is shrinking");
         assertTrue(
-                skipped >= 4,
-                "only " + skipped + " modules state a skip, below the four that were"
-                        + " reasoned at T130 - a skip vanished without its reason being revisited");
+                skipped >= 3,
+                "only " + skipped + " modules state a skip, below the three whose skips still"
+                        + " stand (the adapter bundle left this set by calibrating a floor) - a skip"
+                        + " vanished without its reason being revisited");
     }
 
     /**

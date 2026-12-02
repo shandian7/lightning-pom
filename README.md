@@ -150,8 +150,8 @@ wire contract tests, migration parity, coverage gates and `next-dist` packaging.
 - `docs/API.md` / `docs/API.en.md` — HTTP contract (Chinese and English).
 - `docs/ROADMAP.md` — public feature boundary and next priorities.
 - `docs/QUALITY-BASELINE.md` — required checks, automated contracts and known limits.
-- `docs/runbooks/` — operational runbooks (backup/restore, upgrade rollback, certificate
-  rotation, system configuration, batch release).
+- `docs/runbooks/` — operational runbooks (deployment, backup/restore, upgrade rollback,
+  capacity planning, troubleshooting, certificate rotation, system configuration, batch release).
 
 ## Contributing
 

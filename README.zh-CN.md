@@ -138,7 +138,7 @@ standalone 门覆盖单测/集成、架构与清点门、wire 契约、迁移 pa
 - `docs/API.md` / `docs/API.en.md`：HTTP 契约（中英两份）。
 - `docs/ROADMAP.md`：公开功能边界与后续优先级。
 - `docs/QUALITY-BASELINE.md`：必跑检查、自动契约与已知限制。
-- `docs/runbooks/`：运维手册（备份恢复、升级回滚、证书轮换、系统配置、批量发布）。
+- `docs/runbooks/`：运维手册（部署、备份恢复、升级回滚、容量规划、故障处理、证书轮换、系统配置、批量发布）。
 
 ## 参与贡献
 

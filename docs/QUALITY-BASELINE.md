@@ -23,7 +23,7 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 | Migrations and schema | SQLite/MySQL parity, bounded columns, indexes and destructive-migration review |
 | Authorization and audit | Action catalog, row-scope inventory and audit vocabulary checks |
 | Architecture | Package boundaries, port wiring, lifecycle and resource inventories |
-| Documentation | Public API/roadmap/quality claims and repository-path references |
+| Documentation | Public API/roadmap/quality claims, repository-path references, runbook link integrity, and every `LIGHTNINGPOM_*` key a runbook names existing in the shipped configuration surfaces |
 | Frontend | Biome, TypeScript, Vitest coverage, production build and chunk budgets |
 | Secrets | Full-history and tracked-tree scans with SHA-256-pinned test-only exceptions |
 | Release evidence | CycloneDX SBOM, commit attestation and Ed25519 signatures; the release script verifies the directory it publishes |
@@ -47,6 +47,13 @@ on `v*` tags with the key from `RELEASE_SIGNING_KEY`; Gitee Go has no release st
 is still an operator running the same command. `ReleaseEvidenceInventoryTest` fails when the entry point
 stops verifying what it signs, when the attestation grows its own signing path, or when the workflow
 re-implements the sequence instead of calling it.
+
+Every push carries the counterpart of that release evidence: `tools/push-evidence.sh` reads the gate
+artefacts left on disk (surefire/failsafe reports and the JaCoCo CSV), counts the controller mappings,
+and writes `work/gate-logs/push-<short-sha>/evidence.json` bound to the full commit SHA. Both pipelines
+run it; the GitHub job archives the directory as a build artifact. The file records only what it can read
+- a gate that did not run leaves no report - and a failed step never reaches it because the shell stops
+first.
 
 ## Real-engine gates
 

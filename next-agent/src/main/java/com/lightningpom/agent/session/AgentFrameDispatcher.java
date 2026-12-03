@@ -117,6 +117,8 @@ final class AgentFrameDispatcher {
     private final ExecutionPolicy policy;
     private final ExecutorService commands = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("agent-command-", 0).factory());
+    private final java.util.concurrent.Semaphore commandPermits =
+            new java.util.concurrent.Semaphore(configuredMaxConcurrentCommands());
     private final AgentDockerWorker docker;
     private final AgentSwarmWorker swarm;
     private final AgentBuildWorker build;
@@ -468,6 +470,18 @@ final class AgentFrameDispatcher {
     }
 
     private void runCommand(String commandId, java.util.function.Supplier<CommandResult> execution) {
+        if (!commandPermits.tryAcquire()) {
+            // The ceiling is this machine's own setting, never the control plane's. A refusal is an answer:
+            // the run row says the machine was at capacity instead of waiting out its deadline.
+            sender.send(
+                    MsgType.COMMAND_REFUSED,
+                    new CommandRefused(
+                            commandId,
+                            "RATE_LIMITED",
+                            "command",
+                            "the agent already runs its maximum number of concurrent commands"));
+            return;
+        }
         running.add(commandId);
         try {
             CommandResult result = execution.get();
@@ -503,6 +517,24 @@ final class AgentFrameDispatcher {
             running.remove(commandId);
             commandStops.remove(commandId);
             commandAbortConfirmed.remove(commandId);
+            commandPermits.release();
+        }
+    }
+
+    /**
+     * The command ceiling is local configuration: a peer cannot raise it, and a deployment that needs more
+     * concurrent work says so on the machine itself. Invalid values fall back to the conventional limit rather
+     * than starting an agent that refuses every command.
+     */
+    private static int configuredMaxConcurrentCommands() {
+        String raw = System.getProperty(
+                "lightningpom.agent.command.max-concurrent",
+                System.getenv().getOrDefault("LIGHTNINGPOM_AGENT_COMMAND_MAX_CONCURRENT", "8"));
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value > 0 ? value : 8;
+        } catch (NumberFormatException invalid) {
+            return 8;
         }
     }
 

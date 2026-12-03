@@ -84,6 +84,7 @@ public final class CommandRunner {
     }
 
     public CommandRunner(int maxOutputBytes, ExecutionPolicy policy) {
+        ExecUser.requireNonRoot();
         this.maxOutputBytes = maxOutputBytes;
         this.policy = java.util.Objects.requireNonNull(policy, "policy");
     }
@@ -172,7 +173,7 @@ public final class CommandRunner {
 
         live.put(commandId, process);
         try {
-            return await(commandId, argv, timeoutMillis, process, output);
+            return await(commandId, argv, timeoutMillis, process, output, decision);
         } finally {
             // Both maps are cleaned on every exit, including the interrupt path: an entry that outlived its
             // process would let a later abort claim it killed something that is already gone.
@@ -186,7 +187,8 @@ public final class CommandRunner {
             java.util.List<String> argv,
             long timeoutMillis,
             Process process,
-            Consumer<CommandOutput> output) {
+            Consumer<CommandOutput> output,
+            ExecutionPolicy.Decision decision) {
         Captured stdout;
         Captured stderr;
         Integer exitCode = null;
@@ -278,7 +280,17 @@ public final class CommandRunner {
                 sized(stderr.totalBytes()),
                 stdout.truncated() || stderr.truncated(),
                 timedOut,
-                stdout.incomplete() || stderr.incomplete());
+                stdout.incomplete() || stderr.incomplete(),
+                List.of(),
+                false,
+                false,
+                decision.policyId(),
+                decision.cwdRootId(),
+                decision.cwdRelative(),
+                decision.environment().keySet().stream().sorted().toList(),
+                ExecutionEnvironment.digest(decision.environment()),
+                decision.refusalCode(),
+                decision.refusalField());
     }
 
     private static void kill(Process process) {

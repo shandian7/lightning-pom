@@ -8,6 +8,7 @@ import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.port.AgentPolicyUnsupportedException;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
@@ -17,10 +18,13 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Starts one command as an asynchronous run: the row is written first, the request answers 202, and a worker
@@ -36,27 +40,85 @@ public final class StartCommandRunUseCase {
     private final DispatchCommandUseCase dispatch;
     private final CommandRunStore runs;
     private final CommandRunExecutor executor;
+    private final Clock clock;
 
     public StartCommandRunUseCase(
-            AgentStore agents, DispatchCommandUseCase dispatch, CommandRunStore runs, CommandRunExecutor executor) {
+            AgentStore agents,
+            DispatchCommandUseCase dispatch,
+            CommandRunStore runs,
+            CommandRunExecutor executor,
+            Clock clock) {
         this.agents = agents;
         this.dispatch = dispatch;
         this.runs = runs;
         this.executor = executor;
+        this.clock = clock;
     }
 
     public CommandRun start(Principal caller, TenantId tenant, AgentId agentId, CommandDispatch command, Instant now) {
+        return start(caller, tenant, agentId, command, false, now);
+    }
+
+    public CommandRun start(
+            Principal caller,
+            TenantId tenant,
+            AgentId agentId,
+            CommandDispatch command,
+            boolean environmentDropped,
+            Instant now) {
+        AgentRecord agent = requireDispatch(caller, tenant, agentId);
+        CommandRun run = createRun(caller, tenant, agent, command.commandId(), environmentDropped, now);
+        UUID runId = run.id();
+        executor.submit(() -> runInBackground(
+                tenant, runId, () -> dispatch.dispatch(caller, tenant, agent.id(), command, clock.instant())));
+        return run;
+    }
+
+    /**
+     * The V2 twin: the authorization and the row are identical, and the only difference is which frame the
+     * gateway is asked to send. A machine that never advertised {@code exec.policy} fails the run with
+     * {@link CommandRun#AGENT_POLICY_UNSUPPORTED} instead of silently receiving the old absolute-path frame.
+     */
+    public CommandRun startV2(
+            Principal caller, TenantId tenant, AgentId agentId, CommandExecutionSpec spec, Instant now) {
+        return startV2(caller, tenant, agentId, spec, false, now);
+    }
+
+    public CommandRun startV2(
+            Principal caller,
+            TenantId tenant,
+            AgentId agentId,
+            CommandExecutionSpec spec,
+            boolean environmentDropped,
+            Instant now) {
+        AgentRecord agent = requireDispatch(caller, tenant, agentId);
+        CommandRun run = createRun(caller, tenant, agent, spec.commandId(), environmentDropped, now);
+        UUID runId = run.id();
+        executor.submit(() -> runInBackground(
+                tenant, runId, () -> dispatch.dispatchV2(caller, tenant, agent.id(), spec, clock.instant())));
+        return run;
+    }
+
+    private AgentRecord requireDispatch(Principal caller, TenantId tenant, AgentId agentId) {
         RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, tenant);
         RoleBasedAuthorizer.requireRow(
                 caller, Action.DISPATCH_COMMAND, ResourceType.AGENT, tenant, agentId.value(), null);
-        AgentRecord agent = AgentScope.requireActive(agents, tenant, agentId);
+        return AgentScope.requireActive(agents, tenant, agentId);
+    }
 
+    private CommandRun createRun(
+            Principal caller,
+            TenantId tenant,
+            AgentRecord agent,
+            String commandId,
+            boolean environmentDropped,
+            Instant now) {
         CommandRun run = new CommandRun(
                 UUID.randomUUID(),
                 tenant,
                 agent.id(),
                 caller.id(),
-                command.commandId(),
+                commandId,
                 null,
                 CommandRunStatus.QUEUED,
                 null,
@@ -69,30 +131,29 @@ public final class StartCommandRunUseCase {
                 false,
                 now,
                 null,
-                null);
+                null,
+                environmentDropped);
         runs.create(run);
         // The retention sweep rides on the only path that grows the table, the same shape the abort store uses.
         runs.collect(tenant, now.minus(Duration.ofDays(CommandRunStore.RETENTION_DAYS)));
-
-        UUID runId = run.id();
-        executor.submit(() -> runInBackground(caller, tenant, agent.id(), command, runId));
         return run;
     }
 
-    private void runInBackground(
-            Principal caller, TenantId tenant, AgentId agentId, CommandDispatch command, UUID runId) {
-        runs.markRunning(tenant, runId, Instant.now());
+    private void runInBackground(TenantId tenant, UUID runId, Supplier<CommandResult> call) {
+        runs.markRunning(tenant, runId, clock.instant());
         try {
-            CommandResult result = dispatch.dispatch(caller, tenant, agentId, command, Instant.now());
-            finish(tenant, runId, statusOf(result), failureOf(result), result, Instant.now());
+            CommandResult result = call.get();
+            finish(tenant, runId, statusOf(result), failureOf(result), result, clock.instant());
         } catch (CommandTimedOutException timedOut) {
             // The agent may still be running, but the platform's answer is the deadline. The terminal row is
             // the fact; the machine's own report is not a second run.
-            finish(tenant, runId, CommandRunStatus.TIMED_OUT, null, null, Instant.now());
+            finish(tenant, runId, CommandRunStatus.TIMED_OUT, null, null, clock.instant());
         } catch (CommandResultLostException lost) {
-            finish(tenant, runId, CommandRunStatus.FAILED, CommandRun.RESULT_LOST, null, Instant.now());
+            finish(tenant, runId, CommandRunStatus.FAILED, CommandRun.RESULT_LOST, null, clock.instant());
         } catch (AgentUnreachableException unreachable) {
-            finish(tenant, runId, CommandRunStatus.FAILED, CommandRun.AGENT_UNREACHABLE, null, Instant.now());
+            finish(tenant, runId, CommandRunStatus.FAILED, CommandRun.AGENT_UNREACHABLE, null, clock.instant());
+        } catch (AgentPolicyUnsupportedException unsupported) {
+            finish(tenant, runId, CommandRunStatus.FAILED, CommandRun.AGENT_POLICY_UNSUPPORTED, null, clock.instant());
         } catch (RuntimeException failed) {
             // A refusal is a failure with a reason the operator can act on, so it reads as one rather than
             // as the generic error: the machine answered, its own policy would not run this, and the code
@@ -100,7 +161,7 @@ public final class StartCommandRunUseCase {
             String reason = failed instanceof CommandRefusedException refused
                     ? CommandRun.POLICY_REFUSED + refused.code()
                     : CommandRun.ERROR;
-            finish(tenant, runId, CommandRunStatus.FAILED, reason, null, Instant.now());
+            finish(tenant, runId, CommandRunStatus.FAILED, reason, null, clock.instant());
         }
     }
 

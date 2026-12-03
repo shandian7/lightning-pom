@@ -6,7 +6,6 @@ import com.lightningpom.protocol.ServiceDefinitionPayload;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Turns a service definition into the argv that starts its process (M14-2). The three run modes are three real
@@ -82,14 +81,7 @@ final class ServiceLaunchers {
     }
 
     static void requireNonRoot() {
-        String os = System.getProperty("os.name", "");
-        if (os.toLowerCase(Locale.ROOT).contains("windows")) {
-            return;
-        }
-        if ("root".equals(System.getProperty("user.name"))) {
-            throw new IllegalStateException(
-                    "the agent runs as root; services refuse to launch (run the agent as a non-root user)");
-        }
+        com.lightningpom.agent.exec.ExecUser.requireNonRoot();
     }
 
     /**

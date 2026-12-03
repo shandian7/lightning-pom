@@ -127,6 +127,17 @@ public class AlertChannelController {
                     throw new IllegalArgumentException("an email channel has no provider");
                 }
                 EmailBody email = body.email();
+                AlertChannelConfig.Security security =
+                        email.security() == null || email.security().isBlank()
+                                ? AlertChannelConfig.Security.STARTTLS
+                                : AlertChannelConfig.Security.valueOf(
+                                        email.security().trim().toUpperCase(Locale.ROOT));
+                if (security == AlertChannelConfig.Security.NONE) {
+                    // Cleartext SMTP sends the password and the alert body over the wire; a channel that names
+                    // it is refused here rather than accepted with a warning nobody reads.
+                    throw new IllegalArgumentException(
+                            "an email channel must use STARTTLS or TLS; cleartext SMTP is refused");
+                }
                 yield new AlertChannelConfig.Email(
                         email.host(),
                         email.port() == null ? 587 : email.port(),
@@ -135,10 +146,7 @@ public class AlertChannelController {
                         email.fromAddress(),
                         email.fromName(),
                         email.toAddress(),
-                        email.security() == null || email.security().isBlank()
-                                ? AlertChannelConfig.Security.STARTTLS
-                                : AlertChannelConfig.Security.valueOf(
-                                        email.security().trim().toUpperCase(Locale.ROOT)),
+                        security,
                         email.timeoutMillis() == null ? 10_000 : email.timeoutMillis());
             }
             case WEBHOOK -> {

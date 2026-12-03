@@ -24,10 +24,11 @@ public class JdbcCommandRunStore implements CommandRunStore {
     private static final String COLUMNS =
             "tenant_id, id, agent_id, actor, command_id, script_id, status, failure_reason, exit_code,"
                     + " stdout_sha256, stdout_bytes, stderr_sha256, stderr_bytes, truncated, output_incomplete,"
-                    + " created_at_epoch_millis, started_at_epoch_millis, finished_at_epoch_millis";
+                    + " environment_dropped, created_at_epoch_millis, started_at_epoch_millis,"
+                    + " finished_at_epoch_millis";
 
-    private static final String INSERT =
-            "INSERT INTO command_run (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT = "INSERT INTO command_run (" + COLUMNS
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM command_run WHERE tenant_id = ? AND id = ?";
 
@@ -72,6 +73,7 @@ public class JdbcCommandRunStore implements CommandRunStore {
                 run.stderrBytes(),
                 run.truncated(),
                 run.outputIncomplete(),
+                run.environmentDropped(),
                 run.createdAt().toEpochMilli(),
                 instant(run.startedAt()),
                 instant(run.finishedAt()));
@@ -159,7 +161,8 @@ public class JdbcCommandRunStore implements CommandRunStore {
                 row.getBoolean("output_incomplete"),
                 Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
                 instant(row, "started_at_epoch_millis"),
-                instant(row, "finished_at_epoch_millis"));
+                instant(row, "finished_at_epoch_millis"),
+                row.getBoolean("environment_dropped"));
     }
 
     private static Long instant(Instant value) {

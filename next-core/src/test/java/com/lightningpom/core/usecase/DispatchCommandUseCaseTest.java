@@ -81,6 +81,7 @@ class DispatchCommandUseCaseTest {
 
         assertEquals(
                 "commandId=c-short exit=7 stdoutBytes=123 stderrBytes=4 truncated=true outputIncomplete=false timedOut=false"
+                        + " cwd=unknown envNames=[] envDigest=unknown policy=legacy/1 decision=allow"
                         + " argv=[echo, hello]",
                 audit.last.detail());
         assertTrue(
@@ -119,6 +120,7 @@ class DispatchCommandUseCaseTest {
         String detail = audit.last.detail();
         assertEquals(
                 "commandId=c-secret exit=7 stdoutBytes=123 stderrBytes=4 truncated=true outputIncomplete=false timedOut=false"
+                        + " cwd=unknown envNames=[] envDigest=unknown policy=legacy/1 decision=allow"
                         + " argvRedacted=script/7b1d",
                 detail);
         assertFalse(detail.contains("s3cr3t"), "the credential must not reach a chain that the observer role reads");

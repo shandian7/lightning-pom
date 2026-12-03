@@ -14,7 +14,6 @@ import com.lightningpom.core.usecase.ListRunningCommandsUseCase;
 import com.lightningpom.core.usecase.ReadFiledAbortUseCase;
 import com.lightningpom.core.usecase.StartCommandRunUseCase;
 import com.lightningpom.core.usecase.ViewCommandRunUseCase;
-import com.lightningpom.protocol.CommandDispatch;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -82,15 +81,48 @@ public class CommandController {
             throw new IllegalArgumentException("timeoutMillis must be between 1 and " + MAX_TIMEOUT_MILLIS);
         }
 
-        CommandDispatch command = CommandSpecFactory.build(
+        boolean rooted = body.rootId() != null && !body.rootId().isBlank();
+        if (rooted
+                && body.workingDirectory() != null
+                && !body.workingDirectory().isBlank()) {
+            throw new IllegalArgumentException(
+                    "supply either rootId + relativePath or workingDirectory, not both: the agent cannot"
+                            + " resolve a root id and an absolute path at the same time");
+        }
+        if (rooted) {
+            CommandSpecFactory.Prepared prepared = CommandSpecFactory.buildV2(
+                    caller,
+                    body.argv(),
+                    body.rootId(),
+                    body.relativePath() == null || body.relativePath().isBlank() ? "." : body.relativePath(),
+                    body.environment(),
+                    body.pathPrepend(),
+                    body.timeoutMillis(),
+                    caller.tenant());
+            CommandRun run = startRun.startV2(
+                    caller,
+                    caller.tenant(),
+                    AgentId.parse(agentId),
+                    prepared.spec(),
+                    prepared.environmentDropped(),
+                    clock.instant());
+            return ResponseEntity.accepted().body(new CommandRunAccepted(run.id()));
+        }
+
+        CommandSpecFactory.Prepared prepared = CommandSpecFactory.build(
                 caller,
                 body.argv(),
                 body.workingDirectory(),
                 body.environment(),
                 body.timeoutMillis(),
                 caller.tenant());
-
-        CommandRun run = startRun.start(caller, caller.tenant(), AgentId.parse(agentId), command, clock.instant());
+        CommandRun run = startRun.start(
+                caller,
+                caller.tenant(),
+                AgentId.parse(agentId),
+                prepared.command(),
+                prepared.environmentDropped(),
+                clock.instant());
         return ResponseEntity.accepted().body(new CommandRunAccepted(run.id()));
     }
 
@@ -240,6 +272,23 @@ public class CommandController {
 
     public record AbortView(String commandId, String outcome, String detail) {}
 
+    /**
+     * A command request. The legacy shape names an absolute {@code workingDirectory}; the rooted shape names
+     * {@code rootId} and an optional {@code relativePath}, which only the target machine can turn into a path.
+     * Supplying both shapes is refused rather than silently preferring one.
+     */
     public record CommandRequest(
-            List<String> argv, String workingDirectory, long timeoutMillis, Map<String, String> environment) {}
+            List<String> argv,
+            String workingDirectory,
+            long timeoutMillis,
+            Map<String, String> environment,
+            String rootId,
+            String relativePath,
+            List<String> pathPrepend) {
+
+        public CommandRequest(
+                List<String> argv, String workingDirectory, long timeoutMillis, Map<String, String> environment) {
+            this(argv, workingDirectory, timeoutMillis, environment, null, null, List.of());
+        }
+    }
 }

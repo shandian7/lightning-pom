@@ -35,7 +35,7 @@ public final class CommandSpecFactory {
      * @param timeoutMillis how long the command may run
      * @param tenant the tenant the command runs in
      */
-    public static CommandDispatch build(
+    public static Prepared build(
             Principal caller,
             java.util.List<String> argv,
             String workingDirectory,
@@ -45,9 +45,28 @@ public final class CommandSpecFactory {
         Objects.requireNonNull(caller, "caller");
         Objects.requireNonNull(argv, "argv");
         boolean mayChooseEnvironment = RoleBasedAuthorizer.allows(caller, Action.COMMAND_ENVIRONMENT, tenant);
+        boolean dropped = !mayChooseEnvironment && environment != null && !environment.isEmpty();
         Map<String, String> kept =
                 mayChooseEnvironment ? (environment == null ? Map.of() : Map.copyOf(environment)) : Map.of();
-        return new CommandDispatch(UUID.randomUUID().toString(), argv, workingDirectory, timeoutMillis, kept);
+        return new Prepared(
+                new CommandDispatch(UUID.randomUUID().toString(), argv, workingDirectory, timeoutMillis, kept),
+                null,
+                dropped);
+    }
+
+    /**
+     * What a caller's request became: the frame the agent will receive, and whether an environment the caller
+     * asked for was dropped because they lack {@code COMMAND_ENVIRONMENT}. At most one of {@code command} and
+     * {@code spec} is non-null; the pair makes the decision visible to the run row and the audit without making
+     * every caller unpack a sealed hierarchy.
+     */
+    public record Prepared(
+            CommandDispatch command, com.lightningpom.protocol.CommandExecutionSpec spec, boolean environmentDropped) {
+        public Prepared {
+            if ((command == null) == (spec == null)) {
+                throw new IllegalArgumentException("exactly one dispatch shape is required");
+            }
+        }
     }
 
     /**
@@ -59,7 +78,7 @@ public final class CommandSpecFactory {
      * from the path would recreate the very ambiguity the V2 frame exists to remove. The agent resolves the
      * id against its own configuration and refuses one it does not have.
      */
-    public static com.lightningpom.protocol.CommandExecutionSpec buildV2(
+    public static Prepared buildV2(
             Principal caller,
             java.util.List<String> argv,
             String rootId,
@@ -71,19 +90,24 @@ public final class CommandSpecFactory {
         Objects.requireNonNull(caller, "caller");
         Objects.requireNonNull(argv, "argv");
         boolean mayChooseEnvironment = RoleBasedAuthorizer.allows(caller, Action.COMMAND_ENVIRONMENT, tenant);
+        boolean dropped = !mayChooseEnvironment
+                && ((environment != null && !environment.isEmpty()) || (pathPrepend != null && !pathPrepend.isEmpty()));
         Map<String, String> kept =
                 mayChooseEnvironment ? (environment == null ? Map.of() : Map.copyOf(environment)) : Map.of();
         java.util.List<String> keptPath =
                 mayChooseEnvironment && pathPrepend != null ? java.util.List.copyOf(pathPrepend) : java.util.List.of();
-        return new com.lightningpom.protocol.CommandExecutionSpec(
-                UUID.randomUUID().toString(),
-                argv,
-                rootId,
-                relativePath,
-                timeoutMillis,
-                kept,
-                keptPath,
-                com.lightningpom.protocol.CommandExecutionSpec.DEFAULT_POLICY_ID);
+        return new Prepared(
+                null,
+                new com.lightningpom.protocol.CommandExecutionSpec(
+                        UUID.randomUUID().toString(),
+                        argv,
+                        rootId,
+                        relativePath,
+                        timeoutMillis,
+                        kept,
+                        keptPath,
+                        com.lightningpom.protocol.CommandExecutionSpec.DEFAULT_POLICY_ID),
+                dropped);
     }
 
     /**

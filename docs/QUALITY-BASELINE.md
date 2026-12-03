@@ -34,7 +34,7 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 - Console tests: 96 test files; the case count is a reading from the run rather than a standing claim (543 on
   the last run, measured on 2026-12-02).
 - Console coverage: 70.3% lines, 67.76% functions, 62.53% branches and 71.57% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-02.
-- Console bundle: 3,055,288 bytes across 49 chunks; largest chunk 405,876 bytes.
+- Console bundle: 3,055,434 bytes across 49 chunks; largest chunk 405,876 bytes.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence

@@ -240,8 +240,11 @@ public final class DispatchCommandUseCase {
                 result,
                 AuditDetails.checked("commandId=" + spec.commandId()
                         + " exit=" + result.exitCode()
-                        + " root=" + spec.rootId() + "/" + spec.relativePath()
-                        + " policy=" + spec.policyId()),
+                        + " cwd=" + spec.rootId() + "/" + spec.relativePath()
+                        + " envNames=" + names(result.envNames(), spec.environment())
+                        + " envDigest=" + orUnknown(result.envSha256())
+                        + " policy=" + orUnknown(result.policyId(), spec.policyId())
+                        + " decision=" + decision(result)),
                 now);
         return result;
     }
@@ -257,6 +260,10 @@ public final class DispatchCommandUseCase {
             Instant now) {
         String detail = "commandId=" + command.commandId()
                 + " reason=" + reason
+                + " cwd=" + orUnknown(command.workingDirectory())
+                + " envNames=" + names(null, command.environment())
+                + " policy=" + "legacy/1"
+                + " decision=refuse:" + reason
                 + (auditSubject == null ? " argv=" + command.argv() : " argvRedacted=" + auditSubject);
         // No AUDIT_GAP catch here on purpose: a refused command never ran, so there is no "executed but
         // unaudited" window to worry about. If the row cannot be written the refusal propagates and the
@@ -277,7 +284,34 @@ public final class DispatchCommandUseCase {
                 + " truncated=" + result.truncated()
                 + " outputIncomplete=" + result.outputIncomplete()
                 + " timedOut=" + result.timedOut()
+                + " cwd=" + orUnknown(command.workingDirectory())
+                + " envNames=" + names(result.envNames(), command.environment())
+                + " envDigest=" + orUnknown(result.envSha256())
+                + " policy=" + orUnknown(result.policyId(), "legacy/1")
+                + " decision=" + decision(result)
                 + (auditSubject == null ? " argv=" + command.argv() : " argvRedacted=" + auditSubject);
         return AuditDetails.checked(detail);
+    }
+
+    /** Names only: a value is the part a peer controls and the part an audit must not keep. */
+    private static String names(java.util.List<String> proven, java.util.Map<String, String> requested) {
+        java.util.List<String> names = proven == null || proven.isEmpty()
+                ? (requested == null
+                        ? java.util.List.of()
+                        : requested.keySet().stream().sorted().toList())
+                : proven;
+        return names.toString();
+    }
+
+    private static String decision(CommandResult result) {
+        return result.refusalCode() == null ? "allow" : "would-refuse:" + result.refusalCode();
+    }
+
+    private static String orUnknown(String value) {
+        return value == null || value.isBlank() ? "unknown" : value;
+    }
+
+    private static String orUnknown(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 }

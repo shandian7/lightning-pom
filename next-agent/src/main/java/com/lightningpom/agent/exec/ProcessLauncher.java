@@ -1,7 +1,15 @@
 package com.lightningpom.agent.exec;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The one place in the agent that builds a process.
@@ -40,8 +48,56 @@ public final class ProcessLauncher {
      */
     public static Process start(List<String> argv, ExecutionPolicy.Decision decision, ExecutionPolicy policy)
             throws IOException {
-        Process process = builder(argv, decision).start();
+        Path privateTmp = privateTemporaryDirectory();
+        ProcessBuilder builder = builder(argv, decision);
+        Map<String, String> environment = new LinkedHashMap<>(decision.environment());
+        environment.put("TMPDIR", privateTmp.toString());
+        environment.put("TEMP", privateTmp.toString());
+        environment.put("TMP", privateTmp.toString());
+        ExecutionEnvironment.install(builder, environment);
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException failed) {
+            deleteTree(privateTmp);
+            throw failed;
+        }
+        // The directory lives exactly as long as the process that owns it. A kill leaves it behind only when
+        // the whole agent dies, which is the one case where nobody is left to clean up after it.
+        process.onExit().thenRun(() -> deleteTree(privateTmp));
         policy.verifyStarted(process, decision.directory());
         return process;
+    }
+
+    /**
+     * A directory only this command may write in. The baseline's {@code TMPDIR} is inherited from the agent's
+     * own environment, which is shared with every other process the agent runs; a command that needs a scratch
+     * file should not be able to see or replace another command's.
+     */
+    private static Path privateTemporaryDirectory() throws IOException {
+        Path directory = Files.createTempDirectory("lightningpom-command-");
+        try {
+            Set<PosixFilePermission> ownerOnly =
+                    EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
+            ownerOnly.add(PosixFilePermission.OWNER_EXECUTE);
+            Files.setPosixFilePermissions(directory, ownerOnly);
+        } catch (UnsupportedOperationException notPosix) {
+            // The platform does not expose POSIX permissions; the process environment remains the boundary.
+        }
+        return directory;
+    }
+
+    private static void deleteTree(Path root) {
+        try (var paths = Files.walk(root)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // A scratch file a dead child still holds is the operating system's to reclaim.
+                }
+            });
+        } catch (IOException ignored) {
+            // Already gone, or the platform refuses to enumerate it; neither is a reason to fail the command.
+        }
     }
 }

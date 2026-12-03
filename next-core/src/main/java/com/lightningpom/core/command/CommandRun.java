@@ -32,7 +32,8 @@ public record CommandRun(
         boolean outputIncomplete,
         Instant createdAt,
         Instant startedAt,
-        Instant finishedAt) {
+        Instant finishedAt,
+        boolean environmentDropped) {
 
     /** A non-zero exit is the only failure that carries an exit code; the other reasons are transport facts. */
     public static final String EXIT_CODE = "EXIT_CODE";
@@ -51,6 +52,51 @@ public record CommandRun(
      * tell "the machine would not run this" from "the machine could not be reached" without parsing prose.
      */
     public static final String POLICY_REFUSED = "POLICY_REFUSED:";
+
+    /** The machine never advertised {@code exec.policy}, so the control plane refused to send a V2 frame. */
+    public static final String AGENT_POLICY_UNSUPPORTED = "AGENT_POLICY_UNSUPPORTED";
+
+    /** The shape every caller that does not track the environment entitlement keeps. */
+    public CommandRun(
+            UUID id,
+            TenantId tenant,
+            AgentId agent,
+            String actor,
+            String commandId,
+            UUID scriptId,
+            CommandRunStatus status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            Instant createdAt,
+            Instant startedAt,
+            Instant finishedAt) {
+        this(
+                id,
+                tenant,
+                agent,
+                actor,
+                commandId,
+                scriptId,
+                status,
+                failureReason,
+                exitCode,
+                stdoutSha256,
+                stdoutBytes,
+                stderrSha256,
+                stderrBytes,
+                truncated,
+                outputIncomplete,
+                createdAt,
+                startedAt,
+                finishedAt,
+                false);
+    }
 
     public CommandRun {
         Objects.requireNonNull(id, "id");

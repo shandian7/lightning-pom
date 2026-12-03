@@ -28,7 +28,7 @@ class TimeSourceInventoryTest {
 
     /** Per-module ceilings for main sources, sized 2026-11-22 (T326 survey, call occurrences not lines). */
     private static final Map<String, Integer> CEILINGS = Map.of(
-            "next-core", 18,
+            "next-core", 11,
             "next-session", 1,
             "next-agent", 8,
             "next-runner", 15,
@@ -38,8 +38,11 @@ class TimeSourceInventoryTest {
     /** The module T326 swept whole; a single direct call here is a regression. */
     private static final String SWEPT_MODULE = "next-control-plane";
 
-    /** Scanner sanity: the modules above carried 81 calls on the sizing day. */
-    private static final int TOTAL_FLOOR = 80;
+    /**
+     * Scanner sanity: the modules above carried 74 calls after next-core's ceiling shrank from 18 to 11 on
+     * 2026-12-03, when {@code StartCommandRunUseCase} moved its background timestamps onto an injected clock.
+     */
+    private static final int TOTAL_FLOOR = 73;
 
     @Test
     void mainCodeTakesItsTimeFromTheClockNotFromInstantNow() throws IOException {

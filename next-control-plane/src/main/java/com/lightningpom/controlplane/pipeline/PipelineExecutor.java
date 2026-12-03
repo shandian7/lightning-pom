@@ -4,14 +4,10 @@ import com.lightningpom.controlplane.config.StartupPhases;
 import com.lightningpom.controlplane.session.PipelineProgressEvent;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
-import com.lightningpom.core.alert.AlertChannel;
 import com.lightningpom.core.alert.AlertChannelCipher;
-import com.lightningpom.core.alert.AlertChannelConfig;
 import com.lightningpom.core.alert.AlertChannelSender;
 import com.lightningpom.core.alert.AlertChannelStore;
 import com.lightningpom.core.audit.AuditRecorder;
-import com.lightningpom.core.build.BuildArtifact;
-import com.lightningpom.core.build.BuildArtifacts;
 import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildReleaseBatch;
@@ -26,18 +22,14 @@ import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineAdmissionStore;
-import com.lightningpom.core.pipeline.PipelineApproval;
 import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
-import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
 import com.lightningpom.core.pipeline.PipelineChildRunResolver;
 import com.lightningpom.core.pipeline.PipelineCompiledExpression;
 import com.lightningpom.core.pipeline.PipelineConcurrency;
-import com.lightningpom.core.pipeline.PipelineConcurrencyPolicy;
 import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
 import com.lightningpom.core.pipeline.PipelineConflictException;
-import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLink;
 import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLinkStore;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
@@ -68,7 +60,6 @@ import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineOutput;
 import com.lightningpom.core.pipeline.PipelineParameter;
-import com.lightningpom.core.pipeline.PipelineQueueAudit;
 import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineQueueState;
 import com.lightningpom.core.pipeline.PipelineRepeat;
@@ -150,7 +141,6 @@ public class PipelineExecutor implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(PipelineExecutor.class);
     private static final int NOTIFY_ATTEMPTS = 3;
     private static final Duration RETRY_DELAY = Duration.ofSeconds(30);
-    private static final Duration APPROVAL_LEASE_GRACE = Duration.ofSeconds(30);
     private static final int DRIVE_LOCK_COUNT = 256;
     private final Object[] driveLocks =
             IntStream.range(0, DRIVE_LOCK_COUNT).mapToObj(index -> new Object()).toArray();
@@ -159,9 +149,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private final PipelineApprovalStore approvals;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
-    private final String instanceId;
-    private final Duration lease;
-    private final Duration heartbeat;
+    private final PipelineLeaseManager leases;
     private final ObjectMapper mapper = new ObjectMapper();
     private final PipelineExecutionIdentity identity;
     private final PipelineLogSink logs;
@@ -183,6 +171,10 @@ public class PipelineExecutor implements ApplicationRunner {
     private final AlertChannelCipher channelCipher;
     private final AlertChannelSender channelSender;
     private final AuditRecorder audit;
+    private final PipelineNotificationDispatcher notifications;
+    private final PipelineArtifactCollector artifactCollector;
+    private final PipelineStagePlanner planner;
+    private final PipelineApprovalGate approvalGate;
     private PipelineDefinitionRevisionStore revisionStore;
     private PipelineSubRunEventStore subRunEvents;
     private RunPipelineUseCase runPipelines;
@@ -250,6 +242,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 ? Duration.ofSeconds(300)
                 : queueAging;
         this.queueMaxDepth = queueMaxDepth < 1 ? 1000 : queueMaxDepth;
+        planner.configure(admission, this.queueAging);
     }
 
     public PipelineExecutor(
@@ -284,10 +277,7 @@ public class PipelineExecutor implements ApplicationRunner {
         this.approvals = approvals;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
-        this.instanceId = instanceId;
-        this.lease = lease == null || lease.isNegative() || lease.isZero() ? Duration.ofSeconds(90) : lease;
-        this.heartbeat =
-                heartbeat == null || heartbeat.isNegative() || heartbeat.isZero() ? Duration.ofSeconds(15) : heartbeat;
+        this.leases = new PipelineLeaseManager(store, instanceId, lease, heartbeat);
         this.identity = identity;
         this.logs = logs;
         this.files = files;
@@ -308,6 +298,42 @@ public class PipelineExecutor implements ApplicationRunner {
         this.channelCipher = channelCipher;
         this.channelSender = channelSender;
         this.audit = audit;
+        this.artifactCollector = new PipelineArtifactCollector(store, files, buildConfigs, unitOfWork, clock);
+        this.planner = new PipelineStagePlanner(store, mapper, clock, audit);
+        this.approvalGate = new PipelineApprovalGate(store, approvals, unitOfWork, clock, logs);
+        this.notifications = new PipelineNotificationDispatcher(
+                store,
+                channels,
+                channelCipher,
+                channelSender,
+                unitOfWork,
+                clock,
+                logs,
+                cancellations,
+                mapper,
+                new PipelineNotificationDispatcher.Host() {
+                    @Override
+                    public PipelineStageSnapshot definition(PipelineRun run, PipelineStageRun stage) {
+                        return PipelineExecutor.this.definition(run, stage);
+                    }
+
+                    @Override
+                    public boolean finishStage(
+                            PipelineRun run,
+                            PipelineStageSnapshot definition,
+                            PipelineStageRun stage,
+                            PipelineStageStatus status,
+                            String code,
+                            String message,
+                            String reason) {
+                        return PipelineExecutor.this.finishStage(run, definition, stage, status, code, message, reason);
+                    }
+
+                    @Override
+                    public void driveRun(PipelineRun run) {
+                        PipelineExecutor.this.driveRun(run);
+                    }
+                });
     }
 
     @Override
@@ -335,10 +361,10 @@ public class PipelineExecutor implements ApplicationRunner {
     private void sweep() {
         Instant now = clock.instant();
         replaySubRunEvents(now);
-        retryNotifications(now);
+        notifications.retryDue(now);
         List<PipelineRun> queued = store.queuedRuns(now, 1000);
         if (admission != null) {
-            queued.sort(this::compareQueuedRuns);
+            queued.sort(planner::compareQueuedRuns);
         }
         for (PipelineRun candidate : queued) {
             driveCandidate(candidate);
@@ -371,215 +397,6 @@ public class PipelineExecutor implements ApplicationRunner {
         }
     }
 
-    private int compareQueuedRuns(PipelineRun left, PipelineRun right) {
-        int byPriority =
-                Integer.compare(effectivePriority(left, clock.instant()), effectivePriority(right, clock.instant()));
-        if (byPriority != 0) {
-            return byPriority;
-        }
-        int byWeight = Integer.compare(tenantWeight(left.tenantId()), tenantWeight(right.tenantId()));
-        if (byWeight != 0) {
-            return byWeight;
-        }
-        int byTime = Long.compare(
-                left.execution().queuedAt() == null
-                        ? left.createdAt().toEpochMilli()
-                        : left.execution().queuedAt().toEpochMilli(),
-                right.execution().queuedAt() == null
-                        ? right.createdAt().toEpochMilli()
-                        : right.execution().queuedAt().toEpochMilli());
-        return byTime != 0 ? byTime : left.id().compareTo(right.id());
-    }
-
-    private int effectivePriority(PipelineRun run, Instant now) {
-        Instant queuedAt = run.execution().queuedAt() == null
-                ? run.createdAt()
-                : run.execution().queuedAt();
-        long agingSteps = Math.max(0, Duration.between(queuedAt, now).getSeconds() / queueAging.getSeconds());
-        return run.execution().priority() - (int) Math.min(9, agingSteps);
-    }
-
-    private int tenantWeight(UUID tenantId) {
-        return admission
-                .findPolicy(tenantId, PipelineConcurrencyPolicy.Scope.TENANT, tenantId.toString())
-                .map(PipelineConcurrencyPolicy::weight)
-                .orElse(1);
-    }
-
-    private Admission runAdmission(PipelineRun run) {
-        if (admission == null) {
-            return Admission.ADMIT;
-        }
-        PipelineQueueItem item = admission
-                .findQueueItemForSubject(run.tenantId(), PipelineQueueItem.SubjectType.RUN, run.id())
-                .orElse(null);
-        if (item != null && item.state() == PipelineQueueItem.State.ADMITTED) {
-            return Admission.ADMIT;
-        }
-        PipelineConcurrencyPolicy tenant = admission
-                .findPolicyForUpdate(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.TENANT,
-                        run.tenantId().toString())
-                .orElseGet(() -> PipelineConcurrencyPolicy.defaults(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.TENANT,
-                        run.tenantId().toString()));
-        PipelineConcurrencyPolicy global = admission
-                .findPolicyForUpdate(
-                        PipelineConcurrencyPolicy.GLOBAL_TENANT, PipelineConcurrencyPolicy.Scope.GLOBAL, "*")
-                .orElseGet(() -> PipelineConcurrencyPolicy.defaults(
-                        PipelineConcurrencyPolicy.GLOBAL_TENANT, PipelineConcurrencyPolicy.Scope.GLOBAL, "*"));
-        PipelineConcurrencyPolicy definition = admission
-                .findPolicyForUpdate(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.DEFINITION,
-                        run.definitionId().toString())
-                .orElse(null);
-        PipelineConcurrency concurrency = runConcurrency(run);
-        boolean keyLimited = concurrency != null
-                && store.countActiveRunsByKey(run.tenantId(), run.execution().concurrencyKey())
-                        >= concurrency.maxActiveRuns();
-        boolean definitionLimited = definition != null
-                && store.countActiveRunsByDefinition(run.tenantId(), run.definitionId()) >= definition.maxActiveRuns();
-        if (keyLimited
-                || definitionLimited
-                || store.countActiveRuns(run.tenantId()) >= tenant.maxActiveRuns()
-                || store.countAllActiveRuns() >= global.maxActiveRuns()) {
-            PipelineConcurrency.OnLimit onLimit =
-                    concurrency == null ? PipelineConcurrency.OnLimit.QUEUE : concurrency.onLimit();
-            return switch (onLimit) {
-                case QUEUE -> Admission.WAIT;
-                case SKIP -> Admission.SKIP;
-                case FAIL -> Admission.FAIL;
-            };
-        }
-        return Admission.ADMIT;
-    }
-
-    private PipelineConcurrency runConcurrency(PipelineRun run) {
-        try {
-            PipelineDefinitionSnapshot snapshot =
-                    mapper.readValue(run.definitionSnapshotJson(), PipelineDefinitionSnapshot.class);
-            return snapshot.options().concurrency();
-        } catch (RuntimeException invalid) {
-            LOG.warn(
-                    "pipeline run {} carries an unreadable concurrency snapshot; using conservative defaults",
-                    run.id(),
-                    invalid);
-            return null;
-        }
-    }
-
-    private int queueTtlSeconds(PipelineRun run) {
-        PipelineConcurrency concurrency = runConcurrency(run);
-        return concurrency == null ? 3600 : concurrency.queueTtlSeconds();
-    }
-
-    private int stageHolderLimit(PipelineRun run) {
-        PipelineConcurrency concurrency = runConcurrency(run);
-        return concurrency == null ? 1 : concurrency.maxActiveStages();
-    }
-
-    private void auditQueue(PipelineRun run, PipelineQueueItem item, String action, String reason, Instant now) {
-        PipelineQueueAudit.record(audit, new TenantId(run.tenantId()), item, action, reason, now);
-    }
-
-    private boolean stageCapacityAvailable(PipelineRun run) {
-        if (admission == null) {
-            return true;
-        }
-        PipelineConcurrencyPolicy tenant = admission
-                .findPolicyForUpdate(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.TENANT,
-                        run.tenantId().toString())
-                .orElseGet(() -> PipelineConcurrencyPolicy.defaults(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.TENANT,
-                        run.tenantId().toString()));
-        PipelineConcurrencyPolicy global = admission
-                .findPolicyForUpdate(
-                        PipelineConcurrencyPolicy.GLOBAL_TENANT, PipelineConcurrencyPolicy.Scope.GLOBAL, "*")
-                .orElseGet(() -> PipelineConcurrencyPolicy.defaults(
-                        PipelineConcurrencyPolicy.GLOBAL_TENANT, PipelineConcurrencyPolicy.Scope.GLOBAL, "*"));
-        PipelineConcurrencyPolicy definition = admission
-                .findPolicyForUpdate(
-                        run.tenantId(),
-                        PipelineConcurrencyPolicy.Scope.DEFINITION,
-                        run.definitionId().toString())
-                .orElse(null);
-        return store.countActiveStages(run.tenantId()) < tenant.maxActiveStages()
-                && store.countAllActiveStages() < global.maxActiveStages()
-                && (definition == null
-                        || store.countActiveStagesByDefinition(run.tenantId(), run.definitionId())
-                                < definition.maxActiveStages());
-    }
-
-    private PipelineQueueItem stageQueueItem(PipelineStageRun stage) {
-        return admission == null
-                ? null
-                : admission
-                        .findQueueItemForSubject(stage.tenantId(), PipelineQueueItem.SubjectType.STAGE, stage.id())
-                        .orElse(null);
-    }
-
-    private boolean stageManuallyAdmitted(PipelineStageRun stage) {
-        PipelineQueueItem item = stageQueueItem(stage);
-        return item != null && item.state() == PipelineQueueItem.State.ADMITTED;
-    }
-
-    private void ensureStageQueueItem(PipelineRun run, PipelineStageRun stage, Instant now) {
-        if (admission == null || stageQueueItem(stage) != null) {
-            return;
-        }
-        String key = stage.execution().concurrencyKey() == null
-                        || stage.execution().concurrencyKey().isBlank()
-                ? "stage:" + stage.stageKey()
-                : stage.execution().concurrencyKey();
-        Instant expiresAt = stage.execution().queueExpiresAt() == null
-                ? now.plusSeconds(queueTtlSeconds(run))
-                : stage.execution().queueExpiresAt();
-        admission.createQueueItem(new PipelineQueueItem(
-                UUID.randomUUID(),
-                run.tenantId(),
-                PipelineQueueItem.SubjectType.STAGE,
-                stage.id(),
-                run.id(),
-                stage.id(),
-                key,
-                stage.execution().priority(),
-                PipelineQueueItem.State.WAITING,
-                now,
-                expiresAt,
-                null,
-                null,
-                now,
-                now));
-    }
-
-    private boolean admitStageQueueItem(PipelineStageRun stage, Instant now) {
-        if (admission == null) {
-            return true;
-        }
-        PipelineQueueItem item = stageQueueItem(stage);
-        if (item == null || item.state() == PipelineQueueItem.State.ADMITTED) {
-            return true;
-        }
-        String token = UUID.randomUUID().toString();
-        return admission.claimQueueItem(stage.tenantId(), item.id(), token, now.plusSeconds(30), now)
-                && admission.admitQueueItem(stage.tenantId(), item.id(), token, now);
-    }
-
-    private enum Admission {
-        ADMIT,
-        WAIT,
-        SKIP,
-        FAIL
-    }
-
-    private record AdmissionClaim(Admission decision, boolean claimed) {}
-
     private void driveRun(PipelineRun run) {
         if (run == null) {
             return;
@@ -607,22 +424,22 @@ public class PipelineExecutor implements ApplicationRunner {
                                     queuedRun.tenantId(), PipelineQueueItem.SubjectType.RUN, queuedRun.id())
                             .orElse(null);
                     if (item != null && admission.expireQueueItem(queuedRun.tenantId(), item.id(), now)) {
-                        auditQueue(queuedRun, item, "pipeline.queue.expire", "QUEUE_EXPIRED", now);
+                        planner.auditQueue(queuedRun, item, "pipeline.queue.expire", "QUEUE_EXPIRED", now);
                     }
                 }
                 finishRun(run, PipelineRunStatus.CANCELLED, "QUEUE_EXPIRED", "run admission queue expired");
                 return;
             }
-            if (run.leaseExpiresAt() != null && now.isAfter(run.leaseExpiresAt())) {
+            if (leases.queuedLeaseLapsed(run, now)) {
                 return;
             }
-            AdmissionClaim claim = unitOfWork.run(() -> {
+            PipelineStagePlanner.AdmissionClaim claim = unitOfWork.run(() -> {
                 if (admission != null) {
                     admission.lockAdmission(queuedRun.tenantId());
                 }
-                Admission decision = runAdmission(queuedRun);
-                if (decision != Admission.ADMIT) {
-                    return new AdmissionClaim(decision, false);
+                PipelineStagePlanner.Admission decision = planner.runAdmission(queuedRun);
+                if (decision != PipelineStagePlanner.Admission.ADMIT) {
+                    return new PipelineStagePlanner.AdmissionClaim(decision, false);
                 }
                 PipelineQueueItem admittedItem = null;
                 if (admission != null) {
@@ -634,31 +451,26 @@ public class PipelineExecutor implements ApplicationRunner {
                         String token = UUID.randomUUID().toString();
                         if (!admission.claimQueueItem(queuedRun.tenantId(), item.id(), token, now.plusSeconds(30), now)
                                 || !admission.admitQueueItem(queuedRun.tenantId(), item.id(), token, now)) {
-                            return new AdmissionClaim(Admission.WAIT, false);
+                            return new PipelineStagePlanner.AdmissionClaim(PipelineStagePlanner.Admission.WAIT, false);
                         }
                         admittedItem = item;
                     }
                 }
-                boolean claimed = store.claimRun(
-                        queuedRun.tenantId(),
-                        queuedRun.id(),
-                        queuedRun.fencingToken(),
-                        instanceId,
-                        now.plus(lease),
-                        now);
+                boolean claimed = leases.claimQueued(queuedRun, now);
                 if (claimed && admittedItem != null) {
-                    auditQueue(queuedRun, admittedItem, "pipeline.queue.admit", "ADMITTED", now);
+                    planner.auditQueue(queuedRun, admittedItem, "pipeline.queue.admit", "ADMITTED", now);
                 }
-                return new AdmissionClaim(claimed ? Admission.ADMIT : Admission.WAIT, claimed);
+                return new PipelineStagePlanner.AdmissionClaim(
+                        claimed ? PipelineStagePlanner.Admission.ADMIT : PipelineStagePlanner.Admission.WAIT, claimed);
             });
-            if (claim.decision() == Admission.WAIT || !claim.claimed()) {
+            if (claim.decision() == PipelineStagePlanner.Admission.WAIT || !claim.claimed()) {
                 return;
             }
-            if (claim.decision() == Admission.SKIP) {
+            if (claim.decision() == PipelineStagePlanner.Admission.SKIP) {
                 finishRun(run, PipelineRunStatus.CANCELLED, "QUEUE_SKIPPED", "run skipped by concurrency policy");
                 return;
             }
-            if (claim.decision() == Admission.FAIL) {
+            if (claim.decision() == PipelineStagePlanner.Admission.FAIL) {
                 finishRun(run, PipelineRunStatus.FAILED, "PIPELINE_CONCURRENCY_LIMIT", "run admission limit reached");
                 return;
             }
@@ -674,7 +486,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 && !(run.status() == PipelineRunStatus.PAUSED && run.cancelRequestedAt() != null)) {
             return;
         }
-        if (!store.heartbeatRun(run.tenantId(), run.id(), run.fencingToken(), instanceId, now.plus(lease), now)) {
+        if (!leases.heartbeat(run, now)) {
             return;
         }
         if (run.cancelRequestedAt() != null) {
@@ -912,7 +724,7 @@ public class PipelineExecutor implements ApplicationRunner {
                                     attempt.tenantId(), PipelineQueueItem.SubjectType.STAGE, attempt.id())
                             .orElse(null);
                     if (item != null && admission.expireQueueItem(attempt.tenantId(), item.id(), now)) {
-                        auditQueue(run, item, "pipeline.queue.expire", "QUEUE_EXPIRED", now);
+                        planner.auditQueue(run, item, "pipeline.queue.expire", "QUEUE_EXPIRED", now);
                     }
                 }
                 finishStage(
@@ -1000,7 +812,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 continue;
             }
             PipelineStageSnapshot attemptDefinition = instanceDefinition(definition, attempt);
-            if (!stageManuallyAdmitted(attempt)
+            if (!planner.stageManuallyAdmitted(attempt)
                     && !canStartGraphStage(run, snapshot, attemptDefinition, stageRuns, starting, attempt)) {
                 continue;
             }
@@ -1280,7 +1092,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 PipelineQueueState.WAITING,
                 run.execution().priority(),
                 now,
-                now.plusSeconds(queueTtlSeconds(run)),
+                now.plusSeconds(planner.queueTtlSeconds(run)),
                 null,
                 null);
         return new PipelineStageRun(
@@ -1351,7 +1163,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 PipelineQueueState.WAITING,
                 run.execution().priority(),
                 now,
-                now.plusSeconds(queueTtlSeconds(run)),
+                now.plusSeconds(planner.queueTtlSeconds(run)),
                 null,
                 null);
         return stageAttempt(run, definition, spec.targetKey(), resolved, attempt, now, execution);
@@ -2180,7 +1992,7 @@ public class PipelineExecutor implements ApplicationRunner {
             List<PipelineStageRun> stageRuns,
             Instant now,
             boolean advance) {
-        PipelineQueueItem priorQueueItem = stageQueueItem(attempt);
+        PipelineQueueItem priorQueueItem = planner.stageQueueItem(attempt);
         boolean manuallyAdmitted = priorQueueItem != null && priorQueueItem.state() == PipelineQueueItem.State.ADMITTED;
         boolean capacityAvailable = manuallyAdmitted
                 || canStartGraphStage(run, definitionSnapshot(run), definition, stageRuns, Set.of(), attempt);
@@ -2195,14 +2007,14 @@ public class PipelineExecutor implements ApplicationRunner {
         boolean started = unitOfWork.run(() -> {
             if (admission != null) {
                 admission.lockAdmission(run.tenantId());
-                if (!manuallyAdmitted && !stageCapacityAvailable(run)) {
+                if (!manuallyAdmitted && !planner.stageCapacityAvailable(run)) {
                     return false;
                 }
-                ensureStageQueueItem(run, attempt, now);
+                planner.ensureStageQueueItem(run, attempt, now);
             }
-            PipelineQueueItem queueItem = stageQueueItem(attempt);
+            PipelineQueueItem queueItem = planner.stageQueueItem(attempt);
             boolean automaticAdmission = queueItem != null && queueItem.state() != PipelineQueueItem.State.ADMITTED;
-            if (!admitStageQueueItem(attempt, now)) {
+            if (!planner.admitStageQueueItem(attempt, now)) {
                 return false;
             }
             if (admission != null
@@ -2213,7 +2025,7 @@ public class PipelineExecutor implements ApplicationRunner {
                             lockKey,
                             PipelineQueueItem.SubjectType.STAGE,
                             attempt.id(),
-                            stageHolderLimit(run),
+                            planner.stageHolderLimit(run),
                             now)) {
                 return false;
             }
@@ -2242,7 +2054,7 @@ public class PipelineExecutor implements ApplicationRunner {
                     null,
                     now);
             if (automaticAdmission && queueItem != null) {
-                auditQueue(run, queueItem, "pipeline.queue.admit", "ADMITTED", now);
+                planner.auditQueue(run, queueItem, "pipeline.queue.admit", "ADMITTED", now);
             }
             return true;
         });
@@ -2299,7 +2111,7 @@ public class PipelineExecutor implements ApplicationRunner {
             PipelineStageRun aggregate,
             PipelineStageRun attempt,
             Instant now) {
-        PipelineConcurrency concurrency = runConcurrency(run);
+        PipelineConcurrency concurrency = planner.runConcurrency(run);
         PipelineConcurrency.OnLimit onLimit =
                 concurrency == null ? PipelineConcurrency.OnLimit.QUEUE : concurrency.onLimit();
         if (onLimit == PipelineConcurrency.OnLimit.SKIP) {
@@ -2326,13 +2138,13 @@ public class PipelineExecutor implements ApplicationRunner {
                     return false;
                 }
             }
-            ensureStageQueueItem(run, attempt, now);
+            planner.ensureStageQueueItem(run, attempt, now);
             store.queueStage(
                     run.tenantId(),
                     attempt.id(),
                     PipelineQueueState.WAITING,
                     now,
-                    now.plusSeconds(queueTtlSeconds(run)),
+                    now.plusSeconds(planner.queueTtlSeconds(run)),
                     UUID.randomUUID().toString(),
                     now.plusSeconds(30),
                     now);
@@ -2413,7 +2225,7 @@ public class PipelineExecutor implements ApplicationRunner {
                         >= definition.orchestration().repeat().maxParallel()) {
             return false;
         }
-        if (!stageCapacityAvailable(run)) {
+        if (!planner.stageCapacityAvailable(run)) {
             return false;
         }
         String key = instance == null
@@ -2625,7 +2437,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 PipelineQueueState.WAITING,
                 run.execution().priority(),
                 now,
-                now.plusSeconds(queueTtlSeconds(run)),
+                now.plusSeconds(planner.queueTtlSeconds(run)),
                 null,
                 null);
         return stageAttempt(run, definition, "", resolved, attempt, now, execution);
@@ -3123,7 +2935,7 @@ public class PipelineExecutor implements ApplicationRunner {
                     Instant claimUntil = clock.instant().plus(RETRY_DELAY);
                     if (store.claimNotification(
                             run.tenantId(), delivery.id(), delivery.nextAttemptAt(), claimUntil, run.fencingToken())) {
-                        attemptNotification(
+                        notifications.attemptClaimed(
                                 run,
                                 store.findStage(run.tenantId(), stage.id()).orElseThrow(),
                                 claimUntil,
@@ -3131,45 +2943,7 @@ public class PipelineExecutor implements ApplicationRunner {
                     }
                 }
                 case PIPELINE -> startSubPipeline(run, definition, stage);
-                case APPROVAL -> {
-                    Instant now = clock.instant();
-                    Instant deadline = now.plusSeconds(definition.config().approvalTimeoutSeconds());
-                    PipelineApproval approval = new PipelineApproval(
-                            UUID.randomUUID(),
-                            run.tenantId(),
-                            stage.id(),
-                            PipelineApprovalStatus.PENDING,
-                            now,
-                            deadline,
-                            definition.config().approverIds(),
-                            null,
-                            null,
-                            null);
-                    boolean branch = definition.orchestration().approval() != null
-                            && definition.orchestration().approval().scope() == PipelineApprovalPolicy.Scope.BRANCH;
-                    unitOfWork.run(() -> {
-                        approvals.create(approval, run.fencingToken());
-                        boolean waiting = branch
-                                ? store.waitStageApproval(
-                                        run.tenantId(), run.id(), stage.id(), run.fencingToken(), deadline, now)
-                                : store.pauseForApproval(
-                                        run.tenantId(),
-                                        run.id(),
-                                        stage.id(),
-                                        run.fencingToken(),
-                                        deadline,
-                                        deadline.plus(APPROVAL_LEASE_GRACE),
-                                        now);
-                        if (!waiting) {
-                            throw new IllegalStateException("approval stage could not wait under the current lease");
-                        }
-                    });
-                    logs.write(
-                            run,
-                            stage,
-                            BuildLogStream.STDOUT,
-                            "waiting for approvers deadline=" + deadline.toEpochMilli());
-                }
+                case APPROVAL -> approvalGate.createWait(run, definition, stage);
             }
         } catch (RuntimeException e) {
             finishStage(
@@ -3192,7 +2966,7 @@ public class PipelineExecutor implements ApplicationRunner {
             case BUILD -> observeBuild(run, definition, stage);
             case SCRIPT -> observeScript(run, definition, stage, tenant);
             case RELEASE -> observeRelease(run, definition, stage, tenant);
-            case NOTIFY -> observeNotification(run, definition, stage);
+            case NOTIFY -> notifications.observe(run, definition, stage);
             case PIPELINE -> observeSubPipeline(run, definition, stage);
             case APPROVAL -> {
                 if (approvals.find(run.tenantId(), stage.id()).isEmpty()) {
@@ -3435,7 +3209,7 @@ public class PipelineExecutor implements ApplicationRunner {
             Map<UUID, List<UUID>> artifacts;
             try {
                 outputs = mappedOutputs(definition, stage, child);
-                artifacts = mappedArtifacts(definition, child);
+                artifacts = artifactCollector.mapped(definition, child, expressionTimeout);
             } catch (RuntimeException failure) {
                 finishCrossTenantSubPipeline(
                         run,
@@ -3489,7 +3263,8 @@ public class PipelineExecutor implements ApplicationRunner {
                 }
                 currentStage =
                         store.findStage(run.tenantId(), currentStage.id()).orElseThrow();
-                linkCrossTenantArtifacts(
+                artifactCollector.linkCrossTenant(
+                        crossTenantArtifacts,
                         childRef.linkId(),
                         childRef.tenantId(),
                         childRef.runId(),
@@ -3684,7 +3459,8 @@ public class PipelineExecutor implements ApplicationRunner {
                     if (stage.aggregateStageRunId() != null) {
                         store.setStageOutputs(event.tenantId(), stage.aggregateStageRunId(), outputs, now);
                     }
-                    mappedArtifacts(definition, child)
+                    artifactCollector
+                            .mapped(definition, child, expressionTimeout)
                             .forEach((upstreamStageId, artifactIds) ->
                                     artifactIds.forEach(artifactId -> store.createMappedArtifact(
                                             event.tenantId(),
@@ -3744,14 +3520,15 @@ public class PipelineExecutor implements ApplicationRunner {
                     if (stage.aggregateStageRunId() != null) {
                         store.setStageOutputs(link.parentTenantId(), stage.aggregateStageRunId(), outputs, now);
                     }
-                    linkCrossTenantArtifacts(
+                    artifactCollector.linkCrossTenant(
+                            crossTenantArtifacts,
                             link.id(),
                             link.childTenantId(),
                             link.childRunId(),
                             link.parentTenantId(),
                             link.parentRunId(),
                             link.parentStageRunId(),
-                            mappedArtifacts(definition, child),
+                            artifactCollector.mapped(definition, child, expressionTimeout),
                             now);
                     return true;
                 });
@@ -3787,7 +3564,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private void applyChildMappings(
             PipelineRun parent, PipelineStageSnapshot definition, PipelineStageRun stage, PipelineRun child) {
         String outputs = mappedOutputs(definition, stage, child);
-        Map<UUID, List<UUID>> artifacts = mappedArtifacts(definition, child);
+        Map<UUID, List<UUID>> artifacts = artifactCollector.mapped(definition, child, expressionTimeout);
         unitOfWork.run(() -> {
             store.setStageOutputs(parent.tenantId(), stage.id(), outputs, clock.instant());
             artifacts.forEach(
@@ -3810,7 +3587,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 childSnapshot,
                 graphParameters(child),
                 outputs,
-                childArtifacts(child).byStage(),
+                artifactCollector.childArtifacts(child).byStage(),
                 child.id(),
                 clock.instant(),
                 java.time.ZoneId.systemDefault(),
@@ -3821,65 +3598,6 @@ public class PipelineExecutor implements ApplicationRunner {
             }
         }
         return writeJson(mapped);
-    }
-
-    private Map<UUID, List<UUID>> mappedArtifacts(PipelineStageSnapshot definition, PipelineRun child) {
-        ChildArtifacts childArtifacts = childArtifacts(child);
-        Map<String, List<UUID>> mapped = PipelineSubPipelineResolver.artifacts(
-                definition.orchestration().pipeline(), childArtifacts.byStage(), expressionTimeout);
-        Map<UUID, List<UUID>> links = new HashMap<>();
-        for (List<UUID> ids : mapped.values()) {
-            for (UUID id : ids) {
-                PipelineArtifactIndex artifact = childArtifacts.byId().get(id);
-                if (artifact == null) {
-                    throw new PipelineConditionInvalidException("mapped artifact does not belong to the child run");
-                }
-                links.computeIfAbsent(artifact.stageRunId(), _ -> new ArrayList<>())
-                        .add(id);
-            }
-        }
-        return links;
-    }
-
-    private void linkCrossTenantArtifacts(
-            UUID runLinkId,
-            UUID childTenantId,
-            UUID childRunId,
-            UUID parentTenantId,
-            UUID parentRunId,
-            UUID parentStageRunId,
-            Map<UUID, List<UUID>> artifacts,
-            Instant now) {
-        for (Map.Entry<UUID, List<UUID>> entry : artifacts.entrySet()) {
-            for (UUID artifactId : entry.getValue()) {
-                crossTenantArtifacts.link(new PipelineCrossTenantArtifactLink(
-                        UUID.randomUUID(),
-                        runLinkId,
-                        parentTenantId,
-                        parentRunId,
-                        parentStageRunId,
-                        childTenantId,
-                        childRunId,
-                        entry.getKey(),
-                        artifactId,
-                        now));
-            }
-        }
-    }
-
-    private ChildArtifacts childArtifacts(PipelineRun child) {
-        Map<UUID, String> stageKeys = new HashMap<>();
-        for (PipelineStageRun stage : store.stages(child.tenantId(), child.id())) {
-            stageKeys.put(stage.id(), stage.stageKey());
-        }
-        Map<String, List<String>> byStage = new HashMap<>();
-        Map<UUID, PipelineArtifactIndex> byId = new HashMap<>();
-        for (PipelineArtifactIndex artifact : store.artifacts(child.tenantId(), child.id())) {
-            byId.put(artifact.id(), artifact);
-            byStage.computeIfAbsent(stageKeys.getOrDefault(artifact.stageRunId(), ""), _ -> new ArrayList<>())
-                    .add(artifact.id().toString());
-        }
-        return new ChildArtifacts(byStage, byId);
     }
 
     private void observeBuild(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
@@ -3912,7 +3630,7 @@ public class PipelineExecutor implements ApplicationRunner {
             finishStage(run, definition, stage, PipelineStageStatus.FAILED, build.failureReason(), null, null);
         } else {
             try {
-                indexArtifact(run, stage, build);
+                artifactCollector.index(run, stage, build);
                 finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
             } catch (RuntimeException | IOException e) {
                 finishStage(
@@ -4008,253 +3726,6 @@ public class PipelineExecutor implements ApplicationRunner {
                             + " failed=" + batch.failedCount() + "\n");
         }
         finishStage(run, definition, stage, status, failureReason, failureDetail, null);
-    }
-
-    private void observeNotification(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage) {
-        PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
-                .orElse(null);
-        if (delivery == null) {
-            return;
-        }
-        if (delivery.status() == PipelineNotificationStatus.SENT) {
-            finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, null);
-        } else if (delivery.status() == PipelineNotificationStatus.DEAD) {
-            finishStage(run, definition, stage, PipelineStageStatus.SUCCEEDED, null, null, "NOTIFY_DELIVERY_DEAD");
-        } else if (delivery.status() == PipelineNotificationStatus.CANCELLED) {
-            finishStage(run, definition, stage, PipelineStageStatus.CANCELLED, null, null, "CANCELLED_BEFORE_START");
-        }
-    }
-
-    private void retryNotifications(Instant now) {
-        for (PipelineNotificationDelivery delivery : store.dueNotifications(now, 100)) {
-            PipelineStageRun stage =
-                    store.findStage(delivery.tenantId(), delivery.stageRunId()).orElse(null);
-            PipelineRun run = stage == null
-                    ? null
-                    : store.findRun(delivery.tenantId(), stage.runId()).orElse(null);
-            if (run == null || stage == null) {
-                continue;
-            }
-            if (run.cancelRequestedAt() != null) {
-                cancellations.dispatch(run);
-                continue;
-            }
-            // The due list is read by every instance; the claim is what makes the send single. A lost claim is
-            // not an error: the winner is doing the same work on the same row.
-            Instant claimUntil = now.plus(RETRY_DELAY);
-            if (!store.claimNotification(
-                    delivery.tenantId(), delivery.id(), delivery.nextAttemptAt(), claimUntil, run.fencingToken())) {
-                continue;
-            }
-            PipelineStageSnapshot definition = definition(run, stage);
-            if (definition != null) {
-                attemptNotification(run, stage, claimUntil, delivery.attempts());
-            }
-        }
-    }
-
-    private void attemptNotification(
-            PipelineRun run, PipelineStageRun stage, Instant claimUntil, int expectedAttempts) {
-        PipelineStageSnapshot definition = definition(run, stage);
-        if (definition == null) {
-            return;
-        }
-        PipelineNotificationDelivery delivery = store.notification(run.tenantId(), stage.notificationDeliveryId())
-                .orElse(null);
-        if (delivery == null
-                || delivery.status() != PipelineNotificationStatus.PENDING
-                || delivery.sendStartedAt() != null
-                || delivery.nextAttemptAt() == null
-                || !delivery.nextAttemptAt().equals(claimUntil)
-                || delivery.attempts() != expectedAttempts) {
-            return;
-        }
-        AlertChannel channel = channels.find(
-                        TenantId.parse(run.tenantId().toString()),
-                        definition.config().channelId())
-                .orElse(null);
-        if (channel == null || !channel.enabled()) {
-            dead(run, stage, delivery, "NOTIFY_SUBMIT_FAILED", claimUntil, expectedAttempts);
-            finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
-            return;
-        }
-        AlertChannelConfig channelConfig;
-        String body;
-        try {
-            channelConfig = channelCipher.open(channel.config());
-            body = notificationBody(run, definition);
-        } catch (RuntimeException e) {
-            dead(run, stage, delivery, bounded(e.getMessage()), claimUntil, expectedAttempts);
-            finishStage(run, definition, stage, PipelineStageStatus.FAILED, "NOTIFY_SUBMIT_FAILED", null, null);
-            return;
-        }
-        int attempts = delivery.attempts() + 1;
-        Instant startedAt = clock.instant();
-        if (!store.markNotificationSendStarted(
-                run.tenantId(), delivery.id(), claimUntil, expectedAttempts, startedAt, run.fencingToken())) {
-            return;
-        }
-        try {
-            AlertChannelSender.Delivery result = channelSender.send(
-                    channel, channelConfig, "[LightningPom] Pipeline " + run.runNo(), body, startedAt);
-            PipelineNotificationStatus status =
-                    result.sent() ? PipelineNotificationStatus.SENT : PipelineNotificationStatus.DEAD;
-            PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
-                    delivery.id(),
-                    delivery.tenantId(),
-                    delivery.stageRunId(),
-                    delivery.channelId(),
-                    startedAt,
-                    status,
-                    attempts,
-                    null,
-                    clock.instant(),
-                    result.detail(),
-                    delivery.createdAt(),
-                    clock.instant());
-            boolean written = unitOfWork.run(() -> store.updateNotification(
-                            updated, run.fencingToken(), claimUntil, expectedAttempts)
-                    || store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts));
-            if (!written) {
-                return;
-            }
-            PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
-            if (current != null && !current.isTerminal()) {
-                logs.write(
-                        run,
-                        stage,
-                        BuildLogStream.STDOUT,
-                        "notification=" + status + " attempt=" + attempts + " detail=" + result.detail() + "\n");
-            }
-            driveRun(run);
-        } catch (RuntimeException e) {
-            PipelineRun current = store.findRun(run.tenantId(), run.id()).orElse(null);
-            boolean cancelRequested = current != null && current.cancelRequestedAt() != null;
-            boolean retry = !cancelRequested && attempts < NOTIFY_ATTEMPTS;
-            PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
-                    delivery.id(),
-                    delivery.tenantId(),
-                    delivery.stageRunId(),
-                    delivery.channelId(),
-                    retry ? null : startedAt,
-                    retry ? PipelineNotificationStatus.PENDING : PipelineNotificationStatus.DEAD,
-                    attempts,
-                    retry ? clock.instant().plus(RETRY_DELAY) : null,
-                    clock.instant(),
-                    bounded(e.getMessage()),
-                    delivery.createdAt(),
-                    clock.instant());
-            boolean written = unitOfWork.run(() -> cancelRequested
-                    ? store.updateNotificationAfterCancel(updated, run.fencingToken(), claimUntil, expectedAttempts)
-                    : store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
-            if (written && !retry) {
-                driveRun(run);
-            }
-        }
-    }
-
-    private void dead(
-            PipelineRun run,
-            PipelineStageRun stage,
-            PipelineNotificationDelivery delivery,
-            String reason,
-            Instant claimUntil,
-            int expectedAttempts) {
-        PipelineNotificationDelivery updated = new PipelineNotificationDelivery(
-                delivery.id(),
-                delivery.tenantId(),
-                delivery.stageRunId(),
-                delivery.channelId(),
-                delivery.sendStartedAt(),
-                PipelineNotificationStatus.DEAD,
-                delivery.attempts() + 1,
-                null,
-                clock.instant(),
-                reason,
-                delivery.createdAt(),
-                clock.instant());
-        unitOfWork.run(() -> store.updateNotification(updated, run.fencingToken(), claimUntil, expectedAttempts));
-    }
-
-    private String notificationBody(PipelineRun run, PipelineStageSnapshot definition) {
-        String failed = store.stages(run.tenantId(), run.id()).stream()
-                .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
-                .map(PipelineStageRun::stageKey)
-                .findFirst()
-                .orElse("");
-        String body = "pipeline=" + definitionSnapshotName(run) + "\nrunNo=" + run.runNo()
-                + "\nstatus=" + PipelineState.summarize(store.stages(run.tenantId(), run.id()), false)
-                + "\nfailedStage=" + failed + "\n";
-        return body.length() > 4096 ? body.substring(0, 4096) : body;
-    }
-
-    private String definitionSnapshotName(PipelineRun run) {
-        try {
-            return mapper.readValue(run.definitionSnapshotJson(), PipelineDefinitionSnapshot.class)
-                    .name();
-        } catch (RuntimeException _) {
-            return run.id().toString();
-        }
-    }
-
-    private void indexArtifact(PipelineRun run, PipelineStageRun stage, BuildRun build) throws IOException {
-        if (store.artifacts(run.tenantId(), run.id()).stream()
-                .anyMatch(index -> index.stageRunId().equals(stage.id()))) {
-            return;
-        }
-        TenantId tenant = TenantId.parse(run.tenantId().toString());
-        BuildConfig config = buildConfigs.find(tenant, build.configId()).orElseThrow();
-        long bytes = 0;
-        int count = 0;
-        final String sha256;
-        try (PipelineFiles.ManifestFile manifest = files.openManifest(
-                files.runner(run.tenantId(), build.runnerId().value()),
-                BuildArtifacts.manifestPath(build.configId().toString(), build.buildNo()))) {
-            sha256 = manifest.sha256();
-            try (java.io.BufferedReader reader =
-                    java.nio.file.Files.newBufferedReader(manifest.path(), java.nio.charset.StandardCharsets.UTF_8)) {
-                boolean sized = BuildArtifacts.isSizedHeader(reader.readLine());
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (line.isBlank()) {
-                        continue;
-                    }
-                    BuildArtifact artifact = BuildArtifacts.parseEntry(line.trim(), sized);
-                    count++;
-                    // A v1 manifest has no byte counts; UNKNOWN_SIZE is -1 and must not make the total smaller.
-                    bytes += Math.max(0, artifact.sizeBytes());
-                }
-            }
-        }
-        if (count < 1 || count > BuildArtifacts.MAX_ARTIFACTS) {
-            throw new IllegalArgumentException("the artifact manifest names " + count + " artifacts; 1 to "
-                    + BuildArtifacts.MAX_ARTIFACTS + " are accepted");
-        }
-        PipelineArtifactIndex index = new PipelineArtifactIndex(
-                UUID.randomUUID(),
-                run.tenantId(),
-                run.id(),
-                stage.id(),
-                build.id(),
-                build.configId(),
-                build.buildNo(),
-                build.runnerId().value(),
-                "artifacts/" + BuildArtifacts.runDirectory(build.configId().toString(), build.buildNo()),
-                BuildArtifacts.manifestPath(build.configId().toString(), build.buildNo()),
-                sha256,
-                count,
-                bytes,
-                clock.instant().plus(Duration.ofDays(config.retentionDays())),
-                clock.instant());
-        try {
-            unitOfWork.run(() -> store.createArtifact(index, run.fencingToken()));
-        } catch (DataAccessException conflict) {
-            if (store.artifacts(run.tenantId(), run.id()).stream()
-                    .anyMatch(existing -> existing.stageRunId().equals(stage.id()))) {
-                return;
-            }
-            throw conflict;
-        }
     }
 
     private Resolved resolveGraph(PipelineRun run, PipelineStageSnapshot definition, List<PipelineStageRun> existing) {
@@ -4569,7 +4040,7 @@ public class PipelineExecutor implements ApplicationRunner {
                         .findQueueItemForSubject(stage.tenantId(), PipelineQueueItem.SubjectType.STAGE, stage.id())
                         .orElse(null);
                 if (item != null && admission.cancelQueueItem(stage.tenantId(), item.id(), now)) {
-                    auditQueue(run, item, "pipeline.queue.cancel", reason, now);
+                    planner.auditQueue(run, item, "pipeline.queue.cancel", reason, now);
                 }
                 String lockKey = stage.execution().concurrencyKey() == null
                                 || stage.execution().concurrencyKey().isBlank()
@@ -5139,7 +4610,7 @@ public class PipelineExecutor implements ApplicationRunner {
                         .findQueueItemForSubject(run.tenantId(), PipelineQueueItem.SubjectType.RUN, run.id())
                         .orElse(null);
                 if (item != null && admission.cancelQueueItem(run.tenantId(), item.id(), now)) {
-                    auditQueue(run, item, "pipeline.queue.cancel", code, now);
+                    planner.auditQueue(run, item, "pipeline.queue.cancel", code, now);
                 }
                 admission.releaseResourceLocksForRun(run.tenantId(), run.id(), now);
             }
@@ -5260,8 +4731,6 @@ public class PipelineExecutor implements ApplicationRunner {
             UUID buildRunId,
             UUID configId,
             List<ReleaseSource> releaseSources) {}
-
-    private record ChildArtifacts(Map<String, List<String>> byStage, Map<UUID, PipelineArtifactIndex> byId) {}
 
     private record ReleaseSource(
             String upstreamStageKey,

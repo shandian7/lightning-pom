@@ -6,6 +6,13 @@ export const agentsEn = {
     'The label filter applies within the loaded page: {matched} of {total} machines on this page match; pages load unfiltered.',
   'agents.filterNoMatch':
     'No machine on this page carries that label; page through or clear the filter to see the rest.',
+  'agents.statusFilter': 'Filter by state',
+  'agents.status.stale': 'Heartbeat stale',
+  'agents.status.neverSeen': 'Never seen',
+  'agents.statusFilterScoped':
+    'The state filter applies within the loaded page: {matched} of {total} machines on this page match; pages load unfiltered.',
+  'agents.statusFilterNoMatch':
+    'No machine on this page matches that state; page through or clear the filter to see the rest.',
   'batch.title': 'Batch run ({count} machines)',
   'batch.open': 'Batch run ({count} machines)',
   'batch.targetsTitle': 'Sends to {count} machines',

@@ -18,6 +18,8 @@ export const pipelineEn = {
   'menu.pipelines.templates': 'Manage pipeline templates',
   'menu.pipelines.quota': 'Manage admission and quota',
   'pipelines.title': 'Pipelines',
+  'pipelines.titleDetail': 'Pipeline definition',
+  'pipelines.titleRun': 'Pipeline run',
   'pipelines.create': 'New pipeline',
   'pipelines.edit': 'Edit',
   'pipelines.copy': 'Copy',

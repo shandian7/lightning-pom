@@ -61,7 +61,7 @@ export function FileTable(props: {
           <Button
             type="link"
             size="small"
-            style={{ padding: 0 }}
+            style={{ padding: 'var(--lp-space-0)' }}
             onClick={() => onEnter(join(directory, entry.name))}
           >
             {entry.name}/

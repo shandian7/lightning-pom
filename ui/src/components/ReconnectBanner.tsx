@@ -23,7 +23,7 @@ export function ReconnectBanner(props: { reconnecting: boolean }) {
       showIcon
       title={t('reconnect.title')}
       description={<Typography.Text type="secondary">{t('reconnect.detail')}</Typography.Text>}
-      style={{ marginBottom: 16 }}
+      style={{ marginBottom: 'var(--lp-space-4)' }}
     />
   );
 }

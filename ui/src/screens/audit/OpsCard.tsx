@@ -130,7 +130,7 @@ export function OpsCard(props: { report: Reporter }) {
         form={form}
         layout="inline"
         disabled={loading}
-        style={{ marginBottom: 16, rowGap: 8 }}
+        style={{ marginBottom: 'var(--lp-space-4)', rowGap: 'var(--lp-space-2)' }}
         onFinish={(values: OpsFormValues) => void load(values, view)}
       >
         <Form.Item name="staleMinutes" label={t('ops.staleMinutes')} initialValue={15}>
@@ -158,12 +158,17 @@ export function OpsCard(props: { report: Reporter }) {
       ) : (
         <>
           {reading.view === 'watch' ? (
-            <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 'var(--lp-space-0)' }}>
               {t('ops.watchExplainer')}
             </Typography.Paragraph>
           ) : null}
           {!reading.data.complete ? (
-            <Alert type="info" showIcon title={t('ops.floorNotice')} style={{ marginBottom: 12 }} />
+            <Alert
+              type="info"
+              showIcon
+              title={t('ops.floorNotice')}
+              style={{ marginBottom: 'var(--lp-space-3)' }}
+            />
           ) : null}
           {reading.view === 'summary' ? (
             <>
@@ -181,10 +186,10 @@ export function OpsCard(props: { report: Reporter }) {
                   {reading.data.owingPasswordChange}
                 </Descriptions.Item>
               </Descriptions>
-              <Typography.Paragraph type="secondary" style={{ margin: '4px 0 0' }}>
+              <Typography.Paragraph type="secondary" style={{ margin: 'var(--lp-space-1) 0 0' }}>
                 {t('ops.ownerExplainer', { agents: reading.data.agents })}
               </Typography.Paragraph>
-              <Divider style={{ margin: '12px 0' }} />
+              <Divider style={{ margin: 'var(--lp-space-3) 0' }} />
             </>
           ) : null}
           <Descriptions
@@ -198,7 +203,7 @@ export function OpsCard(props: { report: Reporter }) {
             </Descriptions.Item>
             <Descriptions.Item label={t('ops.stale')}>{reading.data.staleAgents}</Descriptions.Item>
           </Descriptions>
-          <Divider style={{ margin: '12px 0' }} />
+          <Divider style={{ margin: 'var(--lp-space-3) 0' }} />
           <Descriptions size="small" column={3} title={t('ops.transfers')}>
             <Descriptions.Item label={t('ops.inFlight')}>
               {floor(reading.data.complete, reading.data.inFlightTransfers)}
@@ -212,7 +217,11 @@ export function OpsCard(props: { report: Reporter }) {
           </Descriptions>
           <Typography.Text
             type="secondary"
-            style={{ fontSize: 12, display: 'block', marginTop: 8 }}
+            style={{
+              fontSize: 'var(--lp-font-xs)',
+              display: 'block',
+              marginTop: 'var(--lp-space-2)',
+            }}
           >
             {t('ops.expiredInstructions', {
               count: reading.data.expiredAbortInstructions,
@@ -220,11 +229,15 @@ export function OpsCard(props: { report: Reporter }) {
           </Typography.Text>
           <Typography.Text
             type={reading.data.auditGaps > 0 ? 'danger' : 'secondary'}
-            style={{ fontSize: 12, display: 'block', marginTop: 4 }}
+            style={{
+              fontSize: 'var(--lp-font-xs)',
+              display: 'block',
+              marginTop: 'var(--lp-space-1)',
+            }}
           >
             {t('ops.auditGaps', { count: reading.data.auditGaps })}
           </Typography.Text>
-          <div style={{ marginTop: 12 }}>
+          <div style={{ marginTop: 'var(--lp-space-3)' }}>
             {reading.data.judged ? (
               reading.data.flags.length === 0 ? (
                 <Tag color="green">{t('ops.judgedClean')}</Tag>
@@ -236,7 +249,7 @@ export function OpsCard(props: { report: Reporter }) {
                     showIcon
                     title={t('ops.flag')}
                     description={<Typography.Text code>{flag}</Typography.Text>}
-                    style={{ marginBottom: 8 }}
+                    style={{ marginBottom: 'var(--lp-space-2)' }}
                   />
                 ))
               )

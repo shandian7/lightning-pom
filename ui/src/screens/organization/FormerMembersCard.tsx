@@ -46,7 +46,11 @@ export function FormerMembersCard(props: {
     },
   ];
   return (
-    <Card size="small" title={t('org.members.formerTitle')} style={{ marginTop: 12 }}>
+    <Card
+      size="small"
+      title={t('org.members.formerTitle')}
+      style={{ marginTop: 'var(--lp-space-3)' }}
+    >
       <Typography.Paragraph type="secondary">
         {t('org.members.formerExplainer')}
       </Typography.Paragraph>
@@ -69,7 +73,10 @@ export function FormerMembersCard(props: {
         emptyText={t('org.members.formerEmpty')}
       />
       {props.former !== null && !props.former.complete ? (
-        <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+        <Typography.Paragraph
+          type="secondary"
+          style={{ marginTop: 'var(--lp-space-2)', marginBottom: 'var(--lp-space-0)' }}
+        >
           {t('org.members.formerIncomplete', { read: props.former.eventsRead })}
         </Typography.Paragraph>
       ) : null}

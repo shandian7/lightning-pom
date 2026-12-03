@@ -180,10 +180,10 @@ export function TenantVariablesCard(props: { report: Reporter }) {
       }
     >
       <Flex vertical gap={12}>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
           {t('variables.explainer')}
         </Typography.Paragraph>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
           {t('variables.precedence')}
         </Typography.Paragraph>
 
@@ -247,7 +247,7 @@ export function TenantVariablesCard(props: { report: Reporter }) {
             </Button>
           </Form.Item>
         </Form>
-        <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 'var(--lp-space-0)' }}>
           {t('variables.secretHint')}
         </Typography.Paragraph>
       </Flex>

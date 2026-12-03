@@ -5,7 +5,7 @@ import { t } from '../../i18n/i18n';
 export function ResultView(props: { result: CommandRun }) {
   const { result } = props;
   return (
-    <Card size="small" title={t('result.title')} style={{ marginTop: 8 }}>
+    <Card size="small" title={t('result.title')} style={{ marginTop: 'var(--lp-space-2)' }}>
       <Descriptions column={1} size="small">
         <Descriptions.Item label={t('common.commandId')}>
           <Typography.Text code copyable>
@@ -47,7 +47,10 @@ export function ResultView(props: { result: CommandRun }) {
           </Space>
         </Descriptions.Item>
       </Descriptions>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+      <Typography.Paragraph
+        type="secondary"
+        style={{ marginTop: 'var(--lp-space-2)', marginBottom: 'var(--lp-space-0)' }}
+      >
         {t('result.explainer')}
       </Typography.Paragraph>
     </Card>

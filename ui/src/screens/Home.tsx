@@ -40,6 +40,7 @@ import {
   type UsageView,
 } from '../api/api';
 import { InlineFailures } from '../components/InlineFailures';
+import { scrollToTop } from '../utils/scroll';
 import { ReadableTable } from '../components/ReadableTable';
 import type { Reporter } from '../components/FailureAlert';
 import { escalatedFailure } from '../components/failurePolicy';
@@ -124,16 +125,12 @@ function KpiTile(props: {
   note?: ReactNode;
 }) {
   return (
-    <Col xs={24} sm={12} lg={8} xl={4}>
-      <Card size="small" className="lp-kpi-card">
-        <a className="lp-kpi-link" href={props.href}>
-          <Pending loading={props.loading}>
-            <Statistic title={props.title} value={props.value} suffix={props.suffix} />
-            {props.note}
-          </Pending>
-        </a>
-      </Card>
-    </Col>
+    <a className="lp-kpi-tile lp-kpi-link" href={props.href}>
+      <Pending loading={props.loading}>
+        <Statistic title={props.title} value={props.value} suffix={props.suffix} />
+        {props.note}
+      </Pending>
+    </a>
   );
 }
 
@@ -285,7 +282,7 @@ export function HomeScreen(props: { report: Reporter }) {
 
   const selectPage = (next: string) => {
     navigate(`${windowDays}/${pageOf(next)}`, true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop();
   };
 
   const activeAgents =
@@ -322,7 +319,7 @@ export function HomeScreen(props: { report: Reporter }) {
     attention.push({
       key: 'dead-deliveries',
       severity: 'error',
-      href: '#/alerts/deliveries',
+      href: '#/alerts/deliveries/status/DEAD',
       title: t('home.attention.deadDeliveries'),
       count: alertSummary?.deliveries.byStatus.DEAD ?? 0,
     });
@@ -340,7 +337,7 @@ export function HomeScreen(props: { report: Reporter }) {
     attention.push({
       key: 'heartbeat-stale',
       severity: 'warning',
-      href: '#/agents',
+      href: '#/agents/filter/stale',
       title: t('home.attention.heartbeatStale'),
       count: summary?.heartbeatStaleAgents ?? 0,
     });
@@ -349,7 +346,7 @@ export function HomeScreen(props: { report: Reporter }) {
     attention.push({
       key: 'never-seen',
       severity: 'warning',
-      href: '#/agents',
+      href: '#/agents/filter/never-seen',
       title: t('home.attention.neverSeen'),
       count: summary?.neverSeenAgents ?? 0,
     });
@@ -358,7 +355,7 @@ export function HomeScreen(props: { report: Reporter }) {
     attention.push({
       key: 'pending-deliveries',
       severity: 'info',
-      href: '#/alerts/deliveries',
+      href: '#/alerts/deliveries/status/PENDING',
       title: t('home.attention.pendingDeliveries'),
       count: alertSummary?.deliveries.byStatus.PENDING ?? 0,
     });
@@ -432,7 +429,7 @@ export function HomeScreen(props: { report: Reporter }) {
   );
 
   const kpiRow = (
-    <Row gutter={[16, 16]} align="stretch">
+    <div className="lp-kpi-strip">
       <KpiTile
         href="#/agents"
         loading={summary === null && loading}
@@ -445,7 +442,10 @@ export function HomeScreen(props: { report: Reporter }) {
         value={activeAgents ?? '—'}
         suffix={
           summary === null ? undefined : (
-            <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
+            <Typography.Text
+              type="secondary"
+              style={{ fontSize: 'var(--lp-font-xs)', fontWeight: 400 }}
+            >
               / {summary.agents}
             </Typography.Text>
           )
@@ -531,13 +531,13 @@ export function HomeScreen(props: { report: Reporter }) {
           chain === null ? '—' : chain.intact ? t('home.chain.intact') : t('home.chain.broken')
         }
       />
-    </Row>
+    </div>
   );
 
   const overview = (
     <>
-      <div style={{ marginTop: 16 }}>{kpiRow}</div>
-      <Card title={t('home.activity.title')} style={{ marginTop: 16 }}>
+      {kpiRow}
+      <Card title={t('home.activity.title')} style={{ marginTop: 'var(--lp-space-4)' }}>
         {entries === null ? (
           <Pending loading={loading} rows={6}>
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
@@ -562,9 +562,9 @@ export function HomeScreen(props: { report: Reporter }) {
     <>
       <Card
         title={t('home.trend.title')}
-        style={{ marginTop: 16 }}
+        style={{ marginTop: 'var(--lp-space-4)' }}
         extra={
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
             {t('home.trend.explainer')}
           </Typography.Text>
         }
@@ -580,7 +580,7 @@ export function HomeScreen(props: { report: Reporter }) {
         )}
       </Card>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+      <Row gutter={[16, 16]} style={{ marginTop: 'var(--lp-space-4)' }}>
         <Col xs={24} lg={12}>
           <Card
             title={t('home.fleet.title')}
@@ -623,7 +623,7 @@ export function HomeScreen(props: { report: Reporter }) {
         </Col>
       </Row>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+      <Row gutter={[16, 16]} style={{ marginTop: 'var(--lp-space-4)' }}>
         <Col xs={24} lg={12}>
           <Card
             title={t('home.alerts.title')}
@@ -683,7 +683,7 @@ export function HomeScreen(props: { report: Reporter }) {
             value={windowDays}
             onChange={(value) => {
               navigate(`${value}/${page}`, true);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              scrollToTop();
             }}
             options={WINDOWS.map((days) => ({ label: t('home.window', { days }), value: days }))}
           />

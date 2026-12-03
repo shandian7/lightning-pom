@@ -192,7 +192,7 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
         {t('scripts.triggers.explainer')}
       </Typography.Paragraph>
 
@@ -317,7 +317,7 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
         <Typography.Paragraph type="secondary">
           {t('scripts.triggers.expiresHint')}
         </Typography.Paragraph>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           {/* A trigger is a script-library write, the same action the library's own create button carries. */}
           <Can button="scripts.create">
             <Button

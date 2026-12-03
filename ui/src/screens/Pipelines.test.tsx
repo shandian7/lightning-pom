@@ -435,16 +435,17 @@ describe('pipeline screens', () => {
       expect(calls.some((call) => call.url.endsWith('/runs') && call.method === 'POST')).toBe(true),
     );
     fireEvent.click(screen.getByRole('button', { name: '← 流水线' }));
-    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/pipe-1'));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/rel/pipe-1'));
     fireEvent.click(screen.getByRole('button', { name: '← 流水线' }));
-    await waitFor(() => expect(window.location.hash).toBe('#/pipelines'));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/rel'));
     // Copy is a routine-but-occasional action, so it sits behind the row's 更多 menu rather than in the
     // row itself; delete stays directly visible because it is destructive.
     const more = (await screen.findAllByRole('button', { name: '更多' }))[0] as HTMLElement;
     await user.hover(more);
     fireEvent.click(await screen.findByRole('menuitem', { name: '复制' }));
     const copy = await waitFor(() => screen.getByDisplayValue('release-copy'));
-    expect(window.location.hash).toBe('#/pipelines');
+    expect(window.location.hash).toBe('#/pipelines/list/1/10/rel');
+    expect(screen.getByDisplayValue('rel')).toBeTruthy();
     expect(screen.getByRole('table').textContent).toContain('release');
     await user.clear(copy);
     await user.type(copy, 'release-copy');
@@ -698,6 +699,35 @@ describe('pipeline screens', () => {
     expect(calls.some((call) => call.url === '/api/v1/pipelines' && call.method === 'POST')).toBe(
       false,
     );
+  });
+
+  it('asks before throwing away an unsaved pipeline draft', async () => {
+    const user = userEvent.setup();
+    setHash('#/pipelines');
+    answer = async (url) =>
+      url === '/api/v1/csrf'
+        ? json({ token: 'csrf', headerName: 'X-CSRF' })
+        : json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+    renderWith();
+
+    await screen.findByText('还没有流水线。新建一条后即可手动运行。');
+    await user.click(screen.getByRole('button', { name: /新建流水线/ }));
+    const name = (await screen.findByLabelText('名称')) as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, 'unsaved-pipeline');
+    await waitFor(() => expect(name.value).toBe('unsaved-pipeline'));
+
+    const cancel = () =>
+      document.querySelector('.ant-modal-footer .ant-btn:not(.ant-btn-primary)') as HTMLElement;
+    const modalOpen = () => document.querySelector('.ant-modal-footer .ant-btn-primary') !== null;
+
+    fireEvent.click(cancel());
+    fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    expect(modalOpen()).toBe(true);
+
+    fireEvent.click(cancel());
+    fireEvent.click(await screen.findByRole('button', { name: '丢弃修改' }));
+    await waitFor(() => expect(modalOpen()).toBe(false));
   });
 
   it('collapses matrix instances and retries a selected instance with its key', async () => {

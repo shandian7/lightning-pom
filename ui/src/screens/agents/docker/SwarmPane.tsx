@@ -218,7 +218,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         </Can>
       </Space>
 
-      <Typography.Title level={5} style={{ margin: 0 }}>
+      <Typography.Title level={5} style={{ margin: 'var(--lp-space-0)' }}>
         {t('docker.swarm.nodes')}
       </Typography.Title>
       <InlineFailures failures={[readFailures.nodes]} onRetry={() => void reload()} />
@@ -234,7 +234,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
       />
 
       <Space style={{ justifyContent: 'space-between', width: '100%' }}>
-        <Typography.Title level={5} style={{ margin: 0 }}>
+        <Typography.Title level={5} style={{ margin: 'var(--lp-space-0)' }}>
           {t('docker.swarm.services')}
         </Typography.Title>
         <Can action="MANAGE_DOCKER_SWARM_SERVICE">
@@ -259,7 +259,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         scroll={{ x: 700 }}
       />
 
-      <Typography.Title level={5} style={{ margin: 0 }}>
+      <Typography.Title level={5} style={{ margin: 'var(--lp-space-0)' }}>
         {t('docker.swarm.tasks')}
       </Typography.Title>
       <InlineFailures failures={[readFailures.tasks]} onRetry={() => void reload()} />
@@ -328,7 +328,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
       />
 
       <Space size={8}>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('docker.swarm.mutateHint')}
         </Typography.Text>
       </Space>

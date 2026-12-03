@@ -42,7 +42,7 @@ export function TruncationNotice(props: {
           </Button>
         )
       }
-      style={{ marginBottom: 12 }}
+      style={{ marginBottom: 'var(--lp-space-3)' }}
     />
   );
 }

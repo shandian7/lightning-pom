@@ -1,4 +1,5 @@
-import { ReloadOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { scrollToTop } from '../utils/scroll';
 import { Button, Card, Col, Row, Select, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +39,29 @@ export { instructionStateKey, runningEmptyKey } from './agents/runKeys';
  * stopped, so it carries its own caveat rather than a green tick that reads as "done". Exported so the choice
  * can be asked without rendering the panel.
  */
+
+type AgentStatusFilter = 'stale' | 'never-seen';
+
+const AGENT_STALE_AFTER_MILLIS = 15 * 60_000;
+
+export function agentStatusOf(value: string | undefined): AgentStatusFilter | null {
+  return value === 'stale' || value === 'never-seen' ? value : null;
+}
+
+export function matchesAgentStatus(agent: Agent, status: AgentStatusFilter, now: number): boolean {
+  const lastSeen = agent.lastSeenAtEpochMillis;
+  if (agent.revokedAtEpochMillis !== null) {
+    return false;
+  }
+  if (status === 'never-seen') {
+    return lastSeen === null || lastSeen === agent.enrolledAtEpochMillis;
+  }
+  return (
+    lastSeen !== null &&
+    lastSeen !== agent.enrolledAtEpochMillis &&
+    now - lastSeen > AGENT_STALE_AFTER_MILLIS
+  );
+}
 
 export function AgentsScreen(props: { report: Reporter }) {
   // The reporter is a fresh closure each render; the ref keeps the label loader from looping on it.
@@ -109,6 +133,11 @@ export function AgentsScreen(props: { report: Reporter }) {
     void loadLabels();
   }, [loadLabels]);
 
+  const clearFilters = () => {
+    setLabelFilter(undefined);
+    navigate('', true);
+  };
+
   // The label scan is the one O(rows × labels) walk on this screen, and it reruns on every poll-driven
   // rerender; memoized here against its own inputs. The column descriptors are memoized against the
   // locale tag - they hold catalogue sentences, and a language switch has to rebuild them.
@@ -117,16 +146,22 @@ export function AgentsScreen(props: { report: Reporter }) {
     () => Array.from(new Set(labels.map((label) => `${label.key}=${label.value}`))).sort(),
     [labels],
   );
+  // The deep links from the front page are filter segments rather than a hidden widget state:
+  // `#/agents/filter/stale` survives a reload, a copied URL and browser Back without this screen
+  // having to own another piece of route state.
+  const statusFilter = segments[1] === 'filter' ? agentStatusOf(segments[2]) : null;
   const visibleAgents = useMemo(
     () =>
       (agents?.records ?? []).filter(
         (agent) =>
-          labelFilter === undefined ||
-          labels.some(
-            (label) => label.agentId === agent.id && `${label.key}=${label.value}` === labelFilter,
-          ),
+          (statusFilter === null || matchesAgentStatus(agent, statusFilter, Date.now())) &&
+          (labelFilter === undefined ||
+            labels.some(
+              (label) =>
+                label.agentId === agent.id && `${label.key}=${label.value}` === labelFilter,
+            )),
       ),
-    [agents, labels, labelFilter],
+    [agents, labels, labelFilter, statusFilter],
   );
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
@@ -186,7 +221,9 @@ export function AgentsScreen(props: { report: Reporter }) {
     [locale, navigate],
   );
 
-  const detailId = segments[1] ?? null;
+  // `filter` is this screen's own route vocabulary, not a machine id; treating it as a detail would
+  // send the home attention links into a non-existent machine page.
+  const detailId = segments[1] !== undefined && segments[1] !== 'filter' ? segments[1] : null;
   if (detailId !== null) {
     const initialAgent = agents?.records.find((agent) => agent.id === detailId) ?? null;
     return (
@@ -196,7 +233,7 @@ export function AgentsScreen(props: { report: Reporter }) {
         section={machineSectionOf(segments[2])}
         onSection={(next) => {
           navigate(`${detailId}/${next}`, true);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollToTop();
         }}
         onBack={() => {
           navigate('');
@@ -207,7 +244,7 @@ export function AgentsScreen(props: { report: Reporter }) {
     );
   }
 
-  const filtered = labelFilter !== undefined;
+  const filtered = statusFilter !== null || labelFilter !== undefined;
 
   return (
     <>
@@ -226,6 +263,22 @@ export function AgentsScreen(props: { report: Reporter }) {
         title={t('nav.agents')}
         extra={
           <Space size={8} wrap>
+            <Select
+              size="small"
+              allowClear
+              aria-label={t('agents.statusFilter')}
+              placeholder={t('agents.statusFilter')}
+              style={{ minWidth: 150 }}
+              value={statusFilter ?? undefined}
+              onChange={(value) => {
+                const next = agentStatusOf(value);
+                navigate(next === null ? '' : `filter/${next}`, true);
+              }}
+              options={[
+                { value: 'stale', label: t('agents.status.stale') },
+                { value: 'never-seen', label: t('agents.status.neverSeen') },
+              ]}
+            />
             <Select
               size="small"
               allowClear
@@ -277,8 +330,8 @@ export function AgentsScreen(props: { report: Reporter }) {
             keeps the count honest: the total is the server's, the matches are this page's, and the two
             numbers must never be allowed to blur into one. */}
         {filtered && agents !== null ? (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {t('agents.filterScoped', {
+          <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+            {t(statusFilter === null ? 'agents.filterScoped' : 'agents.statusFilterScoped', {
               matched: visibleAgents.length,
               total: agents.records.length,
             })}
@@ -311,9 +364,24 @@ export function AgentsScreen(props: { report: Reporter }) {
           reading={agents === null ? null : visibleAgents}
           unreadText={t('common.loadingAgents')}
           emptyText={
-            filtered && visibleAgents.length === 0
-              ? t('agents.filterNoMatch')
-              : t('common.noAgents')
+            filtered && visibleAgents.length === 0 ? (
+              <Space orientation="vertical" size={8}>
+                <Typography.Text>
+                  {t(statusFilter === null ? 'agents.filterNoMatch' : 'agents.statusFilterNoMatch')}
+                </Typography.Text>
+                <Button size="small" onClick={clearFilters}>
+                  {t('common.clearFilter')}
+                </Button>
+              </Space>
+            ) : agents?.records.length === 0 ? (
+              <Can button="agents.enroll">
+                <Button size="small" icon={<PlusOutlined />} onClick={() => setEnrollOpen(true)}>
+                  {t('agents.enroll')}
+                </Button>
+              </Can>
+            ) : (
+              t('common.noAgents')
+            )
           }
         />
       </Card>

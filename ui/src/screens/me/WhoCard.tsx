@@ -42,10 +42,13 @@ export function WhoCard(props: { who: Principal; onSignOut: () => void }) {
           </Space>
         </Descriptions.Item>
       </Descriptions>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+      <Typography.Paragraph
+        type="secondary"
+        style={{ marginTop: 'var(--lp-space-3)', marginBottom: 'var(--lp-space-0)' }}
+      >
         {t('who.explainer')}
       </Typography.Paragraph>
-      <Divider style={{ margin: '12px 0' }} />
+      <Divider style={{ margin: 'var(--lp-space-3) 0' }} />
       <OwnTrailList reading={trail} />
     </Card>
   );

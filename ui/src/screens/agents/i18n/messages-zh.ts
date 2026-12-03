@@ -5,6 +5,12 @@ export const agentsZh = {
   'agents.filterScoped':
     '标签筛选只作用于已载入的页：本页 {matched} / {total} 台命中，翻页后按新页重新命中。',
   'agents.filterNoMatch': '本页没有匹配该标签的机器；翻页或清除筛选可查看其他机器。',
+  'agents.statusFilter': '按状态筛选',
+  'agents.status.stale': '心跳过期',
+  'agents.status.neverSeen': '从未上线',
+  'agents.statusFilterScoped':
+    '状态筛选只作用于已载入的页：本页 {matched} / {total} 台命中，翻页后按新页重新命中。',
+  'agents.statusFilterNoMatch': '本页没有符合该状态的机器；翻页或清除筛选可查看其他机器。',
   'batch.title': '批量执行（{count} 台）',
   'batch.open': '批量执行（{count} 台）',
   'batch.targetsTitle': '将下发到 {count} 台机器',

@@ -83,7 +83,7 @@ export function ServiceFormDrawer(props: {
           type="warning"
           showIcon
           title={t('services.envEditBlocked')}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
         />
       ) : null}
       <Form form={form} layout="vertical">

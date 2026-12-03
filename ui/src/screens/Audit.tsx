@@ -1,5 +1,6 @@
 import { Tabs, Typography } from 'antd';
 import type { Reporter } from '../components/FailureAlert';
+import { scrollToTop } from '../utils/scroll';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
 import { ChainCard } from './audit/ChainCard';
@@ -27,7 +28,7 @@ export function AuditScreen(props: { report: Reporter }) {
   const section = sectionOf(segments[1]);
   const select = (next: string) => {
     navigate(next, true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop();
   };
 
   return (

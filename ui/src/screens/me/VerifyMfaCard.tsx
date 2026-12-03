@@ -31,7 +31,7 @@ export function VerifyMfaCard(props: {
           type="error"
           showIcon
           title={t(problem === 'invalid' ? 'mfaVerify.invalid' : 'mfaVerify.replayed')}
-          style={{ marginBottom: 16 }}
+          style={{ marginBottom: 'var(--lp-space-4)' }}
         />
       ) : null}
       <Form layout="vertical" onFinish={submit} disabled={props.busy}>
@@ -47,7 +47,7 @@ export function VerifyMfaCard(props: {
             maxLength={6}
           />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Space>
             <Button type="primary" htmlType="submit" loading={props.busy}>
               {t('mfaVerify.submit')}

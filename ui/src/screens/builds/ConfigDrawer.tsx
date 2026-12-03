@@ -266,7 +266,7 @@ export function ConfigDrawer(props: {
           <Button onClick={props.onClose}>{t('common.cancel')}</Button>
         </Space>
         {props.repositories.length === 0 ? (
-          <Typography.Paragraph type="warning" style={{ marginTop: 12 }}>
+          <Typography.Paragraph type="warning" style={{ marginTop: 'var(--lp-space-3)' }}>
             {t('builds.configs.noRepository')}
           </Typography.Paragraph>
         ) : null}

@@ -50,7 +50,11 @@ pnpm clone:check                       # jscpd：100 token / 5 行，重复行�
 手动跑同一批断言（例如在没装 Chrome 的机器上改用一台已经开着的 Chrome）时，控制面与 Chrome 仍按老办法准备；脚本会先试 `LIGHTNINGPOM_E2E_CDP`（缺省 `http://127.0.0.1:9222`），连不上再自己启动本机 Chrome：
 
 ```bash
-# 1) 控制面，带引导管理员（与第 3 步的凭据同名）
+# 1) 控制面，带引导管理员（与第 3 步的凭据同名）。
+# 手动复现门禁请用全新临时库：已有库的 localadmin 口令可能不是本次环境变量值，登录会被拒。
+# graph-editor 能力默认关闭；第 5 条编辑用例会检查图编辑器画布，所以手动跑也要显式打开。
+LIGHTNINGPOM_DB='jdbc:sqlite:/absolute/path/to/lightningpom-e2e.db' \
+LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED=true \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=localadmin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
   java -jar next-control-plane/target/next-control-plane-0.2.1-exec.jar --server.port=18081

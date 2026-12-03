@@ -22,7 +22,7 @@ export function RepositorySection(props: {
       <Typography.Paragraph type="secondary">
         {t('builds.repositories.explainer')}
       </Typography.Paragraph>
-      <Space style={{ marginBottom: 12 }}>
+      <Space style={{ marginBottom: 'var(--lp-space-3)' }}>
         {/* Recording a repository credential is owner-only on the control plane; hiding the door keeps an
             operator from a button that can only answer 403. */}
         <Can action="MANAGE_BUILD_REPOSITORY">
@@ -67,11 +67,11 @@ export function ConfigSection(props: {
   const configs = props.page?.records ?? null;
   return (
     <>
-      <Typography.Title level={5} style={{ marginTop: 24 }}>
+      <Typography.Title level={5} style={{ marginTop: 'var(--lp-space-6)' }}>
         {t('builds.configs.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary">{t('builds.configs.explainer')}</Typography.Paragraph>
-      <Space style={{ marginBottom: 12 }}>
+      <Space style={{ marginBottom: 'var(--lp-space-3)' }}>
         <Can button="builds.create">
           <Button
             size="small"

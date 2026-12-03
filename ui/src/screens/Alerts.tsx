@@ -1,4 +1,5 @@
 import { AlertOutlined } from '@ant-design/icons';
+import { scrollToTop } from '../utils/scroll';
 import { Card, Modal, Space } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -47,6 +48,10 @@ function alertSectionOf(value: string | undefined): AlertSection {
     : 'rules';
 }
 
+function deliveryStatusOf(value: string | undefined): AlertDeliveryView['status'] | null {
+  return value === 'PENDING' || value === 'SENT' || value === 'DEAD' ? value : null;
+}
+
 /**
  * The alert console: rules, their transition log, channels and the delivery queue. Every route is one the
  * backend already guards; the screen adds no evaluation, it only calls preview (the shared predicate core) and
@@ -63,7 +68,7 @@ export function AlertsScreen(props: { report: Reporter }) {
   const tab = alertSectionOf(segments[1]);
   const selectTab = (next: string) => {
     navigate(alertSectionOf(next), true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop();
   };
   const canWriteRules = permissions.can('MANAGE_ALERTS');
   const canWriteChannels = permissions.can('MANAGE_ALERT_CHANNELS');
@@ -134,6 +139,17 @@ export function AlertsScreen(props: { report: Reporter }) {
   const channels = channelsRead.page;
   const events = eventsRead.page;
   const deliveries = deliveriesRead.page;
+  // Home's attention links address the queue by status: `#/alerts/deliveries/status/DEAD`.
+  // Keeping the filter in the fragment makes the hand-over link reload-stable and Back-correct.
+  const deliveryStatus =
+    tab === 'deliveries' && segments[2] === 'status' ? deliveryStatusOf(segments[3]) : null;
+  const visibleDeliveries = useMemo(
+    () =>
+      deliveryStatus === null
+        ? (deliveries?.records ?? [])
+        : (deliveries?.records ?? []).filter((row) => row.status === deliveryStatus),
+    [deliveries, deliveryStatus],
+  );
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<{ open: boolean; editing: AlertRuleView | null }>({
     open: false,
@@ -354,6 +370,11 @@ export function AlertsScreen(props: { report: Reporter }) {
             channelsRead.setPageSize(size);
           }}
           deliveries={deliveries}
+          visibleDeliveries={visibleDeliveries}
+          deliveryStatus={deliveryStatus}
+          onDeliveryStatusChange={(next) => {
+            navigate(next === null ? 'deliveries' : `deliveries/status/${next}`, true);
+          }}
           deliveryColumns={deliveryColumns}
           onDeliveriesPage={(current, size) => {
             deliveriesRead.setPageNo(current);

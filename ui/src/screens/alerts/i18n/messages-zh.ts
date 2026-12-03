@@ -61,6 +61,13 @@ export const alertsZh = {
   'alerts.channels.empty': '这个租户还没有告警通道',
   'alerts.deliveries.unread': '没读到投递记录',
   'alerts.deliveries.empty': '这个租户还没有投递记录',
+  'alerts.deliveries.filterStatus': '按状态筛选',
+  'alerts.deliveries.status.PENDING': '待投递',
+  'alerts.deliveries.status.DEAD': '死信',
+  'alerts.deliveries.status.SENT': '已发送',
+  'alerts.deliveries.filterScoped':
+    '状态筛选只作用于已载入的页：本页 {matched} / {total} 条命中，翻页后按新页重新命中。',
+  'alerts.deliveries.filterNoMatch': '本页没有符合该状态的投递；翻页或清除筛选可查看其他记录。',
   'alerts.previewTitle': '{name} 的试算',
   'alerts.previewIncomplete': '快照不完整，UNKNOWN 表示无法判定，不是未触发。',
   'alerts.save': '保存',

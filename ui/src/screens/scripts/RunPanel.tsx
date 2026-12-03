@@ -227,7 +227,7 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
         {t(props.script.kind === 'ARGV' ? 'scripts.runArgvHint' : 'scripts.runBodyHint')}
       </Typography.Paragraph>
       <pre style={{ ...BODY_STYLE, maxHeight: 180 }}>{props.script.body}</pre>
@@ -305,7 +305,7 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         >
           <InputNumber min={1} max={600_000} style={{ width: 240 }} />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           {/* Running a script dispatches a command on a machine, so the same door that guards the machine
               console guards this form's submit. The gate wraps a single control: a form item injects its
               value into one child, and a fragment in between would swallow that. */}
@@ -377,7 +377,7 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
               {when(result.createdAtEpochMillis)}
             </Descriptions.Item>
           </Descriptions>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
             {t('result.explainer')}
           </Typography.Paragraph>
         </Card>

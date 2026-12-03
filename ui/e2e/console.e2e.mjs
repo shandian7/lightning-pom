@@ -360,10 +360,12 @@ test('the pipeline page lists a definition created through the API', async (t) =
     assert.match(await content.textContent(), /0 0 \* \* \*/);
     await content.getByText('定义版本').waitFor({ timeout: 15_000 });
 
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      content.getByRole('button', { name: /导出 JSON/ }).click(),
-    ]);
+    // Export moved behind the definition header's More menu when the action hierarchy was flattened.
+    const more = content.getByRole('button', { name: '更多' });
+    await more.hover();
+    const exportJson = page.getByRole('menuitem', { name: /导出 JSON/ });
+    await exportJson.waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), exportJson.click()]);
     assert.match(download.suggestedFilename(), /\.json$/);
 
     await content.getByRole('button', { name: /编\s*辑/ }).click();

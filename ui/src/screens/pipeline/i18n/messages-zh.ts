@@ -18,6 +18,8 @@ export const pipelineZh = {
   'menu.pipelines.templates': '管理流水线模板',
   'menu.pipelines.quota': '管理准入与配额',
   'pipelines.title': '流水线',
+  'pipelines.titleDetail': '流水线定义',
+  'pipelines.titleRun': '流水线运行',
   'pipelines.create': '新建流水线',
   'pipelines.edit': '编辑',
   'pipelines.copy': '复制',

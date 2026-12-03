@@ -1,6 +1,7 @@
-import { Table, type TableProps } from 'antd';
+import { Grid, Table, type TableProps } from 'antd';
 import { useMemo, type ReactNode } from 'react';
-import { useTablePreferences } from '../hooks/useTablePreferences';
+import { usePreferenceScope } from '../preferences/PreferenceScope';
+import { hasStoredTablePreferences, useTablePreferences } from '../hooks/useTablePreferences';
 import { t, type MessageKey } from '../i18n/i18n';
 import { ListSkeleton } from './ListSkeleton';
 import { TableToolbar, type ColumnOption } from './TableToolbar';
@@ -81,6 +82,12 @@ export function ReadableTable<T extends object>(
   // fallback stays for `tableUi={false}` dialog tables and for tests that only exercise rendering.
   const derivedId = tableId ?? ids.join('|');
   const { prefs, update, reset } = useTablePreferences(derivedId);
+  const scope = usePreferenceScope();
+  const screens = Grid.useBreakpoint();
+  // A first-time phone reader gets cards instead of a wide table; once the operator explicitly chooses,
+  // that saved choice wins on every viewport.
+  const view =
+    screens.sm === false && !hasStoredTablePreferences(derivedId, scope) ? 'cards' : prefs.view;
 
   // A caller's `size` used to win because rest was spread last; the density preference now wins instead, while
   // every other caller prop still passes through untouched.
@@ -121,7 +128,7 @@ export function ReadableTable<T extends object>(
   const firstReadPending = reading === null && loading;
 
   const body =
-    tableUi && prefs.view === 'cards' ? (
+    tableUi && view === 'cards' ? (
       <TableViewCards<T>
         reading={reading}
         loading={loading}
@@ -155,7 +162,7 @@ export function ReadableTable<T extends object>(
     <>
       <TableToolbar
         columns={options}
-        prefs={prefs}
+        prefs={{ ...prefs, view }}
         update={update}
         reset={reset}
         extra={toolbarExtra}

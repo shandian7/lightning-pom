@@ -61,6 +61,14 @@ export const alertsEn = {
   'alerts.channels.empty': 'This tenant has no alert channels yet',
   'alerts.deliveries.unread': 'Could not read the delivery queue',
   'alerts.deliveries.empty': 'This tenant has no deliveries yet',
+  'alerts.deliveries.filterStatus': 'Filter by state',
+  'alerts.deliveries.status.PENDING': 'Pending',
+  'alerts.deliveries.status.DEAD': 'Dead',
+  'alerts.deliveries.status.SENT': 'Sent',
+  'alerts.deliveries.filterScoped':
+    'The state filter applies within the loaded page: {matched} of {total} records on this page match; pages load unfiltered.',
+  'alerts.deliveries.filterNoMatch':
+    'No delivery on this page matches that state; page through or clear the filter to see the rest.',
   'alerts.previewTitle': 'Preview of {name}',
   'alerts.previewIncomplete':
     'The snapshot is incomplete: UNKNOWN means "cannot tell", not "clear".',

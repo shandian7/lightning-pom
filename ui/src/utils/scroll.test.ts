@@ -1,0 +1,33 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { prefersReducedMotion, scrollElementIntoView, scrollToTop } from './scroll';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('reduced-motion aware scrolling', () => {
+  it('uses instant movement when the operator asked for reduced motion', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      media: '(prefers-reduced-motion: reduce)',
+    } as MediaQueryList);
+    const top = vi.fn();
+    vi.spyOn(window, 'scrollTo').mockImplementation(top as typeof window.scrollTo);
+
+    expect(prefersReducedMotion()).toBe(true);
+    scrollToTop();
+    expect(top).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+  });
+
+  it('keeps smooth scrolling as the default preference', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: false,
+      media: '(prefers-reduced-motion: reduce)',
+    } as MediaQueryList);
+    const intoView = vi.fn();
+    const element = { scrollIntoView: intoView } as unknown as Element;
+
+    scrollElementIntoView(element);
+    expect(intoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+  });
+});

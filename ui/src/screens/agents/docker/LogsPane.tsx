@@ -123,12 +123,12 @@ export function LogsPane(props: { agent: Agent; report: Reporter }) {
       <pre
         ref={preRef}
         style={{
-          margin: 0,
-          padding: 8,
+          margin: 'var(--lp-space-0)',
+          padding: 'var(--lp-space-2)',
           maxHeight: 360,
           overflow: 'auto',
           background: 'rgba(128,128,128,0.08)',
-          fontSize: 12,
+          fontSize: 'var(--lp-font-xs)',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',
         }}

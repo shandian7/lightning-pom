@@ -389,21 +389,21 @@ function StateTags(props: { service: ConstantServiceView }) {
     <Space size={4} wrap>
       <Tag color={color}>{runtime.actualState}</Tag>
       {health !== 'UNKNOWN' ? <Tag color={healthColor(health)}>{health}</Tag> : null}
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+      <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
         {runtime.desiredState}
       </Typography.Text>
       {runtime.pid !== null ? (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           pid {runtime.pid}
         </Typography.Text>
       ) : null}
       {runtime.lastError !== null ? (
-        <Typography.Text type="danger" style={{ fontSize: 12 }}>
+        <Typography.Text type="danger" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {runtime.lastError}
         </Typography.Text>
       ) : null}
       {runtime.probeError !== null ? (
-        <Typography.Text type="danger" style={{ fontSize: 12 }}>
+        <Typography.Text type="danger" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {runtime.probeError}
         </Typography.Text>
       ) : null}

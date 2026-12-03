@@ -162,8 +162,8 @@ export function TableToolbar(props: {
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: 8,
-        marginBottom: 8,
+        gap: 'var(--lp-space-2)',
+        marginBottom: 'var(--lp-space-2)',
       }}
     >
       <Space size={8} wrap>

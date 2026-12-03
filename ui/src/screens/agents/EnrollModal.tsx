@@ -95,12 +95,20 @@ export function EnrollModal(props: { open: boolean; onClose: () => void; report:
       </Form>
       {minted !== null ? (
         <Card size="small" title={t('enroll.minted.title')}>
-          <Alert type="warning" showIcon title={t('enroll.once')} style={{ marginBottom: 12 }} />
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+          <Alert
+            type="warning"
+            showIcon
+            title={t('enroll.once')}
+            style={{ marginBottom: 'var(--lp-space-3)' }}
+          />
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-2)' }}>
             {t('enroll.replaces')}
           </Typography.Paragraph>
-          <Typography.Paragraph copyable={{ text: minted.code }} style={{ marginBottom: 8 }}>
-            <Typography.Text code style={{ fontSize: 16 }}>
+          <Typography.Paragraph
+            copyable={{ text: minted.code }}
+            style={{ marginBottom: 'var(--lp-space-2)' }}
+          >
+            <Typography.Text code style={{ fontSize: 'var(--lp-font-lg)' }}>
               {minted.code}
             </Typography.Text>
           </Typography.Paragraph>
@@ -111,7 +119,7 @@ export function EnrollModal(props: { open: boolean; onClose: () => void; report:
           </Descriptions>
         </Card>
       ) : (
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
           {t('enroll.noCode')}
         </Typography.Paragraph>
       )}

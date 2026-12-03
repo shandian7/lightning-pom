@@ -62,7 +62,7 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
           type="success"
           showIcon
           closable
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
           onClose={() => {
             setCreated(null);
             setCreatedPassword(null);
@@ -142,7 +142,7 @@ export function AccountsCard(props: { report: Reporter; onCreated: () => void })
             options={TENANT_ROLES.map((role) => ({ label: role, value: role }))}
           />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Button type="primary" htmlType="submit" loading={busy}>
             {t('org.accounts.create')}
           </Button>

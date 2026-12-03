@@ -74,7 +74,7 @@ export function UsageCard(props: { report: Reporter }) {
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('usage.empty')} />
       ) : (
         <>
-          <Descriptions size="small" column={5} style={{ marginBottom: 12 }}>
+          <Descriptions size="small" column={5} style={{ marginBottom: 'var(--lp-space-3)' }}>
             <Descriptions.Item label={t('usage.agents')}>{view.current.agents}</Descriptions.Item>
             <Descriptions.Item label={t('usage.scripts')}>{view.current.scripts}</Descriptions.Item>
             <Descriptions.Item label={t('usage.builds')}>{view.current.builds}</Descriptions.Item>
@@ -94,7 +94,7 @@ export function UsageCard(props: { report: Reporter }) {
             emptyText={t('usage.empty')}
             scroll={{ y: 260 }}
           />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
             {t('usage.explainer')}
           </Typography.Text>
         </>

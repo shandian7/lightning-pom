@@ -8,7 +8,9 @@ import {
   type RoleScopeBody,
   type RoleView,
 } from '../../api/api';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import type { Reporter } from '../../components/FailureAlert';
 import { rolePageLabel } from './roleLabels';
 
@@ -20,6 +22,15 @@ type EditorValues = {
   actions: string[];
   template: string;
 };
+
+function snapshot(values: Partial<EditorValues> | undefined): EditorValues {
+  return {
+    slug: values?.slug ?? '',
+    menus: values?.menus ?? [],
+    actions: values?.actions ?? [],
+    template: values?.template ?? '',
+  };
+}
 
 function scopeBodies(role: RoleView): RoleScopeBody[] {
   return Object.entries(role.scopes).map(([resourceType, scope]) => ({
@@ -105,13 +116,30 @@ export function RoleEditor(props: {
   report: Reporter;
 }) {
   const { message } = AntApp.useApp();
-  const onWrite = props.report('org-role-write');
+  const writeFailure = useLocalWriteFailure(props.report, 'org-role-write');
   const [form] = Form.useForm<EditorValues>();
   const [saving, setSaving] = useState(false);
   const [template, setTemplate] = useState<string | null>(null);
   // Stored actions that no old menu required, plus actions the operator adds by hand. Menu-derived
   // actions stay with their menu; everything already granted survives until the operator removes it.
   const [manualActions, setManualActions] = useState<Set<string>>(new Set());
+  // The same four fields the form owns are compared with the role that opened it. A change back to the
+  // stored value is not dirty again, and a new role starts from empty rather than from whichever role
+  // happened to be open before.
+  const watched = Form.useWatch([], form);
+  const dirty =
+    props.open &&
+    (form.isFieldsTouched() ||
+      JSON.stringify(snapshot(watched)) !==
+        JSON.stringify(
+          snapshot({
+            slug: props.role?.slug ?? '',
+            menus: props.role?.menus ?? [],
+            actions: props.role?.actions ?? [],
+            template: '',
+          }),
+        ));
+  const requestClose = useDirtyClose(dirty, props.onClose);
 
   const menuByCode = new Map(props.menus.map((menu) => [menu.code, menu]));
 
@@ -213,10 +241,10 @@ export function RoleEditor(props: {
         });
     setSaving(false);
     if (isFailure(answer)) {
-      onWrite(answer);
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     message.success(t('org.roles.editor.saved'));
     props.onSaved();
   };
@@ -230,16 +258,17 @@ export function RoleEditor(props: {
           ? t('org.roles.editor.createTitle')
           : t('org.roles.editor.editTitle', { slug: props.role.slug })
       }
-      onClose={props.onClose}
+      onClose={requestClose}
       footer={
         <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <Button onClick={props.onClose}>{t('common.cancel')}</Button>
+          <Button onClick={requestClose}>{t('common.cancel')}</Button>
           <Button type="primary" loading={saving} onClick={() => form.submit()}>
             {t('org.roles.editor.save')}
           </Button>
         </Space>
       }
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Form form={form} layout="vertical" onFinish={submit} disabled={saving}>
         <Form.Item
           name="slug"
@@ -301,13 +330,13 @@ export function RoleEditor(props: {
           </Form.Item>
         ) : null}
 
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-2)' }}>
           {t('org.roles.editor.scopesHint')}
         </Typography.Paragraph>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('org.roles.editor.scopes')}
         </Typography.Text>
-        <Space size={[4, 4]} wrap style={{ marginTop: 6 }}>
+        <Space size={[4, 4]} wrap style={{ marginTop: 'calc(var(--lp-space-1) + 2px)' }}>
           {chosenTemplate === null
             ? null
             : Object.entries(chosenTemplate.scopes).map(([type, scope]) => (

@@ -562,7 +562,7 @@ export function ChainCard(props: { report: Reporter }) {
         failures={[readFailures.window, readFailures.health]}
         onRetry={() => void refresh()}
       />
-      <Space size={8} wrap style={{ marginBottom: 12 }}>
+      <Space size={8} wrap style={{ marginBottom: 'var(--lp-space-3)' }}>
         {intact ? (
           <Tag color="green">{t('chain.pageIntact')}</Tag>
         ) : (
@@ -591,7 +591,7 @@ export function ChainCard(props: { report: Reporter }) {
           </>
         )}
       </Space>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ marginTop: 'var(--lp-space-0)' }}>
         {t(mode === 'head' ? 'chain.headExplainer' : 'chain.coverage')}
       </Typography.Paragraph>
       {loading && entries === null ? (
@@ -617,7 +617,9 @@ export function ChainCard(props: { report: Reporter }) {
                   </Typography.Text>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('common.detail')}>
-                  <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                  <Typography.Paragraph
+                    style={{ marginBottom: 'var(--lp-space-0)', whiteSpace: 'pre-wrap' }}
+                  >
                     {row.detail.length > 0 ? row.detail : t('common.empty')}
                   </Typography.Paragraph>
                 </Descriptions.Item>

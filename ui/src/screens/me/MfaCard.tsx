@@ -75,7 +75,7 @@ export function MfaCard(props: { report: Reporter }) {
           showIcon
           closable
           title={notice}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
           onClose={() => setNotice(null)}
         />
       ) : null}
@@ -96,7 +96,7 @@ export function MfaCard(props: { report: Reporter }) {
           </Space>
           {status.enrolled ? (
             status.required ? (
-              <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
                 {t('mfa.requiredCannotDisable')}
               </Typography.Paragraph>
             ) : (
@@ -109,7 +109,7 @@ export function MfaCard(props: { report: Reporter }) {
                 >
                   <Input autoComplete="one-time-code" inputMode="numeric" maxLength={6} />
                 </Form.Item>
-                <Form.Item style={{ marginBottom: 0 }}>
+                <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
                   <Button danger htmlType="submit" loading={busy}>
                     {t('mfa.disable')}
                   </Button>

@@ -309,14 +309,31 @@ export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
           {issues.length === 0 ? (
             <Typography.Text type="success">{t('pipelines.graph.valid')}</Typography.Text>
           ) : null}
-          {issues.map((issue) => (
-            <Alert
-              key={`${issue.level}:${issue.stageKey ?? ''}:${issue.message}`}
-              type={issue.level === 'error' ? 'error' : 'warning'}
-              showIcon
-              title={issue.message}
-            />
-          ))}
+          {issues.map((issue) => {
+            const key = `${issue.level}:${issue.stageKey ?? ''}:${issue.message}`;
+            if (issue.stageKey !== undefined) {
+              // Every validation answer has a non-pointer way to reach the fix: the message itself
+              // selects the offending stage so its card and dependency form come into view.
+              return (
+                <Button
+                  key={key}
+                  type="link"
+                  danger={issue.level === 'error'}
+                  onClick={() => select([issue.stageKey as string])}
+                >
+                  {issue.message}
+                </Button>
+              );
+            }
+            return (
+              <Alert
+                key={key}
+                type={issue.level === 'error' ? 'error' : 'warning'}
+                showIcon
+                title={issue.message}
+              />
+            );
+          })}
         </div>
       </div>
     </div>

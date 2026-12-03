@@ -12,6 +12,7 @@ import {
   type AssetWritten,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { t } from '../../i18n/i18n';
 import { join, rwxOf } from './paths';
 
@@ -30,7 +31,7 @@ export function NewDirModal(props: {
   onCreated: (name: string) => void;
 }) {
   const { assetId, directory, open, report, onClose, onCreated } = props;
-  const onWrite = report('asset-files-write');
+  const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -54,12 +55,12 @@ export function NewDirModal(props: {
     const answer = await mkdirAssetDirectory(assetId, join(directory, trimmed));
     setBusy(false);
     if (answer !== true) {
-      onWrite(answer);
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     onCreated(trimmed);
-  }, [assetId, busy, directory, name, onCreated, onWrite]);
+  }, [assetId, busy, directory, name, onCreated, writeFailure.note]);
 
   return (
     <Modal
@@ -71,6 +72,7 @@ export function NewDirModal(props: {
       onOk={() => void create()}
       onCancel={onClose}
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Input
         value={name}
         placeholder={t('assets.files.newDirName')}
@@ -90,7 +92,7 @@ export function RenameModal(props: {
   onRenamed: (from: string, to: string) => void;
 }) {
   const { assetId, directory, entry, report, onClose, onRenamed } = props;
-  const onWrite = report('asset-files-write');
+  const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -111,12 +113,12 @@ export function RenameModal(props: {
     const answer = await renameAssetEntry(assetId, join(directory, entry.name), newName.trim());
     setBusy(false);
     if (answer !== true) {
-      onWrite(answer);
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     onRenamed(entry.name, newName.trim());
-  }, [assetId, busy, directory, entry, newName, onWrite, onRenamed]);
+  }, [assetId, busy, directory, entry, newName, writeFailure.note, onRenamed]);
 
   return (
     <Modal
@@ -129,6 +131,7 @@ export function RenameModal(props: {
       onOk={() => void rename()}
       onCancel={onClose}
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Input
         value={newName}
         onChange={(event) => setNewName(event.target.value)}
@@ -147,7 +150,7 @@ export function ChmodModal(props: {
   onDone: (name: string, mode: string) => void;
 }) {
   const { assetId, directory, entry, report, onClose, onDone } = props;
-  const onWrite = report('asset-files-write');
+  const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [mode, setMode] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -168,12 +171,12 @@ export function ChmodModal(props: {
     const answer = await chmodAssetEntry(assetId, join(directory, entry.name), `0${mode}`);
     setBusy(false);
     if (answer !== true) {
-      onWrite(answer);
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     onDone(entry.name, `0${mode}`);
-  }, [assetId, busy, directory, entry, mode, onDone, onWrite]);
+  }, [assetId, busy, directory, entry, mode, onDone, writeFailure.note]);
 
   return (
     <Modal
@@ -186,6 +189,7 @@ export function ChmodModal(props: {
       onOk={() => void chmod()}
       onCancel={onClose}
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Typography.Text type="secondary">
           {t('assets.files.chmodOwner', {
@@ -218,7 +222,7 @@ export function ExtractModal(props: {
   onDone: (report: AssetExtractReport) => void;
 }) {
   const { assetId, directory, entry, report, onClose, onDone } = props;
-  const onWrite = report('asset-files-write');
+  const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [target, setTarget] = useState('');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -248,12 +252,12 @@ export function ExtractModal(props: {
     );
     setBusy(false);
     if (isFailure(answer)) {
-      onWrite(answer);
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     onDone(answer);
-  }, [assetId, busy, directory, entry, onDone, onWrite, replace, target]);
+  }, [assetId, busy, directory, entry, onDone, writeFailure.note, replace, target]);
 
   return (
     <Modal
@@ -266,6 +270,7 @@ export function ExtractModal(props: {
       onOk={() => void extract()}
       onCancel={onClose}
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Typography.Text type="secondary">{t('assets.files.extractBody')}</Typography.Text>
         <Input
@@ -293,7 +298,7 @@ export function CompressModal(props: {
   onDone: (written: AssetWritten) => void;
 }) {
   const { assetId, directory, open, entries, report, onClose, onDone } = props;
-  const onWrite = report('asset-files-write');
+  const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [target, setTarget] = useState('');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -323,12 +328,12 @@ export function CompressModal(props: {
     );
     setBusy(false);
     if (isFailure(answer)) {
-      onWrite(answer);
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     onDone(answer);
-  }, [assetId, busy, directory, entries, onDone, onWrite, replace, target]);
+  }, [assetId, busy, directory, entries, onDone, writeFailure.note, replace, target]);
 
   return (
     <Modal
@@ -341,6 +346,7 @@ export function CompressModal(props: {
       onOk={() => void compress()}
       onCancel={onClose}
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Typography.Text type="secondary">{t('assets.files.compressBody')}</Typography.Text>
         <Input

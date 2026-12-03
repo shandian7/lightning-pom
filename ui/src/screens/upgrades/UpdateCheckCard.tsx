@@ -107,7 +107,7 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
       extra={
         <Space size={8}>
           {view === null ? null : (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
               {t('upgrades.check.checkedAt', { at: whenShort(view.checkedAt) })}
             </Typography.Text>
           )}

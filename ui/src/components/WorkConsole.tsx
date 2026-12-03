@@ -1,6 +1,7 @@
 import { Alert, Button, Drawer, Grid, Layout, Result, Spin } from 'antd';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import type { Failure, Principal } from '../api/api';
+import { useFocusableTableScroll } from '../hooks/useFocusableTableScroll';
 import { useTabVisibility } from '../hooks/useTabVisibility';
 import { t } from '../i18n/i18n';
 import { usePermissions } from '../permissions/PermissionProvider';
@@ -40,6 +41,8 @@ const WIDE_TABS = new Set<string>(WIDE_TAB_LIST);
 export function WorkConsole(props: {
   who: Principal;
   tab: Tab;
+  /** Full fragment; a screen's sub-route is also a focus change for keyboard and screen readers. */
+  routeKey: string;
   onSelectTab: (next: Tab, replace?: boolean) => void;
   /** Bumped when the platform came back, so the screen on display refetches instead of showing pre-restart data. */
   revision: number;
@@ -62,6 +65,7 @@ export function WorkConsole(props: {
 function ConsoleBody(props: {
   who: Principal;
   tab: Tab;
+  routeKey: string;
   onSelectTab: (next: Tab, replace?: boolean) => void;
   /** Bumped when the platform came back, so the screen on display refetches instead of showing pre-restart data. */
   revision: number;
@@ -94,9 +98,10 @@ function ConsoleBody(props: {
   // Switching tabs replaces the whole content subtree. Without moving focus with it, a keyboard or
   // screen-reader operator stays on the menu item and the new screen announces nothing.
   const contentRef = useRef<HTMLElement>(null);
+  useFocusableTableScroll();
   useEffect(() => {
     contentRef.current?.focus({ preventScroll: true });
-  }, [props.tab]);
+  }, [props.tab, props.routeKey]);
 
   // The skip link focuses the content region directly. Following the href would write `#lp-main` into the
   // fragment, and the router reads every fragment as a screen name - the jump would bounce to Home.

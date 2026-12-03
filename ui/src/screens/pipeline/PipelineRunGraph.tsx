@@ -1,5 +1,6 @@
 import { Alert, Button, Card, Descriptions, Space, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { scrollElementIntoView } from '../../utils/scroll';
 import {
   getPipelineGraph,
   isFailure,
@@ -343,7 +344,12 @@ export function PipelineRunGraph(props: {
               {incomingEdges.length ? (
                 <div>
                   <Typography.Text strong>{t('pipelines.graph.whyNotRun')}</Typography.Text>
-                  <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                  <ul
+                    style={{
+                      margin: 'var(--lp-space-1) 0 0',
+                      paddingLeft: 'calc(var(--lp-space-4) + 2px)',
+                    }}
+                  >
                     {incomingEdges.map((edge) => (
                       <li key={edge.id}>
                         {edge.fromStageKey} — {whenLabel(edge.when)} ·{' '}
@@ -360,7 +366,7 @@ export function PipelineRunGraph(props: {
                 </div>
               ) : null}
               <Typography.Text strong>outputs</Typography.Text>
-              <pre style={{ maxHeight: 160, overflow: 'auto', margin: 0 }}>
+              <pre style={{ maxHeight: 160, overflow: 'auto', margin: 'var(--lp-space-0)' }}>
                 {JSON.stringify(selected.outputs, null, 2)}
               </pre>
               <Space>
@@ -369,9 +375,7 @@ export function PipelineRunGraph(props: {
                 </Button>
                 <Button
                   onClick={() =>
-                    document
-                      .getElementById('pipeline-artifacts')
-                      ?.scrollIntoView({ behavior: 'smooth' })
+                    scrollElementIntoView(document.getElementById('pipeline-artifacts'))
                   }
                 >
                   {t('pipelines.artifacts')}

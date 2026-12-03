@@ -196,6 +196,14 @@ describe('the alert console', () => {
     expect(calls.some((call) => call.url.includes('/resend'))).toBe(true);
   });
 
+  it('restores the delivery status from the home attention link', async () => {
+    window.location.hash = '#/alerts/deliveries/status/DEAD';
+    render(<AlertsScreen report={report} />);
+
+    expect(await screen.findByText(/状态筛选只作用于已载入的页/)).toBeTruthy();
+    expect(screen.getByText(/本页 1 \/ 1 条命中/)).toBeTruthy();
+  });
+
   it('keeps a refused rules read on the rules pane and retries it there', async () => {
     refuseRules = true;
     render(<AlertsScreen report={report} />);

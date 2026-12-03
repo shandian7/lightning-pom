@@ -118,7 +118,7 @@ function CrossTenantRunPanel(props: {
         {props.run.outputsAllowed ? (
           <div>
             <Typography.Text strong>outputs</Typography.Text>
-            <pre style={{ maxHeight: 240, overflow: 'auto', margin: '4px 0 0' }}>
+            <pre style={{ maxHeight: 240, overflow: 'auto', margin: 'var(--lp-space-1) 0 0' }}>
               {JSON.stringify(props.run.outputs, null, 2)}
             </pre>
           </div>
@@ -928,7 +928,7 @@ function StageLogModal(props: {
       ) : null}
       {/* A transcript can be a few thousand lines; an unbounded <pre> pushes the close button off screen
           and makes the page itself the scroll container. The toolbar is what makes a long log usable. */}
-      <Space size={8} wrap style={{ marginBottom: 8 }}>
+      <Space size={8} wrap style={{ marginBottom: 'var(--lp-space-2)' }}>
         <Button size="small" onClick={() => void copyLogs()}>
           {t('common.copy')}
         </Button>

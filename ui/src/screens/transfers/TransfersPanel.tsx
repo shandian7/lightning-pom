@@ -181,7 +181,7 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
           type="info"
           showIcon
           title={t('ledger.noPushChannel')}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
         />
         {cancelled !== null ? (
           <Alert
@@ -190,11 +190,11 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
             closable
             title={t('ledger.cancelled')}
             description={cancelled.detail}
-            style={{ marginBottom: 12 }}
+            style={{ marginBottom: 'var(--lp-space-3)' }}
             onClose={() => setCancelled(null)}
           />
         ) : null}
-        <Space style={{ marginBottom: 12 }}>
+        <Space style={{ marginBottom: 'var(--lp-space-3)' }}>
           <Input
             placeholder={t('ledger.cancelReason')}
             value={reason}

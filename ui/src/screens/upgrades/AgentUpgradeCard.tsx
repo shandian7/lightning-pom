@@ -88,6 +88,7 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
       <Flex align="center" gap={12} wrap>
         <Select
           style={{ minWidth: 300 }}
+          aria-label={t('upgrade.agentPicker.placeholder')}
           showSearch={{
             filterOption: (input, option) =>
               String(option?.label ?? '')

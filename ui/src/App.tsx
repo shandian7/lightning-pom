@@ -10,7 +10,7 @@ import { t, useUiLocale, type Locale, type MessageKey } from './i18n/i18n';
 import { PermissionProvider } from './permissions/PermissionProvider';
 import { SignInGate } from './screens/SignInGate';
 import { themeTokens, useUiTheme } from './theme';
-import { type Tab, tabFromHash } from './tabs';
+import { type Tab, tabFromHash, routeFromHash } from './tabs';
 
 export { TABS, tabFromHash } from './tabs';
 export type { Tab } from './tabs';
@@ -91,6 +91,9 @@ function Console(props: {
       ? 'me'
       : tabFromHash(window.location.hash),
   );
+  // The full fragment, not just the tab: a screen's sub-route also changes what the operator is
+  // reading, so it belongs in the title and in the content region's focus move.
+  const [hash, setHash] = useState(() => window.location.hash);
   // The nav drawer belongs to the signed-in stage: below 768px the console has no sidebar left to show,
   // so the header carries the only way in. Dropping the session must drop the open drawer with it, or
   // the next sign-in would arrive with the navigation already spread over the gate.
@@ -103,7 +106,10 @@ function Console(props: {
   const closeNav = useCallback(() => setNavOpen(false), []);
 
   useEffect(() => {
-    const sync = () => setTab(tabFromHash(window.location.hash));
+    const sync = () => {
+      setTab(tabFromHash(window.location.hash));
+      setHash(window.location.hash);
+    };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -112,8 +118,24 @@ function Console(props: {
   // title, and every screen used to share the console's one name. The locale re-runs this so a language
   // switch never leaves a stale title behind.
   useEffect(() => {
-    document.title = `${t(TAB_TITLE[tab])} · ${t('app.title')}`;
-  }, [tab, props.locale]);
+    let titleKey: MessageKey = TAB_TITLE[tab];
+    if (tab === 'pipelines') {
+      const segments = routeFromHash(hash);
+      const listRoute = segments[1] === 'list';
+      const runRoute = segments[1] === 'runs';
+      const detail = listRoute ? segments[5] : segments[1];
+      const run = listRoute ? segments[6] : segments[3];
+      if ((runRoute && segments[2] !== undefined) || (listRoute && run !== undefined)) {
+        titleKey = 'pipelines.titleRun';
+      } else if (
+        detail !== undefined &&
+        !['templates', 'grants', 'admission', 'list'].includes(detail)
+      ) {
+        titleKey = 'pipelines.titleDetail';
+      }
+    }
+    document.title = `${t(titleKey)} · ${t('app.title')}`;
+  }, [tab, hash, props.locale]);
 
   const clearFailures = machine.clearFailures;
   const onSelectTab = useCallback(
@@ -171,6 +193,7 @@ function Console(props: {
         <WorkConsole
           who={screen.who}
           tab={tab}
+          routeKey={hash}
           onSelectTab={onSelectTab}
           revision={revision}
           reconnecting={reconnect.reconnecting}

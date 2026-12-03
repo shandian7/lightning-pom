@@ -265,7 +265,7 @@ export function FileBrowserCard(props: {
           }
         }}
       />
-      <Space size={4} wrap style={{ marginBottom: 8 }}>
+      <Space size={4} wrap style={{ marginBottom: 'var(--lp-space-2)' }}>
         <Button
           size="small"
           type="link"
@@ -320,7 +320,12 @@ export function FileBrowserCard(props: {
         }
       >
         {preview?.view.truncated ? (
-          <Alert type="warning" showIcon title={t('files.truncated')} style={{ marginBottom: 8 }} />
+          <Alert
+            type="warning"
+            showIcon
+            title={t('files.truncated')}
+            style={{ marginBottom: 'var(--lp-space-2)' }}
+          />
         ) : null}
         {preview?.view.binary ? (
           <Alert type="info" showIcon title={t('files.binary')} />

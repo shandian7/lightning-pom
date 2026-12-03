@@ -465,7 +465,6 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
         ref={svgRef}
         className="pipeline-graph-svg"
         viewBox={`${pan.x} ${pan.y} ${WIDTH / zoom} ${HEIGHT / zoom}`}
-        role="img"
         aria-label={props.label ?? 'Pipeline graph'}
         onPointerDown={beginBackground}
         onPointerMove={move}

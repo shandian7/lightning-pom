@@ -381,7 +381,7 @@ export function BatchDrawer(props: {
                 ))}
               </Space>
               {props.onRemoveAgent === undefined ? null : (
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
                   {t('batch.targetsHint')}
                 </Typography.Text>
               )}
@@ -419,14 +419,14 @@ export function BatchDrawer(props: {
                       <Form.Item
                         name={[field.name, 'name']}
                         rules={[{ required: true }, { pattern: /^[A-Za-z_][A-Za-z0-9_]*$/ }]}
-                        style={{ marginBottom: 0 }}
+                        style={{ marginBottom: 'var(--lp-space-0)' }}
                       >
                         <Input placeholder="NAME" style={{ width: 160 }} />
                       </Form.Item>
                       <Form.Item
                         name={[field.name, 'value']}
                         rules={[{ required: true }]}
-                        style={{ marginBottom: 0 }}
+                        style={{ marginBottom: 'var(--lp-space-0)' }}
                       >
                         <Input placeholder={t('batch.variableValue')} style={{ width: 260 }} />
                       </Form.Item>
@@ -451,14 +451,14 @@ export function BatchDrawer(props: {
                       <Form.Item
                         name={[field.name, 'name']}
                         rules={[{ required: true }, { pattern: /^[A-Za-z_][A-Za-z0-9_]*$/ }]}
-                        style={{ marginBottom: 0 }}
+                        style={{ marginBottom: 'var(--lp-space-0)' }}
                       >
                         <Input placeholder="NAME" style={{ width: 160 }} />
                       </Form.Item>
                       <Form.Item
                         name={[field.name, 'assetId']}
                         rules={[{ required: true }]}
-                        style={{ marginBottom: 0 }}
+                        style={{ marginBottom: 'var(--lp-space-0)' }}
                       >
                         <Input placeholder={t('batch.assetId')} style={{ width: 260 }} />
                       </Form.Item>

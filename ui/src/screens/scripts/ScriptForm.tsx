@@ -77,7 +77,7 @@ export function ScriptForm(props: {
         <Input />
       </Form.Item>
       <Typography.Paragraph type="secondary">{t('scripts.defaultArgsHint')}</Typography.Paragraph>
-      <Form.Item style={{ marginBottom: 0 }}>
+      <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
         <Space>
           <Button type="primary" htmlType="submit" loading={props.busy}>
             {props.submitLabel}

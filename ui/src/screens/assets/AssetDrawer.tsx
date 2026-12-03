@@ -132,7 +132,7 @@ export function AssetDrawer(props: {
         <Form.Item name="remark" label={t('assets.remark')}>
           <Input />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Button type="primary" htmlType="submit" loading={props.busy === 'save'}>
             {t('assets.save')}
           </Button>

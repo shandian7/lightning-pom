@@ -216,7 +216,7 @@ export function PipelineTriggers(props: { definitionId: string; report: Reporter
         <Alert
           type="warning"
           title={t('pipelines.triggers.secretWarning')}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
         />
         <Input.TextArea value={secret ?? ''} readOnly autoSize={{ minRows: 3, maxRows: 5 }} />
         <Typography.Text type="secondary">{t('pipelines.triggers.signature')}</Typography.Text>

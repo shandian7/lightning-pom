@@ -83,7 +83,7 @@ export function SimpleListsPane(props: {
       dataIndex: 'id',
       ellipsis: true,
       render: (id: string) => (
-        <Typography.Text code copyable={{ text: id }} style={{ fontSize: 12 }}>
+        <Typography.Text code copyable={{ text: id }} style={{ fontSize: 'var(--lp-font-xs)' }}>
           {id.slice(0, 12)}
         </Typography.Text>
       ),

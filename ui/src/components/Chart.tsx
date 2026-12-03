@@ -123,7 +123,7 @@ export function Chart(props: {
           backgroundColor: theme.tooltipBg,
           borderWidth: 0,
           padding: [8, 12],
-          textStyle: { color: theme.ink, fontSize: 12 },
+          textStyle: { color: theme.ink, fontSize: 'var(--lp-font-xs)' },
           extraCssText: 'box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.35); border-radius: 8px;',
           ...(option.tooltip ?? {}),
         },
@@ -151,7 +151,7 @@ export function Chart(props: {
   const empty = props.option === null;
 
   return (
-    <figure className={`lp-chart ${props.className ?? ''}`} style={{ margin: 0 }}>
+    <figure className={`lp-chart ${props.className ?? ''}`} style={{ margin: 'var(--lp-space-0)' }}>
       {/* The holder is mounted on the first render, before the screen's first read lands. Initialising
           ECharts in an effect with no dependencies is only sound while that holder exists at mount:
           returning an empty placeholder instead unmounted it, the effect never ran again, and every

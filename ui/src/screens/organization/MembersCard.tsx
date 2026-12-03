@@ -239,12 +239,12 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
           showIcon
           closable
           title={notice}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
           onClose={() => setNotice(null)}
         />
       ) : null}
       {writeFailure !== null && !shouldEscalate(writeFailure) ? (
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 'var(--lp-space-3)' }}>
           <FailureAlert failure={writeFailure} onClose={() => setWriteFailure(null)} />
         </div>
       ) : null}

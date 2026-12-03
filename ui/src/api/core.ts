@@ -306,6 +306,11 @@ const CODED = {
   INTERNAL_ERROR: { kind: 'unknown', detail: 'failure.code.internalError' },
   UPLOAD_TOO_LARGE: { kind: 'unknown', detail: 'failure.code.uploadTooLarge' },
   NAME_TAKEN: { kind: 'unknown', detail: 'failure.code.nameTaken' },
+  ROLE_ESCALATION: { kind: 'forbidden', detail: 'failure.code.roleEscalation' },
+  ROLE_SLUG_TAKEN: { kind: 'unknown', detail: 'failure.code.roleSlugTaken' },
+  ROLE_BUILTIN_IMMUTABLE: { kind: 'unknown', detail: 'failure.code.roleBuiltinImmutable' },
+  ROLE_VERSION_CONFLICT: { kind: 'unknown', detail: 'failure.code.roleVersionConflict' },
+  LAST_FULL_ROLE: { kind: 'forbidden', detail: 'failure.code.lastFullRole' },
   TENANT_EXISTS: { kind: 'unknown', detail: 'failure.code.tenantExists' },
   INVALID_REQUEST: { kind: 'unknown', detail: 'failure.code.invalidRequest' },
   INVITATION_INVALID: { kind: 'unknown', detail: 'failure.code.invitationInvalid' },
@@ -392,13 +397,8 @@ type DeliberatelyUnmappedCode =
   // Machine enrollment validates the presented SPKI before spending its code; this console never calls
   // that route, so the code travels in the contract without a screen-specific sentence here.
   | 'INVALID_AGENT_PUBLIC_KEY'
-  // D1's role-write screens are not in this console yet; the API exists, so the codes travel in the
-  // contract, but there is no button here to word them yet. Map them when the role screen lands.
-  | 'ROLE_ESCALATION'
-  | 'ROLE_SLUG_TAKEN'
-  | 'ROLE_BUILTIN_IMMUTABLE'
-  | 'ROLE_VERSION_CONFLICT'
-  | 'LAST_FULL_ROLE'
+  // Platform-admin bootstrap/demotion still travels through org membership writes rather than the
+  // role editor; keep it registered until that screen owns the sentence.
   | 'PLATFORM_ADMIN_ALREADY_EXISTS'
   | 'LAST_PLATFORM_ADMIN';
 /**

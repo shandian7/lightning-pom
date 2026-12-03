@@ -21,13 +21,16 @@ export function OwnTrailList(props: { reading: OwnTrail | Failure | null }) {
   }
   if (isFailure(props.reading)) {
     return (
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
         {t('me.trailUnavailable')}
       </Typography.Paragraph>
     );
   }
   const truncated = props.reading.complete ? null : (
-    <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+    <Typography.Paragraph
+      type="secondary"
+      style={{ marginTop: 'var(--lp-space-2)', marginBottom: 'var(--lp-space-0)' }}
+    >
       {t('me.trailTruncated', { read: props.reading.eventsRead })}
     </Typography.Paragraph>
   );
@@ -60,7 +63,7 @@ export function OwnTrailList(props: { reading: OwnTrail | Failure | null }) {
   ];
   return (
     <>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-2)' }}>
         {t('me.trailTitle')}
       </Typography.Paragraph>
       <Table

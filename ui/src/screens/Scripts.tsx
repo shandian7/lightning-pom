@@ -1,4 +1,5 @@
 import { CodeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { scrollToTop } from '../utils/scroll';
 import { Alert, Button, Card, Drawer, Flex, Form, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useMemo, useState } from 'react';
@@ -178,7 +179,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
         onCloseRun={() => navigate(`${detailId}/history`, true)}
         onSection={(next) => {
           navigate(`${detailId}/${next}`, true);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollToTop();
         }}
         onBack={() => {
           setListEpoch((value) => value + 1);
@@ -227,7 +228,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
         }
       >
         <Flex vertical gap={12}>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
             {t('scripts.explainer')}
           </Typography.Paragraph>
           {notice !== null ? (

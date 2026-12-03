@@ -20,4 +20,23 @@ public interface UnitOfWork {
             return null;
         });
     }
+
+    /**
+     * The unit of work for a caller that has no transaction to offer: the work runs in the caller's own
+     * thread with no boundary around it.
+     *
+     * <p>It exists for the shapes that predate the transaction boundary, and the warning is the point - a
+     * multi-row write through this shape is not atomic, and the audit chain's integrity rests on the append
+     * happening inside a transaction. It lives on the port rather than in a use case because a use-case
+     * package is scanned for entry points that name their caller, and a fallback boundary has no caller to
+     * name: it is the absence of one.
+     */
+    static UnitOfWork direct() {
+        return new UnitOfWork() {
+            @Override
+            public <T> T run(Supplier<T> work) {
+                return work.get();
+            }
+        };
+    }
 }

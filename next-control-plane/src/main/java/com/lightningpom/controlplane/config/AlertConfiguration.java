@@ -94,9 +94,14 @@ public class AlertConfiguration {
         return new WebhookAlertSender(policy, resolver, http);
     }
 
+    /**
+     * The SMTP sender asks the same outbound policy the webhook sender asks. It used to be wired without one,
+     * which left a tenant-supplied host pointing the control plane at whatever it named - the guard existed in
+     * this configuration and was simply not passed to this sender.
+     */
     @Bean
-    EmailAlertSender emailAlertSender() {
-        return new EmailAlertSender();
+    EmailAlertSender emailAlertSender(AlertOutboundPolicy policy, HostResolver resolver) {
+        return new EmailAlertSender(policy, resolver);
     }
 
     @Bean

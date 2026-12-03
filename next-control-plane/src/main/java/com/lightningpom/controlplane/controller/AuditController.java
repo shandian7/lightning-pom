@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.usecase.ReadAuditAnchorHealthUseCase;
 import com.lightningpom.core.usecase.ReadAuditChainUseCase;
 import com.lightningpom.core.usecase.VerifyAuditChainUseCase;
 import java.util.List;
@@ -24,10 +25,15 @@ public class AuditController {
 
     private final ReadAuditChainUseCase readChain;
     private final VerifyAuditChainUseCase verifyChain;
+    private final ReadAuditAnchorHealthUseCase anchorHealth;
 
-    public AuditController(ReadAuditChainUseCase readChain, VerifyAuditChainUseCase verifyChain) {
+    public AuditController(
+            ReadAuditChainUseCase readChain,
+            VerifyAuditChainUseCase verifyChain,
+            ReadAuditAnchorHealthUseCase anchorHealth) {
         this.readChain = readChain;
         this.verifyChain = verifyChain;
+        this.anchorHealth = anchorHealth;
     }
 
     @GetMapping
@@ -48,11 +54,35 @@ public class AuditController {
      * Whole-chain verification. {@code complete=false} means the walk stopped at its cap, so a caller
      * reading this endpoint can tell "verified and intact" apart from "verified as far as we got".
      */
+    /**
+     * Whole-chain verification, and the anchor verdict that settles what a chain walk cannot.
+     *
+     * <p>The two answers are both here because they answer different questions. The chain walk says whether
+     * every link still verifies against its predecessor, which a rewrite that recomputes every hash after the
+     * edit passes. The anchor verdict says whether the chain still matches a witness taken outside the
+     * database, and it carries its age because a comparison made last week says what was true last week.
+     *
+     * <p>Neither field is optional. An endpoint that reported only the chain would answer "intact" for a
+     * history that was rewritten from the database alone, and that is the answer that costs an operator a
+     * breach.
+     */
     @GetMapping("/health")
     public AuditHealth health(@AuthenticationPrincipal Principal caller) {
         VerifyAuditChainUseCase.AuditHealth health = verifyChain.verify(caller, caller.tenant());
+        ReadAuditAnchorHealthUseCase.AnchorHealth anchor = anchorHealth.read(caller, caller.tenant());
 
-        return new AuditHealth(health.events(), health.intact(), health.brokenAtSeq(), health.complete());
+        return new AuditHealth(
+                health.events(),
+                health.intact(),
+                health.brokenAtSeq(),
+                health.complete(),
+                anchor.kind().name(),
+                anchor.anchoredSeq(),
+                anchor.headSeq(),
+                anchor.observedAtEpochMillis(),
+                anchor.ageMillis(),
+                anchor.stale(),
+                anchor.problem());
     }
 
     /**
@@ -80,7 +110,24 @@ public class AuditController {
 
     public record AuditTailPage(List<AuditEntry> entries, boolean intact, Long brokenAtSeq, boolean hasOlder) {}
 
-    public record AuditHealth(long events, boolean intact, Long brokenAtSeq, boolean complete) {}
+    /**
+     * @param anchorVerdict what the newest anchor comparison found: INTACT, CONTRADICTED, UNANCHORED, DISABLED
+     *     or UNCOMPARED - five different facts, none of which is another's "intact"
+     * @param anchorAgeMillis how old that comparison is, null when there has been none
+     * @param anchorStale whether that comparison has aged past what this deployment treats as current
+     */
+    public record AuditHealth(
+            long events,
+            boolean intact,
+            Long brokenAtSeq,
+            boolean complete,
+            String anchorVerdict,
+            long anchorAnchoredSeq,
+            long anchorHeadSeq,
+            Long anchorObservedAtEpochMillis,
+            Long anchorAgeMillis,
+            boolean anchorStale,
+            String anchorProblem) {}
 
     public record AuditPage(List<AuditEntry> entries, boolean intact, Long brokenAtSeq, boolean possiblyMore) {}
 

@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
  * <p>Every resolved address is checked, and one refused address refuses the whole host: a name that answers with
  * both a public and a private address is exactly the DNS-rebinding shape this policy exists to stop.
  */
-public record AlertOutboundPolicy(boolean allowHttp, boolean allowPrivate, Set<String> allowedHosts) {
+public record AlertOutboundPolicy(boolean allowHttp, boolean allowPrivate, Set<String> allowedHosts)
+        implements OutboundDestinationPolicy {
 
     public AlertOutboundPolicy {
         allowedHosts = allowedHosts == null
@@ -56,6 +57,44 @@ public record AlertOutboundPolicy(boolean allowHttp, boolean allowPrivate, Set<S
         for (InetAddress address : addresses) {
             if (!allowed(address)) {
                 throw new IllegalArgumentException("the webhook host resolves to a non-public address");
+            }
+        }
+        return addresses[0];
+    }
+
+    /**
+     * The same decision for a raw host, which is what an SMTP channel names instead of a URI.
+     *
+     * <p>The port is deliberately not part of the decision: the address is what decides whether a connection
+     * leaves the deployment, and a mail server on a non-standard port is ordinary. What the caller must not do
+     * is resolve the name a second time - the address this returns is the one the transport connects to, so a
+     * name whose DNS answer changed between the check and the connect cannot move the connection.
+     *
+     * <p>The allowlist is the deployment's list of outbound hosts, and it covers this path too. It was
+     * introduced for the webhook sender and its name says "outbound", not "webhook"; a deployment that names
+     * the hosts its alerts may reach means that for its alerts, and a channel that names a different host is
+     * asking for a reach the deployment did not grant.
+     */
+    @Override
+    public InetAddress requireAllowedHost(String host, HostResolver resolver) {
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("an outbound host is required");
+        }
+        if (!allowedHosts.isEmpty() && !allowedHosts.contains(host.toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("the outbound host is not on this deployment's outbound allowlist");
+        }
+        InetAddress[] addresses;
+        try {
+            addresses = resolver.resolve(host);
+        } catch (UnknownHostException e) {
+            throw new IllegalArgumentException("the outbound host does not resolve", e);
+        }
+        if (addresses.length == 0) {
+            throw new IllegalArgumentException("the outbound host resolves to no address");
+        }
+        for (InetAddress address : addresses) {
+            if (!allowed(address)) {
+                throw new IllegalArgumentException("the outbound host resolves to a non-public address");
             }
         }
         return addresses[0];

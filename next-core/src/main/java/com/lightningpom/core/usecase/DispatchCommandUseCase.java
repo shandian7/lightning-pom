@@ -9,8 +9,10 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.CommandOutputSink;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.CommandGuardPolicy;
@@ -125,7 +127,15 @@ public final class DispatchCommandUseCase {
             throw new CommandRejectedException(refusal.get());
         }
 
-        CommandResult result = gateway.dispatch(agent, command);
+        CommandResult result;
+        try {
+            result = gateway.dispatch(agent, command);
+        } catch (CommandRefusedException refused) {
+            // The machine refused it, which is a decision and not a gap: nothing ran, so there is no
+            // "executed but not recorded" to fear. The audit says so with the code the machine gave.
+            recordRefusal(tenant, caller, id, command, auditSubject, refused.code(), now);
+            throw refused;
+        }
         if (outputSink != null) {
             try {
                 for (var output : result.outputs()) {
@@ -141,31 +151,98 @@ public final class DispatchCommandUseCase {
             }
         }
 
+        recordOutcome(tenant, caller, id, command.commandId(), result, describe(command, result, auditSubject), now);
+        return result;
+    }
+
+    /**
+     * The bookkeeping after a command really ran. One catch for both dispatch shapes: a second copy would be a
+     * second place to forget the gap counter, and it would move the module past its visible-catch ceiling.
+     */
+    private void recordOutcome(
+            TenantId tenant,
+            Principal caller,
+            AgentId id,
+            String commandId,
+            CommandResult result,
+            String detail,
+            Instant now) {
+        String checkedDetail = AuditDetails.checked(detail);
         try {
             unitOfWork.run(() -> {
                 agents.markSeen(tenant, id, now);
-                audit.append(AuditEvent.of(
-                        tenant,
-                        caller.id(),
-                        ACTION,
-                        AuditTargets.AGENT + id,
-                        describe(command, result, auditSubject),
-                        now));
+                audit.append(AuditEvent.of(tenant, caller.id(), ACTION, AuditTargets.AGENT + id, checkedDetail, now));
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // Structured, bounded, and free of the argv: this line is the only evidence the loss happened.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " commandId=" + command.commandId()
-                            + " agentId=" + id
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " commandId=" + commandId + " agentId=" + id + " tenant=" + tenant,
+                    rolledBack);
+        }
+    }
+
+    /**
+     * The V2 path: the same authorization and audit as the legacy dispatch, but the working directory is a root
+     * id the agent resolves locally. The capability gate lives in the gateway - here the only extra decision
+     * is the deny policy, which sees the same argv and cannot be bypassed by changing the frame shape.
+     */
+    public CommandResult dispatchV2(
+            Principal caller,
+            TenantId tenant,
+            AgentId id,
+            com.lightningpom.protocol.CommandExecutionSpec spec,
+            Instant now) {
+        RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, tenant);
+        RoleBasedAuthorizer.requireRow(caller, Action.DISPATCH_COMMAND, ResourceType.AGENT, tenant, id.value(), null);
+
+        AgentRecord agent = AgentScope.requireActive(agents, tenant, id);
+
+        Optional<String> refusal = guard.refusal(spec.argv());
+        if (refusal.isPresent()) {
+            unitOfWork.run(() -> {
+                audit.append(AuditEvent.of(
+                        tenant,
+                        caller.id(),
+                        REJECTED_ACTION,
+                        AuditTargets.AGENT + id,
+                        AuditDetails.checked("commandId=" + spec.commandId() + " reason=" + refusal.get()),
+                        now));
+                return null;
+            });
+            throw new CommandRejectedException(refusal.get());
         }
 
+        CommandResult result;
+        try {
+            result = gateway.dispatchV2(agent, spec);
+        } catch (CommandRefusedException refused) {
+            unitOfWork.run(() -> {
+                audit.append(AuditEvent.of(
+                        tenant,
+                        caller.id(),
+                        REJECTED_ACTION,
+                        AuditTargets.AGENT + id,
+                        AuditDetails.checked("commandId=" + spec.commandId() + " reason=" + refused.code()),
+                        now));
+                return null;
+            });
+            throw refused;
+        }
+
+        recordOutcome(
+                tenant,
+                caller,
+                id,
+                spec.commandId(),
+                result,
+                AuditDetails.checked("commandId=" + spec.commandId()
+                        + " exit=" + result.exitCode()
+                        + " root=" + spec.rootId() + "/" + spec.relativePath()
+                        + " policy=" + spec.policyId()),
+                now);
         return result;
     }
 

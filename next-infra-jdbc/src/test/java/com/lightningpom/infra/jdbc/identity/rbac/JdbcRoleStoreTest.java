@@ -38,7 +38,7 @@ class JdbcRoleStoreTest {
 
             RoleDefinition owner = roles.get(2);
             // 54 actions and 44 menus: V141 added the chain, grant and template buttons for an owner.
-            assertEquals(54, owner.actions().size());
+            assertEquals(55, owner.actions().size());
             assertTrue(owner.actions().contains(Action.MANAGE_MEMBERSHIP));
             assertEquals(44, owner.menus().size());
             assertEquals(14, owner.scopes().size());

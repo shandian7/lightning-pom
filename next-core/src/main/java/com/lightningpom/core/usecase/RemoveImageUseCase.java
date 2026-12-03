@@ -9,6 +9,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.DockerGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -67,15 +68,9 @@ public final class RemoveImageUseCase {
             unitOfWork.run(() ->
                     audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.AGENT + agentId, detail, now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // The engine deleted the image either way; this line is the only evidence the chain lost the row.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + VERB
-                            + " agentId=" + agentId
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps, LOG, "action=" + VERB + " agentId=" + agentId + " tenant=" + tenant, rolledBack);
         }
     }
 }

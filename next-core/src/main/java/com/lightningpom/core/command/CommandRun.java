@@ -46,6 +46,12 @@ public record CommandRun(
     /** Any other runtime failure on the dispatch path. */
     public static final String ERROR = "ERROR";
 
+    /**
+     * The machine refused to run the command, and said why. The reason follows the prefix, so a reader can
+     * tell "the machine would not run this" from "the machine could not be reached" without parsing prose.
+     */
+    public static final String POLICY_REFUSED = "POLICY_REFUSED:";
+
     public CommandRun {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(tenant, "tenant");

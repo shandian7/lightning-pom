@@ -10,6 +10,8 @@ import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
+import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptTrigger;
 import com.lightningpom.core.script.ScriptTriggerForbiddenException;
 import com.lightningpom.core.script.ScriptTriggerRejectedException;
@@ -54,12 +56,20 @@ public final class RunScriptTriggerUseCase {
 
     private static final System.Logger LOG = System.getLogger(RunScriptTriggerUseCase.class.getName());
 
+    /**
+     * The unit of work for the shapes that predate the transaction boundary: the append runs in the
+     * caller's thread, with no transaction around it. The wired shape passes a real one, and that is the
+     * shape the chain's integrity rests on - this fallback only keeps the older constructors usable.
+     */
+    private static final UnitOfWork NO_TRANSACTION = UnitOfWork.direct();
+
     private final ScriptTriggerStore triggers;
     private final PermissionResolver permissions;
     private final UserStore users;
     private final TenantStore tenants;
     private final RunScriptUseCase runs;
     private final AuditRecorder audit;
+    private final UnitOfWork unitOfWork;
     private final AuditGapCounter auditGaps;
 
     public RunScriptTriggerUseCase(
@@ -69,7 +79,7 @@ public final class RunScriptTriggerUseCase {
             TenantStore tenants,
             RunScriptUseCase runs,
             AuditRecorder audit) {
-        this(triggers, permissions, users, tenants, runs, audit, new AuditGapCounter());
+        this(triggers, permissions, users, tenants, runs, audit, NO_TRANSACTION, new AuditGapCounter());
     }
 
     public RunScriptTriggerUseCase(
@@ -80,12 +90,29 @@ public final class RunScriptTriggerUseCase {
             RunScriptUseCase runs,
             AuditRecorder audit,
             AuditGapCounter auditGaps) {
+        this(triggers, permissions, users, tenants, runs, audit, NO_TRANSACTION, auditGaps);
+    }
+
+    /**
+     * The wired shape: the audit line travels inside a transaction, so the chain's sequence number and its
+     * head hash move together or not at all.
+     */
+    public RunScriptTriggerUseCase(
+            ScriptTriggerStore triggers,
+            PermissionResolver permissions,
+            UserStore users,
+            TenantStore tenants,
+            RunScriptUseCase runs,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            AuditGapCounter auditGaps) {
         this.triggers = triggers;
         this.permissions = permissions;
         this.users = users;
         this.tenants = tenants;
         this.runs = runs;
         this.audit = audit;
+        this.unitOfWork = unitOfWork;
         this.auditGaps = auditGaps;
     }
 
@@ -145,7 +172,10 @@ public final class RunScriptTriggerUseCase {
 
     private void record(ScriptTrigger trigger, CommandRun run, Instant at) {
         try {
-            audit.append(AuditEvent.of(
+            // Inside the boundary: the recorder spends a sequence number and writes the head hash in the
+            // same commit, so a rolled-back line leaves neither behind and the chain cannot break on a
+            // failure that never happened to any reader.
+            unitOfWork.run(() -> audit.append(AuditEvent.of(
                     trigger.tenant(),
                     ACTOR_PREFIX + trigger.id(),
                     ACTION,
@@ -161,17 +191,14 @@ public final class RunScriptTriggerUseCase {
                             run.id(),
                             "result",
                             "ACCEPTED"),
-                    at));
+                    at)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " triggerId=" + trigger.id()
-                            + " runId=" + run.id()
-                            + " tenant=" + trigger.tenant()
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " triggerId=" + trigger.id() + " runId=" + run.id() + " tenant="
+                            + trigger.tenant(),
+                    rolledBack);
         }
     }
 

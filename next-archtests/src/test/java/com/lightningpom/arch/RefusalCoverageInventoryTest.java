@@ -142,6 +142,13 @@ class RefusalCoverageInventoryTest {
                         + " failureReason plus a command.rejected audit row, so the operator reads the poll"
                         + " route, not an HTTP status. It never reaches a request.");
         NEVER_HTTP.put(
+                "CommandRefusedException",
+                "the agent's own execution refusal (ExecutionPolicy). It never reaches an HTTP handler: the"
+                        + " agent refuses to spawn the command at all, and the refusal is the command's own"
+                        + " terminal state rather than an answer to a request that is in flight. It is named"
+                        + " here rather than left out because a refusal nobody can see is indistinguishable"
+                        + " from a command that hung.");
+        NEVER_HTTP.put(
                 "TenantStatusUnavailableException",
                 "the terminal supervisor's transient store failure (JdbcTenantStore.statusOf)."
                         + " TenantStore.isSuspendedSafely catches it inside the already-open WebSocket session,"

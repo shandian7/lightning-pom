@@ -15,6 +15,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
@@ -144,15 +145,12 @@ public final class ReadAssetFileUseCase {
             unitOfWork.run(() -> audit.append(AuditEvent.of(
                     caller.tenant(), caller.id(), DOWNLOAD_ACTION, AuditTargets.ASSET + assetId, bounded, now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // The bytes already left the asset; this line is the only evidence the chain lost the row.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + DOWNLOAD_ACTION
-                            + " assetId=" + assetId
-                            + " tenant=" + caller.tenant()
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + DOWNLOAD_ACTION + " assetId=" + assetId + " tenant=" + caller.tenant(),
+                    rolledBack);
         }
     }
 }

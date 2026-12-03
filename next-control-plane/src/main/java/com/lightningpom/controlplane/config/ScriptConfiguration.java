@@ -146,7 +146,9 @@ public class ScriptConfiguration {
             TenantStore tenants,
             RunScriptUseCase runScript,
             AuditRecorder audit,
+            UnitOfWork unitOfWork,
             AuditGapCounter auditGaps) {
-        return new RunScriptTriggerUseCase(triggers, permissions, users, tenants, runScript, audit, auditGaps);
+        return new RunScriptTriggerUseCase(
+                triggers, permissions, users, tenants, runScript, audit, unitOfWork, auditGaps);
     }
 }

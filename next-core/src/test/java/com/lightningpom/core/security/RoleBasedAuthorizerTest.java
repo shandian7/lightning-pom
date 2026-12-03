@@ -147,6 +147,7 @@ class RoleBasedAuthorizerTest {
             Map.entry(Action.CREATE_ENROLLMENT_CODE, Set.of(Role.OWNER)),
             Map.entry(Action.REVOKE_AGENT, Set.of(Role.OWNER)),
             Map.entry(Action.DISPATCH_COMMAND, Set.of(Role.OWNER, Role.OPERATOR)),
+            Map.entry(Action.COMMAND_ENVIRONMENT, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.ABORT_COMMAND, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.PUSH_FILE, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.PULL_FILE, Set.of(Role.OWNER, Role.OPERATOR)),

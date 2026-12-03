@@ -55,15 +55,21 @@ class ListBuildReleasesUseCaseTest {
     }
 
     @Test
-    void theLimitIsBounded() {
+    void anOverLargeWindowIsRefusedRatherThanCapped() {
         Fixture fixture = new Fixture();
         fixture.releases.add(fixture.batch(NOW, 1), 1);
 
         fixture.useCase.listForRun(OPERATOR, TENANT, CONFIG, RUN, 0);
         assertEquals(20, fixture.releases.lastLimit, "zero means the default");
 
-        fixture.useCase.listForRun(OPERATOR, TENANT, CONFIG, RUN, 10_000);
-        assertEquals(100, fixture.releases.lastLimit, "the ceiling is 100");
+        fixture.useCase.listForRun(OPERATOR, TENANT, CONFIG, RUN, 100);
+        assertEquals(100, fixture.releases.lastLimit, "a window inside the ceiling is read as it was asked");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fixture.useCase.listForRun(OPERATOR, TENANT, CONFIG, RUN, 10_000),
+                "a capped answer to 'give me 5000' is the same lie as an unbounded one");
+        assertEquals(100, fixture.releases.lastLimit, "the refused window read nothing");
     }
 
     @Test

@@ -86,6 +86,13 @@ beforeEach(() => {
     intact: true,
     brokenAtSeq: null,
     complete: true,
+    anchorVerdict: 'UNCOMPARED',
+    anchorAnchoredSeq: 0,
+    anchorHeadSeq: 0,
+    anchorObservedAtEpochMillis: null,
+    anchorAgeMillis: null,
+    anchorStale: false,
+    anchorProblem: null,
   });
 });
 
@@ -154,6 +161,13 @@ describe('home attention list', () => {
       intact: false,
       brokenAtSeq: 7,
       complete: true,
+      anchorVerdict: 'CONTRADICTED',
+      anchorAnchoredSeq: 3,
+      anchorHeadSeq: 10,
+      anchorObservedAtEpochMillis: 1,
+      anchorAgeMillis: 2,
+      anchorStale: false,
+      anchorProblem: 'the tail was rewritten',
     });
 
     const { container } = renderHome();

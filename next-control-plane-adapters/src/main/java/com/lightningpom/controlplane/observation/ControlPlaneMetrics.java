@@ -63,6 +63,15 @@ public final class ControlPlaneMetrics {
     /** Audit rows this instance lost since startup; the same object the operations page reads. */
     public static final String AUDIT_GAPS = "lightningpom.audit.gaps";
 
+    /** Anchor comparisons this instance made, tagged by what the newest one found. */
+    public static final String AUDIT_ANCHOR_VERDICT = "lightningpom.audit.anchor.verdict";
+
+    /** How old the newest anchor comparison is, in milliseconds; -1 when there has been none. */
+    public static final String AUDIT_ANCHOR_AGE = "lightningpom.audit.anchor.age";
+
+    /** 1 while this deployment keeps no outside witnesses, 0 while it does. */
+    public static final String AUDIT_ANCHOR_DISABLED = "lightningpom.audit.anchor.disabled";
+
     /** Completed alert scans, one per scheduler pass that reached the evaluator. */
     public static final String ALERT_SCAN_PASSES = "lightningpom.alert.scan.passes";
 
@@ -110,6 +119,11 @@ public final class ControlPlaneMetrics {
     private final Counter pullFailed;
     private final Counter alertScanPasses;
     private final Counter alertScanTenants;
+    private final java.util.concurrent.ConcurrentHashMap<String, Counter> anchorVerdicts =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong anchorAge = new java.util.concurrent.atomic.AtomicLong(-1);
+    private final java.util.concurrent.atomic.AtomicInteger anchorDisabled =
+            new java.util.concurrent.atomic.AtomicInteger();
     private final AtomicInteger pushesInFlight = new AtomicInteger();
     private final AtomicInteger pullsInFlight = new AtomicInteger();
 
@@ -149,6 +163,39 @@ public final class ControlPlaneMetrics {
                 .tag(DIRECTION, TransferDirection.PULL.tag())
                 .description("file transfers being driven right now")
                 .register(registry);
+        Gauge.builder(AUDIT_ANCHOR_AGE, anchorAge, java.util.concurrent.atomic.AtomicLong::get)
+                .description("how old the newest anchor comparison is, in milliseconds")
+                .register(registry);
+        Gauge.builder(AUDIT_ANCHOR_DISABLED, anchorDisabled, AtomicInteger::get)
+                .description("1 while this deployment keeps no outside witnesses, 0 while it does")
+                .register(registry);
+    }
+
+    /**
+     * Records one anchor comparison.
+     *
+     * <p>The tag is the verdict's own word, so the metric and the health endpoint speak one vocabulary: an
+     * operator reading a dashboard and an operator reading the endpoint are reading the same names.
+     */
+    public void anchorCompared(String verdictTag) {
+        anchorVerdicts
+                .computeIfAbsent(
+                        verdictTag,
+                        tag -> Counter.builder(AUDIT_ANCHOR_VERDICT)
+                                .tag("verdict", tag)
+                                .description("anchor comparisons this instance made, by what the newest one found")
+                                .register(registry))
+                .increment();
+    }
+
+    /** How old the newest comparison is, in milliseconds; -1 when this instance has made none. */
+    public void anchorAge(long ageMillis) {
+        anchorAge.set(ageMillis);
+    }
+
+    /** Whether this deployment keeps no outside witnesses at all. */
+    public void anchorDisabled(boolean disabled) {
+        anchorDisabled.set(disabled ? 1 : 0);
     }
 
     /**

@@ -4,11 +4,18 @@ import static com.lightningpom.core.LaunchArgs.firstPresent;
 import static com.lightningpom.core.LaunchArgs.isLoopback;
 import static com.lightningpom.core.LaunchArgs.parse;
 
+import com.lightningpom.agent.exec.ExecRoots;
+import com.lightningpom.agent.exec.ExecutionEnvironment;
+import com.lightningpom.agent.exec.ExecutionPolicy;
 import com.lightningpom.agent.file.FileRoots;
 import com.lightningpom.agent.upgrade.UpgradeHelper;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 
 /**
@@ -35,7 +42,10 @@ public record AgentSettings(
         String enrollmentCode,
         String upgradePublicKey,
         String serviceManager,
-        String serviceManagerPrefix) {
+        String serviceManagerPrefix,
+        String execRootSpec,
+        String execPolicyMode,
+        String execPolicyShadowUntil) {
 
     /** Half a gibibyte is fifty services at their own ten-mebibyte-by-five budgets. */
     public static final long DEFAULT_SERVICE_LOG_QUOTA_BYTES = 512L * 1024 * 1024;
@@ -53,6 +63,39 @@ public record AgentSettings(
     public static final String ENROLLMENT_CODE_OPTION = "--code";
 
     public static final String FILE_ROOTS_OPTION = "--fileRoots";
+
+    /**
+     * The directories a command may run in, named by the operator on this machine.
+     *
+     * <p>Separate from the file roots because the two answer different questions: a file root says where the
+     * agent may read and write, an execution root says where it may <em>be</em> while it runs something. An
+     * execution root also has to belong to the agent's own user and not be writable by anyone else, which a
+     * file root does not.
+     */
+    public static final String EXEC_ROOTS_OPTION = "--execRoots";
+
+    /**
+     * Which mode the execution policy runs in: {@code shadow} decides and does not block, {@code enforce}
+     * decides and blocks.
+     *
+     * <p>It is this machine's own setting and never the control plane's, because a policy a peer can loosen
+     * is not a policy. Shadow is the default because a machine that has not been told where work may happen
+     * should not start refusing work; enforce is what a deployment moves to once it has said where.
+     */
+    public static final String EXEC_POLICY_OPTION = "--execPolicy";
+
+    /**
+     * The day the shadow mode stops being accepted.
+     *
+     * <p>A shadow without an end date is a permanent escape hatch: the day the deployment forgets about it,
+     * the machine runs in the mode that never refuses anything, and nobody notices because nothing fails.
+     */
+    public static final String EXEC_POLICY_SHADOW_UNTIL_OPTION = "--execPolicyShadowUntil";
+
+    /** The mode names the option accepts. */
+    public static final String EXEC_POLICY_SHADOW = "shadow";
+
+    public static final String EXEC_POLICY_ENFORCE = "enforce";
     public static final String MAX_FILE_BYTES_OPTION = "--maxFileBytes";
     public static final String SERVICE_LOG_QUOTA_OPTION = "--serviceLogQuota";
 
@@ -143,6 +186,59 @@ public record AgentSettings(
         return FileRoots.parse(fileRootSpec, maxFileBytes);
     }
 
+    /**
+     * The execution policy this machine runs under, materialised from the settings only the operator can set.
+     *
+     * <p>The mode and roots never come from the control plane: a policy a peer can loosen is not a policy.
+     * Two combinations are refused at startup rather than discovered halfway through a command. Enforce without
+     * any execution root would refuse every command that names a directory, so the agent would be useless for
+     * reasons that read like a platform bug. Shadow <em>with</em> roots and no sunset date is the permanent
+     * escape hatch the option exists to prevent; an agent that declares where commands may run must also say
+     * when the observe-only period ends.
+     *
+     * <p>A machine with no execution roots still gets the environment baseline: a child never inherits the
+     * agent's own deployment secrets. It simply has no path boundary to shadow, so the conventional short
+     * sunset applies and nothing needs configuring.
+     */
+    public ExecutionPolicy resolvedExecutionPolicy(Instant now) {
+        ExecRoots roots = ExecRoots.parse(execRootSpec);
+        ExecutionEnvironment environment = ExecutionEnvironment.baseline();
+        boolean enforce = EXEC_POLICY_ENFORCE.equals(execPolicyMode);
+        if (enforce && !roots.enabled()) {
+            throw new IllegalArgumentException(EXEC_POLICY_OPTION + "=" + EXEC_POLICY_ENFORCE
+                    + " needs at least one " + EXEC_ROOTS_OPTION + " entry; otherwise every command with a"
+                    + " working directory would be refused");
+        }
+        if (enforce) {
+            return ExecutionPolicy.enforcing(roots, environment);
+        }
+        if (execPolicyMode != null && !execPolicyMode.isBlank() && !EXEC_POLICY_SHADOW.equals(execPolicyMode)) {
+            throw new IllegalArgumentException(EXEC_POLICY_OPTION + " must be " + EXEC_POLICY_SHADOW + " or "
+                    + EXEC_POLICY_ENFORCE + ", got " + execPolicyMode);
+        }
+        if (!roots.enabled()) {
+            return ExecutionPolicy.shadowing(roots, environment, now.plus(Duration.ofDays(30)));
+        }
+        if (execPolicyShadowUntil == null || execPolicyShadowUntil.isBlank()) {
+            throw new IllegalArgumentException(EXEC_POLICY_SHADOW_UNTIL_OPTION + " is required when "
+                    + EXEC_ROOTS_OPTION + " is configured in shadow mode");
+        }
+        Instant deadline;
+        try {
+            deadline = LocalDate.parse(execPolicyShadowUntil.trim())
+                    .atStartOfDay(ZoneOffset.UTC)
+                    .toInstant();
+        } catch (DateTimeParseException badDate) {
+            throw new IllegalArgumentException(EXEC_POLICY_SHADOW_UNTIL_OPTION
+                    + " must be an ISO date (YYYY-MM-DD), got " + execPolicyShadowUntil);
+        }
+        if (!now.isBefore(deadline)) {
+            throw new IllegalArgumentException("the shadow period ended on " + execPolicyShadowUntil + "; set "
+                    + EXEC_POLICY_OPTION + "=" + EXEC_POLICY_ENFORCE + " to keep this agent running");
+        }
+        return ExecutionPolicy.shadowing(roots, environment, deadline);
+    }
+
     public static AgentSettings from(String[] args, Map<String, String> env) {
         Map<String, String> options = parse(args);
 
@@ -170,6 +266,10 @@ public record AgentSettings(
                 firstPresent(options.get(SERVICE_MANAGER_OPTION), env.get("LIGHTNINGPOM_AGENT_SERVICE_MANAGER"));
         String managerPrefix = firstPresent(
                 options.get(SERVICE_MANAGER_PREFIX_OPTION), env.get("LIGHTNINGPOM_AGENT_SERVICE_MANAGER_PREFIX"));
+        String execRoots = firstPresent(options.get(EXEC_ROOTS_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_ROOTS"));
+        String execPolicy = firstPresent(options.get(EXEC_POLICY_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_POLICY"));
+        String execShadowUntil = firstPresent(
+                options.get(EXEC_POLICY_SHADOW_UNTIL_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL"));
         return new AgentSettings(
                 URI.create(server),
                 name,
@@ -182,6 +282,9 @@ public record AgentSettings(
                 code == null || code.isBlank() ? null : code.trim(),
                 upgradeKey,
                 manager,
-                managerPrefix);
+                managerPrefix,
+                execRoots == null ? "" : execRoots,
+                execPolicy == null || execPolicy.isBlank() ? EXEC_POLICY_SHADOW : execPolicy.trim(),
+                execShadowUntil);
     }
 }

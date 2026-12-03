@@ -56,6 +56,12 @@ public final class AgentDaemon {
 
         UpgradeConfig upgradeConfig = upgradeConfig(settings);
 
+        // Built here, once, from the operator's own settings: the roots and the mode are local decisions, and
+        // a bad combination (enforce with no root, or a lapsed shadow deadline) stops the agent at boot rather
+        // than turning every command into a surprise refusal.
+        com.lightningpom.agent.exec.ExecutionPolicy executionPolicy =
+                settings.resolvedExecutionPolicy(java.time.Clock.systemUTC().instant());
+
         try (docker;
                 AgentSessionClient client = new AgentSessionClient(
                         settings.controlPlane(),
@@ -69,7 +75,8 @@ public final class AgentDaemon {
                         new ServiceLogStore(
                                 settings.dataDirectory().resolve("service-logs"), settings.serviceLogQuotaBytes()),
                         new ServiceStateStore(settings.dataDirectory().resolve("services")),
-                        upgradeConfig)) {
+                        upgradeConfig,
+                        executionPolicy)) {
             while (!Thread.currentThread().isInterrupted()) {
                 // Checked every round, not once at boot: a machine whose control plane was not reachable yet may
                 // still have to spend its code, while one that already did has a marker and pays a file stat.

@@ -15,7 +15,7 @@
     "method" : "GET",
     "path" : "/api/v1/audit/health",
     "status" : 200,
-    "shape" : [ "$.brokenAtSeq:null", "$.complete:boolean", "$.events:number", "$.intact:boolean" ]
+    "shape" : [ "$.anchorAgeMillis:null", "$.anchorAnchoredSeq:number", "$.anchorHeadSeq:number", "$.anchorObservedAtEpochMillis:null", "$.anchorProblem:string", "$.anchorStale:boolean", "$.anchorVerdict:string", "$.brokenAtSeq:null", "$.complete:boolean", "$.events:number", "$.intact:boolean" ]
   }, {
     "method" : "GET",
     "path" : "/api/v1/ops/agents",

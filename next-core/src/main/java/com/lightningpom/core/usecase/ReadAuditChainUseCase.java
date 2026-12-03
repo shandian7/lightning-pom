@@ -23,10 +23,29 @@ import java.util.OptionalLong;
  * <p>A partial read reports what it could not see. {@code afterSeq} is a cursor, so a caller paging
  * through a long trail gets a verdict on the pages it read and must not read {@code intact} as a claim
  * about the whole chain.
+ *
+ * <p>This reader is the platform's one registered exception to {@link com.lightningpom.core.page.PageRequest}'s
+ * page size, and the reason is written down rather than assumed: see {@link #MAX_PAGE}.
  */
 public final class ReadAuditChainUseCase {
 
-    static final int MAX_PAGE = 500;
+    /**
+     * The audit chain's own page ceiling, and the platform's one registered exception to
+     * {@link com.lightningpom.core.page.PageRequest}'s size bound.
+     *
+     * <p><b>Why this read is not {@code PageRequest}.</b> An audit read is a cursor, not an offset. The caller
+     * asks for "the events after sequence N" and the answer is the next events in the chain's own order; a page
+     * number would mean "skip N events", which is a different question, and one that cannot be answered while
+     * the chain is still being written. The cursor also has to say whether more is behind it, which an exact
+     * page count cannot: the chain grows, so a page count is true only for the moment it was read.
+     *
+     * <p>The ceiling is therefore this number and not {@code PageRequest.MAX_SIZE}. What is shared with every
+     * other read is the policy rather than the number: a limit past the ceiling is refused, never capped,
+     * because a capped answer to "give me 5000" is the same lie as an unbounded one. Five hundred events is
+     * what one page of a chain is worth, and a caller that wants more asks for the next page with the cursor it
+     * has just been given.
+     */
+    public static final int MAX_PAGE = 500;
 
     private final AuditRecorder audit;
 

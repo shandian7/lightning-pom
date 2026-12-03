@@ -10,6 +10,7 @@ import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.UnitOfWork;
@@ -120,11 +121,8 @@ public final class CancelBuildRunUseCase {
             unitOfWork.run(() ->
                     audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.RUN + runId, detail, now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + VERB + " runId=" + runId + " tenant=" + tenant + " cause="
-                            + rolledBack.getClass().getSimpleName() + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps, LOG, "action=" + VERB + " runId=" + runId + " tenant=" + tenant, rolledBack);
         }
         return runs.find(tenant, runId).orElse(run);
     }

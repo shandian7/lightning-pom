@@ -51,6 +51,7 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleRef;
+import com.lightningpom.core.support.BoundaryAuditRecorder;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandResult;
@@ -200,6 +201,33 @@ class ScriptTriggerUseCaseTest {
                 fixture.operator().id(),
                 fixture.audit.byAction(RunScriptUseCase.ACTION).actor(),
                 "the run row still names the account whose rights were borrowed");
+    }
+
+    @Test
+    void theTriggerLineIsBookedInsideTheTransactionSoTheChainCannotBreak() {
+        Fixture fixture = new Fixture();
+        Script script = fixture.scripts.put("deploy");
+        var created = fixture.newTrigger(fixture.operator(), script.id(), "ci", AGENT, Map.of(), 60, null);
+        BoundaryAuditRecorder audit = new BoundaryAuditRecorder();
+        RunScriptTriggerUseCase triggerRunner = new RunScriptTriggerUseCase(
+                fixture.triggers,
+                fixture.permissions,
+                users(Set.of(Role.OPERATOR)),
+                tenants(),
+                fixture.runner,
+                audit,
+                audit.unitOfWork(),
+                new AuditGapCounter());
+
+        triggerRunner.run(created.token(), T0.plusSeconds(5));
+
+        // The recorder refuses an append made outside a transaction, so this line only holds if the
+        // trigger booked it inside one: outside, the sequence number could advance without the hash
+        // that number promises, and the chain would break where nobody tampered with it.
+        assertEquals(
+                List.of(RunScriptTriggerUseCase.ACTION),
+                audit.events().stream().map(AuditEvent::action).toList(),
+                "the trigger line is on the chain");
     }
 
     @Test

@@ -66,6 +66,8 @@ class ArchitectureTest {
             .resideOutsideOfPackage("com.lightningpom.agent.file..")
             .and()
             .resideOutsideOfPackage("com.lightningpom.agent.upgrade..")
+            .and()
+            .resideOutsideOfPackage("com.lightningpom.agent.exec..")
             .should()
             .dependOnClassesThat()
             .haveFullyQualifiedName("java.nio.file.Files")
@@ -79,6 +81,92 @@ class ArchitectureTest {
                     + "supplied path may only reach the disk behind an admission point — FileRoots for the tenant"
                     + " file face, the upgrade staging root for self-upgrade (M15-10) — and forgetting is a build"
                     + " failure");
+
+    /**
+     * The execution policy resolves a peer-supplied working directory, so it names {@code Files} and
+     * {@code Paths}: it inspects directories, it does not move bytes. The byte-moving half of the rule above
+     * stays where it was - only the file manager and the upgrade staging may open a channel - and this rule
+     * says so for the package that joined the agent with it.
+     */
+    @ArchTest
+    static final ArchRule the_execution_policy_inspects_paths_but_never_moves_bytes = noClasses()
+            .that()
+            .resideInAPackage("com.lightningpom.agent.exec..")
+            .should()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName("java.nio.channels.FileChannel")
+            .because("a working directory is resolved and inspected; the bytes of a file are not this"
+                    + " package's business, and a policy that could open a channel could move what it"
+                    + " was only asked to look at");
+
+    /**
+     * D2's containment is only a boundary if no other class can build a process around it. The command channel
+     * and the service channel both end in a child process, and a caller that constructed its own
+     * {@code ProcessBuilder} could set a directory the policy never resolved - the service channel did exactly
+     * that before this rule existed. The self-upgrade helper is the one documented exemption: it launches a
+     * locally verified binary and accepts no peer-supplied directory or environment.
+     */
+    @ArchTest
+    static final ArchRule only_the_exec_package_builds_a_process = noClasses()
+            .that()
+            .resideInAPackage("com.lightningpom.agent..")
+            .and()
+            .resideOutsideOfPackage("com.lightningpom.agent.exec..")
+            .and()
+            .doNotHaveFullyQualifiedName("com.lightningpom.agent.upgrade.AgentUpgradeWorker")
+            .should()
+            .callConstructor(ProcessBuilder.class)
+            .because("a process is built through ProcessLauncher, where the policy owns the directory and the"
+                    + " environment; anywhere else is a second door around the boundary. The upgrade helper is"
+                    + " exempt by name: its helper is local and verified, and it takes no peer input");
+
+    /**
+     * The environment leak the policy closes is a {@code ProcessBuilder} starting with a copy of this JVM's
+     * environment. Clearing it is only trustworthy if one place does it: a caller that "adds a variable" also
+     * inherits the enrollment code, and nobody would notice until it was on a chain.
+     */
+    @ArchTest
+    static final ArchRule process_environment_is_installed_in_one_place = noClasses()
+            .that()
+            .resideInAPackage("com.lightningpom.agent..")
+            .and()
+            .doNotHaveFullyQualifiedName("com.lightningpom.agent.exec.ExecutionEnvironment")
+            .should()
+            .callMethod(ProcessBuilder.class, "environment")
+            .because("ExecutionEnvironment.install is the one clear-and-write; a second call site is a second"
+                    + " chance to extend an inherited environment instead of replacing it");
+
+    /**
+     * The directory a child runs in is the policy's decision, not the caller's. The rule is what makes "any
+     * {@code builder.directory(} must sit on a resolved decision" checkable: only the exec package may call it,
+     * and the only call there is ProcessLauncher's, whose argument is the decision's own directory.
+     */
+    @ArchTest
+    static final ArchRule the_working_directory_comes_from_the_policy = noClasses()
+            .that()
+            .resideInAPackage("com.lightningpom.agent..")
+            .and()
+            .resideOutsideOfPackage("com.lightningpom.agent.exec..")
+            .and()
+            .doNotHaveFullyQualifiedName("com.lightningpom.agent.upgrade.AgentUpgradeWorker")
+            .should()
+            .callMethod(ProcessBuilder.class, "directory", java.io.File.class)
+            .because("a directory outside the resolved decision is the bypass the service channel had; only"
+                    + " ProcessLauncher may write it, from the decision the policy returned. The upgrade helper"
+                    + " is the same documented exemption as above: it stages a local package under the agent's"
+                    + " own data directory and takes no peer-supplied path");
+
+    /**
+     * One construction point for a dispatch. It is what lets the shape rules (argv, environment entitlement,
+     * id assignment) be stated once; a use case that built its own record would silently skip them.
+     */
+    @ArchTest
+    static final ArchRule command_dispatch_is_built_in_one_place = noClasses()
+            .that()
+            .doNotHaveFullyQualifiedName("com.lightningpom.core.command.CommandSpecFactory")
+            .should()
+            .callConstructor(com.lightningpom.protocol.CommandDispatch.class)
+            .because("CommandSpecFactory owns the shape; a second constructor call is a second set of rules");
 
     @ArchTest
     static final ArchRule control_plane_never_reaches_into_the_runner = noClasses()
@@ -360,6 +448,7 @@ class ArchitectureTest {
                     "com.lightningpom.controlplane.build..",
                     "com.lightningpom.controlplane.crypto..",
                     "com.lightningpom.controlplane.docker..",
+                    "com.lightningpom.controlplane.http..",
                     "com.lightningpom.controlplane.logging..",
                     "com.lightningpom.controlplane.observation..",
                     "com.lightningpom.controlplane.oidc..",

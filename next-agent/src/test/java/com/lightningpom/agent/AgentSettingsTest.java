@@ -1,6 +1,7 @@
 package com.lightningpom.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,5 +98,66 @@ class AgentSettingsTest {
                 AgentSettings.from(new String[] {"--server=ws://127.0.0.1:1", "--name=web-01"}, NO_ENV);
 
         assertEquals(Path.of("lightningpom-agent"), settings.dataDirectory());
+    }
+
+    private static final String SERVER = "--server=ws://127.0.0.1:1";
+
+    private static AgentSettings settingsWith(String... extra) {
+        String[] args = new String[extra.length + 2];
+        args[0] = SERVER;
+        args[1] = "--name=web-01";
+        System.arraycopy(extra, 0, args, 2, extra.length);
+        return AgentSettings.from(args, NO_ENV);
+    }
+
+    @Test
+    void theResolvedPolicyUsesTheRootsAndModeTheOperatorSet() {
+        AgentSettings enforce = settingsWith(
+                "--execRoots=build=/srv/build", "--execPolicy=enforce", "--execPolicyShadowUntil=2030-01-01");
+        com.lightningpom.agent.exec.ExecutionPolicy policy =
+                enforce.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z"));
+        assertTrue(policy.enforcing());
+        assertTrue(policy.roots().enabled());
+        assertEquals(java.util.Set.of("build"), policy.roots().rootIds());
+
+        AgentSettings shadow = settingsWith("--execRoots=build=/srv/build", "--execPolicyShadowUntil=2030-01-01");
+        assertFalse(shadow.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z"))
+                .enforcing());
+    }
+
+    @Test
+    void enforceWithoutARootIsRefusedAtStartup() {
+        AgentSettings settings = settingsWith("--execPolicy=enforce");
+        IllegalArgumentException failure = assertThrows(
+                IllegalArgumentException.class,
+                () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));
+        assertTrue(failure.getMessage().contains("--execRoots"), failure.getMessage());
+    }
+
+    @Test
+    void shadowWithRootsRequiresASunsetDate() {
+        AgentSettings settings = settingsWith("--execRoots=build=/srv/build");
+        IllegalArgumentException failure = assertThrows(
+                IllegalArgumentException.class,
+                () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));
+        assertTrue(failure.getMessage().contains("--execPolicyShadowUntil"), failure.getMessage());
+    }
+
+    @Test
+    void anExpiredShadowDeadlineRefusesTheAgentAtStartup() {
+        AgentSettings settings = settingsWith("--execRoots=build=/srv/build", "--execPolicyShadowUntil=2020-01-01");
+        IllegalArgumentException failure = assertThrows(
+                IllegalArgumentException.class,
+                () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));
+        assertTrue(failure.getMessage().contains("ended"), failure.getMessage());
+    }
+
+    @Test
+    void aMachineWithoutRootsStillGetsTheEnvironmentBaseline() {
+        AgentSettings settings = settingsWith();
+        com.lightningpom.agent.exec.ExecutionPolicy policy =
+                settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z"));
+        assertFalse(policy.roots().enabled());
+        assertFalse(policy.enforcing());
     }
 }

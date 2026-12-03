@@ -23,6 +23,7 @@ import com.lightningpom.core.build.BuildRunNotFoundException;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptNotFoundException;
 import com.lightningpom.core.script.ScriptStore;
@@ -211,11 +212,11 @@ public final class StartBuildReleaseUseCase {
         } catch (RuntimeException rolledBack) {
             // The rows exist and the work is about to start; a rolled-back append is an event the chain cannot
             // see. The same structured tick the other gateway-backed use cases write, for the same reason.
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + VERB + " releaseId=" + batchId + " runId=" + runId + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName() + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + VERB + " releaseId=" + batchId + " runId=" + runId + " tenant=" + tenant,
+                    rolledBack);
         }
 
         driver.dispatch(batch, List.copyOf(targets), caller);

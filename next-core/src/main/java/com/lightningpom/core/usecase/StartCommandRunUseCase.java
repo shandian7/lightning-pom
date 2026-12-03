@@ -9,6 +9,7 @@ import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.core.security.Action;
@@ -93,7 +94,13 @@ public final class StartCommandRunUseCase {
         } catch (AgentUnreachableException unreachable) {
             finish(tenant, runId, CommandRunStatus.FAILED, CommandRun.AGENT_UNREACHABLE, null, Instant.now());
         } catch (RuntimeException failed) {
-            finish(tenant, runId, CommandRunStatus.FAILED, CommandRun.ERROR, null, Instant.now());
+            // A refusal is a failure with a reason the operator can act on, so it reads as one rather than
+            // as the generic error: the machine answered, its own policy would not run this, and the code
+            // says which part of the request was refused.
+            String reason = failed instanceof CommandRefusedException refused
+                    ? CommandRun.POLICY_REFUSED + refused.code()
+                    : CommandRun.ERROR;
+            finish(tenant, runId, CommandRunStatus.FAILED, reason, null, Instant.now());
         }
     }
 

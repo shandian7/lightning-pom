@@ -4,6 +4,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunSnapshot;
+import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.RunningCommandStore.Running;
@@ -18,7 +19,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -82,12 +82,13 @@ public class CommandController {
             throw new IllegalArgumentException("timeoutMillis must be between 1 and " + MAX_TIMEOUT_MILLIS);
         }
 
-        CommandDispatch command = new CommandDispatch(
-                UUID.randomUUID().toString(),
+        CommandDispatch command = CommandSpecFactory.build(
+                caller,
                 body.argv(),
                 body.workingDirectory(),
+                body.environment(),
                 body.timeoutMillis(),
-                body.environment() == null ? Map.of() : body.environment());
+                caller.tenant());
 
         CommandRun run = startRun.start(caller, caller.tenant(), AgentId.parse(agentId), command, clock.instant());
         return ResponseEntity.accepted().body(new CommandRunAccepted(run.id()));

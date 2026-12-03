@@ -9,6 +9,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.ServiceGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
@@ -57,12 +58,8 @@ final class ServiceControl {
             unitOfWork.run(() ->
                     audit.append(AuditEvent.of(tenant, caller.id(), verb, AuditTargets.SERVICE + id, detail, now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + verb + " serviceId=" + id + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps, LOG, "action=" + verb + " serviceId=" + id + " tenant=" + tenant, rolledBack);
         }
     }
 }

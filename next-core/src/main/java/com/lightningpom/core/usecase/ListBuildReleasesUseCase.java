@@ -25,13 +25,15 @@ import java.util.UUID;
  * <p>Both lists answer with snapshots rather than bare batches because every action the console offers on a
  * history row - retry the failed machines, copy this release, roll back to the previous successful one - needs
  * the target list as well as the aggregate. The limit is bounded here so a caller cannot ask for the whole
- * history in one response.
+ * history in one response, and a request past the ceiling is refused rather than capped: a capped answer to
+ * "give me 5000" is the same lie as an unbounded one, because the reader cannot tell what they did not get.
  */
 public final class ListBuildReleasesUseCase {
 
     private static final int DEFAULT_LIMIT = 20;
 
-    private static final int MAX_LIMIT = 100;
+    /** The ceiling on one history read: {@link PageRequest}'s own, the number every list read in the platform uses. */
+    private static final int MAX_LIMIT = PageRequest.MAX_SIZE;
 
     private final BuildConfigStore configs;
     private final BuildRunStore runs;
@@ -100,10 +102,17 @@ public final class ListBuildReleasesUseCase {
         return List.copyOf(out);
     }
 
+    /**
+     * The window the caller asked for. Zero (or less) means the caller named no size and gets the default;
+     * a size past the ceiling is refused, never capped.
+     */
     private static int bounded(int limit) {
         if (limit <= 0) {
             return DEFAULT_LIMIT;
         }
-        return Math.min(limit, MAX_LIMIT);
+        if (limit > MAX_LIMIT) {
+            throw new IllegalArgumentException("limit must be between 1 and " + MAX_LIMIT + ", got " + limit);
+        }
+        return limit;
     }
 }

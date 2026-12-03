@@ -8,6 +8,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.DockerSwarmGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -100,14 +101,8 @@ public final class ChangeSwarmClusterUseCase {
             unitOfWork.run(() -> audit.append(AuditEvent.of(
                     tenant, caller.id(), verb(action), AuditTargets.AGENT + agentId, auditDetail(action, args), now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + verb(action)
-                            + " agentId=" + agentId
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps, LOG, "action=" + verb(action) + " agentId=" + agentId + " tenant=" + tenant, rolledBack);
         }
     }
 

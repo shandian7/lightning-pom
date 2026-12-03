@@ -16,7 +16,9 @@ import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.CommandResultLostException;
@@ -233,18 +235,14 @@ public final class RunScriptUseCase {
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // Structured, bounded, and free of the variables and secrets: this line is the only evidence
             // the loss happened. The outcome still reaches the caller below - the script has run either way.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " runId=" + run.id()
-                            + " commandId=" + run.commandId()
-                            + " agentId=" + agentId
-                            + " tenant=" + caller.tenant()
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " runId=" + run.id() + " commandId=" + run.commandId() + " agentId=" + agentId
+                            + " tenant=" + caller.tenant(),
+                    rolledBack);
         }
         return new ScriptRunOutcome(run, result);
     }
@@ -434,12 +432,7 @@ public final class RunScriptUseCase {
         } else {
             argv = List.of("sh", "-c", ScriptTemplate.render(script.body(), values, Map.of()));
         }
-        CommandDispatch command = new CommandDispatch(
-                UUID.randomUUID().toString(),
-                argv,
-                null,
-                timeout,
-                environment == null ? Map.of() : Map.copyOf(environment));
+        CommandDispatch command = CommandSpecFactory.buildDeclared(argv, null, environment, timeout);
         return new Prepared(caller, script, agentId, command, variables, secretRefs, outputSink);
     }
 
@@ -508,16 +501,13 @@ public final class RunScriptUseCase {
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " runId=" + run.id()
-                            + " commandId=" + run.commandId()
-                            + " agentId=" + prepared.agentId()
-                            + " tenant=" + prepared.caller().tenant()
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " runId=" + run.id() + " commandId=" + run.commandId() + " agentId="
+                            + prepared.agentId() + " tenant="
+                            + prepared.caller().tenant(),
+                    rolledBack);
         }
     }
 

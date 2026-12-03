@@ -15,6 +15,7 @@ import com.lightningpom.core.credential.CredentialRotationStore.SecretRow;
 import com.lightningpom.core.credential.CredentialRotationStore.VersionCounts;
 import com.lightningpom.core.docker.DockerRegistryCipher;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
@@ -38,6 +39,8 @@ import java.util.Map;
 public final class RotateCredentialKeysUseCase {
 
     public static final String VERB = "credential.rotate";
+
+    private static final System.Logger LOG = System.getLogger(RotateCredentialKeysUseCase.class.getName());
 
     private final CredentialRotationStore store;
     private final CredentialKeyring keyring;
@@ -122,7 +125,9 @@ public final class RotateCredentialKeysUseCase {
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
+            // The rotation rolled back, so nothing was re-sealed. The gap is still recorded: the operator
+            // asked for a rotation and the chain cannot show that it did not happen.
+            AuditGapSupport.record(auditGaps, LOG, "action=" + VERB, rolledBack);
             throw rolledBack;
         }
         return new Rotation(target, reSealed[0], store.countsByVersion());

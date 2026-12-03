@@ -29,9 +29,9 @@ import org.junit.jupiter.api.Test;
 /**
  * One script's history: the parent read that makes a foreign id answer 404, the window rule, and the page.
  *
- * <p>The window is a cap rather than a refusal: a caller asking for nothing gets the default and a caller
- * asking beyond the ceiling gets the ceiling, because a history whose size follows the request is a history
- * an operator can accidentally make huge.
+ * <p>The window is a refusal rather than a cap: a caller asking for nothing gets the default and a caller
+ * asking beyond the ceiling is refused, because a capped answer to "give me 5000" is the same lie as an
+ * unbounded one - the reader cannot tell what they did not receive.
  */
 class ScriptRunHistoryUseCaseTest {
 
@@ -44,7 +44,7 @@ class ScriptRunHistoryUseCaseTest {
     private final Runs runs = new Runs();
 
     @Test
-    void theHistoryIsNewestFirstAndTheLimitIsClampedToTheCeiling() {
+    void theHistoryIsNewestFirstAndAnOverLargeWindowIsRefused() {
         Script script = script();
         runs.rows.add(run(script.id(), "c-1"));
         runs.rows.add(run(script.id(), "c-2"));
@@ -56,8 +56,14 @@ class ScriptRunHistoryUseCaseTest {
         useCase.list(OBSERVER, script.id(), 0);
         assertEquals(ListScriptRunsUseCase.DEFAULT_LIMIT, runs.lastLimit);
 
-        useCase.list(OBSERVER, script.id(), 500);
+        useCase.list(OBSERVER, script.id(), ListScriptRunsUseCase.MAX_LIMIT);
         assertEquals(ListScriptRunsUseCase.MAX_LIMIT, runs.lastLimit);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> useCase.list(OBSERVER, script.id(), ListScriptRunsUseCase.MAX_LIMIT + 1),
+                "a capped answer to 'give me 5000' is the same lie as an unbounded one");
+        assertEquals(ListScriptRunsUseCase.MAX_LIMIT, runs.lastLimit, "the refused window read nothing");
     }
 
     @Test

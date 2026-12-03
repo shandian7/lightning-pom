@@ -17,6 +17,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
@@ -332,15 +333,12 @@ public final class WriteAssetFileUseCase {
             unitOfWork.run(() -> audit.append(
                     AuditEvent.of(caller.tenant(), caller.id(), action, AuditTargets.ASSET + assetId, bounded, now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // The SFTP side effect stands either way; this line is the only evidence the chain lost the row.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + action
-                            + " assetId=" + assetId
-                            + " tenant=" + caller.tenant()
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + action + " assetId=" + assetId + " tenant=" + caller.tenant(),
+                    rolledBack);
         }
     }
 }

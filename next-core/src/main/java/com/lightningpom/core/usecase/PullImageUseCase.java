@@ -15,6 +15,7 @@ import com.lightningpom.core.docker.DockerRegistryHosts;
 import com.lightningpom.core.docker.DockerRegistryNotFoundException;
 import com.lightningpom.core.docker.DockerRegistryStore;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.DockerGateway;
 import com.lightningpom.core.port.DockerRejectedException;
 import com.lightningpom.core.port.UnitOfWork;
@@ -195,16 +196,13 @@ public final class PullImageUseCase {
                     detail,
                     now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // The pull has finished (or failed) either way; this line is the only evidence the chain lost
             // the row - and the failure row is the one an operator opens the chain to find.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + VERB
-                            + " agentId=" + prepared.agent().id()
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + VERB + " agentId=" + prepared.agent().id() + " tenant=" + tenant,
+                    rolledBack);
         }
     }
 

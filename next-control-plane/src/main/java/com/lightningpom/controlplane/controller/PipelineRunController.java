@@ -16,7 +16,6 @@ import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineExecutionMode;
-import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineQueueState;
@@ -35,6 +34,7 @@ import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
+import com.lightningpom.core.usecase.ReadPipelineRerunSourceUseCase;
 import com.lightningpom.core.usecase.RetryPipelineStageUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
@@ -77,6 +77,7 @@ public class PipelineRunController {
     private final RunPipelineUseCase runs;
     private final DecidePipelineApprovalUseCase approvalDecisions;
     private final RetryPipelineStageUseCase stageRetries;
+    private final ReadPipelineRerunSourceUseCase rerunSources;
     private final PipelineStore store;
     private final PipelineApprovalStore approvals;
     private final PipelineArtifactService artifacts;
@@ -90,6 +91,7 @@ public class PipelineRunController {
             RunPipelineUseCase runs,
             DecidePipelineApprovalUseCase approvalDecisions,
             RetryPipelineStageUseCase stageRetries,
+            ReadPipelineRerunSourceUseCase rerunSources,
             PipelineStore store,
             PipelineApprovalStore approvals,
             PipelineArtifactService artifacts,
@@ -100,6 +102,7 @@ public class PipelineRunController {
         this.runs = runs;
         this.approvalDecisions = approvalDecisions;
         this.stageRetries = stageRetries;
+        this.rerunSources = rerunSources;
         this.store = store;
         this.approvals = approvals;
         this.artifacts = artifacts;
@@ -555,8 +558,7 @@ public class PipelineRunController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String runId,
             @RequestBody(required = false) RerunPipeline body) {
-        PipelineRun original = store.findRun(caller.tenant().value(), Uuids.repository(runId))
-                .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
+        PipelineRun original = rerunSources.read(caller, Uuids.repository(runId));
         if (original.execution().definitionFormatVersion() != 2) {
             throw new PipelineConflictException("v1 runs use the rerun operation", null);
         }
@@ -609,8 +611,7 @@ public class PipelineRunController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String runId,
             @RequestBody(required = false) RerunPipeline body) {
-        PipelineRun original = store.findRun(caller.tenant().value(), Uuids.repository(runId))
-                .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
+        PipelineRun original = rerunSources.read(caller, Uuids.repository(runId));
         boolean current = body != null && Boolean.TRUE.equals(body.useCurrentDefinition());
         PipelineDefinitionSnapshot snapshot = current ? null : snapshot(original);
         var result = runs.rerun(

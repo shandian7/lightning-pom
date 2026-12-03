@@ -393,10 +393,10 @@ class CommandRunnerTest {
                 ProbeProcesses.class.getName(),
                 "env",
                 out.toString(),
-                "LIGHTNINGPOM_PROBE");
+                "LP_PROBE");
 
         CommandResult result = new CommandRunner(4096)
-                .run(new CommandDispatch("env", argv, null, 30_000, Map.of("LIGHTNINGPOM_PROBE", "sentinel-value")));
+                .run(new CommandDispatch("env", argv, null, 30_000, Map.of("LP_PROBE", "sentinel-value")));
 
         assertEquals(0, result.exitCode());
         assertEquals("sentinel-value", Files.readString(out, StandardCharsets.UTF_8));

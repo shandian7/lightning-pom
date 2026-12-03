@@ -1,6 +1,8 @@
 package com.lightningpom.agent.session;
 
+import com.lightningpom.agent.exec.CommandRefusedException;
 import com.lightningpom.agent.exec.CommandRunner;
+import com.lightningpom.agent.exec.ExecutionPolicy;
 import com.lightningpom.agent.file.AgentFileRoles;
 import com.lightningpom.agent.file.ServiceLogStore;
 import com.lightningpom.agent.file.ServiceStateStore;
@@ -20,6 +22,7 @@ import com.lightningpom.protocol.Challenge;
 import com.lightningpom.protocol.ChallengeAnswer;
 import com.lightningpom.protocol.CommandAbort;
 import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandRefused;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionRequest;
 import com.lightningpom.protocol.DockerBuildOpen;
@@ -81,7 +84,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -111,7 +113,8 @@ final class AgentFrameDispatcher {
     private final AgentFrameSender sender;
     private final Consumer<HelloAck> acknowledgement;
     private final Consumer<String> rejection;
-    private final CommandRunner runner = new CommandRunner();
+    private final CommandRunner runner;
+    private final ExecutionPolicy policy;
     private final ExecutorService commands = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("agent-command-", 0).factory());
     private final AgentDockerWorker docker;
@@ -149,15 +152,48 @@ final class AgentFrameDispatcher {
             UpgradeConfig upgradeConfig,
             Consumer<HelloAck> acknowledgement,
             Consumer<String> rejection) {
+        this(
+                privateKey,
+                files,
+                docker,
+                swarm,
+                build,
+                sender,
+                serviceLogs,
+                serviceState,
+                upgradeConfig,
+                acknowledgement,
+                rejection,
+                ExecutionPolicy.shadowing(
+                        com.lightningpom.agent.exec.ExecRoots.disabled(),
+                        com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
+                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+    }
+
+    AgentFrameDispatcher(
+            PrivateKey privateKey,
+            AgentFileRoles files,
+            DockerDaemon docker,
+            DockerSwarmDaemon swarm,
+            BuildDaemon build,
+            AgentFrameSender sender,
+            ServiceLogStore serviceLogs,
+            ServiceStateStore serviceState,
+            UpgradeConfig upgradeConfig,
+            Consumer<HelloAck> acknowledgement,
+            Consumer<String> rejection,
+            ExecutionPolicy policy) {
         this.privateKey = privateKey;
         this.files = files;
         this.sender = sender;
         this.acknowledgement = acknowledgement;
         this.rejection = rejection;
+        this.policy = java.util.Objects.requireNonNull(policy, "policy");
+        this.runner = new CommandRunner(CommandRunner.DEFAULT_MAX_OUTPUT_BYTES, policy);
         this.docker = new AgentDockerWorker(docker, commands, sender);
         this.swarm = new AgentSwarmWorker(swarm, commands, sender);
         this.build = new AgentBuildWorker(build, commands, sender);
-        this.services = new AgentServiceWorker(sender, ServiceSupervision.DEFAULT, serviceLogs, serviceState);
+        this.services = new AgentServiceWorker(sender, ServiceSupervision.DEFAULT, serviceLogs, serviceState, policy);
         this.upgrade = upgradeConfig == null
                 ? null
                 : new AgentUpgradeWorker(
@@ -174,6 +210,16 @@ final class AgentFrameDispatcher {
     /** Whether this agent advertises {@code agent.upgrade}: a worker exists and its anchor and staging are usable. */
     boolean advertisesUpgrade() {
         return upgrade != null && upgrade.canUpgrade();
+    }
+
+    /**
+     * Whether this agent declares the {@code exec.policy} capability: a control plane may only send the V2
+     * dispatch frame to a machine that has both local execution roots and an enforcing policy. A shadow
+     * machine has the code but has not yet said where commands may run, so it never claims the capability —
+     * advertising it early would let a peer send a root-scoped frame to a machine that cannot honour it.
+     */
+    boolean advertisesExecPolicy() {
+        return policy.roots().enabled() && policy.enforcing();
     }
 
     /** Reports a helper outcome recorded before this session (a restart after an upgrade), if any. */
@@ -200,6 +246,11 @@ final class AgentFrameDispatcher {
             case COMMAND_DISPATCH -> {
                 CommandDispatch command = codec.body(frame, CommandDispatch.class);
                 commands.submit(() -> run(command));
+            }
+            case COMMAND_DISPATCH_V2 -> {
+                com.lightningpom.protocol.CommandExecutionSpec spec =
+                        codec.body(frame, com.lightningpom.protocol.CommandExecutionSpec.class);
+                commands.submit(() -> runV2(spec));
             }
             case COMMAND_ABORT -> {
                 CommandAbort abort = codec.body(frame, CommandAbort.class);
@@ -404,35 +455,54 @@ final class AgentFrameDispatcher {
     }
 
     private void run(CommandDispatch command) {
-        running.add(command.commandId());
+        runCommand(
+                command.commandId(), () -> runner.run(command, output -> sender.send(MsgType.COMMAND_OUTPUT, output)));
+    }
+
+    /**
+     * The V2 twin of {@link #run(CommandDispatch)}. The command id, the result frame and the refusal frame are
+     * the same on the wire, so the control plane needs no new answer handling - only a new way to ask.
+     */
+    private void runV2(com.lightningpom.protocol.CommandExecutionSpec spec) {
+        runCommand(spec.commandId(), () -> runner.run(spec, output -> sender.send(MsgType.COMMAND_OUTPUT, output)));
+    }
+
+    private void runCommand(String commandId, java.util.function.Supplier<CommandResult> execution) {
+        running.add(commandId);
         try {
-            AtomicLong outputSeq = new AtomicLong();
-            CommandResult result = runner.run(command, output -> sender.send(MsgType.COMMAND_OUTPUT, output));
+            CommandResult result = execution.get();
             sender.send(MsgType.COMMAND_RESULT, result);
-            CommandAbort stop = commandStops.get(command.commandId());
+            CommandAbort stop = commandStops.get(commandId);
             if (stop != null && stop.ackRequired()) {
                 sendCommandExitAck(
                         stop,
-                        Boolean.TRUE.equals(commandAbortConfirmed.get(command.commandId()))
+                        Boolean.TRUE.equals(commandAbortConfirmed.get(commandId))
                                 ? StageExitResult.EXITED
                                 : StageExitResult.TIMEOUT);
             }
+        } catch (CommandRefusedException refused) {
+            // A refusal is an answer, not a failure to answer: the machine decided not to run this, and
+            // the operator is owed that decision rather than a deadline running out. The frame carries the
+            // reason, so the run row can say "the machine's policy refused it" instead of "it timed out".
+            sender.send(
+                    MsgType.COMMAND_REFUSED,
+                    new CommandRefused(commandId, refused.code(), refused.field(), refused.getMessage()));
         } catch (RuntimeException e) {
             // The control plane's own deadline covers a result that never arrives, but this machine
             // still owes the operator the one fact that survives the missing result: which command
             // died here. Failure words never enter the wire frame, so the log line is where they live.
             LOG.log(
                     System.Logger.Level.WARNING,
-                    () -> "command " + command.commandId()
+                    () -> "command " + commandId
                             + " failed before a result could be sent: "
                             + e.getClass().getSimpleName()
                             + (e.getMessage() == null ? "" : ": " + e.getMessage()));
         } finally {
             // Removed even when the result could not be sent: the command really stopped running, and a set
             // that kept it would tell the control plane a process is alive on this machine after it is gone.
-            running.remove(command.commandId());
-            commandStops.remove(command.commandId());
-            commandAbortConfirmed.remove(command.commandId());
+            running.remove(commandId);
+            commandStops.remove(commandId);
+            commandAbortConfirmed.remove(commandId);
         }
     }
 

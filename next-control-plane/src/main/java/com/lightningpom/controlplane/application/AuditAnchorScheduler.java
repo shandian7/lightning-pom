@@ -1,9 +1,11 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.core.audit.AuditAnchorKeeper;
 import com.lightningpom.core.audit.AuditAnchorSink;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.observation.AuditAnchorVerdictStore;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
@@ -51,13 +53,38 @@ public final class AuditAnchorScheduler {
     private final AuditAnchorKeeper keeper;
     private final AuditAnchorSink sink;
     private final Clock clock;
+    private final AuditAnchorVerdictStore verdicts;
+    private final ControlPlaneMetrics metrics;
     private final AtomicBoolean reportedDisabled = new AtomicBoolean();
 
+    /**
+     * The shape a caller that keeps no record of its own uses: the scheduler with a store of its own and
+     * meters that go to a registry of its own. The wired shape passes the shared objects instead, so a
+     * deployment reads one set of numbers rather than one per scheduler.
+     */
     public AuditAnchorScheduler(TenantStore tenants, AuditAnchorKeeper keeper, AuditAnchorSink sink, Clock clock) {
+        this(
+                tenants,
+                keeper,
+                sink,
+                clock,
+                new AuditAnchorVerdictStore(),
+                new ControlPlaneMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
+    }
+
+    public AuditAnchorScheduler(
+            TenantStore tenants,
+            AuditAnchorKeeper keeper,
+            AuditAnchorSink sink,
+            Clock clock,
+            AuditAnchorVerdictStore verdicts,
+            ControlPlaneMetrics metrics) {
         this.tenants = tenants;
         this.keeper = keeper;
         this.sink = sink;
         this.clock = clock;
+        this.verdicts = verdicts;
+        this.metrics = metrics;
     }
 
     @Scheduled(
@@ -92,6 +119,13 @@ public final class AuditAnchorScheduler {
                 // truth and leave the earlier witness contradicting a later one - the one sequence the log
                 // cannot recover from. A contradiction stops this tenant's pass instead.
                 AuditAnchorKeeper.AnchorVerdict verdict = keeper.verify(tenant.id(), PAGE_SIZE);
+                // The comparison is recorded whether it agreed or not: the health endpoint answers with the
+                // newest one, and a comparison nobody kept is a comparison nobody can be told about.
+                AuditAnchorVerdictStore.Verdict recorded = AuditAnchorVerdictStore.Verdict.of(verdict, now);
+                verdicts.recordVerdict(tenant.id(), recorded);
+                metrics.anchorCompared(recorded.kind().tag());
+                metrics.anchorAge(
+                        Math.max(0, now.toEpochMilli() - recorded.observedAt().toEpochMilli()));
                 if (verdict.anchored() && !verdict.intact()) {
                     failed++;
                     LOG.log(

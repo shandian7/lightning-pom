@@ -227,7 +227,18 @@ public enum MsgType {
     STAGE_ACTIVITY_ACK(90),
 
     /** Ordered stdout/stderr chunks for a dispatched command. */
-    COMMAND_OUTPUT(91);
+    COMMAND_OUTPUT(91),
+    /**
+     * The agent refused to run a command. Its own frame rather than a result with a null exit code, because
+     * a null exit code already means "stopped" here and a refusal means "never started".
+     */
+    COMMAND_REFUSED(92),
+    /**
+     * A command whose working directory is a root id and a relative path, and whose environment is assembled
+     * locally on the agent. Sent only to a machine that declared {@code exec.policy}; the older frame remains
+     * for peers that did not, and the capability is the switch between them.
+     */
+    COMMAND_DISPATCH_V2(93);
 
     private final int code;
 

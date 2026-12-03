@@ -8,6 +8,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.DockerSwarmGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -89,15 +90,11 @@ public final class UpsertSwarmServiceUseCase {
             unitOfWork.run(() ->
                     audit.append(AuditEvent.of(tenant, caller.id(), verb, AuditTargets.AGENT + agentId, detail, now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + verb
-                            + " agentId=" + agentId
-                            + " service=" + id
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + verb + " agentId=" + agentId + " service=" + id + " tenant=" + tenant,
+                    rolledBack);
         }
         return id;
     }

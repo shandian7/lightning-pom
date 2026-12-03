@@ -58,6 +58,7 @@ public final class ActionCatalog {
     private static final Map<Action, Entry> CATALOG = new EnumMap<>(Map.ofEntries(
             Map.entry(Action.CREATE_ENROLLMENT_CODE, Entry.actionLevel("enrollment_code")),
             Map.entry(Action.REVOKE_AGENT, Entry.rowScoped(ResourceType.AGENT, "agent", "enrollment_code")),
+            Map.entry(Action.COMMAND_ENVIRONMENT, Entry.actionLevel("command_running")),
             Map.entry(
                     Action.DISPATCH_COMMAND,
                     Entry.rowScopedIn(

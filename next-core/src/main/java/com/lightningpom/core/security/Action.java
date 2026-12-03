@@ -11,6 +11,15 @@ public enum Action {
     CREATE_ENROLLMENT_CODE,
     REVOKE_AGENT,
     DISPATCH_COMMAND,
+    /**
+     * Letting a command carry an environment of the caller's own choosing.
+     *
+     * <p>Separate from {@link #DISPATCH_COMMAND} because the two are different powers. Running a command is
+     * the operator's everyday work; choosing the environment it runs in is the power to say what the child
+     * process sees, and a name like {@code LD_PRELOAD} turns that into running the operator's own code. A
+     * caller without this grant still runs commands - the environment overlay is dropped, not the command.
+     */
+    COMMAND_ENVIRONMENT,
     ABORT_COMMAND,
     READ_COMMANDS,
     PUSH_FILE,

@@ -47,6 +47,20 @@ export interface AuditHealth {
   brokenAtSeq: number | null;
   /** false means the walk stopped at its cap, which is not the same answer as "verified and intact". */
   complete: boolean;
+  /**
+   * What the newest anchor comparison found: INTACT, CONTRADICTED, UNANCHORED, DISABLED or UNCOMPARED.
+   * Five different facts, none of which is another's "intact" - the chain walk alone cannot see a rewrite
+   * whose links were recomputed, and the anchor is the witness that can.
+   */
+  anchorVerdict: string;
+  anchorAnchoredSeq: number;
+  anchorHeadSeq: number;
+  anchorObservedAtEpochMillis: number | null;
+  /** How old that comparison is, in milliseconds; null when there has been none. */
+  anchorAgeMillis: number | null;
+  /** Whether the comparison has aged past what this deployment treats as current. */
+  anchorStale: boolean;
+  anchorProblem: string | null;
 }
 
 export async function readAuditTail(

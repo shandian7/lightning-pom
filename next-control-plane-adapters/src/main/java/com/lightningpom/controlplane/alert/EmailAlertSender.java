@@ -7,6 +7,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.List;
+import java.util.Objects;
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -24,13 +26,46 @@ import javax.net.ssl.SSLSocketFactory;
  * A small SMTP client: one recipient, plain text, optional STARTTLS/TLS and AUTH LOGIN. It exists instead of a
  * mail starter because the platform needs exactly this much SMTP and nothing about it is tenant-tunable beyond
  * the channel row.
+ *
+ * <p>The destination is decided by the deployment's outbound policy before a socket exists, and the socket is
+ * opened to the address that policy approved rather than to the name it was given. A tenant-supplied host is
+ * otherwise a way to point the control plane at a machine inside the deployment - the same shape the webhook
+ * sender already refuses, and the reason this sender used to be the odd one out.
  */
 public final class EmailAlertSender {
 
+    private static final System.Logger LOG = System.getLogger(EmailAlertSender.class.getName());
+
+    private final OutboundDestinationPolicy policy;
+    private final HostResolver resolver;
+
+    public EmailAlertSender(OutboundDestinationPolicy policy, HostResolver resolver) {
+        this.policy = Objects.requireNonNull(policy, "policy");
+        this.resolver = Objects.requireNonNull(resolver, "resolver");
+    }
+
     public AlertChannelSender.Delivery send(
             AlertChannel channel, AlertChannelConfig.Email config, String subject, String body, Instant now) {
+        InetAddress address;
+        try {
+            address = policy.requireAllowedHost(config.host(), resolver);
+        } catch (IllegalArgumentException refused) {
+            // A refusal is not a transient failure: the same host is refused next time too, so the delivery is
+            // not retryable and the reason is named rather than folded into "the conversation failed".
+            return new AlertChannelSender.Delivery(
+                    false,
+                    "the smtp destination was refused by the outbound policy: "
+                            + AlertChannelSender.boundedCause(refused),
+                    false);
+        }
+        if (config.security() == AlertChannelConfig.Security.NONE) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "the smtp channel for tenant " + channel.tenant() + " names no transport security, so its"
+                            + " credentials travel in clear text");
+        }
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(config.host(), config.port()), config.timeoutMillis());
+            socket.connect(new InetSocketAddress(address, config.port()), config.timeoutMillis());
             socket.setSoTimeout(config.timeoutMillis());
             BufferedReader in =
                     new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));

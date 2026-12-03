@@ -51,11 +51,16 @@ class AgentUpgradeWorkerTest {
     private KeyPair keyPair;
 
     private AgentUpgradeWorker worker(String anchorBase64) {
+        return worker(anchorBase64, false);
+    }
+
+    private AgentUpgradeWorker worker(String anchorBase64, boolean allowDowngrade) {
         return new AgentUpgradeWorker(
                 UpgradeTrust.parse(anchorBase64),
                 "none",
                 "",
                 "1.0.0",
+                allowDowngrade,
                 dataDir,
                 appHome,
                 (type, body) -> sent.add(new Captured(type, body)),
@@ -68,13 +73,17 @@ class AgentUpgradeWorkerTest {
     }
 
     private AgentUpgradeOffer offer(byte[] pkg, boolean goodSignature) throws Exception {
+        return offer(pkg, "9.9.9", goodSignature);
+    }
+
+    private AgentUpgradeOffer offer(byte[] pkg, String version, boolean goodSignature) throws Exception {
         OpaqueBytes sha = OpaqueBytes.of(MessageDigest.getInstance("SHA-256").digest(pkg));
         Signature signer = Signature.getInstance("Ed25519");
         signer.initSign(keyPair.getPrivate());
         signer.update(goodSignature ? pkg : new byte[] {0, 1, 2});
         OpaqueBytes sig = OpaqueBytes.of(signer.sign());
         OpaqueBytes keyCopy = OpaqueBytes.of(keyPair.getPublic().getEncoded());
-        return new AgentUpgradeOffer(UPGRADE, TRANSFER, PACKAGE, "9.9.9", pkg.length, sha, sig, keyCopy);
+        return new AgentUpgradeOffer(UPGRADE, TRANSFER, PACKAGE, version, pkg.length, sha, sig, keyCopy);
     }
 
     private void pushPackage(byte[] pkg, AgentUpgradeOffer offer, AgentUpgradeWorker w) {
@@ -134,6 +143,27 @@ class AgentUpgradeWorkerTest {
                 OpaqueBytes.of(other.getPublic().getEncoded()));
         w.handleOffer(bad);
         assertFalse(((AgentUpgradeOfferAck) last(MsgType.AGENT_UPGRADE_OFFER_ACK)).accepted());
+    }
+
+    @Test
+    void anOfferOlderThanTheRunningVersionIsRefused() throws Exception {
+        String anchor = anchor();
+        AgentUpgradeWorker w = worker(anchor);
+        byte[] pkg = "package".getBytes();
+        w.handleOffer(offer(pkg, "0.9.0", true));
+        AgentUpgradeOfferAck ack = (AgentUpgradeOfferAck) last(MsgType.AGENT_UPGRADE_OFFER_ACK);
+        assertFalse(ack.accepted(), "a package that moves backwards is refused before a byte moves");
+        assertTrue(ack.reason().contains("older"), "and the reason says which way it moved: " + ack.reason());
+    }
+
+    @Test
+    void anOlderOfferIsAcceptedOnlyWhenTheMachineAllowsDowngrades() throws Exception {
+        String anchor = anchor();
+        AgentUpgradeWorker w = worker(anchor, true);
+        byte[] pkg = "package".getBytes();
+        w.handleOffer(offer(pkg, "0.9.0", true));
+        AgentUpgradeOfferAck ack = (AgentUpgradeOfferAck) last(MsgType.AGENT_UPGRADE_OFFER_ACK);
+        assertTrue(ack.accepted(), "the local flag is the only thing that lets a downgrade through: " + ack.reason());
     }
 
     @Test

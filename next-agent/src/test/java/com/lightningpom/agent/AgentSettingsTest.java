@@ -49,6 +49,22 @@ class AgentSettingsTest {
     }
 
     @Test
+    void aDowngradeIsOffUnlessTheMachineSaysSo() {
+        AgentSettings off = AgentSettings.from(new String[] {"--server=ws://localhost:8080", "--name=web-01"}, NO_ENV);
+        assertFalse(off.allowDowngrade(), "the default is the safe direction: no package moves backwards");
+
+        AgentSettings viaOption = AgentSettings.from(
+                new String[] {"--server=ws://localhost:8080", "--name=web-01", AgentSettings.ALLOW_DOWNGRADE_OPTION},
+                NO_ENV);
+        assertTrue(viaOption.allowDowngrade(), "the operator standing at the machine can turn it on");
+
+        AgentSettings viaEnv = AgentSettings.from(
+                new String[] {"--server=ws://localhost:8080", "--name=web-01"},
+                Map.of("LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE", "true"));
+        assertTrue(viaEnv.allowDowngrade(), "the environment switch is the same switch");
+    }
+
+    @Test
     void encryptedWsIsAlwaysFine() {
         AgentSettings settings = AgentSettings.from(
                 new String[] {

@@ -261,6 +261,7 @@ public final class AgentDaemon {
                 settings.serviceManager(),
                 settings.serviceManagerPrefix(),
                 AgentSessionClient.agentVersion(),
+                settings.allowDowngrade(),
                 settings.dataDirectory(),
                 appHome,
                 () -> System.exit(0));

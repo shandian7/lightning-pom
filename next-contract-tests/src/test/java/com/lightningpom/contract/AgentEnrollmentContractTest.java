@@ -92,7 +92,8 @@ class AgentEnrollmentContractTest {
                 null,
                 "",
                 AgentSettings.EXEC_POLICY_SHADOW,
-                null);
+                null,
+                false);
         Thread daemon = startDaemon(settings, "enrolling-daemon");
 
         try {
@@ -158,7 +159,8 @@ class AgentEnrollmentContractTest {
                 null,
                 "",
                 AgentSettings.EXEC_POLICY_SHADOW,
-                null);
+                null,
+                false);
         registerOnce(tenant, name, secret);
 
         Thread daemon = startDaemon(settings, "spent-code-daemon");

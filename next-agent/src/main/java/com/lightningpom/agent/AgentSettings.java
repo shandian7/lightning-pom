@@ -45,7 +45,8 @@ public record AgentSettings(
         String serviceManagerPrefix,
         String execRootSpec,
         String execPolicyMode,
-        String execPolicyShadowUntil) {
+        String execPolicyShadowUntil,
+        boolean allowDowngrade) {
 
     /** Half a gibibyte is fifty services at their own ten-mebibyte-by-five budgets. */
     public static final long DEFAULT_SERVICE_LOG_QUOTA_BYTES = 512L * 1024 * 1024;
@@ -106,6 +107,14 @@ public record AgentSettings(
      * simply does not advertise {@code agent.upgrade}.
      */
     public static final String UPGRADE_PUBLIC_KEY_OPTION = "--upgradePublicKey";
+
+    /**
+     * Whether this machine accepts an upgrade package older than the version it runs. Off by default: the
+     * platform already refuses a package that is not newer, but the platform is not the boundary - a
+     * compromised control plane could offer an older release that carries a known hole, and the machine that
+     * was fixed would be the one that goes back. Only an operator standing at the machine turns this on.
+     */
+    public static final String ALLOW_DOWNGRADE_OPTION = "--allow-downgrade";
 
     /**
      * How the helper restarts this agent after swapping the release (M15-10): {@code systemd}, {@code winsw} or
@@ -270,6 +279,8 @@ public record AgentSettings(
         String execPolicy = firstPresent(options.get(EXEC_POLICY_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_POLICY"));
         String execShadowUntil = firstPresent(
                 options.get(EXEC_POLICY_SHADOW_UNTIL_OPTION), env.get("LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL"));
+        boolean allowDowngrade =
+                options.containsKey(ALLOW_DOWNGRADE_OPTION) || trueValue(env.get("LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE"));
         return new AgentSettings(
                 URI.create(server),
                 name,
@@ -285,6 +296,12 @@ public record AgentSettings(
                 managerPrefix,
                 execRoots == null ? "" : execRoots,
                 execPolicy == null || execPolicy.isBlank() ? EXEC_POLICY_SHADOW : execPolicy.trim(),
-                execShadowUntil);
+                execShadowUntil,
+                allowDowngrade);
+    }
+
+    /** An environment variable carrying a switch is on only when it says so; an empty or absent one is off. */
+    private static boolean trueValue(String value) {
+        return value != null && ("true".equalsIgnoreCase(value.trim()) || "1".equals(value.trim()));
     }
 }

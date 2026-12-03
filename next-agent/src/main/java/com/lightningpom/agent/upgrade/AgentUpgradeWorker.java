@@ -3,6 +3,7 @@ package com.lightningpom.agent.upgrade;
 import com.lightningpom.agent.file.FilePushReceiver;
 import com.lightningpom.agent.file.FileRoots;
 import com.lightningpom.agent.file.TransferSink;
+import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.protocol.AgentUpgradeApply;
 import com.lightningpom.protocol.AgentUpgradeApplyAck;
 import com.lightningpom.protocol.AgentUpgradeOffer;
@@ -51,6 +52,7 @@ public final class AgentUpgradeWorker {
     private final String serviceManager;
     private final String serviceManagerPrefix;
     private final String currentVersion;
+    private final boolean allowDowngrade;
     private final Path stagingDir;
     private final Path appHome;
     private final TransferSink sink;
@@ -65,6 +67,7 @@ public final class AgentUpgradeWorker {
             String serviceManager,
             String serviceManagerPrefix,
             String currentVersion,
+            boolean allowDowngrade,
             Path dataDirectory,
             Path appHome,
             TransferSink sink,
@@ -73,6 +76,7 @@ public final class AgentUpgradeWorker {
         this.serviceManager = serviceManager;
         this.serviceManagerPrefix = serviceManagerPrefix;
         this.currentVersion = currentVersion;
+        this.allowDowngrade = allowDowngrade;
         this.stagingDir = dataDirectory.resolve("upgrade");
         this.appHome = appHome;
         this.sink = sink;
@@ -145,6 +149,22 @@ public final class AgentUpgradeWorker {
         }
         if (offer.toVersion().equals(currentVersion)) {
             return "the package is the version already running";
+        }
+        if (!allowDowngrade) {
+            // The platform refuses a package that is not newer, but the platform is not the boundary: a
+            // compromised control plane could offer an older release that carries a known hole. The agent
+            // answers for its own installation, so the check is repeated here and only an explicit local
+            // flag lets a downgrade through.
+            int order;
+            try {
+                order = AgentVersions.compare(offer.toVersion(), currentVersion);
+            } catch (IllegalArgumentException unreadable) {
+                return "cannot compare the offered version with the one this agent reports: " + unreadable.getMessage();
+            }
+            if (order < 0) {
+                return "the offered package is older than the version running;"
+                        + " downgrades need --allow-downgrade on this machine";
+            }
         }
         try {
             long usable = Files.getFileStore(stagingDir).getUsableSpace();

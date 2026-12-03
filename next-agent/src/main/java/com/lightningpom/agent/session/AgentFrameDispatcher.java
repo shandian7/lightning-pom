@@ -203,6 +203,7 @@ final class AgentFrameDispatcher {
                         upgradeConfig.serviceManager(),
                         upgradeConfig.serviceManagerPrefix(),
                         upgradeConfig.currentVersion(),
+                        upgradeConfig.allowDowngrade(),
                         upgradeConfig.dataDirectory(),
                         upgradeConfig.appHome(),
                         sender::send,

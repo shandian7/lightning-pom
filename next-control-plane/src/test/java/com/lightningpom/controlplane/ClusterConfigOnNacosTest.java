@@ -67,6 +67,9 @@ class ClusterConfigOnNacosTest {
     static void localDependencies(DynamicPropertyRegistry registry) {
         registry.add("lightningpom.security.bootstrap-admin-login", () -> "nacos_probe_admin");
         registry.add("lightningpom.security.bootstrap-admin-password", () -> "nacos-probe-secret");
+        // This suite talks to a real Nacos; the cluster profile still requires the deployment to state its audit
+        // anchoring decision out loud, so say it here.
+        registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:target/nacos-probe-" + UUID.randomUUID() + ".db");
         registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
     }

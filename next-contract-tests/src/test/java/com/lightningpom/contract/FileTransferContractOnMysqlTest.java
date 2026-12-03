@@ -115,6 +115,9 @@ class FileTransferContractOnMysqlTest {
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
+        // This suite is about file-transfer contracts, not about audit anchoring; the cluster profile requires a
+        // deployment to state its anchoring decision out loud, so say it here.
+        registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
         registry.add("spring.datasource.url", () -> System.getProperty("lightningpom.test.mysql.url"));
         registry.add(
                 "spring.datasource.username", () -> System.getProperty("lightningpom.test.mysql.username", "root"));

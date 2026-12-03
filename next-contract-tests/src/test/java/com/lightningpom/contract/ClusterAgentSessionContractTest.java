@@ -290,6 +290,7 @@ class ClusterAgentSessionContractTest {
                         "--lightningpom.asset.credential-key=" + TEST_CREDENTIAL_KEY,
                         "--lightningpom.security.bootstrap-admin-login=cluster_admin",
                         "--lightningpom.security.bootstrap-admin-password=cluster-operator-secret",
+                        "--lightningpom.audit.anchoring=explicitly-disabled",
                         "--logging.level.root=WARN");
     }
 

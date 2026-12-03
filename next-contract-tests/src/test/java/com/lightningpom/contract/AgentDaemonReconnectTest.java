@@ -99,6 +99,9 @@ class AgentDaemonReconnectTest {
                 null,
                 null,
                 null,
+                null,
+                "",
+                AgentSettings.EXEC_POLICY_SHADOW,
                 null);
         Thread daemon =
                 Thread.ofPlatform().name("daemon-under-test").daemon().start(() -> new AgentDaemon(settings).run());
@@ -149,6 +152,9 @@ class AgentDaemonReconnectTest {
                 null,
                 null,
                 null,
+                null,
+                "",
+                AgentSettings.EXEC_POLICY_SHADOW,
                 null);
         Thread daemon = Thread.ofPlatform().name("idle-daemon").daemon().start(() -> new AgentDaemon(settings).run());
 

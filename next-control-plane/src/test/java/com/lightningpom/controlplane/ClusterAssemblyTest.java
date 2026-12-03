@@ -87,6 +87,9 @@ class ClusterAssemblyTest {
     static void datasource(DynamicPropertyRegistry registry) {
         registry.add("lightningpom.security.bootstrap-admin-login", () -> BOOTSTRAP_LOGIN);
         registry.add("lightningpom.security.bootstrap-admin-password", () -> BOOTSTRAP_PASSWORD);
+        // This scenario is about the cluster's session and assembly wiring, not about audit anchoring; the
+        // cluster profile requires a deployment to state its anchoring decision out loud, so say it here.
+        registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
 
         String mysql = System.getProperty("lightningpom.test.mysql.url");
 

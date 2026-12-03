@@ -48,6 +48,9 @@ nacos_gate() {
   "$MVN" -B -ntp -Pcluster -pl :next-control-plane -am test \
     -Dtest=ClusterConfigOnNacosTest \
     -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dlightningpom.test.nacos.enabled=true \
+    -Dspring.cloud.nacos.config.server-addr="$LIGHTNINGPOM_NACOS_ADDR" \
+    -Dspring.cloud.nacos.config.namespace="$LIGHTNINGPOM_NACOS_NAMESPACE" \
     -Dspotless.ratchetFrom="$RATCHET"
 }
 

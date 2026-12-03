@@ -36,6 +36,20 @@ POST /api/v1/updates/platform/jobs
 6. **新进程**启动时读 `run/upgrade-result.json`，确认 `current` 仍是本版本，把 job 宣告 `SUCCEEDED`；
    健康窗口（默认 30s）内没有宣告则视为失败。
 
+### 分批发放与自动熔断（机器升级）
+
+机器升级和平台升级不是同一条路：机器侧由**预检**决定要不要下发，三个开关都在控制面的 `application.yml`：
+
+| 键 | 默认 | 作用 |
+| --- | --- | --- |
+| `LIGHTNINGPOM_UPGRADE_AGENT_COHORT_LABEL` | 空 | `key` 或 `key=value`。空 = 全量放开；设了之后，没带这个标签的机器被**显式拦下**，理由是"这一波还没轮到它"，不是一次失败 |
+| `LIGHTNINGPOM_UPGRADE_AGENT_MAX_FAILURE_RATE` | `0.5` | 同一目标版本的近期终态尝试里，失败占比达到这个比例就暂停新的尝试 |
+| `LIGHTNINGPOM_UPGRADE_AGENT_MIN_SAMPLE` | `5` | 触发熔断所需的最少尝试条数——一次失败不等于一个失败率 |
+
+用法：先给金丝雀机器打标签（例如 `rollout=canary`），配好 cohort 只放开这一批；观察完再换成下一批标签，或者直接清空放开全量。熔断是兜底而不是替代：某个版本在多台机器上连续失败时，它会停下后续尝试并把原因写出来，不会一路静默推下去。
+
+另外，机器自己也会拒绝比它当前版本更旧的包；真要回退，需要在**那台机器上**加 `--allow-downgrade`，控制面无法代劳。
+
 ## 4. 回滚
 
 执行器在切指针之后的任一步失败（重启未请求、新进程未按时宣告）会**自动**回滚：把 `current` 切回

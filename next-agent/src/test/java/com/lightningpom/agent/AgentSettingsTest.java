@@ -65,6 +65,19 @@ class AgentSettingsTest {
     }
 
     @Test
+    void theRestartPathThroughPolkitIsAServiceManagerOfItsOwn() {
+        AgentSettings viaOption = AgentSettings.from(
+                new String[] {
+                    "--server=wss://ops.example.com/api/v1/agent/session",
+                    "--name=web-01",
+                    "--serviceManager=systemd-polkit"
+                },
+                NO_ENV);
+
+        assertEquals(AgentSettings.SERVICE_MANAGER_SYSTEMD_POLKIT, viaOption.serviceManager());
+    }
+
+    @Test
     void encryptedWsIsAlwaysFine() {
         AgentSettings settings = AgentSettings.from(
                 new String[] {

@@ -24,6 +24,9 @@ All notable user-visible changes to LightningPom are documented here. The format
   `Retry-After`; token and code exchanges stay single-shot.
 - The agent refuses an upgrade package older than the version it runs; `--allow-downgrade` is the only
   way to let one through, and it is local configuration.
+- Agent upgrades are judged before any byte moves: the signed package declares the protocol range it
+  speaks and the oldest machine it accepts, a rollout cohort label holds every other machine back by
+  name, and a version whose recent attempts keep failing pauses new ones until the cause is fixed.
 
 ### Changed
 

@@ -2,6 +2,7 @@ package com.lightningpom.core.usecase;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentLabelStore;
 import com.lightningpom.core.agent.AgentNotFoundException;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
@@ -9,6 +10,8 @@ import com.lightningpom.core.agent.AgentUpgradeRecord;
 import com.lightningpom.core.agent.AgentUpgradeStatus;
 import com.lightningpom.core.agent.AgentUpgradeStore;
 import com.lightningpom.core.agent.AgentVersions;
+import com.lightningpom.core.agent.UpgradeCohort;
+import com.lightningpom.core.agent.UpgradeRolloutPolicy;
 import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
@@ -20,6 +23,8 @@ import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.system.PackageCompatibility;
+import com.lightningpom.protocol.ProtocolVersion;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +42,9 @@ public final class AgentUpgradePrecheckUseCase {
     private final PlatformAdminStore platformAdmins;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
+    private final UpgradeRolloutPolicy rollout;
+    private final UpgradeCohort cohort;
+    private final AgentLabelStore labels;
 
     public AgentUpgradePrecheckUseCase(
             AgentStore agents,
@@ -45,7 +53,10 @@ public final class AgentUpgradePrecheckUseCase {
             TenantStore tenants,
             PlatformAdminStore platformAdmins,
             AuditRecorder audit,
-            UnitOfWork unitOfWork) {
+            UnitOfWork unitOfWork,
+            UpgradeRolloutPolicy rollout,
+            UpgradeCohort cohort,
+            AgentLabelStore labels) {
         this.agents = agents;
         this.upgrades = upgrades;
         this.packages = packages;
@@ -53,6 +64,9 @@ public final class AgentUpgradePrecheckUseCase {
         this.platformAdmins = platformAdmins;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
+        this.rollout = rollout;
+        this.cohort = cohort;
+        this.labels = labels;
     }
 
     public AgentUpgradeRecord precheck(Principal caller, TenantId tenant, AgentId agentId, Instant now) {
@@ -96,6 +110,18 @@ public final class AgentUpgradePrecheckUseCase {
                 throw new IllegalArgumentException("the package is below the configured minimum version");
             }
         }
+        // Who gets offered first is a decision about the fleet, and it is made before the ledger: a machine
+        // held back by the cohort does not need an attempt row to prove it is not in this wave.
+        cohort.refuse(labels.list(agentTenant, agentId)).ifPresent(reason -> {
+            throw new IllegalArgumentException(reason);
+        });
+        // The breaker reads the ledger before any byte moves: a version that has been failing everywhere
+        // it was tried does not need a fifty-first attempt to learn the same thing.
+        Optional<String> paused =
+                rollout.refuse(upgrades.listRecent(agentTenant, UpgradeRolloutPolicy.WINDOW), toVersion);
+        if (paused.isPresent()) {
+            throw new IllegalArgumentException(paused.get());
+        }
         byte[] bytes;
         byte[] signature;
         try {
@@ -109,6 +135,9 @@ public final class AgentUpgradePrecheckUseCase {
         } catch (Exception failed) {
             throw new IllegalArgumentException("cannot read the signed package: " + failed.getMessage());
         }
+        // The declaration lives inside the signed bytes, so it is read only after the signature verified:
+        // what an unverified package says about itself is not evidence.
+        packages.compatibility().ifPresent(compatibility -> requireCompatible(compatibility, from, packages));
         String id = UUID.randomUUID().toString();
         AgentUpgradeRecord record = new AgentUpgradeRecord(
                 agentTenant,
@@ -149,5 +178,28 @@ public final class AgentUpgradePrecheckUseCase {
                 .flatMap(Optional::stream)
                 .findFirst()
                 .orElseThrow(() -> new AgentNotFoundException("no such agent"));
+    }
+
+    /**
+     * The package's own declaration, applied after its signature verified. A package built for a protocol
+     * this platform does not speak would install cleanly and then fail to hold a session, which reads as a
+     * broken upgrade rather than as the mismatch it is - so it is refused here, by name.
+     */
+    private static void requireCompatible(
+            PackageCompatibility compatibility, String from, AgentUpgradePackageSource packages) {
+        ProtocolVersion platform = ProtocolVersion.CURRENT;
+        if (!compatibility.supports(platform)) {
+            throw new IllegalArgumentException("the package speaks protocol " + text(compatibility.min()) + " to "
+                    + text(compatibility.max()) + ", and this platform speaks " + text(platform));
+        }
+        String acceptsFrom = compatibility.acceptsFrom();
+        if (acceptsFrom != null && packages.compareVersions(from, acceptsFrom) < 0) {
+            throw new IllegalArgumentException(
+                    "the package cannot be installed over " + from + "; it accepts " + acceptsFrom + " and later");
+        }
+    }
+
+    private static String text(ProtocolVersion version) {
+        return version.major() + "." + version.minor();
     }
 }

@@ -94,12 +94,37 @@ agent 的单元模板是 `next-dist/src/main/distribution/bin/agent/lightningpom
 | `LockPersonality` | `yes` | 锁定执行域 |
 | `CapabilityBoundingSet` | 空 | 丢弃全部 capability |
 
-两项**故意没有打开**，原因也写在单元注释里：
+两项**故意没有写进单元**：
 
-- `NoNewPrivileges=yes` 会让升级助手的 `sudo systemctl restart` 永远拿不到特权。要开它，必须先把重启改成
-  root 拥有的 oneshot 单元加 polkit 规则，两者一起上，不能只开一项。
+- `NoNewPrivileges=yes` 与默认的 `sudo systemctl restart` 互斥：sudo 是 setuid 二进制，而 NNP 正是要挡这个。
+  换成不经过 setuid 的重启路径即可，步骤见下。
 - `ProtectSystem=strict` / `ProtectHome=read-only` 同时会限制执行根能落在哪。等这台机器的执行根定下来再按需打开，
   并把 agent 自己的数据与 run 目录加进 `ReadWritePaths=`。
+
+#### 在 NoNewPrivileges 下重启（polkit 路径）
+
+包内的 `bin/` 带了两份数据文件和一份开关配合使用：
+
+```bash
+APP_HOME=/opt/lightningpom
+
+# 1. polkit 规则：只放行 agent 账号对这一个单元的 stop/start/restart，别的照旧走 polkit 默认
+sed "s/REPLACE_ME_WITH_THE_AGENT_USER/lightningpom/" \
+  "$APP_HOME/bin/50-lightningpom-agent.rules" > /etc/polkit-1/rules.d/50-lightningpom-agent.rules
+chmod 0644 /etc/polkit-1/rules.d/50-lightningpom-agent.rules
+
+# 2. drop-in：打开 NoNewPrivileges
+install -d /etc/systemd/system/lightningpom-agent.service.d
+install -m 0644 "$APP_HOME/bin/no-new-privileges.conf" \
+  /etc/systemd/system/lightningpom-agent.service.d/
+
+# 3. 让升级助手走不经过 sudo 的重启路径
+#    Environment="LIGHTNINGPOM_AGENT_SERVICE_MANAGER=systemd-polkit"
+systemctl daemon-reload && systemctl restart lightningpom-agent
+```
+
+这个模式下 `--serviceManagerPrefix` 会被忽略。如果还留着 `sudo`，助手会调 `sudo systemctl`，NNP 让它失败，
+升级以 `LOCAL_FAILED stop-failed` 结束并回滚——不会静默留在旧版本。
 
 ## 3. 形态 B：容器（Compose）
 

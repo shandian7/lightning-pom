@@ -46,6 +46,24 @@ class UpgradeHelperTest {
      * {@code current} pointer, so the migration has to put it there.
      */
     @Test
+    void thePolkitManagerRestartsWithoutSetuidEvenWhenAPrefixIsConfigured() {
+        String script = UpgradeHelper.posix("/app", "/p", "9.9.9", "1.0.0", "systemd-polkit", "sudo", "/r");
+
+        assertTrue(
+                script.contains("systemd-polkit) systemctl stop lightningpom-agent ;;"),
+                "the polkit path stops the unit through PID 1, not through a setuid binary");
+        assertTrue(
+                script.contains("systemd-polkit) systemctl start lightningpom-agent ;;"), "and starts it the same way");
+        assertTrue(
+                script.contains("systemd-polkit) systemctl is-active --quiet lightningpom-agent ;;"),
+                "the alive check is unprivileged too, so it also skips the prefix");
+        assertFalse(
+                script.contains("systemd-polkit) sudo"),
+                "a configured prefix must not leak into the polkit path: under NoNewPrivileges that command"
+                        + " cannot gain privilege, and the upgrade would fail at the stop");
+    }
+
+    @Test
     void theFlatMigrationInstallsTheOuterWrapperOverTheFlatLauncher() {
         String script = UpgradeHelper.posix("/app", "/p", "9.9.9", "1.0.0", "none", "", "/r");
 

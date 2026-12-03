@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.core.system.PackageCompatibility;
+import com.lightningpom.protocol.ProtocolVersion;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -292,10 +294,18 @@ class PackagedDeliveryConformanceTest {
         for (String component : List.of("control-plane", "agent", "runner")) {
             Path bin = explodedRoot(component).resolve("bin");
             String name = "lightningpom-" + component;
-            assertEquals(
-                    List.of(name + ".service", name + ".xml", "start.sh", "stop.sh"),
-                    children(bin),
-                    "bin/ of the " + component + " archive holds " + children(bin));
+            // The agent carries two pieces of data besides its unit and scripts: the polkit rule that lets its
+            // own account restart it without sudo, and the drop-in that then makes NoNewPrivileges possible.
+            List<String> expected = component.equals("agent")
+                    ? List.of(
+                            "50-lightningpom-agent.rules",
+                            name + ".service",
+                            name + ".xml",
+                            "no-new-privileges.conf",
+                            "start.sh",
+                            "stop.sh")
+                    : List.of(name + ".service", name + ".xml", "start.sh", "stop.sh");
+            assertEquals(expected, children(bin), "bin/ of the " + component + " archive holds " + children(bin));
             for (String script : List.of("start.sh", "stop.sh")) {
                 Path file = bin.resolve(script);
                 assertTrue(
@@ -441,6 +451,43 @@ class PackagedDeliveryConformanceTest {
                 unit.contains("--server=${LIGHTNINGPOM_SERVER}") && unit.contains("--name=${LIGHTNINGPOM_AGENT_NAME}"),
                 "the agent unit sets the two values but does not pass --server/--name to start.sh -"
                         + " the wrapper checks its arguments, so the service would still exit 1");
+    }
+
+    @Test
+    void theAgentArchiveCarriesTheRestartPathThatNeedsNoSetuid() throws IOException {
+        Path bin = explodedRoot("agent").resolve("bin");
+        Path rules = bin.resolve("50-lightningpom-agent.rules");
+        Path dropIn = bin.resolve("no-new-privileges.conf");
+
+        assertTrue(
+                Files.isRegularFile(rules),
+                "the agent archive carries no polkit rule, so a host that enables NoNewPrivileges has no way"
+                        + " to restart the service and would break its own upgrade path");
+        assertTrue(
+                Files.isRegularFile(dropIn),
+                "the agent archive carries no NoNewPrivileges drop-in, so the rule" + " has nothing to enable");
+
+        String rule = Files.readString(rules);
+        assertTrue(
+                rule.contains("org.freedesktop.systemd1.manage-units")
+                        && rule.contains("REPLACE_ME_WITH_THE_AGENT_USER"),
+                "the rule does not grant manage-units to a placeholder user - an operator could not install it");
+        assertTrue(
+                Files.readString(dropIn).contains("NoNewPrivileges=yes"),
+                "the drop-in does not set NoNewPrivileges, which is the whole point of shipping it");
+    }
+
+    @Test
+    void theAgentArchiveDeclaresTheProtocolRangeItSpeaks() throws IOException {
+        Path archive = matrixTarget().resolve(archiveName("agent") + ".tar.gz");
+        PackageCompatibility compatibility = PackageCompatibility.read(Files.readAllBytes(archive))
+                .orElseThrow(() -> new AssertionError("the agent archive carries no COMPATIBILITY declaration,"
+                        + " so the platform would offer it to any peer without reading its protocol range"));
+
+        assertTrue(
+                compatibility.supports(ProtocolVersion.CURRENT),
+                "the declared range " + compatibility.min() + ".." + compatibility.max()
+                        + " does not include the protocol this platform speaks (" + ProtocolVersion.CURRENT + ")");
     }
 
     @Test

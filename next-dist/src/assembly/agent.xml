@@ -61,6 +61,15 @@
             <filtered>true</filtered>
         </file>
         <!--
+          The protocol range and the oldest machine this release may be installed over. Filtered like
+          VERSION so every entry carries the build's own timestamp; the content has no placeholders.
+        -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/COMPATIBILITY</source>
+            <destName>releases/${project.version}/COMPATIBILITY</destName>
+            <filtered>true</filtered>
+        </file>
+        <!--
           The systemd unit is a template: its ${APP_HOME}/${JAVA_HOME} placeholders are the
           operator's to fill, so it is copied unfiltered - a build machine's own values must never
           leak into a unit file. The WinSW definition IS filtered, because the jar it must name
@@ -75,6 +84,19 @@
             <source>${project.basedir}/src/main/distribution/bin/agent/lightningpom-agent.xml</source>
             <outputDirectory>releases/${project.version}/bin</outputDirectory>
             <filtered>true</filtered>
+        </file>
+        <!--
+          The restart path that needs no setuid binary: a polkit rule for the agent's own account, and the
+          drop-in that then makes NoNewPrivileges possible. Both are data the operator copies into place;
+          neither is read by the agent itself.
+        -->
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/agent/50-lightningpom-agent.rules</source>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
+        </file>
+        <file>
+            <source>${project.basedir}/src/main/distribution/bin/agent/no-new-privileges.conf</source>
+            <outputDirectory>releases/${project.version}/bin</outputDirectory>
         </file>
         <!-- A portable pointer: the install/update helper rewrites this line; start scripts under a release still run that release. -->
         <file>

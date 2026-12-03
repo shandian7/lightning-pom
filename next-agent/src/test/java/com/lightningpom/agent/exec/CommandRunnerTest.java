@@ -82,6 +82,30 @@ class CommandRunnerTest {
     }
 
     /**
+     * The compatibility matrix's third row: an old control plane still sends {@code COMMAND_DISPATCH} with an
+     * absolute working directory, and a new agent in enforce mode filters it anyway. The refusal is the
+     * point - the machine decides what may run here, not the peer.
+     */
+    @Test
+    void aLegacyFrameFromAnOldControlPlaneIsFilteredByTheNewAgent(@TempDir Path dir) throws IOException {
+        Path root = Files.createDirectories(dir.resolve("work"));
+        ExecutionPolicy policy = ExecutionPolicy.enforcing(
+                ExecRoots.parse("build=" + root.toAbsolutePath()), ExecutionEnvironment.baseline());
+        CommandRunner runner = new CommandRunner(4096, policy);
+        List<String> argv =
+                List.of(javaBinary, "-cp", System.getProperty("java.class.path"), ProbeProcesses.class.getName());
+
+        assertThrows(
+                CommandRefusedException.class,
+                () -> runner.run(new CommandDispatch("legacy-outside", argv, "/etc", 60_000, Map.of())),
+                "an absolute path outside every execution root is refused before any process is created");
+
+        CommandResult inside = runner.run(
+                new CommandDispatch("legacy-inside", argv, root.toAbsolutePath().toString(), 60_000, Map.of()));
+        assertEquals(0, inside.exitCode(), "the same legacy frame runs when its directory is inside the root");
+    }
+
+    /**
      * A bare {@code *} is not shell-expanded here, but it does not arrive intact on Windows either:
      * the C runtime that starts an msvcrt-linked child (which {@code java.exe} is) expands
      * {@code *} and {@code ?} against the working directory before that child sees them. A

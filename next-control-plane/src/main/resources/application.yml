@@ -129,6 +129,16 @@ lightningpom:
     require-backup: ${LIGHTNINGPOM_UPGRADE_REQUIRE_BACKUP:true}
     # How long the old process waits for the NEW one to declare the outcome before rolling back.
     health-window-seconds: ${LIGHTNINGPOM_UPGRADE_HEALTH_WINDOW_SECONDS:30}
+    agent:
+      # The circuit breaker over agent upgrades: new attempts at a version stop once enough recent attempts at
+      # that same version failed. A release that is wrong is usually wrong the same way everywhere, and the
+      # ledger of attempts is the evidence - the sample size is what keeps one failure from reading as a rate.
+      max-failure-rate: ${LIGHTNINGPOM_UPGRADE_AGENT_MAX_FAILURE_RATE:0.5}
+      min-sample: ${LIGHTNINGPOM_UPGRADE_AGENT_MIN_SAMPLE:5}
+      # Which machines a rollout reaches first. Blank offers to everyone - the default posture. A value of
+      # `key` or `key=value` holds every other machine back and refuses by name, so a release can start
+      # with the canary set instead of everything at once. Unset it again to offer to the whole fleet.
+      cohort-label: ${LIGHTNINGPOM_UPGRADE_AGENT_COHORT_LABEL:}
   system:
     backup:
       # Optional S3-compatible mirror. When endpoint, bucket and both keys are set, every backup is also

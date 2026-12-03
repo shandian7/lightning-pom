@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.agent.AgentLabel;
+import com.lightningpom.core.agent.AgentLabelStore;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.AgentUpgradeRecord;
@@ -13,6 +15,8 @@ import com.lightningpom.core.agent.AgentUpgradeStatus;
 import com.lightningpom.core.agent.AgentUpgradeStore;
 import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.core.agent.SubjectKind;
+import com.lightningpom.core.agent.UpgradeCohort;
+import com.lightningpom.core.agent.UpgradeRolloutPolicy;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
@@ -26,12 +30,15 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.system.PackageCompatibility;
 import com.lightningpom.protocol.AgentUpgradeApplyAck;
 import com.lightningpom.protocol.AgentUpgradeOffer;
 import com.lightningpom.protocol.AgentUpgradeOfferAck;
 import com.lightningpom.protocol.AgentUpgradeReport;
 import com.lightningpom.protocol.OpaqueBytes;
+import com.lightningpom.protocol.ProtocolVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -57,6 +64,8 @@ class AgentUpgradeUseCasesTest {
             new AgentRecord(otherAgentId, otherTenant, "edge-2", "bb", "1.0.0", now, now, null, SubjectKind.AGENT);
     private final InMemoryUpgrades upgrades = new InMemoryUpgrades();
     private final List<AuditEvent> audited = new ArrayList<>();
+    private final FixedLabels labels = new FixedLabels();
+    private UpgradeCohort cohort = UpgradeCohort.NONE;
 
     private AgentStore agents() {
         return new FixedAgentStore(agent, foreign);
@@ -99,7 +108,94 @@ class AgentUpgradeUseCasesTest {
     }
 
     private AgentUpgradePrecheckUseCase precheck(AgentUpgradePackageSource source) {
-        return new AgentUpgradePrecheckUseCase(agents(), upgrades, source, tenants(), admins(), audit(), unit());
+        return new AgentUpgradePrecheckUseCase(
+                agents(),
+                upgrades,
+                source,
+                tenants(),
+                admins(),
+                audit(),
+                unit(),
+                new UpgradeRolloutPolicy(0.5, 5),
+                cohort,
+                labels);
+    }
+
+    private void failedAttempt(String version) {
+        upgrades.create(new AgentUpgradeRecord(
+                TenantId.STANDALONE,
+                UUID.randomUUID().toString(),
+                agentId,
+                "agent-9.9.9.tar.gz",
+                "1.0.0",
+                version,
+                "a".repeat(64),
+                AgentUpgradeStatus.FAILED,
+                "",
+                null,
+                null,
+                "owner",
+                now,
+                now));
+    }
+
+    @Test
+    void aVersionThatKeepsFailingPausesTheRollout() {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            failedAttempt("9.9.9");
+        }
+
+        IllegalArgumentException paused = assertThrows(
+                IllegalArgumentException.class,
+                () -> precheck(new FakePackage(true, "9.9.9", null))
+                        .precheck(owner, TenantId.STANDALONE, agentId, now));
+
+        assertTrue(
+                paused.getMessage().contains("paused"),
+                "the refusal says the rollout stopped rather than failing silently: " + paused.getMessage());
+    }
+
+    @Test
+    void aMachineOutsideTheCohortIsHeldBackRatherThanFailing() {
+        cohort = UpgradeCohort.parse("rollout=canary");
+
+        IllegalArgumentException held = assertThrows(
+                IllegalArgumentException.class,
+                () -> precheck(new FakePackage(true, "9.9.9", null))
+                        .precheck(owner, TenantId.STANDALONE, agentId, now));
+
+        assertTrue(
+                held.getMessage().contains("held back"),
+                "the refusal says the wave has not reached this machine: " + held.getMessage());
+    }
+
+    @Test
+    void theCanaryLabelLetsTheMachineThrough() {
+        cohort = UpgradeCohort.parse("rollout=canary");
+        labels.add(agentId, "rollout", "canary");
+
+        AgentUpgradeRecord record =
+                precheck(new FakePackage(true, "9.9.9", null)).precheck(owner, TenantId.STANDALONE, agentId, now);
+
+        assertEquals(AgentUpgradeStatus.PRECHECKED, record.status());
+    }
+
+    @Test
+    void aValueThatIsNotALabelKeyIsRefusedRatherThanStoringATypo() {
+        assertThrows(IllegalArgumentException.class, () -> UpgradeCohort.parse("a label with spaces"));
+    }
+
+    @Test
+    void oneFailureIsNotAFailureRate() {
+        failedAttempt("9.9.9");
+
+        AgentUpgradeRecord record =
+                precheck(new FakePackage(true, "9.9.9", null)).precheck(owner, TenantId.STANDALONE, agentId, now);
+
+        assertEquals(
+                AgentUpgradeStatus.PRECHECKED,
+                record.status(),
+                "a single failed attempt is below the sample the breaker needs, so the rollout continues");
     }
 
     @Test
@@ -154,6 +250,36 @@ class AgentUpgradeUseCasesTest {
      * instances reading the same PRECHECKED row used to both drive it - each pushing the package and each
      * sending the apply - while the ledger kept a single row for two attempts.
      */
+    @Test
+    void aPackageBuiltForAnotherProtocolIsRefusedByName() {
+        PackageCompatibility elsewhere =
+                new PackageCompatibility(new ProtocolVersion(2, 0), new ProtocolVersion(2, 99), null);
+
+        IllegalArgumentException refused = assertThrows(
+                IllegalArgumentException.class,
+                () -> precheck(new FakePackage(true, "9.9.9", null, elsewhere))
+                        .precheck(owner, TenantId.STANDALONE, agentId, now));
+
+        assertTrue(
+                refused.getMessage().contains("protocol"),
+                "the refusal says which side is out of range: " + refused.getMessage());
+    }
+
+    @Test
+    void aPackageThatWillNotInstallOverThisMachineIsRefused() {
+        PackageCompatibility tooNewToMoveFrom =
+                new PackageCompatibility(new ProtocolVersion(1, 0), new ProtocolVersion(1, 99), "2.0.0");
+
+        IllegalArgumentException refused = assertThrows(
+                IllegalArgumentException.class,
+                () -> precheck(new FakePackage(true, "9.9.9", null, tooNewToMoveFrom))
+                        .precheck(owner, TenantId.STANDALONE, agentId, now));
+
+        assertTrue(
+                refused.getMessage().contains("cannot be installed over"),
+                "the refusal names the machine as too old: " + refused.getMessage());
+    }
+
     @Test
     void aSecondDriverRefusesTheRowTheFirstOneHolds() {
         AgentUpgradeRecord record =
@@ -368,11 +494,22 @@ class AgentUpgradeUseCasesTest {
         private final boolean valid;
         private final String version;
         private final String min;
+        private final PackageCompatibility compatibility;
 
         FakePackage(boolean valid, String version, String min) {
+            this(valid, version, min, null);
+        }
+
+        FakePackage(boolean valid, String version, String min, PackageCompatibility compatibility) {
             this.valid = valid;
             this.version = version;
             this.min = min;
+            this.compatibility = compatibility;
+        }
+
+        @Override
+        public Optional<PackageCompatibility> compatibility() {
+            return Optional.ofNullable(compatibility);
         }
 
         @Override
@@ -650,6 +787,35 @@ class AgentUpgradeUseCasesTest {
                     .filter(row -> row.tenant().equals(tenant))
                     .limit(limit)
                     .toList();
+        }
+    }
+
+    private final class FixedLabels implements AgentLabelStore {
+        private final List<AgentLabel> rows = new ArrayList<>();
+
+        void add(AgentId target, String key, String value) {
+            rows.add(new AgentLabel(TenantId.STANDALONE, target, key, value, now));
+        }
+
+        @Override
+        public List<AgentLabel> list(TenantId tenant, AgentId target) {
+            return rows.stream().filter(label -> label.agentId().equals(target)).toList();
+        }
+
+        @Override
+        public List<AgentLabel> listAll(TenantId tenant, ResolvedScope scope, String callerId) {
+            return List.of();
+        }
+
+        @Override
+        public void save(AgentLabel label) {
+            rows.add(label);
+        }
+
+        @Override
+        public boolean delete(TenantId tenant, AgentId target, String key) {
+            return rows.removeIf(
+                    label -> label.agentId().equals(target) && label.key().equals(key));
         }
     }
 

@@ -1,0 +1,31 @@
+// LightningPom agent: let the agent's own account stop and start its own unit, and nothing else.
+//
+// Why this file exists. The agent restarts itself to apply an upgrade. The default route is a sudoers
+// rule, and sudo is a setuid binary - which is exactly what a service unit may not be allowed to reach
+// if it also sets NoNewPrivileges=yes. This rule grants the three verbs on one unit to one user, so the
+// unit can carry NoNewPrivileges and still restart.
+//
+// Install:
+//   1. replace REPLACE_ME_WITH_THE_AGENT_USER with the account the agent runs as;
+//   2. copy to /etc/polkit-1/rules.d/50-lightningpom-agent.rules;
+//   3. start the agent with --serviceManager=systemd-polkit and an EMPTY --serviceManagerPrefix;
+//   4. copy no-new-privileges.conf to /etc/systemd/system/lightningpom-agent.service.d/ and daemon-reload.
+//
+// Everything outside those three verbs, or outside that unit, stays unhandled: polkit then answers the way
+// it would have without this file.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (action.lookup("unit") !== "lightningpom-agent.service") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var verb = action.lookup("verb");
+    if (verb !== "start" && verb !== "stop" && verb !== "restart") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (subject.user !== "REPLACE_ME_WITH_THE_AGENT_USER") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    return polkit.Result.YES;
+});

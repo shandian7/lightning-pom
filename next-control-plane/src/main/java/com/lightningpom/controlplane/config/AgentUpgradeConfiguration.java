@@ -4,8 +4,11 @@ import com.lightningpom.controlplane.application.AgentUpgradeExpiryScheduler;
 import com.lightningpom.controlplane.application.ChannelAgentUpgradePackage;
 import com.lightningpom.controlplane.session.AgentSessionHandler;
 import com.lightningpom.controlplane.session.WebSocketAgentUpgradeGateway;
+import com.lightningpom.core.agent.AgentLabelStore;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.agent.AgentUpgradeStore;
+import com.lightningpom.core.agent.UpgradeCohort;
+import com.lightningpom.core.agent.UpgradeRolloutPolicy;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.observation.AuditGapCounter;
@@ -94,8 +97,22 @@ public class AgentUpgradeConfiguration {
             TenantStore tenants,
             PlatformAdminStore platformAdmins,
             AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new AgentUpgradePrecheckUseCase(agents, upgrades, packages, tenants, platformAdmins, audit, unitOfWork);
+            UnitOfWork unitOfWork,
+            @Value("${lightningpom.upgrade.agent.max-failure-rate:0.5}") double maxFailureRate,
+            @Value("${lightningpom.upgrade.agent.min-sample:5}") int minSample,
+            @Value("${lightningpom.upgrade.agent.cohort-label:}") String cohortLabel,
+            AgentLabelStore labels) {
+        return new AgentUpgradePrecheckUseCase(
+                agents,
+                upgrades,
+                packages,
+                tenants,
+                platformAdmins,
+                audit,
+                unitOfWork,
+                new UpgradeRolloutPolicy(maxFailureRate, minSample),
+                UpgradeCohort.parse(cohortLabel),
+                labels);
     }
 
     @Bean

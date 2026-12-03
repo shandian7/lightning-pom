@@ -136,6 +136,13 @@ public record AgentSettings(
 
     public static final String SERVICE_MANAGER_NONE = "none";
     public static final String SERVICE_MANAGER_SYSTEMD = "systemd";
+
+    /**
+     * systemd without sudo: the helper asks PID 1 over D-Bus and a polkit rule answers. This is the only
+     * restart path that works with {@code NoNewPrivileges=yes}, because it never execs a setuid binary.
+     */
+    public static final String SERVICE_MANAGER_SYSTEMD_POLKIT = "systemd-polkit";
+
     public static final String SERVICE_MANAGER_WINSW = "winsw";
 
     public AgentSettings {
@@ -173,9 +180,10 @@ public record AgentSettings(
         }
         if (!SERVICE_MANAGER_NONE.equals(serviceManager)
                 && !SERVICE_MANAGER_SYSTEMD.equals(serviceManager)
+                && !SERVICE_MANAGER_SYSTEMD_POLKIT.equals(serviceManager)
                 && !SERVICE_MANAGER_WINSW.equals(serviceManager)) {
             throw new IllegalArgumentException(
-                    SERVICE_MANAGER_OPTION + " must be none, systemd or winsw, got " + serviceManager);
+                    SERVICE_MANAGER_OPTION + " must be none, systemd, systemd-polkit or winsw, got " + serviceManager);
         }
         // WinSW is a Windows service wrapper. Accepting it on a POSIX machine produced a helper that
         // called an executable that does not exist there, and the failure read as a broken upgrade rather

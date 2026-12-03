@@ -40,7 +40,8 @@ public final class UpgradeHelper {
      *
      * @param serviceManagerPrefix what to put in front of the service manager's commands - {@code sudo} for
      *     the runbook's shape, where a sudoers rule limited to the exact systemctl commands is what lets a
-     *     non-root agent stop a system unit
+     *     non-root agent stop a system unit. Ignored for {@code systemd-polkit}, which by design execs no
+     *     setuid binary: that prefix is the reason a unit cannot also set {@code NoNewPrivileges}
      */
     public static String posix(
             String appHome,
@@ -67,6 +68,7 @@ public final class UpgradeHelper {
         lines.add("stop_service() {");
         lines.add("  case \"$MANAGER\" in");
         lines.add("    systemd) " + prefix + "systemctl stop " + SERVICE_NAME + " ;;");
+        lines.add("    systemd-polkit) systemctl stop " + SERVICE_NAME + " ;;");
         lines.add("    winsw) bin/" + SERVICE_NAME + ".exe stop ;;");
         lines.add("    *) bin/stop.sh ;;");
         lines.add("  esac");
@@ -74,6 +76,7 @@ public final class UpgradeHelper {
         lines.add("start_service() {");
         lines.add("  case \"$MANAGER\" in");
         lines.add("    systemd) " + prefix + "systemctl start " + SERVICE_NAME + " ;;");
+        lines.add("    systemd-polkit) systemctl start " + SERVICE_NAME + " ;;");
         lines.add("    winsw) bin/" + SERVICE_NAME + ".exe start ;;");
         lines.add("    *) bin/start.sh ;;");
         lines.add("  esac");
@@ -81,6 +84,7 @@ public final class UpgradeHelper {
         lines.add("alive() {");
         lines.add("  case \"$MANAGER\" in");
         lines.add("    systemd) " + prefix + "systemctl is-active --quiet " + SERVICE_NAME + " ;;");
+        lines.add("    systemd-polkit) systemctl is-active --quiet " + SERVICE_NAME + " ;;");
         lines.add("    *) [ -s run/agent.pid ] && kill -0 \"$(cat run/agent.pid)\" 2>/dev/null ;;");
         lines.add("  esac");
         lines.add("}");

@@ -38,6 +38,8 @@ Environment="LIGHTNINGPOM_AGENT_NAME=REPLACE_ME_WITH_THIS_MACHINE_NAME"
 #Environment="LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL=2027-01-31"
 #   an upgrade package older than the running version is refused unless this host says otherwise.
 #Environment="LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE=true"
+#   how the upgrade helper restarts this agent: none, systemd (sudo), systemd-polkit or winsw.
+#Environment="LIGHTNINGPOM_AGENT_SERVICE_MANAGER=systemd-polkit"
 WorkingDirectory=${APP_HOME}
 ExecStart=${APP_HOME}/bin/start.sh --server=${LIGHTNINGPOM_SERVER} --name=${LIGHTNINGPOM_AGENT_NAME}
 ExecStop=${APP_HOME}/bin/stop.sh
@@ -46,10 +48,11 @@ RestartSec=10
 
 # Host hardening (docs/runbooks/deployment.md). The agent runs commands on this host by design, so these
 # are a floor rather than a sandbox: they bound what a child inherits and make a killed command take its
-# descendants with it. Two knobs are deliberately absent:
-#   * NoNewPrivileges=yes would stop the upgrade helper's `sudo systemctl restart` from gaining privilege,
-#     and that is the restart path this package documents. Enable it only together with the polkit
-#     restart unit, never before.
+# descendants with it. Two knobs are deliberately absent from this file:
+#   * NoNewPrivileges=yes cannot be set beside `sudo systemctl restart`, because sudo is a setuid binary and
+#     that is exactly what it stops. It ships separately: bin/no-new-privileges.conf is the drop-in, and
+#     bin/50-lightningpom-agent.rules plus --serviceManager=systemd-polkit is the restart path that needs no
+#     setuid at all. Use both, or neither.
 #   * ProtectSystem=strict / ProtectHome=read-only would also bound where an execution root may live.
 #     Set them per host once the exec roots are known; the agent's own data and run directories are the
 #     only ones it needs to write.

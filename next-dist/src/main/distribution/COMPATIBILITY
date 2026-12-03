@@ -1,0 +1,13 @@
+# What this build can talk to, read out of the signed package itself.
+#
+# com.lightningpom.core.system.PackageCompatibility reads this file from the archive, so the answer
+# travels with the bytes that were signed rather than with a release channel's metadata.
+#
+# protocol.min / protocol.max  the wire versions this release can hold a session on
+# acceptsFrom                  the oldest machine this release may be installed over
+#
+# Both ends are inclusive. A platform outside the range refuses to offer this package by name; a
+# machine older than acceptsFrom is refused before any byte moves.
+protocol.min=1.0
+protocol.max=1.99
+acceptsFrom=0.2.0

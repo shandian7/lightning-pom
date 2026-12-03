@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.application;
 
 import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.core.port.AgentUpgradePackageSource;
+import com.lightningpom.core.system.PackageCompatibility;
 import com.lightningpom.core.system.ReleaseChannel;
 import com.lightningpom.core.system.ReleaseChannelException;
 import com.lightningpom.core.system.ReleaseInfo;
@@ -14,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PublicKey;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -76,6 +78,13 @@ public final class ChannelAgentUpgradePackage implements AgentUpgradePackageSour
     @Override
     public String minVersion() {
         return minVersion;
+    }
+
+    @Override
+    public Optional<PackageCompatibility> compatibility() {
+        // Read from the package bytes, so the answer is the one the signature covers. A package that carries
+        // no declaration answers empty and the caller applies no range gate.
+        return PackageCompatibility.read(read(load().packageFile()));
     }
 
     @Override

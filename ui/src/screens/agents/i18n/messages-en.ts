@@ -160,8 +160,14 @@ export const agentsEn = {
     'Blank lines are ignored; for an empty argument call the API directly. Commands do not go through a shell.',
   'agents.dispatch.needArgv': 'Write at least one line',
   'agents.dispatch.needFirstArg': 'argv needs at least its first line',
-  'agents.dispatch.workingDirectory': 'Working directory (optional)',
-  'agents.dispatch.absolutePath': 'An absolute path on the machine',
+  'agents.dispatch.rootId': 'Execution root id (optional)',
+  'agents.dispatch.rootIdExtra':
+    'Leave empty to use the agent’s own working directory; when set, the command runs inside that root.',
+  'agents.dispatch.rootIdPlaceholder': 'an id from the agent’s --execRoots',
+  'agents.dispatch.relativePath': 'Directory inside the root (optional)',
+  'agents.dispatch.relativePathExtra':
+    'Only meaningful with an execution root; empty means the root itself.',
+  'agents.dispatch.relativePathPlaceholder': 'for example work/project',
   'agents.dispatch.timeout': 'Timeout (milliseconds, at most 600000)',
   'agents.dispatch.needTimeout': 'Give a timeout',
   'agents.dispatch.environment': 'Environment (optional, KEY=VALUE per line)',

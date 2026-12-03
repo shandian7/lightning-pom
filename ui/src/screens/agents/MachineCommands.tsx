@@ -221,7 +221,8 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
   const onDispatch = useCallback(
     async (values: {
       argv: string;
-      workingDirectory?: string;
+      rootId?: string;
+      relativePath?: string;
       timeoutMillis: number;
       environment?: string;
     }) => {
@@ -252,7 +253,8 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       setDispatching(true);
       const answer = await dispatchCommand(agent.id, {
         argv,
-        workingDirectory: values.workingDirectory?.length ? values.workingDirectory : undefined,
+        rootId: values.rootId?.length ? values.rootId : undefined,
+        relativePath: values.relativePath?.length ? values.relativePath : undefined,
         timeoutMillis: values.timeoutMillis,
         environment: Object.keys(environment).length > 0 ? environment : undefined,
       });
@@ -431,8 +433,19 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
           >
             <Input.TextArea rows={3} placeholder={'sleep\n60'} />
           </Form.Item>
-          <Form.Item name="workingDirectory" label={t('agents.dispatch.workingDirectory')}>
-            <Input placeholder={t('agents.dispatch.absolutePath')} />
+          <Form.Item
+            name="rootId"
+            label={t('agents.dispatch.rootId')}
+            extra={t('agents.dispatch.rootIdExtra')}
+          >
+            <Input placeholder={t('agents.dispatch.rootIdPlaceholder')} />
+          </Form.Item>
+          <Form.Item
+            name="relativePath"
+            label={t('agents.dispatch.relativePath')}
+            extra={t('agents.dispatch.relativePathExtra')}
+          >
+            <Input placeholder={t('agents.dispatch.relativePathPlaceholder')} />
           </Form.Item>
           <Form.Item
             name="timeoutMillis"

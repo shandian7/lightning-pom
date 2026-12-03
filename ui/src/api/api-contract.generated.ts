@@ -485,7 +485,6 @@ export const API_REQUEST_FIELDS = {
   ],
   'CommandRequest': [
     'argv',
-    'workingDirectory',
     'timeoutMillis',
     'environment',
     'rootId',
@@ -1202,7 +1201,6 @@ export const API_RECORD_FIELDS = {
   ],
   'CommandRequest': [
     'argv',
-    'workingDirectory',
     'timeoutMillis',
     'environment',
     'rootId',
@@ -3182,7 +3180,6 @@ export const API_RECORD_TYPES = {
   },
   'CommandRequest': {
     'argv': 'array',
-    'workingDirectory': 'string',
     'timeoutMillis': 'number',
     'environment': 'unknown',
     'rootId': 'string',

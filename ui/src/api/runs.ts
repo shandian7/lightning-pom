@@ -40,6 +40,7 @@ export interface CommandRun {
   stderrBytes: number;
   truncated: boolean;
   outputIncomplete: boolean;
+  environmentDropped: boolean;
   createdAtEpochMillis: number;
   startedAtEpochMillis: number | null;
   finishedAtEpochMillis: number | null;

@@ -1,0 +1,1 @@
+import{d as e,f as t,l as n,p as r,u as i}from"./app-core-kSlMOxvG.js";async function a(){let a=await i(`/api/v1/agent-labels`);if(t(a))return a;if(!a.ok)return e(a,await n(a));let o=await r(a);return t(o),o}export{a as t};

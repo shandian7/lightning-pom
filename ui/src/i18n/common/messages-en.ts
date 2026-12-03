@@ -309,6 +309,7 @@ export const commonEn = {
   'result.truncated': 'Output truncated',
   'result.outputIncomplete': 'Output end never arrived',
   'result.timedOut': 'Timed out',
+  'result.environmentDropped': 'Environment dropped',
   'result.complete': 'Complete',
   'result.explainer':
     'Only the status, digest and byte count are here, not the output itself. Poll until the run is terminal.',

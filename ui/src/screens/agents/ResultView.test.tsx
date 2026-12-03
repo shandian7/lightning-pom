@@ -18,6 +18,7 @@ function run(overrides: Partial<CommandRun> = {}): CommandRun {
     stderrBytes: 0,
     truncated: false,
     outputIncomplete: false,
+    environmentDropped: false,
     createdAtEpochMillis: 1,
     startedAtEpochMillis: 1,
     finishedAtEpochMillis: 2,

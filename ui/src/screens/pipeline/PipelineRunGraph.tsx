@@ -1,6 +1,7 @@
 import { Alert, Button, Card, Descriptions, Space, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { scrollElementIntoView } from '../../utils/scroll';
+import { formatDuration } from '../../utils/time';
 import {
   getPipelineGraph,
   isFailure,
@@ -20,6 +21,7 @@ import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import { criticalPath, isTerminalEdgeWhen } from './graphModel';
 import { PipelineGraphCanvas, type CanvasNode } from './PipelineGraphCanvas';
+import { queueStateKey, runStatusKey, stageKindKey, triggerSourceKey } from './i18n/labels';
 
 const VIRTUALIZE_AFTER = 150;
 const WINDOW_COLUMNS = 20;
@@ -68,15 +70,15 @@ function layoutRunGraph(
         y: row * 96,
         title: node.stageKey,
         subtitle: node.parentId
-          ? `${t('pipelines.instance')} ${node.instanceIndex} · ${node.status}`
-          : `${node.kind} · ${node.status}`,
+          ? `${t('pipelines.instance')} ${node.instanceIndex} · ${t(runStatusKey(node.status))}`
+          : `${t(stageKindKey(node.kind))} · ${t(runStatusKey(node.status))}`,
         status: node.status,
         parentId: node.parentId,
         badges,
         blocked,
         tooltip: [
-          `${node.stageKey} · ${node.kind} · ${node.status}`,
-          node.durationMillis !== null ? `${node.durationMillis} ms` : null,
+          `${node.stageKey} · ${t(stageKindKey(node.kind))} · ${t(runStatusKey(node.status))}`,
+          node.durationMillis !== null ? formatDuration(node.durationMillis) : null,
           node.blockingReason ? translateBlocking(node.blockingReason) : null,
           !node.parentId && (instanceCounts.get(node.id) ?? 0) > 0
             ? t('pipelines.graph.instanceCount', {
@@ -215,7 +217,7 @@ export function PipelineRunGraph(props: {
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         {props.run ? (
           <Space wrap size={8}>
-            <Tag>{props.run.triggerSource}</Tag>
+            <Tag>{t(triggerSourceKey(props.run.triggerSource))}</Tag>
             {props.run.executionMode === 'DRY_RUN' ? (
               <Tag color="gold">{t('pipelines.graph.dryRun')}</Tag>
             ) : null}
@@ -286,10 +288,10 @@ export function PipelineRunGraph(props: {
           label={`${t('pipelines.graph.title')} · ${t('pipelines.graph.criticalPath')}: ${path.join(' → ')}`}
         />
         {selected ? (
-          <Card size="small" title={`${selected.stageKey} · ${selected.status}`}>
+          <Card size="small" title={`${selected.stageKey} · ${t(runStatusKey(selected.status))}`}>
             <Space orientation="vertical" size={8} style={{ width: '100%' }}>
               <Space wrap>
-                <Tag>{selected.kind}</Tag>
+                <Tag>{t(stageKindKey(selected.kind))}</Tag>
                 <Tag>
                   {t('pipelines.graph.instances')}: {selected.instanceIndex}
                 </Tag>
@@ -298,10 +300,10 @@ export function PipelineRunGraph(props: {
                 </Tag>
                 {selected.durationMillis !== null ? (
                   <Tag>
-                    {t('pipelines.graph.duration')}: {selected.durationMillis} ms
+                    {t('pipelines.graph.duration')}: {formatDuration(selected.durationMillis)}
                   </Tag>
                 ) : null}
-                {selected.queueState ? <Tag>{selected.queueState}</Tag> : null}
+                {selected.queueState ? <Tag>{t(queueStateKey(selected.queueState))}</Tag> : null}
                 {selected.subRunTenantId ? (
                   <Tag color="purple">{selected.subRunTenantId}</Tag>
                 ) : null}
@@ -318,16 +320,24 @@ export function PipelineRunGraph(props: {
                 column={2}
                 size="small"
                 items={[
-                  { key: 'target', label: 'targetKey', children: selected.targetKey || '—' },
+                  {
+                    key: 'target',
+                    label: t('pipelines.field.targetKey'),
+                    children: selected.targetKey || '—',
+                  },
                   {
                     key: 'condition',
-                    label: 'conditionResult',
+                    label: t('pipelines.field.conditionResult'),
                     children: selected.conditionResult ?? '—',
                   },
-                  { key: 'join', label: 'joinResult', children: selected.joinResult ?? '—' },
+                  {
+                    key: 'join',
+                    label: t('pipelines.field.joinResult'),
+                    children: selected.joinResult ?? '—',
+                  },
                   {
                     key: 'subrun',
-                    label: 'subRunId',
+                    label: t('pipelines.field.subRunId'),
                     children:
                       selected.subRunId && selected.subRunDefinitionId ? (
                         <a
@@ -365,7 +375,7 @@ export function PipelineRunGraph(props: {
                   </ul>
                 </div>
               ) : null}
-              <Typography.Text strong>outputs</Typography.Text>
+              <Typography.Text strong>{t('pipelines.field.outputs')}</Typography.Text>
               <pre style={{ maxHeight: 160, overflow: 'auto', margin: 'var(--lp-space-0)' }}>
                 {JSON.stringify(selected.outputs, null, 2)}
               </pre>

@@ -11,6 +11,7 @@ import {
   Pagination,
   Popconfirm,
   Radio,
+  Select,
   Space,
   Table,
   Tag,
@@ -23,6 +24,7 @@ import {
   createPipelineTemplateShare,
   isFailure,
   listPipelineTemplateShares,
+  listPlatformTenants,
   revokePipelineTemplateShare,
   type Failure,
   type Page,
@@ -30,13 +32,14 @@ import {
   type PipelineTemplateShareState,
   type PipelineTemplateShareView,
   type PipelineTemplateSummaryView,
+  type PlatformTenantView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
-import { Can } from '../../permissions/PermissionProvider';
+import { Can, usePermissions } from '../../permissions/PermissionProvider';
 
 const ALL_SCOPES: PipelineTemplateShareScope[] = ['READ', 'INSTANTIATE'];
 
@@ -55,11 +58,25 @@ export function ShareTemplateModal(props: {
   onDone: () => void;
   report: Reporter;
 }) {
+  const permissions = usePermissions();
   const onWriteFailure = props.report('pipeline-template-shares-write');
+  const mayPickCounterparty = permissions.permissions?.platformAdmin === true;
+  const [platformTenants, setPlatformTenants] = useState<PlatformTenantView[]>([]);
   const [granteeTenantId, setGranteeTenantId] = useState('');
   const [scopes, setScopes] = useState<PipelineTemplateShareScope[]>(['READ']);
   const [expiresInHours, setExpiresInHours] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!mayPickCounterparty) return undefined;
+    let alive = true;
+    void listPlatformTenants().then((answer) => {
+      if (alive && !isFailure(answer)) setPlatformTenants(answer);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mayPickCounterparty]);
 
   const submit = async () => {
     setBusy(true);
@@ -85,12 +102,33 @@ export function ShareTemplateModal(props: {
       okButtonProps={{ disabled: granteeTenantId.trim().length === 0 || scopes.length === 0 }}
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-        <Input
-          value={granteeTenantId}
-          onChange={(event) => setGranteeTenantId(event.target.value)}
-          placeholder={t('pipelines.shares.grantee')}
-          aria-label={t('pipelines.shares.grantee')}
-        />
+        {mayPickCounterparty ? (
+          <Select
+            showSearch
+            popupMatchSelectWidth={false}
+            style={{ width: '100%' }}
+            value={granteeTenantId || undefined}
+            options={platformTenants.map((tenant) => ({
+              value: tenant.tenantId,
+              label: `${tenant.displayName} (${tenant.tenantId})`,
+            }))}
+            onChange={(value) => setGranteeTenantId(value)}
+            placeholder={t('pipelines.shares.grantee')}
+            aria-label={t('pipelines.shares.grantee')}
+          />
+        ) : (
+          <Input
+            value={granteeTenantId}
+            onChange={(event) => setGranteeTenantId(event.target.value)}
+            placeholder={t('pipelines.shares.grantee')}
+            aria-label={t('pipelines.shares.grantee')}
+          />
+        )}
+        {!mayPickCounterparty ? (
+          <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+            {t('pipelines.grants.counterpartyHint')}
+          </Typography.Text>
+        ) : null}
         <Checkbox.Group
           value={scopes}
           onChange={(value) => setScopes(value as PipelineTemplateShareScope[])}

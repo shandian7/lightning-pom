@@ -393,4 +393,5 @@ export const commonEn = {
   'common.table.moveUp': 'Move up',
   'common.table.moveDown': 'Move down',
   'common.table.group': 'Group {n}',
+  'common.copied': 'Copied',
 };

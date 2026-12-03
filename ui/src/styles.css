@@ -1747,3 +1747,22 @@ so it leads in size and weight while the icon stays a neutral mark. */
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The pipeline editor's title bar is its drag handle: the modal is wider than most, and an operator looking
+   at the list or a graph behind it pulls it aside rather than closing it. */
+.pipeline-editor-drag-handle {
+  display: flex;
+  align-items: center;
+  gap: var(--lp-space-2);
+  margin-right: var(--lp-space-4);
+  cursor: grab;
+  user-select: none;
+}
+
+.pipeline-editor-drag-handle .anticon {
+  color: var(--lp-ink-3);
+}
+
+.pipeline-editor-drag-handle:active {
+  cursor: grabbing;
+}

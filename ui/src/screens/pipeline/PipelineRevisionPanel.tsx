@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Popconfirm, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Collapse, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getPipelineRevision,
@@ -118,7 +118,7 @@ export function PipelineRevisionPanel(props: {
       props.definitionId,
       targetVersion,
       target?.definitionSnapshot.name,
-      `Restore revision ${targetVersion}`,
+      `恢复版本 v${targetVersion}`,
     );
     setBusy(false);
     if (isFailure(answer)) return onWriteFailure(answer);
@@ -155,7 +155,14 @@ export function PipelineRevisionPanel(props: {
             onChange={setTargetVersion}
             options={options}
           />
-          <Popconfirm title={t('pipelines.revisions.restore')} onConfirm={() => void restore()}>
+          <Popconfirm
+            title={t('pipelines.restoreConfirm', { version: targetVersion ?? '' })}
+            description={t('pipelines.restoreBody')}
+            okText={t('pipelines.revisions.restore')}
+            cancelText={t('common.cancel')}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void restore()}
+          >
             <Button danger disabled={targetVersion === null || busy} loading={busy}>
               {t('pipelines.revisions.restore')}
             </Button>
@@ -164,7 +171,7 @@ export function PipelineRevisionPanel(props: {
         <Space wrap>
           <Typography.Text>{t('pipelines.revisions.changed')}:</Typography.Text>
           {changed.length === 0 ? (
-            <Tag>—</Tag>
+            <Typography.Text type="secondary">{t('pipelines.revisions.equal')}</Typography.Text>
           ) : (
             changed.map((key) => (
               <Tag key={key} color="blue">
@@ -173,10 +180,25 @@ export function PipelineRevisionPanel(props: {
             ))
           )}
         </Space>
-        <div className="pipeline-revision-diff">
-          <pre>{JSON.stringify(base?.definitionSnapshot ?? null, null, 2)}</pre>
-          <pre>{JSON.stringify(target?.definitionSnapshot ?? null, null, 2)}</pre>
-        </div>
+        <Collapse
+          size="small"
+          items={[
+            {
+              key: 'base',
+              label: `${t('pipelines.revisions.base')}${
+                baseVersion != null ? ` v${baseVersion}` : ''
+              }`,
+              children: <pre>{JSON.stringify(base?.definitionSnapshot ?? null, null, 2)}</pre>,
+            },
+            {
+              key: 'target',
+              label: `${t('pipelines.revisions.target')}${
+                targetVersion != null ? ` v${targetVersion}` : ''
+              }`,
+              children: <pre>{JSON.stringify(target?.definitionSnapshot ?? null, null, 2)}</pre>,
+            },
+          ]}
+        />
       </Space>
     </Card>
   );

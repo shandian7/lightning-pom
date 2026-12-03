@@ -465,7 +465,7 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
         ref={svgRef}
         className="pipeline-graph-svg"
         viewBox={`${pan.x} ${pan.y} ${WIDTH / zoom} ${HEIGHT / zoom}`}
-        aria-label={props.label ?? 'Pipeline graph'}
+        aria-label={props.label ?? t('pipelines.graph.canvasLabel')}
         onPointerDown={beginBackground}
         onPointerMove={move}
         onPointerUp={end}
@@ -664,7 +664,7 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
         width={minimapWidth}
         height={minimapHeight}
         viewBox={`0 0 ${minimapWidth} ${minimapHeight}`}
-        aria-label="Pipeline graph minimap"
+        aria-label={t('pipelines.graph.minimap')}
       >
         <rect width={minimapWidth} height={minimapHeight} fill="var(--lp-panel-2)" />
         {props.nodes.map((base) => {
@@ -689,7 +689,11 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
           stroke="var(--lp-accent)"
         />
       </svg>
-      {connectFrom ? <div className="pipeline-graph-connect">Select a target stage</div> : null}
+      {connectFrom ? (
+        <div className="pipeline-graph-connect" role="status">
+          {t('pipelines.graph.connectTarget')}
+        </div>
+      ) : null}
     </div>
   );
 });

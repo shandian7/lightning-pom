@@ -1,4 +1,4 @@
-import { ReloadOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -36,6 +36,8 @@ import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
+import { formatDuration } from '../../utils/time';
+import { queueStateKey, statusColor } from './i18n/labels';
 
 const QUEUE_STATES: PipelineQueueItemState[] = [
   'WAITING',
@@ -55,13 +57,6 @@ function idCell(id: string | null): ReactNode {
       {id}
     </Typography.Text>
   );
-}
-
-function queueColour(state: PipelineQueueItemState): string {
-  if (state === 'ADMITTED') return 'green';
-  if (state === 'WAITING' || state === 'CLAIMED') return 'gold';
-  if (state === 'EXPIRED') return 'orange';
-  return 'red';
 }
 
 function QueueActionModal(props: {
@@ -142,9 +137,11 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
 
   const [loading, setLoading] = useState(true);
   const { refresh } = useLiveRefresh(reload);
+  // refresh's identity is stable, so the filters and page have to be named here: they change the request,
+  // not the reader.
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, tenantId, state, current, size]);
 
   const columns = [
     {
@@ -188,13 +185,13 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
       title: t('pipelines.admission.state'),
       key: 'state',
       render: (_: unknown, row: PipelineQueueItemView) => (
-        <Tag color={queueColour(row.state)}>{row.state}</Tag>
+        <Tag color={statusColor(row.state)}>{t(queueStateKey(row.state))}</Tag>
       ),
     },
     {
       title: t('pipelines.admission.wait'),
       key: 'wait',
-      render: (_: unknown, row: PipelineQueueItemView) => `${Math.round(row.waitMillis / 1000)}s`,
+      render: (_: unknown, row: PipelineQueueItemView) => formatDuration(row.waitMillis),
     },
     {
       title: t('common.actions'),
@@ -238,7 +235,10 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
             }}
             placeholder={t('pipelines.admission.stateFilter')}
             aria-label={t('pipelines.admission.stateFilter')}
-            options={QUEUE_STATES.map((value) => ({ value, label: value }))}
+            options={QUEUE_STATES.map((value) => ({
+              value,
+              label: t(queueStateKey(value)),
+            }))}
             style={{ width: 180 }}
           />
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
@@ -380,7 +380,7 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
   const { refresh } = useLiveRefresh(reload);
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, current, size]);
 
   const columns = [
     {
@@ -478,7 +478,9 @@ export function PipelineAdmission(props: { report: Reporter; onBack: () => void 
     return (
       <Card>
         <Alert type="warning" title={t('pipelines.admission.platformOnly')} />
-        <Button onClick={props.onBack}>{t('pipelines.admission.back')}</Button>
+        <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+          {t('pipelines.admission.back')}
+        </Button>
       </Card>
     );
   }
@@ -486,7 +488,9 @@ export function PipelineAdmission(props: { report: Reporter; onBack: () => void 
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
       <Space wrap>
         <Typography.Title level={3}>{t('pipelines.admission.title')}</Typography.Title>
-        <Button onClick={props.onBack}>{t('pipelines.admission.back')}</Button>
+        <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+          {t('pipelines.admission.back')}
+        </Button>
       </Space>
       <PipelineQueueAdmin report={props.report} />
       <PipelineLimitsAdmin report={props.report} />

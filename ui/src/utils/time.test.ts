@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from '../i18n/i18n';
-import { when, whenDate, whenShort } from './time';
+import { formatDuration, formatDurationSeconds, when, whenDate, whenShort } from './time';
 
 afterEach(() => setLocale('zh'));
 
@@ -30,5 +30,31 @@ describe('time formatting', () => {
     const chinese = when(instant);
     setLocale('en');
     expect(when(instant)).not.toBe(chinese);
+  });
+});
+
+describe('duration formatting', () => {
+  it('keeps sub-second readings out of a misleading zero', () => {
+    expect(formatDuration(400)).toBe('400 毫秒');
+    expect(formatDurationSeconds(0.4)).toBe('400 毫秒');
+  });
+
+  it('drops the zero fields so an exact hour stays short', () => {
+    expect(formatDuration(3_600_000)).toBe('1 小时');
+    expect(formatDuration(5_400_000)).toBe('1 小时 30 分钟');
+    expect(formatDuration(300_000)).toBe('5 分钟');
+    expect(formatDuration(330_000)).toBe('5 分钟 30 秒');
+    expect(formatDuration(45_000)).toBe('45 秒');
+  });
+
+  it('reads the same duration in English units', () => {
+    setLocale('en');
+    expect(formatDuration(5_400_000)).toBe('1h 30min');
+    expect(formatDuration(400)).toBe('400ms');
+  });
+
+  it('keeps the empty reading explicit', () => {
+    expect(formatDuration(Number.NaN)).toBe('—');
+    expect(formatDuration(-1)).toBe('—');
   });
 });

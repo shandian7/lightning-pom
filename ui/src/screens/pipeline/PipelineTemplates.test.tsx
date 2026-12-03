@@ -91,6 +91,41 @@ beforeEach(() => {
         body: init?.body as string | undefined,
       });
       if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (text.startsWith('/api/v1/build-configs?'))
+        return json({
+          records: [
+            {
+              id: 'config-9',
+              name: 'widget-build',
+              type: 'SHELL',
+              repositoryId: 'repo-1',
+              branch: 'main',
+              buildCommand: 'make',
+              dockerfile: null,
+              imageTag: null,
+              artifactPaths: ['dist'],
+              retentionDays: 7,
+              scheduleCron: null,
+              newCommitOnly: false,
+              updatedAtEpochMillis: 1,
+            },
+          ],
+          total: 1,
+          size: 200,
+          current: 1,
+          pages: 1,
+        });
+      if (
+        text.startsWith('/api/v1/scripts?') ||
+        text.startsWith('/api/v1/agents?') ||
+        text.startsWith('/api/v1/alert-channels?') ||
+        text.startsWith('/api/v1/assets?') ||
+        text.startsWith('/api/v1/tenants/members?')
+      ) {
+        return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+      }
+      if (text.startsWith('/api/v1/pipelines?'))
+        return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
       if (text.startsWith('/api/v1/pipeline-template-shares?'))
         return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
       if (text.startsWith('/api/v1/pipeline-templates?'))
@@ -155,7 +190,8 @@ describe('pipeline templates', () => {
     await userEvent.click(screen.getByRole('button', { name: '从模板创建流水线' }));
     const dialog = await screen.findByRole('dialog');
     const binding = await screen.findByLabelText('{{resource:build.buildConfigId}}');
-    fireEvent.change(binding, { target: { value: '11111111-1111-1111-1111-111111111111' } });
+    await userEvent.click(binding);
+    await userEvent.click(await screen.findByRole('option', { name: /widget-build/ }));
     fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
       target: { value: 'shared-instance' },
     });
@@ -170,7 +206,7 @@ describe('pipeline templates', () => {
       {
         placeholder: '{{resource:build.buildConfigId}}',
         resourceType: 'BUILD_CONFIG',
-        resourceId: '11111111-1111-1111-1111-111111111111',
+        resourceId: 'config-9',
       },
     ]);
   });
@@ -181,6 +217,7 @@ describe('pipeline templates', () => {
     await screen.findByText('shared-release');
     await userEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
     const dialog = await screen.findByRole('dialog');
+    await userEvent.click(screen.getByText('JSON 明细'));
     const preview = dialog.querySelector(
       'textarea[aria-label="可移植模板预览"]',
     ) as HTMLTextAreaElement;
@@ -213,7 +250,8 @@ describe('pipeline templates', () => {
     await screen.findByText('shared-release');
     await userEvent.click(screen.getByRole('button', { name: '从模板创建流水线' }));
     const binding = await screen.findByLabelText('{{resource:build.buildConfigId}}');
-    fireEvent.change(binding, { target: { value: '11111111-1111-1111-1111-111111111111' } });
+    await userEvent.click(binding);
+    await userEvent.click(await screen.findByRole('option', { name: /widget-build/ }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
       target: { value: 'shared-instance' },
@@ -275,7 +313,7 @@ describe('pipeline templates', () => {
     const reload = screen.getAllByRole('button', { name: 'reload' })[0];
     if (!reload) throw new Error('template reload button is missing');
     await userEvent.click(reload);
-    await userEvent.click(screen.getByRole('button', { name: 'share-alt' }));
+    await userEvent.click(screen.getByRole('button', { name: '共享' }));
     const lastDialog = async () => {
       const dialog = (await screen.findAllByRole('dialog')).at(-1);
       if (!dialog) throw new Error('template dialog is missing');
@@ -303,15 +341,14 @@ describe('pipeline templates', () => {
     expect(await screen.findByText('还没有模板。可从现有流水线保存，或直接新建。')).toBeTruthy();
   });
 
-  it('creates a template from stage JSON', async () => {
+  it('creates a template from the structured stage editor', async () => {
     renderTemplates();
     await screen.findByText('release-template');
     await userEvent.click(screen.getByRole('button', { name: /新建模板/ }));
     const dialog = await screen.findByRole('dialog');
     const name = dialog.querySelector('input') as HTMLInputElement;
     fireEvent.change(name, { target: { value: 'compliance-template' } });
-    const stages = dialog.querySelector('textarea[aria-label="阶段"]') as HTMLTextAreaElement;
-    fireEvent.change(stages, { target: { value: JSON.stringify(TEMPLATE.stages) } });
+    // The editor starts with one empty stage; saving submits exactly that structure.
     await userEvent.click(
       dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement,
     );
@@ -320,6 +357,11 @@ describe('pipeline templates', () => {
         calls.some((call) => call.url === '/api/v1/pipeline-templates' && call.method === 'POST'),
       ).toBe(true),
     );
+    const post = calls.find(
+      (call) => call.url === '/api/v1/pipeline-templates' && call.method === 'POST',
+    );
+    expect(post?.body).toContain('"stageKey":"stage-');
+    expect(post?.body).not.toContain('"configJson"');
   });
 
   it('keeps a failed template list in the panel and re-reads on retry', async () => {

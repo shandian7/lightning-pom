@@ -1,10 +1,13 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Input, Select, Space, Switch, Typography } from 'antd';
+import { Button, Collapse, Input, Select, Space, Switch, Typography } from 'antd';
 import { useMemo, useState } from 'react';
 import type {
   Agent,
   AlertChannelView,
+  AssetView,
   BuildConfigView,
+  Member,
+  PipelineDefinitionSummaryView,
   PipelineStageConfig,
   PipelineStageWrite,
   ScriptView,
@@ -17,6 +20,12 @@ export type References = {
   scripts: ScriptView[];
   agents: Agent[];
   channels: AlertChannelView[];
+  /** Approver candidates. A failed member read is carried rather than thrown: it dims this picker only,
+   *  while a hard failure here would take the build/script pickers down with it. */
+  members: Member[];
+  membersFailed: boolean;
+  pipelines: PipelineDefinitionSummaryView[];
+  assets: AssetView[];
 };
 
 export function StageConfigEditor(props: {
@@ -71,10 +80,10 @@ export function StageConfigEditor(props: {
           value={stage.config.variables}
           onChange={(variables) => updateConfig(index, { variables })}
         />
-        <JsonMapInput
-          label={t('pipelines.secretRefs')}
+        <SecretRefRows
           value={stage.config.secretRefs}
           onChange={(secretRefs) => updateConfig(index, { secretRefs })}
+          assets={references.assets}
         />
         <JsonMapInput
           label={t('pipelines.environment')}
@@ -193,12 +202,12 @@ export function StageConfigEditor(props: {
             />
             <Button
               danger
+              aria-label={t('common.delete')}
+              icon={<DeleteOutlined />}
               onClick={() =>
                 updateConfig(index, { targets: targets.filter((_, i) => i !== targetIndex) })
               }
-            >
-              ×
-            </Button>
+            />
           </Space>
         ))}
         <Button
@@ -216,7 +225,7 @@ export function StageConfigEditor(props: {
             })
           }
         >
-          + {t('pipelines.targets')}
+          {t('pipelines.orchestration.addTarget')}
         </Button>
       </Space>
     );
@@ -224,18 +233,24 @@ export function StageConfigEditor(props: {
   if (stage.kind === 'APPROVAL') {
     return (
       <Space orientation="vertical" style={{ width: '100%' }}>
-        <Input.TextArea
+        <Typography.Text>{t('pipelines.approverIds')}</Typography.Text>
+        {references.membersFailed ? (
+          <Typography.Text type="warning">
+            {t('pipelines.approval.membersUnavailable')}
+          </Typography.Text>
+        ) : null}
+        {/* An approver is a member of this tenant, so picking one by name replaces a field that asked an
+            operator to copy an opaque user id in by hand. */}
+        <Select
+          mode="multiple"
           aria-label={t('pipelines.approverIds')}
-          placeholder={t('pipelines.approverIds')}
-          value={(stage.config.approverIds ?? []).join('\n')}
-          onChange={(event) =>
-            updateConfig(index, {
-              approverIds: event.target.value
-                .split(/[\n,]+/)
-                .map((value) => value.trim())
-                .filter(Boolean),
-            })
-          }
+          style={{ width: '100%' }}
+          value={stage.config.approverIds ?? []}
+          options={references.members.map((member) => ({
+            value: member.id,
+            label: `${member.displayName || member.loginName} (${member.loginName})`,
+          }))}
+          onChange={(approverIds) => updateConfig(index, { approverIds })}
         />
         <Space.Compact>
           <Space.Addon>{t('pipelines.timeout')}</Space.Addon>
@@ -270,8 +285,14 @@ export function StageConfigEditor(props: {
         placeholder={t('pipelines.template')}
         value={stage.config.templateId}
         options={[
-          { value: 'PIPELINE_RUN_RESULT', label: 'PIPELINE_RUN_RESULT' },
-          { value: 'PIPELINE_RUN_FAILED', label: 'PIPELINE_RUN_FAILED' },
+          {
+            value: 'PIPELINE_RUN_RESULT',
+            label: t('pipelines.notifyTemplate.PIPELINE_RUN_RESULT'),
+          },
+          {
+            value: 'PIPELINE_RUN_FAILED',
+            label: t('pipelines.notifyTemplate.PIPELINE_RUN_FAILED'),
+          },
         ]}
         onChange={(templateId) => updateConfig(index, { templateId })}
       />
@@ -284,6 +305,67 @@ export function StageConfigEditor(props: {
   );
 }
 
+/** A script's secretRefs map an in-script name to one of this tenant's assets - the control plane resolves
+ *  the value through `assets.find`. Picking the asset by name replaces a UUID that nobody can read or copy
+ *  correctly, and the row shape keeps the free-form reference name next to its fixed target. */
+function SecretRefRows(props: {
+  value?: Record<string, string>;
+  onChange: (value: Record<string, string>) => void;
+  assets: AssetView[];
+}) {
+  const entries = Object.entries(props.value ?? {});
+  const update = (next: Array<[string, string]>) => {
+    props.onChange(Object.fromEntries(next.filter(([name]) => name.length > 0)));
+  };
+  return (
+    <Space orientation="vertical" style={{ width: '100%' }}>
+      <Typography.Text>{t('pipelines.secretRefs')}</Typography.Text>
+      {entries.map(([name, assetId], rowIndex) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are fully controlled while editing and a row's identity is its position until the set is saved.
+        <Space key={`${name}-${rowIndex}`} wrap style={{ width: '100%' }}>
+          <Input
+            aria-label={t('pipelines.secretRefs.key')}
+            style={{ width: 180 }}
+            value={name}
+            onChange={(event) =>
+              update(
+                entries.map(([key, value], i) =>
+                  i === rowIndex ? [event.target.value, value] : [key, value],
+                ),
+              )
+            }
+          />
+          <Select
+            aria-label={t('pipelines.secretRefs.asset')}
+            style={{ minWidth: 240 }}
+            showSearch
+            popupMatchSelectWidth={false}
+            value={assetId}
+            options={props.assets.map((asset) => ({
+              value: asset.id,
+              label: `${asset.name} (${asset.host})`,
+            }))}
+            onChange={(next) =>
+              update(
+                entries.map(([key, value], i) => (i === rowIndex ? [key, next] : [key, value])),
+              )
+            }
+          />
+          <Button
+            danger
+            aria-label={t('common.delete')}
+            icon={<DeleteOutlined />}
+            onClick={() => update(entries.filter((_, i) => i !== rowIndex))}
+          />
+        </Space>
+      ))}
+      <Button size="small" icon={<PlusOutlined />} onClick={() => update([...entries, ['', '']])}>
+        {t('pipelines.secretRefs.add')}
+      </Button>
+    </Space>
+  );
+}
+
 function JsonMapInput(props: {
   label: string;
   value?: Record<string, string>;
@@ -292,15 +374,18 @@ function JsonMapInput(props: {
   const incoming = useMemo(() => JSON.stringify(props.value ?? {}), [props.value]);
   const [text, setText] = useState(() => JSON.stringify(props.value ?? {}, null, 2));
   const [source, setSource] = useState(incoming);
+  const [invalid, setInvalid] = useState(false);
   if (incoming !== source) {
     setSource(incoming);
     setText(JSON.stringify(props.value ?? {}, null, 2));
+    setInvalid(false);
   }
   return (
     <>
       <Typography.Text>{props.label}</Typography.Text>
       <Input.TextArea
         aria-label={props.label}
+        status={invalid ? 'error' : undefined}
         value={text}
         onChange={(event) => {
           const raw = event.target.value;
@@ -311,12 +396,19 @@ function JsonMapInput(props: {
               const record = value as Record<string, string>;
               setSource(JSON.stringify(record));
               props.onChange(record);
+              setInvalid(false);
+              return;
             }
+            throw new Error('not an object');
           } catch {
-            // The save path reports malformed JSON below.
+            // A JSON object is the only shape this field can hold; say so here rather than at save time.
+            setInvalid(true);
           }
         }}
       />
+      {invalid ? (
+        <Typography.Text type="danger">{t('pipelines.orchestration.invalidJson')}</Typography.Text>
+      ) : null}
     </>
   );
 }
@@ -375,9 +467,10 @@ export function StageOrchestrationEditor(props: {
   stage: PipelineStageWrite;
   index: number;
   stages: PipelineStageWrite[];
+  references: References;
   updateStage: (index: number, patch: Partial<PipelineStageWrite>) => void;
 }) {
-  const { stage, index, stages, updateStage } = props;
+  const { stage, index, stages, references, updateStage } = props;
   const upstreams = stages.slice(0, index);
   const patch = (value: Partial<PipelineStageWrite>) => updateStage(index, value);
   const dependsOn = stage.dependsOn ?? [];
@@ -396,7 +489,8 @@ export function StageOrchestrationEditor(props: {
         <Space key={`${dependency.stageKey}-${dependencyIndex}`} wrap>
           <Select
             aria-label={t('pipelines.orchestration.upstream')}
-            style={{ minWidth: 200 }}
+            style={{ minWidth: 220 }}
+            popupMatchSelectWidth={false}
             value={dependency.stageKey}
             options={upstreams.map((row) => ({ value: row.stageKey, label: row.stageKey }))}
             onChange={(value) =>
@@ -409,7 +503,8 @@ export function StageOrchestrationEditor(props: {
           />
           <Select
             aria-label={t('pipelines.orchestration.when')}
-            style={{ minWidth: 140 }}
+            style={{ minWidth: 150 }}
+            popupMatchSelectWidth={false}
             value={isTerminalEdgeWhen(dependency.when) ? (dependency.when ?? null) : null}
             placeholder={t('pipelines.orchestration.expression')}
             options={EDGE_WHEN_OPTIONS.map((option) => ({
@@ -467,9 +562,13 @@ export function StageOrchestrationEditor(props: {
           <Space.Addon>{t('pipelines.orchestration.join')}</Space.Addon>
           <Select
             aria-label={t('pipelines.orchestration.join')}
-            style={{ minWidth: 110 }}
+            style={{ minWidth: 150 }}
+            popupMatchSelectWidth={false}
             value={stage.join?.mode ?? 'ALL'}
-            options={JOIN_MODES.map((mode) => ({ value: mode, label: mode }))}
+            options={JOIN_MODES.map((mode) => ({
+              value: mode,
+              label: t(`pipelines.joinMode.${mode}`),
+            }))}
             onChange={(mode) =>
               patch({
                 join: {
@@ -563,9 +662,9 @@ export function StageOrchestrationEditor(props: {
         {retry ? (
           <>
             <Space.Compact>
-              <Space.Addon>maxAttempts</Space.Addon>
+              <Space.Addon>{t('pipelines.orchestration.maxAttempts')}</Space.Addon>
               <Input
-                aria-label="maxAttempts"
+                aria-label={t('pipelines.orchestration.maxAttempts')}
                 type="number"
                 style={{ width: 70 }}
                 value={retry.maxAttempts}
@@ -577,18 +676,22 @@ export function StageOrchestrationEditor(props: {
               />
             </Space.Compact>
             <Select
-              aria-label="backoff"
-              style={{ minWidth: 130 }}
+              aria-label={t('pipelines.orchestration.retry')}
+              style={{ minWidth: 160 }}
+              popupMatchSelectWidth={false}
               value={retry.backoff}
-              options={RETRY_BACKOFF.map((mode) => ({ value: mode, label: mode }))}
+              options={RETRY_BACKOFF.map((mode) => ({
+                value: mode,
+                label: t(`pipelines.retryBackoff.${mode}`),
+              }))}
               onChange={(backoff) =>
                 patch({ retry: { ...retry, backoff: backoff as 'FIXED' | 'EXPONENTIAL' } })
               }
             />
             <Space.Compact>
-              <Space.Addon>initialDelay</Space.Addon>
+              <Space.Addon>{t('pipelines.orchestration.initialDelay')}</Space.Addon>
               <Input
-                aria-label="initialDelaySeconds"
+                aria-label={t('pipelines.orchestration.initialDelay')}
                 type="number"
                 style={{ width: 70 }}
                 value={retry.initialDelaySeconds}
@@ -600,9 +703,9 @@ export function StageOrchestrationEditor(props: {
               />
             </Space.Compact>
             <Space.Compact>
-              <Space.Addon>maxDelay</Space.Addon>
+              <Space.Addon>{t('pipelines.orchestration.maxDelay')}</Space.Addon>
               <Input
-                aria-label="maxDelaySeconds"
+                aria-label={t('pipelines.orchestration.maxDelay')}
                 type="number"
                 style={{ width: 70 }}
                 value={retry.maxDelaySeconds}
@@ -614,11 +717,15 @@ export function StageOrchestrationEditor(props: {
               />
             </Space.Compact>
             <Select
-              aria-label="retryOn"
+              aria-label={t('pipelines.orchestration.retry')}
               mode="multiple"
               style={{ minWidth: 180 }}
+              popupMatchSelectWidth={false}
               value={retry.retryOn}
-              options={RETRY_ON.map((mode) => ({ value: mode, label: mode }))}
+              options={RETRY_ON.map((mode) => ({
+                value: mode,
+                label: t(`pipelines.retryOn.${mode}`),
+              }))}
               onChange={(retryOn) =>
                 patch({
                   retry: {
@@ -649,9 +756,9 @@ export function StageOrchestrationEditor(props: {
         {matrix ? (
           <>
             <Space.Compact>
-              <Space.Addon>maxInstances</Space.Addon>
+              <Space.Addon>{t('pipelines.orchestration.matrixMaxInstances')}</Space.Addon>
               <Input
-                aria-label="matrixMaxInstances"
+                aria-label={t('pipelines.orchestration.matrixMaxInstances')}
                 type="number"
                 style={{ width: 70 }}
                 value={matrix.maxInstances}
@@ -663,10 +770,14 @@ export function StageOrchestrationEditor(props: {
               />
             </Space.Compact>
             <Select
-              aria-label="matrixFailureMode"
-              style={{ minWidth: 110 }}
+              aria-label={t('pipelines.orchestration.matrix')}
+              style={{ minWidth: 150 }}
+              popupMatchSelectWidth={false}
               value={matrix.failureMode}
-              options={MATRIX_FAILURE_MODES.map((mode) => ({ value: mode, label: mode }))}
+              options={MATRIX_FAILURE_MODES.map((mode) => ({
+                value: mode,
+                label: t(`pipelines.matrixFailureMode.${mode}`),
+              }))}
               onChange={(failureMode) =>
                 patch({
                   matrix: {
@@ -677,10 +788,14 @@ export function StageOrchestrationEditor(props: {
               }
             />
             <Select
-              aria-label="matrixCollect"
-              style={{ minWidth: 100 }}
+              aria-label={t('pipelines.orchestration.matrix')}
+              style={{ minWidth: 140 }}
+              popupMatchSelectWidth={false}
               value={matrix.collect}
-              options={MATRIX_COLLECT.map((mode) => ({ value: mode, label: mode }))}
+              options={MATRIX_COLLECT.map((mode) => ({
+                value: mode,
+                label: t(`pipelines.matrixCollect.${mode}`),
+              }))}
               onChange={(collect) =>
                 patch({
                   matrix: { ...matrix, collect: collect as 'LIST' | 'MAP' | 'FIRST' },
@@ -691,48 +806,59 @@ export function StageOrchestrationEditor(props: {
         ) : null}
       </Space>
       {matrix ? (
-        <Space wrap>
-          <JsonInput
-            label={t('pipelines.orchestration.matrixAxes')}
-            value={matrix.axes}
-            onChange={(value) =>
-              patch({
-                matrix: {
-                  ...matrix,
-                  axes: (value ?? {}) as Record<string, unknown>,
-                },
-              })
-            }
-          />
-          <JsonInput
-            label={t('pipelines.orchestration.matrixInclude')}
-            value={matrix.include ?? null}
-            onChange={(value) =>
-              patch({
-                matrix: {
-                  ...matrix,
-                  include: Array.isArray(value)
-                    ? (value as Array<Record<string, unknown>>)
-                    : undefined,
-                },
-              })
-            }
-          />
-          <JsonInput
-            label={t('pipelines.orchestration.matrixExclude')}
-            value={matrix.exclude ?? null}
-            onChange={(value) =>
-              patch({
-                matrix: {
-                  ...matrix,
-                  exclude: Array.isArray(value)
-                    ? (value as Array<Record<string, unknown>>)
-                    : undefined,
-                },
-              })
-            }
-          />
-        </Space>
+        <Collapse
+          size="small"
+          items={[
+            {
+              key: 'matrix-json',
+              label: t('pipelines.orchestration.jsonDetails'),
+              children: (
+                <Space wrap>
+                  <JsonInput
+                    label={t('pipelines.orchestration.matrixAxes')}
+                    value={matrix.axes}
+                    onChange={(value) =>
+                      patch({
+                        matrix: {
+                          ...matrix,
+                          axes: (value ?? {}) as Record<string, unknown>,
+                        },
+                      })
+                    }
+                  />
+                  <JsonInput
+                    label={t('pipelines.orchestration.matrixInclude')}
+                    value={matrix.include ?? null}
+                    onChange={(value) =>
+                      patch({
+                        matrix: {
+                          ...matrix,
+                          include: Array.isArray(value)
+                            ? (value as Array<Record<string, unknown>>)
+                            : undefined,
+                        },
+                      })
+                    }
+                  />
+                  <JsonInput
+                    label={t('pipelines.orchestration.matrixExclude')}
+                    value={matrix.exclude ?? null}
+                    onChange={(value) =>
+                      patch({
+                        matrix: {
+                          ...matrix,
+                          exclude: Array.isArray(value)
+                            ? (value as Array<Record<string, unknown>>)
+                            : undefined,
+                        },
+                      })
+                    }
+                  />
+                </Space>
+              ),
+            },
+          ]}
+        />
       ) : null}
 
       <Space wrap>
@@ -752,10 +878,14 @@ export function StageOrchestrationEditor(props: {
         {repeat ? (
           <>
             <Select
-              aria-label="repeatMode"
-              style={{ minWidth: 120 }}
+              aria-label={t('pipelines.orchestration.repeat')}
+              style={{ minWidth: 150 }}
+              popupMatchSelectWidth={false}
               value={repeat.mode}
-              options={REPEAT_MODES.map((mode) => ({ value: mode, label: mode }))}
+              options={REPEAT_MODES.map((mode) => ({
+                value: mode,
+                label: t(`pipelines.repeatMode.${mode}`),
+              }))}
               onChange={(mode) =>
                 patch({ repeat: { ...repeat, mode: mode as 'FOR_EACH' | 'WHILE' } })
               }
@@ -770,7 +900,7 @@ export function StageOrchestrationEditor(props: {
               }
             />
             <Input
-              aria-label="repeatWhen"
+              aria-label={t('pipelines.orchestration.expression')}
               style={{ width: 220 }}
               placeholder="${item.ready}"
               value={repeat.when ?? ''}
@@ -779,9 +909,9 @@ export function StageOrchestrationEditor(props: {
               }
             />
             <Space.Compact>
-              <Space.Addon>maxIter</Space.Addon>
+              <Space.Addon>{t('pipelines.orchestration.repeatMaxIter')}</Space.Addon>
               <Input
-                aria-label="maxIterations"
+                aria-label={t('pipelines.orchestration.repeatMaxIter')}
                 type="number"
                 style={{ width: 70 }}
                 value={repeat.maxIterations}
@@ -793,9 +923,9 @@ export function StageOrchestrationEditor(props: {
               />
             </Space.Compact>
             <Space.Compact>
-              <Space.Addon>maxPar</Space.Addon>
+              <Space.Addon>{t('pipelines.orchestration.repeatMaxPar')}</Space.Addon>
               <Input
-                aria-label="repeatMaxParallel"
+                aria-label={t('pipelines.orchestration.repeatMaxPar')}
                 type="number"
                 style={{ width: 70 }}
                 value={repeat.maxParallel}
@@ -807,10 +937,14 @@ export function StageOrchestrationEditor(props: {
               />
             </Space.Compact>
             <Select
-              aria-label="repeatFailureMode"
-              style={{ minWidth: 110 }}
+              aria-label={t('pipelines.orchestration.repeat')}
+              style={{ minWidth: 150 }}
+              popupMatchSelectWidth={false}
               value={repeat.failureMode}
-              options={MATRIX_FAILURE_MODES.map((mode) => ({ value: mode, label: mode }))}
+              options={MATRIX_FAILURE_MODES.map((mode) => ({
+                value: mode,
+                label: t(`pipelines.matrixFailureMode.${mode}`),
+              }))}
               onChange={(failureMode) =>
                 patch({
                   repeat: {
@@ -836,31 +970,43 @@ export function StageOrchestrationEditor(props: {
         </Space.Compact>
         {subPipeline ? (
           <>
-            <Input
-              aria-label="subPipelineDefinitionId"
-              style={{ width: 280 }}
+            {/* A sub-pipeline is one of this tenant's own definitions - picking it by name beats asking
+                for its UUID, and selecting one pins the version to latest unless set explicitly. */}
+            <Select
+              aria-label={t('pipelines.orchestration.subPipelineId')}
+              style={{ minWidth: 260 }}
+              showSearch
+              popupMatchSelectWidth={false}
+              value={subPipeline.definitionId || undefined}
               placeholder={t('pipelines.orchestration.subPipelineId')}
-              value={subPipeline.definitionId}
-              onChange={(event) =>
+              options={references.pipelines.map((pipeline) => ({
+                value: pipeline.id,
+                label: `${pipeline.name} · v${pipeline.definitionVersion}`,
+              }))}
+              onChange={(definitionId) =>
                 patch({
-                  pipeline: { ...subPipeline, definitionId: event.target.value.trim() },
+                  pipeline: { ...subPipeline, definitionId, version: null },
                 })
               }
             />
             <Select
-              aria-label="subPipelineMode"
-              style={{ minWidth: 100 }}
+              aria-label={t('pipelines.orchestration.subPipeline')}
+              style={{ minWidth: 130 }}
+              popupMatchSelectWidth={false}
               value={subPipeline.mode}
-              options={SUB_MODES.map((mode) => ({ value: mode, label: mode }))}
+              options={SUB_MODES.map((mode) => ({
+                value: mode,
+                label: t(`pipelines.subMode.${mode}`),
+              }))}
               onChange={(mode) =>
                 patch({ pipeline: { ...subPipeline, mode: mode as 'SYNC' | 'ASYNC' } })
               }
             />
             <Input
-              aria-label="subPipelineVersion"
+              aria-label={t('pipelines.orchestration.subPipelineVersion')}
               type="number"
               style={{ width: 90 }}
-              placeholder="version"
+              placeholder={t('pipelines.orchestration.subPipelineVersion')}
               value={subPipeline.version ?? ''}
               onChange={(event) =>
                 patch({
@@ -871,48 +1017,62 @@ export function StageOrchestrationEditor(props: {
                 })
               }
             />
+            <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+              {t('pipelines.orchestration.subPipelineLatest')}
+            </Typography.Text>
           </>
         ) : null}
       </Space>
       {subPipeline ? (
-        <Space wrap>
-          <JsonInput
-            label={t('pipelines.orchestration.subParameters')}
-            value={subPipeline.parameters ?? {}}
-            onChange={(value) =>
-              patch({
-                pipeline: {
-                  ...subPipeline,
-                  parameters: (value ?? {}) as Record<string, string>,
-                },
-              })
-            }
-          />
-          <JsonInput
-            label={t('pipelines.orchestration.subOutputMapping')}
-            value={subPipeline.outputMapping ?? {}}
-            onChange={(value) =>
-              patch({
-                pipeline: {
-                  ...subPipeline,
-                  outputMapping: (value ?? {}) as Record<string, string>,
-                },
-              })
-            }
-          />
-          <JsonInput
-            label={t('pipelines.orchestration.subArtifactMapping')}
-            value={subPipeline.artifactMapping ?? {}}
-            onChange={(value) =>
-              patch({
-                pipeline: {
-                  ...subPipeline,
-                  artifactMapping: (value ?? {}) as Record<string, string>,
-                },
-              })
-            }
-          />
-        </Space>
+        <Collapse
+          size="small"
+          items={[
+            {
+              key: 'sub-pipeline-json',
+              label: t('pipelines.orchestration.jsonDetails'),
+              children: (
+                <Space wrap>
+                  <JsonInput
+                    label={t('pipelines.orchestration.subParameters')}
+                    value={subPipeline.parameters ?? {}}
+                    onChange={(value) =>
+                      patch({
+                        pipeline: {
+                          ...subPipeline,
+                          parameters: (value ?? {}) as Record<string, string>,
+                        },
+                      })
+                    }
+                  />
+                  <JsonInput
+                    label={t('pipelines.orchestration.subOutputMapping')}
+                    value={subPipeline.outputMapping ?? {}}
+                    onChange={(value) =>
+                      patch({
+                        pipeline: {
+                          ...subPipeline,
+                          outputMapping: (value ?? {}) as Record<string, string>,
+                        },
+                      })
+                    }
+                  />
+                  <JsonInput
+                    label={t('pipelines.orchestration.subArtifactMapping')}
+                    value={subPipeline.artifactMapping ?? {}}
+                    onChange={(value) =>
+                      patch({
+                        pipeline: {
+                          ...subPipeline,
+                          artifactMapping: (value ?? {}) as Record<string, string>,
+                        },
+                      })
+                    }
+                  />
+                </Space>
+              ),
+            },
+          ]}
+        />
       ) : null}
 
       <div>
@@ -925,9 +1085,9 @@ export function StageOrchestrationEditor(props: {
             style={{ marginTop: 'var(--lp-space-1)' }}
           >
             <Input
-              aria-label="outputName"
+              aria-label={t('pipelines.orchestration.outputName')}
               style={{ width: 160 }}
-              placeholder="name"
+              placeholder={t('pipelines.orchestration.outputName')}
               value={output.name}
               onChange={(event) =>
                 patch({
@@ -938,10 +1098,14 @@ export function StageOrchestrationEditor(props: {
               }
             />
             <Select
-              aria-label="outputType"
-              style={{ width: 110 }}
+              aria-label={t('pipelines.orchestration.outputs')}
+              style={{ width: 130 }}
+              popupMatchSelectWidth={false}
               value={output.type}
-              options={OUTPUT_TYPES.map((type) => ({ value: type, label: type }))}
+              options={OUTPUT_TYPES.map((type) => ({
+                value: type,
+                label: t(`pipelines.outputType.${type}`),
+              }))}
               onChange={(type) =>
                 patch({
                   outputs: outputs.map((row, i) =>
@@ -953,7 +1117,7 @@ export function StageOrchestrationEditor(props: {
               }
             />
             <Input
-              aria-label="outputFrom"
+              aria-label={t('pipelines.orchestration.outputFrom')}
               style={{ width: 220 }}
               placeholder="${upstream.outputs.result}"
               value={output.from}
@@ -966,8 +1130,9 @@ export function StageOrchestrationEditor(props: {
               }
             />
             <Space>
-              secret
+              {t('pipelines.orchestration.secretFlag')}
               <Switch
+                aria-label={t('pipelines.orchestration.secretFlag')}
                 checked={output.secret}
                 onChange={(value) =>
                   patch({

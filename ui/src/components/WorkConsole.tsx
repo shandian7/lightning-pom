@@ -20,13 +20,16 @@ const WIDE_TAB_LIST = [
   'assets',
   'scripts',
   'builds',
+  'pipelines',
   'registries',
   'alerts',
   'audit',
   'org',
 ];
 
-/** The screens that lead with charts get the wider canvas; the account screen stays on the reading measure. */
+/** Charts and wide tables get the wider canvas; the account screen stays on the reading measure. The
+ *  pipeline list is a table and its detail pages hold a graph, so a 1200px column leaves more empty margin
+ *  than it has data. */
 const WIDE_TABS = new Set<string>(WIDE_TAB_LIST);
 
 /**

@@ -1,4 +1,4 @@
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -9,6 +9,7 @@ import {
   InputNumber,
   Modal,
   Pagination,
+  Popconfirm,
   Select,
   Space,
   Switch,
@@ -16,27 +17,33 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   approvePipelineGrant,
   createPipelineGrant,
   isFailure,
   listPipelineGrants,
+  listPlatformTenants,
+  listPipelines,
   revokePipelineGrant,
   type Failure,
   type Page,
+  type PipelineDefinitionSummaryView,
   type PipelineGrantDirection,
   type PipelineGrantScope,
   type PipelineGrantView,
   type PipelineGrantWrite,
+  type PlatformTenantView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t, type MessageKey } from '../../i18n/i18n';
-import { Can } from '../../permissions/PermissionProvider';
+import { Can, usePermissions } from '../../permissions/PermissionProvider';
+import { when } from '../../utils/time';
+import { grantDirectionKey, grantScopeKey } from './i18n/labels';
 
 const DIRECTIONS: PipelineGrantDirection[] = ['INBOUND', 'OUTBOUND'];
 const SCOPES: PipelineGrantScope[] = [
@@ -57,11 +64,12 @@ function grantStateKey(grant: PipelineGrantView): MessageKey {
 }
 
 function timeText(epochMillis: number | null): string {
-  return epochMillis == null ? '—' : new Date(epochMillis).toLocaleString();
+  return when(epochMillis);
 }
 
 /** The tenant-side mirror of §17.10.3: apply, approve the counterparty's mirror, or revoke. */
 export function PipelineGrants(props: { report: Reporter; onBack: () => void }) {
+  const permissions = usePermissions();
   const onReadFailure = props.report('pipeline-grants-read');
   const onWriteFailure = props.report('pipeline-grants-write');
   const onReadFailureRef = useRef(onReadFailure);
@@ -81,6 +89,33 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
   const [scopes, setScopes] = useState<PipelineGrantScope[]>(['TRIGGER']);
   const [expiresInHours, setExpiresInHours] = useState<number | null>(null);
   const [enabled, setEnabled] = useState(true);
+  // The side of the grant that lives in this tenant is picked from its own catalogue; the counterparty's
+  // side cannot be listed and stays an input.
+  const [definitions, setDefinitions] = useState<PipelineDefinitionSummaryView[]>([]);
+  // The counterparty itself is only discoverable by a platform administrator; everyone else asks the
+  // other tenant for its id, so the field degrades to an input rather than offering a directory they
+  // would be refused.
+  const [platformTenants, setPlatformTenants] = useState<PlatformTenantView[]>([]);
+  const mayPickCounterparty = permissions.permissions?.platformAdmin === true;
+
+  useEffect(() => {
+    let alive = true;
+    void listPipelines(1, 200).then((answer) => {
+      if (alive && !isFailure(answer) && Array.isArray(answer.records)) {
+        setDefinitions(answer.records);
+      }
+    });
+    if (mayPickCounterparty) {
+      void listPlatformTenants().then((answer) => {
+        if (alive && !isFailure(answer)) {
+          setPlatformTenants(answer);
+        }
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [mayPickCounterparty]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -156,7 +191,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
       title: t('pipelines.grants.direction'),
       dataIndex: 'direction',
       key: 'direction',
-      render: (value: PipelineGrantDirection) => <Tag>{value}</Tag>,
+      render: (value: PipelineGrantDirection) => <Tag>{t(grantDirectionKey(value))}</Tag>,
     },
     {
       title: t('pipelines.grants.counterparty'),
@@ -183,7 +218,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
       render: (values: PipelineGrantScope[]) => (
         <Space wrap size={4}>
           {values.map((scope) => (
-            <Tag key={scope}>{scope}</Tag>
+            <Tag key={scope}>{t(grantScopeKey(scope))}</Tag>
           ))}
         </Space>
       ),
@@ -226,9 +261,18 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
               </Button>
             ) : null}
             {grant.enabled ? (
-              <Button danger loading={busy === grant.id} onClick={() => void act(grant, 'revoke')}>
-                {t('pipelines.grants.revoke')}
-              </Button>
+              <Popconfirm
+                title={t('pipelines.grant.revokeConfirm')}
+                description={t('pipelines.grant.revokeBody')}
+                okText={t('pipelines.grants.revoke')}
+                cancelText={t('common.cancel')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void act(grant, 'revoke')}
+              >
+                <Button danger loading={busy === grant.id}>
+                  {t('pipelines.grants.revoke')}
+                </Button>
+              </Popconfirm>
             ) : null}
           </Space>
         </Can>
@@ -240,7 +284,9 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Space wrap>
-          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+            {t('pipelines.title')}
+          </Button>
           <Typography.Title level={3}>{t('pipelines.grants.title')}</Typography.Title>
           <Can action="MANAGE_PIPELINE_GRANTS">
             <Button type="primary" icon={<PlusOutlined />} onClick={open}>
@@ -251,7 +297,10 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
             aria-label={t('pipelines.grants.direction')}
             value={direction}
             style={{ width: 160 }}
-            options={DIRECTIONS.map((value) => ({ value, label: value }))}
+            options={DIRECTIONS.map((value) => ({
+              value,
+              label: t(grantDirectionKey(value)),
+            }))}
             onChange={(value) => {
               setDirection(value);
               setCurrent(1);
@@ -297,34 +346,58 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
                 style={{ width: '100%' }}
                 value={formDirection}
                 onChange={setFormDirection}
-                options={DIRECTIONS.map((value) => ({ value, label: value }))}
+                options={DIRECTIONS.map((value) => ({
+                  value,
+                  label: t(grantDirectionKey(value)),
+                }))}
               />
             </label>
             <label htmlFor="grant-counterparty">
               {t('pipelines.grants.counterparty')}
-              <Input
-                id="grant-counterparty"
-                value={counterpartyTenantId}
-                onChange={(event) => setCounterpartyTenantId(event.target.value)}
-                placeholder="00000000-0000-0000-0000-000000000000"
-              />
+              {mayPickCounterparty ? (
+                <Select
+                  id="grant-counterparty"
+                  style={{ width: '100%' }}
+                  showSearch
+                  popupMatchSelectWidth={false}
+                  value={counterpartyTenantId || undefined}
+                  options={platformTenants.map((tenant) => ({
+                    value: tenant.tenantId,
+                    label: `${tenant.displayName} (${tenant.tenantId})`,
+                  }))}
+                  onChange={(value) => setCounterpartyTenantId(value)}
+                />
+              ) : (
+                <Input
+                  id="grant-counterparty"
+                  value={counterpartyTenantId}
+                  onChange={(event) => setCounterpartyTenantId(event.target.value)}
+                  placeholder="00000000-0000-0000-0000-000000000000"
+                />
+              )}
             </label>
-            <label htmlFor="grant-upstream">
-              {t('pipelines.grants.upstream')}
-              <Input
-                id="grant-upstream"
-                value={upstreamDefinitionId}
-                onChange={(event) => setUpstreamDefinitionId(event.target.value)}
-              />
-            </label>
-            <label htmlFor="grant-downstream">
-              {t('pipelines.grants.downstream')}
-              <Input
-                id="grant-downstream"
-                value={downstreamDefinitionId}
-                onChange={(event) => setDownstreamDefinitionId(event.target.value)}
-              />
-            </label>
+            {mayPickCounterparty ? null : (
+              <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+                {t('pipelines.grants.counterpartyHint')}
+              </Typography.Text>
+            )}
+            <GrantDefinitionField
+              id="grant-upstream"
+              local={formDirection === 'OUTBOUND'}
+              value={upstreamDefinitionId}
+              definitions={definitions}
+              onChange={(value) => setUpstreamDefinitionId(value)}
+            />
+            <GrantDefinitionField
+              id="grant-downstream"
+              local={formDirection === 'INBOUND'}
+              value={downstreamDefinitionId}
+              definitions={definitions}
+              onChange={(value) => setDownstreamDefinitionId(value)}
+            />
+            <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+              {t('pipelines.grants.remoteHint')}
+            </Typography.Text>
             <Checkbox.Group
               value={scopes}
               onChange={(values) => setScopes(values as PipelineGrantScope[])}
@@ -351,5 +424,42 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
         </Modal>
       </Space>
     </Card>
+  );
+}
+
+/** One side of the grant. Whichever side belongs to this tenant is chosen from its pipeline catalogue by
+ *  name; the counterparty's side has no readable directory and stays an id input, labelled as such. */
+function GrantDefinitionField(props: {
+  id: string;
+  local: boolean;
+  value: string;
+  definitions: PipelineDefinitionSummaryView[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label htmlFor={props.id}>
+      {props.local ? t('pipelines.grants.localSide') : t('pipelines.grants.remoteSide')}
+      {props.local ? (
+        <Select
+          id={props.id}
+          style={{ width: '100%' }}
+          showSearch
+          popupMatchSelectWidth={false}
+          value={props.value || undefined}
+          placeholder={t('pipelines.grants.upstream')}
+          options={props.definitions.map((pipeline) => ({
+            value: pipeline.id,
+            label: `${pipeline.name} · v${pipeline.definitionVersion}`,
+          }))}
+          onChange={(value) => props.onChange(value)}
+        />
+      ) : (
+        <Input
+          id={props.id}
+          value={props.value}
+          onChange={(event) => props.onChange(event.target.value.trim())}
+        />
+      )}
+    </label>
   );
 }

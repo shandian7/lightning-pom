@@ -1,4 +1,5 @@
 import {
+  ArrowLeftOutlined,
   CopyOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -15,6 +16,7 @@ import {
   App as AntApp,
   Button,
   Card,
+  Collapse,
   Descriptions,
   Dropdown,
   Input,
@@ -28,7 +30,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   copyPipeline,
@@ -48,6 +50,8 @@ import {
   type PipelineDefinitionView,
   type PipelineRunStatus,
   type PipelineRunSummaryView,
+  type PipelineStageConfig,
+  type PipelineTriggerSource,
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import { InlineFailures } from '../components/InlineFailures';
@@ -57,6 +61,8 @@ import { t } from '../i18n/i18n';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { Can, usePermissions } from '../permissions/PermissionProvider';
+import { formatDurationSeconds, when } from '../utils/time';
+import { failurePolicyKey, runIfKey, stageKindKey, triggerSourceKey } from './pipeline/i18n/labels';
 import { PipelineAdmission } from './pipeline/PipelineAdmission';
 import { PipelineChains } from './pipeline/PipelineChains';
 import { PipelineGrants } from './pipeline/PipelineGrants';
@@ -218,6 +224,12 @@ function PipelineList(props: {
   const [copying, setCopying] = useState<PipelineDefinitionSummaryView | null>(null);
   const [copyName, setCopyName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  // The draft keeps typing off the URL and out of the fetch loop until the operator commits with Enter or
+  // the search button; every keystroke used to refetch, so a long name meant a dozen requests.
+  const [nameDraft, setNameDraft] = useState(name);
+  useEffect(() => {
+    setNameDraft(name);
+  }, [name]);
   // Write actions close silently otherwise; a short confirmation is the difference between "did it work"
   // and a refreshed table nobody trusts.
   const { message } = AntApp.useApp();
@@ -247,6 +259,12 @@ function PipelineList(props: {
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
     subject: mayReadPipelines ? 'tenant-pipelines' : 'platform-admission',
   });
+  // The live-refresh contract re-reads on mount and on a subject change; the page's own parameters are not
+  // part of that. A filter or page change lands in the fragment first, so without this effect the table would
+  // keep showing the previous slice until the next poll or focus event.
+  useEffect(() => {
+    void refresh();
+  }, [refresh, current, size, name]);
 
   const run = async (id: string) => {
     setBusy(id);
@@ -389,7 +407,10 @@ function PipelineList(props: {
               </Dropdown>
             ) : null}
             <Can action="MANAGE_PIPELINES">
-              <Popconfirm title={`${t('pipelines.delete')}?`} onConfirm={() => void remove(row)}>
+              <Popconfirm
+                title={t('pipelines.deleteNamedConfirm', { name: row.name })}
+                onConfirm={() => void remove(row)}
+              >
                 <Button
                   danger
                   icon={<DeleteOutlined />}
@@ -431,9 +452,9 @@ function PipelineList(props: {
             <Input.Search
               allowClear
               placeholder={t('common.name')}
-              value={name}
-              onChange={(event) => props.onNameChange(event.target.value)}
-              onSearch={() => void refresh()}
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.target.value)}
+              onSearch={() => props.onNameChange(nameDraft)}
             />
             <Button
               icon={<ReloadOutlined />}
@@ -610,7 +631,9 @@ function PipelineDefinitionDetail(props: {
       <Card>
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
           <InlineFailures failures={[readFailures.definition]} onRetry={() => void refresh()} />
-          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+            {t('pipelines.title')}
+          </Button>
         </Space>
       </Card>
     );
@@ -634,7 +657,9 @@ function PipelineDefinitionDetail(props: {
           onRetry={() => void refresh()}
         />
         <Space wrap>
-          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+            {t('pipelines.title')}
+          </Button>
           <Typography.Title level={3}>{definition?.name ?? props.id}</Typography.Title>
           {/* The header keeps one primary action (run) and the routine edit. Export/import/template are
               occasional, so they live behind one named More menu instead of competing with run. */}
@@ -726,7 +751,7 @@ function PipelineDefinitionDetail(props: {
               {
                 key: 'enabled',
                 label: t('pipelines.enabled'),
-                children: definition.enabled ? 'ON' : 'OFF',
+                children: definition.enabled ? t('pipelines.enabled') : t('pipelines.disabled'),
               },
               {
                 key: 'description',
@@ -753,16 +778,28 @@ function PipelineDefinitionDetail(props: {
           <Card
             key={stage.stageKey}
             size="small"
-            title={`${stage.positionIndex + 1}. ${stage.stageKey} · ${stage.kind}`}
+            title={`${stage.positionIndex + 1}. ${stage.stageKey} · ${t(stageKindKey(stage.kind))}`}
           >
             <Space wrap>
-              <Tag>{stage.failurePolicy}</Tag>
-              <Tag>{stage.runIf}</Tag>
-              <Tag>{stage.timeoutSeconds}s</Tag>
+              <Tag>{t(failurePolicyKey(stage.failurePolicy))}</Tag>
+              <Tag>{t(runIfKey(stage.runIf))}</Tag>
+              <Tag>
+                {t('pipelines.timeout')}: {formatDurationSeconds(stage.timeoutSeconds)}
+              </Tag>
               {stage.parallelGroup ? <Tag color="blue">{stage.parallelGroup}</Tag> : null}
-              {!stage.enabled ? <Tag>DISABLED</Tag> : null}
+              {!stage.enabled ? <Tag>{t('pipelines.disabled')}</Tag> : null}
             </Space>
-            <pre>{JSON.stringify(stage.config, null, 2)}</pre>
+            <StageConfigSummary config={stage.config} />
+            <Collapse
+              size="small"
+              items={[
+                {
+                  key: 'json',
+                  label: t('pipelines.orchestration.jsonDetails'),
+                  children: <pre>{JSON.stringify(stage.config, null, 2)}</pre>,
+                },
+              ]}
+            />
           </Card>
         ))}
         <Typography.Title level={4}>{t('pipelines.history')}</Typography.Title>
@@ -777,8 +814,16 @@ function PipelineDefinitionDetail(props: {
               dataIndex: 'status',
               render: (status: PipelineRunStatus) => <PipelineStatusTag status={status} />,
             },
-            { title: 'triggerSource', dataIndex: 'triggerSource' },
-            { title: 'startedAtEpochMillis', dataIndex: 'startedAtEpochMillis' },
+            {
+              title: t('pipelines.field.triggerSource'),
+              dataIndex: 'triggerSource',
+              render: (value: PipelineTriggerSource) => t(triggerSourceKey(value)),
+            },
+            {
+              title: t('pipelines.field.startedAt'),
+              dataIndex: 'startedAtEpochMillis',
+              render: (value: number) => when(value),
+            },
             {
               title: t('common.actions'),
               render: (_: unknown, row: PipelineRunSummaryView) => {
@@ -818,5 +863,30 @@ function PipelineDefinitionDetail(props: {
         />
       ) : null}
     </Card>
+  );
+}
+
+/** A stage's config as its readable field list, so the card answers "what does this stage do" without the
+ *  operator opening raw JSON. The JSON stays one Collapse away for the audit case. */
+function StageConfigSummary({ config }: { config: PipelineStageConfig }) {
+  const entries = Object.entries(config as Record<string, unknown>).filter(
+    ([, value]) =>
+      value !== undefined &&
+      value !== null &&
+      value !== '' &&
+      !(Array.isArray(value) && value.length === 0),
+  );
+  if (entries.length === 0) {
+    return null;
+  }
+  return (
+    <Space orientation="vertical" size={2} style={{ width: '100%' }}>
+      {entries.map(([key, value]) => (
+        <Typography.Text key={key} style={{ fontSize: 'var(--lp-font-xs)' }}>
+          <Typography.Text code>{key}</Typography.Text>:{' '}
+          {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+        </Typography.Text>
+      ))}
+    </Space>
   );
 }

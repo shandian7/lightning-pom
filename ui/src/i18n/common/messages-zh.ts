@@ -316,4 +316,5 @@ export const commonZh = {
   'common.table.moveUp': '上移',
   'common.table.moveDown': '下移',
   'common.table.group': '第 {n} 组',
+  'common.copied': '已复制',
 };

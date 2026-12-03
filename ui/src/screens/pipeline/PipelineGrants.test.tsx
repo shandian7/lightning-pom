@@ -48,6 +48,33 @@ beforeEach(() => {
       if (text.startsWith('/api/v1/pipeline-grants?') && (init?.method ?? 'GET') === 'GET') {
         return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
       }
+      if (text === '/api/v1/platform/tenants')
+        return json([
+          { tenantId: 'tenant-b', displayName: 'Tenant B', status: 'ACTIVE' },
+          { tenantId: 'tenant-c', displayName: 'Tenant C', status: 'ACTIVE' },
+        ]);
+      if (text.startsWith('/api/v1/pipelines?')) {
+        return json({
+          records: [
+            {
+              id: 'pipe-a',
+              name: 'pipe-a',
+              enabled: true,
+              definitionVersion: 3,
+              formatVersion: 2,
+              maxParallelStages: 8,
+              graphEditorEnabled: true,
+              lastRunStatus: null,
+              activeRunId: null,
+              lastRunAtEpochMillis: null,
+            },
+          ],
+          total: 1,
+          current: 1,
+          size: 200,
+          pages: 1,
+        });
+      }
       if (text === '/api/v1/pipeline-grants' && init?.method === 'POST') {
         return json({ ...GRANT, id: 'grant-created' }, 201);
       }
@@ -104,15 +131,17 @@ describe('pipeline grants', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /新建授权/ }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(dialog.querySelector('#grant-counterparty') as HTMLInputElement, {
-      target: { value: 'tenant-b' },
-    });
+    const counterparty = dialog.querySelector('#grant-counterparty') as HTMLElement;
+    await userEvent.click(counterparty);
+    await userEvent.click(await screen.findByRole('option', { name: /Tenant B/ }));
+    // INBOUND: the downstream side is this tenant's own pipeline, chosen by name; the upstream side
+    // belongs to the counterparty and stays an id input.
     fireEvent.change(dialog.querySelector('#grant-upstream') as HTMLInputElement, {
       target: { value: 'pipe-b' },
     });
-    fireEvent.change(dialog.querySelector('#grant-downstream') as HTMLInputElement, {
-      target: { value: 'pipe-a' },
-    });
+    const localSide = screen.getByRole('combobox', { name: /本租户定义/ });
+    await userEvent.click(localSide);
+    await userEvent.click(await screen.findByRole('option', { name: /pipe-a/ }));
     const ok = dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
     await waitFor(() => expect(ok.disabled).toBe(false));
     fireEvent.click(ok);

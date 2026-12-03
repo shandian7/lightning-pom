@@ -1,4 +1,4 @@
-import { ReloadOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -44,10 +44,22 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
+import { when } from '../../utils/time';
 import { Can } from '../../permissions/PermissionProvider';
 import { PipelineChainEvents } from './PipelineChainEvents';
 import { PipelineRunGraph } from './PipelineRunGraph';
 import { PipelineStatusTag } from './PipelineStatusTag';
+import {
+  approvalDecisionKey,
+  approvalStatusKey,
+  artifactStatusKey,
+  cancelOutcomeKey,
+  executionModeKey,
+  notificationStatusKey,
+  runStatusKey,
+  statusColor,
+  triggerSourceKey,
+} from './i18n/labels';
 
 const ACTIVE: PipelineRunStatus[] = ['QUEUED', 'RUNNING', 'PAUSED'];
 /** Only a stage that did not finish its work can be retried; a success has nothing to redo. */
@@ -76,10 +88,6 @@ function instanceLabel(stage: PipelineStageView): string {
   }
 }
 
-function formatEpoch(value: number | null): string {
-  return value === null ? '—' : new Date(value).toLocaleString();
-}
-
 function CrossTenantRunPanel(props: {
   run: CrossTenantRunView;
   loading: boolean;
@@ -99,25 +107,37 @@ function CrossTenantRunPanel(props: {
           column={1}
           size="small"
           items={[
-            { key: 'id', label: 'runId', children: props.run.id },
-            { key: 'definition', label: 'definitionId', children: props.run.definitionId },
-            { key: 'error', label: 'errorCode', children: props.run.errorCode ?? '—' },
-            { key: 'message', label: 'errorMessage', children: props.run.errorMessage ?? '—' },
+            { key: 'id', label: t('pipelines.field.runId'), children: props.run.id },
+            {
+              key: 'definition',
+              label: t('pipelines.field.definitionId'),
+              children: props.run.definitionId,
+            },
+            {
+              key: 'error',
+              label: t('pipelines.field.errorCode'),
+              children: props.run.errorCode ?? '—',
+            },
+            {
+              key: 'message',
+              label: t('pipelines.field.errorMessage'),
+              children: props.run.errorMessage ?? '—',
+            },
             {
               key: 'started',
-              label: 'startedAtEpochMillis',
-              children: formatEpoch(props.run.startedAtEpochMillis),
+              label: t('pipelines.field.startedAt'),
+              children: when(props.run.startedAtEpochMillis),
             },
             {
               key: 'ended',
-              label: 'endedAtEpochMillis',
-              children: formatEpoch(props.run.endedAtEpochMillis),
+              label: t('pipelines.field.endedAt'),
+              children: when(props.run.endedAtEpochMillis),
             },
           ]}
         />
         {props.run.outputsAllowed ? (
           <div>
-            <Typography.Text strong>outputs</Typography.Text>
+            <Typography.Text strong>{t('pipelines.field.outputs')}</Typography.Text>
             <pre style={{ maxHeight: 240, overflow: 'auto', margin: 'var(--lp-space-1) 0 0' }}>
               {JSON.stringify(props.run.outputs, null, 2)}
             </pre>
@@ -322,7 +342,7 @@ export function PipelineRunDetail(props: {
                     </Tag>
                   ) : null}
                   {stage.targetKey ? <Tag color="blue">{stage.targetKey}</Tag> : null}
-                  <Tag>{stage.status}</Tag>
+                  <Tag color={statusColor(stage.status)}>{t(runStatusKey(stage.status))}</Tag>
                   {definition?.parallelGroup ? (
                     <Tag color="blue">{definition.parallelGroup}</Tag>
                   ) : null}
@@ -353,19 +373,23 @@ export function PipelineRunDetail(props: {
                 stage.cancelAckAtEpochMillis != null ? (
                   <Typography.Text>
                     {t('pipelines.cancelAck')}:{' '}
-                    {stage.cancelAckResult ?? t('pipelines.cancelUnconfirmed')}
+                    {stage.cancelAckResult
+                      ? t(cancelOutcomeKey(stage.cancelAckResult))
+                      : t('pipelines.cancelUnconfirmed')}
                     {stage.cancelAckAtEpochMillis != null
-                      ? ` · cancelAckAtEpochMillis=${stage.cancelAckAtEpochMillis}`
+                      ? ` · ${t('pipelines.field.cancelAckAt')}: ${when(stage.cancelAckAtEpochMillis)}`
                       : null}
                   </Typography.Text>
                 ) : null}
                 {stage.buildRunId ? (
                   configId ? (
                     <Typography.Link href={`#/builds/configs/${configId}/runs/${stage.buildRunId}`}>
-                      buildRunId={stage.buildRunId}
+                      {t('pipelines.field.buildRunId')}: {stage.buildRunId}
                     </Typography.Link>
                   ) : (
-                    <Typography.Text>buildRunId={stage.buildRunId}</Typography.Text>
+                    <Typography.Text>
+                      {t('pipelines.field.buildRunId')}: {stage.buildRunId}
+                    </Typography.Text>
                   )
                 ) : null}
                 {stage.releaseBatchIds.length || stage.releaseBatchId
@@ -378,30 +402,34 @@ export function PipelineRunDetail(props: {
                           key={batchId}
                           href={`#/builds/configs/${configId}/release/${batchId}`}
                         >
-                          releaseBatchId={batchId}
+                          {t('pipelines.field.releaseBatchId')}: {batchId}
                         </Typography.Link>
                       ) : (
-                        <Typography.Text key={batchId}>releaseBatchId={batchId}</Typography.Text>
+                        <Typography.Text key={batchId}>
+                          {t('pipelines.field.releaseBatchId')}: {batchId}
+                        </Typography.Text>
                       ),
                     )
                   : null}
                 {stage.scriptRunId ? (
                   scriptId ? (
                     <Typography.Link href={`#/scripts/${scriptId}/history/${stage.scriptRunId}`}>
-                      scriptRunId={stage.scriptRunId}
+                      {t('pipelines.field.scriptRunId')}: {stage.scriptRunId}
                     </Typography.Link>
                   ) : (
-                    <Typography.Text>scriptRunId={stage.scriptRunId}</Typography.Text>
+                    <Typography.Text>
+                      {t('pipelines.field.scriptRunId')}: {stage.scriptRunId}
+                    </Typography.Text>
                   )
                 ) : null}
                 {stage.notificationDeliveryId ? (
                   <Typography.Text>
-                    notificationDeliveryId={stage.notificationDeliveryId}
+                    {t('pipelines.field.notificationDeliveryId')}: {stage.notificationDeliveryId}
                   </Typography.Text>
                 ) : null}
                 {stage.notificationStatus ? (
-                  <Tag color={stage.notificationStatus === 'DEAD' ? 'error' : 'default'}>
-                    {stage.notificationStatus}
+                  <Tag color={statusColor(stage.notificationStatus)}>
+                    {t(notificationStatusKey(stage.notificationStatus))}
                   </Tag>
                 ) : null}
                 {stage.notificationLastError ? (
@@ -410,14 +438,15 @@ export function PipelineRunDetail(props: {
                 {stage.approval ? (
                   <Space orientation="vertical">
                     <Typography.Text>
-                      {t('pipelines.approval.status')}: {stage.approval.status}
+                      {t('pipelines.approval.status')}:{' '}
+                      {t(approvalStatusKey(stage.approval.status))}
                     </Typography.Text>
                     <Typography.Text>
                       {t('pipelines.approval.approvers')}: {stage.approval.approverIds.join(', ')}
                     </Typography.Text>
                     <Typography.Text>
                       {t('pipelines.approval.deadline')}:{' '}
-                      {new Date(stage.approval.deadlineAtEpochMillis).toLocaleString()}
+                      {when(stage.approval.deadlineAtEpochMillis)}
                     </Typography.Text>
                     <Typography.Text>
                       {t('pipelines.approval.quorum')}:{' '}
@@ -428,7 +457,7 @@ export function PipelineRunDetail(props: {
                       <ul>
                         {stage.approval.votes.map((vote) => (
                           <li key={vote.approverId}>
-                            {vote.approverId}: {vote.decision}
+                            {vote.approverId}: {t(approvalDecisionKey(vote.decision))}
                             {vote.comment ? ` · ${vote.comment}` : ''}
                           </li>
                         ))}
@@ -541,7 +570,9 @@ export function PipelineRunDetail(props: {
       <Card>
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
           <InlineFailures failures={[readFailures.run]} onRetry={() => void refresh()} />
-          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+            {t('pipelines.title')}
+          </Button>
         </Space>
       </Card>
     );
@@ -565,7 +596,9 @@ export function PipelineRunDetail(props: {
           onRetry={() => void refresh()}
         />
         <Space wrap>
-          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+            {t('pipelines.title')}
+          </Button>
           <Typography.Title level={3}>
             {run?.definitionSnapshot.name ?? props.runId} · #{run?.runNo ?? ''}
           </Typography.Title>
@@ -608,24 +641,52 @@ export function PipelineRunDetail(props: {
                 label: t('common.status'),
                 children: <PipelineStatusTag status={run.status} />,
               },
-              { key: 'trigger', label: 'triggerSource', children: run.triggerSource },
-              { key: 'actor', label: 'triggeredBy', children: run.triggeredBy },
-              { key: 'mode', label: 'executionMode', children: run.executionMode },
-              { key: 'parent', label: 'parentRunId', children: run.parentRunId ?? '—' },
-              { key: 'root', label: 'rootRunId', children: run.rootRunId ?? '—' },
-              { key: 'chainDepth', label: 'chainDepth', children: run.chainDepth },
-              { key: 'callDepth', label: 'callDepth', children: run.callDepth },
+              {
+                key: 'trigger',
+                label: t('pipelines.field.triggerSource'),
+                children: t(triggerSourceKey(run.triggerSource)),
+              },
+              { key: 'actor', label: t('pipelines.field.triggeredBy'), children: run.triggeredBy },
+              {
+                key: 'mode',
+                label: t('pipelines.field.executionMode'),
+                children: t(executionModeKey(run.executionMode)),
+              },
+              {
+                key: 'parent',
+                label: t('pipelines.field.parentRunId'),
+                children: run.parentRunId ?? '—',
+              },
+              {
+                key: 'root',
+                label: t('pipelines.field.rootRunId'),
+                children: run.rootRunId ?? '—',
+              },
+              {
+                key: 'chainDepth',
+                label: t('pipelines.field.chainDepth'),
+                children: run.chainDepth,
+              },
+              {
+                key: 'callDepth',
+                label: t('pipelines.field.callDepth'),
+                children: run.callDepth,
+              },
               {
                 key: 'started',
-                label: 'startedAtEpochMillis',
-                children: run.startedAtEpochMillis ?? '—',
+                label: t('pipelines.field.startedAt'),
+                children: when(run.startedAtEpochMillis),
               },
               {
                 key: 'ended',
-                label: 'endedAtEpochMillis',
-                children: run.endedAtEpochMillis ?? '—',
+                label: t('pipelines.field.endedAt'),
+                children: when(run.endedAtEpochMillis),
               },
-              { key: 'error', label: 'errorCode', children: run.errorCode ?? '—' },
+              {
+                key: 'error',
+                label: t('pipelines.field.errorCode'),
+                children: run.errorCode ?? '—',
+              },
             ]}
           />
         ) : null}
@@ -649,11 +710,13 @@ export function PipelineRunDetail(props: {
           rowKey="id"
           dataSource={artifacts}
           columns={[
-            { title: 'buildNo', dataIndex: 'buildNo' },
+            { title: t('pipelines.field.buildNo'), dataIndex: 'buildNo' },
             {
               title: t('common.status'),
               dataIndex: 'status',
-              render: (status: string) => <Tag>{status}</Tag>,
+              render: (status: string) => (
+                <Tag color={statusColor(status)}>{t(artifactStatusKey(status))}</Tag>
+              ),
             },
             { title: t('common.bytes'), dataIndex: 'totalBytes' },
             {
@@ -673,7 +736,15 @@ export function PipelineRunDetail(props: {
               {
                 key: 'snapshot',
                 label: t('pipelines.snapshot'),
-                children: <pre>{JSON.stringify(run.definitionSnapshot, null, 2)}</pre>,
+                children: (
+                  <>
+                    <Typography.Text type="secondary">
+                      {run.definitionSnapshot.name} · v{run.definitionSnapshot.definitionVersion} ·{' '}
+                      {run.definitionSnapshot.stages.length} {t('pipelines.stages')}
+                    </Typography.Text>
+                    <pre>{JSON.stringify(run.definitionSnapshot, null, 2)}</pre>
+                  </>
+                ),
               },
             ]}
           />
@@ -984,8 +1055,8 @@ function ManifestModal(props: {
         loading={loading}
         dataSource={entries}
         columns={[
-          { title: 'name', dataIndex: 'name' },
-          { title: 'kind', dataIndex: 'kind' },
+          { title: t('common.name'), dataIndex: 'name' },
+          { title: t('pipelines.field.kindLabel'), dataIndex: 'kind' },
           { title: t('common.bytes'), dataIndex: 'sizeBytes' },
           {
             title: t('common.actions'),

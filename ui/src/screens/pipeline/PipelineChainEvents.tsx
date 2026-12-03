@@ -13,6 +13,8 @@ import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
+import { when } from '../../utils/time';
+import { chainEventStateKey, statusColor } from './i18n/labels';
 
 export function PipelineChainEvents(props: { runId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-chain-events-read');
@@ -48,9 +50,7 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
       dataIndex: 'state',
       key: 'state',
       render: (state: PipelineChainEventState) => (
-        <Tag color={state === 'STARTED' ? 'success' : state === 'FAILED' ? 'error' : 'default'}>
-          {state}
-        </Tag>
+        <Tag color={statusColor(state)}>{t(chainEventStateKey(state))}</Tag>
       ),
     },
     {
@@ -81,7 +81,7 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
       title: t('pipelines.chains.events.created'),
       dataIndex: 'createdAtEpochMillis',
       key: 'createdAtEpochMillis',
-      render: (value: number) => new Date(value).toLocaleString(),
+      render: (value: number) => when(value),
     },
   ];
 

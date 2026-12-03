@@ -1,18 +1,8 @@
 import { Tag } from 'antd';
 import type { PipelineRunStatus } from '../../api/api';
-
-const COLORS: Record<PipelineRunStatus, string> = {
-  QUEUED: 'default',
-  RUNNING: 'processing',
-  PAUSED: 'warning',
-  CANCELLING: 'warning',
-  SUCCEEDED: 'success',
-  FAILED: 'error',
-  CANCELLED: 'default',
-  PARTIAL: 'warning',
-  ABNORMAL: 'error',
-};
+import { t } from '../../i18n/i18n';
+import { runStatusKey, statusColor } from './i18n/labels';
 
 export function PipelineStatusTag({ status }: { status: PipelineRunStatus }) {
-  return <Tag color={COLORS[status]}>{status}</Tag>;
+  return <Tag color={statusColor(status)}>{t(runStatusKey(status))}</Tag>;
 }

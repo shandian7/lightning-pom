@@ -29,11 +29,38 @@ Environment="JAVA_HOME=${JAVA_HOME}"
 # configuration between the wrapper and the daemon.
 Environment="LIGHTNINGPOM_SERVER=REPLACE_ME_WITH_THE_FULL_SESSION_URL"
 Environment="LIGHTNINGPOM_AGENT_NAME=REPLACE_ME_WITH_THIS_MACHINE_NAME"
+# Optional switches, same names AgentSettings reads. Uncomment only what this host needs:
+#   exec roots are the only directories a command may run in; without one, enforce refuses to start.
+#Environment="LIGHTNINGPOM_AGENT_EXEC_ROOTS=build=/srv/build,release=/srv/release"
+#   shadow judges and logs but still runs; enforce refuses. Default is shadow.
+#Environment="LIGHTNINGPOM_AGENT_EXEC_POLICY=enforce"
+#   shadow must name the day it stops being allowed; an expired date refuses to start.
+#Environment="LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL=2027-01-31"
+#   an upgrade package older than the running version is refused unless this host says otherwise.
+#Environment="LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE=true"
 WorkingDirectory=${APP_HOME}
 ExecStart=${APP_HOME}/bin/start.sh --server=${LIGHTNINGPOM_SERVER} --name=${LIGHTNINGPOM_AGENT_NAME}
 ExecStop=${APP_HOME}/bin/stop.sh
 Restart=on-failure
 RestartSec=10
+
+# Host hardening (docs/runbooks/deployment.md). The agent runs commands on this host by design, so these
+# are a floor rather than a sandbox: they bound what a child inherits and make a killed command take its
+# descendants with it. Two knobs are deliberately absent:
+#   * NoNewPrivileges=yes would stop the upgrade helper's `sudo systemctl restart` from gaining privilege,
+#     and that is the restart path this package documents. Enable it only together with the polkit
+#     restart unit, never before.
+#   * ProtectSystem=strict / ProtectHome=read-only would also bound where an execution root may live.
+#     Set them per host once the exec roots are known; the agent's own data and run directories are the
+#     only ones it needs to write.
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=20
+LimitCORE=0
+PrivateTmp=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target

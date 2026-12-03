@@ -62,6 +62,45 @@ RestartSec=10
 - 明文 `ws://` 仅允许回环地址；跨主机一律 `wss://`。
 - 安装步骤按单元头部注释：替换占位符 → 拷到 `/etc/systemd/system/` → `daemon-reload` → `enable --now`。
 
+### 2.1 agent：执行边界与宿主加固
+
+agent 的单元模板是 `next-dist/src/main/distribution/bin/agent/lightningpom-agent.service`，头部注释是安装步骤。
+可选开关以注释形式列在单元里，取消注释即生效，名字与 `AgentSettings` 读的完全一致：
+
+| 变量 | 作用 | 默认 |
+| --- | --- | --- |
+| `LIGHTNINGPOM_AGENT_EXEC_ROOTS` | 命令允许运行的本机目录，形如 `build=/srv/build,release=/srv/release`：id 上线，路径留本机 | 空 |
+| `LIGHTNINGPOM_AGENT_EXEC_POLICY` | `shadow` 只判定并记录、照旧执行；`enforce` 判定即拒绝 | `shadow` |
+| `LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL` | shadow 的日落日期，过期后 agent 拒绝以 shadow 启动 | 空 |
+| `LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE` | 允许安装比当前版本更旧的升级包 | `false` |
+
+三条硬规则：
+
+1. `enforce` 但没有执行根，agent **启动即拒绝**：先配根，再切模式。
+2. `shadow` 必须带日落日期，否则同样拒绝启动。影子模式是过渡态，不是长期状态。
+3. 执行根的属主必须是 agent 用户或 root，且组与其他不可写；共享构建目录只能在该根上显式标记
+   `allowShared`，并且会进审计。
+
+宿主加固写在单元的 `[Service]` 段，随包生效：
+
+| 项 | 值 | 作用 |
+| --- | --- | --- |
+| `UMask` | `0077` | 命令写出的文件默认只有属主可读 |
+| `KillMode` | `control-group` | 停服务时连同命令派生出的整个进程组一起结束 |
+| `TimeoutStopSec` | `20` | 到点未退出直接 SIGKILL |
+| `LimitCORE` | `0` | 核心转储可能含密钥，关闭 |
+| `PrivateTmp` | `yes` | 每个服务一份私有 `/tmp` |
+| `RestrictSUIDSGID` | `yes` | 禁止创建 setuid/setgid 文件 |
+| `LockPersonality` | `yes` | 锁定执行域 |
+| `CapabilityBoundingSet` | 空 | 丢弃全部 capability |
+
+两项**故意没有打开**，原因也写在单元注释里：
+
+- `NoNewPrivileges=yes` 会让升级助手的 `sudo systemctl restart` 永远拿不到特权。要开它，必须先把重启改成
+  root 拥有的 oneshot 单元加 polkit 规则，两者一起上，不能只开一项。
+- `ProtectSystem=strict` / `ProtectHome=read-only` 同时会限制执行根能落在哪。等这台机器的执行根定下来再按需打开，
+  并把 agent 自己的数据与 run 目录加进 `ReadWritePaths=`。
+
 ## 3. 形态 B：容器（Compose）
 
 仓库根目录 `compose.yaml` + `Dockerfile` 提供单控制面容器，数据全在命名卷 `lightningpom-data`（挂 `/data`）。

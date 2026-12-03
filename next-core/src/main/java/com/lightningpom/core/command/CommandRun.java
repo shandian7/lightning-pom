@@ -3,6 +3,7 @@ package com.lightningpom.core.command;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -13,6 +14,12 @@ import java.util.UUID;
  * <p>{@code scriptId} is null for a raw command dispatch. {@code commandId} is the id the abort and running
  * mirror already understand. {@code failureReason} is only set on {@link CommandRunStatus#FAILED}, and the
  * terminal row always carries {@code finishedAt}.
+ *
+ * <p>The trailing seven fields are the execution proof the machine reported: which rulebook decided, which
+ * root and relative directory were actually used, the names and digest of the environment the child saw,
+ * and for a refused command the code and field it named. They are nullable because a run written before
+ * the machine could report them (or before this column existed) answers "no proof", not "a clean run" -
+ * and {@code environmentDropped} is not evidence of what happened, only that the overlay never applied.
  */
 public record CommandRun(
         UUID id,
@@ -33,7 +40,14 @@ public record CommandRun(
         Instant createdAt,
         Instant startedAt,
         Instant finishedAt,
-        boolean environmentDropped) {
+        boolean environmentDropped,
+        String policyId,
+        String cwdRootId,
+        String cwdRelative,
+        List<String> envNames,
+        String envSha256,
+        String refusalCode,
+        String refusalField) {
 
     /** A non-zero exit is the only failure that carries an exit code; the other reasons are transport facts. */
     public static final String EXIT_CODE = "EXIT_CODE";
@@ -95,7 +109,67 @@ public record CommandRun(
                 createdAt,
                 startedAt,
                 finishedAt,
-                false);
+                false,
+                null,
+                null,
+                null,
+                List.of(),
+                null,
+                null,
+                null);
+    }
+
+    /**
+     * A row the dispatch path writes, still carrying {@code environmentDropped} but no execution proof: the
+     * machine has not answered yet when the row is created, so what it will say is not known here.
+     */
+    public CommandRun(
+            UUID id,
+            TenantId tenant,
+            AgentId agent,
+            String actor,
+            String commandId,
+            UUID scriptId,
+            CommandRunStatus status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            Instant createdAt,
+            Instant startedAt,
+            Instant finishedAt,
+            boolean environmentDropped) {
+        this(
+                id,
+                tenant,
+                agent,
+                actor,
+                commandId,
+                scriptId,
+                status,
+                failureReason,
+                exitCode,
+                stdoutSha256,
+                stdoutBytes,
+                stderrSha256,
+                stderrBytes,
+                truncated,
+                outputIncomplete,
+                createdAt,
+                startedAt,
+                finishedAt,
+                environmentDropped,
+                null,
+                null,
+                null,
+                List.of(),
+                null,
+                null,
+                null);
     }
 
     public CommandRun {
@@ -106,6 +180,9 @@ public record CommandRun(
         Objects.requireNonNull(commandId, "commandId");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(createdAt, "createdAt");
+        envNames = envNames == null
+                ? List.of()
+                : envNames.stream().filter(Objects::nonNull).distinct().sorted().toList();
         if (status.isTerminal() && finishedAt == null) {
             throw new IllegalArgumentException("a terminal run needs finishedAt");
         }

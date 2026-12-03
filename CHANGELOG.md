@@ -6,6 +6,13 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+### Fixed
+
+- A refused command could not be closed. The `command_run` CHECK only admitted the four transport reasons, so
+  writing `POLICY_REFUSED:<code>` failed and the row stayed in RUNNING forever, answering "still running" for a
+  command the machine had already refused. It now admits refusals by prefix, plus
+  `AGENT_POLICY_UNSUPPORTED`, and `failure_reason` widens to 64 characters.
+
 ### Added
 
 - Command execution policy on the agent: a working directory must resolve inside a locally declared
@@ -27,6 +34,10 @@ All notable user-visible changes to LightningPom are documented here. The format
 - Agent upgrades are judged before any byte moves: the signed package declares the protocol range it
   speaks and the oldest machine it accepts, a rollout cohort label holds every other machine back by
   name, and a version whose recent attempts keep failing pauses new ones until the cause is fixed.
+- The run row keeps the execution proof the machine reported - which rulebook decided, which root and
+  relative directory were used, the environment names and digest, and for a refused command its reason code
+  and field - so one read answers "why did this run go the way it did" without opening the audit trail.
+  The console shows the refusal code next to the result.
 
 ### Changed
 

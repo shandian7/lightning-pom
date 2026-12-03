@@ -5,6 +5,7 @@ import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -44,6 +45,15 @@ final class CommandRunTerminal {
                 stderrBytes,
                 truncated,
                 incomplete,
+                // The proof travels with the terminal write so a reader of the row sees what decided, not
+                // only what happened. A result that never arrived leaves all seven null.
+                result == null ? null : result.policyId(),
+                result == null ? null : result.cwdRootId(),
+                result == null ? null : result.cwdRelative(),
+                result == null ? List.of() : result.envNames(),
+                result == null ? null : result.envSha256(),
+                result == null ? null : result.refusalCode(),
+                result == null ? null : result.refusalField(),
                 at);
     }
 }

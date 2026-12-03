@@ -442,6 +442,42 @@ class StartCommandRunUseCaseTest {
         }
 
         @Override
+        public boolean finish(
+                TenantId tenant,
+                UUID id,
+                CommandRunStatus status,
+                String failureReason,
+                Integer exitCode,
+                String stdoutSha256,
+                int stdoutBytes,
+                String stderrSha256,
+                int stderrBytes,
+                boolean truncated,
+                boolean outputIncomplete,
+                String policyId,
+                String cwdRootId,
+                String cwdRelative,
+                List<String> envNames,
+                String envSha256,
+                String refusalCode,
+                String refusalField,
+                Instant finishedAt) {
+            return finish(
+                    tenant,
+                    id,
+                    status,
+                    failureReason,
+                    exitCode,
+                    stdoutSha256,
+                    stdoutBytes,
+                    stderrSha256,
+                    stderrBytes,
+                    truncated,
+                    outputIncomplete,
+                    finishedAt);
+        }
+
+        @Override
         public int collect(TenantId tenant, Instant before) {
             return 0;
         }

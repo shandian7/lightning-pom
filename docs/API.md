@@ -622,3 +622,5 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 
 ---
 - 2026-12-03 · 命令通道 V2 接线与证明（不占 T 格；**迁移 143 → 144**；动作/帧/路由/菜单/表/审计动词不变）· `sha256:9941d6960bb9f68f0ed9965c822ed402f94a625b0b78f8401f1ced0ffc2eedf4` · 新增 `command_run.environment_dropped` 列与运行视图字段；命令请求支持 `rootId`/`relativePath` 走 V2 帧；`CommandResult` 增加 policy/cwd/env 摘要证明字段；SMTP `security=NONE` 创建即 400 拒绝
+- 2026-12-03 · 运行行补执行证明（不占 T 格；**迁移 144 → 145**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:75a47e7ad156ebaea808ee9f8b5604ed0f73bf3c96938187a3086f64cb138012` · `command_run` 新增 `policy_id` / `cwd_root_id` / `cwd_relative` / `env_names` / `env_sha256` / `refusal_code` / `refusal_field` 七列（全部可空，旧行与未报告时读作 null，含义是"没有证明"而不是"干净的一跑"）；运行视图与回放形状同步带上这七个字段。读一行运行记录即可看到由哪本规则决定、在哪个根与相对目录下、带着哪些环境变量名与摘要；被拒的命令额外带原因码与字段名
+- 2026-12-03 · 机器拒绝成为独立的失败原因（不占 T 格；**迁移 145 → 146**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:8d3cb24ddaf339bdf9af842372d4dcab94ba0da45cb56cdd627db5dace9fd78a` · `ck_command_run_failure` 此前只允许四个传输类原因，导致真实拒绝写库时被 CHECK 挡下、运行行永远停在 RUNNING；现在允许 `POLICY_REFUSED:<code>` 前缀与 `AGENT_POLICY_UNSUPPORTED`，并把 `failure_reason` 放宽到 64 字符。SQLite 侧按 V28 的写法重建表并复原两个索引

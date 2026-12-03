@@ -1,0 +1,1 @@
+import{rt as e}from"./antd-vendor-UdBIb07u.js";import{S as t}from"./app-core-BRbfalty.js";import{t as n}from"./react-vendor-C1iE8mnY.js";var r=n();function i(){return(0,r.jsx)(e,{active:!0,title:!1,paragraph:{rows:6,width:[`92%`,`78%`,`88%`,`70%`,`84%`,`60%`]},"aria-label":t(`common.loading`),className:`lp-list-skeleton`})}export{i as t};

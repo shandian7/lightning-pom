@@ -139,7 +139,7 @@ public interface PipelineStore {
      */
     Optional<PipelineStageRun> findStageByBuildRun(UUID tenantId, UUID buildRunId);
 
-    /** The same resolution for a script, whose runner-side identity is {@code COMMAND_DISPATCH.commandId}. */
+    /** The same resolution for a script, whose runner-side identity is {@code COMMAND_DISPATCH_V2.commandId}. */
     Optional<PipelineStageRun> findStageByCommandId(UUID tenantId, String commandId);
 
     /**

@@ -13,43 +13,62 @@ class ProtocolContractTest {
 
     @Test
     void shellMetacharactersStayLiteralArguments() {
-        CommandDispatch dispatch =
-                new CommandDispatch("c1", List.of("sh", "-c", "true; rm -rf /"), "/tmp", 5_000, Map.of());
+        CommandExecutionSpec spec = new CommandExecutionSpec(
+                "c1", List.of("sh", "-c", "true; rm -rf /"), "build", ".", 5_000, Map.of(), List.of(), null);
 
-        assertEquals(3, dispatch.argv().size());
-        assertEquals("true; rm -rf /", dispatch.argv().get(2));
+        assertEquals(3, spec.argv().size());
+        assertEquals("true; rm -rf /", spec.argv().get(2));
     }
 
     @Test
     void argvIsImmutable() {
-        CommandDispatch dispatch = new CommandDispatch("c1", List.of("echo", "hi"), null, 1_000, Map.of());
-        assertThrows(UnsupportedOperationException.class, () -> dispatch.argv().add("boom"));
+        CommandExecutionSpec spec =
+                new CommandExecutionSpec("c1", List.of("echo", "hi"), null, null, 1_000, Map.of(), List.of(), null);
+        assertThrows(UnsupportedOperationException.class, () -> spec.argv().add("boom"));
     }
 
     @Test
-    void rejectsUnusableCommands() {
-        assertThrows(
-                IllegalArgumentException.class, () -> new CommandDispatch("c1", List.of(), "/tmp", 1_000, Map.of()));
+    void aRootlessCommandIsExpressibleAndAnUnusableOneIsNot() {
+        // A saved script has no directory in its definition; naming a root here would be a guess the machine
+        // should refuse. So "no root" is a valid shape, and it is the only one without containment.
+        CommandExecutionSpec rootless =
+                new CommandExecutionSpec("c1", List.of("ls"), null, null, 1_000, Map.of(), List.of(), null);
+        assertEquals(null, rootless.rootId());
+
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new CommandDispatch("c1", List.of("ls", "a\0b"), "/tmp", 1_000, Map.of()));
+                () -> new CommandExecutionSpec("c1", List.of(), "build", ".", 1_000, Map.of(), List.of(), null));
         assertThrows(
-                IllegalArgumentException.class, () -> new CommandDispatch(" ", List.of("ls"), "/tmp", 1_000, Map.of()));
+                IllegalArgumentException.class,
+                () -> new CommandExecutionSpec(
+                        "c1", List.of("ls", "a\0b"), "build", ".", 1_000, Map.of(), List.of(), null));
         assertThrows(
-                IllegalArgumentException.class, () -> new CommandDispatch("c1", List.of("ls"), "/tmp", 0, Map.of()));
+                IllegalArgumentException.class,
+                () -> new CommandExecutionSpec(" ", List.of("ls"), "build", ".", 1_000, Map.of(), List.of(), null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CommandExecutionSpec("c1", List.of("ls"), "build", ".", 0, Map.of(), List.of(), null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CommandExecutionSpec("c1", List.of("ls"), "  ", ".", 1_000, Map.of(), List.of(), null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CommandExecutionSpec("c1", List.of("ls"), "build", "a\0b", 1_000, Map.of(), List.of(), null));
     }
 
     @Test
     void environmentIsCopiedDefensively() {
-        CommandDispatch dispatch = new CommandDispatch("c1", List.of("ls"), "/tmp", 1_000, Map.of("A", "B"));
-        assertEquals(Map.of("A", "B"), dispatch.environment());
+        CommandExecutionSpec spec =
+                new CommandExecutionSpec("c1", List.of("ls"), "build", ".", 1_000, Map.of("A", "B"), List.of(), null);
+        assertEquals(Map.of("A", "B"), spec.environment());
     }
 
     @Test
     void versionCompatibilityIsMajorScoped() {
-        assertTrue(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(1, 4)));
-        assertTrue(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(1, 0)));
-        assertFalse(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(2, 0)));
+        assertTrue(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(2, 4)));
+        assertTrue(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(2, 0)));
+        assertFalse(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(1, 99)));
+        assertFalse(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(3, 0)));
         assertFalse(ProtocolVersion.CURRENT.isCompatibleWith(new ProtocolVersion(0, 9)));
         assertFalse(ProtocolVersion.CURRENT.isCompatibleWith(null));
     }
@@ -60,5 +79,8 @@ class ProtocolContractTest {
             assertEquals(type, MsgType.fromCode(type.code()));
         }
         assertThrows(IllegalArgumentException.class, () -> MsgType.fromCode(99));
+        // The code 2.0 removed stays unknown on purpose: a peer from before the cut must not find a frame it
+        // can no longer honour under a name that reads as supported.
+        assertThrows(IllegalArgumentException.class, () -> MsgType.fromCode(6));
     }
 }

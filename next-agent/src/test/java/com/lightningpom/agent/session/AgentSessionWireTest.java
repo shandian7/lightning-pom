@@ -108,6 +108,43 @@ class AgentSessionWireTest {
         }
     }
 
+    /**
+     * Protocol 2.0 removed the absolute-path dispatch frame. A peer from before that cut still sends code 6, and
+     * this machine must not run it: the code is unknown, so the frame dies at decode and the session survives to
+     * answer a challenge. Honouring it would mean keeping a directory shape the protocol no longer has.
+     */
+    @Test
+    void aDispatchCodeFromBeforeTheAbsolutePathFrameWasRemovedIsIgnoredNotRun() throws Exception {
+        try (LoopbackWebSocket server = new LoopbackWebSocket();
+                var dial = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pair = Ed25519.generate();
+            try (AgentSessionClient client = new AgentSessionClient(
+                    server.endpoint(), "wire-removed", Ed25519.encode(pair.getPublic()), pair.getPrivate())) {
+                Future<LoopbackWebSocket.Connection> pending = dial.submit(server::accept);
+                Future<HelloAck> opening = dial.submit(() -> client.connect(OPEN_TIMEOUT));
+                try (LoopbackWebSocket.Connection conn = pending.get(5, TimeUnit.SECONDS)) {
+                    conn.sendText(
+                            frame(MsgType.HELLO_ACK, 1, new HelloAck(ProtocolVersion.CURRENT, "s-9", "cred-1", 1_000)),
+                            true);
+                    assertEquals("s-9", opening.get(5, TimeUnit.SECONDS).sessionId());
+
+                    conn.sendText("""
+                            {"major":2,"minor":0,"type":6,"seq":2,"issuedAt":%d,
+                             "body":{"commandId":"legacy-6","argv":["/bin/echo","hi"],
+                             "workingDirectory":null,"timeoutMillis":5000}}""".formatted(Instant.now().getEpochSecond()), true);
+
+                    Challenge present =
+                            new Challenge("s-9", nonce("present"), Instant.now().getEpochSecond() + 60);
+                    conn.sendText(frame(MsgType.CHALLENGE, 3, present), true);
+                    assertEquals(
+                            "s-9",
+                            readAnswer(conn).sessionId(),
+                            "the session survived the removed dispatch code instead of running it");
+                }
+            }
+        }
+    }
+
     @Test
     void aFrameOwedByASupersededSocketGetsNoAnswerOnTheSessionThatReplacedIt() throws Exception {
         try (LoopbackWebSocket server = new LoopbackWebSocket();

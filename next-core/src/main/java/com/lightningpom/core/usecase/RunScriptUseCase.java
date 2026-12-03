@@ -40,7 +40,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.variable.TenantVariableResolver;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Duration;
 import java.time.Instant;
@@ -210,7 +210,7 @@ public final class RunScriptUseCase {
         Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, null);
         Script script = prepared.script();
         CommandResult result = dispatch.dispatch(
-                caller, caller.tenant(), agentId, prepared.command(), now, AuditTargets.SCRIPT + script.id());
+                caller, caller.tenant(), agentId, prepared.spec(), now, AuditTargets.SCRIPT + script.id(), null);
 
         ScriptRun run = new ScriptRun(
                 UUID.randomUUID(),
@@ -360,13 +360,13 @@ public final class RunScriptUseCase {
         Prepared prepared =
                 prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, outputSink);
         Script script = prepared.script();
-        CommandDispatch command = prepared.command();
+        CommandExecutionSpec spec = prepared.spec();
         CommandRun run = new CommandRun(
                 UUID.randomUUID(),
                 caller.tenant(),
                 agentId,
                 caller.id(),
-                command.commandId(),
+                spec.commandId(),
                 script.id(),
                 CommandRunStatus.QUEUED,
                 null,
@@ -432,8 +432,8 @@ public final class RunScriptUseCase {
         } else {
             argv = List.of("sh", "-c", ScriptTemplate.render(script.body(), values, Map.of()));
         }
-        CommandDispatch command = CommandSpecFactory.buildDeclared(argv, null, environment, timeout);
-        return new Prepared(caller, script, agentId, command, variables, secretRefs, outputSink);
+        CommandExecutionSpec spec = CommandSpecFactory.buildScript(argv, environment, timeout);
+        return new Prepared(caller, script, agentId, spec, variables, secretRefs, outputSink);
     }
 
     private void runInBackground(Prepared prepared, UUID runId, UUID scriptRunId) {
@@ -444,7 +444,7 @@ public final class RunScriptUseCase {
                     prepared.caller(),
                     tenant,
                     prepared.agentId(),
-                    prepared.command(),
+                    prepared.spec(),
                     Instant.now(),
                     AuditTargets.SCRIPT + prepared.script().id(),
                     prepared.outputSink());
@@ -535,7 +535,7 @@ public final class RunScriptUseCase {
             Principal caller,
             Script script,
             AgentId agentId,
-            CommandDispatch command,
+            CommandExecutionSpec spec,
             Map<String, String> variables,
             Map<String, String> secretRefs,
             CommandOutputSink outputSink) {}

@@ -2,7 +2,6 @@ package com.lightningpom.core.port;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 
@@ -15,18 +14,17 @@ import java.time.Instant;
  */
 public interface CommandGateway {
 
-    CommandResult dispatch(AgentRecord agent, CommandDispatch command);
-
     /**
      * Sends a root-scoped command to a machine that declared {@code exec.policy}.
      *
-     * <p>The default is a refusal: an implementation that has not been taught the V2 frame must say so rather
-     * than fall back to the old one, because a peer that asked for a local root cannot be silently run under
-     * the old frame's broader semantics. The WebSocket implementation overrides this with the capability gate.
+     * <p>Only one frame shape exists now: an execution root id resolved by the machine, or none at all for a
+     * definition that has no directory. The default refuses - an implementation that has not been taught this
+     * frame must say so rather than fall back to something broader, because a caller who asked for a local
+     * boundary cannot be answered under a wider one.
      *
      * @throws AgentPolicyUnsupportedException when the target never declared the capability
      */
-    default CommandResult dispatchV2(AgentRecord agent, com.lightningpom.protocol.CommandExecutionSpec spec) {
+    default CommandResult dispatch(AgentRecord agent, com.lightningpom.protocol.CommandExecutionSpec spec) {
         throw new AgentPolicyUnsupportedException(agent.name());
     }
 

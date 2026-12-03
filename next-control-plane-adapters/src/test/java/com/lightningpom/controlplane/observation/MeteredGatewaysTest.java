@@ -17,7 +17,7 @@ import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.core.port.FilePullGateway;
 import com.lightningpom.core.port.FilePushGateway;
 import com.lightningpom.core.port.FileTransferRejectedException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.ErrorCode;
 import com.lightningpom.protocol.OpaqueBytes;
@@ -50,8 +50,8 @@ class MeteredGatewaysTest {
             Instant.now(),
             Instant.now(),
             null);
-    private final CommandDispatch command =
-            new CommandDispatch("command-1", List.of("uptime"), "/tmp", 10_000, Map.of());
+    private final CommandExecutionSpec command =
+            new CommandExecutionSpec("command-1", List.of("uptime"), null, null, 10_000, Map.of(), List.of(), null);
     private final OpaqueBytes digest = OpaqueBytes.of(new byte[32]);
 
     @Test

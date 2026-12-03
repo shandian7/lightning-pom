@@ -32,8 +32,9 @@ public class CommandExceptionHandler {
 
     /**
      * A V2 dispatch aimed at a machine that never declared local execution roots. The caller asked for a
-     * root-scoped command and the agent cannot honour it; answering NOT_SUPPORTED says upgrade the agent
-     * (or explicitly opt into legacy dispatch) rather than reporting a transport failure or a server error.
+     * root-scoped command and the agent cannot honour it; answering NOT_SUPPORTED names the missing
+     * capability rather than reporting a transport failure or a server error. There is no fallback frame to
+     * fall back to, so an old machine is told what it needs rather than given a weaker answer.
      */
     @ExceptionHandler(AgentPolicyUnsupportedException.class)
     public ResponseEntity<ErrorView> agentPolicyUnsupported(AgentPolicyUnsupportedException e) {

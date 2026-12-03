@@ -20,9 +20,11 @@ import com.lightningpom.core.security.CommandRejectedException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -83,8 +85,11 @@ public final class DispatchCommandUseCase {
         this.guard = guard;
     }
 
-    public CommandResult dispatch(Principal caller, TenantId tenant, AgentId id, CommandDispatch command, Instant now) {
-        return dispatch(caller, tenant, id, command, now, null);
+    public CommandResult dispatch(
+            Principal caller, TenantId tenant, AgentId id, CommandExecutionSpec spec, Instant now) {
+        // The subject here is null on purpose: this path prints the argv, because the caller has no stored
+        // template whose credentials would be exposed by it. Only a caller that does (a script) names a subject.
+        return dispatch(caller, tenant, id, spec, now, null, null);
     }
 
     /**
@@ -97,15 +102,10 @@ public final class DispatchCommandUseCase {
      * before the machine lookup, so a role that may not dispatch learns nothing about the fleet.
      */
     public CommandResult dispatch(
-            Principal caller, TenantId tenant, AgentId id, CommandDispatch command, Instant now, String auditSubject) {
-        return dispatch(caller, tenant, id, command, now, auditSubject, null);
-    }
-
-    public CommandResult dispatch(
             Principal caller,
             TenantId tenant,
             AgentId id,
-            CommandDispatch command,
+            CommandExecutionSpec spec,
             Instant now,
             String auditSubject,
             CommandOutputSink outputSink) {
@@ -121,19 +121,19 @@ public final class DispatchCommandUseCase {
         // The optional deny policy (P2#15) is a speed bump, not a boundary - RBAC and the row check above
         // already passed. A hit never reaches the machine and is recorded with the reason, so a fat-fingered
         // `mkfs` shows up as a refused event rather than a silent no-op or a successful dispatch.
-        Optional<String> refusal = guard.refusal(command.argv());
+        Optional<String> refusal = guard.refusal(spec.argv());
         if (refusal.isPresent()) {
-            recordRefusal(tenant, caller, id, command, auditSubject, refusal.get(), now);
+            recordRefusal(tenant, caller, id, spec, auditSubject, refusal.get(), now);
             throw new CommandRejectedException(refusal.get());
         }
 
         CommandResult result;
         try {
-            result = gateway.dispatch(agent, command);
+            result = gateway.dispatch(agent, spec);
         } catch (CommandRefusedException refused) {
             // The machine refused it, which is a decision and not a gap: nothing ran, so there is no
             // "executed but not recorded" to fear. The audit says so with the code the machine gave.
-            recordRefusal(tenant, caller, id, command, auditSubject, refused.code(), now);
+            recordRefusal(tenant, caller, id, spec, auditSubject, refused.code(), now);
             throw refused;
         }
         if (outputSink != null) {
@@ -145,13 +145,13 @@ public final class DispatchCommandUseCase {
             } catch (RuntimeException outputFailed) {
                 LOG.log(
                         System.Logger.Level.ERROR,
-                        "AUDIT_GAP action=command.output commandId=" + command.commandId() + " agentId=" + id
-                                + " cause=" + outputFailed.getClass().getSimpleName(),
+                        "AUDIT_GAP action=command.output commandId=" + spec.commandId() + " agentId=" + id + " cause="
+                                + outputFailed.getClass().getSimpleName(),
                         outputFailed);
             }
         }
 
-        recordOutcome(tenant, caller, id, command.commandId(), result, describe(command, result, auditSubject), now);
+        recordOutcome(tenant, caller, id, spec.commandId(), result, describe(spec, result, auditSubject), now);
         return result;
     }
 
@@ -184,87 +184,22 @@ public final class DispatchCommandUseCase {
         }
     }
 
-    /**
-     * The V2 path: the same authorization and audit as the legacy dispatch, but the working directory is a root
-     * id the agent resolves locally. The capability gate lives in the gateway - here the only extra decision
-     * is the deny policy, which sees the same argv and cannot be bypassed by changing the frame shape.
-     */
-    public CommandResult dispatchV2(
-            Principal caller,
-            TenantId tenant,
-            AgentId id,
-            com.lightningpom.protocol.CommandExecutionSpec spec,
-            Instant now) {
-        RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, tenant);
-        RoleBasedAuthorizer.requireRow(caller, Action.DISPATCH_COMMAND, ResourceType.AGENT, tenant, id.value(), null);
-
-        AgentRecord agent = AgentScope.requireActive(agents, tenant, id);
-
-        Optional<String> refusal = guard.refusal(spec.argv());
-        if (refusal.isPresent()) {
-            unitOfWork.run(() -> {
-                audit.append(AuditEvent.of(
-                        tenant,
-                        caller.id(),
-                        REJECTED_ACTION,
-                        AuditTargets.AGENT + id,
-                        AuditDetails.checked("commandId=" + spec.commandId() + " reason=" + refusal.get()),
-                        now));
-                return null;
-            });
-            throw new CommandRejectedException(refusal.get());
-        }
-
-        CommandResult result;
-        try {
-            result = gateway.dispatchV2(agent, spec);
-        } catch (CommandRefusedException refused) {
-            unitOfWork.run(() -> {
-                audit.append(AuditEvent.of(
-                        tenant,
-                        caller.id(),
-                        REJECTED_ACTION,
-                        AuditTargets.AGENT + id,
-                        AuditDetails.checked("commandId=" + spec.commandId() + " reason=" + refused.code()),
-                        now));
-                return null;
-            });
-            throw refused;
-        }
-
-        recordOutcome(
-                tenant,
-                caller,
-                id,
-                spec.commandId(),
-                result,
-                AuditDetails.checked("commandId=" + spec.commandId()
-                        + " exit=" + result.exitCode()
-                        + " cwd=" + spec.rootId() + "/" + spec.relativePath()
-                        + " envNames=" + names(result.envNames(), spec.environment())
-                        + " envDigest=" + orUnknown(result.envSha256())
-                        + " policy=" + orUnknown(result.policyId(), spec.policyId())
-                        + " decision=" + decision(result)),
-                now);
-        return result;
-    }
-
     /** Writes the refusal on its own; unlike a dispatched command nothing ran, so there is no gap to fear. */
     private void recordRefusal(
             TenantId tenant,
             Principal caller,
             AgentId id,
-            CommandDispatch command,
+            CommandExecutionSpec spec,
             String auditSubject,
             String reason,
             Instant now) {
-        String detail = "commandId=" + command.commandId()
+        String detail = "commandId=" + spec.commandId()
                 + " reason=" + reason
-                + " cwd=" + orUnknown(command.workingDirectory())
-                + " envNames=" + names(null, command.environment())
-                + " policy=" + "legacy/1"
+                + " cwd=" + directory(spec)
+                + " envNames=" + names(null, spec.environment())
+                + " policy=" + orUnknown(spec.policyId())
                 + " decision=refuse:" + reason
-                + (auditSubject == null ? " argv=" + command.argv() : " argvRedacted=" + auditSubject);
+                + (auditSubject == null ? " argv=" + spec.argv() : " argvRedacted=" + auditSubject);
         // No AUDIT_GAP catch here on purpose: a refused command never ran, so there is no "executed but
         // unaudited" window to worry about. If the row cannot be written the refusal propagates and the
         // command run is marked failed by the caller - which is honest, unlike recording a gap for an
@@ -276,28 +211,41 @@ public final class DispatchCommandUseCase {
         });
     }
 
-    private static String describe(CommandDispatch command, CommandResult result, String auditSubject) {
-        String detail = "commandId=" + command.commandId()
+    /**
+     * The directory as the request named it: a root id and a path inside it. A request that named no root says
+     * {@code unrooted} rather than printing two placeholders - the absence of a boundary is the fact an operator
+     * reading the row needs, and it must not read as a directory called "unknown".
+     */
+    private static String directory(CommandExecutionSpec spec) {
+        if (spec.rootId() == null || spec.rootId().isBlank()) {
+            return "unrooted";
+        }
+        return spec.rootId() + "/" + orUnknown(spec.relativePath(), ".");
+    }
+
+    /** The subject: a root id and relative path instead of a directory the peer chose. */
+    private static String describe(CommandExecutionSpec spec, CommandResult result, String auditSubject) {
+        String detail = "commandId=" + spec.commandId()
                 + " exit=" + result.exitCode()
                 + " stdoutBytes=" + result.stdoutBytes()
                 + " stderrBytes=" + result.stderrBytes()
                 + " truncated=" + result.truncated()
                 + " outputIncomplete=" + result.outputIncomplete()
                 + " timedOut=" + result.timedOut()
-                + " cwd=" + orUnknown(command.workingDirectory())
-                + " envNames=" + names(result.envNames(), command.environment())
+                + " cwd=" + directory(spec)
+                + " envNames=" + names(result.envNames(), spec.environment())
                 + " envDigest=" + orUnknown(result.envSha256())
-                + " policy=" + orUnknown(result.policyId(), "legacy/1")
+                + " policy=" + orUnknown(result.policyId(), spec.policyId())
                 + " decision=" + decision(result)
-                + (auditSubject == null ? " argv=" + command.argv() : " argvRedacted=" + auditSubject);
+                + (auditSubject == null ? " argv=" + spec.argv() : " argvRedacted=" + auditSubject);
         return AuditDetails.checked(detail);
     }
 
     /** Names only: a value is the part a peer controls and the part an audit must not keep. */
-    private static String names(java.util.List<String> proven, java.util.Map<String, String> requested) {
-        java.util.List<String> names = proven == null || proven.isEmpty()
+    private static String names(List<String> proven, Map<String, String> requested) {
+        List<String> names = proven == null || proven.isEmpty()
                 ? (requested == null
-                        ? java.util.List.of()
+                        ? List.of()
                         : requested.keySet().stream().sorted().toList())
                 : proven;
         return names.toString();

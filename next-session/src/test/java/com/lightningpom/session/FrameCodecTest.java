@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.protocol.Challenge;
 import com.lightningpom.protocol.ChallengeAnswer;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.Hello;
 import com.lightningpom.protocol.HelloAck;
@@ -79,19 +79,25 @@ class FrameCodecTest {
 
     @Test
     void shellMetacharactersArriveAsLiteralArguments() {
-        CommandDispatch sent = new CommandDispatch(
+        CommandExecutionSpec sent = new CommandExecutionSpec(
                 "cmd-1",
                 List.of("bash", "-c", "echo hi", "a;b", "$(whoami)", "x\ny"),
-                "/srv/app",
+                "build",
+                "sub/dir",
                 30_000,
-                Map.of("LANG", "C.UTF-8"));
+                Map.of("LANG", "C.UTF-8"),
+                List.of("/opt/tool/bin"),
+                "exec-policy/1");
 
-        CommandDispatch received = codec.body(
-                codec.decode(codec.encode(ProtocolVersion.CURRENT, MsgType.COMMAND_DISPATCH, 1, at, sent)),
-                CommandDispatch.class);
+        CommandExecutionSpec received = codec.body(
+                codec.decode(codec.encode(ProtocolVersion.CURRENT, MsgType.COMMAND_DISPATCH_V2, 1, at, sent)),
+                CommandExecutionSpec.class);
 
         assertEquals(sent.argv(), received.argv());
         assertEquals(sent.environment(), received.environment());
+        assertEquals(sent.rootId(), received.rootId());
+        assertEquals(sent.relativePath(), received.relativePath());
+        assertEquals(sent.pathPrepend(), received.pathPrepend());
         assertEquals(30_000L, received.timeoutMillis());
     }
 

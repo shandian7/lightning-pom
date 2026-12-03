@@ -15,9 +15,13 @@ class CommandExecutionSpecTest {
     }
 
     @Test
-    void aRootIsRequired() {
-        assertThrows(IllegalArgumentException.class, () -> spec(null, ".", Map.of()));
+    void aRootIsOptionalButNeverBlank() {
+        // A saved script has no directory in its definition; inventing one here would be a guess. So the
+        // absence of a root is a valid shape - the documented exception, not a silent bypass.
+        assertEquals(null, spec(null, null, Map.of()).rootId());
+        assertEquals(null, spec(null, ".", Map.of()).rootId());
         assertThrows(IllegalArgumentException.class, () -> spec(" ", ".", Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> spec("build", "a\0b", Map.of()));
         // An empty or absent relative path means the root itself; the agent resolves it there.
         assertEquals("", spec("build", "", Map.of()).relativePath());
         assertEquals(null, spec("build", null, Map.of()).relativePath());

@@ -22,7 +22,7 @@ All notable user-visible changes to LightningPom are documented here. The format
 - `COMMAND_DISPATCH_V2` plus the `exec.policy` capability: `rootId` + `relativePath` replace the
   peer-chosen absolute path, with proof fields (`policyId`, cwd, env names and digest) on the result.
   A control plane only sends V2 to a machine that advertised the capability and refuses by name
-  otherwise; the agent still filters legacy frames.
+  otherwise. The command request no longer accepts an absolute `workingDirectory`.
 - `COMMAND_ENVIRONMENT` separates "may choose a command's environment" from "may dispatch a command".
   Without it the overlay is dropped rather than the command refused, and the run row says so.
 - Audit anchoring reports the last anchor verdict, its age and a disabled counter; a cluster profile
@@ -41,6 +41,10 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ### Changed
 
+- The command channel protocol moves to 2.0: `COMMAND_DISPATCH_V2(93)` is the only command frame and the
+  legacy `COMMAND_DISPATCH(6)`/`CommandDispatch` is deleted, so there is no second way for a sender to
+  name an absolute directory. Signed packages declare the 2.0–2.99 range, and an upgrade is refused by
+  name when the package and the machine disagree on the major version.
 - The agent's execution policy now defaults to `enforce`. A machine that has not declared an execution root
   refuses to start rather than running everything, which is the honest answer on a first deployment; a host
   that wants to watch what would be refused first still opts into `shadow`, and it must name a sunset date.

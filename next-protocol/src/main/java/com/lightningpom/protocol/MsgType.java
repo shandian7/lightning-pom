@@ -1,7 +1,10 @@
 package com.lightningpom.protocol;
 
 /**
- * Message discriminators on the agent session. Codes are part of the wire contract: append only.
+ * Message discriminators on the agent session. Codes are part of the wire contract: append only, so a peer
+ * that meets an unknown code ignores it rather than misreads it. The one exception is a major version: 2.0
+ * removed {@code COMMAND_DISPATCH}(6) rather than leaving a second way to name a directory, and a peer from
+ * before that cut fails to decode it instead of silently accepting a frame it can no longer honour.
  */
 public enum MsgType {
     HELLO(1),
@@ -9,7 +12,6 @@ public enum MsgType {
     CHALLENGE(3),
     CHALLENGE_ANSWER(4),
     HEARTBEAT(5),
-    COMMAND_DISPATCH(6),
     COMMAND_ABORT(7),
     COMMAND_RESULT(8),
     ERROR(9),
@@ -234,9 +236,9 @@ public enum MsgType {
      */
     COMMAND_REFUSED(92),
     /**
-     * A command whose working directory is a root id and a relative path, and whose environment is assembled
-     * locally on the agent. Sent only to a machine that declared {@code exec.policy}; the older frame remains
-     * for peers that did not, and the capability is the switch between them.
+     * A command whose working directory is a root id and a relative path - or neither, for a definition that has
+     * no directory - and whose environment is assembled locally on the agent. The only dispatch frame: protocol
+     * 2.0 removed the absolute-path shape rather than keeping two ways to name a directory.
      */
     COMMAND_DISPATCH_V2(93);
 

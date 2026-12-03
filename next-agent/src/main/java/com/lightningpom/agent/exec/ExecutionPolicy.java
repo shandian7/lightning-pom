@@ -388,26 +388,6 @@ public final class ExecutionPolicy {
             String cwdRelative,
             String policyId) {
 
-        /** The legacy shape, for a dispatch that named an absolute path and carried no policy id. */
-        public Decision(
-                Path directory,
-                Map<String, String> environment,
-                List<String> droppedEnvironment,
-                String refusalCode,
-                String refusalField,
-                String refusalReason) {
-            this(
-                    directory,
-                    environment,
-                    droppedEnvironment,
-                    refusalCode,
-                    refusalField,
-                    refusalReason,
-                    null,
-                    null,
-                    null);
-        }
-
         public Decision {
             environment = Map.copyOf(environment);
             droppedEnvironment = List.copyOf(droppedEnvironment);

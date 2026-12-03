@@ -1,6 +1,7 @@
 package com.lightningpom.core.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.lightningpom.core.AgentId;
@@ -20,7 +21,6 @@ import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
-import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Clock;
@@ -55,7 +55,7 @@ class StartCommandRunUseCaseTest {
     void startCreatesTheRowAndTheWorkerFinishesIt() {
         UseCase useCase = useCase(new FixedGateway(0, false, false));
 
-        CommandRun accepted = useCase.start(operator(), HOME, AGENT, command("c-ok"), NOW);
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-ok", "build", "."), NOW);
 
         assertEquals(CommandRunStatus.QUEUED, accepted.status(), "the 202 body is the queued row");
         CommandRun stored = runs.find(HOME, accepted.id()).orElseThrow();
@@ -76,11 +76,11 @@ class StartCommandRunUseCaseTest {
 
     @Test
     void aTimeoutIsATerminalStateNotAnUnknown() {
-        UseCase useCase = useCase(new ThrowingGateway(command -> {
+        UseCase useCase = useCase(new ThrowingGateway(spec -> {
             throw new CommandTimedOutException("no result");
         }));
 
-        CommandRun accepted = useCase.start(operator(), HOME, AGENT, command("c-timeout"), NOW);
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-timeout", null, null), NOW);
 
         assertEquals(
                 CommandRunStatus.TIMED_OUT,
@@ -89,11 +89,11 @@ class StartCommandRunUseCaseTest {
 
     @Test
     void aLostResultIsAFailedRunWithAReason() {
-        UseCase useCase = useCase(new ThrowingGateway(command -> {
+        UseCase useCase = useCase(new ThrowingGateway(spec -> {
             throw new CommandResultLostException("gone");
         }));
 
-        CommandRun accepted = useCase.start(operator(), HOME, AGENT, command("c-lost"), NOW);
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-lost", null, null), NOW);
         CommandRun stored = runs.find(HOME, accepted.id()).orElseThrow();
 
         assertEquals(CommandRunStatus.FAILED, stored.status());
@@ -102,11 +102,11 @@ class StartCommandRunUseCaseTest {
 
     @Test
     void anUnreachableAgentIsAFailedRunWithAReason() {
-        UseCase useCase = useCase(new ThrowingGateway(command -> {
+        UseCase useCase = useCase(new ThrowingGateway(spec -> {
             throw new AgentUnreachableException("no session");
         }));
 
-        CommandRun accepted = useCase.start(operator(), HOME, AGENT, command("c-offline"), NOW);
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-offline", null, null), NOW);
         CommandRun stored = runs.find(HOME, accepted.id()).orElseThrow();
 
         assertEquals(CommandRunStatus.FAILED, stored.status());
@@ -114,11 +114,11 @@ class StartCommandRunUseCaseTest {
     }
 
     @Test
-    void aRootedRunUsesTheV2FrameAndFinishesTheRow() {
-        V2Gateway gateway = new V2Gateway(null);
+    void theRunCarriesTheRootTheCallerNamed() {
+        RecordingGateway gateway = new RecordingGateway(null);
         UseCase useCase = useCase(gateway);
 
-        CommandRun accepted = useCase.startV2(operator(), HOME, AGENT, spec("c-v2"), NOW);
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-v2", "build", "."), NOW);
 
         CommandRun stored = runs.find(HOME, accepted.id()).orElseThrow();
         assertEquals(CommandRunStatus.SUCCEEDED, stored.status());
@@ -127,12 +127,27 @@ class StartCommandRunUseCaseTest {
         assertEquals(".", gateway.last.relativePath());
     }
 
+    /** The documented exception: a command with no root is not given one on the way out. */
     @Test
-    void aRootedRunOnAnAgentWithoutThePolicyFailsWithItsOwnReason() {
-        V2Gateway gateway = new V2Gateway(new AgentPolicyUnsupportedException("edge-1"));
+    void aRootlessRunReachesTheAgentAsItWasBuilt() {
+        RecordingGateway gateway = new RecordingGateway(null);
         UseCase useCase = useCase(gateway);
 
-        CommandRun accepted = useCase.startV2(operator(), HOME, AGENT, spec("c-old"), NOW);
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-script", null, null), NOW);
+
+        assertEquals(
+                CommandRunStatus.SUCCEEDED,
+                runs.find(HOME, accepted.id()).orElseThrow().status());
+        assertNull(gateway.last.rootId());
+        assertNull(gateway.last.relativePath());
+    }
+
+    @Test
+    void anAgentWithoutThePolicyFailsWithItsOwnReason() {
+        RecordingGateway gateway = new RecordingGateway(new AgentPolicyUnsupportedException("edge-1"));
+        UseCase useCase = useCase(gateway);
+
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-old", "build", "."), NOW);
 
         CommandRun stored = runs.find(HOME, accepted.id()).orElseThrow();
         assertEquals(CommandRunStatus.FAILED, stored.status());
@@ -142,7 +157,7 @@ class StartCommandRunUseCaseTest {
     @Test
     void aRunForAnotherMachineIsNotFound() {
         UseCase useCase = useCase(new FixedGateway(0, false, false));
-        CommandRun accepted = useCase.start(operator(), HOME, AGENT, command("c-private"), NOW);
+        CommandRun accepted = useCase.start(operator(), HOME, AGENT, spec("c-private", null, null), NOW);
 
         assertThrows(
                 CommandRunNotFoundException.class,
@@ -155,12 +170,9 @@ class StartCommandRunUseCaseTest {
         return new UseCase(dispatch, runs, new InlineExecutor());
     }
 
-    private static CommandDispatch command(String id) {
-        return new CommandDispatch(id, List.of("echo", "ok"), null, 1_000, Map.of());
-    }
-
-    private static CommandExecutionSpec spec(String id) {
-        return new CommandExecutionSpec(id, List.of("echo", "ok"), "build", ".", 1_000, Map.of(), List.of(), null);
+    private static CommandExecutionSpec spec(String id, String rootId, String relativePath) {
+        return new CommandExecutionSpec(
+                id, List.of("echo", "ok"), rootId, relativePath, 1_000, Map.of(), List.of(), null);
     }
 
     private static Principal operator() {
@@ -173,16 +185,10 @@ class StartCommandRunUseCaseTest {
 
     private record UseCase(DispatchCommandUseCase dispatch, CommandRunStore runs, CommandRunExecutor executor) {
 
-        CommandRun start(Principal caller, TenantId tenant, AgentId agent, CommandDispatch command, Instant now) {
+        CommandRun start(Principal caller, TenantId tenant, AgentId agent, CommandExecutionSpec spec, Instant now) {
             return new StartCommandRunUseCase(
                             new FixedAgentStore(agent()), dispatch, runs, executor, Clock.fixed(NOW, ZoneOffset.UTC))
-                    .start(caller, tenant, agent, command, now);
-        }
-
-        CommandRun startV2(Principal caller, TenantId tenant, AgentId agent, CommandExecutionSpec spec, Instant now) {
-            return new StartCommandRunUseCase(
-                            new FixedAgentStore(agent()), dispatch, runs, executor, Clock.fixed(NOW, ZoneOffset.UTC))
-                    .startV2(caller, tenant, agent, spec, now);
+                    .start(caller, tenant, agent, spec, now);
         }
     }
 
@@ -250,9 +256,9 @@ class StartCommandRunUseCaseTest {
         }
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     exit,
                     CommandResult.EMPTY_SHA256,
                     12,
@@ -272,23 +278,18 @@ class StartCommandRunUseCaseTest {
         public void disconnect(AgentId agent, String reason) {}
     }
 
-    /** Answers the rooted frame and records what the use case asked it to send. */
-    private static final class V2Gateway implements CommandGateway {
+    /** Answers the frame and records what the use case asked it to send. */
+    private static final class RecordingGateway implements CommandGateway {
 
         private final RuntimeException failure;
         private CommandExecutionSpec last;
 
-        V2Gateway(RuntimeException failure) {
+        RecordingGateway(RuntimeException failure) {
             this.failure = failure;
         }
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-            throw new AssertionError("a rooted run must not fall back to the legacy frame");
-        }
-
-        @Override
-        public CommandResult dispatchV2(AgentRecord agent, CommandExecutionSpec spec) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             this.last = spec;
             if (failure != null) {
                 throw failure;
@@ -316,15 +317,15 @@ class StartCommandRunUseCaseTest {
 
     private static final class ThrowingGateway implements CommandGateway {
 
-        private final Consumer<CommandDispatch> failure;
+        private final Consumer<CommandExecutionSpec> failure;
 
-        ThrowingGateway(Consumer<CommandDispatch> failure) {
+        ThrowingGateway(Consumer<CommandExecutionSpec> failure) {
             this.failure = failure;
         }
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-            failure.accept(command);
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
+            failure.accept(spec);
             throw new AssertionError("the stub must throw");
         }
 

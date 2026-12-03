@@ -10,7 +10,7 @@ import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.ErrorCode;
 import com.lightningpom.protocol.MsgType;
@@ -49,26 +49,13 @@ public class WebSocketCommandGateway implements CommandGateway {
         this.expiredInstructions = Objects.requireNonNull(expiredInstructions, "expiredInstructions");
     }
 
-    @Override
-    public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-        AgentSession session = liveSession(agent);
-        CompletableFuture<CommandResult> future = session.stage(command.commandId());
-        try {
-            session.send(MsgType.COMMAND_DISPATCH, command);
-        } catch (UncheckedIOException | IllegalStateException e) {
-            session.abandon(command.commandId());
-            throw new AgentUnreachableException("agent " + agent.name() + " closed mid-dispatch", e);
-        }
-        return await(agent, session, command.commandId(), command.timeoutMillis(), future);
-    }
-
     /**
-     * The V2 gate: a root-scoped frame is sent only to a machine that declared {@code exec.policy}. It is a
-     * refusal here, not a silent downgrade to the old frame - the caller asked for a local boundary and would
-     * be misled by an answer produced without one. The legacy path remains for callers that explicitly opt in.
+     * The one gate: the frame goes only to a machine that declared {@code exec.policy}. It is a refusal here,
+     * not a silent fallback to a broader shape - the caller asked for a local boundary and would be misled by an
+     * answer produced without one.
      */
     @Override
-    public CommandResult dispatchV2(AgentRecord agent, com.lightningpom.protocol.CommandExecutionSpec spec) {
+    public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
         AgentSession session = liveSession(agent);
         if (!session.supportsExecPolicy()) {
             throw new com.lightningpom.core.port.AgentPolicyUnsupportedException(agent.name());

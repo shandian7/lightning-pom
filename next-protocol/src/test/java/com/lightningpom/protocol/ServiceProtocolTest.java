@@ -282,7 +282,9 @@ class ServiceProtocolTest {
         assertEquals(MsgType.COMMAND_REFUSED, MsgType.fromCode(92));
         assertEquals(93, MsgType.COMMAND_DISPATCH_V2.code());
         assertEquals(MsgType.COMMAND_DISPATCH_V2, MsgType.fromCode(93));
-        assertEquals(89, MsgType.values().length);
+        // 2.0 removed COMMAND_DISPATCH(6) rather than leaving a second way to name a directory; the count
+        // drops with it, which is why this number is asserted rather than derived.
+        assertEquals(88, MsgType.values().length);
     }
 
     @Test

@@ -383,7 +383,7 @@ final class AgentSessionLifecycle {
         if (dispatcher.advertisesExecPolicy()) {
             // Local roots and an enforcing policy are both in place: the machine can be sent a root-scoped
             // dispatch and will refuse anything outside what the operator declared. Until then the control
-            // plane must fall back to the legacy frame and mark the answer unattested, not assume the boundary.
+            // plane refuses the dispatch by name rather than assuming a boundary the machine never stated.
             advertised.add("exec.policy");
         }
         return List.copyOf(advertised);

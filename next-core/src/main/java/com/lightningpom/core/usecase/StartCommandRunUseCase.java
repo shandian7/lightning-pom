@@ -17,7 +17,6 @@ import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
-import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Clock;
@@ -55,36 +54,16 @@ public final class StartCommandRunUseCase {
         this.clock = clock;
     }
 
-    public CommandRun start(Principal caller, TenantId tenant, AgentId agentId, CommandDispatch command, Instant now) {
-        return start(caller, tenant, agentId, command, false, now);
-    }
-
     public CommandRun start(
-            Principal caller,
-            TenantId tenant,
-            AgentId agentId,
-            CommandDispatch command,
-            boolean environmentDropped,
-            Instant now) {
-        AgentRecord agent = requireDispatch(caller, tenant, agentId);
-        CommandRun run = createRun(caller, tenant, agent, command.commandId(), environmentDropped, now);
-        UUID runId = run.id();
-        executor.submit(() -> runInBackground(
-                tenant, runId, () -> dispatch.dispatch(caller, tenant, agent.id(), command, clock.instant())));
-        return run;
+            Principal caller, TenantId tenant, AgentId agentId, CommandExecutionSpec spec, Instant now) {
+        return start(caller, tenant, agentId, spec, false, now);
     }
 
     /**
-     * The V2 twin: the authorization and the row are identical, and the only difference is which frame the
-     * gateway is asked to send. A machine that never advertised {@code exec.policy} fails the run with
-     * {@link CommandRun#AGENT_POLICY_UNSUPPORTED} instead of silently receiving the old absolute-path frame.
+     * The one way to start a command. A machine that never advertised {@code exec.policy} fails the run with
+     * {@link CommandRun#AGENT_POLICY_UNSUPPORTED} rather than silently receiving a frame it cannot honour.
      */
-    public CommandRun startV2(
-            Principal caller, TenantId tenant, AgentId agentId, CommandExecutionSpec spec, Instant now) {
-        return startV2(caller, tenant, agentId, spec, false, now);
-    }
-
-    public CommandRun startV2(
+    public CommandRun start(
             Principal caller,
             TenantId tenant,
             AgentId agentId,
@@ -95,7 +74,7 @@ public final class StartCommandRunUseCase {
         CommandRun run = createRun(caller, tenant, agent, spec.commandId(), environmentDropped, now);
         UUID runId = run.id();
         executor.submit(() -> runInBackground(
-                tenant, runId, () -> dispatch.dispatchV2(caller, tenant, agent.id(), spec, clock.instant())));
+                tenant, runId, () -> dispatch.dispatch(caller, tenant, agent.id(), spec, clock.instant())));
         return run;
     }
 

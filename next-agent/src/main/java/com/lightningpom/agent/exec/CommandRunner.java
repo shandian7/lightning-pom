@@ -2,7 +2,6 @@ package com.lightningpom.agent.exec;
 
 import com.lightningpom.core.process.ProcessTermination;
 import com.lightningpom.core.security.Digests;
-import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandOutput;
 import com.lightningpom.protocol.CommandOutputStream;
 import com.lightningpom.protocol.CommandResult;
@@ -115,23 +114,19 @@ public final class CommandRunner {
         return ProcessTermination.terminate(process, java.time.Duration.ofSeconds(2));
     }
 
-    public CommandResult run(CommandDispatch dispatch) {
-        return run(dispatch, output -> {});
-    }
-
-    public CommandResult run(CommandDispatch dispatch, Consumer<CommandOutput> output) {
-        return execute(
-                dispatch.commandId(),
-                dispatch.argv(),
-                dispatch.timeoutMillis(),
-                policy.decide(dispatch.workingDirectory(), dispatch.environment()),
-                output);
+    /**
+     * The same run with no subscriber to the live chunks: a caller that only wants the outcome gets it, while
+     * the captured prefix and its digest are unchanged. Streaming is a notification, not part of the result.
+     */
+    public CommandResult run(com.lightningpom.protocol.CommandExecutionSpec spec) {
+        return run(spec, output -> {});
     }
 
     /**
-     * The V2 path: the working directory is a root id plus a relative path, and the proof the policy produced
-     * is logged here because the wire result intentionally carries only the command's outcome. The refusal is
-     * thrown before any process is created, same as the legacy path, so an untrusted directory never spawns.
+     * The one path: the working directory is a root id plus a relative path - or neither, for a definition that
+     * has no directory - and the proof the policy produced is logged here because the wire result intentionally
+     * carries only the command's outcome. A refusal is thrown before any process is created, so an untrusted
+     * directory never spawns.
      */
     public CommandResult run(com.lightningpom.protocol.CommandExecutionSpec spec, Consumer<CommandOutput> output) {
         ExecutionPolicy.Decision decision = policy.decide(

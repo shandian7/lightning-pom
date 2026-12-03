@@ -53,7 +53,7 @@ import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleRef;
 import com.lightningpom.core.support.BoundaryAuditRecorder;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -618,19 +618,19 @@ class ScriptTriggerUseCaseTest {
 
     private static final class RecordingGateway implements CommandGateway {
 
-        final List<CommandDispatch> commands = new ArrayList<>();
+        final List<CommandExecutionSpec> specs = new ArrayList<>();
         int calls;
 
-        CommandDispatch last() {
-            return commands.getLast();
+        CommandExecutionSpec last() {
+            return specs.getLast();
         }
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             calls++;
-            commands.add(command);
+            specs.add(spec);
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     0,
                     CommandResult.EMPTY_SHA256,
                     0,

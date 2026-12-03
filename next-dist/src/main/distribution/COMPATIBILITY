@@ -8,6 +8,6 @@
 #
 # Both ends are inclusive. A platform outside the range refuses to offer this package by name; a
 # machine older than acceptsFrom is refused before any byte moves.
-protocol.min=1.0
-protocol.max=1.99
+protocol.min=2.0
+protocol.max=2.99
 acceptsFrom=0.2.0

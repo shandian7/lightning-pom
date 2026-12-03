@@ -26,7 +26,7 @@ import com.lightningpom.core.port.AgentSessionTaskStore.State;
 import com.lightningpom.core.port.AgentSessionTaskStore.Task;
 import com.lightningpom.core.port.AgentSessionTaskStore.TaskMetadata;
 import com.lightningpom.core.port.CommandTimedOutException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Clock;
 import java.time.Instant;
@@ -63,7 +63,7 @@ class ClusteredCommandGatewayTest {
                 "owner-a",
                 8);
         AgentRecord agent = agent();
-        CommandDispatch command = new CommandDispatch("c-remote", List.of("whoami"), null, 5_000, Map.of());
+        CommandExecutionSpec command = spec("c-remote", "whoami");
         Route route = route(agent, "owner-b");
         when(registry.findActive(agent.tenant(), agent.id(), NOW)).thenReturn(java.util.Optional.of(route));
         CountDownLatch enqueued = new CountDownLatch(1);
@@ -145,7 +145,7 @@ class ClusteredCommandGatewayTest {
                 "owner-a",
                 8);
         AgentRecord agent = agent();
-        CommandDispatch command = new CommandDispatch("c-local", List.of("true"), null, 5_000, Map.of());
+        CommandExecutionSpec command = spec("c-local", "true");
         CommandResult result = new CommandResult(
                 command.commandId(),
                 0,
@@ -180,7 +180,7 @@ class ClusteredCommandGatewayTest {
                 "owner-a",
                 8);
         AgentRecord agent = agent();
-        CommandDispatch command = new CommandDispatch("c-timeout", List.of("true"), null, 5_000, Map.of());
+        CommandExecutionSpec command = spec("c-timeout", "true");
         when(registry.findActive(agent.tenant(), agent.id(), NOW))
                 .thenReturn(java.util.Optional.of(route(agent, "owner-b")));
         CountDownLatch enqueued = new CountDownLatch(1);
@@ -229,6 +229,11 @@ class ClusteredCommandGatewayTest {
         gateway.finish(terminal);
 
         verify(tasks).acknowledge(id);
+    }
+
+    /** A root-less command, the shape a saved script sends; the routing does not care about the directory. */
+    private static CommandExecutionSpec spec(String id, String argv) {
+        return new CommandExecutionSpec(id, List.of(argv), null, null, 5_000, Map.of(), List.of(), null);
     }
 
     private static AgentRecord agent() {

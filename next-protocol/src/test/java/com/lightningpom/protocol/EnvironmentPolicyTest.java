@@ -98,7 +98,7 @@ class EnvironmentPolicyTest {
     }
 
     @Test
-    void bothEnvironmentCarryingFramesObeyTheSameRule() {
+    void everyEnvironmentCarryingFrameObeysTheSameRule() {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new ServiceDefinitionPayload(
@@ -120,10 +120,18 @@ class EnvironmentPolicyTest {
                         1));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new CommandDispatch(
-                        "c-1", List.of("true"), null, 1000, Map.of("LIGHTNINGPOM_SERVER", "ws://elsewhere")));
+                () -> new CommandExecutionSpec(
+                        "c-1",
+                        List.of("true"),
+                        "build",
+                        ".",
+                        1000,
+                        Map.of("LIGHTNINGPOM_SERVER", "ws://elsewhere"),
+                        List.of(),
+                        null));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new CommandDispatch("c-1", List.of("true"), null, 1000, Map.of("NOT-A-NAME", "x")));
+                () -> new CommandExecutionSpec(
+                        "c-1", List.of("true"), "build", ".", 1000, Map.of("NOT-A-NAME", "x"), List.of(), null));
     }
 }

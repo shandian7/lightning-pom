@@ -39,7 +39,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.PushFileUseCase;
 import com.lightningpom.credential.Ed25519;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.ErrorCode;
 import com.lightningpom.protocol.OpaqueBytes;
@@ -506,8 +506,15 @@ class FileInterruptedTransferContractTest {
 
             CommandResult result = commands.dispatch(
                     agent.record(),
-                    new CommandDispatch(
-                            "c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), null, 10_000, Map.of()));
+                    new CommandExecutionSpec(
+                            "c-" + UUID.randomUUID(),
+                            List.of(JAVA_BINARY, "-version"),
+                            null,
+                            null,
+                            10_000,
+                            Map.of(),
+                            List.of(),
+                            null));
             assertEquals(0, result.exitCode(), "the session was still reliable enough to run a command");
         }
     }
@@ -635,7 +642,13 @@ class FileInterruptedTransferContractTest {
         AgentFileRoles files =
                 AgentFileRoles.open(FileRoots.parse("apps=" + root, 1L << 26), agentHome.resolve("agent-data"));
         URI endpoint = URI.create("ws://localhost:" + port + SessionPaths.AGENT_SESSION);
-        return new AgentSessionClient(endpoint, agent.record().name(), agent.publicKey(), agent.privateKey(), files);
+        return new AgentSessionClient(
+                endpoint,
+                agent.record().name(),
+                agent.publicKey(),
+                agent.privateKey(),
+                files,
+                ExecRootFixture.enforcing());
     }
 
     private static byte[] payload() {

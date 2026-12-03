@@ -4,12 +4,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A command addressed to a directory the agent declared locally, in the V2 dispatch frame.
+ * A command addressed to a directory the agent declared locally - the only dispatch shape on the wire.
  *
- * <p>The old {@link CommandDispatch} carries an absolute working directory chosen by the sender, which a
- * control plane cannot judge: the meaning of a path exists only on the target machine. This record replaces
- * that path with a root id and a relative path, so the agent resolves both against its own {@code --execRoots}.
- * A peer can name a root; it cannot name where that root is, and it cannot climb out of it.
+ * <p>An earlier frame carried an absolute working directory chosen by the sender, which a control plane cannot
+ * judge: the meaning of a path exists only on the target machine. This record replaces that path with a root id
+ * and a relative path, so the agent resolves both against its own {@code --execRoots}. A peer can name a root;
+ * it cannot name where that root is, and it cannot climb out of it.
+ *
+ * <p>A command may also carry no root at all: a saved script has no directory in its definition, and inventing one
+ * here would be a decision the machine should refuse rather than guess at. Such a spec runs in the agent's own
+ * working directory, exactly where the old frame ran it, and the result records {@code cwdRootId=null} so the run
+ * row says "no proof" instead of claiming a boundary nobody chose. Root containment is a property of a rooted
+ * request; a root-less one is the documented exception, not a silent bypass.
  *
  * <p>{@code argv} is still an argument vector, never a shell string, for the same reason as in the old frame.
  * {@code environment} passes the same {@link EnvironmentPolicy} check as every other environment the platform
@@ -49,8 +55,11 @@ public record CommandExecutionSpec(
                 throw new IllegalArgumentException("argv must contain neither null nor NUL");
             }
         }
-        if (rootId == null || rootId.isBlank()) {
-            throw new IllegalArgumentException("rootId is required; a V2 command is addressed to a declared root");
+        if (rootId != null && rootId.isBlank()) {
+            throw new IllegalArgumentException("rootId must be either absent or a declared root id");
+        }
+        if (relativePath != null && relativePath.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("relativePath must not contain NUL");
         }
         if (timeoutMillis <= 0) {
             throw new IllegalArgumentException("timeoutMillis must be positive");

@@ -4,20 +4,17 @@ package com.lightningpom.core.port;
  * The machine cannot be sent a root-scoped command because it never declared an execution policy.
  *
  * <p>This is not an unreachable agent and not a refusal from the machine: the agent is connected and answered
- * the handshake, but it belongs to the generation before local execution roots existed. Sending the V2 frame
- * to it would be worse than refusing - the frame would be ignored and the command would be reported as a
- * timeout, which is indistinguishable from a hung machine. Refusing at the open is the honest answer.
- *
- * <p>A deployment may opt into sending the legacy frame to such a machine instead. That decision belongs to
- * the caller and is always labelled unattested: the command ran without the local boundary the V2 frame asks
- * for, and the result must not be read as if it had.
+ * the handshake, but it belongs to the generation before local execution roots existed. There is no older
+ * frame to fall back to - the absolute-path command was deleted with protocol 2.0, because a sender naming
+ * an arbitrary directory is exactly the thing that could not be verified - so the honest answer is to refuse
+ * at the open rather than send something the machine will ignore and report as a hung one.
  */
 public class AgentPolicyUnsupportedException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
     public AgentPolicyUnsupportedException(String agentName) {
-        super("agent " + agentName + " does not advertise the exec.policy capability; upgrade the agent or"
-                + " explicitly allow legacy dispatch and mark the result unattested");
+        super("agent " + agentName + " does not advertise the exec.policy capability; upgrade it to a release"
+                + " that declares local execution roots under an enforcing policy");
     }
 }

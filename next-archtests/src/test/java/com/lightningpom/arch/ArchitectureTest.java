@@ -165,7 +165,7 @@ class ArchitectureTest {
             .that()
             .doNotHaveFullyQualifiedName("com.lightningpom.core.command.CommandSpecFactory")
             .should()
-            .callConstructor(com.lightningpom.protocol.CommandDispatch.class)
+            .callConstructor(com.lightningpom.protocol.CommandExecutionSpec.class)
             .because("CommandSpecFactory owns the shape; a second constructor call is a second set of rules");
 
     @ArchTest

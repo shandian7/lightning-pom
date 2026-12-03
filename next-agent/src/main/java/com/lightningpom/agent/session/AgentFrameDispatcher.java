@@ -21,7 +21,6 @@ import com.lightningpom.protocol.BuildOpen;
 import com.lightningpom.protocol.Challenge;
 import com.lightningpom.protocol.ChallengeAnswer;
 import com.lightningpom.protocol.CommandAbort;
-import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandRefused;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionRequest;
@@ -246,10 +245,6 @@ final class AgentFrameDispatcher {
                 sender.send(MsgType.CHALLENGE_ANSWER, new ChallengeAnswer(challenge.sessionId(), signature));
             }
             case HELLO_ACK -> acknowledgement.accept(codec.body(frame, HelloAck.class));
-            case COMMAND_DISPATCH -> {
-                CommandDispatch command = codec.body(frame, CommandDispatch.class);
-                commands.submit(() -> run(command));
-            }
             case COMMAND_DISPATCH_V2 -> {
                 com.lightningpom.protocol.CommandExecutionSpec spec =
                         codec.body(frame, com.lightningpom.protocol.CommandExecutionSpec.class);
@@ -457,14 +452,9 @@ final class AgentFrameDispatcher {
         }
     }
 
-    private void run(CommandDispatch command) {
-        runCommand(
-                command.commandId(), () -> runner.run(command, output -> sender.send(MsgType.COMMAND_OUTPUT, output)));
-    }
-
     /**
-     * The V2 twin of {@link #run(CommandDispatch)}. The command id, the result frame and the refusal frame are
-     * the same on the wire, so the control plane needs no new answer handling - only a new way to ask.
+     * The one dispatch shape. The command id, the result frame and the refusal frame are unchanged from the
+     * earlier protocol, so the control plane needs no new answer handling - only one way to ask.
      */
     private void runV2(com.lightningpom.protocol.CommandExecutionSpec spec) {
         runCommand(spec.commandId(), () -> runner.run(spec, output -> sender.send(MsgType.COMMAND_OUTPUT, output)));

@@ -252,8 +252,9 @@ class AgentUpgradeUseCasesTest {
      */
     @Test
     void aPackageBuiltForAnotherProtocolIsRefusedByName() {
+        // 2.0 is this platform's own range, so the mismatch has to come from a major it does not speak.
         PackageCompatibility elsewhere =
-                new PackageCompatibility(new ProtocolVersion(2, 0), new ProtocolVersion(2, 99), null);
+                new PackageCompatibility(new ProtocolVersion(3, 0), new ProtocolVersion(3, 99), null);
 
         IllegalArgumentException refused = assertThrows(
                 IllegalArgumentException.class,
@@ -267,8 +268,10 @@ class AgentUpgradeUseCasesTest {
 
     @Test
     void aPackageThatWillNotInstallOverThisMachineIsRefused() {
+        // The package speaks this platform's protocol but was built to move machines that are already newer
+        // than this one, which is the agent at 1.0.0 in this fixture.
         PackageCompatibility tooNewToMoveFrom =
-                new PackageCompatibility(new ProtocolVersion(1, 0), new ProtocolVersion(1, 99), "2.0.0");
+                new PackageCompatibility(new ProtocolVersion(2, 0), new ProtocolVersion(2, 99), "2.0.0");
 
         IllegalArgumentException refused = assertThrows(
                 IllegalArgumentException.class,

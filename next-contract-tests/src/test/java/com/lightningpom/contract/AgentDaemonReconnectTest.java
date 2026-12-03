@@ -20,7 +20,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
 import com.lightningpom.credential.AgentKeyStore;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -100,8 +100,8 @@ class AgentDaemonReconnectTest {
                 null,
                 null,
                 null,
-                "",
-                AgentSettings.EXEC_POLICY_SHADOW,
+                "work=" + dataDir,
+                AgentSettings.EXEC_POLICY_ENFORCE,
                 null,
                 false);
         Thread daemon =
@@ -154,8 +154,8 @@ class AgentDaemonReconnectTest {
                 null,
                 null,
                 null,
-                "",
-                AgentSettings.EXEC_POLICY_SHADOW,
+                "work=" + dataDir,
+                AgentSettings.EXEC_POLICY_ENFORCE,
                 null,
                 false);
         Thread daemon = Thread.ofPlatform().name("idle-daemon").daemon().start(() -> new AgentDaemon(settings).run());
@@ -197,12 +197,15 @@ class AgentDaemonReconnectTest {
                                 new Principal("operator", tenant, Set.of(Role.OWNER)),
                                 tenant,
                                 agentId,
-                                new CommandDispatch(
+                                new CommandExecutionSpec(
                                         "c-" + UUID.randomUUID(),
                                         List.of(JAVA_BINARY, "-version"),
                                         null,
+                                        null,
                                         15_000,
-                                        Map.of()),
+                                        Map.of(),
+                                        List.of(),
+                                        null),
                                 Instant.now());
                         assertEquals(0, result.exitCode(), label);
                         return true;

@@ -26,7 +26,7 @@ import com.lightningpom.core.usecase.CreateTenantUseCase;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
 import com.lightningpom.core.usecase.SelectTenantUseCase;
 import com.lightningpom.credential.Ed25519;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.HelloAck;
 import com.lightningpom.protocol.OpaqueBytes;
@@ -68,6 +68,12 @@ class MultiTenantAgentSessionContractTest {
     private static final String DATABASE = "target/contract-tenants-" + UUID.randomUUID() + ".db";
     private static final String JAVA_BINARY =
             ProcessHandle.current().info().command().orElse("java");
+
+    /** A root-less command: no directory was named, which is the shape a saved script sends. */
+    private static CommandExecutionSpec spec(String commandId) {
+        return new CommandExecutionSpec(
+                commandId, List.of(JAVA_BINARY, "-version"), null, null, 20_000, Map.of(), List.of(), null);
+    }
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -125,20 +131,16 @@ class MultiTenantAgentSessionContractTest {
                 .orElseThrow(() -> new AssertionError("enrollment into the second tenant was refused"));
 
         URI endpoint = URI.create("ws://localhost:" + port + SessionPaths.AGENT_SESSION);
-        try (AgentSessionClient agent = new AgentSessionClient(endpoint, "edge-abroad", publicKey, pair.getPrivate())) {
+        try (AgentSessionClient agent = new AgentSessionClient(
+                endpoint, "edge-abroad", publicKey, pair.getPrivate(), ExecRootFixture.enforcing())) {
             HelloAck ack = agent.connect(Duration.ofSeconds(15));
             assertEquals(
                     agentId.toString(),
                     ack.credentialId(),
                     "the session resolves through the global key lookup and lands in the tenant that enrolled it");
 
-            CommandResult result = dispatch.dispatch(
-                    inside,
-                    abroad,
-                    agentId,
-                    new CommandDispatch(
-                            "c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), null, 20_000, Map.of()),
-                    Instant.now());
+            CommandResult result =
+                    dispatch.dispatch(inside, abroad, agentId, spec("c-" + UUID.randomUUID()), Instant.now());
             assertEquals(0, result.exitCode(), "the machine runs for its own tenant");
         }
 
@@ -148,12 +150,7 @@ class MultiTenantAgentSessionContractTest {
         AgentUnreachableException refused = assertThrows(
                 AgentUnreachableException.class,
                 () -> dispatch.dispatch(
-                        home,
-                        TenantId.STANDALONE,
-                        agentId,
-                        new CommandDispatch(
-                                "c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), null, 20_000, Map.of()),
-                        Instant.now()));
+                        home, TenantId.STANDALONE, agentId, spec("c-" + UUID.randomUUID()), Instant.now()));
         assertTrue(refused.getMessage().contains("for this tenant"), refused.getMessage());
         assertFalse(
                 agents.findById(TenantId.STANDALONE, agentId).isPresent(),

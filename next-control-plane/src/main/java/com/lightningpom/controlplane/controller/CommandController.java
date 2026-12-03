@@ -82,45 +82,24 @@ public class CommandController {
         }
 
         boolean rooted = body.rootId() != null && !body.rootId().isBlank();
-        if (rooted
-                && body.workingDirectory() != null
-                && !body.workingDirectory().isBlank()) {
+        if (!rooted && body.relativePath() != null && !body.relativePath().isBlank()) {
             throw new IllegalArgumentException(
-                    "supply either rootId + relativePath or workingDirectory, not both: the agent cannot"
-                            + " resolve a root id and an absolute path at the same time");
+                    "relativePath names a directory inside rootId, so it cannot be supplied without one");
         }
-        if (rooted) {
-            CommandSpecFactory.Prepared prepared = CommandSpecFactory.buildV2(
-                    caller,
-                    body.argv(),
-                    body.rootId(),
-                    body.relativePath() == null || body.relativePath().isBlank() ? "." : body.relativePath(),
-                    body.environment(),
-                    body.pathPrepend(),
-                    body.timeoutMillis(),
-                    caller.tenant());
-            CommandRun run = startRun.startV2(
-                    caller,
-                    caller.tenant(),
-                    AgentId.parse(agentId),
-                    prepared.spec(),
-                    prepared.environmentDropped(),
-                    clock.instant());
-            return ResponseEntity.accepted().body(new CommandRunAccepted(run.id()));
-        }
-
         CommandSpecFactory.Prepared prepared = CommandSpecFactory.build(
                 caller,
                 body.argv(),
-                body.workingDirectory(),
+                body.rootId(),
+                rooted && (body.relativePath() == null || body.relativePath().isBlank()) ? "." : body.relativePath(),
                 body.environment(),
+                body.pathPrepend(),
                 body.timeoutMillis(),
                 caller.tenant());
         CommandRun run = startRun.start(
                 caller,
                 caller.tenant(),
                 AgentId.parse(agentId),
-                prepared.command(),
+                prepared.spec(),
                 prepared.environmentDropped(),
                 clock.instant());
         return ResponseEntity.accepted().body(new CommandRunAccepted(run.id()));
@@ -273,22 +252,21 @@ public class CommandController {
     public record AbortView(String commandId, String outcome, String detail) {}
 
     /**
-     * A command request. The legacy shape names an absolute {@code workingDirectory}; the rooted shape names
-     * {@code rootId} and an optional {@code relativePath}, which only the target machine can turn into a path.
-     * Supplying both shapes is refused rather than silently preferring one.
+     * A command request. A rooted command names {@code rootId} and an optional {@code relativePath}, which only
+     * the target machine can turn into a path; a request with neither runs in the agent's own working directory.
+     * An absolute path is not accepted - the meaning of a directory exists only on the machine that runs the
+     * command, so naming one from here is the ambiguity protocol 2.0 removed.
      */
     public record CommandRequest(
             List<String> argv,
-            String workingDirectory,
             long timeoutMillis,
             Map<String, String> environment,
             String rootId,
             String relativePath,
             List<String> pathPrepend) {
 
-        public CommandRequest(
-                List<String> argv, String workingDirectory, long timeoutMillis, Map<String, String> environment) {
-            this(argv, workingDirectory, timeoutMillis, environment, null, null, List.of());
+        public CommandRequest(List<String> argv, long timeoutMillis, Map<String, String> environment) {
+            this(argv, timeoutMillis, environment, null, null, List.of());
         }
     }
 }

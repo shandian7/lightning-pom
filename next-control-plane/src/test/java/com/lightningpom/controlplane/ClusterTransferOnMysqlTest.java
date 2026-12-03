@@ -97,6 +97,9 @@ class ClusterTransferOnMysqlTest {
     static void datasource(DynamicPropertyRegistry registry) {
         registry.add("lightningpom.security.bootstrap-admin-login", () -> BOOTSTRAP_LOGIN);
         registry.add("lightningpom.security.bootstrap-admin-password", () -> BOOTSTRAP_PASSWORD);
+        // This suite is about the transfer rows and their spool, not about audit anchoring; the cluster profile
+        // requires a deployment to state its anchoring decision out loud, so say it here.
+        registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
         registry.add("spring.datasource.url", () -> System.getProperty("lightningpom.test.mysql.url"));
         registry.add(
                 "spring.datasource.username", () -> System.getProperty("lightningpom.test.mysql.username", "root"));

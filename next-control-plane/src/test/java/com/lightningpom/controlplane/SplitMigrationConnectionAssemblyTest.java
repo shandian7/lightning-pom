@@ -43,6 +43,9 @@ class SplitMigrationConnectionAssemblyTest {
 
     @DynamicPropertySource
     static void connections(DynamicPropertyRegistry registry) {
+        // The cluster profile requires a deployment to state its anchoring decision out loud; this scenario is
+        // about which connection Flyway talked to, so the decision is made explicit rather than left open.
+        registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + MAIN);
         registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
         registry.add("lightningpom.db.migration.url", () -> "jdbc:sqlite:" + OWNER);

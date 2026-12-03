@@ -19,7 +19,7 @@ import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.security.PasswordHasher;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 import java.util.Set;
@@ -310,13 +310,13 @@ class ScriptTriggerApiTest {
     /** Always succeeds; the assertions are about the argv and the door, not about exit-code branching. */
     static final class RecordingGateway implements CommandGateway {
 
-        private CommandDispatch last;
+        private CommandExecutionSpec last;
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-            last = command;
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
+            last = spec;
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     0,
                     CommandResult.EMPTY_SHA256,
                     12,

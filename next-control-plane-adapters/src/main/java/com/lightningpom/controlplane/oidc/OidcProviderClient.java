@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.oidc;
 
+import com.lightningpom.controlplane.http.RetryingHttpClient;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,6 +22,7 @@ import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
@@ -48,6 +50,7 @@ public final class OidcProviderClient {
 
     private final OidcSettings settings;
     private final HttpClient http;
+    private final RetryingHttpClient retrying;
     private final JsonMapper json = JsonMapper.builder().build();
     private volatile CachedMetadata metadata;
     private volatile CachedJwks jwks;
@@ -58,6 +61,7 @@ public final class OidcProviderClient {
                 .connectTimeout(CONNECT_TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
+        this.retrying = new RetryingHttpClient(this.http);
     }
 
     public OidcProviderMetadata metadata() {
@@ -156,13 +160,8 @@ public final class OidcProviderClient {
 
     private OidcProviderMetadata fetchMetadata() {
         URI discovery = URI.create(settings.issuer() + "/.well-known/openid-configuration");
-        HttpRequest request = HttpRequest.newBuilder(discovery)
-                .timeout(REQUEST_TIMEOUT)
-                .header("Accept", "application/json")
-                .GET()
-                .build();
         JsonNode document;
-        byte[] body = send(request);
+        byte[] body = get(discovery);
         try {
             document = json.readTree(body);
         } catch (JacksonException unreadable) {
@@ -190,13 +189,8 @@ public final class OidcProviderClient {
     }
 
     private List<SigningKey> fetchSigningKeys(URI jwksUri) {
-        HttpRequest request = HttpRequest.newBuilder(jwksUri)
-                .timeout(REQUEST_TIMEOUT)
-                .header("Accept", "application/json")
-                .GET()
-                .build();
         JsonNode document;
-        byte[] body = send(request);
+        byte[] body = get(jwksUri);
         try {
             document = json.readTree(body);
         } catch (JacksonException unreadable) {
@@ -249,6 +243,26 @@ public final class OidcProviderClient {
      * before the check ran. The stream is closed on every path, including the refusal, so the connection is
      * released rather than left half-read.
      */
+    /**
+     * A metadata or key document is a GET, so a peer that answers with a transient failure gets a second
+     * attempt. The token exchange below is not a GET and stays a single try: repeating a code exchange is
+     * exactly the kind of "one more attempt" that turns one sign-in into two.
+     */
+    private byte[] get(URI uri) {
+        if (!OidcSettings.absoluteHttp(uri.toString())) {
+            throw new OidcProtocolException(
+                    "refusing a non-HTTPS OIDC endpoint: " + uri.getScheme() + "://" + uri.getHost());
+        }
+        try {
+            return retrying.get(uri, REQUEST_TIMEOUT, Map.of("Accept", "application/json"), MAX_BODY_BYTES);
+        } catch (IOException failed) {
+            throw new OidcProtocolException("the OIDC endpoint did not answer", failed);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new OidcProtocolException("the OIDC request was interrupted", interrupted);
+        }
+    }
+
     private byte[] send(HttpRequest request) {
         URI uri = request.uri();
         if (!OidcSettings.absoluteHttp(uri.toString())) {

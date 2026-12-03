@@ -29,7 +29,7 @@ public interface FilePushGateway {
      * One file, one destination. {@code relativePath} is relative to a root the agent itself configured;
      * an absolute path never reaches this type, because the agent would have to refuse it anyway.
      *
-     * <p>{@code transferId} is supplied by the caller for the same reason {@code CommandDispatch} carries
+     * <p>{@code transferId} is supplied by the caller for the same reason {@code CommandExecutionSpec} carries
      * its own: the caller has to be able to refer to the transfer — in the audit chain, in a response —
      * before the bytes have moved.
      *

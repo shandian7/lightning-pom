@@ -22,6 +22,7 @@ import com.lightningpom.core.pipeline.PipelineStageLogChunk;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -35,7 +36,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Detail, log and artifact reads; tenant-local by default and grant-scoped across tenants. */
+/**
+ * Detail, log and artifact reads; tenant-local by default and grant-scoped across tenants.
+ *
+ * <p>A cross-tenant read is a fact about the counterparty's tenant, so it is booked on the chain. The
+ * booking happens inside a transaction: the recorder spends a sequence number and writes the head hash in
+ * the same commit, so a failed read leaves the chain exactly as it was rather than advancing one number
+ * without the hash that number promises.
+ */
 public final class ViewPipelineUseCase {
 
     public static final Action ACTION = Action.READ_PIPELINE_DETAILS;
@@ -43,15 +51,23 @@ public final class ViewPipelineUseCase {
     private static final Set<PipelineStageKind> SHARED_LOG_KINDS = Set.of(
             PipelineStageKind.BUILD, PipelineStageKind.SCRIPT, PipelineStageKind.RELEASE, PipelineStageKind.NOTIFY);
 
+    /**
+     * The unit of work for the shapes that predate the transaction boundary: the append runs in the
+     * caller's thread, with no transaction around it. The wired shape passes a real one, and that is the
+     * shape the chain's integrity rests on - this fallback only keeps the older constructors usable.
+     */
+    private static final UnitOfWork NO_TRANSACTION = UnitOfWork.direct();
+
     private final PipelineStore store;
     private final PipelineGrantStore grants;
     private final PipelineCrossTenantRunLinkStore crossTenantRuns;
     private final PipelineFeatures features;
     private final AuditRecorder audit;
     private final Clock clock;
+    private final UnitOfWork unitOfWork;
 
     public ViewPipelineUseCase(PipelineStore store) {
-        this(store, null, PipelineFeatures.disabled(), null, Clock.systemUTC(), null);
+        this(store, null, PipelineFeatures.disabled(), null, Clock.systemUTC(), null, NO_TRANSACTION);
     }
 
     public ViewPipelineUseCase(
@@ -60,7 +76,7 @@ public final class ViewPipelineUseCase {
             PipelineFeatures features,
             AuditRecorder audit,
             Clock clock) {
-        this(store, grants, features, audit, clock, null);
+        this(store, grants, features, audit, clock, null, NO_TRANSACTION);
     }
 
     public ViewPipelineUseCase(
@@ -70,12 +86,25 @@ public final class ViewPipelineUseCase {
             AuditRecorder audit,
             Clock clock,
             PipelineCrossTenantRunLinkStore crossTenantRuns) {
+        this(store, grants, features, audit, clock, crossTenantRuns, NO_TRANSACTION);
+    }
+
+    /** The wired shape: the grant read is booked on the chain inside a transaction. */
+    public ViewPipelineUseCase(
+            PipelineStore store,
+            PipelineGrantStore grants,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            Clock clock,
+            PipelineCrossTenantRunLinkStore crossTenantRuns,
+            UnitOfWork unitOfWork) {
         this.store = store;
         this.grants = grants;
         this.crossTenantRuns = crossTenantRuns;
         this.features = features;
         this.audit = audit;
         this.clock = clock;
+        this.unitOfWork = unitOfWork;
     }
 
     public RunAccess runAccess(Principal caller, TenantId tenant, UUID runId) {
@@ -251,7 +280,7 @@ public final class ViewPipelineUseCase {
                 continue;
             }
             if (audit != null) {
-                audit.append(AuditEvent.of(
+                AuditEvent event = AuditEvent.of(
                         caller.tenant(),
                         caller.id(),
                         GRANT_READ,
@@ -261,7 +290,8 @@ public final class ViewPipelineUseCase {
                                 "runId", run.id().toString(),
                                 "kind", required.name(),
                                 "outcome", "read"),
-                        clock.instant()));
+                        clock.instant());
+                unitOfWork.run(() -> audit.append(event));
             }
             return outbound;
         }
@@ -368,7 +398,7 @@ public final class ViewPipelineUseCase {
         if (audit == null) {
             return;
         }
-        audit.append(AuditEvent.of(
+        AuditEvent event = AuditEvent.of(
                 caller.tenant(),
                 caller.id(),
                 GRANT_READ,
@@ -378,7 +408,8 @@ public final class ViewPipelineUseCase {
                         "runId", link.childRunId().toString(),
                         "kind", required.name(),
                         "outcome", "read"),
-                clock.instant()));
+                clock.instant());
+        unitOfWork.run(() -> audit.append(event));
     }
 
     private Optional<String> childReadBlocker(

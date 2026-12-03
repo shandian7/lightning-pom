@@ -2,7 +2,6 @@ package com.lightningpom.core.port;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.agent.AgentRecord;
-import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 
@@ -15,7 +14,19 @@ import java.time.Instant;
  */
 public interface CommandGateway {
 
-    CommandResult dispatch(AgentRecord agent, CommandDispatch command);
+    /**
+     * Sends a root-scoped command to a machine that declared {@code exec.policy}.
+     *
+     * <p>Only one frame shape exists now: an execution root id resolved by the machine, or none at all for a
+     * definition that has no directory. The default refuses - an implementation that has not been taught this
+     * frame must say so rather than fall back to something broader, because a caller who asked for a local
+     * boundary cannot be answered under a wider one.
+     *
+     * @throws AgentPolicyUnsupportedException when the target never declared the capability
+     */
+    default CommandResult dispatch(AgentRecord agent, com.lightningpom.protocol.CommandExecutionSpec spec) {
+        throw new AgentPolicyUnsupportedException(agent.name());
+    }
 
     /**
      * Asks that one command be stopped, and says which of the two things actually happened.

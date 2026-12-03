@@ -51,8 +51,9 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleRef;
+import com.lightningpom.core.support.BoundaryAuditRecorder;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -200,6 +201,33 @@ class ScriptTriggerUseCaseTest {
                 fixture.operator().id(),
                 fixture.audit.byAction(RunScriptUseCase.ACTION).actor(),
                 "the run row still names the account whose rights were borrowed");
+    }
+
+    @Test
+    void theTriggerLineIsBookedInsideTheTransactionSoTheChainCannotBreak() {
+        Fixture fixture = new Fixture();
+        Script script = fixture.scripts.put("deploy");
+        var created = fixture.newTrigger(fixture.operator(), script.id(), "ci", AGENT, Map.of(), 60, null);
+        BoundaryAuditRecorder audit = new BoundaryAuditRecorder();
+        RunScriptTriggerUseCase triggerRunner = new RunScriptTriggerUseCase(
+                fixture.triggers,
+                fixture.permissions,
+                users(Set.of(Role.OPERATOR)),
+                tenants(),
+                fixture.runner,
+                audit,
+                audit.unitOfWork(),
+                new AuditGapCounter());
+
+        triggerRunner.run(created.token(), T0.plusSeconds(5));
+
+        // The recorder refuses an append made outside a transaction, so this line only holds if the
+        // trigger booked it inside one: outside, the sequence number could advance without the hash
+        // that number promises, and the chain would break where nobody tampered with it.
+        assertEquals(
+                List.of(RunScriptTriggerUseCase.ACTION),
+                audit.events().stream().map(AuditEvent::action).toList(),
+                "the trigger line is on the chain");
     }
 
     @Test
@@ -590,19 +618,19 @@ class ScriptTriggerUseCaseTest {
 
     private static final class RecordingGateway implements CommandGateway {
 
-        final List<CommandDispatch> commands = new ArrayList<>();
+        final List<CommandExecutionSpec> specs = new ArrayList<>();
         int calls;
 
-        CommandDispatch last() {
-            return commands.getLast();
+        CommandExecutionSpec last() {
+            return specs.getLast();
         }
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             calls++;
-            commands.add(command);
+            specs.add(spec);
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     0,
                     CommandResult.EMPTY_SHA256,
                     0,
@@ -689,6 +717,42 @@ class ScriptTriggerUseCaseTest {
                 boolean outputIncomplete,
                 Instant finishedAt) {
             return true;
+        }
+
+        @Override
+        public boolean finish(
+                TenantId tenant,
+                UUID id,
+                CommandRunStatus status,
+                String failureReason,
+                Integer exitCode,
+                String stdoutSha256,
+                int stdoutBytes,
+                String stderrSha256,
+                int stderrBytes,
+                boolean truncated,
+                boolean outputIncomplete,
+                String policyId,
+                String cwdRootId,
+                String cwdRelative,
+                List<String> envNames,
+                String envSha256,
+                String refusalCode,
+                String refusalField,
+                Instant finishedAt) {
+            return finish(
+                    tenant,
+                    id,
+                    status,
+                    failureReason,
+                    exitCode,
+                    stdoutSha256,
+                    stdoutBytes,
+                    stderrSha256,
+                    stderrBytes,
+                    truncated,
+                    outputIncomplete,
+                    finishedAt);
         }
 
         @Override

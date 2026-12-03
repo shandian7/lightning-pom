@@ -8,6 +8,7 @@ import com.lightningpom.protocol.AgentUpgradeReport;
 import com.lightningpom.protocol.BuildEnd;
 import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.CommandOutput;
+import com.lightningpom.protocol.CommandRefused;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionResult;
 import com.lightningpom.protocol.DockerContainersResult;
@@ -129,6 +130,17 @@ final class AgentFrameReplies {
 
     void result(WebSocketSession transport, DecodedFrame frame) {
         reply(transport, frame, "result before authentication", CommandResult.class, AgentSession::deliver);
+    }
+
+    /**
+     * Routes the machine's refusal to the command it is waiting for.
+     *
+     * <p>A refusal is a terminal state, so the waiting command is answered with one rather than left to run
+     * out its deadline: the difference between "this machine refused it" and "this machine went quiet" is the
+     * difference between a policy the operator can act on and a transport they have to chase.
+     */
+    void refused(WebSocketSession transport, DecodedFrame frame) {
+        reply(transport, frame, "refusal before authentication", CommandRefused.class, AgentSession::deliverRefusal);
     }
 
     /**

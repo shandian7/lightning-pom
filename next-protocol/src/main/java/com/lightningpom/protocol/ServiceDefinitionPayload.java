@@ -3,7 +3,6 @@ package com.lightningpom.protocol;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * The complete definition frame 70 carries (M14). It is also the agent's cached last word: the control plane is
@@ -17,6 +16,10 @@ import java.util.regex.Pattern;
  *
  * <p>Environment values may be operator secrets (the control plane stores them in its envelope). This record
  * therefore redacts them from {@code toString}; the frame itself has to carry the values to the agent.
+ *
+ * <p>The environment itself is checked by {@link EnvironmentPolicy}, the rulebook both environment-carrying
+ * frames share: a legal name, a bounded size, and no name the platform keeps for itself. The bounds live in one
+ * place because a frame that arrived with a different idea of them would be refused by whichever end checked it.
  */
 public record ServiceDefinitionPayload(
         String serviceId,
@@ -43,9 +46,6 @@ public record ServiceDefinitionPayload(
     public static final int MAX_ARGS_CHARS = 4_096;
     public static final int MAX_COMMAND_CHARS = 65_536;
     public static final int MAX_WORKING_DIRECTORY_CHARS = 512;
-    public static final int MAX_ENVIRONMENT_ENTRIES = 32;
-    public static final int MAX_ENV_KEY_CHARS = 128;
-    public static final int MAX_ENV_VALUE_CHARS = 2_048;
     public static final long MIN_LOG_BYTES = 1_024;
     public static final long MAX_LOG_BYTES = 1L << 30;
     public static final int MAX_LOG_KEEP_FILES = 50;
@@ -53,7 +53,6 @@ public record ServiceDefinitionPayload(
 
     private static final String UUID_SHAPE =
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-    private static final Pattern ENV_KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,127}");
 
     public ServiceDefinitionPayload {
         requireUuid(serviceId, "serviceId");
@@ -87,23 +86,7 @@ public record ServiceDefinitionPayload(
         requireOptional(args, MAX_ARGS_CHARS, "args");
         requireOptionalScriptText(command);
         requireOptional(mainClass, MAX_CLASS_CHARS, "mainClass");
-        environment = environment == null ? Map.of() : Map.copyOf(environment);
-        if (environment.size() > MAX_ENVIRONMENT_ENTRIES) {
-            throw new IllegalArgumentException("environment has too many entries");
-        }
-        for (Map.Entry<String, String> entry : environment.entrySet()) {
-            if (entry.getKey() == null
-                    || entry.getKey().length() > MAX_ENV_KEY_CHARS
-                    || !ENV_KEY.matcher(entry.getKey()).matches()) {
-                throw new IllegalArgumentException("environment keys are shell-safe names");
-            }
-            if (entry.getValue() == null || entry.getValue().length() > MAX_ENV_VALUE_CHARS) {
-                throw new IllegalArgumentException("environment values are bounded");
-            }
-            if (entry.getValue().indexOf('\0') >= 0) {
-                throw new IllegalArgumentException("environment values cannot contain NUL");
-            }
-        }
+        environment = EnvironmentPolicy.checked(environment);
         probe = probe == null ? ServiceProbe.none() : probe;
     }
 

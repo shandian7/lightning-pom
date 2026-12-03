@@ -246,6 +246,8 @@ export const commonZh = {
   'result.truncated': '输出被截断',
   'result.outputIncomplete': '输出未读到结尾',
   'result.timedOut': '超时',
+  'result.environmentDropped': '环境变量已丢弃',
+  'result.refused': '被拒绝：{code}',
   'result.complete': '完整',
   'result.explainer': '这里只有状态、摘要与字节数，没有输出内容——契约就是这样的。轮询到终态为止。',
 

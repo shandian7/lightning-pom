@@ -12,6 +12,9 @@ import java.nio.file.Path;
  * @param serviceManager how the helper restarts this agent (none/systemd/winsw)
  * @param serviceManagerPrefix what the helper puts in front of the service manager's commands (sudo, or empty)
  * @param currentVersion the version this process reports in HELLO, for the same-version refusal
+ * @param allowDowngrade whether an offer older than {@code currentVersion} is accepted; off unless the operator
+ *     passes {@code --allow-downgrade}, because a package that moves backwards is how a fixed machine is put
+ *     back on a version with a known hole
  * @param dataDirectory the agent's data directory; staging lives under it
  * @param appHome the install root the helper swaps releases in
  * @param exitHook invoked after the helper is launched; the daemon exits 0 here
@@ -21,6 +24,7 @@ public record UpgradeConfig(
         String serviceManager,
         String serviceManagerPrefix,
         String currentVersion,
+        boolean allowDowngrade,
         Path dataDirectory,
         Path appHome,
         Runnable exitHook) {

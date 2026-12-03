@@ -4,6 +4,6 @@ package com.lightningpom.protocol;
 public enum StageActivityKind {
     /** A build session; {@code targetId} is the build run id sent as {@code BUILD_OPEN.requestId}. */
     BUILD,
-    /** A script command; {@code targetId} is the command id sent as {@code COMMAND_DISPATCH.commandId}. */
+    /** A script command; {@code targetId} is the command id sent as {@code COMMAND_DISPATCH_V2.commandId}. */
     SCRIPT
 }

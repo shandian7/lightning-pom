@@ -2,12 +2,10 @@ package com.lightningpom.agent.exec;
 
 import com.lightningpom.core.process.ProcessTermination;
 import com.lightningpom.core.security.Digests;
-import com.lightningpom.protocol.CommandDispatch;
 import com.lightningpom.protocol.CommandOutput;
 import com.lightningpom.protocol.CommandOutputStream;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.OpaqueBytes;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -51,7 +49,16 @@ public final class CommandRunner {
      */
     private static final long READER_JOIN_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(5);
 
+    private static final System.Logger LOG = System.getLogger(CommandRunner.class.getName());
+
     private final int maxOutputBytes;
+
+    /**
+     * What this machine is willing to run, and where. The policy is a collaborator rather than a branch inside
+     * this class because the decision must be the same one for every path that spawns a process; a check that
+     * lives in one caller is a check the next caller forgets.
+     */
+    private final ExecutionPolicy policy;
 
     /**
      * The children this runner is waiting on, by command id, so an abort arriving on the session thread can
@@ -67,7 +74,18 @@ public final class CommandRunner {
     }
 
     public CommandRunner(int maxOutputBytes) {
+        this(
+                maxOutputBytes,
+                ExecutionPolicy.shadowing(
+                        ExecRoots.disabled(),
+                        ExecutionEnvironment.baseline(),
+                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+    }
+
+    public CommandRunner(int maxOutputBytes, ExecutionPolicy policy) {
+        ExecUser.requireNonRoot();
         this.maxOutputBytes = maxOutputBytes;
+        this.policy = java.util.Objects.requireNonNull(policy, "policy");
     }
 
     /**
@@ -96,37 +114,76 @@ public final class CommandRunner {
         return ProcessTermination.terminate(process, java.time.Duration.ofSeconds(2));
     }
 
-    public CommandResult run(CommandDispatch dispatch) {
-        return run(dispatch, output -> {});
+    /**
+     * The same run with no subscriber to the live chunks: a caller that only wants the outcome gets it, while
+     * the captured prefix and its digest are unchanged. Streaming is a notification, not part of the result.
+     */
+    public CommandResult run(com.lightningpom.protocol.CommandExecutionSpec spec) {
+        return run(spec, output -> {});
     }
 
-    public CommandResult run(CommandDispatch dispatch, Consumer<CommandOutput> output) {
-        ProcessBuilder builder = new ProcessBuilder(dispatch.argv());
-        if (dispatch.workingDirectory() != null && !dispatch.workingDirectory().isBlank()) {
-            builder.directory(new File(dispatch.workingDirectory()));
-        }
-        builder.environment().putAll(dispatch.environment());
+    /**
+     * The one path: the working directory is a root id plus a relative path - or neither, for a definition that
+     * has no directory - and the proof the policy produced is logged here because the wire result intentionally
+     * carries only the command's outcome. A refusal is thrown before any process is created, so an untrusted
+     * directory never spawns.
+     */
+    public CommandResult run(com.lightningpom.protocol.CommandExecutionSpec spec, Consumer<CommandOutput> output) {
+        ExecutionPolicy.Decision decision = policy.decide(
+                null, spec.rootId(), spec.relativePath(), spec.environment(), spec.pathPrepend(), spec.policyId());
+        java.lang.System.Logger.Level level =
+                decision.wouldRefuse() ? java.lang.System.Logger.Level.WARNING : java.lang.System.Logger.Level.INFO;
+        LOG.log(
+                level,
+                () -> "command " + spec.commandId() + " executed under policy " + decision.policyId() + " in root "
+                        + decision.cwdRootId() + "/" + decision.cwdRelative() + " with environment "
+                        + com.lightningpom.core.security.Digests.sha256Hex(
+                                com.lightningpom.agent.exec.ExecutionEnvironment.digest(decision.environment()))
+                        + (decision.wouldRefuse() ? " (would refuse: " + decision.refusalCode() + ")" : ""));
+        return execute(spec.commandId(), spec.argv(), spec.timeoutMillis(), decision, output);
+    }
 
+    private CommandResult execute(
+            String commandId,
+            java.util.List<String> argv,
+            long timeoutMillis,
+            ExecutionPolicy.Decision decision,
+            Consumer<CommandOutput> output) {
+        if (decision.wouldRefuse()) {
+            // In shadow mode the command still runs; the refusal is recorded so a deployment can see what
+            // enforcing would change before it changes anything.
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "the execution policy would refuse this command (" + decision.refusalCode() + " "
+                            + decision.refusalField() + "): " + decision.refusalReason());
+        }
         Process process;
         try {
-            process = builder.start();
+            // The directory and the environment are the policy's, not this method's: ProcessLauncher is the
+            // only place the agent builds a process, and the after-start check rides along with the start.
+            process = ProcessLauncher.start(argv, decision, policy);
         } catch (IOException e) {
-            throw new CommandExecutionException(
-                    "cannot start " + dispatch.argv().get(0), e);
+            throw new CommandExecutionException("cannot start " + argv.get(0), e);
         }
 
-        live.put(dispatch.commandId(), process);
+        live.put(commandId, process);
         try {
-            return await(dispatch, process, output);
+            return await(commandId, argv, timeoutMillis, process, output, decision);
         } finally {
             // Both maps are cleaned on every exit, including the interrupt path: an entry that outlived its
             // process would let a later abort claim it killed something that is already gone.
-            live.remove(dispatch.commandId());
-            aborted.remove(dispatch.commandId());
+            live.remove(commandId);
+            aborted.remove(commandId);
         }
     }
 
-    private CommandResult await(CommandDispatch dispatch, Process process, Consumer<CommandOutput> output) {
+    private CommandResult await(
+            String commandId,
+            java.util.List<String> argv,
+            long timeoutMillis,
+            Process process,
+            Consumer<CommandOutput> output,
+            ExecutionPolicy.Decision decision) {
         Captured stdout;
         Captured stderr;
         Integer exitCode = null;
@@ -155,7 +212,7 @@ public final class CommandRunner {
                     outLatest::set,
                     tearingDown,
                     output,
-                    dispatch.commandId(),
+                    commandId,
                     outputSeq,
                     CommandOutputStream.STDOUT));
             Future<Captured> err = readers.submit(() -> read(
@@ -163,22 +220,22 @@ public final class CommandRunner {
                     errLatest::set,
                     tearingDown,
                     output,
-                    dispatch.commandId(),
+                    commandId,
                     outputSeq,
                     CommandOutputStream.STDERR));
 
             boolean finished;
             try {
-                finished = process.waitFor(dispatch.timeoutMillis(), TimeUnit.MILLISECONDS);
+                finished = process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 // Interrupted means we are shutting down. The child must die with us, otherwise the
                 // signal is swallowed and a command keeps running on a machine nobody is watching.
                 Thread.currentThread().interrupt();
                 kill(process);
-                throw new CommandExecutionException("interrupted while waiting for " + dispatch.commandId(), e);
+                throw new CommandExecutionException("interrupted while waiting for " + commandId, e);
             }
 
-            if (aborted.contains(dispatch.commandId())) {
+            if (aborted.contains(commandId)) {
                 // No exit code: the command was stopped, it did not finish. Reporting the destroy signal's
                 // code would read as "the program exited with 137", which is a different fact.
                 exitCode = null;
@@ -210,7 +267,7 @@ public final class CommandRunner {
         }
 
         return new CommandResult(
-                dispatch.commandId(),
+                commandId,
                 exitCode,
                 stdout.digest(),
                 sized(stdout.totalBytes()),
@@ -218,7 +275,17 @@ public final class CommandRunner {
                 sized(stderr.totalBytes()),
                 stdout.truncated() || stderr.truncated(),
                 timedOut,
-                stdout.incomplete() || stderr.incomplete());
+                stdout.incomplete() || stderr.incomplete(),
+                List.of(),
+                false,
+                false,
+                decision.policyId(),
+                decision.cwdRootId(),
+                decision.cwdRelative(),
+                decision.environment().keySet().stream().sorted().toList(),
+                ExecutionEnvironment.digest(decision.environment()),
+                decision.refusalCode(),
+                decision.refusalField());
     }
 
     private static void kill(Process process) {

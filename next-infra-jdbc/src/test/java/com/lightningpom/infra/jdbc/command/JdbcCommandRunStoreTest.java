@@ -12,6 +12,7 @@ import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,6 +77,45 @@ class JdbcCommandRunStoreTest {
             assertEquals("abc", read.stdoutSha256());
             assertEquals(12, read.stdoutBytes());
             assertEquals(T0.plusSeconds(2), read.finishedAt());
+        }
+    }
+
+    @Test
+    void theExecutionProofARefusedRunReportedSurvivesTheRow(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("proof.db"))) {
+            JdbcCommandRunStore store = new JdbcCommandRunStore(fixture.jdbc());
+            UUID id = UUID.randomUUID();
+            store.create(queued(id, T0));
+            store.markRunning(TENANT, id, T0.plusSeconds(1));
+            assertTrue(store.finish(
+                    TENANT,
+                    id,
+                    CommandRunStatus.FAILED,
+                    CommandRun.POLICY_REFUSED + "EXEC_PATH_OUTSIDE_ROOTS",
+                    null,
+                    null,
+                    0,
+                    null,
+                    0,
+                    false,
+                    false,
+                    "default",
+                    "build",
+                    "sub/dir",
+                    List.of("PATH", "HOME", "PATH"),
+                    "deadbeef".repeat(8),
+                    "EXEC_PATH_OUTSIDE_ROOTS",
+                    "workingDirectory",
+                    T0.plusSeconds(2)));
+
+            CommandRun row = store.find(TENANT, id).orElseThrow();
+            assertEquals("default", row.policyId(), "which rulebook decided");
+            assertEquals("build", row.cwdRootId());
+            assertEquals("sub/dir", row.cwdRelative());
+            assertEquals(List.of("HOME", "PATH"), row.envNames(), "names come back sorted and deduplicated");
+            assertEquals("deadbeef".repeat(8), row.envSha256());
+            assertEquals("EXEC_PATH_OUTSIDE_ROOTS", row.refusalCode());
+            assertEquals("workingDirectory", row.refusalField());
         }
     }
 

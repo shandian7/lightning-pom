@@ -1,8 +1,10 @@
 package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.controlplane.error.ErrorView;
+import com.lightningpom.core.port.AgentPolicyUnsupportedException;
 import com.lightningpom.core.port.CommandAbortRefusedException;
 import com.lightningpom.core.port.FileTransferRejectedException;
+import com.lightningpom.protocol.ErrorCode;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,6 +28,17 @@ public class CommandExceptionHandler {
     @ExceptionHandler(CommandAbortRefusedException.class)
     public ResponseEntity<ErrorView> abortRefused(CommandAbortRefusedException e) {
         return AdviceSupport.refusedTo("abort", e.code(), e.getMessage());
+    }
+
+    /**
+     * A V2 dispatch aimed at a machine that never declared local execution roots. The caller asked for a
+     * root-scoped command and the agent cannot honour it; answering NOT_SUPPORTED names the missing
+     * capability rather than reporting a transport failure or a server error. There is no fallback frame to
+     * fall back to, so an old machine is told what it needs rather than given a weaker answer.
+     */
+    @ExceptionHandler(AgentPolicyUnsupportedException.class)
+    public ResponseEntity<ErrorView> agentPolicyUnsupported(AgentPolicyUnsupportedException e) {
+        return AdviceSupport.refusedTo("command", ErrorCode.NOT_SUPPORTED, e.getMessage());
     }
 
     @ExceptionHandler(FileTransferRejectedException.class)

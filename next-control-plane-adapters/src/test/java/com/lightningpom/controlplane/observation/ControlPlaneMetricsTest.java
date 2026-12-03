@@ -131,6 +131,9 @@ class ControlPlaneMetricsTest {
         expected.put(ControlPlaneMetrics.AUDIT_GAPS, Set.of());
         expected.put(ControlPlaneMetrics.ALERT_SCAN_PASSES, Set.of());
         expected.put(ControlPlaneMetrics.ALERT_SCAN_TENANTS, Set.of());
+        expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_VERDICT, Set.of("verdict"));
+        expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_AGE, Set.of());
+        expected.put(ControlPlaneMetrics.AUDIT_ANCHOR_DISABLED, Set.of());
         Set<String> forbidden = Set.of("tenant", "tenant_id", "user", "user_id", "agent", "agent_id");
         List<String> violations = new ArrayList<>();
         for (var meter : registry.getMeters()) {

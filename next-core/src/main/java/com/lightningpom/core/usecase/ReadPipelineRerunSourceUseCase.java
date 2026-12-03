@@ -1,0 +1,39 @@
+package com.lightningpom.core.usecase;
+
+import com.lightningpom.core.pipeline.PipelineNotFoundException;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import java.util.UUID;
+
+/**
+ * The run a rerun starts from.
+ *
+ * <p>A rerun needs two facts about the run it starts from: the definition snapshot that run was launched
+ * with, and the format version of that snapshot. Both live on the row, so the row has to be read before the
+ * rerun is asked for - and reading it is the store's business rather than the route's. This use case is where
+ * that read happens, which is why the authorization travels with it: a caller who may not run pipelines cannot
+ * borrow the rerun route to learn whether a run exists.
+ *
+ * <p>The action is {@link Action#RUN_PIPELINES}, the same judgement the rerun itself is refused on, so the
+ * read asks for nothing the rerun would not ask for and refuses nothing it would allow. The tenant is the
+ * caller's own: the run is the caller's, or it is not there.
+ */
+public final class ReadPipelineRerunSourceUseCase {
+
+    public static final Action ACTION = Action.RUN_PIPELINES;
+
+    private final PipelineStore store;
+
+    public ReadPipelineRerunSourceUseCase(PipelineStore store) {
+        this.store = store;
+    }
+
+    public PipelineRun read(Principal caller, UUID runId) {
+        RoleBasedAuthorizer.require(caller, ACTION, caller.tenant());
+        return store.findRun(caller.tenant().value(), runId)
+                .orElseThrow(() -> new PipelineNotFoundException("pipeline run not found"));
+    }
+}

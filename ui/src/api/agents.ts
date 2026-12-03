@@ -139,7 +139,9 @@ export async function dispatchCommand(
   agentId: string,
   request: {
     argv: string[];
-    workingDirectory?: string;
+    rootId?: string;
+    relativePath?: string;
+    pathPrepend?: string[];
     timeoutMillis: number;
     environment?: Record<string, string>;
   },

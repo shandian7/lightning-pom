@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.upgrade;
 
+import com.lightningpom.controlplane.http.RetryingHttpClient;
 import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.core.system.ReleaseChannel;
 import com.lightningpom.core.system.ReleaseChannelException;
@@ -7,12 +8,12 @@ import com.lightningpom.core.system.ReleaseInfo;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.StreamSupport;
 import tools.jackson.databind.JsonNode;
@@ -40,6 +41,7 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
 
     private final String api;
     private final HttpClient http;
+    private final RetryingHttpClient retrying;
     private final ObjectMapper json;
     private final String repo;
     private final String token;
@@ -66,6 +68,7 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
     GiteeReleaseChannel(String api, HttpClient http, String repo, Duration timeout, String token, int perPage) {
         this.api = api;
         this.http = http;
+        this.retrying = new RetryingHttpClient(http);
         this.json = new ObjectMapper();
         this.repo = repo;
         this.token = token;
@@ -183,30 +186,26 @@ public final class GiteeReleaseChannel implements ReleaseChannel {
         return StreamSupport.stream(node.spliterator(), false).toList();
     }
 
+    /**
+     * A listing is a GET, so a release source that answers with a transient failure gets a second attempt
+     * rather than a failed upgrade. The token travels on the same request it always did, and only to the one
+     * host this channel was built to talk to.
+     */
     private JsonNode get(String url) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(timeout)
-                .header("Accept", "application/json")
-                .GET();
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Accept", "application/json");
         if (!token.isBlank()) {
-            request.header("Authorization", "token " + token);
+            headers.put("Authorization", "token " + token);
         }
-        HttpRequest sent = request.build();
         try {
-            HttpResponse<byte[]> response = http.send(sent, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() / 100 != 2) {
-                throw new ReleaseChannelException(
-                        "the release source answered " + response.statusCode() + " for " + url);
-            }
-            if (response.body().length > MAX_BODY_BYTES) {
-                throw new ReleaseChannelException("the release source answered more than 1 MiB for " + url);
-            }
-            return json.readTree(response.body());
-        } catch (IOException | InterruptedException refused) {
-            if (refused instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            throw new ReleaseChannelException("the release source could not be read: " + refused.getMessage(), refused);
+            byte[] body = retrying.get(URI.create(url), timeout, headers, (int) MAX_BODY_BYTES);
+            return json.readTree(body);
+        } catch (IOException refused) {
+            throw new ReleaseChannelException(
+                    "the release source could not be read: " + refused.getMessage() + " for " + url, refused);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new ReleaseChannelException("the release source read was interrupted for " + url, interrupted);
         }
     }
 }

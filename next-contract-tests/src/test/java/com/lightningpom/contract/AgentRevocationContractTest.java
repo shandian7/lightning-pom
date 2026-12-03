@@ -23,7 +23,7 @@ import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
 import com.lightningpom.core.usecase.RevokeAgentUseCase;
 import com.lightningpom.credential.Ed25519;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.HelloAck;
 import com.lightningpom.protocol.OpaqueBytes;
 import com.lightningpom.session.SessionPaths;
@@ -100,7 +100,8 @@ class AgentRevocationContractTest {
                 register.register(digest, publicKey.toHex(), "1.0.0", now).orElseThrow();
 
         URI endpoint = URI.create("ws://localhost:" + port + SessionPaths.AGENT_SESSION);
-        AgentSessionClient agent = new AgentSessionClient(endpoint, "web-revoked", publicKey, pair.getPrivate());
+        AgentSessionClient agent = new AgentSessionClient(
+                endpoint, "web-revoked", publicKey, pair.getPrivate(), ExecRootFixture.enforcing());
         HelloAck ack = agent.connect(Duration.ofSeconds(15));
         assertEquals(agentId.toString(), ack.credentialId());
 
@@ -125,7 +126,15 @@ class AgentRevocationContractTest {
                         owner,
                         tenant,
                         agentId,
-                        new CommandDispatch("c-" + UUID.randomUUID(), List.of("whoami"), null, 5_000, Map.of()),
+                        new CommandExecutionSpec(
+                                "c-" + UUID.randomUUID(),
+                                List.of("whoami"),
+                                null,
+                                null,
+                                5_000,
+                                Map.of(),
+                                List.of(),
+                                null),
                         Instant.now()));
 
         try (AgentSessionClient reconnect =

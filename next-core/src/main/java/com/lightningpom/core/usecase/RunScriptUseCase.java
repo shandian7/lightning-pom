@@ -16,7 +16,9 @@ import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunExecutor;
 import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
+import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.CommandResultLostException;
@@ -38,7 +40,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.variable.TenantVariableResolver;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Duration;
 import java.time.Instant;
@@ -208,7 +210,7 @@ public final class RunScriptUseCase {
         Prepared prepared = prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, null);
         Script script = prepared.script();
         CommandResult result = dispatch.dispatch(
-                caller, caller.tenant(), agentId, prepared.command(), now, AuditTargets.SCRIPT + script.id());
+                caller, caller.tenant(), agentId, prepared.spec(), now, AuditTargets.SCRIPT + script.id(), null);
 
         ScriptRun run = new ScriptRun(
                 UUID.randomUUID(),
@@ -233,18 +235,14 @@ public final class RunScriptUseCase {
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // Structured, bounded, and free of the variables and secrets: this line is the only evidence
             // the loss happened. The outcome still reaches the caller below - the script has run either way.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " runId=" + run.id()
-                            + " commandId=" + run.commandId()
-                            + " agentId=" + agentId
-                            + " tenant=" + caller.tenant()
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " runId=" + run.id() + " commandId=" + run.commandId() + " agentId=" + agentId
+                            + " tenant=" + caller.tenant(),
+                    rolledBack);
         }
         return new ScriptRunOutcome(run, result);
     }
@@ -362,13 +360,13 @@ public final class RunScriptUseCase {
         Prepared prepared =
                 prepare(caller, scriptId, agentId, variables, secretRefs, timeoutMillis, environment, outputSink);
         Script script = prepared.script();
-        CommandDispatch command = prepared.command();
+        CommandExecutionSpec spec = prepared.spec();
         CommandRun run = new CommandRun(
                 UUID.randomUUID(),
                 caller.tenant(),
                 agentId,
                 caller.id(),
-                command.commandId(),
+                spec.commandId(),
                 script.id(),
                 CommandRunStatus.QUEUED,
                 null,
@@ -434,13 +432,8 @@ public final class RunScriptUseCase {
         } else {
             argv = List.of("sh", "-c", ScriptTemplate.render(script.body(), values, Map.of()));
         }
-        CommandDispatch command = new CommandDispatch(
-                UUID.randomUUID().toString(),
-                argv,
-                null,
-                timeout,
-                environment == null ? Map.of() : Map.copyOf(environment));
-        return new Prepared(caller, script, agentId, command, variables, secretRefs, outputSink);
+        CommandExecutionSpec spec = CommandSpecFactory.buildScript(argv, environment, timeout);
+        return new Prepared(caller, script, agentId, spec, variables, secretRefs, outputSink);
     }
 
     private void runInBackground(Prepared prepared, UUID runId, UUID scriptRunId) {
@@ -451,7 +444,7 @@ public final class RunScriptUseCase {
                     prepared.caller(),
                     tenant,
                     prepared.agentId(),
-                    prepared.command(),
+                    prepared.spec(),
                     Instant.now(),
                     AuditTargets.SCRIPT + prepared.script().id(),
                     prepared.outputSink());
@@ -508,16 +501,13 @@ public final class RunScriptUseCase {
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " runId=" + run.id()
-                            + " commandId=" + run.commandId()
-                            + " agentId=" + prepared.agentId()
-                            + " tenant=" + prepared.caller().tenant()
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " runId=" + run.id() + " commandId=" + run.commandId() + " agentId="
+                            + prepared.agentId() + " tenant="
+                            + prepared.caller().tenant(),
+                    rolledBack);
         }
     }
 
@@ -545,7 +535,7 @@ public final class RunScriptUseCase {
             Principal caller,
             Script script,
             AgentId agentId,
-            CommandDispatch command,
+            CommandExecutionSpec spec,
             Map<String, String> variables,
             Map<String, String> secretRefs,
             CommandOutputSink outputSink) {}

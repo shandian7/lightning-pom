@@ -129,6 +129,16 @@ lightningpom:
     require-backup: ${LIGHTNINGPOM_UPGRADE_REQUIRE_BACKUP:true}
     # How long the old process waits for the NEW one to declare the outcome before rolling back.
     health-window-seconds: ${LIGHTNINGPOM_UPGRADE_HEALTH_WINDOW_SECONDS:30}
+    agent:
+      # The circuit breaker over agent upgrades: new attempts at a version stop once enough recent attempts at
+      # that same version failed. A release that is wrong is usually wrong the same way everywhere, and the
+      # ledger of attempts is the evidence - the sample size is what keeps one failure from reading as a rate.
+      max-failure-rate: ${LIGHTNINGPOM_UPGRADE_AGENT_MAX_FAILURE_RATE:0.5}
+      min-sample: ${LIGHTNINGPOM_UPGRADE_AGENT_MIN_SAMPLE:5}
+      # Which machines a rollout reaches first. Blank offers to everyone - the default posture. A value of
+      # `key` or `key=value` holds every other machine back and refuses by name, so a release can start
+      # with the canary set instead of everything at once. Unset it again to offer to the whole fleet.
+      cohort-label: ${LIGHTNINGPOM_UPGRADE_AGENT_COHORT_LABEL:}
   system:
     backup:
       # Optional S3-compatible mirror. When endpoint, bucket and both keys are set, every backup is also
@@ -152,6 +162,14 @@ lightningpom:
     # Point this at a volume the database administrator does not control, or the witness shares the fate of
     # the rows it is supposed to outlive. See docs/runbooks/audit-anchoring.md.
     anchor-directory: ${LIGHTNINGPOM_AUDIT_ANCHOR_DIRECTORY:}
+    # The decision itself: 'enabled' (and a directory to write to) or 'explicitly-disabled'. A cluster
+    # deployment must set one of the two, because a cluster that says nothing about its witnesses has
+    # only two reachable states - none, and some in a way nobody can tell apart from none. The startup
+    # refuses to continue in that case rather than letting the feature look enabled.
+    anchoring: ${LIGHTNINGPOM_AUDIT_ANCHORING:}
+    # How old the newest anchor comparison may be before it stops counting as current. Three scan
+    # intervals: a verdict survives two missed passes and is reported as stale on the third.
+    anchor-stale-millis: ${LIGHTNINGPOM_AUDIT_ANCHOR_STALE_MILLIS:2700000}
     # How often each tenant's head is witnessed, and how long after start the first pass runs. Fifteen
     # minutes bounds how much of the tail a rewrite can cover before a witness exists; a shorter interval
     # costs one append and one fsync per tenant per pass.

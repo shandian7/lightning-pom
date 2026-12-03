@@ -6,6 +6,7 @@ action	ABORT_COMMAND	tenant
 action	APPROVE_PIPELINES	tenant
 action	CANCEL_PIPELINES	tenant
 action	CANCEL_TRANSFER	tenant
+action	COMMAND_ENVIRONMENT	tenant
 action	CREATE_ENROLLMENT_CODE	tenant
 action	CREATE_TENANT	tenant
 action	DISPATCH_COMMAND	tenant
@@ -73,8 +74,9 @@ frame	BUILD_OPEN	43
 frame	CHALLENGE	3
 frame	CHALLENGE_ANSWER	4
 frame	COMMAND_ABORT	7
-frame	COMMAND_DISPATCH	6
+frame	COMMAND_DISPATCH_V2	93
 frame	COMMAND_OUTPUT	91
+frame	COMMAND_REFUSED	92
 frame	COMMAND_RESULT	8
 frame	DOCKER_ACTION_REQUEST	25
 frame	DOCKER_ACTION_RESULT	26
@@ -241,6 +243,10 @@ migration	V14	asset
 migration	V140	pipeline_run_active_slot
 migration	V141	pipeline_capability_menus
 migration	V142	pipeline_cross_tenant_run_link
+migration	V143	command_environment_action
+migration	V144	command_run_environment_dropped
+migration	V145	command_run_policy_proof
+migration	V146	command_run_refusal_reason
 migration	V15	terminal_ticket
 migration	V16	audit_action_check
 migration	V17	agent_running_commands

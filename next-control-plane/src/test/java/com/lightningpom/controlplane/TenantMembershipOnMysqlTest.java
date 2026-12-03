@@ -79,15 +79,16 @@ class TenantMembershipOnMysqlTest {
     static void datasource(DynamicPropertyRegistry registry) {
         registry.add("lightningpom.security.bootstrap-admin-login", () -> BOOTSTRAP_LOGIN);
         registry.add("lightningpom.security.bootstrap-admin-password", () -> BOOTSTRAP_PASSWORD);
-        registry.add("spring.datasource.url", () -> System.getProperty("lightningpom.test.mysql.url"));
-        registry.add(
-                "spring.datasource.username", () -> System.getProperty("lightningpom.test.mysql.username", "root"));
-        registry.add("spring.datasource.password", () -> System.getProperty("lightningpom.test.mysql.password", ""));
         // This suite drives the operator API through MockMvc's MockHttpSession, which is the container's session
         // and not the Spring Session store's: with the shared store active the session would have to travel as a
         // real cookie instead. The distributed session is proved end-to-end on this same assembly and engine by
         // ClusterSessionStoreTest, so these tenant-membership claims stay on the container session rather than
         // turning a MockMvc session refactor into part of a membership test.
+        registry.add("lightningpom.audit.anchoring", () -> "explicitly-disabled");
+        registry.add("spring.datasource.url", () -> System.getProperty("lightningpom.test.mysql.url"));
+        registry.add(
+                "spring.datasource.username", () -> System.getProperty("lightningpom.test.mysql.username", "root"));
+        registry.add("spring.datasource.password", () -> System.getProperty("lightningpom.test.mysql.password", ""));
         registry.add("spring.autoconfigure.exclude", () ->
                 new String[] {"org.springframework.boot.session.jdbc.autoconfigure.JdbcSessionAutoConfiguration"});
     }

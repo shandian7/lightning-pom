@@ -12,10 +12,10 @@ import com.lightningpom.core.service.ServiceRuntime;
 import com.lightningpom.core.usecase.ClearServiceLogsUseCase;
 import com.lightningpom.core.usecase.CreateServiceUseCase;
 import com.lightningpom.core.usecase.DeleteServiceUseCase;
-import com.lightningpom.core.usecase.GetServiceRuntimeUseCase;
 import com.lightningpom.core.usecase.GetServiceUseCase;
 import com.lightningpom.core.usecase.ListServicesUseCase;
 import com.lightningpom.core.usecase.ReadServiceLogsUseCase;
+import com.lightningpom.core.usecase.ReadServiceRuntimeUseCase;
 import com.lightningpom.core.usecase.RestartServiceUseCase;
 import com.lightningpom.core.usecase.StartServiceUseCase;
 import com.lightningpom.core.usecase.StopServiceUseCase;
@@ -63,7 +63,7 @@ public class ServiceController {
     private final CreateServiceUseCase create;
     private final ListServicesUseCase list;
     private final GetServiceUseCase get;
-    private final GetServiceRuntimeUseCase getRuntime;
+    private final ReadServiceRuntimeUseCase readRuntime;
     private final UpdateServiceUseCase update;
     private final DeleteServiceUseCase delete;
     private final StartServiceUseCase start;
@@ -78,7 +78,7 @@ public class ServiceController {
             CreateServiceUseCase create,
             ListServicesUseCase list,
             GetServiceUseCase get,
-            GetServiceRuntimeUseCase getRuntime,
+            ReadServiceRuntimeUseCase readRuntime,
             UpdateServiceUseCase update,
             DeleteServiceUseCase delete,
             StartServiceUseCase start,
@@ -90,7 +90,7 @@ public class ServiceController {
         this.create = create;
         this.list = list;
         this.get = get;
-        this.getRuntime = getRuntime;
+        this.readRuntime = readRuntime;
         this.update = update;
         this.delete = delete;
         this.start = start;
@@ -180,7 +180,9 @@ public class ServiceController {
     }
 
     private ConstantServiceView view(Principal caller, ServiceDefinition definition) {
-        ServiceRuntime runtime = getRuntime.get(caller, definition.tenant(), definition.id());
+        // The runtime mirror is read in the caller's own tenant: the definition row says which tenant the
+        // service belongs to, and the tenant a request may read in is the caller's, not a row's.
+        ServiceRuntime runtime = readRuntime.read(caller, definition.id());
         return new ConstantServiceView(
                 definition.id(),
                 definition.agentId(),

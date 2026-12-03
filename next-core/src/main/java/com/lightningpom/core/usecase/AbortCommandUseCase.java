@@ -9,6 +9,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -94,17 +95,13 @@ public final class AbortCommandUseCase {
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // The instruction was filed with the agent either way; this line is the only evidence the chain
             // lost the row.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " commandId=" + commandId
-                            + " agentId=" + id
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " commandId=" + commandId + " agentId=" + id + " tenant=" + tenant,
+                    rolledBack);
         }
         return outcome;
     }

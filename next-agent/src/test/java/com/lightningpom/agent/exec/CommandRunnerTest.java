@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.OpaqueBytes;
 import java.io.IOException;
@@ -39,6 +39,12 @@ class CommandRunnerTest {
         Assumptions.assumeTrue(javaBinary != null, "cannot resolve the running JVM image path");
     }
 
+    /** The one dispatch shape: a root id the agent resolves, or none for a definition that has no directory. */
+    private static CommandExecutionSpec spec(
+            String commandId, List<String> argv, String rootId, long timeoutMillis, Map<String, String> environment) {
+        return new CommandExecutionSpec(commandId, argv, rootId, null, timeoutMillis, environment, List.of(), null);
+    }
+
     @Test
     void argumentsReachTheProcessExactlyAsSent(@TempDir Path dir) throws IOException {
         Path dump = dir.resolve("argv-dump.txt");
@@ -58,7 +64,7 @@ class CommandRunnerTest {
                 "&&echo",
                 "%PATH%");
 
-        CommandResult result = new CommandRunner(4096).run(new CommandDispatch("c1", argv, null, 60_000, Map.of()));
+        CommandResult result = new CommandRunner(4096).run(spec("c1", argv, null, 60_000, Map.of()));
 
         assertEquals(0, result.exitCode(), "child should exit cleanly");
         assertFalse(result.timedOut());
@@ -82,6 +88,29 @@ class CommandRunnerTest {
     }
 
     /**
+     * A root this machine never declared is refused before any process is created, and the same command under a
+     * declared root runs. The refusal is the point - the machine decides what may run here, not the peer, and the
+     * peer cannot widen that decision by naming a directory instead of a root.
+     */
+    @Test
+    void aRootThisMachineNeverDeclaredIsRefusedAndADeclaredOneRuns(@TempDir Path dir) throws IOException {
+        Path root = Files.createDirectories(dir.resolve("work"));
+        ExecutionPolicy policy = ExecutionPolicy.enforcing(
+                ExecRoots.parse("build=" + root.toAbsolutePath()), ExecutionEnvironment.baseline());
+        CommandRunner runner = new CommandRunner(4096, policy);
+        List<String> argv =
+                List.of(javaBinary, "-cp", System.getProperty("java.class.path"), ProbeProcesses.class.getName());
+
+        assertThrows(
+                CommandRefusedException.class,
+                () -> runner.run(spec("unknown-root", argv, "other", 60_000, Map.of())),
+                "a root id outside this machine's own configuration is refused before any process is created");
+
+        CommandResult inside = runner.run(spec("declared-root", argv, "build", 60_000, Map.of()));
+        assertEquals(0, inside.exitCode(), "the same command runs under a root this machine declared");
+    }
+
+    /**
      * A bare {@code *} is not shell-expanded here, but it does not arrive intact on Windows either:
      * the C runtime that starts an msvcrt-linked child (which {@code java.exe} is) expands
      * {@code *} and {@code ?} against the working directory before that child sees them. A
@@ -100,7 +129,7 @@ class CommandRunnerTest {
         Path dump = dir.resolve("wildcard.txt");
 
         CommandResult result = new CommandRunner(4096)
-                .run(new CommandDispatch(
+                .run(spec(
                         "c2",
                         List.of(
                                 javaBinary,
@@ -110,7 +139,7 @@ class CommandRunnerTest {
                                 "dump",
                                 dump.toString(),
                                 "*"),
-                        dir.toString(),
+                        null,
                         60_000,
                         Map.of()));
 
@@ -127,7 +156,7 @@ class CommandRunnerTest {
 
     @Test
     void aCommandOverItsTimeoutIsKilledNotWaitedOut() {
-        CommandDispatch dispatch = new CommandDispatch(
+        CommandExecutionSpec spec = spec(
                 "slow",
                 List.of(
                         javaBinary,
@@ -141,7 +170,7 @@ class CommandRunnerTest {
                 Map.of());
 
         long started = System.nanoTime();
-        CommandResult result = new CommandRunner(1024).run(dispatch);
+        CommandResult result = new CommandRunner(1024).run(spec);
         long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
 
         assertTrue(result.timedOut());
@@ -152,7 +181,7 @@ class CommandRunnerTest {
     @Test
     void outputPastTheCapIsTruncatedAndTheDigestCoversTheKeptPrefix() {
         int cap = 1_024;
-        CommandDispatch dispatch = new CommandDispatch(
+        CommandExecutionSpec spec = spec(
                 "spam",
                 List.of(
                         javaBinary,
@@ -165,7 +194,7 @@ class CommandRunnerTest {
                 30_000,
                 Map.of());
 
-        CommandResult result = new CommandRunner(cap).run(dispatch);
+        CommandResult result = new CommandRunner(cap).run(spec);
 
         assertEquals(0, result.exitCode());
         assertTrue(result.truncated());
@@ -188,8 +217,8 @@ class CommandRunnerTest {
                 ProbeProcesses.class.getName(),
                 "sleep",
                 "60000");
-        CommandDispatch dispatch = new CommandDispatch("abort-me", argv, null, 120_000, Map.of());
-        CompletableFuture<CommandResult> running = CompletableFuture.supplyAsync(() -> runner.run(dispatch));
+        CommandExecutionSpec spec = spec("abort-me", argv, null, 120_000, Map.of());
+        CompletableFuture<CommandResult> running = CompletableFuture.supplyAsync(() -> runner.run(spec));
 
         await().atMost(Duration.ofSeconds(20))
                 .pollInterval(Duration.ofMillis(20))
@@ -218,7 +247,7 @@ class CommandRunnerTest {
     @Test
     void aGrandchildHoldingStdoutCannotOutliveTheTimeoutOfTheRunItself(@TempDir Path dir) throws Exception {
         Path holderPid = dir.resolve("holder.pid");
-        CommandDispatch dispatch = new CommandDispatch(
+        CommandExecutionSpec spec = spec(
                 "leaky",
                 List.of(
                         javaBinary,
@@ -233,7 +262,7 @@ class CommandRunnerTest {
                 Map.of());
 
         long started = System.nanoTime();
-        CommandResult result = new CommandRunner(1024).run(dispatch);
+        CommandResult result = new CommandRunner(1024).run(spec);
         long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
 
         assertEquals(0, result.exitCode(), "the direct child exits cleanly; only its orphan holds the pipe");
@@ -268,10 +297,10 @@ class CommandRunnerTest {
                 "spawn-and-sleep",
                 "60000",
                 holderPid.toString());
-        CommandDispatch dispatch = new CommandDispatch("tree", argv, null, 300, Map.of());
+        CommandExecutionSpec spec = spec("tree", argv, null, 300, Map.of());
 
         long started = System.nanoTime();
-        CommandResult result = new CommandRunner(1024).run(dispatch);
+        CommandResult result = new CommandRunner(1024).run(spec);
         long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
 
         assertTrue(result.timedOut());
@@ -337,7 +366,7 @@ class CommandRunnerTest {
                 "no-such-mode",
                 dump.toString());
 
-        CommandResult result = new CommandRunner(4096).run(new CommandDispatch("c-mode", argv, null, 60_000, Map.of()));
+        CommandResult result = new CommandRunner(4096).run(spec("c-mode", argv, null, 60_000, Map.of()));
 
         assertTrue(
                 result.exitCode() == null || result.exitCode() != 0,
@@ -348,16 +377,15 @@ class CommandRunnerTest {
 
     @Test
     void aMissingExecutableIsReportedNotSwallowed() {
-        CommandDispatch dispatch =
-                new CommandDispatch("bad", List.of("lightningpom-does-not-exist"), null, 5_000, Map.of());
+        CommandExecutionSpec spec = spec("bad", List.of("lightningpom-does-not-exist"), null, 5_000, Map.of());
 
-        assertThrows(CommandExecutionException.class, () -> new CommandRunner(1024).run(dispatch));
+        assertThrows(CommandExecutionException.class, () -> new CommandRunner(1024).run(spec));
     }
 
     @Test
     void collectedOutputIsOrderedAcrossBothPipesAndKeepsUtf8Intact() {
         List<com.lightningpom.protocol.CommandOutput> outputs = Collections.synchronizedList(new ArrayList<>());
-        CommandDispatch dispatch = new CommandDispatch(
+        CommandExecutionSpec spec = spec(
                 "output",
                 List.of(
                         javaBinary,
@@ -369,7 +397,7 @@ class CommandRunnerTest {
                 30_000,
                 Map.of());
 
-        CommandResult result = new CommandRunner(4096).run(dispatch, outputs::add);
+        CommandResult result = new CommandRunner(4096).run(spec, outputs::add);
 
         assertEquals(0, result.exitCode());
         assertEquals(2, outputs.size());
@@ -393,10 +421,10 @@ class CommandRunnerTest {
                 ProbeProcesses.class.getName(),
                 "env",
                 out.toString(),
-                "LIGHTNINGPOM_PROBE");
+                "LP_PROBE");
 
-        CommandResult result = new CommandRunner(4096)
-                .run(new CommandDispatch("env", argv, null, 30_000, Map.of("LIGHTNINGPOM_PROBE", "sentinel-value")));
+        CommandResult result =
+                new CommandRunner(4096).run(spec("env", argv, null, 30_000, Map.of("LP_PROBE", "sentinel-value")));
 
         assertEquals(0, result.exitCode());
         assertEquals("sentinel-value", Files.readString(out, StandardCharsets.UTF_8));

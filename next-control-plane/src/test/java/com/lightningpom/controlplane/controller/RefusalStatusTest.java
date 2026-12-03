@@ -19,7 +19,7 @@ import com.lightningpom.core.port.CommandAbortRefusedException;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.ErrorCode;
 import java.time.Instant;
@@ -85,15 +85,15 @@ class RefusalStatusTest {
         CommandGateway neverAnsweringGateway() {
             return new CommandGateway() {
                 @Override
-                public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-                    if (command.argv().contains("result-lost")) {
+                public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
+                    if (spec.argv().contains("result-lost")) {
                         // Selected by the request because both answers need a machine that is alive and
                         // silent, and which one it gives is not something a stub can provoke by timing.
                         throw new CommandResultLostException("agent " + agent.name() + " reports it is no"
-                                + " longer running command " + command.commandId());
+                                + " longer running command " + spec.commandId());
                     }
                     throw new CommandTimedOutException(
-                            "no result for " + command.commandId() + " from agent " + agent.name());
+                            "no result for " + spec.commandId() + " from agent " + agent.name());
                 }
 
                 @Override

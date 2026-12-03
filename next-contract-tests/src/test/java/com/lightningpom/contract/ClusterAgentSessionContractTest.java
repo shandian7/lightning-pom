@@ -32,7 +32,7 @@ import com.lightningpom.core.usecase.DispatchCommandUseCase;
 import com.lightningpom.core.usecase.RevokeAgentUseCase;
 import com.lightningpom.credential.Ed25519;
 import com.lightningpom.protocol.Challenge;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.Hello;
 import com.lightningpom.protocol.HelloAck;
@@ -132,10 +132,8 @@ class ClusterAgentSessionContractTest {
             assertEquals(OWNER_A, route.ownerInstanceId());
 
             String commandId = "c-" + UUID.randomUUID();
-            CommandResult result = dispatch(
-                    ownerB,
-                    identity,
-                    new CommandDispatch(commandId, List.of(JAVA_BINARY, "-version"), null, 20_000, Map.of()));
+            CommandResult result =
+                    dispatch(ownerB, identity, spec(commandId, List.of(JAVA_BINARY, "-version"), 20_000));
 
             assertEquals(0, result.exitCode());
             assertTrue(result.stdoutBytes() + result.stderrBytes() > 0);
@@ -152,7 +150,7 @@ class ClusterAgentSessionContractTest {
         Identity identity = enroll("cluster-abort");
         try (AgentSessionClient agent = connect(identity, portA)) {
             String commandId = "c-" + UUID.randomUUID();
-            CommandDispatch slow = new CommandDispatch(
+            CommandExecutionSpec slow = spec(
                     commandId,
                     List.of(
                             JAVA_BINARY,
@@ -160,9 +158,7 @@ class ClusterAgentSessionContractTest {
                             System.getProperty("java.class.path"),
                             SleepingCommand.class.getName(),
                             "30"),
-                    null,
-                    120_000,
-                    Map.of());
+                    120_000);
             CompletableFuture<CommandResult> running =
                     CompletableFuture.supplyAsync(() -> dispatch(ownerB, identity, slow));
             await().atMost(Duration.ofSeconds(20))
@@ -211,7 +207,8 @@ class ClusterAgentSessionContractTest {
             await().atMost(Duration.ofSeconds(15)).until(() -> taskCount(ownerB, identity) == 0);
             assertThrows(
                     AgentUnreachableException.class,
-                    () -> dispatch(ownerB, identity, command("c-" + UUID.randomUUID(), 5_000)));
+                    () -> dispatch(
+                            ownerB, identity, spec("c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), 5_000)));
         }
 
         try (AgentSessionClient reconnect = new AgentSessionClient(
@@ -261,10 +258,7 @@ class ClusterAgentSessionContractTest {
                 assertEquals(secondAck.sessionId(), route.sessionId());
 
                 CommandResult result = dispatch(
-                        ownerA,
-                        identity,
-                        new CommandDispatch(
-                                "c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), null, 20_000, Map.of()));
+                        ownerA, identity, spec("c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), 20_000));
                 assertEquals(0, result.exitCode(), "the old owner still accepted a fenced command");
             }
         }
@@ -290,6 +284,7 @@ class ClusterAgentSessionContractTest {
                         "--lightningpom.asset.credential-key=" + TEST_CREDENTIAL_KEY,
                         "--lightningpom.security.bootstrap-admin-login=cluster_admin",
                         "--lightningpom.security.bootstrap-admin-password=cluster-operator-secret",
+                        "--lightningpom.audit.anchoring=explicitly-disabled",
                         "--logging.level.root=WARN");
     }
 
@@ -316,19 +311,21 @@ class ClusterAgentSessionContractTest {
                 endpoint(port),
                 identity.name(),
                 identity.publicKey(),
-                identity.pair().getPrivate());
+                identity.pair().getPrivate(),
+                ExecRootFixture.enforcing());
         agent.connect(Duration.ofSeconds(15));
         return agent;
     }
 
-    private static CommandDispatch command(String commandId, int timeoutMillis) {
-        return new CommandDispatch(commandId, List.of(JAVA_BINARY, "-version"), null, timeoutMillis, Map.of());
+    /** A root-less command: no directory was named, which is the shape a saved script sends. */
+    private static CommandExecutionSpec spec(String commandId, List<String> argv, long timeoutMillis) {
+        return new CommandExecutionSpec(commandId, argv, null, null, timeoutMillis, Map.of(), List.of(), null);
     }
 
     private static CommandResult dispatch(
-            ConfigurableApplicationContext instance, Identity identity, CommandDispatch command) {
+            ConfigurableApplicationContext instance, Identity identity, CommandExecutionSpec spec) {
         return instance.getBean(DispatchCommandUseCase.class)
-                .dispatch(principal(identity), identity.tenant(), identity.id(), command, Instant.now());
+                .dispatch(principal(identity), identity.tenant(), identity.id(), spec, Instant.now());
     }
 
     private static Principal principal(Identity identity) {

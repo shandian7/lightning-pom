@@ -18,8 +18,10 @@ import com.lightningpom.core.docker.DockerRegistryCipher;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PlatformAdminStore;
+import com.lightningpom.core.terminal.TerminalSessionCloser;
 import com.lightningpom.core.usecase.CreateAssetUseCase;
 import com.lightningpom.core.usecase.DeleteAssetUseCase;
+import com.lightningpom.core.usecase.DeleteAssetWithTerminalsUseCase;
 import com.lightningpom.core.usecase.GetAssetUseCase;
 import com.lightningpom.core.usecase.ListAssetFilesUseCase;
 import com.lightningpom.core.usecase.ListAssetsUseCase;
@@ -178,6 +180,16 @@ public class AssetConfiguration {
     @Bean
     DeleteAssetUseCase deleteAssetUseCase(AssetStore assets, AuditRecorder audit, UnitOfWork unitOfWork) {
         return new DeleteAssetUseCase(assets, audit, unitOfWork);
+    }
+
+    /**
+     * The delete and the terminals it closes are one act: the row goes first, the shells follow, and the route
+     * that asks for it reaches neither the store nor the terminal registry.
+     */
+    @Bean
+    DeleteAssetWithTerminalsUseCase deleteAssetWithTerminalsUseCase(
+            DeleteAssetUseCase deleteAsset, TerminalSessionCloser terminals) {
+        return new DeleteAssetWithTerminalsUseCase(deleteAsset, terminals);
     }
 
     @Bean

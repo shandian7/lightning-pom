@@ -40,6 +40,14 @@ export interface CommandRun {
   stderrBytes: number;
   truncated: boolean;
   outputIncomplete: boolean;
+  environmentDropped: boolean;
+  policyId: string | null;
+  cwdRootId: string | null;
+  cwdRelative: string | null;
+  envNames: string[];
+  envSha256: string | null;
+  refusalCode: string | null;
+  refusalField: string | null;
   createdAtEpochMillis: number;
   startedAtEpochMillis: number | null;
   finishedAtEpochMillis: number | null;

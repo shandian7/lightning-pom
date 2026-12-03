@@ -11,6 +11,7 @@ import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
 import java.time.Instant;
 import java.util.Optional;
@@ -210,11 +211,8 @@ public final class FinishBuildReleaseUseCase {
             unitOfWork.run(() ->
                     audit.append(AuditEvent.of(tenant, actor, VERB, AuditTargets.RELEASE + releaseId, detail, now)));
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + VERB + " releaseId=" + releaseId + " tenant=" + tenant + " cause="
-                            + rolledBack.getClass().getSimpleName() + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps, LOG, "action=" + VERB + " releaseId=" + releaseId + " tenant=" + tenant, rolledBack);
         }
     }
 

@@ -31,7 +31,7 @@ import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.AbortCommandUseCase;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
 import com.lightningpom.credential.Ed25519;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.Heartbeat;
 import com.lightningpom.protocol.HelloAck;
@@ -119,7 +119,8 @@ class AgentSessionEndToEndTest {
                 .orElseThrow(() -> new AssertionError("enrollment was refused"));
 
         URI endpoint = URI.create("ws://localhost:" + port + SessionPaths.AGENT_SESSION);
-        try (AgentSessionClient agent = new AgentSessionClient(endpoint, "web-e2e", publicKey, pair.getPrivate())) {
+        try (AgentSessionClient agent = new AgentSessionClient(
+                endpoint, "web-e2e", publicKey, pair.getPrivate(), ExecRootFixture.enforcing())) {
             HelloAck ack = agent.connect(Duration.ofSeconds(15));
 
             assertEquals(agentId.toString(), ack.credentialId(), "the session must resolve to the enrolled agent");
@@ -132,8 +133,7 @@ class AgentSessionEndToEndTest {
                     new Principal("operator", TenantId.STANDALONE, Set.of(Role.OWNER)),
                     TenantId.STANDALONE,
                     agentId,
-                    new CommandDispatch(
-                            "c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), null, 20_000, Map.of()),
+                    spec("c-" + UUID.randomUUID(), List.of(JAVA_BINARY, "-version"), 20_000),
                     Instant.now());
 
             assertEquals(0, result.exitCode(), "java -version should have run on the agent");
@@ -168,7 +168,7 @@ class AgentSessionEndToEndTest {
                     "an idle agent reports work it is not doing");
 
             String commandId = "c-" + UUID.randomUUID();
-            CommandDispatch slow = new CommandDispatch(
+            CommandExecutionSpec slow = spec(
                     commandId,
                     List.of(
                             JAVA_BINARY,
@@ -176,9 +176,7 @@ class AgentSessionEndToEndTest {
                             System.getProperty("java.class.path"),
                             SleepingCommand.class.getName(),
                             "6"),
-                    null,
-                    60_000,
-                    Map.of());
+                    60_000);
             CompletableFuture<CommandResult> inFlight = CompletableFuture.supplyAsync(() -> dispatch.dispatch(
                     new Principal("operator", TenantId.STANDALONE, Set.of(Role.OWNER)),
                     TenantId.STANDALONE,
@@ -219,7 +217,7 @@ class AgentSessionEndToEndTest {
                     new Principal("operator", TenantId.STANDALONE, Set.of(Role.OWNER)),
                     TenantId.STANDALONE,
                     enrolled.id(),
-                    new CommandDispatch(commandId, List.of(JAVA_BINARY, "-version"), null, 20_000, Map.of()),
+                    spec(commandId, List.of(JAVA_BINARY, "-version"), 20_000),
                     Instant.now());
             assertEquals(0, result.exitCode(), "java -version should have run on the agent");
 
@@ -247,7 +245,7 @@ class AgentSessionEndToEndTest {
         TenantId tenant = new TenantId(UUID.randomUUID());
         try (Enrolled enrolled = enrollAndConnect("web-abort", tenant)) {
             String commandId = "c-" + UUID.randomUUID();
-            CommandDispatch slow = new CommandDispatch(
+            CommandExecutionSpec slow = spec(
                     commandId,
                     List.of(
                             JAVA_BINARY,
@@ -255,9 +253,7 @@ class AgentSessionEndToEndTest {
                             System.getProperty("java.class.path"),
                             SleepingCommand.class.getName(),
                             "30"),
-                    null,
-                    120_000,
-                    Map.of());
+                    120_000);
             Principal operator = new Principal("operator", tenant, Set.of(Role.OWNER));
             CompletableFuture<CommandResult> inFlight = CompletableFuture.supplyAsync(
                     () -> dispatch.dispatch(operator, tenant, enrolled.id(), slow, Instant.now()));
@@ -444,9 +440,14 @@ class AgentSessionEndToEndTest {
         }
     }
 
+    /** A root-less command: no directory was named, which is the shape a saved script sends. */
+    private static CommandExecutionSpec spec(String commandId, List<String> argv, long timeoutMillis) {
+        return new CommandExecutionSpec(commandId, argv, null, null, timeoutMillis, Map.of(), List.of(), null);
+    }
+
     private CompletableFuture<CommandResult> park(
             Enrolled enrolled, TenantId tenant, String commandId, String sleepSeconds) {
-        CommandDispatch slow = new CommandDispatch(
+        CommandExecutionSpec slow = spec(
                 commandId,
                 List.of(
                         JAVA_BINARY,
@@ -454,9 +455,7 @@ class AgentSessionEndToEndTest {
                         System.getProperty("java.class.path"),
                         SleepingCommand.class.getName(),
                         sleepSeconds),
-                null,
-                120_000,
-                Map.of());
+                120_000);
         Principal operator = new Principal("operator", tenant, Set.of(Role.OWNER));
         return CompletableFuture.supplyAsync(
                 () -> dispatch.dispatch(operator, tenant, enrolled.id(), slow, Instant.now()));
@@ -492,7 +491,8 @@ class AgentSessionEndToEndTest {
         AgentId agentId = register.register(digest, publicKey.toHex(), "1.0.0", now)
                 .orElseThrow(() -> new AssertionError("enrollment was refused"));
         URI endpoint = URI.create("ws://localhost:" + port + SessionPaths.AGENT_SESSION);
-        AgentSessionClient agent = new AgentSessionClient(endpoint, name, publicKey, pair.getPrivate());
+        AgentSessionClient agent =
+                new AgentSessionClient(endpoint, name, publicKey, pair.getPrivate(), ExecRootFixture.enforcing());
         agent.connect(Duration.ofSeconds(15));
         return new Enrolled(agent, agentId);
     }

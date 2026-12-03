@@ -62,6 +62,73 @@ RestartSec=10
 - 明文 `ws://` 仅允许回环地址；跨主机一律 `wss://`。
 - 安装步骤按单元头部注释：替换占位符 → 拷到 `/etc/systemd/system/` → `daemon-reload` → `enable --now`。
 
+### 2.1 agent：执行边界与宿主加固
+
+agent 的单元模板是 `next-dist/src/main/distribution/bin/agent/lightningpom-agent.service`，头部注释是安装步骤。
+可选开关以注释形式列在单元里，取消注释即生效，名字与 `AgentSettings` 读的完全一致。
+
+**第一次部署先把执行根写进单元**（例如 `Environment="LIGHTNINGPOM_AGENT_EXEC_ROOTS=build=/srv/build"`），再启动服务：
+默认模式是 `enforce`，没有根就没有放行，这是刻意的——一个还没说清"工作可以在哪跑"的机器，答案只能是拒绝启动。
+
+| 变量 | 作用 | 默认 |
+| --- | --- | --- |
+| `LIGHTNINGPOM_AGENT_EXEC_ROOTS` | 命令允许运行的本机目录，形如 `build=/srv/build,release=/srv/release`：id 上线，路径留本机 | 空 |
+| `LIGHTNINGPOM_AGENT_EXEC_POLICY` | `shadow` 只判定并记录、照旧执行；`enforce` 判定即拒绝 | `enforce` |
+| `LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL` | shadow 的日落日期，过期后 agent 拒绝以 shadow 启动 | 空 |
+| `LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE` | 允许安装比当前版本更旧的升级包 | `false` |
+
+三条硬规则：
+
+1. 默认就是 `enforce`，而 `enforce` 没有执行根时 agent **启动即拒绝**——所以安装时的顺序是：先配执行根，再启服务。
+2. 想先看"哪些会被拒"再开拒，用 `shadow`；它必须带日落日期，过期后同样拒绝启动。影子模式是过渡态，不是长期状态。
+3. 执行根的属主必须是 agent 用户或 root，且组与其他不可写；共享构建目录只能在该根上显式标记
+   `allowShared`，并且会进审计。
+
+宿主加固写在单元的 `[Service]` 段，随包生效：
+
+| 项 | 值 | 作用 |
+| --- | --- | --- |
+| `UMask` | `0077` | 命令写出的文件默认只有属主可读 |
+| `KillMode` | `control-group` | 停服务时连同命令派生出的整个进程组一起结束 |
+| `TimeoutStopSec` | `20` | 到点未退出直接 SIGKILL |
+| `LimitCORE` | `0` | 核心转储可能含密钥，关闭 |
+| `PrivateTmp` | `yes` | 每个服务一份私有 `/tmp` |
+| `RestrictSUIDSGID` | `yes` | 禁止创建 setuid/setgid 文件 |
+| `LockPersonality` | `yes` | 锁定执行域 |
+| `CapabilityBoundingSet` | 空 | 丢弃全部 capability |
+
+两项**故意没有写进单元**：
+
+- `NoNewPrivileges=yes` 与默认的 `sudo systemctl restart` 互斥：sudo 是 setuid 二进制，而 NNP 正是要挡这个。
+  换成不经过 setuid 的重启路径即可，步骤见下。
+- `ProtectSystem=strict` / `ProtectHome=read-only` 同时会限制执行根能落在哪。等这台机器的执行根定下来再按需打开，
+  并把 agent 自己的数据与 run 目录加进 `ReadWritePaths=`。
+
+#### 在 NoNewPrivileges 下重启（polkit 路径）
+
+包内的 `bin/` 带了两份数据文件和一份开关配合使用：
+
+```bash
+APP_HOME=/opt/lightningpom
+
+# 1. polkit 规则：只放行 agent 账号对这一个单元的 stop/start/restart，别的照旧走 polkit 默认
+sed "s/REPLACE_ME_WITH_THE_AGENT_USER/lightningpom/" \
+  "$APP_HOME/bin/50-lightningpom-agent.rules" > /etc/polkit-1/rules.d/50-lightningpom-agent.rules
+chmod 0644 /etc/polkit-1/rules.d/50-lightningpom-agent.rules
+
+# 2. drop-in：打开 NoNewPrivileges
+install -d /etc/systemd/system/lightningpom-agent.service.d
+install -m 0644 "$APP_HOME/bin/no-new-privileges.conf" \
+  /etc/systemd/system/lightningpom-agent.service.d/
+
+# 3. 让升级助手走不经过 sudo 的重启路径
+#    Environment="LIGHTNINGPOM_AGENT_SERVICE_MANAGER=systemd-polkit"
+systemctl daemon-reload && systemctl restart lightningpom-agent
+```
+
+这个模式下 `--serviceManagerPrefix` 会被忽略。如果还留着 `sudo`，助手会调 `sudo systemctl`，NNP 让它失败，
+升级以 `LOCAL_FAILED stop-failed` 结束并回滚——不会静默留在旧版本。
+
 ## 3. 形态 B：容器（Compose）
 
 仓库根目录 `compose.yaml` + `Dockerfile` 提供单控制面容器，数据全在命名卷 `lightningpom-data`（挂 `/data`）。

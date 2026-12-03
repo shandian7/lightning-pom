@@ -82,7 +82,7 @@ class ViewBuildReleaseStepsUseCaseTest {
     }
 
     @Test
-    void theLimitIsBoundedAndANegativeCursorStartsAtTheBeginning() {
+    void theWindowIsRefusedBeyondTheCeilingAndANegativeCursorStartsAtTheBeginning() {
         Fixture fixture = new Fixture();
         fixture.steps.add(fixture.step(null, BuildReleaseStepKind.PULL, BuildReleaseStepStatus.SUCCEEDED));
 
@@ -90,8 +90,14 @@ class ViewBuildReleaseStepsUseCaseTest {
         assertEquals(200, fixture.steps.lastLimit, "zero means the default page");
         assertEquals(0, fixture.steps.lastAfter, "a negative cursor asks for the first page");
 
-        fixture.useCase.steps(OPERATOR, TENANT, CONFIG, RUN, fixture.batch.id(), null, 0, 10_000);
-        assertEquals(1000, fixture.steps.lastLimit, "the ceiling is 1000");
+        fixture.useCase.steps(OPERATOR, TENANT, CONFIG, RUN, fixture.batch.id(), null, 0, 200);
+        assertEquals(200, fixture.steps.lastLimit, "the ceiling is the page size every list read uses");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fixture.useCase.steps(OPERATOR, TENANT, CONFIG, RUN, fixture.batch.id(), null, 0, 10_000),
+                "a capped answer to 'give me 5000' is the same lie as an unbounded one");
+        assertEquals(200, fixture.steps.lastLimit, "the refused window read nothing");
     }
 
     @Test

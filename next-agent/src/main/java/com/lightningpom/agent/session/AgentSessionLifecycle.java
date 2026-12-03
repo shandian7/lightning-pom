@@ -86,6 +86,41 @@ final class AgentSessionLifecycle {
             UpgradeConfig upgradeConfig,
             Consumer<String> warningSink,
             Consumer<String> recoverySink) {
+        this(
+                endpoint,
+                agentName,
+                publicKey,
+                privateKey,
+                files,
+                docker,
+                swarm,
+                build,
+                serviceLogs,
+                serviceState,
+                upgradeConfig,
+                warningSink,
+                recoverySink,
+                com.lightningpom.agent.exec.ExecutionPolicy.shadowing(
+                        com.lightningpom.agent.exec.ExecRoots.disabled(),
+                        com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
+                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+    }
+
+    AgentSessionLifecycle(
+            URI endpoint,
+            String agentName,
+            OpaqueBytes publicKey,
+            PrivateKey privateKey,
+            AgentFileRoles files,
+            DockerDaemon docker,
+            DockerSwarmDaemon swarm,
+            BuildDaemon build,
+            ServiceLogStore serviceLogs,
+            ServiceStateStore serviceState,
+            UpgradeConfig upgradeConfig,
+            Consumer<String> warningSink,
+            Consumer<String> recoverySink,
+            com.lightningpom.agent.exec.ExecutionPolicy policy) {
         this.endpoint = endpoint;
         this.agentName = agentName;
         this.publicKey = publicKey;
@@ -107,7 +142,8 @@ final class AgentSessionLifecycle {
                 serviceState,
                 upgradeConfig,
                 this::acknowledge,
-                this::reject);
+                this::reject,
+                policy);
     }
 
     /**
@@ -343,6 +379,12 @@ final class AgentSessionLifecycle {
             // A local anchor is configured and staging is writable: this machine can verify and install a
             // signed package. An agent without the key never claims it, so an offer is refused at the open.
             advertised.add("agent.upgrade");
+        }
+        if (dispatcher.advertisesExecPolicy()) {
+            // Local roots and an enforcing policy are both in place: the machine can be sent a root-scoped
+            // dispatch and will refuse anything outside what the operator declared. Until then the control
+            // plane refuses the dispatch by name rather than assuming a boundary the machine never stated.
+            advertised.add("exec.policy");
         }
         return List.copyOf(advertised);
     }

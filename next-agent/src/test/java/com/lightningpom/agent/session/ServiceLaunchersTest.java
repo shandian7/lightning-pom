@@ -1,6 +1,7 @@
 package com.lightningpom.agent.session;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,80 @@ class ServiceLaunchersTest {
     void tokenizeRefusesAnUnclosedQuote() {
         assertThrows(IllegalArgumentException.class, () -> ServiceLaunchers.tokenize("-Dx=\"abc"));
         assertThrows(IllegalArgumentException.class, () -> ServiceLaunchers.tokenize("it's"));
+    }
+
+    /**
+     * The bypass this closes: before the policy was wired into the service channel, {@code /etc} went straight
+     * into {@code builder.directory(...)} and a service definition could start a process there. Enforce mode
+     * must refuse it before anything is spawned - not log, not fall back.
+     */
+    @Test
+    void anEnforcingPolicyRefusesAServiceDirectoryOutsideTheRoots() throws java.io.IOException {
+        java.nio.file.Path root = java.nio.file.Files.createTempDirectory("lp-svc-root");
+        try {
+            ServiceDefinitionPayload definition = new ServiceDefinitionPayload(
+                    SERVICE,
+                    AGENT,
+                    "svc",
+                    ServiceRunMode.FILE,
+                    null,
+                    null,
+                    null,
+                    "true",
+                    null,
+                    "/etc",
+                    Map.of(),
+                    ServiceRestartPolicy.NEVER,
+                    false,
+                    1024,
+                    1,
+                    1);
+            com.lightningpom.agent.exec.ExecutionPolicy policy = com.lightningpom.agent.exec.ExecutionPolicy.enforcing(
+                    com.lightningpom.agent.exec.ExecRoots.parse("work=" + root),
+                    com.lightningpom.agent.exec.ExecutionEnvironment.baseline());
+
+            com.lightningpom.agent.exec.CommandRefusedException refused = assertThrows(
+                    com.lightningpom.agent.exec.CommandRefusedException.class,
+                    () -> ServiceLaunchers.start(definition, policy));
+
+            assertEquals("EXEC_PATH_ESCAPE", refused.code());
+            assertEquals("workingDirectory", refused.field());
+        } finally {
+            try {
+                java.nio.file.Files.deleteIfExists(root);
+            } catch (java.io.IOException ignored) {
+                // the sandbox may refuse the unlink; the assertions do not depend on it
+            }
+        }
+    }
+
+    /**
+     * The launcher's directory is the decision's directory, not the definition's string. A resolved root that
+     * differs from the declared path (a symlinked root, say) must be the one the child receives.
+     */
+    @Test
+    void theLauncherTakesItsDirectoryFromTheDecision() throws java.io.IOException {
+        java.nio.file.Path root = java.nio.file.Files.createTempDirectory("lp-svc-decision");
+        try {
+            com.lightningpom.agent.exec.ExecutionPolicy policy = com.lightningpom.agent.exec.ExecutionPolicy.enforcing(
+                    com.lightningpom.agent.exec.ExecRoots.parse("work=" + root),
+                    com.lightningpom.agent.exec.ExecutionEnvironment.baseline());
+            com.lightningpom.agent.exec.ExecutionPolicy.Decision decision =
+                    policy.decide(root.toString(), Map.of("BUILD_ID", "7"));
+
+            ProcessBuilder builder =
+                    com.lightningpom.agent.exec.ProcessLauncher.builder(List.of("sh", "-c", "true"), decision);
+
+            assertEquals(root.toFile().getCanonicalFile(), builder.directory().getCanonicalFile());
+            assertEquals("7", builder.environment().get("BUILD_ID"));
+            assertFalse(builder.environment().containsKey("LIGHTNINGPOM_AGENT_ENROLLMENT_CODE"));
+        } finally {
+            try {
+                java.nio.file.Files.deleteIfExists(root);
+            } catch (java.io.IOException ignored) {
+                // the sandbox may refuse the unlink; the assertions do not depend on it
+            }
+        }
     }
 
     @Test

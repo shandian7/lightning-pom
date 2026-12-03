@@ -18,6 +18,14 @@ function run(overrides: Partial<CommandRun> = {}): CommandRun {
     stderrBytes: 0,
     truncated: false,
     outputIncomplete: false,
+    environmentDropped: false,
+    policyId: null,
+    cwdRootId: null,
+    cwdRelative: null,
+    envNames: [],
+    envSha256: null,
+    refusalCode: null,
+    refusalField: null,
     createdAtEpochMillis: 1,
     startedAtEpochMillis: 1,
     finishedAtEpochMillis: 2,
@@ -58,5 +66,19 @@ describe('the command result view', () => {
     expect(screen.getByText('超时')).toBeTruthy();
     expect(screen.getByText('输出被截断')).toBeTruthy();
     expect(screen.queryByText('完整')).toBeNull();
+  });
+
+  it('names the refusal code so a denied command reads as one, not as a crash', () => {
+    render(
+      <ResultView
+        result={run({
+          status: 'FAILED',
+          failureReason: 'POLICY_REFUSED:EXEC_PATH_OUTSIDE_ROOTS',
+          refusalCode: 'EXEC_PATH_OUTSIDE_ROOTS',
+          refusalField: 'workingDirectory',
+        })}
+      />,
+    );
+    expect(screen.getByText('被拒绝：EXEC_PATH_OUTSIDE_ROOTS')).toBeTruthy();
   });
 });

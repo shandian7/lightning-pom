@@ -366,6 +366,13 @@
                   number without testing anything new.
                 -->
                 <jacoco.bundle.line.minimum>0.79</jacoco.bundle.line.minimum>
+                <!--
+                  The same JVMs also boot ClusterConfigOnNacosTest, which needs the config client on to talk to a
+                  live server; every other suite here wants it off so a green machine needs no server. The real
+                  nacos gate passes -Dlightningpom.test.nacos.enabled=true (tools/real-engines.sh), and leaving
+                  the default false keeps that opt-in rather than letting one external service into the build.
+                -->
+                <lightningpom.test.nacos.enabled>false</lightningpom.test.nacos.enabled>
             </properties>
             <dependencies>
                 <dependency>
@@ -432,7 +439,7 @@
                                 claim in StandaloneAssemblyTest, which steps aside rather than pretending.
                             -->
                             <systemPropertyVariables>
-                                <spring.cloud.nacos.config.enabled>false</spring.cloud.nacos.config.enabled>
+                                <spring.cloud.nacos.config.enabled>${lightningpom.test.nacos.enabled}</spring.cloud.nacos.config.enabled>
                             </systemPropertyVariables>
                         </configuration>
                     </plugin>

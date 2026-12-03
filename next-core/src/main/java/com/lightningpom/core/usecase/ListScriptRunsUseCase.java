@@ -21,14 +21,20 @@ import java.util.UUID;
  * authorization is {@code READ_SCRIPTS}, so the monitoring role can follow a script's outcome without being
  * able to run anything.
  *
- * <p>The limit is a window, not a promise of completeness: the caller is told how many rows it may read, and
- * a request beyond the ceiling is clamped rather than refused. A history that silently returned everything
- * would make the response size a property of how often the script ran.
+ * <p>The limit is a window, not a promise of completeness: the caller is told how many rows it may read, and a
+ * request beyond the ceiling is refused rather than capped. A history that silently returned everything would
+ * make the response size a property of how often the script ran, and a capped answer to "give me 5000" is the
+ * same lie as an unbounded one - the reader cannot tell what they did not receive.
  */
 public final class ListScriptRunsUseCase {
 
     public static final int DEFAULT_LIMIT = 50;
-    public static final int MAX_LIMIT = 200;
+
+    /**
+     * The ceiling on one history read: {@link PageRequest}'s own, because a window and a page are the same
+     * request in two shapes and the platform answers both with one number.
+     */
+    public static final int MAX_LIMIT = PageRequest.MAX_SIZE;
 
     private final ScriptStore scripts;
     private final ScriptRunStore runs;
@@ -44,8 +50,21 @@ public final class ListScriptRunsUseCase {
                 .orElseThrow(() -> new ScriptNotFoundException("no script " + scriptId + " for this tenant"));
         RoleBasedAuthorizer.requireRow(
                 caller, Action.READ_SCRIPTS, ResourceType.SCRIPT, script.id(), script.createdBy());
-        int bounded = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
-        return runs.list(caller.tenant(), scriptId, bounded);
+        return runs.list(caller.tenant(), scriptId, bounded(limit));
+    }
+
+    /**
+     * The window the caller asked for. Zero (or less) means the caller named no size and gets the default;
+     * a size past the ceiling is refused, never capped.
+     */
+    private static int bounded(int limit) {
+        if (limit <= 0) {
+            return DEFAULT_LIMIT;
+        }
+        if (limit > MAX_LIMIT) {
+            throw new IllegalArgumentException("limit must be between 1 and " + MAX_LIMIT + ", got " + limit);
+        }
+        return limit;
     }
 
     /** One page of the same history (D2); the parent script's row scope gates the whole page. */

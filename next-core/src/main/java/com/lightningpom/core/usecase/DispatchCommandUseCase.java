@@ -9,8 +9,10 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.CommandOutputSink;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.CommandGuardPolicy;
@@ -18,9 +20,11 @@ import com.lightningpom.core.security.CommandRejectedException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -81,8 +85,11 @@ public final class DispatchCommandUseCase {
         this.guard = guard;
     }
 
-    public CommandResult dispatch(Principal caller, TenantId tenant, AgentId id, CommandDispatch command, Instant now) {
-        return dispatch(caller, tenant, id, command, now, null);
+    public CommandResult dispatch(
+            Principal caller, TenantId tenant, AgentId id, CommandExecutionSpec spec, Instant now) {
+        // The subject here is null on purpose: this path prints the argv, because the caller has no stored
+        // template whose credentials would be exposed by it. Only a caller that does (a script) names a subject.
+        return dispatch(caller, tenant, id, spec, now, null, null);
     }
 
     /**
@@ -95,15 +102,10 @@ public final class DispatchCommandUseCase {
      * before the machine lookup, so a role that may not dispatch learns nothing about the fleet.
      */
     public CommandResult dispatch(
-            Principal caller, TenantId tenant, AgentId id, CommandDispatch command, Instant now, String auditSubject) {
-        return dispatch(caller, tenant, id, command, now, auditSubject, null);
-    }
-
-    public CommandResult dispatch(
             Principal caller,
             TenantId tenant,
             AgentId id,
-            CommandDispatch command,
+            CommandExecutionSpec spec,
             Instant now,
             String auditSubject,
             CommandOutputSink outputSink) {
@@ -119,13 +121,21 @@ public final class DispatchCommandUseCase {
         // The optional deny policy (P2#15) is a speed bump, not a boundary - RBAC and the row check above
         // already passed. A hit never reaches the machine and is recorded with the reason, so a fat-fingered
         // `mkfs` shows up as a refused event rather than a silent no-op or a successful dispatch.
-        Optional<String> refusal = guard.refusal(command.argv());
+        Optional<String> refusal = guard.refusal(spec.argv());
         if (refusal.isPresent()) {
-            recordRefusal(tenant, caller, id, command, auditSubject, refusal.get(), now);
+            recordRefusal(tenant, caller, id, spec, auditSubject, refusal.get(), now);
             throw new CommandRejectedException(refusal.get());
         }
 
-        CommandResult result = gateway.dispatch(agent, command);
+        CommandResult result;
+        try {
+            result = gateway.dispatch(agent, spec);
+        } catch (CommandRefusedException refused) {
+            // The machine refused it, which is a decision and not a gap: nothing ran, so there is no
+            // "executed but not recorded" to fear. The audit says so with the code the machine gave.
+            recordRefusal(tenant, caller, id, spec, auditSubject, refused.code(), now);
+            throw refused;
+        }
         if (outputSink != null) {
             try {
                 for (var output : result.outputs()) {
@@ -135,38 +145,43 @@ public final class DispatchCommandUseCase {
             } catch (RuntimeException outputFailed) {
                 LOG.log(
                         System.Logger.Level.ERROR,
-                        "AUDIT_GAP action=command.output commandId=" + command.commandId() + " agentId=" + id
-                                + " cause=" + outputFailed.getClass().getSimpleName(),
+                        "AUDIT_GAP action=command.output commandId=" + spec.commandId() + " agentId=" + id + " cause="
+                                + outputFailed.getClass().getSimpleName(),
                         outputFailed);
             }
         }
 
+        recordOutcome(tenant, caller, id, spec.commandId(), result, describe(spec, result, auditSubject), now);
+        return result;
+    }
+
+    /**
+     * The bookkeeping after a command really ran. One catch for both dispatch shapes: a second copy would be a
+     * second place to forget the gap counter, and it would move the module past its visible-catch ceiling.
+     */
+    private void recordOutcome(
+            TenantId tenant,
+            Principal caller,
+            AgentId id,
+            String commandId,
+            CommandResult result,
+            String detail,
+            Instant now) {
+        String checkedDetail = AuditDetails.checked(detail);
         try {
             unitOfWork.run(() -> {
                 agents.markSeen(tenant, id, now);
-                audit.append(AuditEvent.of(
-                        tenant,
-                        caller.id(),
-                        ACTION,
-                        AuditTargets.AGENT + id,
-                        describe(command, result, auditSubject),
-                        now));
+                audit.append(AuditEvent.of(tenant, caller.id(), ACTION, AuditTargets.AGENT + id, checkedDetail, now));
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // Structured, bounded, and free of the argv: this line is the only evidence the loss happened.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + ACTION
-                            + " commandId=" + command.commandId()
-                            + " agentId=" + id
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps,
+                    LOG,
+                    "action=" + ACTION + " commandId=" + commandId + " agentId=" + id + " tenant=" + tenant,
+                    rolledBack);
         }
-
-        return result;
     }
 
     /** Writes the refusal on its own; unlike a dispatched command nothing ran, so there is no gap to fear. */
@@ -174,13 +189,17 @@ public final class DispatchCommandUseCase {
             TenantId tenant,
             Principal caller,
             AgentId id,
-            CommandDispatch command,
+            CommandExecutionSpec spec,
             String auditSubject,
             String reason,
             Instant now) {
-        String detail = "commandId=" + command.commandId()
+        String detail = "commandId=" + spec.commandId()
                 + " reason=" + reason
-                + (auditSubject == null ? " argv=" + command.argv() : " argvRedacted=" + auditSubject);
+                + " cwd=" + directory(spec)
+                + " envNames=" + names(null, spec.environment())
+                + " policy=" + orUnknown(spec.policyId())
+                + " decision=refuse:" + reason
+                + (auditSubject == null ? " argv=" + spec.argv() : " argvRedacted=" + auditSubject);
         // No AUDIT_GAP catch here on purpose: a refused command never ran, so there is no "executed but
         // unaudited" window to worry about. If the row cannot be written the refusal propagates and the
         // command run is marked failed by the caller - which is honest, unlike recording a gap for an
@@ -192,15 +211,55 @@ public final class DispatchCommandUseCase {
         });
     }
 
-    private static String describe(CommandDispatch command, CommandResult result, String auditSubject) {
-        String detail = "commandId=" + command.commandId()
+    /**
+     * The directory as the request named it: a root id and a path inside it. A request that named no root says
+     * {@code unrooted} rather than printing two placeholders - the absence of a boundary is the fact an operator
+     * reading the row needs, and it must not read as a directory called "unknown".
+     */
+    private static String directory(CommandExecutionSpec spec) {
+        if (spec.rootId() == null || spec.rootId().isBlank()) {
+            return "unrooted";
+        }
+        return spec.rootId() + "/" + orUnknown(spec.relativePath(), ".");
+    }
+
+    /** The subject: a root id and relative path instead of a directory the peer chose. */
+    private static String describe(CommandExecutionSpec spec, CommandResult result, String auditSubject) {
+        String detail = "commandId=" + spec.commandId()
                 + " exit=" + result.exitCode()
                 + " stdoutBytes=" + result.stdoutBytes()
                 + " stderrBytes=" + result.stderrBytes()
                 + " truncated=" + result.truncated()
                 + " outputIncomplete=" + result.outputIncomplete()
                 + " timedOut=" + result.timedOut()
-                + (auditSubject == null ? " argv=" + command.argv() : " argvRedacted=" + auditSubject);
+                + " cwd=" + directory(spec)
+                + " envNames=" + names(result.envNames(), spec.environment())
+                + " envDigest=" + orUnknown(result.envSha256())
+                + " policy=" + orUnknown(result.policyId(), spec.policyId())
+                + " decision=" + decision(result)
+                + (auditSubject == null ? " argv=" + spec.argv() : " argvRedacted=" + auditSubject);
         return AuditDetails.checked(detail);
+    }
+
+    /** Names only: a value is the part a peer controls and the part an audit must not keep. */
+    private static String names(List<String> proven, Map<String, String> requested) {
+        List<String> names = proven == null || proven.isEmpty()
+                ? (requested == null
+                        ? List.of()
+                        : requested.keySet().stream().sorted().toList())
+                : proven;
+        return names.toString();
+    }
+
+    private static String decision(CommandResult result) {
+        return result.refusalCode() == null ? "allow" : "would-refuse:" + result.refusalCode();
+    }
+
+    private static String orUnknown(String value) {
+        return value == null || value.isBlank() ? "unknown" : value;
+    }
+
+    private static String orUnknown(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 }

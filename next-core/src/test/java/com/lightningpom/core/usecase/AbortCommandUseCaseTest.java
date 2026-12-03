@@ -15,7 +15,7 @@ import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -160,7 +160,7 @@ class AbortCommandUseCaseTest {
         }
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             throw new UnsupportedOperationException();
         }
 

@@ -1,5 +1,6 @@
 package com.lightningpom.agent.session;
 
+import com.lightningpom.agent.exec.ExecutionPolicy;
 import com.lightningpom.agent.file.AgentFileRoles;
 import com.lightningpom.agent.file.ServiceLogStore;
 import com.lightningpom.agent.file.ServiceStateStore;
@@ -55,12 +56,66 @@ public final class AgentSessionClient implements AutoCloseable {
     private final AgentSessionLifecycle lifecycle;
 
     public AgentSessionClient(URI endpoint, String agentName, OpaqueBytes publicKey, PrivateKey privateKey) {
-        this(endpoint, agentName, publicKey, privateKey, AgentFileRoles.disabled(), null);
+        this(endpoint, agentName, publicKey, privateKey, AgentFileRoles.disabled(), (DockerDaemon) null);
     }
 
     public AgentSessionClient(
             URI endpoint, String agentName, OpaqueBytes publicKey, PrivateKey privateKey, AgentFileRoles files) {
-        this(endpoint, agentName, publicKey, privateKey, files, null);
+        this(endpoint, agentName, publicKey, privateKey, files, (DockerDaemon) null);
+    }
+
+    /**
+     * The execution policy door for a client that has nothing else to advertise: these are the roots and the
+     * mode this machine actually enforces, and no daemons exist. Every other caller keeps the observe-only
+     * default, which is why a session that may be sent a root-scoped dispatch says so here rather than on the
+     * wire - a peer cannot ask for the capability, and a machine that has not configured it must not claim it.
+     */
+    public AgentSessionClient(
+            URI endpoint, String agentName, OpaqueBytes publicKey, PrivateKey privateKey, ExecutionPolicy policy) {
+        this(
+                endpoint,
+                agentName,
+                publicKey,
+                privateKey,
+                AgentFileRoles.disabled(),
+                null,
+                null,
+                null,
+                ServiceLogStore.disabled(),
+                ServiceStateStore.disabled(),
+                null,
+                message -> LOG.log(System.Logger.Level.WARNING, message),
+                message -> LOG.log(System.Logger.Level.INFO, message),
+                policy);
+    }
+
+    /**
+     * The two doors a file-transfer client needs: the roots it may read and write, and the execution policy
+     * that decides where a command may run. No daemons exist, so nothing else is advertised - and a dispatch
+     * arrives only because this machine said it has roots and enforces them.
+     */
+    public AgentSessionClient(
+            URI endpoint,
+            String agentName,
+            OpaqueBytes publicKey,
+            PrivateKey privateKey,
+            AgentFileRoles files,
+            ExecutionPolicy policy) {
+        this(
+                endpoint,
+                agentName,
+                publicKey,
+                privateKey,
+                files,
+                null,
+                null,
+                null,
+                ServiceLogStore.disabled(),
+                ServiceStateStore.disabled(),
+                null,
+                message -> LOG.log(System.Logger.Level.WARNING, message),
+                message -> LOG.log(System.Logger.Level.INFO, message),
+                policy);
     }
 
     /** A non-null daemon is the capability: the agent only advertises what it can actually ask. */
@@ -268,6 +323,46 @@ public final class AgentSessionClient implements AutoCloseable {
             UpgradeConfig upgradeConfig,
             Consumer<String> warningSink,
             Consumer<String> recoverySink) {
+        this(
+                endpoint,
+                agentName,
+                publicKey,
+                privateKey,
+                files,
+                docker,
+                build,
+                swarm,
+                serviceLogs,
+                serviceState,
+                upgradeConfig,
+                warningSink,
+                recoverySink,
+                com.lightningpom.agent.exec.ExecutionPolicy.shadowing(
+                        com.lightningpom.agent.exec.ExecRoots.disabled(),
+                        com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
+                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+    }
+
+    /**
+     * The execution policy door: the daemon passes the policy built from its own local settings; every other
+     * caller keeps the observe-only default. No peer on the wire can reach this constructor, which is why the
+     * roots and the mode stay a decision this machine makes rather than one a session can negotiate.
+     */
+    public AgentSessionClient(
+            URI endpoint,
+            String agentName,
+            OpaqueBytes publicKey,
+            PrivateKey privateKey,
+            AgentFileRoles files,
+            DockerDaemon docker,
+            BuildDaemon build,
+            DockerSwarmDaemon swarm,
+            ServiceLogStore serviceLogs,
+            ServiceStateStore serviceState,
+            UpgradeConfig upgradeConfig,
+            Consumer<String> warningSink,
+            Consumer<String> recoverySink,
+            ExecutionPolicy policy) {
         this.lifecycle = new AgentSessionLifecycle(
                 endpoint,
                 agentName,
@@ -281,7 +376,8 @@ public final class AgentSessionClient implements AutoCloseable {
                 serviceState,
                 upgradeConfig,
                 Objects.requireNonNull(warningSink, "warningSink"),
-                Objects.requireNonNull(recoverySink, "recoverySink"));
+                Objects.requireNonNull(recoverySink, "recoverySink"),
+                Objects.requireNonNull(policy, "policy"));
     }
 
     /**
@@ -314,6 +410,41 @@ public final class AgentSessionClient implements AutoCloseable {
                 upgradeConfig,
                 message -> LOG.log(System.Logger.Level.WARNING, message),
                 message -> LOG.log(System.Logger.Level.INFO, message));
+    }
+
+    /**
+     * The execution policy door, in the shape the daemon uses: it passes the policy built from its own local
+     * settings while every other caller keeps the observe-only default. Roots and mode are a decision this
+     * machine makes; no frame on the wire can reach this constructor.
+     */
+    public AgentSessionClient(
+            URI endpoint,
+            String agentName,
+            OpaqueBytes publicKey,
+            PrivateKey privateKey,
+            AgentFileRoles files,
+            DockerDaemon docker,
+            BuildDaemon build,
+            DockerSwarmDaemon swarm,
+            ServiceLogStore serviceLogs,
+            ServiceStateStore serviceState,
+            UpgradeConfig upgradeConfig,
+            ExecutionPolicy policy) {
+        this(
+                endpoint,
+                agentName,
+                publicKey,
+                privateKey,
+                files,
+                docker,
+                build,
+                swarm,
+                serviceLogs,
+                serviceState,
+                upgradeConfig,
+                message -> LOG.log(System.Logger.Level.WARNING, message),
+                message -> LOG.log(System.Logger.Level.INFO, message),
+                policy);
     }
 
     /**

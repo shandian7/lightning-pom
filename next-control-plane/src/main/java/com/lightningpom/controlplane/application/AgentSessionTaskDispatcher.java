@@ -15,7 +15,7 @@ import com.lightningpom.core.port.AgentSessionTaskStore.Type;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Clock;
 import java.time.Instant;
@@ -133,9 +133,9 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
             }
         }
         try {
-            CommandDispatch command =
-                    mapper.readValue(cipher.open(task.metadata(), task.payload()), CommandDispatch.class);
-            return new Prepared(command.timeoutMillis() + SLACK_MILLIS + 5_000, command, null, null);
+            CommandExecutionSpec spec =
+                    mapper.readValue(cipher.open(task.metadata(), task.payload()), CommandExecutionSpec.class);
+            return new Prepared(spec.timeoutMillis() + SLACK_MILLIS + 5_000, spec, null, null);
         } catch (JacksonException | IllegalStateException | IllegalArgumentException failed) {
             return new Prepared(defaultLeaseMillis, null, null, failed);
         }
@@ -167,7 +167,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         }
 
         try {
-            CommandResult result = local.dispatch(agent.get(), prepared.command());
+            CommandResult result = local.dispatch(agent.get(), prepared.spec());
             String plaintext = mapper.writeValueAsString(result);
             tasks.succeed(task.id(), instanceId, cipher.seal(task.metadata(), plaintext), clock.instant());
         } catch (CommandTimedOutException _) {
@@ -186,5 +186,5 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         workers.shutdownNow();
     }
 
-    private record Prepared(long leaseMillis, CommandDispatch command, String reason, RuntimeException failure) {}
+    private record Prepared(long leaseMillis, CommandExecutionSpec spec, String reason, RuntimeException failure) {}
 }

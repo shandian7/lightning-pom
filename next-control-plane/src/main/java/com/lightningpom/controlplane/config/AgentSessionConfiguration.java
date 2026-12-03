@@ -318,8 +318,12 @@ public class AgentSessionConfiguration {
 
     @Bean
     StartCommandRunUseCase startCommandRunUseCase(
-            AgentStore agents, DispatchCommandUseCase dispatch, CommandRunStore runs, CommandRunExecutor executor) {
-        return new StartCommandRunUseCase(agents, dispatch, runs, executor);
+            AgentStore agents,
+            DispatchCommandUseCase dispatch,
+            CommandRunStore runs,
+            CommandRunExecutor executor,
+            Clock clock) {
+        return new StartCommandRunUseCase(agents, dispatch, runs, executor, clock);
     }
 
     @Bean

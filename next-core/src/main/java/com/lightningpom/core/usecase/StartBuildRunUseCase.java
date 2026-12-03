@@ -26,6 +26,7 @@ import com.lightningpom.core.docker.DockerRegistryCredentials;
 import com.lightningpom.core.docker.DockerRegistryNotFoundException;
 import com.lightningpom.core.docker.DockerRegistryStore;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptTemplate;
@@ -334,11 +335,8 @@ public final class StartBuildRunUseCase {
         } catch (RuntimeException rolledBack) {
             // The machine was already asked; a rolled-back append is an event the chain cannot see. The same
             // structured tick and sentence DispatchCommandUseCase writes, for the same reason.
-            auditGaps.record();
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + VERB + " runId=" + runId + " tenant=" + tenant + " cause="
-                            + rolledBack.getClass().getSimpleName() + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps, LOG, "action=" + VERB + " runId=" + runId + " tenant=" + tenant, rolledBack);
         }
         return runs.find(tenant, runId).orElse(run);
     }

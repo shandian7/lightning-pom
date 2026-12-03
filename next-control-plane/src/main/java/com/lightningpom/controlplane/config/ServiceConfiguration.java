@@ -20,6 +20,7 @@ import com.lightningpom.core.usecase.GetServiceRuntimeUseCase;
 import com.lightningpom.core.usecase.GetServiceUseCase;
 import com.lightningpom.core.usecase.ListServicesUseCase;
 import com.lightningpom.core.usecase.ReadServiceLogsUseCase;
+import com.lightningpom.core.usecase.ReadServiceRuntimeUseCase;
 import com.lightningpom.core.usecase.ReconcileServicesUseCase;
 import com.lightningpom.core.usecase.RecordServiceRuntimeUseCase;
 import com.lightningpom.core.usecase.RestartServiceUseCase;
@@ -74,6 +75,15 @@ public class ServiceConfiguration {
     @Bean
     GetServiceRuntimeUseCase getServiceRuntimeUseCase(ServiceRuntimeStore runtimes) {
         return new GetServiceRuntimeUseCase(runtimes);
+    }
+
+    /**
+     * The runtime mirror as the caller may read it: the tenant comes from the caller, never from the row the
+     * mirror happens to sit next to.
+     */
+    @Bean
+    ReadServiceRuntimeUseCase readServiceRuntimeUseCase(ServiceRuntimeStore runtimes) {
+        return new ReadServiceRuntimeUseCase(runtimes);
     }
 
     @Bean

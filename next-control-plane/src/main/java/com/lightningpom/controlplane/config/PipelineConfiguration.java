@@ -43,6 +43,7 @@ import com.lightningpom.core.usecase.ManagePipelineTemplateSharesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTemplatesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import com.lightningpom.core.usecase.ManagePipelinesUseCase;
+import com.lightningpom.core.usecase.ReadPipelineRerunSourceUseCase;
 import com.lightningpom.core.usecase.ReceivePipelineHookUseCase;
 import com.lightningpom.core.usecase.RetryPipelineStageUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
@@ -118,6 +119,11 @@ public class PipelineConfiguration {
     @Bean
     PipelineTemplateShareStore pipelineTemplateShareStore(JdbcTemplate jdbc) {
         return new JdbcPipelineTemplateShareStore(jdbc);
+    }
+
+    @Bean
+    ReadPipelineRerunSourceUseCase readPipelineRerunSourceUseCase(PipelineStore store) {
+        return new ReadPipelineRerunSourceUseCase(store);
     }
 
     @Bean
@@ -373,8 +379,9 @@ public class PipelineConfiguration {
             PipelineFeatures features,
             AuditRecorder audit,
             Clock clock,
-            PipelineCrossTenantRunLinkStore crossTenantRuns) {
-        return new ViewPipelineUseCase(store, grants, features, audit, clock, crossTenantRuns);
+            PipelineCrossTenantRunLinkStore crossTenantRuns,
+            UnitOfWork unitOfWork) {
+        return new ViewPipelineUseCase(store, grants, features, audit, clock, crossTenantRuns, unitOfWork);
     }
 
     @Bean

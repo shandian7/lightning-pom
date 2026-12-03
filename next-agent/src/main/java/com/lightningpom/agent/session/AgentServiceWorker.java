@@ -1,5 +1,8 @@
 package com.lightningpom.agent.session;
 
+import com.lightningpom.agent.exec.ExecRoots;
+import com.lightningpom.agent.exec.ExecutionEnvironment;
+import com.lightningpom.agent.exec.ExecutionPolicy;
 import com.lightningpom.agent.file.ServiceLogStore;
 import com.lightningpom.agent.file.ServiceStateStore;
 import com.lightningpom.protocol.MsgType;
@@ -60,10 +63,23 @@ final class AgentServiceWorker {
     private final ServiceSupervision supervision;
     private final ServiceLogStore logs;
     private final ServiceStateStore state;
+    private final ExecutionPolicy policy;
     private volatile boolean closing;
 
     AgentServiceWorker(AgentFrameSender sender) {
         this(sender, ServiceSupervision.DEFAULT, ServiceLogStore.disabled(), ServiceStateStore.disabled());
+    }
+
+    /**
+     * The policy a worker that was not given one runs under: the environment is narrowed, and nothing is
+     * refused. A worker built without one is a test's worker or a deployment that has not configured the
+     * execution roots yet; the day it is given the real policy, the same environment rules apply.
+     */
+    private static ExecutionPolicy defaultPolicy() {
+        return ExecutionPolicy.shadowing(
+                ExecRoots.disabled(),
+                ExecutionEnvironment.baseline(),
+                java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30)));
     }
 
     AgentServiceWorker(AgentFrameSender sender, ServiceSupervision supervision) {
@@ -76,10 +92,20 @@ final class AgentServiceWorker {
 
     AgentServiceWorker(
             AgentFrameSender sender, ServiceSupervision supervision, ServiceLogStore logs, ServiceStateStore state) {
+        this(sender, supervision, logs, state, defaultPolicy());
+    }
+
+    AgentServiceWorker(
+            AgentFrameSender sender,
+            ServiceSupervision supervision,
+            ServiceLogStore logs,
+            ServiceStateStore state,
+            ExecutionPolicy policy) {
         this.sender = sender;
         this.supervision = supervision;
         this.logs = logs;
         this.state = state;
+        this.policy = policy;
         restore();
         probeTimer.scheduleWithFixedDelay(this::probeDue, 1, 1, TimeUnit.SECONDS);
     }
@@ -425,7 +451,7 @@ final class AgentServiceWorker {
                 return true;
             }
             try {
-                managed.process = ServiceLaunchers.builder(managed.definition).start();
+                managed.process = ServiceLaunchers.start(managed.definition, policy);
                 if (managed.sink == null) {
                     managed.sink = logs.open(
                             managed.definition.serviceId(),

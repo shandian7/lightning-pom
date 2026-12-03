@@ -29,7 +29,7 @@ import com.lightningpom.infra.jdbc.audit.JdbcAuditRecorder;
 import com.lightningpom.infra.jdbc.script.JdbcScriptRunStore;
 import com.lightningpom.infra.jdbc.script.JdbcScriptStore;
 import com.lightningpom.infra.jdbc.tx.SpringUnitOfWork;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -170,13 +170,13 @@ class RunScriptSecretWitnessTest {
 
     private static final class RecordingGateway implements CommandGateway {
 
-        private CommandDispatch last;
+        private CommandExecutionSpec last;
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-            last = command;
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
+            last = spec;
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     0,
                     CommandResult.EMPTY_SHA256,
                     12,

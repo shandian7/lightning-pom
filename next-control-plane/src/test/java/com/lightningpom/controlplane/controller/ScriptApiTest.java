@@ -19,7 +19,7 @@ import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.security.PasswordHasher;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 import java.util.Set;
@@ -364,25 +364,25 @@ class ScriptApiTest {
     /** Answers from the rendered body so the four statuses are reachable through the route. */
     static final class RecordingGateway implements CommandGateway {
 
-        private CommandDispatch last;
+        private CommandExecutionSpec last;
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-            last = command;
-            String body = command.argv().size() > 2 ? command.argv().get(2) : "";
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
+            last = spec;
+            String body = spec.argv().size() > 2 ? spec.argv().get(2) : "";
             if (body.contains("abort-me")) {
-                return result(command, null, false);
+                return result(spec, null, false);
             }
             if (body.contains("timeout-me")) {
-                return result(command, null, true);
+                return result(spec, null, true);
             }
             if (body.contains("exit 7")) {
-                return result(command, 7, false);
+                return result(spec, 7, false);
             }
-            return result(command, 0, false);
+            return result(spec, 0, false);
         }
 
-        private static CommandResult result(CommandDispatch command, Integer exit, boolean timedOut) {
+        private static CommandResult result(CommandExecutionSpec command, Integer exit, boolean timedOut) {
             return new CommandResult(
                     command.commandId(),
                     exit,

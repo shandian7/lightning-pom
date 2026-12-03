@@ -56,6 +56,13 @@ final class PendingCommand {
                 result.outputIncomplete() || outputStreamIncomplete,
                 List.copyOf(outputs),
                 result.outputTruncated() || outputTruncated,
-                result.outputStreamIncomplete() || outputStreamIncomplete);
+                result.outputStreamIncomplete() || outputStreamIncomplete,
+                result.policyId(),
+                result.cwdRootId(),
+                result.cwdRelative(),
+                result.envNames(),
+                result.envSha256(),
+                result.refusalCode(),
+                result.refusalField());
     }
 }

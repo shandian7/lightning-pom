@@ -121,6 +121,14 @@ class BoundedColumnInventoryTest {
             Pattern.compile("^[ ]{4}(\\w+) +(?:LONG|MEDIUM)?TEXT\\b", Pattern.MULTILINE);
     private static final Pattern ALTER_ADD = Pattern.compile("ALTER TABLE (\\w+)\\s+ADD COLUMN\\s+(\\w+)");
     private static final Pattern ADDED_VARCHAR = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+VARCHAR\\((\\d+)\\)");
+    /**
+     * How MySQL widens a column: a CHECK is not replaceable there without rebuilding the table, so a
+     * migration that only needs a wider reason states it in place. The account has to read that shape too,
+     * or the two engines would look as though they declared the same column at two widths.
+     */
+    private static final Pattern MODIFIED_VARCHAR =
+            Pattern.compile("ALTER TABLE (\\w+)\\s+MODIFY COLUMN\\s+(\\w+)\\s+VARCHAR\\((\\d+)\\)");
+
     private static final Pattern ADDED_TEXT = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+(?:LONG|MEDIUM)?TEXT\\b");
     private static final Pattern CHECK_LIST = Pattern.compile("CHECK \\((\\w+) IN \\(([^)]*)\\)\\)");
 
@@ -1062,13 +1070,37 @@ class BoundedColumnInventoryTest {
                 "enum|CommandRunStatus, checked against the column and its CHECK (V65): queued, running, succeeded, failed, aborted or timed out");
         out.put(
                 "command_run.failure_reason",
-                "bound|CommandRun's platform codes (EXIT_CODE, RESULT_LOST, AGENT_UNREACHABLE, ERROR), each at most the column's width by construction; null for every non-failed state");
+                "bound|the platform's transport codes (EXIT_CODE, RESULT_LOST, AGENT_UNREACHABLE, ERROR), the"
+                        + " POLICY_REFUSED:<code> refusal prefix and AGENT_POLICY_UNSUPPORTED - each a fixed enumeration or a"
+                        + " code the agent names from its own list, so nothing longer than the column reaches it; null for"
+                        + " every non-failed state");
         out.put(
                 "command_run.stdout_sha256",
                 "digest|SHA-256 hex, 64 lower-case characters, the same width every digest column carries; null until a result arrives");
         out.put(
                 "command_run.stderr_sha256",
                 "digest|SHA-256 hex, 64 lower-case characters, the same width every digest column carries; null until a result arrives");
+        out.put(
+                "command_run.policy_id",
+                "minted|the id of the rulebook the agent decided under, chosen from its own local ids; null when the machine reported no proof");
+        out.put(
+                "command_run.cwd_root_id",
+                "minted|an ExecRoots id from --exec-roots, the same 36-character allowance the ids carry; null when no root was used");
+        out.put(
+                "command_run.cwd_relative",
+                "bound|the directory relative to the root, produced by resolveRooted and rejected when absolute, so it stays below the column's width");
+        out.put(
+                "command_run.env_names",
+                "bound|comma-joined sorted environment names; TEXT because a machine's whole baseline can be wider than any fixed allowance, and the digest beside it is what a reader actually compares");
+        out.put(
+                "command_run.env_sha256",
+                "digest|SHA-256 hex, 64 lower-case characters, the same width every digest column carries");
+        out.put(
+                "command_run.refusal_code",
+                "bound|one of the agent's EXEC_* codes; the machine mints them from a list that grows with its policy, so no CHECK here - an engine-side list would have to move in lockstep with every release");
+        out.put(
+                "command_run.refusal_field",
+                "bound|the field the refusal named: workingDirectory, environment, timeout or command");
         out.put("command_running.tenant_id", "uuid|minted from a java.util.UUID; the length is measured in this class");
         out.put(
                 "command_running.command_id",
@@ -2052,6 +2084,11 @@ class BoundedColumnInventoryTest {
                     while (addedText.find()) {
                         out.put(table + "." + addedText.group(1), "TEXT");
                     }
+                    continue;
+                }
+                Matcher widened = MODIFIED_VARCHAR.matcher(statement);
+                if (widened.find()) {
+                    out.put(widened.group(1) + "." + widened.group(2), widened.group(3));
                 }
             }
         }

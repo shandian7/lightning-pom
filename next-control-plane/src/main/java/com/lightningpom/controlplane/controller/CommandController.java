@@ -4,6 +4,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.command.CommandRun;
 import com.lightningpom.core.command.CommandRunSnapshot;
+import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.RunningCommandStore.Running;
@@ -13,12 +14,10 @@ import com.lightningpom.core.usecase.ListRunningCommandsUseCase;
 import com.lightningpom.core.usecase.ReadFiledAbortUseCase;
 import com.lightningpom.core.usecase.StartCommandRunUseCase;
 import com.lightningpom.core.usecase.ViewCommandRunUseCase;
-import com.lightningpom.protocol.CommandDispatch;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -82,14 +81,27 @@ public class CommandController {
             throw new IllegalArgumentException("timeoutMillis must be between 1 and " + MAX_TIMEOUT_MILLIS);
         }
 
-        CommandDispatch command = new CommandDispatch(
-                UUID.randomUUID().toString(),
+        boolean rooted = body.rootId() != null && !body.rootId().isBlank();
+        if (!rooted && body.relativePath() != null && !body.relativePath().isBlank()) {
+            throw new IllegalArgumentException(
+                    "relativePath names a directory inside rootId, so it cannot be supplied without one");
+        }
+        CommandSpecFactory.Prepared prepared = CommandSpecFactory.build(
+                caller,
                 body.argv(),
-                body.workingDirectory(),
+                body.rootId(),
+                rooted && (body.relativePath() == null || body.relativePath().isBlank()) ? "." : body.relativePath(),
+                body.environment(),
+                body.pathPrepend(),
                 body.timeoutMillis(),
-                body.environment() == null ? Map.of() : body.environment());
-
-        CommandRun run = startRun.start(caller, caller.tenant(), AgentId.parse(agentId), command, clock.instant());
+                caller.tenant());
+        CommandRun run = startRun.start(
+                caller,
+                caller.tenant(),
+                AgentId.parse(agentId),
+                prepared.spec(),
+                prepared.environmentDropped(),
+                clock.instant());
         return ResponseEntity.accepted().body(new CommandRunAccepted(run.id()));
     }
 
@@ -239,6 +251,22 @@ public class CommandController {
 
     public record AbortView(String commandId, String outcome, String detail) {}
 
+    /**
+     * A command request. A rooted command names {@code rootId} and an optional {@code relativePath}, which only
+     * the target machine can turn into a path; a request with neither runs in the agent's own working directory.
+     * An absolute path is not accepted - the meaning of a directory exists only on the machine that runs the
+     * command, so naming one from here is the ambiguity protocol 2.0 removed.
+     */
     public record CommandRequest(
-            List<String> argv, String workingDirectory, long timeoutMillis, Map<String, String> environment) {}
+            List<String> argv,
+            long timeoutMillis,
+            Map<String, String> environment,
+            String rootId,
+            String relativePath,
+            List<String> pathPrepend) {
+
+        public CommandRequest(List<String> argv, long timeoutMillis, Map<String, String> environment) {
+            this(argv, timeoutMillis, environment, null, null, List.of());
+        }
+    }
 }

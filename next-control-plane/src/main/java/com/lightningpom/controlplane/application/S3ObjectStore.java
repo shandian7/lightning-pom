@@ -12,6 +12,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
@@ -33,6 +34,10 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
     private static final String EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(15);
+    private static final int MAX_DOWNLOAD_BYTES = 1 << 30;
+    private static final int MAX_ANSWER_BYTES = 64 * 1024;
 
     private final URI endpoint;
     private final String bucket;
@@ -45,7 +50,18 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
 
     public S3ObjectStore(
             URI endpoint, String bucket, String region, String accessKey, String secretKey, String prefix) {
-        this(endpoint, bucket, region, accessKey, secretKey, prefix, HttpClient.newHttpClient(), Clock.systemUTC());
+        this(
+                endpoint,
+                bucket,
+                region,
+                accessKey,
+                secretKey,
+                prefix,
+                HttpClient.newBuilder()
+                        .connectTimeout(CONNECT_TIMEOUT)
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build(),
+                Clock.systemUTC());
     }
 
     S3ObjectStore(
@@ -74,12 +90,12 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
 
     @Override
     public byte[] get(String key) {
-        HttpResponse<byte[]> response = send("GET", key, null);
-        if (response.statusCode() == 404) {
+        StoreResponse response = send("GET", key, null);
+        if (response.status() == 404) {
             throw new NoSuchElementException("no object " + key);
         }
-        if (response.statusCode() / 100 != 2) {
-            throw new IllegalStateException("the object store refused GET with HTTP " + response.statusCode());
+        if (response.status() / 100 != 2) {
+            throw new IllegalStateException("the object store refused GET with HTTP " + response.status());
         }
         return response.body();
     }
@@ -90,16 +106,26 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
     }
 
     private void request(String method, String key, byte[] bytes, int... accepted) {
-        HttpResponse<byte[]> response = send(method, key, bytes);
+        StoreResponse response = send(method, key, bytes);
         for (int status : accepted) {
-            if (response.statusCode() == status) {
+            if (response.status() == status) {
                 return;
             }
         }
-        throw new IllegalStateException("the object store refused " + method + " with HTTP " + response.statusCode());
+        throw new IllegalStateException("the object store refused " + method + " with HTTP " + response.status());
     }
 
-    private HttpResponse<byte[]> send(String method, String key, byte[] bytes) {
+    /**
+     * One request against the object store, with a timeout on the request and a ceiling on what the peer may
+     * answer.
+     *
+     * <p>The ceiling is enforced while the body arrives rather than after it has been buffered, because
+     * {@code ofByteArray} would hold whatever the peer sent before anything noticed how much that was - a
+     * store that never stops writing is a store that takes the heap down with it. The download ceiling is
+     * generous because a backup archive is large; the answer ceiling is small because a PUT or a DELETE
+     * answers with nothing at all.
+     */
+    private StoreResponse send(String method, String key, byte[] bytes) {
         try {
             String objectPath = objectPath(key);
             URI uri = URI.create(endpoint + "/" + bucket + objectPath);
@@ -124,6 +150,7 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
             String authorization = "AWS4-HMAC-SHA256 Credential=" + accessKey + "/" + scope
                     + ", SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=" + signature;
             HttpRequest.Builder request = HttpRequest.newBuilder(uri)
+                    .timeout(REQUEST_TIMEOUT)
                     .header("x-amz-date", amzDate)
                     .header("x-amz-content-sha256", payloadHash)
                     .header("Authorization", authorization);
@@ -134,12 +161,34 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
             } else {
                 request.GET();
             }
-            return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<java.io.InputStream> response =
+                    http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+            int status = response.statusCode();
+            byte[] answer = readCapped(response.body(), "GET".equals(method) ? MAX_DOWNLOAD_BYTES : MAX_ANSWER_BYTES);
+            return new StoreResponse(status, answer);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("the object store request was interrupted", e);
         } catch (IOException e) {
             throw new IllegalStateException("the object store is unreachable: " + e.getMessage(), e);
+        }
+    }
+
+    /** What the store answered: the status and the body, both bounded. */
+    private record StoreResponse(int status, byte[] body) {}
+
+    private static byte[] readCapped(java.io.InputStream body, int maxBytes) throws IOException {
+        try (java.io.InputStream in = body) {
+            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[8_192];
+            int read;
+            while ((read = in.read(chunk)) > 0) {
+                if (buffer.size() + read > maxBytes) {
+                    throw new IOException("the object store answered with more than " + maxBytes + " bytes");
+                }
+                buffer.write(chunk, 0, read);
+            }
+            return buffer.toByteArray();
         }
     }
 

@@ -354,6 +354,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                 case HEARTBEAT -> heartbeat(transport, frame);
                 case NODE_METRICS -> nodeMetrics(transport, frame);
                 case COMMAND_RESULT -> replies.result(transport, frame);
+                case COMMAND_REFUSED -> replies.refused(transport, frame);
                 case COMMAND_OUTPUT -> replies.output(transport, frame);
                 case DOCKER_CONTAINERS_RESULT, DOCKER_IMAGES_RESULT, DOCKER_NETWORKS_RESULT, DOCKER_VOLUMES_RESULT ->
                     replies.dockerResult(transport, frame);

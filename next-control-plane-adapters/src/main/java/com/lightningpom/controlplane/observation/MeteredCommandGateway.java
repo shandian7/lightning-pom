@@ -6,7 +6,7 @@ import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 import java.util.Objects;
@@ -36,13 +36,13 @@ public final class MeteredCommandGateway implements CommandGateway {
     }
 
     @Override
-    public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+    public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
         // Counted before the delegate looks for a session: "the platform tried to dispatch" is the question
         // an operator asks when the failure counters move, and an attempt with no socket is still a dispatch
         // an operator made.
         metrics.commandDispatch();
         try {
-            return delegate.dispatch(agent, command);
+            return delegate.dispatch(agent, spec);
         } catch (CommandTimedOutException timedOut) {
             metrics.commandTimedOut();
             throw timedOut;

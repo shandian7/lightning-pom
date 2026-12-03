@@ -6,6 +6,65 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+### Fixed
+
+- A refused command could not be closed. The `command_run` CHECK only admitted the four transport reasons, so
+  writing `POLICY_REFUSED:<code>` failed and the row stayed in RUNNING forever, answering "still running" for a
+  command the machine had already refused. It now admits refusals by prefix, plus
+  `AGENT_POLICY_UNSUPPORTED`, and `failure_reason` widens to 64 characters.
+
+### Added
+
+- Command execution policy on the agent: a working directory must resolve inside a locally declared
+  execution root, and the child environment is assembled from a fixed baseline instead of inheriting
+  the agent's own (which carried enrollment codes and deployment credentials). Refusals are a terminal
+  state with a code (`EXEC_*`) rather than a timeout.
+- `COMMAND_DISPATCH_V2` plus the `exec.policy` capability: `rootId` + `relativePath` replace the
+  peer-chosen absolute path, with proof fields (`policyId`, cwd, env names and digest) on the result.
+  A control plane only sends V2 to a machine that advertised the capability and refuses by name
+  otherwise. The command request no longer accepts an absolute `workingDirectory`.
+- `COMMAND_ENVIRONMENT` separates "may choose a command's environment" from "may dispatch a command".
+  Without it the overlay is dropped rather than the command refused, and the run row says so.
+- Audit anchoring reports the last anchor verdict, its age and a disabled counter; a cluster profile
+  must state explicitly whether anchoring is on or off, and a profile that says neither fails to start.
+- Bounded retries for idempotent outbound GETs (OIDC metadata/JWKS, release lookups), honouring
+  `Retry-After`; token and code exchanges stay single-shot.
+- The agent refuses an upgrade package older than the version it runs; `--allow-downgrade` is the only
+  way to let one through, and it is local configuration.
+- Agent upgrades are judged before any byte moves: the signed package declares the protocol range it
+  speaks and the oldest machine it accepts, a rollout cohort label holds every other machine back by
+  name, and a version whose recent attempts keep failing pauses new ones until the cause is fixed.
+- The run row keeps the execution proof the machine reported - which rulebook decided, which root and
+  relative directory were used, the environment names and digest, and for a refused command its reason code
+  and field - so one read answers "why did this run go the way it did" without opening the audit trail.
+  The console shows the refusal code next to the result.
+
+### Changed
+
+- The command channel protocol moves to 2.0: `COMMAND_DISPATCH_V2(93)` is the only command frame and the
+  legacy `COMMAND_DISPATCH(6)`/`CommandDispatch` is deleted, so there is no second way for a sender to
+  name an absolute directory. Signed packages declare the 2.0–2.99 range, and an upgrade is refused by
+  name when the package and the machine disagree on the major version.
+- The agent's execution policy now defaults to `enforce`. A machine that has not declared an execution root
+  refuses to start rather than running everything, which is the honest answer on a first deployment; a host
+  that wants to watch what would be refused first still opts into `shadow`, and it must name a sunset date.
+- Pagination is one `PageRequest` everywhere; the audit-chain cursor stays a registered exception.
+- `PipelineExecutor` is split into planner, lease, artifact, notification and approval collaborators,
+  with behaviour unchanged.
+- Controllers reach storage through use cases; the asset, pipeline-run and service controllers no
+  longer skip the layer that carries authorization.
+- `S3ObjectStore` bounds connect, request and body size; a hung store no longer holds a request thread.
+- The audit-gap block repeated in 21 places is one helper, so a fix is one edit.
+
+### Security
+
+- SMTP alert channels go through the same outbound policy as webhooks (loopback, private, link-local
+  and metadata addresses are refused before a socket opens), and cleartext SMTP is refused at creation.
+- The agent's systemd unit ships host hardening: `UMask=0077`, `KillMode=control-group`, private
+  `/tmp`, no core dumps, no setuid/setgid files and an empty capability set. `NoNewPrivileges` and
+  `ProtectSystem` are documented as opt-in because they change how the service restarts and where an
+  execution root may live.
+
 ## [0.2.1] - 2026-11-30
 
 ### Added

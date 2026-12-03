@@ -26,6 +26,11 @@ public final class RoleBasedAuthorizer {
         // whoever may run it may stop it, and never the observer role.
         GRANTS.put(Action.ABORT_COMMAND, Set.of(Role.OWNER, Role.OPERATOR));
         GRANTS.put(Action.DISPATCH_COMMAND, Set.of(Role.OWNER, Role.OPERATOR));
+        // Choosing the environment is the same company as running the command: whoever may dispatch may
+        // shape what the child process sees, and the agent's own hard-forbidden list is what keeps that
+        // from becoming "run my own loader". A deployment that wants the two separated can remove this
+        // grant from the operator role without touching the command channel.
+        GRANTS.put(Action.COMMAND_ENVIRONMENT, Set.of(Role.OWNER, Role.OPERATOR));
         // Both directions of a file transfer sit with DISPATCH_COMMAND rather than with the reads: the
         // observer role is defined as "reads agents and audit records", and moving a customer's bytes
         // across the boundary in either direction is not reading the platform's own records.
@@ -199,6 +204,22 @@ public final class RoleBasedAuthorizer {
         if (!scope.allows(rowId, ownerId, caller.id())) {
             throw new RowScopeDeniedException("row " + rowId + " is outside this caller's data scope");
         }
+    }
+
+    /**
+     * The same question as {@link #require}, answered without throwing.
+     *
+     * <p>It exists for the one case where "not allowed" is not a refusal but a narrower request: a caller who
+     * may run a command but not choose its environment still runs the command, with the environment overlay
+     * dropped. A check that only throws cannot express that, and the alternative - refusing the command
+     * outright - would take away a power the caller does have.
+     */
+    public static boolean allows(Principal caller, Action action, TenantId resourceTenant) {
+        PermissionSnapshot effective = PermissionContext.current();
+        boolean permitted = effective != null
+                ? effective.allows(action)
+                : GRANTS.getOrDefault(action, Set.of()).stream().anyMatch(caller.roles()::contains);
+        return permitted && caller.tenant().equals(resourceTenant);
     }
 
     /**

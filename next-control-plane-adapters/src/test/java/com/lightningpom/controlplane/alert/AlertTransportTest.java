@@ -20,6 +20,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
@@ -37,8 +38,12 @@ import org.junit.jupiter.api.Test;
  * <p>{@code AlertChannelAdaptersTest} already proves the wire shapes with a capturing fake. What it cannot
  * prove is the part that talks to a peer: the raw HTTP/1.1 client's request line and framing, and the bare
  * SMTP conversation including AUTH LOGIN and the base64 DATA block. Both are small, dependency-free
- * clients, so a local {@link HttpServer} and a scripted {@link ServerSocket} exercise them for real - no
- * outbound address policy involved, because these classes are handed the resolved address by their caller.
+ * clients, so a local {@link HttpServer} and a scripted {@link ServerSocket} exercise them for real.
+ *
+ * <p>The SMTP sender asks the outbound policy before it opens a socket, and the deployment's policy refuses
+ * loopback - that refusal is the point of it, and {@code AlertOutboundPolicyTest} is where it is proved. This
+ * test talks to a mail server on loopback on purpose, so it grants that destination itself; the production
+ * path is not the one that grants it.
  */
 class AlertTransportTest {
 
@@ -123,7 +128,7 @@ class AlertTransportTest {
     void theEmailSenderCompletesAPlainAuthenticatedConversation() throws Exception {
         FakeSmtp smtp = FakeSmtp.start(false);
         try {
-            EmailAlertSender sender = new EmailAlertSender();
+            EmailAlertSender sender = new EmailAlertSender(loopbackDestination(), HostResolver.system());
             AlertChannel channel = channel();
             AlertChannelConfig.Email config = email(smtp.port());
 
@@ -158,7 +163,7 @@ class AlertTransportTest {
     void aRejectedCredentialFailsTheDeliveryAsRetryable() throws Exception {
         FakeSmtp smtp = FakeSmtp.start(true);
         try {
-            EmailAlertSender sender = new EmailAlertSender();
+            EmailAlertSender sender = new EmailAlertSender(loopbackDestination(), HostResolver.system());
             AlertChannelSender.Delivery delivery = sender.send(channel(), email(smtp.port()), "subject", "body", AT);
 
             assertFalse(delivery.sent());
@@ -182,6 +187,24 @@ class AlertTransportTest {
                 AT,
                 "operator",
                 AT);
+    }
+
+    /**
+     * A destination policy that grants whatever the name resolves to, which for this test is the loopback
+     * address the scripted server listens on.
+     */
+    private static OutboundDestinationPolicy loopbackDestination() {
+        return (host, resolver) -> {
+            try {
+                InetAddress[] addresses = resolver.resolve(host);
+                if (addresses.length == 0) {
+                    throw new IllegalArgumentException("the test host resolves to no address");
+                }
+                return addresses[0];
+            } catch (UnknownHostException e) {
+                throw new IllegalArgumentException("the test host does not resolve", e);
+            }
+        };
     }
 
     private static AlertChannelConfig.Email email(int port) {

@@ -42,7 +42,7 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -117,7 +117,7 @@ class RunScriptUseCaseTest {
     }
 
     @Test
-    void theOptionalEnvironmentIsForwardedToTheCommandDispatch() {
+    void theOptionalEnvironmentIsForwardedToTheDispatchSpec() {
         Fixture fixture = new Fixture();
         Script script = fixture.scripts.put("env", "echo $FOO");
 
@@ -594,7 +594,7 @@ class RunScriptUseCaseTest {
 
     private static final class RecordingGateway implements CommandGateway {
 
-        private CommandDispatch last;
+        private CommandExecutionSpec last;
         private int calls;
         private Integer exitCode = 0;
         private boolean timedOut;
@@ -610,11 +610,11 @@ class RunScriptUseCaseTest {
         }
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             calls++;
-            last = command;
+            last = spec;
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     exitCode,
                     CommandResult.EMPTY_SHA256,
                     12,
@@ -868,6 +868,42 @@ class RunScriptUseCaseTest {
                         finishedAt);
             });
             return changed.get();
+        }
+
+        @Override
+        public boolean finish(
+                TenantId tenant,
+                UUID id,
+                CommandRunStatus status,
+                String failureReason,
+                Integer exitCode,
+                String stdoutSha256,
+                int stdoutBytes,
+                String stderrSha256,
+                int stderrBytes,
+                boolean truncated,
+                boolean outputIncomplete,
+                String policyId,
+                String cwdRootId,
+                String cwdRelative,
+                List<String> envNames,
+                String envSha256,
+                String refusalCode,
+                String refusalField,
+                Instant finishedAt) {
+            return finish(
+                    tenant,
+                    id,
+                    status,
+                    failureReason,
+                    exitCode,
+                    stdoutSha256,
+                    stdoutBytes,
+                    stderrSha256,
+                    stderrBytes,
+                    truncated,
+                    outputIncomplete,
+                    finishedAt);
         }
 
         @Override

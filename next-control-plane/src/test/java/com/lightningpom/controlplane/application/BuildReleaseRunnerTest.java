@@ -70,7 +70,7 @@ import com.lightningpom.core.usecase.FinishBuildReleaseUseCase;
 import com.lightningpom.core.usecase.PullFileUseCase;
 import com.lightningpom.core.usecase.PushFileUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.ErrorCode;
 import com.lightningpom.protocol.OpaqueBytes;
@@ -1069,11 +1069,11 @@ class BuildReleaseRunnerTest {
         final Set<AgentId> seenAgents = ConcurrentHashMap.newKeySet();
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             seenAgents.add(agent.id());
             int code = exitCodes.getOrDefault(agent.id(), exitCode);
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     code,
                     CommandResult.EMPTY_SHA256,
                     12,

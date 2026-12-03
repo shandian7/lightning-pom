@@ -15,7 +15,7 @@ import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Clock;
 import java.time.Instant;
@@ -69,12 +69,12 @@ public final class ClusteredCommandGateway implements CommandGateway {
     }
 
     @Override
-    public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+    public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
         Instant now = clock.instant();
         Route route = registry.findActive(agent.tenant(), agent.id(), now)
                 .orElseThrow(() -> new AgentUnreachableException("agent " + agent.name() + " has no live session"));
         if (instanceId.equals(route.ownerInstanceId())) {
-            return local.dispatch(agent, command);
+            return local.dispatch(agent, spec);
         }
 
         UUID taskId = UUID.randomUUID();
@@ -82,7 +82,7 @@ public final class ClusteredCommandGateway implements CommandGateway {
                 taskId, agent.tenant(), agent.id(), Type.DISPATCH, route.sessionId(), route.generation());
         String plaintext;
         try {
-            plaintext = mapper.writeValueAsString(command);
+            plaintext = mapper.writeValueAsString(spec);
         } catch (JacksonException serializationFailed) {
             throw new AgentUnreachableException(
                     "cannot serialize command for remote agent " + agent.name(), serializationFailed);
@@ -114,16 +114,16 @@ public final class ClusteredCommandGateway implements CommandGateway {
         }
 
         try {
-            return answer.get(command.timeoutMillis() + SLACK_MILLIS, TimeUnit.MILLISECONDS);
+            return answer.get(spec.timeoutMillis() + SLACK_MILLIS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             pending.remove(taskId);
             tasks.cancelIfPending(taskId, clock.instant());
-            throw new CommandTimedOutException("no result for " + command.commandId() + " from agent " + agent.name());
+            throw new CommandTimedOutException("no result for " + spec.commandId() + " from agent " + agent.name());
         } catch (InterruptedException e) {
             pending.remove(taskId);
             tasks.cancelIfPending(taskId, clock.instant());
             Thread.currentThread().interrupt();
-            throw new CommandTimedOutException("interrupted awaiting " + command.commandId());
+            throw new CommandTimedOutException("interrupted awaiting " + spec.commandId());
         } catch (ExecutionException e) {
             pending.remove(taskId);
             if (e.getCause() instanceof CommandResultLostException lost) {

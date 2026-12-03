@@ -22,7 +22,7 @@ import com.lightningpom.core.security.CommandGuardPolicy;
 import com.lightningpom.core.security.CommandRejectedException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Instant;
 import java.util.List;
@@ -81,6 +81,7 @@ class DispatchCommandUseCaseTest {
 
         assertEquals(
                 "commandId=c-short exit=7 stdoutBytes=123 stderrBytes=4 truncated=true outputIncomplete=false timedOut=false"
+                        + " cwd=unrooted envNames=[] envDigest=unknown policy=exec-policy/1 decision=allow"
                         + " argv=[echo, hello]",
                 audit.last.detail());
         assertTrue(
@@ -114,11 +115,13 @@ class DispatchCommandUseCaseTest {
                 AGENT,
                 command("c-secret", List.of("sh", "-c", "mysql -p's3cr3t'")),
                 NOW,
-                "script/7b1d");
+                "script/7b1d",
+                null);
 
         String detail = audit.last.detail();
         assertEquals(
                 "commandId=c-secret exit=7 stdoutBytes=123 stderrBytes=4 truncated=true outputIncomplete=false timedOut=false"
+                        + " cwd=unrooted envNames=[] envDigest=unknown policy=exec-policy/1 decision=allow"
                         + " argvRedacted=script/7b1d",
                 detail);
         assertFalse(detail.contains("s3cr3t"), "the credential must not reach a chain that the observer role reads");
@@ -170,8 +173,9 @@ class DispatchCommandUseCaseTest {
         assertEquals(1L, gaps.count(), "a gap the chain check reports as zero still has to be countable");
     }
 
-    private static CommandDispatch command(String commandId, List<String> argv) {
-        return new CommandDispatch(commandId, argv, null, 60_000, Map.of());
+    /** A root-less command: no directory was named, which is the shape a saved script sends. */
+    private static CommandExecutionSpec command(String commandId, List<String> argv) {
+        return new CommandExecutionSpec(commandId, argv, null, null, 60_000, Map.of(), List.of(), null);
     }
 
     private static Principal operator() {
@@ -238,10 +242,10 @@ class DispatchCommandUseCaseTest {
         private int calls;
 
         @Override
-        public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
+        public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
             calls++;
             return new CommandResult(
-                    command.commandId(),
+                    spec.commandId(),
                     7,
                     CommandResult.EMPTY_SHA256,
                     123,

@@ -93,6 +93,38 @@ function segmentReading(
   return { first, last, total };
 }
 
+/**
+ * What the outside witness says, in the words of the verdict itself.
+ *
+ * <p>The chain walk answers whether every link still verifies against its predecessor, which a rewrite that
+ * recomputed every hash after the edit passes. The anchor is the witness taken outside the database, and its
+ * verdict is the one that can see that. The age is part of the answer rather than a detail of it: a
+ * comparison made last week says what was true last week, and a stale one is never reported as current.
+ */
+function anchorVerdictReading(health: AuditHealth | null): string {
+  if (health === null) {
+    return '';
+  }
+  const verdict =
+    health.anchorVerdict === 'INTACT'
+      ? 'chain.anchorIntact'
+      : health.anchorVerdict === 'CONTRADICTED'
+        ? 'chain.anchorContradicted'
+        : health.anchorVerdict === 'UNANCHORED'
+          ? 'chain.anchorUnanchored'
+          : health.anchorVerdict === 'DISABLED'
+            ? 'chain.anchorDisabled'
+            : 'chain.anchorUncompared';
+  const age =
+    health.anchorAgeMillis === null ? '' : t('chain.anchorAge', { age: health.anchorAgeMillis });
+  const stale = health.anchorStale ? t('chain.anchorStale') : '';
+  const problem =
+    health.anchorProblem === null
+      ? ''
+      : t('chain.anchorProblem', { problem: health.anchorProblem });
+  return t('chain.anchor', { verdict: t(verdict), age: age + stale }) + problem;
+}
+
 function segmentLabel(reading: { first: number; last: number; total: number | null }): string {
   const range =
     reading.first === reading.last ? `${reading.first}` : `${reading.first}–${reading.last}`;
@@ -382,6 +414,7 @@ export function ChainCard(props: { report: Reporter }) {
   }, [beforeJump]);
 
   const segments = segmentReading(entries, mode, health, tailAnchor === null);
+  const anchorReading = anchorVerdictReading(health);
   const jumped = mode === 'tail' ? tailAnchor !== null : headStart > 0;
   const emptyText = unread
     ? t('chain.unread')
@@ -541,18 +574,21 @@ export function ChainCard(props: { report: Reporter }) {
         {health === null ? (
           <Typography.Text type="secondary">{t('chain.healthLoading')}</Typography.Text>
         ) : (
-          <Typography.Text type="secondary">
-            {t('chain.health', {
-              events: health.events,
-              verdict: health.intact
-                ? t(health.complete ? 'chain.allWalked' : 'chain.stoppedAtLimit')
-                : '',
-              broken:
-                health.brokenAtSeq !== null
-                  ? t('chain.brokenClause', { seq: health.brokenAtSeq })
+          <>
+            <Typography.Text type="secondary">
+              {t('chain.health', {
+                events: health.events,
+                verdict: health.intact
+                  ? t(health.complete ? 'chain.allWalked' : 'chain.stoppedAtLimit')
                   : '',
-            })}
-          </Typography.Text>
+                broken:
+                  health.brokenAtSeq !== null
+                    ? t('chain.brokenClause', { seq: health.brokenAtSeq })
+                    : '',
+              })}
+            </Typography.Text>
+            <Typography.Text type="secondary">{anchorReading}</Typography.Text>
+          </>
         )}
       </Space>
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>

@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.Heartbeat;
 import com.lightningpom.protocol.Hello;
 import com.lightningpom.protocol.MsgType;
@@ -49,13 +49,14 @@ class RecordToleranceTest {
 
     @Test
     void anAbsentEnvironmentIsAnEmptyEnvironment() {
-        CommandDispatch dispatch = body("""
-                {"major":1,"minor":0,"type":6,"seq":1,"issuedAt":%d,
-                 "body":{"commandId":"c-1","argv":["/bin/true"],"workingDirectory":null,"timeoutMillis":5000}}
-                """.formatted(Instant.now().getEpochSecond()), CommandDispatch.class);
+        CommandExecutionSpec spec = body("""
+                {"major":1,"minor":0,"type":93,"seq":1,"issuedAt":%d,
+                 "body":{"commandId":"c-1","argv":["/bin/true"],"rootId":"build",
+                 "relativePath":".","timeoutMillis":5000}}
+                """.formatted(Instant.now().getEpochSecond()), CommandExecutionSpec.class);
 
-        assertEquals(Map.of(), dispatch.environment());
-        assertEquals(List.of("/bin/true"), dispatch.argv());
+        assertEquals(Map.of(), spec.environment());
+        assertEquals(List.of("/bin/true"), spec.argv());
     }
 
     @Test
@@ -87,11 +88,11 @@ class RecordToleranceTest {
     @Test
     void aMissingRequiredArgumentVectorIsRejectedByNameNotWithANullPointer() {
         String frame = """
-                {"major":1,"minor":0,"type":6,"seq":1,"issuedAt":%d,
+                {"major":1,"minor":0,"type":93,"seq":1,"issuedAt":%d,
                  "body":{"commandId":"c-1","timeoutMillis":5000}}""".formatted(Instant.now().getEpochSecond());
 
         InvalidFrameException failure =
-                assertThrows(InvalidFrameException.class, () -> body(frame, CommandDispatch.class));
+                assertThrows(InvalidFrameException.class, () -> body(frame, CommandExecutionSpec.class));
         assertTrue(rootMessage(failure).contains("argv must contain at least the executable"), rootMessage(failure));
     }
 
@@ -125,6 +126,6 @@ class RecordToleranceTest {
     void theCodesUnderTestAreTheCodesOnTheWire() {
         assertEquals(1, MsgType.HELLO.code());
         assertEquals(5, MsgType.HEARTBEAT.code());
-        assertEquals(6, MsgType.COMMAND_DISPATCH.code());
+        assertEquals(93, MsgType.COMMAND_DISPATCH_V2.code());
     }
 }

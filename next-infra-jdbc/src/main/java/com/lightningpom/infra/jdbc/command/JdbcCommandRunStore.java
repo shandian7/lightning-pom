@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -24,10 +25,12 @@ public class JdbcCommandRunStore implements CommandRunStore {
     private static final String COLUMNS =
             "tenant_id, id, agent_id, actor, command_id, script_id, status, failure_reason, exit_code,"
                     + " stdout_sha256, stdout_bytes, stderr_sha256, stderr_bytes, truncated, output_incomplete,"
-                    + " created_at_epoch_millis, started_at_epoch_millis, finished_at_epoch_millis";
+                    + " environment_dropped, policy_id, cwd_root_id, cwd_relative, env_names, env_sha256,"
+                    + " refusal_code, refusal_field, created_at_epoch_millis, started_at_epoch_millis,"
+                    + " finished_at_epoch_millis";
 
-    private static final String INSERT =
-            "INSERT INTO command_run (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT = "INSERT INTO command_run (" + COLUMNS
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM command_run WHERE tenant_id = ? AND id = ?";
 
@@ -40,7 +43,8 @@ public class JdbcCommandRunStore implements CommandRunStore {
     private static final String FINISH =
             "UPDATE command_run SET status = ?, failure_reason = ?, exit_code = ?, stdout_sha256 = ?,"
                     + " stdout_bytes = ?, stderr_sha256 = ?, stderr_bytes = ?, truncated = ?, output_incomplete = ?,"
-                    + " finished_at_epoch_millis = ?"
+                    + " policy_id = ?, cwd_root_id = ?, cwd_relative = ?, env_names = ?, env_sha256 = ?,"
+                    + " refusal_code = ?, refusal_field = ?, finished_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ? AND status IN ('QUEUED', 'RUNNING')";
 
     private static final String COLLECT = "DELETE FROM command_run WHERE tenant_id = ?"
@@ -72,6 +76,14 @@ public class JdbcCommandRunStore implements CommandRunStore {
                 run.stderrBytes(),
                 run.truncated(),
                 run.outputIncomplete(),
+                run.environmentDropped(),
+                run.policyId(),
+                run.cwdRootId(),
+                run.cwdRelative(),
+                names(run.envNames()),
+                run.envSha256(),
+                run.refusalCode(),
+                run.refusalField(),
                 run.createdAt().toEpochMilli(),
                 instant(run.startedAt()),
                 instant(run.finishedAt()));
@@ -117,6 +129,49 @@ public class JdbcCommandRunStore implements CommandRunStore {
             boolean truncated,
             boolean outputIncomplete,
             Instant finishedAt) {
+        return finish(
+                tenant,
+                id,
+                status,
+                failureReason,
+                exitCode,
+                stdoutSha256,
+                stdoutBytes,
+                stderrSha256,
+                stderrBytes,
+                truncated,
+                outputIncomplete,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                finishedAt);
+    }
+
+    @Override
+    public boolean finish(
+            TenantId tenant,
+            UUID id,
+            CommandRunStatus status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            String policyId,
+            String cwdRootId,
+            String cwdRelative,
+            List<String> envNames,
+            String envSha256,
+            String refusalCode,
+            String refusalField,
+            Instant finishedAt) {
         return jdbc.update(
                         FINISH,
                         status.name(),
@@ -128,6 +183,13 @@ public class JdbcCommandRunStore implements CommandRunStore {
                         stderrBytes,
                         truncated,
                         outputIncomplete,
+                        policyId,
+                        cwdRootId,
+                        cwdRelative,
+                        names(envNames),
+                        envSha256,
+                        refusalCode,
+                        refusalField,
                         finishedAt.toEpochMilli(),
                         tenant.toString(),
                         id.toString())
@@ -159,7 +221,30 @@ public class JdbcCommandRunStore implements CommandRunStore {
                 row.getBoolean("output_incomplete"),
                 Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
                 instant(row, "started_at_epoch_millis"),
-                instant(row, "finished_at_epoch_millis"));
+                instant(row, "finished_at_epoch_millis"),
+                row.getBoolean("environment_dropped"),
+                row.getString("policy_id"),
+                row.getString("cwd_root_id"),
+                row.getString("cwd_relative"),
+                names(row.getString("env_names")),
+                row.getString("env_sha256"),
+                row.getString("refusal_code"),
+                row.getString("refusal_field"));
+    }
+
+    /** The environment is stored as its sorted names, joined on a comma: an env name cannot contain one. */
+    private static String names(List<String> values) {
+        return values == null || values.isEmpty() ? null : String.join(",", values);
+    }
+
+    private static List<String> names(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(stored.split(","))
+                .filter(part -> !part.isBlank())
+                .sorted()
+                .toList();
     }
 
     private static Long instant(Instant value) {

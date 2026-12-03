@@ -6,9 +6,8 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.SessionTokens;
-import com.lightningpom.core.terminal.TerminalSessionCloser;
 import com.lightningpom.core.usecase.CreateAssetUseCase;
-import com.lightningpom.core.usecase.DeleteAssetUseCase;
+import com.lightningpom.core.usecase.DeleteAssetWithTerminalsUseCase;
 import com.lightningpom.core.usecase.GetAssetUseCase;
 import com.lightningpom.core.usecase.IssueTerminalTicketUseCase;
 import com.lightningpom.core.usecase.ListAssetsUseCase;
@@ -44,26 +43,24 @@ public class AssetController {
 
     private final CreateAssetUseCase createAsset;
     private final UpdateAssetUseCase updateAsset;
-    private final DeleteAssetUseCase deleteAsset;
+    private final DeleteAssetWithTerminalsUseCase deleteAsset;
     private final ListAssetsUseCase listAssets;
     private final GetAssetUseCase getAsset;
     private final ProbeAssetUseCase probeAsset;
     private final ResetAssetHostKeyUseCase resetHostKey;
     private final IssueTerminalTicketUseCase issueTerminal;
-    private final TerminalSessionCloser terminalSessions;
     private final long ticketTtlSeconds;
     private final Clock clock;
 
     public AssetController(
             CreateAssetUseCase createAsset,
             UpdateAssetUseCase updateAsset,
-            DeleteAssetUseCase deleteAsset,
+            DeleteAssetWithTerminalsUseCase deleteAsset,
             ListAssetsUseCase listAssets,
             GetAssetUseCase getAsset,
             ProbeAssetUseCase probeAsset,
             ResetAssetHostKeyUseCase resetHostKey,
             IssueTerminalTicketUseCase issueTerminal,
-            TerminalSessionCloser terminalSessions,
             @Value("${lightningpom.terminal.ticket-ttl-seconds:30}") long ticketTtlSeconds,
             Clock clock) {
         this.createAsset = createAsset;
@@ -74,7 +71,6 @@ public class AssetController {
         this.probeAsset = probeAsset;
         this.resetHostKey = resetHostKey;
         this.issueTerminal = issueTerminal;
-        this.terminalSessions = terminalSessions;
         this.ticketTtlSeconds = ticketTtlSeconds;
         this.clock = clock;
     }
@@ -126,10 +122,10 @@ public class AssetController {
     @DeleteMapping(path = "/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal Principal caller, @PathVariable UUID id) {
+        // The use case removes the row and then closes the terminals this instance holds for it, in that
+        // order: a refused delete leaves the shells alone, and a deleted asset does not leave this instance
+        // holding its credential and shell behind a screen that no longer lists it.
         deleteAsset.delete(caller, id, clock.instant());
-        // After the row is gone: the use case has authorized the caller by now, and a deleted asset must not
-        // leave this instance holding its credential and shell behind a screen that no longer lists it.
-        terminalSessions.closeAll(caller.tenant(), id, "assetDeleted");
     }
 
     @PostMapping(path = "/{id}/probe")

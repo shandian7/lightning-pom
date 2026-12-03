@@ -7,9 +7,10 @@ import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandAbortRefusedException;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.ErrorCode;
 import com.lightningpom.protocol.MsgType;
@@ -48,35 +49,59 @@ public class WebSocketCommandGateway implements CommandGateway {
         this.expiredInstructions = Objects.requireNonNull(expiredInstructions, "expiredInstructions");
     }
 
+    /**
+     * The one gate: the frame goes only to a machine that declared {@code exec.policy}. It is a refusal here,
+     * not a silent fallback to a broader shape - the caller asked for a local boundary and would be misled by an
+     * answer produced without one.
+     */
     @Override
-    public CommandResult dispatch(AgentRecord agent, CommandDispatch command) {
-        AgentSession session = sessions.sessionFor(agent.id())
-                .filter(AgentSession::isAuthenticated)
-                .orElseThrow(() -> new AgentUnreachableException("agent " + agent.name() + " has no live session"));
-
-        CompletableFuture<CommandResult> future = session.stage(command.commandId());
+    public CommandResult dispatch(AgentRecord agent, CommandExecutionSpec spec) {
+        AgentSession session = liveSession(agent);
+        if (!session.supportsExecPolicy()) {
+            throw new com.lightningpom.core.port.AgentPolicyUnsupportedException(agent.name());
+        }
+        CompletableFuture<CommandResult> future = session.stage(spec.commandId());
         try {
-            session.send(MsgType.COMMAND_DISPATCH, command);
+            session.send(MsgType.COMMAND_DISPATCH_V2, spec);
         } catch (UncheckedIOException | IllegalStateException e) {
-            session.abandon(command.commandId());
+            session.abandon(spec.commandId());
             throw new AgentUnreachableException("agent " + agent.name() + " closed mid-dispatch", e);
         }
+        return await(agent, session, spec.commandId(), spec.timeoutMillis(), future);
+    }
 
+    private AgentSession liveSession(AgentRecord agent) {
+        return sessions.sessionFor(agent.id())
+                .filter(AgentSession::isAuthenticated)
+                .orElseThrow(() -> new AgentUnreachableException("agent " + agent.name() + " has no live session"));
+    }
+
+    private CommandResult await(
+            AgentRecord agent,
+            AgentSession session,
+            String commandId,
+            long timeoutMillis,
+            CompletableFuture<CommandResult> future) {
         try {
-            return future.get(command.timeoutMillis() + SLACK_MILLIS, TimeUnit.MILLISECONDS);
+            return future.get(timeoutMillis + SLACK_MILLIS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            session.abandon(command.commandId());
-            throw new CommandTimedOutException("no result for " + command.commandId() + " from agent " + agent.name());
+            session.abandon(commandId);
+            throw new CommandTimedOutException("no result for " + commandId + " from agent " + agent.name());
         } catch (InterruptedException e) {
-            session.abandon(command.commandId());
+            session.abandon(commandId);
             Thread.currentThread().interrupt();
-            throw new CommandTimedOutException("interrupted awaiting " + command.commandId());
+            throw new CommandTimedOutException("interrupted awaiting " + commandId);
         } catch (ExecutionException e) {
-            session.abandon(command.commandId());
+            session.abandon(commandId);
             if (e.getCause() instanceof CommandResultLostException lost) {
                 // The heartbeat already answered for this command; wrapping it as "failed to run" would
                 // report a transport failure for a machine that is alive and told us so.
                 throw lost;
+            }
+            if (e.getCause() instanceof CommandRefusedException refused) {
+                // The machine answered too, and its answer was that it would not run this. Calling that
+                // unreachable would send the operator looking for a socket problem that does not exist.
+                throw refused;
             }
             throw new AgentUnreachableException("agent " + agent.name() + " failed to run the command", e);
         }

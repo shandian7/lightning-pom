@@ -35,6 +35,12 @@ export function ResultView(props: { result: CommandRun }) {
           <Space size={4} wrap>
             {result.truncated ? <Tag color="orange">{t('result.truncated')}</Tag> : null}
             {result.status === 'TIMED_OUT' ? <Tag color="red">{t('result.timedOut')}</Tag> : null}
+            {result.environmentDropped ? (
+              <Tag color="gold">{t('result.environmentDropped')}</Tag>
+            ) : null}
+            {result.refusalCode ? (
+              <Tag color="volcano">{t('result.refused', { code: result.refusalCode })}</Tag>
+            ) : null}
             {!result.truncated && result.status !== 'TIMED_OUT' ? (
               <Tag>{t('result.complete')}</Tag>
             ) : null}

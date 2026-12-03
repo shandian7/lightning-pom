@@ -5,6 +5,7 @@ import com.lightningpom.core.build.BuildListener;
 import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.port.AgentSessionRegistry.Route;
 import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.port.DockerLogListener;
@@ -16,6 +17,7 @@ import com.lightningpom.protocol.BuildEnd;
 import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.CommandAbort;
 import com.lightningpom.protocol.CommandOutput;
+import com.lightningpom.protocol.CommandRefused;
 import com.lightningpom.protocol.CommandResult;
 import com.lightningpom.protocol.DockerActionResult;
 import com.lightningpom.protocol.DockerExecExit;
@@ -263,6 +265,15 @@ public final class AgentSession {
 
     boolean supportsCommandAbort() {
         return capabilities.contains("command-abort");
+    }
+
+    /**
+     * Whether this machine declared local execution roots and an enforcing policy, which is the only condition
+     * under which a root-scoped V2 dispatch may be sent. An older agent never names the capability; reading
+     * absence as "send the old frame" is a decision the caller makes explicitly, not a silent fallback here.
+     */
+    boolean supportsExecPolicy() {
+        return capabilities.contains("exec.policy");
     }
 
     /**
@@ -791,6 +802,20 @@ public final class AgentSession {
         PendingCommand pending = awaiting.remove(result.commandId());
         if (pending != null) {
             pending.answer.complete(pending.result(result));
+        }
+    }
+
+    /**
+     * Answers a waiting command with the machine's refusal.
+     *
+     * <p>The future is completed exceptionally rather than with a made-up result: the caller asked for a
+     * command to run and the answer is that it did not run, and the exception is what carries that.
+     */
+    void deliverRefusal(CommandRefused refusal) {
+        PendingCommand pending = awaiting.remove(refusal.commandId());
+        if (pending != null) {
+            pending.answer.completeExceptionally(new CommandRefusedException(
+                    refusal.commandId(), refusal.code(), refusal.field(), refusal.reason()));
         }
     }
 

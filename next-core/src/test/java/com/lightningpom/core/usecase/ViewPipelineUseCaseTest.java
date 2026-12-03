@@ -22,8 +22,10 @@ import com.lightningpom.core.pipeline.PipelineRunExecution;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineTriggerSource;
+import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.support.BoundaryAuditRecorder;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
@@ -71,6 +73,42 @@ class ViewPipelineUseCaseTest {
         assertTrue(access.crossTenant());
         assertFalse(access.outputsAllowed());
         assertEquals(List.of(ViewPipelineUseCase.GRANT_READ), audit.actions);
+    }
+
+    @Test
+    void theGrantReadIsBookedInsideTheTransactionSoTheChainCannotBreak() {
+        TenantId upstream = new TenantId(UUID.randomUUID());
+        TenantId recipient = new TenantId(UUID.randomUUID());
+        Principal caller = new Principal(UUID.randomUUID().toString(), recipient, Set.of(Role.OWNER));
+        PipelineRun run = run(upstream);
+        UUID upstreamDefinition = run.definitionId();
+        UUID downstreamDefinition = UUID.randomUUID();
+        PipelineGrant outbound = grant(
+                upstream,
+                recipient,
+                PipelineGrant.Direction.OUTBOUND,
+                upstreamDefinition,
+                downstreamDefinition,
+                Set.of(PipelineGrant.Scope.READ_STATUS));
+        PipelineGrant inbound = grant(
+                recipient,
+                upstream,
+                PipelineGrant.Direction.INBOUND,
+                upstreamDefinition,
+                downstreamDefinition,
+                Set.of(PipelineGrant.Scope.READ_STATUS));
+        BoundaryAuditRecorder audit = new BoundaryAuditRecorder();
+        ViewPipelineUseCase view = view(run, outbound, inbound, audit, audit.unitOfWork());
+
+        view.runAccess(caller, recipient, run.id());
+
+        // The recorder refuses an append made outside a transaction, so this line only holds if the
+        // grant read was booked inside one: outside, the sequence number could advance without the
+        // hash that number promises, and the chain would break where nobody tampered with it.
+        assertEquals(
+                List.of(ViewPipelineUseCase.GRANT_READ),
+                audit.events().stream().map(AuditEvent::action).toList(),
+                "the grant read is on the chain");
     }
 
     @Test
@@ -388,6 +426,15 @@ class ViewPipelineUseCaseTest {
 
     private static ViewPipelineUseCase view(
             PipelineRun run, PipelineGrant outbound, PipelineGrant inbound, AuditRecorder audit) {
+        return view(run, outbound, inbound, audit, null);
+    }
+
+    private static ViewPipelineUseCase view(
+            PipelineRun run,
+            PipelineGrant outbound,
+            PipelineGrant inbound,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
         PipelineStore store = proxy(PipelineStore.class, (proxy, method, args) -> switch (method.getName()) {
             case "findRun" -> Optional.empty();
             case "findRunGlobally" -> Optional.of(run);
@@ -398,12 +445,21 @@ class ViewPipelineUseCaseTest {
             case "find" -> Optional.ofNullable(inbound);
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        return new ViewPipelineUseCase(
-                store,
-                grants,
-                new PipelineFeatures(true, true, true, true, true, true, true, true, true, true, true),
-                audit,
-                CLOCK);
+        return unitOfWork == null
+                ? new ViewPipelineUseCase(
+                        store,
+                        grants,
+                        new PipelineFeatures(true, true, true, true, true, true, true, true, true, true, true),
+                        audit,
+                        CLOCK)
+                : new ViewPipelineUseCase(
+                        store,
+                        grants,
+                        new PipelineFeatures(true, true, true, true, true, true, true, true, true, true, true),
+                        audit,
+                        CLOCK,
+                        null,
+                        unitOfWork);
     }
 
     private static PipelineRun run(TenantId tenant) {

@@ -6,6 +6,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.observation.AuditGapCounter;
+import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger.State;
@@ -75,16 +76,10 @@ final class TransferRecorder {
                 return null;
             });
         } catch (RuntimeException rolledBack) {
-            auditGaps.record();
             // Both the event and the ledger row rolled back together; this line is the only evidence the
             // transfer's outcome left no record anywhere.
-            LOG.log(
-                    System.Logger.Level.ERROR,
-                    "AUDIT_GAP action=" + action
-                            + " transferId=" + transferId
-                            + " tenant=" + tenant
-                            + " cause=" + rolledBack.getClass().getSimpleName()
-                            + " chainCheckCannotDetect=true");
+            AuditGapSupport.record(
+                    auditGaps, LOG, "action=" + action + " transferId=" + transferId + " tenant=" + tenant, rolledBack);
         }
     }
 

@@ -51,6 +51,33 @@ public interface CommandRunStore {
             boolean outputIncomplete,
             Instant finishedAt);
 
+    /**
+     * The same terminal write with the execution proof the machine reported: which rulebook decided, which
+     * root and relative directory were used, the names and digest of the environment the child saw, and the
+     * refusal code and field for a command that never started. All seven are nullable - a row closed before
+     * the machine could report them keeps {@code null}, which reads as "no proof", not as a clean run.
+     */
+    boolean finish(
+            TenantId tenant,
+            UUID id,
+            CommandRunStatus status,
+            String failureReason,
+            Integer exitCode,
+            String stdoutSha256,
+            int stdoutBytes,
+            String stderrSha256,
+            int stderrBytes,
+            boolean truncated,
+            boolean outputIncomplete,
+            String policyId,
+            String cwdRootId,
+            String cwdRelative,
+            List<String> envNames,
+            String envSha256,
+            String refusalCode,
+            String refusalField,
+            Instant finishedAt);
+
     /** Deletes this tenant's terminal rows that finished before {@code before}; returns how many rows went. */
     int collect(TenantId tenant, Instant before);
 }

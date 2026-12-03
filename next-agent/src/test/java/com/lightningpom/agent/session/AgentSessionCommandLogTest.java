@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.credential.Ed25519;
-import com.lightningpom.protocol.CommandDispatch;
+import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.HelloAck;
 import com.lightningpom.protocol.MsgType;
 import com.lightningpom.protocol.ProtocolVersion;
@@ -76,15 +76,18 @@ class AgentSessionCommandLogTest {
                         conn.sendText(
                                 CODEC.encode(
                                         ProtocolVersion.CURRENT,
-                                        MsgType.COMMAND_DISPATCH,
+                                        MsgType.COMMAND_DISPATCH_V2,
                                         2,
                                         Instant.now(),
-                                        new CommandDispatch(
+                                        new CommandExecutionSpec(
                                                 "cmd-late-9",
                                                 List.of("no-such-binary-for-t128"),
                                                 null,
+                                                null,
                                                 5_000,
-                                                Map.of())),
+                                                Map.of(),
+                                                List.of(),
+                                                null)),
                                 true);
 
                         await().atMost(Duration.ofSeconds(5))

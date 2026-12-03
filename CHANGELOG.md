@@ -41,6 +41,9 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ### Changed
 
+- The agent's execution policy now defaults to `enforce`. A machine that has not declared an execution root
+  refuses to start rather than running everything, which is the honest answer on a first deployment; a host
+  that wants to watch what would be refused first still opts into `shadow`, and it must name a sunset date.
 - Pagination is one `PageRequest` everywhere; the audit-chain cursor stays a registered exception.
 - `PipelineExecutor` is split into planner, lease, artifact, notification and approval collaborators,
   with behaviour unchanged.

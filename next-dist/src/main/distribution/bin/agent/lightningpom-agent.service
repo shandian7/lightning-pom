@@ -32,7 +32,7 @@ Environment="LIGHTNINGPOM_AGENT_NAME=REPLACE_ME_WITH_THIS_MACHINE_NAME"
 # Optional switches, same names AgentSettings reads. Uncomment only what this host needs:
 #   exec roots are the only directories a command may run in; without one, enforce refuses to start.
 #Environment="LIGHTNINGPOM_AGENT_EXEC_ROOTS=build=/srv/build,release=/srv/release"
-#   shadow judges and logs but still runs; enforce refuses. Default is shadow.
+#   shadow judges and logs but still runs; enforce refuses. Default is enforce: no roots, no start.
 #Environment="LIGHTNINGPOM_AGENT_EXEC_POLICY=enforce"
 #   shadow must name the day it stops being allowed; an expired date refuses to start.
 #Environment="LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL=2027-01-31"

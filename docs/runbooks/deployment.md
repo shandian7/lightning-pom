@@ -65,19 +65,22 @@ RestartSec=10
 ### 2.1 agent：执行边界与宿主加固
 
 agent 的单元模板是 `next-dist/src/main/distribution/bin/agent/lightningpom-agent.service`，头部注释是安装步骤。
-可选开关以注释形式列在单元里，取消注释即生效，名字与 `AgentSettings` 读的完全一致：
+可选开关以注释形式列在单元里，取消注释即生效，名字与 `AgentSettings` 读的完全一致。
+
+**第一次部署先把执行根写进单元**（例如 `Environment="LIGHTNINGPOM_AGENT_EXEC_ROOTS=build=/srv/build"`），再启动服务：
+默认模式是 `enforce`，没有根就没有放行，这是刻意的——一个还没说清"工作可以在哪跑"的机器，答案只能是拒绝启动。
 
 | 变量 | 作用 | 默认 |
 | --- | --- | --- |
 | `LIGHTNINGPOM_AGENT_EXEC_ROOTS` | 命令允许运行的本机目录，形如 `build=/srv/build,release=/srv/release`：id 上线，路径留本机 | 空 |
-| `LIGHTNINGPOM_AGENT_EXEC_POLICY` | `shadow` 只判定并记录、照旧执行；`enforce` 判定即拒绝 | `shadow` |
+| `LIGHTNINGPOM_AGENT_EXEC_POLICY` | `shadow` 只判定并记录、照旧执行；`enforce` 判定即拒绝 | `enforce` |
 | `LIGHTNINGPOM_AGENT_EXEC_POLICY_SHADOW_UNTIL` | shadow 的日落日期，过期后 agent 拒绝以 shadow 启动 | 空 |
 | `LIGHTNINGPOM_AGENT_ALLOW_DOWNGRADE` | 允许安装比当前版本更旧的升级包 | `false` |
 
 三条硬规则：
 
-1. `enforce` 但没有执行根，agent **启动即拒绝**：先配根，再切模式。
-2. `shadow` 必须带日落日期，否则同样拒绝启动。影子模式是过渡态，不是长期状态。
+1. 默认就是 `enforce`，而 `enforce` 没有执行根时 agent **启动即拒绝**——所以安装时的顺序是：先配执行根，再启服务。
+2. 想先看"哪些会被拒"再开拒，用 `shadow`；它必须带日落日期，过期后同样拒绝启动。影子模式是过渡态，不是长期状态。
 3. 执行根的属主必须是 agent 用户或 root，且组与其他不可写；共享构建目录只能在该根上显式标记
    `allowShared`，并且会进审计。
 

@@ -91,15 +91,18 @@ class AgentArtifactSmokeTest {
     @Test
     void theDaemonLoopRunsFromTheShippedJarAlone() throws Exception {
         Path data = TARGET.resolve("agent-smoke-data");
+        // A shipped agent now starts in enforce, so it needs a root before it will start at all - the same
+        // thing an operator supplies on a first install.
+        Path root = Files.createDirectories(TARGET.resolve("agent-smoke-root")).toAbsolutePath();
         List<String> arguments = List.of(
                 AgentSettings.SERVER_OPTION + "=ws://127.0.0.1:1" + SessionPaths.AGENT_SESSION,
                 AgentSettings.NAME_OPTION + "=artifact-smoke",
                 "--data=" + data,
-                "--code=not-a-real-code");
+                "--code=not-a-real-code",
+                AgentSettings.EXEC_ROOTS_OPTION + "=build=" + root);
         Process started = launch(arguments, "--data");
         try {
-            String line = awaitLine(started, 45_000);
-            assertNotNull(line, "the agent produced no output at all; it did not reach its daemon loop");
+            String line = awaitLine(started, 45_000, new ArrayList<>());
             assertTrue(
                     line.contains(
                             "cannot reach the control plane at http://127.0.0.1:1" + SessionPaths.AGENT_ENROLLMENT),
@@ -131,18 +134,23 @@ class AgentArtifactSmokeTest {
         return builder.start();
     }
 
-    private static String awaitLine(Process started, long timeoutMillis) throws Exception {
+    /**
+     * Waits for the agent to name the endpoint it gave up on. A silent {@code null} says nothing about why the
+     * daemon never got there, so whatever it did say travels with the failure.
+     */
+    private static String awaitLine(Process started, long timeoutMillis, List<String> seen) throws Exception {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         try (BufferedReader reader =
                 new BufferedReader(new InputStreamReader(started.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while (System.currentTimeMillis() < deadline && (line = reader.readLine()) != null) {
+                seen.add(line);
                 if (line.contains("cannot reach the control plane")) {
                     return line;
                 }
             }
         }
-        return null;
+        throw new AssertionError("the agent never reached its daemon loop; it said:\n" + String.join("\n", seen));
     }
 
     private static String drain(Process started) throws Exception {

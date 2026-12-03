@@ -80,8 +80,11 @@ public record AgentSettings(
      * decides and blocks.
      *
      * <p>It is this machine's own setting and never the control plane's, because a policy a peer can loosen
-     * is not a policy. Shadow is the default because a machine that has not been told where work may happen
-     * should not start refusing work; enforce is what a deployment moves to once it has said where.
+     * is not a policy. The default is {@code enforce}: on a first deployment there is no installed base to
+     * protect from a surprise refusal, and a machine that has not been told where work may happen refuses to
+     * start rather than running everything - which is the honest answer to an operator who has not said
+     * yet. Shadow exists for the host that needs to watch what would be refused before it starts refusing,
+     * and it must name a sunset date.
      */
     public static final String EXEC_POLICY_OPTION = "--execPolicy";
 
@@ -303,7 +306,7 @@ public record AgentSettings(
                 manager,
                 managerPrefix,
                 execRoots == null ? "" : execRoots,
-                execPolicy == null || execPolicy.isBlank() ? EXEC_POLICY_SHADOW : execPolicy.trim(),
+                execPolicy == null || execPolicy.isBlank() ? EXEC_POLICY_ENFORCE : execPolicy.trim(),
                 execShadowUntil,
                 allowDowngrade);
     }

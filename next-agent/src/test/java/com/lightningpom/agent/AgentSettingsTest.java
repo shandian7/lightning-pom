@@ -149,9 +149,24 @@ class AgentSettingsTest {
         assertTrue(policy.roots().enabled());
         assertEquals(java.util.Set.of("build"), policy.roots().rootIds());
 
-        AgentSettings shadow = settingsWith("--execRoots=build=/srv/build", "--execPolicyShadowUntil=2030-01-01");
+        AgentSettings shadow = settingsWith(
+                "--execRoots=build=/srv/build", "--execPolicy=shadow", "--execPolicyShadowUntil=2030-01-01");
         assertFalse(shadow.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z"))
                 .enforcing());
+    }
+
+    @Test
+    void aFreshInstallDefaultsToEnforceSoNoRootsMeansNoStart() {
+        AgentSettings settings = settingsWith();
+
+        assertEquals(AgentSettings.EXEC_POLICY_ENFORCE, settings.execPolicyMode());
+        IllegalArgumentException failure = assertThrows(
+                IllegalArgumentException.class,
+                () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));
+        assertTrue(
+                failure.getMessage().contains("--execRoots"),
+                "an operator who has not said where work may happen is told, not quietly allowed: "
+                        + failure.getMessage());
     }
 
     @Test
@@ -165,7 +180,7 @@ class AgentSettingsTest {
 
     @Test
     void shadowWithRootsRequiresASunsetDate() {
-        AgentSettings settings = settingsWith("--execRoots=build=/srv/build");
+        AgentSettings settings = settingsWith("--execRoots=build=/srv/build", "--execPolicy=shadow");
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
                 () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));
@@ -174,7 +189,8 @@ class AgentSettingsTest {
 
     @Test
     void anExpiredShadowDeadlineRefusesTheAgentAtStartup() {
-        AgentSettings settings = settingsWith("--execRoots=build=/srv/build", "--execPolicyShadowUntil=2020-01-01");
+        AgentSettings settings = settingsWith(
+                "--execRoots=build=/srv/build", "--execPolicy=shadow", "--execPolicyShadowUntil=2020-01-01");
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
                 () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));
@@ -182,8 +198,8 @@ class AgentSettingsTest {
     }
 
     @Test
-    void aMachineWithoutRootsStillGetsTheEnvironmentBaseline() {
-        AgentSettings settings = settingsWith();
+    void aMachineWithoutRootsStillGetsTheEnvironmentBaselineUnderShadow() {
+        AgentSettings settings = settingsWith("--execPolicy=shadow");
         com.lightningpom.agent.exec.ExecutionPolicy policy =
                 settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z"));
         assertFalse(policy.roots().enabled());

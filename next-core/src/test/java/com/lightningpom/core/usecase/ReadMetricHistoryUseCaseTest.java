@@ -94,6 +94,67 @@ class ReadMetricHistoryUseCaseTest {
     }
 
     @Test
+    void aWindowExactlyOneRetentionPeriodLongIsAnsweredWhenTheServerClockHasMovedOn() {
+        Fixture fixture = new Fixture();
+        // The console builds [now - window, now]; by the time the read runs this machine's now has moved
+        // on, which is what used to refuse a perfectly valid week (or day) as "outside the retention".
+        Instant generatedAt = NOW;
+        Instant processedAt = NOW.plusSeconds(2);
+
+        ReadMetricHistoryUseCase.History rollups = fixture.useCase()
+                .read(
+                        OBSERVER,
+                        TENANT,
+                        AGENT,
+                        generatedAt.minus(Duration.ofDays(7)),
+                        generatedAt,
+                        MetricStep.FIVE_MINUTES,
+                        processedAt);
+
+        assertEquals("5m", rollups.step());
+        assertEquals(AGENT, rollups.agentId());
+
+        ReadMetricHistoryUseCase.History raw = fixture.useCase()
+                .read(
+                        OBSERVER,
+                        TENANT,
+                        AGENT,
+                        generatedAt.minus(Duration.ofHours(24)),
+                        generatedAt,
+                        MetricStep.RAW,
+                        processedAt);
+
+        assertEquals("raw", raw.step());
+    }
+
+    @Test
+    void aWindowWhollyOlderThanTheRetentionIsStillRefused() {
+        Fixture fixture = new Fixture();
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fixture.useCase()
+                        .read(
+                                OBSERVER,
+                                TENANT,
+                                AGENT,
+                                NOW.minus(Duration.ofDays(7)).minusSeconds(2),
+                                NOW.minus(Duration.ofDays(7)).minusSeconds(1),
+                                MetricStep.FIVE_MINUTES,
+                                NOW));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fixture.useCase()
+                        .read(
+                                OBSERVER,
+                                TENANT,
+                                AGENT,
+                                NOW.minus(Duration.ofHours(24)).minusSeconds(2),
+                                NOW.minus(Duration.ofHours(24)).minusSeconds(1),
+                                MetricStep.RAW,
+                                NOW));
+    }
+
+    @Test
     void morePointsThanTheBudgetIsRefusedRatherThanTruncated() {
         Fixture fixture = new Fixture();
         fixture.points = new ArrayList<>();

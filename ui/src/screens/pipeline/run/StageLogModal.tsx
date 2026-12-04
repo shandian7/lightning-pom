@@ -230,7 +230,9 @@ export function StageLogModal(props: {
           {t('common.download')}
         </Button>
       </Space>
-      <pre style={{ maxHeight: 420, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{text}</pre>
+      <section aria-label={t('pipelines.logs')}>
+        <pre style={{ maxHeight: 420, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{text}</pre>
+      </section>
       {!done ? <Typography.Text type="secondary">{t('app.loadingScreen')}</Typography.Text> : null}
     </Modal>
   );

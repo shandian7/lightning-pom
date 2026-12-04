@@ -3,6 +3,7 @@ import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { LabelLayout, LegacyGridContainLabel } from 'echarts/features';
+import { PALETTE, withAlpha, type PaletteMode } from '../palette';
 import { themeTokens, type ThemeMode } from '../theme';
 
 /**
@@ -47,36 +48,27 @@ export function chartTheme(mode: ThemeMode): {
 } {
   const tokens = themeTokens(mode).token as Record<string, string | undefined> | undefined;
   const dark = mode === 'dark';
+  const step = PALETTE[mode as PaletteMode];
   return {
     // Slot map, on purpose: 1-3 are a single-hue mint ramp for non-semantic series (at most three,
     // extras fold into "other"); 4-6 are reserved for semantic series (success / warning / error)
     // and may only appear in a status chart; 7 is the zinc "other" bucket. A chart that cannot say
     // which slot a series belongs to must not eat the palette by index.
-    palette: dark
-      ? [
-          '#34D399',
-          'rgba(52,211,153,0.65)',
-          'rgba(52,211,153,0.40)',
-          '#95de64',
-          '#ffc53d',
-          '#ff7875',
-          '#A1A1AA',
-        ]
-      : [
-          '#047857',
-          'rgba(4,120,87,0.65)',
-          'rgba(4,120,87,0.40)',
-          '#237804',
-          '#874d00',
-          '#cf1322',
-          '#71717A',
-        ],
+    palette: [
+      step.accent,
+      withAlpha(step.accent, 0.65),
+      withAlpha(step.accent, 0.4),
+      step.success,
+      step.warning,
+      step.error,
+      step.muted,
+    ],
     // The semantic slots as names, so a status chart pins a slice instead of counting palette indices.
     semantic: {
-      success: dark ? '#95de64' : '#237804',
-      warning: dark ? '#ffc53d' : '#874d00',
-      error: dark ? '#ff7875' : '#cf1322',
-      info: dark ? '#34D399' : '#047857',
+      success: step.success,
+      warning: step.warning,
+      error: step.error,
+      info: step.accent,
     },
     ink: dark ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.88)',
     subtleInk: tokens?.colorTextTertiary ?? (dark ? 'rgba(255,255,255,0.62)' : 'rgba(0,0,0,0.62)'),

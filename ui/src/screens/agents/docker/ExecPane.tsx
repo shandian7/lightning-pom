@@ -337,25 +337,15 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
       </Space>
       <pre
         ref={preRef}
-        style={{
-          margin: 'var(--lp-space-0)',
-          padding: 'var(--lp-space-2)',
-          maxHeight: 320,
-          overflow: 'auto',
-          background: 'rgba(0,0,0,0.85)',
-          color: '#d4d4d4',
-          fontSize: 'var(--lp-font-xs)',
-          minHeight: 120,
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-all',
-        }}
+        className="lp-code-view"
+        style={{ maxHeight: 320, minHeight: 120 }}
       >
         {chunks.length === 0
           ? t('docker.exec.empty')
           : chunks.map((chunk) => (
               <span
                 key={chunk.seq}
-                style={chunk.stream === 'STDERR' ? { color: '#f87171' } : undefined}
+                className={chunk.stream === 'STDERR' ? 'lp-code-stderr' : undefined}
               >
                 {chunk.text}
               </span>

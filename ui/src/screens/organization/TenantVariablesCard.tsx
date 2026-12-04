@@ -233,10 +233,13 @@ export function TenantVariablesCard(props: { report: Reporter }) {
             label={t('variables.value')}
             rules={[{ required: true, message: t('variables.needValue') }]}
           >
-            <Input.Password
-              placeholder={secret ? t('variables.secretHint') : 'db.internal'}
-              style={{ width: 240 }}
-            />
+            {/* A plaintext variable is a first-class value: masking it would stop the operator from
+                checking what they just typed, and the mistake would only surface at run time. */}
+            {secret ? (
+              <Input.Password placeholder={t('variables.secretHint')} style={{ width: 240 }} />
+            ) : (
+              <Input placeholder="db.internal" style={{ width: 240 }} />
+            )}
           </Form.Item>
           <Form.Item name="secret" label={t('variables.secret')} valuePropName="checked">
             <Checkbox />

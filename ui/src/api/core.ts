@@ -112,11 +112,16 @@ export async function jsonOrFail(response: Response): Promise<unknown | Failure>
  */
 export function unreachableFailure(error: unknown): Failure {
   const reason = error instanceof Error && error.message.length > 0 ? error.message : undefined;
+  // The localized sentence leads; the browser's own words (which differ per browser and language) are the
+  // evidence and live behind the technical-details disclosure, never as the operator's instruction.
+  if (reason === undefined) {
+    return { kind: 'unreachable', code: null, message: { key: 'failure.unreachable' } };
+  }
   return {
     kind: 'unreachable',
     code: null,
-    message: { key: 'failure.unreachable' },
-    detail: reason === undefined ? undefined : { text: reason },
+    message: { text: reason },
+    detail: { key: 'failure.unreachable' },
   };
 }
 
@@ -151,11 +156,14 @@ export async function call(
       };
     }
     const reason = error instanceof Error && error.message.length > 0 ? error.message : undefined;
+    if (reason === undefined) {
+      return { kind: 'unreachable', code: null, message: { key: 'failure.unreachable' } };
+    }
     return {
       kind: 'unreachable',
       code: null,
-      message: { key: 'failure.unreachable' },
-      detail: reason === undefined ? undefined : { text: reason },
+      message: { text: reason },
+      detail: { key: 'failure.unreachable' },
     };
   }
 }

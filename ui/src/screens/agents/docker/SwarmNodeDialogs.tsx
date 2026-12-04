@@ -99,6 +99,9 @@ export function NodeEditDialog(props: {
             style={{ width: '100%' }}
             options={['ACTIVE', 'PAUSE', 'DRAIN'].map((value) => ({ value, label: value }))}
           />
+          {availability === 'DRAIN' ? (
+            <Typography.Text type="warning">{t('docker.swarm.drainHint')}</Typography.Text>
+          ) : null}
           <Select
             aria-label={t('docker.swarm.column.role')}
             value={role}

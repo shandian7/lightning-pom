@@ -45,7 +45,7 @@ export function MatrixRepeatSections(props: { stage: PipelineStageWrite; patch: 
               />
             </Space.Compact>
             <Select
-              aria-label={t('pipelines.orchestration.matrix')}
+              aria-label={t('pipelines.orchestration.matrixFailureMode')}
               style={{ minWidth: 150 }}
               popupMatchSelectWidth={false}
               value={matrix.failureMode}
@@ -63,7 +63,7 @@ export function MatrixRepeatSections(props: { stage: PipelineStageWrite; patch: 
               }
             />
             <Select
-              aria-label={t('pipelines.orchestration.matrix')}
+              aria-label={t('pipelines.orchestration.matrixCollect')}
               style={{ minWidth: 140 }}
               popupMatchSelectWidth={false}
               value={matrix.collect}
@@ -166,7 +166,7 @@ export function MatrixRepeatSections(props: { stage: PipelineStageWrite; patch: 
               }
             />
             <Input
-              aria-label="repeatItems"
+              aria-label={t('pipelines.orchestration.repeatItems')}
               style={{ width: 220 }}
               placeholder={t('pipelines.orchestration.repeatItems')}
               value={repeat.items ?? ''}

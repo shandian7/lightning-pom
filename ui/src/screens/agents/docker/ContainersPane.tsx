@@ -131,6 +131,7 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
                     description={t('docker.stopConfirmBody')}
                     okText={t('docker.confirmOk')}
                     cancelText={t('common.rethink')}
+                    okButtonProps={{ danger: true }}
                     onConfirm={() => void onAction(row.id, 'stop', false)}
                   >
                     <Button size="small" disabled={busyId !== null}>
@@ -144,6 +145,7 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
                     description={t('docker.restartConfirmBody')}
                     okText={t('docker.confirmOk')}
                     cancelText={t('common.rethink')}
+                    okButtonProps={{ danger: true }}
                     onConfirm={() => void onAction(row.id, 'restart', false)}
                   >
                     <Button size="small" disabled={busyId !== null}>
@@ -157,6 +159,7 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
                     description={t('docker.pauseConfirmBody')}
                     okText={t('docker.confirmOk')}
                     cancelText={t('common.rethink')}
+                    okButtonProps={{ danger: true }}
                     onConfirm={() => void onAction(row.id, 'pause', false)}
                   >
                     <Button size="small" disabled={busyId !== null}>
@@ -194,7 +197,8 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
                 title={t('docker.removeConfirmTitle')}
                 description={t('docker.removeConfirmBody')}
                 okText={t('docker.confirmOk')}
-                cancelText={t('common.cancel')}
+                cancelText={t('common.rethink')}
+                okButtonProps={{ danger: true }}
                 onConfirm={() => void onAction(row.id, 'remove', false)}
               >
                 <Button size="small" danger disabled={busyId !== null}>

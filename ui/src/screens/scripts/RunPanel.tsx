@@ -27,7 +27,7 @@ import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { BODY_STYLE, COMMAND_RUN_STATUS_COLOR } from './constants';
 
@@ -327,7 +327,11 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         <Card
           size="small"
           title={t('result.title')}
-          extra={<Tag color={COMMAND_RUN_STATUS_COLOR[result.status]}>{result.status}</Tag>}
+          extra={
+            <Tag color={COMMAND_RUN_STATUS_COLOR[result.status]}>
+              {t(`scripts.status.${result.status}` as MessageKey)}
+            </Tag>
+          }
         >
           <Descriptions column={1} size="small">
             <Descriptions.Item label={t('scripts.result.runId')}>

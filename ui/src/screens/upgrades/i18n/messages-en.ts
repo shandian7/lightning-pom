@@ -2,6 +2,17 @@
 // 键必须与同目录的 messages-zh.ts 一一对应，改这里请同步另一份。
 
 export const upgradesEn = {
+  'upgrades.stage.PENDING': 'Pending',
+  'upgrades.stage.DOWNLOADING': 'Downloading',
+  'upgrades.stage.VERIFYING': 'Verifying',
+  'upgrades.stage.STAGED': 'Staged',
+  'upgrades.stage.APPLYING': 'Applying',
+  'upgrades.stage.SWAPPING': 'Swapping pointer',
+  'upgrades.stage.HEALTH_CHECK': 'Health check',
+  'upgrades.stage.SUCCEEDED': 'Succeeded',
+  'upgrades.stage.FAILED': 'Failed',
+  'upgrades.stage.ROLLED_BACK': 'Rolled back',
+  'upgrades.stage.CANCELLED': 'Cancelled',
   'upgrade.title': 'Upgrades',
   'upgrade.menu': 'Upgrades',
   'upgrades.check.title': 'Check for updates',

@@ -70,8 +70,9 @@ describe('the call boundary', () => {
     }
     expect(answer.kind).toBe('unreachable');
     expect(answer.code).toBeNull();
-    expect(answer.message).toEqual({ key: 'failure.unreachable' });
-    expect(answer.detail).toEqual({ text: 'connection refused' });
+    // The localized sentence leads (detail); the browser's own words are the raw evidence behind it.
+    expect(answer.message).toEqual({ text: 'connection refused' });
+    expect(answer.detail).toEqual({ key: 'failure.unreachable' });
   });
 
   it('sends the session cookie with every request', async () => {

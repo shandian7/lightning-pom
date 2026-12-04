@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent,
 } from 'react';
 import type { GraphPoint } from '../graphModel';
 import { clampZoom, nodesInSelectionBox, panScale, toGraphPoint, type BoxState } from './geometry';
@@ -35,12 +34,15 @@ type PendingFrame = {
   selectionBox?: BoxState | null;
 };
 
+/** What the canvas needs from a wheel gesture; both the native DOM event and React's synthetic one fit. */
+type WheelGesture = { deltaY: number; preventDefault: () => void };
+
 export type GraphGestureHandlers = {
   beginNodeDrag: (event: ReactPointerEvent<SVGGElement>, id: string) => void;
   beginBackground: (event: ReactPointerEvent<SVGSVGElement>) => void;
   move: (event: ReactPointerEvent<SVGSVGElement>) => void;
   end: (event: ReactPointerEvent<SVGSVGElement>) => void;
-  wheel: (event: WheelEvent<SVGSVGElement>) => void;
+  wheel: (event: WheelGesture) => void;
 };
 
 /**
@@ -139,6 +141,24 @@ export function useGraphGestures(props: {
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);
   }, [connectFrom]);
+
+  // The same escape hatch for the other two in-flight gestures: a half-drawn selection box or a node
+  // drag has no cancel path, so a mis-press committed on pointer-up and left no undo entry behind.
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (dragRef.current !== null) {
+        dragRef.current = null;
+        setPreview({});
+      }
+      if (selectionBoxRef.current !== null) {
+        selectionBoxRef.current = null;
+        setSelectionBox(null);
+      }
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, []);
 
   const selectNode = (id: string, additive: boolean) => {
     if (!props.onSelect) return;
@@ -295,10 +315,23 @@ export function useGraphGestures(props: {
     panRef.current = null;
   };
 
-  const wheel = (event: WheelEvent<SVGSVGElement>) => {
+  const wheel = (event: WheelGesture) => {
     event.preventDefault();
     setZoom((value) => clampZoom(value - event.deltaY * 0.001));
   };
+
+  // React attaches wheel listeners as passive at the root, so preventDefault() inside the synthetic
+  // handler is ignored and the page scrolls while the canvas zooms. A native non-passive listener on the
+  // SVG keeps the gesture single-purpose; the exported `wheel` stays the testable behavior.
+  const wheelRef = useRef(wheel);
+  wheelRef.current = wheel;
+  useEffect(() => {
+    const node = svgRef.current;
+    if (node === null) return undefined;
+    const onWheel = (event: globalThis.WheelEvent) => wheelRef.current(event);
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [svgRef]);
 
   const zoomBy = (delta: number) => setZoom((value) => clampZoom(value + delta));
   const resetView = () => {

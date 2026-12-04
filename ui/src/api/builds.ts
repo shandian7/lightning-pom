@@ -304,8 +304,9 @@ export async function readBuildConfig(configId: string): Promise<BuildConfigView
       return {
         kind: 'unknown',
         code: 'NOT_FOUND',
-        message: { key: 'builds.detail.notFound' },
-        detail: { key: 'builds.detail.notFoundBody' },
+        // detail leads in the alert, so the conclusion comes first and the longer explanation second.
+        message: { key: 'builds.detail.notFoundBody' },
+        detail: { key: 'builds.detail.notFound' },
       };
     }
     current += 1;

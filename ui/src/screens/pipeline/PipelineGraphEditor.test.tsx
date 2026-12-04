@@ -155,7 +155,7 @@ describe('pipeline graph editor', () => {
         onInspect={() => {}}
       />,
     );
-    expect(screen.getByText('test depends on missing stage missing')).toBeTruthy();
+    expect(screen.getByText('test 依赖的阶段「missing」不在图中。')).toBeTruthy();
   });
 
   it('inserts a template subgraph with fresh keys', async () => {

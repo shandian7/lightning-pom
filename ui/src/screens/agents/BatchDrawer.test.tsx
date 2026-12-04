@@ -272,6 +272,12 @@ describe('the batch drawer', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /查\s*看/ }));
     await user.click(await screen.findByRole('button', { name: /取消/ }));
+    // The cancel is a batch-wide interrupt, so it confirms first; the popconfirm repeats the same label.
+    const confirmCancel = screen.getAllByRole('button', { name: '取消批次' }).at(-1);
+    if (confirmCancel === undefined) {
+      throw new Error('the cancel confirm did not open');
+    }
+    await user.click(confirmCancel);
 
     expect(cancelled).toBe(true);
     expect(await screen.findByText('已请求取消')).toBeTruthy();

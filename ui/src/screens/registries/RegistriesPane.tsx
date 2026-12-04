@@ -121,7 +121,7 @@ export function RegistriesPane(props: { report: Reporter }) {
             title={t('docker.removeConfirmTitle')}
             description={t('docker.registries.removeConfirmBody')}
             okText={t('docker.confirmOk')}
-            cancelText={t('common.cancel')}
+            cancelText={t('common.rethink')}
             onConfirm={() => void onDelete(row.id)}
           >
             <Button size="small" danger disabled={busy}>

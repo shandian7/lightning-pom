@@ -108,8 +108,9 @@ export async function readAgent(agentId: string): Promise<Agent | Failure> {
       return {
         kind: 'unknown',
         code: 'NOT_FOUND',
-        message: { key: 'agents.detail.notFound' },
-        detail: { key: 'agents.detail.notFoundBody' },
+        // detail leads in the alert, so the conclusion comes first and the longer explanation second.
+        message: { key: 'agents.detail.notFoundBody' },
+        detail: { key: 'agents.detail.notFound' },
       };
     }
     current += 1;

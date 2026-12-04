@@ -27,6 +27,10 @@ export function useModalDrag(): {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    // The modal's own box, measured before the drag starts, is what the clamp works against: without it an
+    // operator could shove the dialog past a screen edge and have no pointer path back to it.
+    const modal = event.currentTarget.closest('.ant-modal-wrap');
+    const modalRect = modal instanceof HTMLElement ? modal.getBoundingClientRect() : null;
     dragRef.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -36,10 +40,13 @@ export function useModalDrag(): {
     const move = (moveEvent: PointerEvent) => {
       const drag = dragRef.current;
       if (drag === null) return;
-      setOffset({
-        x: drag.baseX + moveEvent.clientX - drag.startX,
-        y: drag.baseY + moveEvent.clientY - drag.startY,
-      });
+      let x = drag.baseX + moveEvent.clientX - drag.startX;
+      let y = drag.baseY + moveEvent.clientY - drag.startY;
+      if (modalRect !== null) {
+        x = Math.min(Math.max(x, -modalRect.left), window.innerWidth - modalRect.right);
+        y = Math.min(Math.max(y, -modalRect.top), window.innerHeight - modalRect.bottom);
+      }
+      setOffset({ x, y });
     };
     const end = () => {
       dragRef.current = null;

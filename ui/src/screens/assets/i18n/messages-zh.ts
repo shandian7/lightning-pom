@@ -86,6 +86,7 @@ export const assetsZh = {
   'assets.files.chmodOwner': '属主 {owner} · 属组 {group}（只读；这里不提供 chown）',
   'assets.files.chmodLabel': '八进制权限（如 644）',
   'assets.files.chmodPreview': '效果：{rwx}（000–777，不含 setuid/setgid/sticky）',
+  'assets.files.chmodWorldWrite': '这个权限允许机器上的任何人写入该条目，保存前请再确认一次。',
   'assets.files.chmodDone': '已把 {name} 的权限改为 {mode}',
   'assets.files.view': '查看',
   'assets.files.download': '下载',

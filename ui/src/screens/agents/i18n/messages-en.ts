@@ -34,6 +34,9 @@ export const agentsEn = {
   'batch.submit': 'Dispatch',
   'batch.dispatched': 'Dispatched, batch {id}',
   'batch.cancel': 'Cancel batch',
+  'batch.cancelConfirm': 'Cancel this batch?',
+  'batch.cancelConfirmBody':
+    'Commands already running on the targets receive an abort; queued targets are dropped.',
   'batch.cancelRequested':
     'Cancel requested: undispatched targets stay queued, running ones go through command abort',
   'batch.cancelRequestedYes': 'Cancel requested',
@@ -79,7 +82,7 @@ export const agentsEn = {
   'services.stop': 'Stop',
   'services.restart': 'Restart',
   'services.logs': 'Logs',
-  'services.empty': 'No constant services on this machine yet',
+  'services.empty': 'No constant services on this machine yet - start one with “New service”',
   'services.neverReported': 'Never reported',
   'services.envEditBlocked':
     'This service has environment variables; reads never return them, and editing the definition would clear them, so edit is disabled',
@@ -181,7 +184,7 @@ export const agentsEn = {
   'agents.dispatch.environment': 'Environment (optional, KEY=VALUE per line)',
   'agents.dispatch.badEnvLine': 'Every line in the environment box must be written KEY=VALUE',
   'agents.dispatch.submit': 'Dispatch the command',
-  'enroll.title': 'Enrolment code',
+  'enroll.title': 'Enrollment code',
   'enroll.agentName': 'Machine name (at most 64 characters)',
   'enroll.needName': 'Give this machine a name',
   'enroll.nameTooLong': 'The name is at most 64 characters',

@@ -143,7 +143,7 @@ export function AssetsScreen(props: { report: Reporter }) {
             size="small"
             onClick={() => {
               navigate(`${asset.id}/connection`);
-              window.scrollTo({ top: 0 });
+              scrollToTop();
             }}
           >
             {t('assets.open')}
@@ -192,7 +192,7 @@ export function AssetsScreen(props: { report: Reporter }) {
         onBack={() => {
           setListEpoch((value) => value + 1);
           navigate('');
-          window.scrollTo({ top: 0 });
+          scrollToTop();
         }}
         onListChanged={() => {
           setListEpoch((value) => value + 1);

@@ -60,7 +60,7 @@ describe('pipeline graph model', () => {
   it('keeps cyclic graphs renderable while validation rejects them', () => {
     const stages = [stage('a', [{ stageKey: 'b' }]), stage('b', [{ stageKey: 'a' }])];
     expect(findCycle(stages)).toEqual(['a', 'b', 'a']);
-    expect(validateGraph(stages).some((issue) => issue.message.includes('cycle'))).toBe(true);
+    expect(validateGraph(stages).some((issue) => issue.message === 'pipelines.graph.validation.cycle')).toBe(true);
     expect(layoutGraph(stages)).toHaveLength(2);
   });
 

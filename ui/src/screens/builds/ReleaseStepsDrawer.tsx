@@ -14,7 +14,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { STEP_STATUS_COLOR } from './constants';
 
 const STEP_POLL_MILLIS = 1_500;
@@ -152,7 +152,9 @@ export function ReleaseStepsDrawer(props: {
       key: 'status',
       width: 110,
       render: (status: BuildReleaseStepView['status']) => (
-        <Tag color={STEP_STATUS_COLOR[status]}>{status}</Tag>
+        <Tag color={STEP_STATUS_COLOR[status]}>
+          {t(`builds.stepStatus.${status}` as MessageKey)}
+        </Tag>
       ),
     },
     {

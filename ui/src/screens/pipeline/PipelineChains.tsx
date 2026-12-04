@@ -221,12 +221,16 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
     [grantsById],
   );
 
-  const grantState = (grant: PipelineGrantView) => {
-    if (!grant.enabled) return t('pipelines.grants.revoked');
+  // The colour is derived from the same condition as the sentence, never from comparing the rendered
+  // string - a translation change (or a new locale) must not silently recolour the state.
+  const grantState = (grant: PipelineGrantView): { color: string; label: string } => {
+    if (!grant.enabled) return { color: 'red', label: t('pipelines.grants.revoked') };
     if (grant.expiresAtEpochMillis != null && grant.expiresAtEpochMillis <= Date.now()) {
-      return t('pipelines.grants.expired');
+      return { color: 'red', label: t('pipelines.grants.expired') };
     }
-    return grant.approved ? t('pipelines.grants.approved') : t('pipelines.grants.pending');
+    return grant.approved
+      ? { color: 'green', label: t('pipelines.grants.approved') }
+      : { color: 'orange', label: t('pipelines.grants.pending') };
   };
 
   const columns = [
@@ -257,13 +261,7 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
         const grant = grantFor(chain);
         if (!grant) return '—';
         const state = grantState(grant);
-        const color =
-          state === t('pipelines.grants.approved')
-            ? 'green'
-            : state === t('pipelines.grants.pending')
-              ? 'orange'
-              : 'red';
-        return <Tag color={color}>{state}</Tag>;
+        return <Tag color={state.color}>{state.label}</Tag>;
       },
     },
     {

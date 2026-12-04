@@ -330,7 +330,7 @@ describe('the script library', () => {
       .type(screen.getByPlaceholderText('例如 token=3f2a…（资产 id）'), 'token=asset-1');
     await userEvent.setup().click(screen.getByRole('button', { name: /执\s*行\s*脚\s*本/ }));
 
-    await screen.findByText('SUCCEEDED');
+    await screen.findByText('已成功');
     await screen.findByText('abc123');
     expect(JSON.parse(runBody ?? '{}')).toMatchObject({
       agentId: 'ag-1',

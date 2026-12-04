@@ -1,5 +1,5 @@
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { Button, Flex, Space, Tag, Typography } from 'antd';
+import { Button, Flex, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -127,9 +127,18 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
           {target === null ? '' : ` → ${target.version}`}
         </Typography.Text>
         <Can button="agents.revoke">
-          <Button danger icon={<ThunderboltOutlined />} loading={busy} onClick={() => void start()}>
-            {t('system.agentUpgrade.start')}
-          </Button>
+          <Popconfirm
+            title={t('system.agentUpgrade.startConfirm')}
+            description={t('system.agentUpgrade.startConfirmBody')}
+            okText={t('system.agentUpgrade.start')}
+            cancelText={t('common.rethink')}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void start()}
+          >
+            <Button danger icon={<ThunderboltOutlined />} loading={busy}>
+              {t('system.agentUpgrade.start')}
+            </Button>
+          </Popconfirm>
         </Can>
       </Space>
       <Flex justify="flex-end">

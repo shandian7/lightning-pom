@@ -105,7 +105,7 @@ export function RolesCard(props: { report: Reporter }) {
 
   const columns: NonNullable<TableProps<RoleView>['columns']> = [
     {
-      title: 'Slug',
+      title: t('org.roles.slug'),
       dataIndex: 'slug',
       key: 'slug',
       render: (value: string, role: RoleView) => (

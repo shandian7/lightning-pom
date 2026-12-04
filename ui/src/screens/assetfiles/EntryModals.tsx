@@ -214,6 +214,9 @@ export function ChmodModal(props: {
         <Typography.Text type="secondary">
           {t('assets.files.chmodPreview', { rwx: rwxOf(mode) })}
         </Typography.Text>
+        {mode.length === 3 && /^[0-7]{3}$/.test(mode) && (Number(mode[2]) & 2) !== 0 ? (
+          <Typography.Text type="warning">{t('assets.files.chmodWorldWrite')}</Typography.Text>
+        ) : null}
       </Space>
     </Modal>
   );

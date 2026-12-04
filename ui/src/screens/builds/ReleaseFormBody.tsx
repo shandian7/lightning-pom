@@ -119,9 +119,12 @@ export function ReleaseFormBody(props: {
                     placeholder="apps/widget"
                   />
                 </Form.Item>
-                <Form.Item {...rest} name={[name, 'replaceExisting']} valuePropName="checked">
-                  {/* `builds.release.replaceExisting` is not in the catalog; `builds.release.replace` is the
-                      existing key for this switch's meaning. */}
+                <Form.Item
+                  {...rest}
+                  name={[name, 'replaceExisting']}
+                  valuePropName="checked"
+                  label={t('builds.release.replace')}
+                >
                   <Switch aria-label={t('builds.release.replace')} />
                 </Form.Item>
                 <Button

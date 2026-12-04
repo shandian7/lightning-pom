@@ -75,10 +75,16 @@
   --lp-ink: #18181b;
   --lp-ink-2: #52525b;
   --lp-ink-3: #71717a;
+  /* The fourth ink step carries placeholders and disabled text. It must clear AA on both the white
+     panel (5.3:1) and the quiet band #f2f2f4 (4.7:1): a lighter grey fails axe's placeholder check. */
+  --lp-ink-4: #6b6b74;
   --lp-line: #e4e4e7;
   --lp-line-strong: #8a8a92;
   --lp-accent: #047857;
-  /* Text on the quiet selected tint needs a darker step than the brand fill; #047857 measured 4.34:1. */
+  --lp-accent-strong: #047857;
+  --lp-on-accent: #ffffff;
+  /* Text on the quiet selected tint needs a darker step than the brand fill; #047857 measures 4.6:1
+     composited on --lp-accent-soft-strong and 5.5:1 on the white panel. */
   --lp-accent-ink: #036a4f;
   --lp-accent-soft: rgba(4, 120, 87, 0.07);
   --lp-accent-soft-strong: rgba(4, 120, 87, 0.12);
@@ -110,9 +116,12 @@
   --lp-ink: #fafafa;
   --lp-ink-2: #a1a1aa;
   --lp-ink-3: #8b8b93;
+  --lp-ink-4: #a1a1aa;
   --lp-line: #27272a;
   --lp-line-strong: #6b6b74;
   --lp-accent: #34d399;
+  --lp-accent-strong: #34d399;
+  --lp-on-accent: #09090b;
   --lp-accent-ink: #34d399;
   --lp-accent-soft: rgba(52, 211, 153, 0.1);
   --lp-accent-soft-strong: rgba(52, 211, 153, 0.14);
@@ -524,7 +533,7 @@ body.lp-resizing {
 .lp-tenant-label {
   margin-bottom: 6px;
   color: var(--lp-ink-3);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -1065,7 +1074,7 @@ so it leads in size and weight while the icon stays a neutral mark. */
 
 .lp-shell .ant-tag {
   padding-inline: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   border-radius: 4px;
@@ -1273,6 +1282,14 @@ so it leads in size and weight while the icon stays a neutral mark. */
   .lp-gate .ant-btn-sm {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  .lp-shell .ant-pagination-item,
+  .lp-shell .ant-pagination-prev,
+  .lp-shell .ant-pagination-next {
+    min-width: 44px;
+    min-height: 44px;
+    line-height: 42px;
   }
 
   .lp-shell .ant-table-wrapper .ant-table-tbody > tr > td {
@@ -1493,6 +1510,25 @@ so it leads in size and weight while the icon stays a neutral mark. */
   font-family: var(--lp-font-mono);
 }
 
+/* The exec output view is the second locked-dark surface, next to the xterm stage: a command's stdout
+   keeps the same device-console ground in both themes instead of switching language with the window. */
+.lp-code-view {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: 10px 12px;
+  background: #1e1e22;
+  color: #d4d4d4;
+  font-family: var(--lp-font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  border-radius: var(--lp-radius-sm);
+}
+
+.lp-code-view .lp-code-stderr {
+  color: #f87171;
+}
+
 /* --------------------------------------------------------------- responsive */
 
 @media (max-width: 991px) {
@@ -1589,8 +1625,12 @@ so it leads in size and weight while the icon stays a neutral mark. */
   border-radius: var(--lp-radius-sm);
 }
 
+/* A table can carry forty columns; without a height cap and its own scroll, the panel pushes the
+   toolbar (and on a short viewport, the whole page) out of reach. */
 .lp-table-column-settings {
   max-width: 280px;
+  max-height: 60vh;
+  overflow-y: auto;
 }
 
 .lp-table-cards {
@@ -1694,7 +1734,7 @@ so it leads in size and weight while the icon stays a neutral mark. */
 
 .pipeline-graph-hint,
 .pipeline-graph-connect {
-  color: var(--lp-ink-3);
+  color: var(--lp-ink-2);
   font-size: 12px;
 }
 
@@ -1726,9 +1766,29 @@ so it leads in size and weight while the icon stays a neutral mark. */
   cursor: grabbing;
 }
 
-.pipeline-graph-node:hover rect,
-.pipeline-graph-node:focus-visible rect {
+/* Hover thickens the node's own status stroke instead of repainting it, and keyboard focus gets its own
+   ring outside the box; neither may overwrite what failed/waiting/running already says about the node. */
+.pipeline-graph-node:hover > rect:first-of-type {
+  stroke-width: 2.5;
+}
+
+.pipeline-graph-node .pipeline-graph-node-focus-ring {
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.pipeline-graph-node:focus-visible > .pipeline-graph-node-focus-ring {
+  stroke: var(--lp-focus);
+}
+
+.pipeline-graph-node-critical-ring {
   stroke: var(--lp-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.pipeline-graph-edge-hit:focus-visible {
+  stroke: var(--lp-focus);
 }
 
 .pipeline-graph-minimap {

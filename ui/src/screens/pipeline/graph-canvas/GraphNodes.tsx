@@ -66,8 +66,30 @@ export const GraphNodes = memo(function GraphNodes(props: {
               height={GRAPH_NODE_HEIGHT}
               rx={8}
               fill="var(--lp-card)"
-              {...nodePaint(node, selected, props.critical.has(node.id))}
+              {...nodePaint(node, selected)}
             />
+            {/* Focus and critical-path are their own channels, drawn beside the status stroke instead of
+                over it: hover or keyboard focus must never repaint a failed node as healthy mint. */}
+            <rect
+              className="pipeline-graph-node-focus-ring"
+              x={-3}
+              y={-3}
+              width={GRAPH_NODE_WIDTH + 6}
+              height={GRAPH_NODE_HEIGHT + 6}
+              rx={10}
+              fill="none"
+              pointerEvents="none"
+            />
+            {props.critical.has(node.id) ? (
+              <rect
+                className="pipeline-graph-node-critical-ring"
+                width={GRAPH_NODE_WIDTH}
+                height={GRAPH_NODE_HEIGHT}
+                rx={8}
+                fill="none"
+                pointerEvents="none"
+              />
+            ) : null}
             {node.blocked ? (
               <circle cx={16} cy={9} r={4} fill="var(--lp-warning)" data-graph-blocked />
             ) : null}
@@ -77,9 +99,9 @@ export const GraphNodes = memo(function GraphNodes(props: {
                 <text
                   textAnchor="middle"
                   y={3}
-                  fontSize={9}
+                  fontSize={10}
                   fontWeight={600}
-                  fill="var(--lp-ink-3)"
+                  fill="var(--lp-ink-2)"
                   pointerEvents="none"
                 >
                   {badgeLetter(badge)}
@@ -141,11 +163,13 @@ export const GraphNodes = memo(function GraphNodes(props: {
   );
 });
 
-function nodePaint(node: CanvasNode, selected: boolean, critical: boolean) {
+function nodePaint(node: CanvasNode, selected: boolean) {
   const failed = node.status === 'FAILED' || node.status === 'ABNORMAL';
   const waiting = node.status === 'WAITING_APPROVAL' || node.status === 'QUEUED';
   const active = node.status === 'RUNNING' || node.status === 'SUCCEEDED';
-  const emphasized = selected || critical || failed || active;
+  // Critical alone does not tint the node solid - it wears the dashed ring above - so "on the critical
+  // path" never masquerades as "running". Only selection and the live states own the stroke colour.
+  const emphasized = selected || failed || active;
   return {
     stroke: failed
       ? 'var(--lp-danger)'
@@ -153,7 +177,7 @@ function nodePaint(node: CanvasNode, selected: boolean, critical: boolean) {
         ? 'var(--lp-warning)'
         : emphasized
           ? 'var(--lp-accent)'
-          : 'var(--lp-card-line)',
+          : 'var(--lp-line-strong)',
     strokeWidth: emphasized ? 2 : 1,
   };
 }

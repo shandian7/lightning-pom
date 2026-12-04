@@ -82,6 +82,19 @@ export const scriptsEn = {
     'A history row is written only after the dispatch returns, so a run still in flight is not in the table; the command id is the handle the existing abort route understands.',
   'scripts.history.actor': 'Ran by',
   'scripts.history.startedAt': 'Started at',
+  'scripts.history.finishedAt': 'Finished at',
+  'scripts.history.stdoutBytes': 'Stdout (bytes)',
+  'scripts.history.stderrBytes': 'Stderr (bytes)',
+  'scripts.history.failureReason': 'Failure reason',
+  'scripts.kind.SHELL': 'Shell',
+  'scripts.kind.ARGV': 'ARGV',
+  'scripts.status.QUEUED': 'Queued',
+  'scripts.status.RUNNING': 'Running',
+  'scripts.status.SUCCEEDED': 'Succeeded',
+  'scripts.status.FAILED': 'Failed',
+  'scripts.status.ABORTED': 'Aborted',
+  'scripts.status.TIMED_OUT': 'Timed out',
+  'scripts.status.COMPLETED': 'Completed',
   'scripts.result.runId': 'run id',
   'scripts.triggers.explainer':
     'Each trigger is a key to exactly one door: the token names the script, and the target and variables are fixed when the row is created. The public route accepts the token and nothing else. The token is shown once.',
@@ -103,6 +116,8 @@ export const scriptsEn = {
   'scripts.triggers.expiresAt': 'Expires at',
   'scripts.triggers.expiresHint':
     'Leave it empty for no expiry; the format is ISO 8601, e.g. 2026-12-31T00:00:00Z.',
+  'scripts.triggers.expiresBad':
+    'That expiration time could not be read; use the ISO 8601 format, e.g. 2026-12-31T00:00:00Z.',
   'scripts.triggers.prefix': 'Token prefix',
   'scripts.triggers.lastUsedAt': 'Last used',
   'scripts.triggers.revoke': 'Revoke',

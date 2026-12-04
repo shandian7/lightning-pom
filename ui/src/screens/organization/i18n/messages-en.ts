@@ -23,8 +23,9 @@ export const organizationEn = {
     'Members holding this role will be signed out. Built-in roles cannot be deleted.',
   'org.roles.deleteOk': 'Delete role',
   'org.roles.unread': 'The roles could not be read',
-  'org.roles.empty': 'This tenant has no custom roles yet',
+  'org.roles.empty': 'This tenant has no custom roles yet - create one with “New role” above',
   'org.roles.count': '{count} items',
+  'org.roles.slug': 'Slug',
   'org.roles.editor.createTitle': 'New role',
   'org.roles.editor.editTitle': 'Edit role · {slug}',
   'org.roles.editor.slug': 'Slug',
@@ -60,7 +61,7 @@ export const organizationEn = {
   'org.tenant.switchConfirmTitle': 'Switch tenant?',
   'org.tenant.switchConfirmBody':
     "The session id changes and roles are re-read for the new tenant; the other screens read again rather than keeping the old tenant's data.",
-  'org.tenant.createTitle': 'Found a tenant',
+  'org.tenant.createTitle': 'New tenant',
   'org.tenant.displayName': 'for example Delivery team one',
   'org.tenant.needDisplayName': 'Enter a display name',
   'org.tenant.create': 'Create',
@@ -107,7 +108,7 @@ export const organizationEn = {
   'org.members.enable': 'Reinstate',
   'org.members.disableConfirmTitle': 'Change whether this account can sign in?',
   'org.members.disableConfirmBody':
-    "Suspending ends this account's sessions in every tenant; they are refused from the next request on, while connections already open are not closed. Suspending the last usable OWNER is refused with 400.",
+    "The change takes effect from the next request. Suspending ends this account's sessions in every tenant - already-open connections are not closed - and suspending the last usable OWNER is refused with 400. Reinstating restores sign-in immediately.",
   'org.members.statusChanged': 'Account status changed',
   'org.members.resetPassword': 'Reset password',
   'org.members.resetTitle': 'Give {name} a new password',
@@ -178,7 +179,8 @@ export const organizationEn = {
   'org.invitations.copied': 'Link copied',
   'org.invitations.copyFailed':
     'The browser refused the clipboard; select the link below and copy it by hand.',
-  'org.invitations.empty': 'This tenant has no pending invitations',
+  'org.invitations.empty':
+    'This tenant has no pending invitations - send one with “Invite somebody” above',
   'org.invitations.unread': 'The pending invitations could not be read',
 
   'org.password': 'Password',
@@ -226,6 +228,7 @@ export const organizationEn = {
   'variables.needValue': 'Give the variable a value',
   'variables.keyHint':
     'A name is letters, digits and underscores, starting with a letter or underscore',
-  'variables.empty': 'This tenant has no environment variables yet',
+  'variables.empty':
+    'This tenant has no environment variables yet - add one to give scripts and stages their settings',
   'variables.unread': 'The variable list could not be read',
 };

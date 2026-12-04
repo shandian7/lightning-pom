@@ -426,7 +426,7 @@ describe('the build screen', () => {
         },
       ],
     });
-    await waitFor(() => expect(within(dialog).getAllByText('SUCCEEDED').length).toBeGreaterThan(0));
+    await waitFor(() => expect(within(dialog).getAllByText('已发布').length).toBeGreaterThan(0));
     expect(within(dialog).getAllByText('1').length).toBeGreaterThan(0);
   });
 
@@ -454,7 +454,7 @@ describe('the build screen', () => {
 
     render(<BuildsScreen report={report} />);
     await user.click(await screen.findByRole('tab', { name: /仓\s*库\s*凭\s*据/ }));
-    await user.click(await screen.findByRole('button', { name: /登记仓库/ }));
+    await user.click(await screen.findByRole('button', { name: /新建仓库/ }));
 
     await user.click(screen.getByRole('radio', { name: 'SVN' }));
     await user.type(screen.getByLabelText('SVN 地址'), 'svn://svn.example.com/acme/trunk');

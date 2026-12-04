@@ -196,6 +196,7 @@ export function ServiceCard(props: {
               title={t('services.stop')}
               okText={t('services.stop')}
               cancelText={t('common.cancel')}
+              okButtonProps={{ danger: true }}
               onConfirm={() => void run(service, () => stopService(service.id))}
             >
               <Button size="small" loading={busyId === service.id}>
@@ -206,6 +207,7 @@ export function ServiceCard(props: {
               title={t('services.restart')}
               okText={t('services.restart')}
               cancelText={t('common.cancel')}
+              okButtonProps={{ danger: true }}
               onConfirm={() => void run(service, () => restartService(service.id))}
             >
               <Button size="small" loading={busyId === service.id}>

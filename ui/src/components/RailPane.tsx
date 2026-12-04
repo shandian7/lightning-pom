@@ -206,6 +206,8 @@ export function RailPane(props: {
     <>
       <Layout.Sider
         ref={railRef}
+        // Same contract as ConsoleMenu: colours come from --lp-* variables, so the rc-menu theme stays
+        // 'light' on purpose and supplies structure only.
         theme="light"
         className={`lp-rail${collapsed ? ' lp-rail--compact' : ''}${flyoutOpen ? ' lp-rail--flyout' : ''}`}
         width={siderWidth}

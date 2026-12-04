@@ -271,7 +271,7 @@ describe('the exec terminal', () => {
         <DockerCard agent={AGENT} report={report} />
       </GrantAll>,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '终端' }));
+    fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
     fireEvent.change(containerInput(0), { target: { value: 'c-exec' } });
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
@@ -291,7 +291,7 @@ describe('the exec terminal', () => {
         <DockerCard agent={AGENT} report={report} />
       </GrantAll>,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '终端' }));
+    fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
     fireEvent.change(containerInput(0), { target: { value: 'c-exec' } });
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
@@ -343,7 +343,7 @@ describe('the exec terminal', () => {
         <DockerCard agent={AGENT} report={report} />
       </GrantAll>,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '终端' }));
+    fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
     fireEvent.change(containerInput(0), { target: { value: 'c-slow' } });
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
@@ -377,7 +377,7 @@ describe('the exec terminal', () => {
         <DockerCard agent={AGENT} report={report} />
       </GrantAll>,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '终端' }));
+    fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
     fireEvent.change(containerInput(0), { target: { value: 'c-exec' } });
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
@@ -395,7 +395,7 @@ describe('the exec terminal', () => {
         <DockerCard agent={AGENT} report={report} />
       </GrantAll>,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '终端' }));
+    fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
     await advance(50);
     await flush();

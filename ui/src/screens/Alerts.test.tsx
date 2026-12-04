@@ -182,12 +182,12 @@ describe('the alert console', () => {
     await screen.findByText('agents stale');
 
     fireEvent.click(screen.getByRole('tab', { name: '事件' }));
-    await screen.findByText('FIRING');
+    await screen.findByText('触发中');
     expect(screen.getByText('instance-1')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: '投递' }));
     // The status chart's legend names the same buckets as the table, so both surfaces carry the word.
-    expect((await screen.findAllByText('DEAD')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('死信')).length).toBeGreaterThan(0);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /重\s*发/ }));
       await Promise.resolve();
@@ -232,7 +232,7 @@ describe('the alert console', () => {
     expect(await screen.findByText('该规则下没有告警事件；清除筛选可查看全部事件。')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
     // Clearing drops the ruleId from the query, and the unfiltered page answers with the event again.
-    await screen.findByText('FIRING');
+    await screen.findByText('触发中');
     expect(
       calls.some((call) => call.url.includes('/alert-events?') && !call.url.includes('ruleId=')),
     ).toBe(true);

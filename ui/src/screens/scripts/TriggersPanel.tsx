@@ -95,6 +95,17 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
         setFormError((bad as Error).message);
         return;
       }
+      // A typo used to become `null` through JSON and quietly mint a trigger that never expires; the
+      // operator's intent (an expiry) and the stored fact (none) diverged with no error anywhere.
+      let expiresAtEpochMillis: number | undefined;
+      if (values.expiresAt !== undefined && values.expiresAt.trim() !== '') {
+        const ms = new Date(values.expiresAt).getTime();
+        if (!Number.isFinite(ms)) {
+          setFormError(t('scripts.triggers.expiresBad'));
+          return;
+        }
+        expiresAtEpochMillis = ms;
+      }
       setFormError(null);
       setBusy('create');
       const answer = await createScriptTrigger(props.script.id, {
@@ -102,10 +113,7 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
         agentId: values.agentId,
         variables,
         minIntervalSeconds: values.minIntervalSeconds,
-        expiresAtEpochMillis:
-          values.expiresAt === undefined || values.expiresAt.trim() === ''
-            ? undefined
-            : new Date(values.expiresAt).getTime(),
+        expiresAtEpochMillis,
       });
       setBusy(null);
       if (isScriptFailure(answer)) {

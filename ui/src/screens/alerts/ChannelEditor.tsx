@@ -1,4 +1,4 @@
-import { Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
+import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   createAlertChannel,
@@ -186,6 +186,15 @@ export function ChannelEditor(props: {
       }
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
+      {props.editing !== null ? (
+        // Reads never return the credential fields, so an edit starts blank; without this note the
+        // operator cannot tell "not yet typed" from "stored value is empty".
+        <Alert
+          type="warning"
+          style={{ marginBottom: 'var(--lp-space-4)' }}
+          title={t('alerts.channels.editSecretHint')}
+        />
+      ) : null}
       <Form
         form={form}
         layout="vertical"

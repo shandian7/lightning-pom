@@ -12,7 +12,7 @@ export function MachineOverview(props: { agent: Agent }) {
         <Descriptions.Item label={t('common.name')}>{agent.name}</Descriptions.Item>
         <Descriptions.Item label={t('common.status')}>
           {agent.revokedAtEpochMillis !== null ? (
-            <Tag>{t('common.revokedAt', { at: when(agent.revokedAtEpochMillis) })}</Tag>
+            <Tag color="red">{t('common.revokedAt', { at: when(agent.revokedAtEpochMillis) })}</Tag>
           ) : (
             <Tag color="green">{t('common.active')}</Tag>
           )}

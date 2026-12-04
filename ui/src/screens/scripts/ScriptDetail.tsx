@@ -25,7 +25,7 @@ import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { Can } from '../../permissions/PermissionProvider';
@@ -139,7 +139,7 @@ export function ScriptDetail(props: {
               {script.name}
             </Typography.Title>
             <Space size={10} wrap className="lp-detail-meta">
-              <Tag>{script.kind}</Tag>
+              <Tag>{t(`scripts.kind.${script.kind}` as MessageKey)}</Tag>
               <Typography.Text type="secondary">
                 {t('scripts.updatedAt')}: {when(script.updatedAtEpochMillis)}
               </Typography.Text>

@@ -161,7 +161,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
             size="small"
             onClick={() => {
               navigate(`${script.id}/content`);
-              window.scrollTo({ top: 0 });
+              scrollToTop();
             }}
           >
             {t('scripts.open')}
@@ -198,7 +198,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
         onBack={() => {
           setListEpoch((value) => value + 1);
           navigate('');
-          window.scrollTo({ top: 0 });
+          scrollToTop();
         }}
         onListChanged={() => {
           setListEpoch((value) => value + 1);

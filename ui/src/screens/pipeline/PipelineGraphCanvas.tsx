@@ -77,7 +77,6 @@ export const PipelineGraphCanvas = memo(function PipelineGraphCanvas(props: {
         onPointerMove={gestures.move}
         onPointerUp={gestures.end}
         onPointerCancel={gestures.end}
-        onWheel={gestures.wheel}
       >
         <defs>
           <marker

@@ -15,7 +15,7 @@ import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 
 const ROLLBACK_STATUS_COLOR: Record<BuildReleaseRollbackView['status'], string> = {
   RUNNING: 'processing',
@@ -120,7 +120,9 @@ export function RollbackModal(props: {
       dataIndex: 'status',
       key: 'status',
       render: (status: BuildReleaseRollbackView['status']) => (
-        <Tag color={ROLLBACK_STATUS_COLOR[status]}>{status}</Tag>
+        <Tag color={ROLLBACK_STATUS_COLOR[status]}>
+          {t(`builds.releaseStatus.${status}` as MessageKey)}
+        </Tag>
       ),
     },
     {
@@ -174,7 +176,7 @@ export function RollbackModal(props: {
             {props.release.targets.map((target) => (
               <Checkbox key={target.id} value={target.id}>
                 {props.agentName(target.agentId)} · {target.rootId}:{target.targetPath} ·{' '}
-                {target.status}
+                {t(`builds.releaseStatus.${target.status}` as MessageKey)}
               </Checkbox>
             ))}
           </Space>

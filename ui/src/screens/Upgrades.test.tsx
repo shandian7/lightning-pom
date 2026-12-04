@@ -350,6 +350,12 @@ describe('the upgrade executor', () => {
 
     // No version field to fill: the target is the channel's newest release.
     await user.click(screen.getByRole('button', { name: /开始升级/ }));
+    // Replacing the agent binary drops the machine's connection for a moment, so the start confirms first.
+    const confirmStart = screen.getAllByRole('button', { name: '开始升级' }).at(-1);
+    if (confirmStart === undefined) {
+      throw new Error('the upgrade confirm did not open');
+    }
+    await user.click(confirmStart);
 
     // One click drives both halves: the platform checks the version and signature, then drives the
     // upgrade; the operator never sees a separate precheck step, and the precheck carries no version.

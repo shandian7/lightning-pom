@@ -8,8 +8,23 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { when } from '../../utils/time';
+
+/** Mirrors the control plane's UpgradeStage enum; an unknown value renders as received, never as a raw key. */
+const UPGRADE_STAGES = new Set([
+  'PENDING',
+  'DOWNLOADING',
+  'VERIFYING',
+  'STAGED',
+  'APPLYING',
+  'SWAPPING',
+  'HEALTH_CHECK',
+  'SUCCEEDED',
+  'FAILED',
+  'ROLLED_BACK',
+  'CANCELLED',
+]);
 
 /**
  * The progress face: one row per attempt with its stage and percentage.
@@ -67,7 +82,13 @@ export function UpgradeJobsCard(props: {
       dataIndex: 'stage',
       key: 'stage',
       width: 130,
-      render: (stage: string) => <Tag>{stage}</Tag>,
+      render: (stage: string) => (
+        <Tag>
+          {UPGRADE_STAGES.has(stage)
+            ? t(`upgrades.stage.${stage}` as MessageKey)
+            : stage}
+        </Tag>
+      ),
     },
     {
       title: t('upgrades.job.progress'),

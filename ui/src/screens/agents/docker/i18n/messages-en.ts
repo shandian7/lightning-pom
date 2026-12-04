@@ -7,7 +7,7 @@ export const dockerEn = {
   'docker.tab.containers': 'Containers',
   'docker.tab.images': 'Images',
   'docker.tab.logs': 'Logs',
-  'docker.tab.exec': 'Terminal',
+  'docker.tab.exec': 'Exec',
   'docker.tab.networks': 'Networks',
   'docker.tab.volumes': 'Volumes',
   'docker.tab.swarm': 'Swarm',
@@ -34,6 +34,8 @@ export const dockerEn = {
   'docker.swarm.action.image': 'Image',
   'docker.swarm.action.create': 'Create service',
   'docker.swarm.save': 'Save',
+  'docker.swarm.drainHint':
+    'DRAIN stops new tasks from being scheduled on this node; tasks already running keep going.',
   'docker.swarm.readbackMissing':
     'This agent does not report service specs, so the drawer cannot edit here; upgrade the agent first.',
   'docker.swarm.field.hostname': 'hostname',

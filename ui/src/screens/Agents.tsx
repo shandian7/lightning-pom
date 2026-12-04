@@ -209,7 +209,7 @@ export function AgentsScreen(props: { report: Reporter }) {
             size="small"
             onClick={() => {
               navigate(`${row.id}/overview`);
-              window.scrollTo({ top: 0 });
+              scrollToTop();
             }}
             disabled={row.revokedAtEpochMillis !== null}
           >
@@ -237,7 +237,7 @@ export function AgentsScreen(props: { report: Reporter }) {
         }}
         onBack={() => {
           navigate('');
-          window.scrollTo({ top: 0 });
+          scrollToTop();
         }}
         report={props.report}
       />

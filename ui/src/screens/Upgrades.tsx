@@ -4,6 +4,7 @@ import type { Reporter } from '../components/FailureAlert';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
 import { usePermissions } from '../permissions/PermissionProvider';
+import { scrollToTop } from '../utils/scroll';
 import { AgentUpgradeCard } from './upgrades/AgentUpgradeCard';
 import { UpdateCheckCard } from './upgrades/UpdateCheckCard';
 import { UpgradeJobsCard } from './upgrades/UpgradeJobsCard';
@@ -54,7 +55,7 @@ export function UpgradesScreen(props: { report: Reporter }) {
   const select = useCallback(
     (next: string) => {
       navigate(upgradeSectionOf(next), true);
-      window.scrollTo({ top: 0 });
+      scrollToTop();
     },
     [navigate],
   );

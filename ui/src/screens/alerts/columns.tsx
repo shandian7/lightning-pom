@@ -8,7 +8,7 @@ import type {
   AlertEventView,
   AlertRuleView,
 } from '../../api/api';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 
 /**
  * The four alert tables' columns. Every action column reads the screen's write permission and busy flag,
@@ -32,7 +32,7 @@ export function alertRuleColumns(handlers: {
       width: 110,
       render: (value: string) => (
         <Tag color={value === 'CRITICAL' ? 'red' : value === 'WARNING' ? 'orange' : 'blue'}>
-          {value}
+          {t(`alerts.severity.${value}` as MessageKey)}
         </Tag>
       ),
     },
@@ -87,7 +87,8 @@ export function alertRuleColumns(handlers: {
                 title: t('alerts.removeRule'),
                 content: row.name,
                 okText: t('alerts.action.delete'),
-                cancelText: t('common.cancel'),
+                cancelText: t('common.rethink'),
+                okButtonProps: { danger: true },
                 onOk: () => handlers.removeRule(row),
               });
             }}
@@ -156,7 +157,8 @@ export function alertChannelColumns(handlers: {
                 title: t('alerts.removeChannel'),
                 content: row.name,
                 okText: t('alerts.action.delete'),
-                cancelText: t('common.cancel'),
+                cancelText: t('common.rethink'),
+                okButtonProps: { danger: true },
                 onOk: () => handlers.removeChannel(row),
               });
             }}
@@ -183,7 +185,11 @@ export function alertEventColumns(): TableProps<AlertEventView>['columns'] {
       title: t('alerts.column.state'),
       dataIndex: 'state',
       width: 110,
-      render: (value: string) => <Tag color={value === 'FIRING' ? 'red' : 'green'}>{value}</Tag>,
+      render: (value: string) => (
+        <Tag color={value === 'FIRING' ? 'red' : 'green'}>
+          {t(`alerts.state.${value}` as MessageKey)}
+        </Tag>
+      ),
     },
     { title: t('alerts.column.value'), dataIndex: 'value', width: 100 },
     { title: t('alerts.column.threshold'), dataIndex: 'threshold', width: 120 },
@@ -220,7 +226,9 @@ export function alertDeliveryColumns(handlers: {
       dataIndex: 'status',
       width: 100,
       render: (value: string) => (
-        <Tag color={value === 'DEAD' ? 'red' : value === 'SENT' ? 'green' : 'orange'}>{value}</Tag>
+        <Tag color={value === 'DEAD' ? 'red' : value === 'SENT' ? 'green' : 'orange'}>
+          {t(`alerts.delivery.${value}` as MessageKey)}
+        </Tag>
       ),
     },
     { title: t('alerts.column.attempts'), dataIndex: 'attempts', width: 90 },

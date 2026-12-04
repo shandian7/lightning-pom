@@ -57,6 +57,8 @@ export const commonZh = {
   'common.truncated': '列表超过控制面上限，只显示了一部分；请缩小范围后再看。',
   'common.truncatedCount': '已显示 {shown} / {total} 条',
   'common.loadMore': '加载更多',
+  // 取消词规范：不可逆/破坏性确认用「再想想」，其余一律「取消」。创建型按钮用「新建 X」（从零建资源），
+  // 追加型用「添加 X」（向已有集合加成员）。
   'common.cancel': '取消',
   'common.discardTitle': '这份编辑还没有保存',
   'common.discardBody': '现在离开会丢掉未保存的修改；确定要离开吗？',
@@ -82,10 +84,10 @@ export const commonZh = {
   'failure.badRequest': '这个请求的形状不对',
   'failure.credentials': '口令不对，或这个会话没有登录',
   'failure.forbidden': '这个账号在当前租户里做不了这件事',
-  'failure.throttled': '登录尝试太频繁，稍后再试',
+  'failure.throttled': '请求过于频繁，请稍后再试',
   'failure.noAgentSession': '那台机器现在没有活动会话',
   'failure.unavailable': '服务暂时不可用，请稍后重试',
-  'failure.status': '控制面回了 {status}',
+  'failure.status': '控制面回了 {status}。刷新重试；若持续出现，把时间与这个错误码交给管理员',
   'failure.csrfDetail': '会话里的 CSRF token 与控制面对不上，重新提交一次即可；不需要重新登录。',
   'failure.retry': '重试',
   'failure.copyCode': '复制',

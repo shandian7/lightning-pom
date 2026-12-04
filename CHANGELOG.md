@@ -6,6 +6,8 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-04
+
 ### Fixed
 
 - A refused command could not be closed. The `command_run` CHECK only admitted the four transport reasons, so

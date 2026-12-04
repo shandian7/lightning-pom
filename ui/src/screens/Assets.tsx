@@ -1,4 +1,5 @@
 import { CloudServerOutlined, ReloadOutlined } from '@ant-design/icons';
+import { scrollToTop } from '../utils/scroll';
 import { Alert, Button, Card, Col, Flex, Row, Space, Tag, Typography } from 'antd';
 import { ReadableTable } from '../components/ReadableTable';
 import type { TableProps } from 'antd';
@@ -186,7 +187,7 @@ export function AssetsScreen(props: { report: Reporter }) {
         section={assetSectionOf(segments[2])}
         onSection={(next) => {
           navigate(`${detailId}/${next}`, true);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollToTop();
         }}
         onBack={() => {
           setListEpoch((value) => value + 1);
@@ -251,7 +252,7 @@ export function AssetsScreen(props: { report: Reporter }) {
         }
       >
         <Flex vertical gap={12}>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
             {t('assets.explainer')}
           </Typography.Paragraph>
           {notice !== null ? (

@@ -122,11 +122,11 @@ export function PullCard(props: {
             showIcon
             title={t('pull.done', { filename: props.pulled.filename, bytes: props.pulled.bytes })}
             description={t('pull.doneBody')}
-            style={{ marginBottom: 12 }}
+            style={{ marginBottom: 'var(--lp-space-3)' }}
           />
           <Typography.Paragraph
             copyable={{ text: props.pulled.sha256 }}
-            style={{ marginBottom: 0 }}
+            style={{ marginBottom: 'var(--lp-space-0)' }}
           >
             <Typography.Text code>{props.pulled.sha256}</Typography.Text>
           </Typography.Paragraph>

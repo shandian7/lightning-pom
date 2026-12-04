@@ -21,7 +21,11 @@ export function MemberGrantCard(props: {
 }) {
   const grantMode = Form.useWatch('mode', props.form) ?? 'userId';
   return (
-    <Card size="small" title={t('org.members.grantTitle')} style={{ marginTop: 12 }}>
+    <Card
+      size="small"
+      title={t('org.members.grantTitle')}
+      style={{ marginTop: 'var(--lp-space-3)' }}
+    >
       <Form
         form={props.form}
         layout="vertical"
@@ -64,7 +68,7 @@ export function MemberGrantCard(props: {
             options={TENANT_ROLES.map((role) => ({ label: role, value: role }))}
           />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Can button="org.roles">
             <Button type="primary" htmlType="submit" loading={props.acting === 'grant'}>
               {t('org.members.grant')}

@@ -1,5 +1,5 @@
 import { SaveOutlined } from '@ant-design/icons';
-import { Alert, Button, Drawer, Input, Modal, Space, Typography } from 'antd';
+import { Alert, Button, Drawer, Input, Space, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   isFailure,
@@ -10,7 +10,9 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { escalatedFailure } from '../../components/failurePolicy';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
 /**
@@ -28,8 +30,8 @@ export function TextDrawer(props: {
 }) {
   const { assetId, path, report, onClose, onSaved, onLoaded } = props;
   const onRead = report('asset-file');
-  // The save is a write and keeps the global slot; only the file's own read stays in the drawer.
-  const onWrite = report('asset-file-write');
+  // The save failure stays in the drawer: a global alert can sit behind the portal or off-screen.
+  const writeFailure = useLocalWriteFailure(report, 'asset-file-write');
   const [text, setText] = useState<AssetTextFile | null>(null);
   const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [draft, setDraft] = useState('');
@@ -71,35 +73,22 @@ export function TextDrawer(props: {
     const answer = await writeAssetFileText(assetId, text.path, draft, text.sha256);
     setSaving(false);
     if (isFailure(answer)) {
-      onWrite(answer);
+      writeFailure.note(answer);
       if (answer.code === 'CONFLICT') {
         setConflict(true);
       }
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     setConflict(false);
     setText({ ...text, content: draft, sha256: answer.sha256, size: answer.size });
     onSaved(text.path);
-  }, [assetId, draft, onSaved, onWrite, text]);
+  }, [assetId, draft, onSaved, writeFailure.note, text]);
 
-  // A draft that differs from the read text is unsaved work; the X, the mask and Esc all land here, so
-  // none of them can silently throw an edit away.
+  // A draft that differs from the read text is unsaved work; the X, the mask, Esc, a route change and
+  // browser Back all land on the same shared question, so none can silently throw an edit away.
   const dirty = text !== null && draft !== text.content;
-  const requestClose = useCallback(() => {
-    if (!dirty) {
-      onClose();
-      return;
-    }
-    Modal.confirm({
-      title: t('assets.files.discardTitle'),
-      content: t('assets.files.discardBody'),
-      okText: t('assets.files.discardOk'),
-      okButtonProps: { danger: true },
-      cancelText: t('common.rethink'),
-      onOk: onClose,
-    });
-  }, [dirty, onClose]);
+  const requestClose = useDirtyClose(dirty, onClose);
 
   return (
     <Drawer
@@ -121,6 +110,7 @@ export function TextDrawer(props: {
         )
       }
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       {text === null ? (
         // The drawer opened on the path, so a refused read has a place to say so and a retry beside it.
         path === null ? null : (

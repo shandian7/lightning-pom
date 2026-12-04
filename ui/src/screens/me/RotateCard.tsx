@@ -36,7 +36,7 @@ export function RotateCard(props: {
         {props.why === 'refused' ? t('rotate.explainerRefused') : t('rotate.explainer')}
       </Typography.Paragraph>
       <WhoMovedIt reading={trail} />
-      <Divider style={{ margin: '12px 0' }} />
+      <Divider style={{ margin: 'var(--lp-space-3) 0' }} />
       <Form layout="vertical" onFinish={props.onRotate} disabled={props.busy}>
         <Form.Item
           name="current"

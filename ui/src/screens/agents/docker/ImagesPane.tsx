@@ -195,7 +195,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
         <Space size={4}>
           <Typography.Text strong>{tags[0] ?? `<${row.id.slice(0, 12)}>`}</Typography.Text>
           {tags.length > 1 ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
               +{tags.length - 1}
             </Typography.Text>
           ) : null}
@@ -284,7 +284,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
           description={
             <Space orientation="vertical" size={4} style={{ width: '100%' }}>
               {progress !== undefined ? <Progress percent={progress} size="small" /> : null}
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
                 {pulling.status}
                 {pulling.reason !== null ? ` — ${pulling.reason}` : ''}
               </Typography.Text>

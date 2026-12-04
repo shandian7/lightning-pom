@@ -1,6 +1,7 @@
-import { Table, Typography } from 'antd';
+import { Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { isFailure, type Failure, type OwnEvent, type OwnTrail } from '../../api/api';
+import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 
@@ -21,13 +22,16 @@ export function OwnTrailList(props: { reading: OwnTrail | Failure | null }) {
   }
   if (isFailure(props.reading)) {
     return (
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
         {t('me.trailUnavailable')}
       </Typography.Paragraph>
     );
   }
   const truncated = props.reading.complete ? null : (
-    <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+    <Typography.Paragraph
+      type="secondary"
+      style={{ marginTop: 'var(--lp-space-2)', marginBottom: 'var(--lp-space-0)' }}
+    >
       {t('me.trailTruncated', { read: props.reading.eventsRead })}
     </Typography.Paragraph>
   );
@@ -60,15 +64,17 @@ export function OwnTrailList(props: { reading: OwnTrail | Failure | null }) {
   ];
   return (
     <>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-2)' }}>
         {t('me.trailTitle')}
       </Typography.Paragraph>
-      <Table
+      <ReadableTable
+        tableId="own-trail"
         size="small"
         pagination={false}
         rowKey="seq"
         columns={columns}
-        dataSource={props.reading.events}
+        reading={props.reading.events}
+        emptyText={t('me.trail.empty')}
         scroll={{ x: 640 }}
       />
       {truncated}

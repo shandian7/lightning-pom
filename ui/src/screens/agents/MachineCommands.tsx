@@ -400,7 +400,7 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
                 {t('agents.instruction.askAgain')}
               </Button>
               {instruction.state === 'DELIVERED' ? (
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
                   {t('agents.instruction.deliveredCaveat')}
                 </Typography.Text>
               ) : null}

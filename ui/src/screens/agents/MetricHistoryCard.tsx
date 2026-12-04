@@ -112,7 +112,7 @@ export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
               to: new Date(range.to).toLocaleString(localeTag()),
             })}
       </Typography.Text>
-      <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
+      <Row gutter={[16, 16]} style={{ marginTop: 'var(--lp-space-3)' }}>
         {CHART_METRICS.map((metric) => (
           <Col key={metric.kind} xs={24} md={8}>
             <MetricChart
@@ -129,7 +129,7 @@ export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={t('agents.metrics.empty')}
-          style={{ marginTop: 16 }}
+          style={{ marginTop: 'var(--lp-space-4)' }}
         />
       ) : null}
     </Card>
@@ -202,7 +202,7 @@ function MetricChart(props: {
         ))}
         <polyline fill="none" stroke="currentColor" strokeWidth={2} points={line} />
       </svg>
-      <Space size={12} style={{ fontSize: 12 }}>
+      <Space size={12} style={{ fontSize: 'var(--lp-font-xs)' }}>
         <Typography.Text type="secondary">
           {t('agents.metrics.min', { value: minimum.toFixed(1) })}
         </Typography.Text>

@@ -118,7 +118,7 @@ export function RolesCard(props: { report: Reporter }) {
               ) : (
                 <Tag color="blue">{t('org.roles.custom')}</Tag>
               )}
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
                 {t('org.roles.menus')} {role.menus.length} · {t('org.roles.actions')}{' '}
                 {role.actions.length}
               </Typography.Text>
@@ -189,7 +189,7 @@ export function RolesCard(props: { report: Reporter }) {
         }
       >
         <Flex vertical gap={12}>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
             {t('org.roles.explainer')}
           </Typography.Paragraph>
           <InlineFailures
@@ -235,10 +235,10 @@ function RoleGrants(props: { role: RoleView; menus: MenuView[] }) {
   return (
     <Flex vertical gap={10}>
       <div>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('org.roles.menus')}
         </Typography.Text>
-        <Space size={[4, 4]} wrap style={{ marginTop: 4 }}>
+        <Space size={[4, 4]} wrap style={{ marginTop: 'var(--lp-space-1)' }}>
           {pages.map((code) => (
             <Tag key={code}>{rolePageLabel(code)}</Tag>
           ))}
@@ -251,10 +251,10 @@ function RoleGrants(props: { role: RoleView; menus: MenuView[] }) {
         </Space>
       </div>
       <div>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('org.roles.actions')}
         </Typography.Text>
-        <Space size={[4, 4]} wrap style={{ marginTop: 4 }}>
+        <Space size={[4, 4]} wrap style={{ marginTop: 'var(--lp-space-1)' }}>
           {props.role.actions.map((code) => (
             <Tag key={code} variant="filled">
               {code}
@@ -263,10 +263,10 @@ function RoleGrants(props: { role: RoleView; menus: MenuView[] }) {
         </Space>
       </div>
       <div>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('org.roles.scopes')}
         </Typography.Text>
-        <Space size={[4, 4]} wrap style={{ marginTop: 4 }}>
+        <Space size={[4, 4]} wrap style={{ marginTop: 'var(--lp-space-1)' }}>
           {Object.entries(props.role.scopes).map(([type, scope]) => (
             <Tag key={type}>
               {type} · {scope.kind}

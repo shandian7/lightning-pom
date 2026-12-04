@@ -71,7 +71,7 @@ export function UpgradesScreen(props: { report: Reporter }) {
       {/* The read is only useful to a platform administrator: it names the platform's own version. An
           operator who may only revoke machines sees the agent section, which is the half they can act on. */}
       {permissions.permissions?.platformAdmin === true ? (
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 'var(--lp-space-4)' }}>
           <UpdateCheckCard report={props.report} onStarted={onStarted} />
         </div>
       ) : null}

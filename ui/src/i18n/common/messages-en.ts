@@ -58,9 +58,13 @@ export const commonEn = {
   'common.truncatedCount': 'Showing {shown} of {total}',
   'common.loadMore': 'Load more',
   'common.cancel': 'Cancel',
+  'common.discardTitle': 'This edit is not saved',
+  'common.discardBody': 'Leaving now discards unsaved changes; are you sure?',
+  'common.discardOk': 'Discard changes',
   'common.copy': 'Copy',
   'common.download': 'Download',
   'common.close': 'Close',
+  'common.clearFilter': 'Clear filter',
   'common.rethink': 'Think again',
   'common.empty': '(empty)',
   'common.noRequestSent': 'No request was sent',
@@ -238,6 +242,19 @@ export const commonEn = {
   'failure.code.uploadTooLarge':
     'That file is larger than this deployment can carry; send a smaller one or raise the ceiling on this deployment',
   'failure.code.nameTaken': 'That name is already taken (a machine, a script or an account)',
+  'failure.code.roleEscalation':
+    'This role would grant a member access beyond this tenant and cannot be saved',
+  'failure.code.roleSlugTaken': 'That role slug is already taken; choose another and retry',
+  'failure.code.roleBuiltinImmutable':
+    'Built-in roles cannot be changed; copy the role and edit the copy instead',
+  'failure.code.roleVersionConflict':
+    'This role was changed by someone else; reload the latest state and try again',
+  'failure.code.lastFullRole':
+    'This is the last full-privilege role and cannot be deleted or downgraded',
+  'failure.code.platformAdminAlreadyExists':
+    'That account is already a platform administrator; no second grant is needed',
+  'failure.code.lastPlatformAdmin':
+    'This is the last platform administrator and cannot be removed; grant another account first',
   'failure.code.tenantExists': 'That tenant identifier is already taken; choose another',
   'failure.code.invalidRequest':
     'This platform cannot serve that request: check the fields and the values first',
@@ -380,4 +397,5 @@ export const commonEn = {
   'common.table.moveUp': 'Move up',
   'common.table.moveDown': 'Move down',
   'common.table.group': 'Group {n}',
+  'common.copied': 'Copied',
 };

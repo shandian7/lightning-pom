@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { RoleEditor, mergedRoleActions } from './RoleEditor';
@@ -84,8 +84,17 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // antd's modal confirm schedules its destroy/motion work after click. Let that work finish while the
+  // jsdom window still exists before testing-library tears the tree down; otherwise the next test file can
+  // inherit a scheduler callback whose global `window` has already gone away.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
   cleanup();
+  document.querySelectorAll('.ant-modal-root').forEach((node) => {
+    node.remove();
+  });
   vi.unstubAllGlobals();
 });
 
@@ -212,6 +221,75 @@ describe('the role editor action list', () => {
     await pick(0, SCRIPTS_RUN_OPTION);
 
     expect(actionTags()).toEqual(['READ_BUILDS']);
+  });
+
+  it('asks before throwing away an unsaved new-role draft', async () => {
+    const onClose = vi.fn();
+    render(
+      // biome-ignore lint/a11y/useValidAriaRole: RoleEditor's own prop, not an ARIA role
+      <RoleEditor
+        open
+        role={null}
+        roles={[TEMPLATE]}
+        menus={MENUS}
+        onClose={onClose}
+        onSaved={() => {}}
+        report={report}
+      />,
+    );
+    await settle();
+
+    fireEvent.change(screen.getAllByRole('textbox')[0] as HTMLElement, {
+      target: { value: 'unsaved-role' },
+    });
+    await screen.findByDisplayValue('unsaved-role');
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Keep editing leaves the drawer open and has not told the parent to close.
+    fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('新建角色')).toBeTruthy();
+
+    // The same door now confirms, and the parent's close runs exactly once.
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '丢弃修改' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps a refused save inside the drawer instead of the shell slot', async () => {
+    const shellSlot = vi.fn();
+    const report: Reporter = () => shellSlot;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        if (String(url) === '/api/v1/roles/r-1' && init?.method === 'PUT') {
+          return new Response(
+            JSON.stringify({ error: 'version moved', code: 'ROLE_VERSION_CONFLICT' }),
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return json({});
+      }),
+    );
+    render(
+      <RoleEditor
+        open
+        role={role({ slug: 'delivery' })}
+        roles={[TEMPLATE]}
+        menus={MENUS}
+        onClose={() => {}}
+        onSaved={() => {}}
+        report={report}
+      />,
+    );
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存\s*角\s*色/ }));
+
+    expect(await screen.findByText('这个角色刚被别人改过，重新载入最新状态后再试')).toBeTruthy();
+    // The slot is cleared, but the refusal itself never leaves the drawer.
+    expect(shellSlot.mock.calls.every(([answer]) => answer === null)).toBe(true);
   });
 
   it('keeps a stored action that was never ticked in this session', async () => {

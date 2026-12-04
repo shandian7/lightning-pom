@@ -1,6 +1,7 @@
-import { Button, Descriptions, Space, Table, Tag, Typography } from 'antd';
+import { Button, Descriptions, Empty, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import type { BuildReleaseTargetView, BuildReleaseView } from '../../api/api';
+import { ReadableTable } from '../../components/ReadableTable';
 import { RELEASE_STATUS_COLOR } from './constants';
 import { t } from '../../i18n/i18n';
 
@@ -103,12 +104,19 @@ export function ReleaseProgress(props: {
               {release.failureDetail ?? '—'}
             </Descriptions.Item>
           </Descriptions>
-          <Table
+          <ReadableTable
+            tableUi={false}
             size="small"
             rowKey="id"
             pagination={false}
             columns={releaseTargetColumns(props.agentName)}
-            dataSource={release.targets}
+            reading={release.targets}
+            emptyText={
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t('builds.release.targetsEmpty')}
+              />
+            }
             scroll={{ x: 560 }}
           />
           {release.status === 'RUNNING' ? (

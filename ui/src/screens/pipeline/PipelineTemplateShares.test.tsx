@@ -63,6 +63,8 @@ beforeEach(() => {
         body: init?.body as string | undefined,
       });
       if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+      if (text === '/api/v1/platform/tenants')
+        return json([{ tenantId: 'tenant-recipient', displayName: 'Recipient', status: 'ACTIVE' }]);
       if (text.startsWith('/api/v1/pipeline-template-shares?')) {
         const approved = text.includes('direction=OUTBOUND');
         return json({
@@ -106,9 +108,10 @@ describe('pipeline template shares', () => {
       <ShareTemplateModal template={TEMPLATE} onClose={vi.fn()} onDone={vi.fn()} report={report} />,
     );
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(dialog.querySelector('input[aria-label="接收租户 ID"]') as HTMLInputElement, {
-      target: { value: 'tenant-recipient' },
-    });
+    // The tester is a platform administrator, so the grantee is picked from the cross-tenant directory.
+    const grantee = dialog.querySelector('[aria-label="接收租户 ID"]') as HTMLElement;
+    await userEvent.click(grantee);
+    await userEvent.click(await screen.findByRole('option', { name: /Recipient/ }));
     await userEvent.click(
       dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement,
     );

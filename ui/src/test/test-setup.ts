@@ -1,4 +1,7 @@
-import { configure } from '@testing-library/react';
+import { Modal } from 'antd';
+import { configure, cleanup } from '@testing-library/react';
+import { act } from 'react';
+import { afterEach } from 'vitest';
 
 // Vitest's coverage instrumentation makes the first render and the mocked re-reads slower than
 // testing-library's 1s default for findBy/waitFor. A slow CI runner is not a broken console: give
@@ -52,3 +55,33 @@ HTMLCanvasElement.prototype.getContext = (() => ({
 // The locale store reads once at module load; the tests below assume the default reading unless one
 // names another locale, so every run starts from the same place.
 window.localStorage.setItem('lightningpom:v1:locale', 'zh');
+
+// React 19 schedules queued work on a MessageChannel task. A single `setTimeout(0)` turn can end before that
+// callback lands, and under coverage instrumentation the two races more often; the environment then tears down
+// with an update still queued and Vitest reports it as an unhandled `window is not defined`. `act` drains the
+// queue through React itself, which is the only drain that knows about scheduler tasks.
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+// antd Modal/Drawer/Popconfirm keep motion and portal-destroy work scheduled after a test's final click,
+// and unmounting schedules React work of its own. Under coverage that work can outlive the jsdom environment
+// and hit a scheduler task after `window` has gone, which Vitest reports as an unhandled error against
+// whichever file was running. Removing portal DOM is not enough: a command-style `Modal.confirm` owns a
+// React root of its own, and only `Modal.destroyAll` unmounts it. The rest drains the unmount's work on
+// both sides before the environment goes.
+afterEach(async () => {
+  await act(async () => {
+    Modal.destroyAll();
+  });
+  cleanup();
+  await act(async () => {});
+  // Antd's motion closes over a timer or a frame, and the settle can enqueue React work well after the
+  // zero-delay turns have passed. Two 20ms windows cover that settle without turning the suite slow.
+  for (let turn = 0; turn < 2; turn += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  document
+    .querySelectorAll('.ant-modal-root, .ant-drawer-open, .ant-popover, .ant-select-dropdown')
+    .forEach((node) => {
+      node.remove();
+    });
+});

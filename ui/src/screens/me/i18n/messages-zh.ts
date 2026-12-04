@@ -57,6 +57,7 @@ export const meZh = {
   'who.explainer':
     '机器、命令与中止，以及审计链与运维摘要，都在左边那一栏；每一条走的都是同一份契约（见 docs/API.md）。',
   'me.trailTitle': '这个账号名下记着的事',
+  'me.trail.empty': '这个账号还没有记录。',
   'me.trailAction': '动作',
   'me.trailAt': '时刻',
   'me.trailBy': '执行人',

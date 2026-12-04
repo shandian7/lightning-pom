@@ -1,5 +1,5 @@
 import { EditOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Space, Table, Tag, Typography } from 'antd';
+import { Button, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Agent } from '../../../api/api';
@@ -14,6 +14,7 @@ import {
   type SwarmTaskView,
 } from '../../../api/api';
 import type { Reporter } from '../../../components/FailureAlert';
+import { ReadableTable } from '../../../components/ReadableTable';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { Can } from '../../../permissions/PermissionProvider';
@@ -218,23 +219,24 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         </Can>
       </Space>
 
-      <Typography.Title level={5} style={{ margin: 0 }}>
+      <Typography.Title level={5} style={{ margin: 'var(--lp-space-0)' }}>
         {t('docker.swarm.nodes')}
       </Typography.Title>
       <InlineFailures failures={[readFailures.nodes]} onRetry={() => void reload()} />
-      <Table<SwarmNodeView>
+      <ReadableTable<SwarmNodeView>
+        tableId="docker-swarm-nodes"
         rowKey="id"
         size="small"
         loading={!loaded}
-        dataSource={nodes ?? []}
+        reading={nodes ?? null}
+        emptyText={t('docker.swarm.nodes.empty')}
         columns={nodeColumns}
         pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
-        locale={{ emptyText: t('docker.swarm.nodes.empty') }}
         scroll={{ x: 780 }}
       />
 
       <Space style={{ justifyContent: 'space-between', width: '100%' }}>
-        <Typography.Title level={5} style={{ margin: 0 }}>
+        <Typography.Title level={5} style={{ margin: 'var(--lp-space-0)' }}>
           {t('docker.swarm.services')}
         </Typography.Title>
         <Can action="MANAGE_DOCKER_SWARM_SERVICE">
@@ -248,29 +250,31 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         </Can>
       </Space>
       <InlineFailures failures={[readFailures.services]} onRetry={() => void reload()} />
-      <Table<SwarmServiceView>
+      <ReadableTable<SwarmServiceView>
+        tableId="docker-swarm-services"
         rowKey="id"
         size="small"
         loading={!loaded}
-        dataSource={services ?? []}
+        reading={services ?? null}
+        emptyText={t('docker.swarm.services.empty')}
         columns={serviceColumns}
         pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
-        locale={{ emptyText: t('docker.swarm.services.empty') }}
         scroll={{ x: 700 }}
       />
 
-      <Typography.Title level={5} style={{ margin: 0 }}>
+      <Typography.Title level={5} style={{ margin: 'var(--lp-space-0)' }}>
         {t('docker.swarm.tasks')}
       </Typography.Title>
       <InlineFailures failures={[readFailures.tasks]} onRetry={() => void reload()} />
-      <Table<SwarmTaskView>
+      <ReadableTable<SwarmTaskView>
+        tableId="docker-swarm-tasks"
         rowKey="id"
         size="small"
         loading={!loaded}
-        dataSource={tasks ?? []}
+        reading={tasks ?? null}
+        emptyText={t('docker.swarm.tasks.empty')}
         columns={taskColumns}
         pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
-        locale={{ emptyText: t('docker.swarm.tasks.empty') }}
         scroll={{ x: 620 }}
       />
 
@@ -280,11 +284,9 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
         editing={editor.editing}
         report={props.report}
         onClose={() => setEditor({ open: false, editing: null })}
-        onSaved={(failed) => {
+        onSaved={() => {
           setEditor({ open: false, editing: null });
-          if (!failed) {
-            void reload();
-          }
+          void reload();
         }}
       />
 
@@ -328,7 +330,7 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
       />
 
       <Space size={8}>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('docker.swarm.mutateHint')}
         </Typography.Text>
       </Space>

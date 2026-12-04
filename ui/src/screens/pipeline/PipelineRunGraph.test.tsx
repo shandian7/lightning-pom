@@ -110,7 +110,7 @@ describe('pipeline run graph', () => {
     );
 
     await userEvent.click(await screen.findByRole('button', { name: 'select-build' }));
-    expect(await screen.findByText('build · FAILED')).toBeTruthy();
+    expect(await screen.findByText('build · 失败')).toBeTruthy();
     expect(screen.getByText(/build — 上游成功/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: '阶段日志' }));
     expect(inspect).toHaveBeenCalledWith('build');

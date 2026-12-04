@@ -13,6 +13,7 @@ export const screensEn = {
   'system.agentUpgrade.to': 'Target version',
   'system.agentUpgrade.detail': 'Detail',
   'system.agentUpgrade.updated': 'Updated',
+  'system.agentUpgrade.empty': 'No upgrade recorded yet',
   'system.agentUpgrade.start': 'Start upgrade',
   'system.agentUpgrade.semver': 'Version must look like 1.2.3',
   'system.backups.unread': 'Could not read the backup list',

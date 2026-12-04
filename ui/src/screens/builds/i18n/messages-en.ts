@@ -15,6 +15,8 @@ export const buildsEn = {
   'builds.release.start': 'Start a release',
   'builds.release.pickRun': 'Choose the build to release',
   'builds.release.pickRunHint': 'Only succeeded builds are listed; artifacts belong to one run.',
+  'builds.release.pickEmpty': 'No successful build to release yet',
+  'builds.release.targetsEmpty': 'This release has no target machine yet',
   'builds.release.pick': 'Choose',
   'builds.history.buildNo': 'Build',
   'builds.charts.title': 'Build objects',

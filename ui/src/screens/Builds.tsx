@@ -1,4 +1,5 @@
 import { BuildOutlined, ReloadOutlined } from '@ant-design/icons';
+import { scrollToTop } from '../utils/scroll';
 import { Alert, Button, Card, Col, Row, Space, Tabs, Typography } from 'antd';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -195,7 +196,7 @@ export function BuildsScreen(props: { report: Reporter }) {
         repositories={repositories ?? []}
         onSection={(next) => {
           navigate(`configs/${configId}/${next}`, true);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollToTop();
         }}
         onBack={() => {
           setListEpoch((value) => value + 1);
@@ -259,7 +260,7 @@ export function BuildsScreen(props: { report: Reporter }) {
             showIcon
             closable
             title={notice}
-            style={{ marginBottom: 12 }}
+            style={{ marginBottom: 'var(--lp-space-3)' }}
             onClose={() => setNotice(null)}
           />
         ) : null}
@@ -271,7 +272,7 @@ export function BuildsScreen(props: { report: Reporter }) {
           activeKey={section}
           onChange={(key) => {
             navigate(buildSectionOf(key), true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollToTop();
           }}
           items={[
             {

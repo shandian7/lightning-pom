@@ -64,7 +64,10 @@ export function OidcBindCard(props: { report: Reporter }) {
       <Button type="primary" loading={busy} onClick={() => void onBind()}>
         {t('me.oidc.bind')}
       </Button>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+      <Typography.Paragraph
+        type="secondary"
+        style={{ marginTop: 'var(--lp-space-3)', marginBottom: 'var(--lp-space-0)' }}
+      >
         {t('me.oidc.unbindHint')}
       </Typography.Paragraph>
     </Card>

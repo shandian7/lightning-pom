@@ -10,10 +10,12 @@ import {
   Modal,
   Typography,
 } from 'antd';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createEnrollmentCode, isFailure, type CreatedEnrollmentCode } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 
@@ -22,10 +24,30 @@ import { Can } from '../../permissions/PermissionProvider';
  * is shown exactly once and never stored in the console.
  */
 export function EnrollModal(props: { open: boolean; onClose: () => void; report: Reporter }) {
-  const onFailure = props.report('enroll-code');
+  const writeFailure = useLocalWriteFailure(props.report, 'enroll-code');
   const [minted, setMinted] = useState<CreatedEnrollmentCode | null>(null);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<{ agentName: string; ttlSeconds: number }>();
+  const draft = Form.useWatch([], form) as
+    | Partial<{ agentName: string; ttlSeconds: number }>
+    | undefined;
+  const dirty =
+    props.open &&
+    minted === null &&
+    ((draft?.agentName ?? '').length > 0 || (draft?.ttlSeconds ?? 600) !== 600);
+  const close = useCallback(() => {
+    form.resetFields();
+    setMinted(null);
+    writeFailure.clear();
+    props.onClose();
+  }, [form, props.onClose, writeFailure.clear]);
+  const requestClose = useDirtyClose(dirty, close);
+
+  useEffect(() => {
+    if (props.open) {
+      form.setFieldsValue({ agentName: '', ttlSeconds: 600 });
+    }
+  }, [form, props.open]);
 
   const onCreate = useCallback(
     async (values: { agentName: string; ttlSeconds: number }) => {
@@ -33,29 +55,24 @@ export function EnrollModal(props: { open: boolean; onClose: () => void; report:
       const answer = await createEnrollmentCode(values.agentName, values.ttlSeconds);
       setBusy(false);
       if (isFailure(answer)) {
-        onFailure(answer);
+        writeFailure.note(answer);
         return;
       }
-      onFailure(null);
+      writeFailure.note(null);
       setMinted(answer);
     },
-    [onFailure],
+    [writeFailure.note],
   );
-
-  const close = () => {
-    form.resetFields();
-    setMinted(null);
-    props.onClose();
-  };
 
   return (
     <Modal
       title={t('enroll.title')}
       open={props.open}
-      onCancel={close}
+      onCancel={requestClose}
       footer={null}
       destroyOnHidden
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Form
         form={form}
         layout="vertical"
@@ -95,12 +112,20 @@ export function EnrollModal(props: { open: boolean; onClose: () => void; report:
       </Form>
       {minted !== null ? (
         <Card size="small" title={t('enroll.minted.title')}>
-          <Alert type="warning" showIcon title={t('enroll.once')} style={{ marginBottom: 12 }} />
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+          <Alert
+            type="warning"
+            showIcon
+            title={t('enroll.once')}
+            style={{ marginBottom: 'var(--lp-space-3)' }}
+          />
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-2)' }}>
             {t('enroll.replaces')}
           </Typography.Paragraph>
-          <Typography.Paragraph copyable={{ text: minted.code }} style={{ marginBottom: 8 }}>
-            <Typography.Text code style={{ fontSize: 16 }}>
+          <Typography.Paragraph
+            copyable={{ text: minted.code }}
+            style={{ marginBottom: 'var(--lp-space-2)' }}
+          >
+            <Typography.Text code style={{ fontSize: 'var(--lp-font-lg)' }}>
               {minted.code}
             </Typography.Text>
           </Typography.Paragraph>
@@ -111,7 +136,7 @@ export function EnrollModal(props: { open: boolean; onClose: () => void; report:
           </Descriptions>
         </Card>
       ) : (
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
           {t('enroll.noCode')}
         </Typography.Paragraph>
       )}

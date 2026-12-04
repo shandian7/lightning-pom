@@ -1,8 +1,9 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Progress, Space, Spin, Table, Tag, Typography } from 'antd';
+import { Button, Card, Progress, Space, Spin, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useRef, useState } from 'react';
 import { isFailure, listUpgradeJobs, type Failure, type UpgradeJobView } from '../../api/api';
+import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
@@ -121,14 +122,15 @@ export function UpgradeJobsCard(props: {
           <Typography.Text type="secondary">{t('upgrades.job.unread')}</Typography.Text>
         )
       ) : (
-        <Table<UpgradeJobView>
+        <ReadableTable<UpgradeJobView>
+          tableId="upgrade-jobs"
           rowKey="id"
           size="small"
           pagination={false}
           loading={loading}
           columns={columns}
-          dataSource={rows}
-          locale={{ emptyText: t('upgrades.job.empty') }}
+          reading={rows}
+          emptyText={t('upgrades.job.empty')}
           scroll={{ x: 720 }}
         />
       )}

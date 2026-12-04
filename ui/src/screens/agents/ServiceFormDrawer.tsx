@@ -1,7 +1,9 @@
 import type { ServiceProbeKind, ServiceRestartPolicy, ServiceRunMode } from '../../api/api';
-import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Switch } from 'antd';
-import { useEffect, useState } from 'react';
-import type { ConstantServiceView } from '../../api/api';
+import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import type { ConstantServiceView, Failure } from '../../api/api';
+import { LocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
 export function ServiceFormDrawer(props: {
@@ -9,81 +11,66 @@ export function ServiceFormDrawer(props: {
   service: ConstantServiceView | null;
   onClose: () => void;
   onSave: (values: ServiceFormValues) => Promise<boolean>;
+  writeFailure?: Failure | null;
+  onClearFailure?: () => void;
 }) {
   const [form] = Form.useForm<ServiceFormValues>();
+  const draft = Form.useWatch([], form) as Partial<ServiceFormValues> | undefined;
   const mode = Form.useWatch('runMode', form);
   const probeKind = Form.useWatch('probeKind', form);
   const [saving, setSaving] = useState(false);
+  const initial = useMemo(() => initialValues(props.service), [props.service]);
+  const dirty = props.open && draft !== undefined && !sameDraft(draft, initial);
+  const requestClose = useDirtyClose(dirty, props.onClose);
 
   useEffect(() => {
     if (props.open) {
-      form.setFieldsValue(
-        props.service === null
-          ? {
-              runMode: 'FILE',
-              restartPolicy: 'ON_FAILURE',
-              autoStart: false,
-              logMaxBytes: 10 * 1024 * 1024,
-              logKeepFiles: 5,
-              probeKind: 'NONE',
-              probeIntervalSeconds: 30,
-              probeFailureThreshold: 3,
-            }
-          : {
-              name: props.service.name,
-              runMode: props.service.runMode,
-              workingDirectory: props.service.workingDirectory,
-              mainClass: props.service.mainClass ?? undefined,
-              jvmArgs: props.service.jvmArgs ?? undefined,
-              args: props.service.args ?? undefined,
-              command: props.service.command ?? undefined,
-              scriptId: props.service.scriptId ?? undefined,
-              restartPolicy: props.service.restartPolicy,
-              autoStart: props.service.autoStart,
-              logMaxBytes: props.service.logMaxBytes,
-              logKeepFiles: props.service.logKeepFiles,
-              probeKind: props.service.probeKind,
-              probePort: props.service.probePort ?? undefined,
-              probePath: props.service.probePath ?? undefined,
-              probeIntervalSeconds: props.service.probeIntervalSeconds,
-              probeFailureThreshold: props.service.probeFailureThreshold,
-            },
-      );
+      form.setFieldsValue(initial);
     } else {
       form.resetFields();
     }
-  }, [form, props.open, props.service]);
+  }, [form, initial, props.open]);
 
   return (
     <Drawer
       open={props.open}
       title={props.service === null ? t('services.new') : t('services.edit')}
       size={520}
-      onClose={props.onClose}
+      onClose={requestClose}
       extra={
-        <Button
-          type="primary"
-          loading={saving}
-          onClick={async () => {
-            const values = await form.validateFields();
-            setSaving(true);
-            const ok = await props.onSave(values);
-            setSaving(false);
-            if (ok) {
-              props.onClose();
-            }
-          }}
-        >
-          {t('common.save')}
-        </Button>
+        <Space size={8}>
+          <Button onClick={requestClose}>{t('common.cancel')}</Button>
+          <Button
+            type="primary"
+            loading={saving}
+            onClick={async () => {
+              const values = await form.validateFields().catch(() => null);
+              if (values === null) {
+                return;
+              }
+              setSaving(true);
+              const ok = await props.onSave(values);
+              setSaving(false);
+              if (ok) {
+                props.onClose();
+              }
+            }}
+          >
+            {t('common.save')}
+          </Button>
+        </Space>
       }
     >
+      <LocalWriteFailure
+        failure={props.writeFailure ?? null}
+        onClose={props.onClearFailure ?? (() => {})}
+      />
       {props.service?.hasEnvironment ? (
         <Alert
           type="warning"
           showIcon
           title={t('services.envEditBlocked')}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
         />
       ) : null}
       <Form form={form} layout="vertical">
@@ -197,6 +184,73 @@ export function ServiceFormDrawer(props: {
       </Form>
     </Drawer>
   );
+}
+
+function initialValues(service: ConstantServiceView | null): ServiceFormValues {
+  if (service === null) {
+    return {
+      name: '',
+      runMode: 'FILE',
+      workingDirectory: '',
+      restartPolicy: 'ON_FAILURE',
+      autoStart: false,
+      logMaxBytes: 10 * 1024 * 1024,
+      logKeepFiles: 5,
+      probeKind: 'NONE',
+      probeIntervalSeconds: 30,
+      probeFailureThreshold: 3,
+    };
+  }
+  return {
+    name: service.name,
+    runMode: service.runMode,
+    workingDirectory: service.workingDirectory,
+    mainClass: service.mainClass ?? undefined,
+    jvmArgs: service.jvmArgs ?? undefined,
+    args: service.args ?? undefined,
+    command: service.command ?? undefined,
+    scriptId: service.scriptId ?? undefined,
+    restartPolicy: service.restartPolicy,
+    autoStart: service.autoStart,
+    logMaxBytes: service.logMaxBytes,
+    logKeepFiles: service.logKeepFiles,
+    probeKind: service.probeKind,
+    probePort: service.probePort ?? undefined,
+    probePath: service.probePath ?? undefined,
+    probeIntervalSeconds: service.probeIntervalSeconds,
+    probeFailureThreshold: service.probeFailureThreshold,
+  };
+}
+
+/** Hidden fields are not part of the write for the selected mode/probe, so they must not count as dirty. */
+function sameDraft(draft: Partial<ServiceFormValues>, initial: ServiceFormValues): boolean {
+  const keys: (keyof ServiceFormValues)[] = [
+    'name',
+    'runMode',
+    'workingDirectory',
+    'restartPolicy',
+    'autoStart',
+    'logMaxBytes',
+    'logKeepFiles',
+    'probeKind',
+    'probeIntervalSeconds',
+    'probeFailureThreshold',
+  ];
+  if (draft.runMode === 'JAR') {
+    keys.push('mainClass', 'jvmArgs', 'args');
+  } else if (draft.runMode === 'FILE' || draft.runMode === 'SCRIPT') {
+    keys.push('command');
+  }
+  if (draft.runMode === 'SCRIPT') {
+    keys.push('scriptId');
+  }
+  if (draft.probeKind !== 'NONE') {
+    keys.push('probePort');
+    if (draft.probeKind === 'HTTP') {
+      keys.push('probePath');
+    }
+  }
+  return keys.every((key) => (draft[key] ?? '') === (initial[key] ?? ''));
 }
 
 export interface ServiceFormValues {

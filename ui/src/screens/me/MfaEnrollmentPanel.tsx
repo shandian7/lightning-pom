@@ -131,7 +131,7 @@ export function MfaEnrollmentPanel(props: {
           showIcon
           closable
           title={notice}
-          style={{ margin: '12px 0' }}
+          style={{ margin: 'var(--lp-space-3) 0' }}
           onClose={() => setNotice(null)}
         />
       ) : null}
@@ -149,7 +149,7 @@ export function MfaEnrollmentPanel(props: {
             maxLength={6}
           />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Button type="primary" htmlType="submit" loading={busy}>
             {t('mfa.activate')}
           </Button>

@@ -93,7 +93,11 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
       render: (name: string, row: ContainerView) => (
         <Space size={4}>
           <Typography.Text strong>{name}</Typography.Text>
-          <Typography.Text code copyable={{ text: row.id }} style={{ fontSize: 12 }}>
+          <Typography.Text
+            code
+            copyable={{ text: row.id }}
+            style={{ fontSize: 'var(--lp-font-xs)' }}
+          >
             {row.id.slice(0, 12)}
           </Typography.Text>
         </Space>

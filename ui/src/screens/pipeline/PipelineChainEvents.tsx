@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Empty, Pagination, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Empty, Pagination, Space, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isFailure,
@@ -11,8 +11,11 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
+import { when } from '../../utils/time';
+import { chainEventStateKey, statusColor } from './i18n/labels';
 
 export function PipelineChainEvents(props: { runId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-chain-events-read');
@@ -48,9 +51,7 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
       dataIndex: 'state',
       key: 'state',
       render: (state: PipelineChainEventState) => (
-        <Tag color={state === 'STARTED' ? 'success' : state === 'FAILED' ? 'error' : 'default'}>
-          {state}
-        </Tag>
+        <Tag color={statusColor(state)}>{t(chainEventStateKey(state))}</Tag>
       ),
     },
     {
@@ -81,7 +82,7 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
       title: t('pipelines.chains.events.created'),
       dataIndex: 'createdAtEpochMillis',
       key: 'createdAtEpochMillis',
-      render: (value: number) => new Date(value).toLocaleString(),
+      render: (value: number) => when(value),
     },
   ];
 
@@ -92,25 +93,27 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
-        {page?.records?.length === 0 ? (
-          <Empty description={t('pipelines.chains.events.empty')} />
-        ) : null}
-        <Table
+        <ReadableTable
+          tableId="pipeline-chain-events"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.chains.events.unread')} />}
+          emptyText={<Empty description={t('pipelines.chains.events.empty')} />}
           columns={columns}
           pagination={false}
-        />
-        <Pagination
-          current={current}
-          pageSize={size}
-          total={page?.total ?? 0}
-          showSizeChanger
-          onChange={(nextCurrent, nextSize) => {
-            setCurrent(nextCurrent);
-            setSize(nextSize);
-          }}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(nextCurrent, nextSize) => {
+                setCurrent(nextCurrent);
+                setSize(nextSize);
+              }}
+            />
+          }
         />
       </Space>
     </Card>

@@ -14,6 +14,8 @@ export const buildsZh = {
   'builds.release.start': '发起发布',
   'builds.release.pickRun': '选择要发布的构建',
   'builds.release.pickRunHint': '只列出成功的构建；产物属于某一次运行。',
+  'builds.release.pickEmpty': '没有可发布的成功构建',
+  'builds.release.targetsEmpty': '这次发布还没有目标机器',
   'builds.release.pick': '选择',
   'builds.history.buildNo': '构建号',
   'builds.charts.title': '构建对象分布',

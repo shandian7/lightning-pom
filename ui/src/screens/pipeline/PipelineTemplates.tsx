@@ -1,31 +1,49 @@
-import { DeleteOutlined, PlusOutlined, ReloadOutlined, ShareAltOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  ShareAltOutlined,
+} from '@ant-design/icons';
 import {
   Alert,
   Button,
   Card,
+  Collapse,
   Empty,
   Input,
   Modal,
   Pagination,
   Popconfirm,
+  Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
-  createPipelineTemplate,
   deletePipelineTemplate,
   getPipelineTemplate,
   instantiatePipelineTemplate,
   isFailure,
+  listAgents,
+  listAlertChannels,
+  listAssets,
+  listBuildConfigs,
+  listMembers,
   listPipelineTemplates,
-  updatePipelineTemplate,
+  listPipelines,
+  listScripts,
+  type Agent,
+  type AlertChannelView,
+  type AssetView,
+  type BuildConfigView,
   type Failure,
+  type Member,
   type Page,
-  type PipelineStageWrite,
+  type PipelineDefinitionSummaryView,
+  type ScriptView,
   type PipelineTemplatePortableView,
   type PipelineTemplateResourceBinding,
   type PipelineTemplateResourceType,
@@ -34,13 +52,64 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { Can } from '../../permissions/PermissionProvider';
+import { PipelineTemplateEditorDialog } from './PipelineTemplateStages';
 import { PipelineTemplateShares, ShareTemplateModal } from './PipelineTemplateShares';
+import { bindingResourceTypeKey } from './i18n/labels';
 
 type BindingSlot = { placeholder: string; resourceType: PipelineTemplateResourceType };
+
+/** The tenant's own catalogues behind the binding slots. Every slot that names one of these types offers a
+ *  picker; only a slot with no readable catalogue (a secret outside this deployment's model) degrades to an
+ *  id input. */
+type BindingCatalog = {
+  builds: BuildConfigView[];
+  scripts: ScriptView[];
+  agents: Agent[];
+  channels: AlertChannelView[];
+  assets: AssetView[];
+  // The stage editor's pickers ride along with the binding catalogues: both read the same tenant
+  // resources, and one mount-time pass keeps the two from drifting.
+  members: Member[];
+  membersFailed: boolean;
+  pipelines: PipelineDefinitionSummaryView[];
+};
+
+const EMPTY_CATALOG: BindingCatalog = {
+  builds: [],
+  scripts: [],
+  agents: [],
+  channels: [],
+  assets: [],
+  members: [],
+  membersFailed: false,
+  pipelines: [],
+};
+
+function optionsFor(
+  catalog: BindingCatalog,
+  resourceType: PipelineTemplateResourceType,
+): Array<{ value: string; label: string }> {
+  switch (resourceType) {
+    case 'BUILD_CONFIG':
+      return catalog.builds.map((build) => ({ value: build.id, label: build.name }));
+    case 'SCRIPT':
+      return catalog.scripts.map((script) => ({ value: script.id, label: script.name }));
+    case 'AGENT':
+      return catalog.agents.map((agent) => ({ value: agent.id, label: agent.name }));
+    case 'CHANNEL':
+      return catalog.channels.map((channel) => ({ value: channel.id, label: channel.name }));
+    default:
+      return catalog.assets.map((asset) => ({
+        value: asset.id,
+        label: `${asset.name} (${asset.host})`,
+      }));
+  }
+}
 
 function resourceTypeOf(placeholder: string): PipelineTemplateResourceType {
   if (placeholder.startsWith('{{secret:')) return 'SECRET';
@@ -109,6 +178,8 @@ export function PipelineTemplates(props: {
   const [sharing, setSharing] = useState<PipelineTemplateSummaryView | null>(null);
   const [instanceName, setInstanceName] = useState('');
   const [bindingValues, setBindingValues] = useState<Record<string, string>>({});
+  // The catalogues behind the binding slots; each read degrades to an empty picker on its own.
+  const [bindingCatalog, setBindingCatalog] = useState<BindingCatalog>(EMPTY_CATALOG);
   const [parameterJson, setParameterJson] = useState('{}');
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -138,8 +209,38 @@ export function PipelineTemplates(props: {
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload);
 
   useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      listBuildConfigs(1, 200),
+      listScripts(1, 200),
+      listAgents(1, 200),
+      listAlertChannels(1, 200),
+      listAssets(1, 200),
+      listMembers(1, 200),
+      listPipelines(1, 200),
+    ]).then(([builds, scripts, agents, channels, assets, members, pipelines]) => {
+      if (!alive) return;
+      setBindingCatalog({
+        builds: isFailure(builds) ? [] : builds.records,
+        scripts: isFailure(scripts) ? [] : scripts.records,
+        agents: isFailure(agents) ? [] : agents.records,
+        channels: isFailure(channels) ? [] : channels.records,
+        assets: isFailure(assets) ? [] : assets.records,
+        members: isFailure(members) ? [] : members.records,
+        membersFailed: isFailure(members),
+        pipelines: isFailure(pipelines) ? [] : pipelines.records,
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // refresh's identity is stable across a filter or page change; those parameters change the request, so
+  // they stand in as the effect's signal.
+  useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, current, size, name]);
 
   const remove = async (id: string) => {
     setBusy(id);
@@ -268,9 +369,13 @@ export function PipelineTemplates(props: {
             </Button>
             {!row.shared ? (
               <>
-                <Button icon={<ShareAltOutlined />} onClick={() => setSharing(row)} />
+                <Button
+                  icon={<ShareAltOutlined />}
+                  aria-label={t('pipelines.shares.share')}
+                  onClick={() => setSharing(row)}
+                />
                 <Popconfirm
-                  title={`${t('pipelines.delete')}?`}
+                  title={t('pipelines.deleteNamedConfirm', { name: row.name })}
                   onConfirm={() => void remove(row.id)}
                 >
                   <Button
@@ -299,7 +404,9 @@ export function PipelineTemplates(props: {
           }}
         />
         <Space wrap>
-          <Button onClick={props.onBack}>← {t('pipelines.title')}</Button>
+          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
+            {t('pipelines.title')}
+          </Button>
           <Typography.Title level={3}>{t('pipelines.templates.title')}</Typography.Title>
           <Can action="MANAGE_PIPELINE_TEMPLATES">
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor('new')}>
@@ -315,27 +422,29 @@ export function PipelineTemplates(props: {
           />
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
         </Space>
-        {page && page.records.length === 0 ? (
-          <Empty description={t('pipelines.templates.empty')} />
-        ) : null}
-        <Table
+        <ReadableTable
+          tableId="pipelines-templates"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.templates.unread')} />}
+          emptyText={<Empty description={t('pipelines.templates.empty')} />}
           columns={columns}
           pagination={false}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(next, nextSize) => {
+                setCurrent(next);
+                setSize(nextSize);
+              }}
+            />
+          }
         />
         <Space>
-          <Pagination
-            current={current}
-            pageSize={size}
-            total={page?.total ?? 0}
-            showSizeChanger
-            onChange={(next, nextSize) => {
-              setCurrent(next);
-              setSize(nextSize);
-            }}
-          />
           <span>{lastReadAt?.toLocaleString() ?? ''}</span>
           {stale ? (
             <Alert
@@ -346,8 +455,18 @@ export function PipelineTemplates(props: {
         </Space>
       </Space>
       {editor ? (
-        <PipelineTemplateEditor
+        <PipelineTemplateEditorDialog
           initial={editor === 'new' ? null : editor}
+          references={{
+            builds: bindingCatalog.builds,
+            scripts: bindingCatalog.scripts,
+            agents: bindingCatalog.agents,
+            channels: bindingCatalog.channels,
+            members: bindingCatalog.members,
+            membersFailed: bindingCatalog.membersFailed,
+            pipelines: bindingCatalog.pipelines,
+            assets: bindingCatalog.assets,
+          }}
           onCancel={() => setEditor(null)}
           onSaved={() => {
             setEditor(null);
@@ -393,22 +512,34 @@ export function PipelineTemplates(props: {
             <>
               <Alert type="info" title={t('pipelines.templates.portableHint')} />
               {instantiatingPortable ? (
-                bindingSlots(instantiatingPortable).map((slot) => (
-                  <Space key={slot.placeholder} orientation="vertical" style={{ width: '100%' }}>
-                    <Typography.Text code>{slot.placeholder}</Typography.Text>
-                    <Input
-                      value={bindingValues[slot.placeholder] ?? ''}
-                      onChange={(event) =>
-                        setBindingValues((values) => ({
-                          ...values,
-                          [slot.placeholder]: event.target.value,
-                        }))
-                      }
-                      placeholder={`${slot.resourceType} UUID`}
-                      aria-label={slot.placeholder}
-                    />
-                  </Space>
-                ))
+                <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                  <Typography.Text strong>{t('pipelines.templates.bindingLabel')}</Typography.Text>
+                  {bindingSlots(instantiatingPortable).map((slot) => (
+                    <Space key={slot.placeholder} orientation="vertical" style={{ width: '100%' }}>
+                      <Space wrap size={8}>
+                        <Typography.Text code>{slot.placeholder}</Typography.Text>
+                        <Tag>{t(bindingResourceTypeKey(slot.resourceType))}</Tag>
+                      </Space>
+                      {/* A slot binds to one of this tenant's own resources, so it offers a picker by name
+                          instead of asking for an id to be copied from somewhere else. */}
+                      <Select
+                        value={bindingValues[slot.placeholder] || undefined}
+                        onChange={(value) =>
+                          setBindingValues((values) => ({
+                            ...values,
+                            [slot.placeholder]: value,
+                          }))
+                        }
+                        options={optionsFor(bindingCatalog, slot.resourceType)}
+                        placeholder={t('pipelines.binding.uuidHint')}
+                        aria-label={slot.placeholder}
+                        showSearch
+                        popupMatchSelectWidth={false}
+                        style={{ width: '100%' }}
+                      />
+                    </Space>
+                  ))}
+                </Space>
               ) : (
                 <Typography.Text>{t('pipelines.templates.loadingPortable')}</Typography.Text>
               )}
@@ -429,87 +560,57 @@ export function PipelineTemplates(props: {
         onCancel={() => setPortable(null)}
         width={760}
       >
-        <Input.TextArea
-          value={JSON.stringify(portable, null, 2)}
-          readOnly
-          autoSize={{ minRows: 12, maxRows: 30 }}
-          aria-label={t('pipelines.templates.portable')}
-        />
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          {portable ? (
+            <>
+              <Typography.Text>
+                {t('pipelines.templates.portableSummary', {
+                  stages: portable.stages.length,
+                  slots: bindingSlots(portable).length,
+                })}
+              </Typography.Text>
+              <ReadableTable
+                tableUi={false}
+                size="small"
+                rowKey="placeholder"
+                reading={bindingSlots(portable)}
+                emptyText={<Empty description={t('pipelines.templates.bindingsEmpty')} />}
+                pagination={false}
+                columns={[
+                  {
+                    title: t('common.name'),
+                    dataIndex: 'placeholder',
+                    render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+                  },
+                  {
+                    title: t('pipelines.field.kindLabel'),
+                    dataIndex: 'resourceType',
+                    render: (value: PipelineTemplateResourceType) =>
+                      t(bindingResourceTypeKey(value)),
+                  },
+                ]}
+              />
+            </>
+          ) : null}
+          <Collapse
+            size="small"
+            items={[
+              {
+                key: 'json',
+                label: t('pipelines.orchestration.jsonDetails'),
+                children: (
+                  <Input.TextArea
+                    value={JSON.stringify(portable, null, 2)}
+                    readOnly
+                    autoSize={{ minRows: 8, maxRows: 20 }}
+                    aria-label={t('pipelines.templates.portable')}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Space>
       </Modal>
     </Card>
-  );
-}
-
-function PipelineTemplateEditor(props: {
-  initial: PipelineTemplateView | null;
-  onCancel: () => void;
-  onSaved: () => void;
-  report: Reporter;
-}) {
-  const onWriteFailure = props.report('pipeline-templates-write');
-  const [name, setName] = useState(props.initial?.name ?? '');
-  const [description, setDescription] = useState(props.initial?.description ?? '');
-  const [stagesJson, setStagesJson] = useState(
-    JSON.stringify(props.initial?.stages ?? [], null, 2),
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const parsed: unknown = JSON.parse(stagesJson);
-      if (!Array.isArray(parsed)) throw new Error('stages must be an array');
-      const body = { name, description, stages: parsed as PipelineStageWrite[] };
-      const answer = props.initial
-        ? await updatePipelineTemplate(props.initial.id, {
-            ...body,
-            expectedVersion: props.initial.templateVersion,
-          })
-        : await createPipelineTemplate(body);
-      if (isFailure(answer)) {
-        onWriteFailure(answer);
-      } else {
-        onWriteFailure(null);
-        props.onSaved();
-      }
-    } catch (invalid) {
-      setError(invalid instanceof Error ? invalid.message : String(invalid));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title={props.initial ? t('pipelines.edit') : t('pipelines.templates.create')}
-      open
-      width={760}
-      onOk={() => void save()}
-      onCancel={props.onCancel}
-      confirmLoading={busy}
-    >
-      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-        {error ? <Alert type="error" title={error} /> : null}
-        <Input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={t('common.name')}
-        />
-        <Input.TextArea
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder={t('pipelines.description')}
-          autoSize={{ minRows: 2, maxRows: 4 }}
-        />
-        <Input.TextArea
-          value={stagesJson}
-          onChange={(event) => setStagesJson(event.target.value)}
-          autoSize={{ minRows: 12, maxRows: 24 }}
-          aria-label={t('pipelines.stages')}
-        />
-      </Space>
-    </Modal>
   );
 }

@@ -107,6 +107,18 @@ export function resetTablePreferencesCache(): void {
   listeners.clear();
 }
 
+/** True only when this user/tenant actually saved a preference; the default must not masquerade as a choice. */
+export function hasStoredTablePreferences(
+  tableId: string,
+  scope: { tenant: string; userId: string },
+): boolean {
+  try {
+    return localStorage.getItem(scopedKey(`${scope.tenant}.${scope.userId}`, tableId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function useTablePreferences(tableId: string) {
   const scope = usePreferenceScope();
   const key = scopedKey(`${scope.tenant}.${scope.userId}`, tableId);

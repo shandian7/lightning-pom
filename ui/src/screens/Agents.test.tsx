@@ -1,7 +1,13 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgentsScreen, instructionStateKey, runningEmptyKey } from './Agents';
+import {
+  AgentsScreen,
+  agentStatusOf,
+  instructionStateKey,
+  matchesAgentStatus,
+  runningEmptyKey,
+} from './Agents';
 import type { FiledInstructionState, RunningCommandsPage } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import { GrantAll } from '../test/permissions';
@@ -87,9 +93,60 @@ const AGENT = {
   agentVersion: '1.0.0',
   enrolledAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
   lastSeenAtEpochMillis: Date.parse('2026-11-11T09:00:00Z'),
-  revokedAtEpochMillis: null as string | null,
+  revokedAtEpochMillis: null as number | null,
   versionMatches: true,
 };
+
+describe('the roster status filter behind the home attention links', () => {
+  it('parses only the two deep-link states', () => {
+    expect(agentStatusOf('stale')).toBe('stale');
+    expect(agentStatusOf('never-seen')).toBe('never-seen');
+    expect(agentStatusOf('bogus')).toBeNull();
+    expect(agentStatusOf(undefined)).toBeNull();
+  });
+
+  it('separates stale from never-seen and excludes revoked machines', () => {
+    const now = Date.parse('2026-12-03T12:00:00Z');
+    const enrolled = Date.parse('2026-11-01T00:00:00Z');
+    const stale = {
+      ...AGENT,
+      id: 'stale',
+      enrolledAtEpochMillis: enrolled,
+      lastSeenAtEpochMillis: enrolled + 1_000,
+    };
+    const never = {
+      ...AGENT,
+      id: 'never',
+      enrolledAtEpochMillis: enrolled,
+      lastSeenAtEpochMillis: enrolled,
+      revokedAtEpochMillis: null,
+    };
+    const revoked = { ...AGENT, id: 'revoked', revokedAtEpochMillis: now - 1_000 };
+    expect(matchesAgentStatus(stale, 'stale', now)).toBe(true);
+    expect(matchesAgentStatus(never, 'never-seen', now)).toBe(true);
+    expect(matchesAgentStatus(never, 'stale', now)).toBe(false);
+    expect(matchesAgentStatus(revoked, 'stale', now)).toBe(false);
+    expect(matchesAgentStatus(revoked, 'never-seen', now)).toBe(false);
+  });
+
+  it('restores the filter from the hash and scopes the note to the loaded page', async () => {
+    window.location.hash = '#/agents/filter/stale';
+    handler = async (url) => {
+      if (url === '/api/v1/agents' || url.startsWith('/api/v1/agents?')) {
+        return answered(200, { records: [AGENT], truncated: false });
+      }
+      if (url === '/api/v1/agent-labels') {
+        return answered(200, []);
+      }
+      return answered(404, {});
+    };
+
+    render(<AgentsScreen report={() => vi.fn()} />);
+
+    expect(await screen.findByText('edge-1')).toBeTruthy();
+    expect(screen.getByText(/状态筛选只作用于已载入的页/)).toBeTruthy();
+  });
+});
 
 describe('the machine panel', () => {
   /**

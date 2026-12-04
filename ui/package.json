@@ -16,6 +16,7 @@
     "test:coverage": "vitest run --coverage",
     "e2e": "node --test e2e/*.e2e.mjs",
     "e2e:gate": "node --test --test-reporter=tap e2e/console.e2e.mjs",
+    "e2e:a11y": "node --test --test-reporter=tap e2e/a11y.e2e.mjs",
     "clone:check": "jscpd --min-tokens 100 --min-lines 5 --threshold 2.8 --reporters console src",
     "lint": "biome lint .",
     "format": "biome format --write .",
@@ -35,6 +36,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.6",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",

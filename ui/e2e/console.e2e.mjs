@@ -192,9 +192,9 @@ test('pseudo-localised labels do not overflow the phone viewport', async (t) => 
     await hamburger.waitFor({ state: 'visible' });
 
     // The lens stretches every catalog sentence by a third, so a label that only fits the Chinese
-    // text shows its overflow here. The five widest surfaces are the ones worth asking.
+    // text shows its overflow here. The five widest surfaces plus the pipeline task list are covered.
     const content = page.locator('.ant-layout-content');
-    for (const tab of ['alerts', 'builds', 'org', 'agents']) {
+    for (const tab of ['alerts', 'builds', 'org', 'agents', 'pipelines']) {
       // A distinct query string makes this a new document rather than a same-document hash change:
       // the waits below then belong to this screen alone, never to what the previous one left behind.
       await page.goto(screen(tab), { waitUntil: 'domcontentloaded' });
@@ -286,8 +286,11 @@ test('the pipeline page lists a definition created through the API', async (t) =
     // The three writes the page itself would make: a repository, a build configuration that names it,
     // and a pipeline whose BUILD stage names the configuration. Each is checked by status, because a
     // silently refused setup would make the rendering assertion pass on an empty table.
+    const unique = Date.now().toString(36);
+    const pipelineName = `e2e-pipeline-${unique}`;
+    const templateName = `e2e-template-${unique}`;
     const repository = await write('/api/v1/git-repositories', {
-      url: 'https://git.example.com/e2e/widget.git',
+      url: `https://git.example.com/e2e/widget-${unique}.git`,
       username: 'ops',
       password: 'e2e-secret',
     });
@@ -295,7 +298,7 @@ test('the pipeline page lists a definition created through the API', async (t) =
     const { id: repositoryId } = await repository.json();
 
     const build = await write('/api/v1/build-configs', {
-      name: 'e2e-build',
+      name: `e2e-build-${unique}`,
       repositoryId,
       branch: 'main',
       buildCommand: 'mvn -B package',
@@ -306,7 +309,7 @@ test('the pipeline page lists a definition created through the API', async (t) =
     const { id: buildConfigId } = await build.json();
 
     const pipeline = await write('/api/v1/pipelines', {
-      name: 'e2e-pipeline',
+      name: pipelineName,
       description: 'created by the browser gate',
       enabled: true,
       stages: [
@@ -339,7 +342,7 @@ test('the pipeline page lists a definition created through the API', async (t) =
     });
     assert.equal(hook.status(), 200);
     const template = await write(`/api/v1/pipelines/${pipelineId}/templates`, {
-      name: 'e2e-template',
+      name: templateName,
       description: 'created by the phase-two browser gate',
     });
     assert.equal(template.status(), 201);
@@ -349,35 +352,40 @@ test('the pipeline page lists a definition created through the API', async (t) =
     await page.locator('li.ant-menu-item').filter({ hasText: '流水线' }).first().click();
     await page.waitForURL(/#\/pipelines$/);
     const content = page.locator('.ant-layout-content');
-    await content.getByText('e2e-pipeline').first().waitFor({ timeout: 15_000 });
+    await content.getByText(pipelineName).first().waitFor({ timeout: 15_000 });
     // The definition is enabled, and the list says so through a tag rather than through a missing row.
     assert.match(await content.textContent(), /启用|已启用|Enabled/);
 
-    const row = content.getByRole('row').filter({ hasText: 'e2e-pipeline' });
+    const row = content.getByRole('row').filter({ hasText: pipelineName });
     await row.getByRole('button', { name: /详\s*情|Detail/ }).click();
-    await page.waitForURL(new RegExp(`#/pipelines/${pipelineId}$`));
+    await page.waitForURL(new RegExp(`#/pipelines/(?:list/1/10/_/)?${pipelineId}$`));
     await content.getByText('自动触发').waitFor({ timeout: 15_000 });
     assert.match(await content.textContent(), /0 0 \* \* \*/);
     await content.getByText('定义版本').waitFor({ timeout: 15_000 });
 
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      content.getByRole('button', { name: /导出 JSON/ }).click(),
-    ]);
+    // Export moved behind the definition header's More menu when the action hierarchy was flattened.
+    const more = content.getByRole('button', { name: '更多' });
+    await more.hover();
+    const exportJson = page.getByRole('menuitem', { name: /导出 JSON/ });
+    await exportJson.waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), exportJson.click()]);
     assert.match(download.suggestedFilename(), /\.json$/);
 
     await content.getByRole('button', { name: /编\s*辑/ }).click();
     const graph = page.locator('.pipeline-graph-canvas');
     await graph.waitFor({ timeout: 15_000 });
-    await graph.getByRole('button', { name: 'build-app, BUILD' }).waitFor();
+    await graph.getByRole('button', { name: /^build-app, / }).waitFor();
     await page.getByText(/图结构有效|Graph is valid/).waitFor();
     await page.locator('.ant-modal-footer .ant-btn:not(.ant-btn-primary)').click();
 
-    await content.getByRole('button', { name: /←\s*流水线/ }).click();
-    await page.waitForURL(/#\/pipelines$/);
+    await content
+      .getByRole('button', { name: /流\s*水\s*线/ })
+      .first()
+      .click();
+    await page.waitForURL(/#\/pipelines(?:\/list\/1\/10\/_)?$/);
     await content.getByRole('button', { name: '租户模板库' }).click();
     await page.waitForURL(/#\/pipelines\/templates$/);
-    await content.getByText('e2e-template').first().waitFor({ timeout: 15_000 });
+    await content.getByText(templateName).first().waitFor({ timeout: 15_000 });
   } finally {
     await context.close();
     await browser.close();
@@ -597,11 +605,11 @@ test('the run detail expands a matrix instance and retries only that instance', 
     const runGraph = content.locator('.pipeline-graph-canvas');
     await runGraph.locator('.pipeline-graph-node').first().waitFor({ timeout: 15_000 });
     assert.equal(await runGraph.locator('.pipeline-graph-node').count(), 1);
-    await runGraph.getByRole('button', { name: 'build-app, BUILD' }).click();
+    await runGraph.getByRole('button', { name: /^build-app, / }).click();
     await content.getByRole('button', { name: '展开实例' }).click();
     await runGraph.locator('.pipeline-graph-node').nth(1).waitFor();
     assert.equal(await runGraph.locator('.pipeline-graph-node').count(), 2);
-    await runGraph.getByRole('button', { name: /build-app, 实例 0 · RUNNING/ }).click();
+    await runGraph.getByRole('button', { name: /^build-app, 实例 0 · / }).click();
     await content.getByText(/尝试\s*1\/2|Attempt\s*1\/2/).waitFor();
     await content.getByText(/实例\s*\(1\)/).click();
     const label = content.getByText(/实例 #0 · os=linux · repeat=1/);

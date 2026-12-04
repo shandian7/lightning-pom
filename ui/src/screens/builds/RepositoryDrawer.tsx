@@ -1,6 +1,7 @@
 import { Button, Drawer, Form, Input, Radio, Select, Space } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { RepositoryKind, SvnDepth } from '../../api/api';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
 /** The repository form's values: the credential secret rides separately from the URL fields. */
@@ -21,6 +22,23 @@ export type RepositoryForm = {
  * defaults, and the SVN/Git shapes swap on the kind radio. The credential never comes back after a save -
  * a rotation is a delete plus a create, which is why this drawer only ever creates.
  */
+const INITIAL_VALUES: RepositoryForm = { kind: 'GIT', svnDepth: 'infinity' };
+
+/** Fixed key order keeps the snapshot independent of antd's field registration order. */
+function snapshot(values: Partial<RepositoryForm> | undefined): string {
+  return JSON.stringify({
+    kind: values?.kind ?? 'GIT',
+    url: values?.url ?? '',
+    username: values?.username ?? '',
+    svnUrl: values?.svnUrl ?? '',
+    svnUsername: values?.svnUsername ?? '',
+    svnTrustAnchor: values?.svnTrustAnchor ?? '',
+    svnDepth: values?.svnDepth ?? 'infinity',
+    password: values?.password ?? '',
+    privateKey: values?.privateKey ?? '',
+  });
+}
+
 export function RepositoryDrawer(props: {
   open: boolean;
   busy: string | null;
@@ -28,10 +46,18 @@ export function RepositoryDrawer(props: {
   onCreate: (values: RepositoryForm) => void;
 }) {
   const [form] = Form.useForm<RepositoryForm>();
-  const repositoryKind = Form.useWatch('kind', form) ?? 'GIT';
+  // Reset is an explicit backfill, not a dirty change. The normalized snapshot also recognizes a change
+  // back to the defaults instead of leaving the form "dirty" merely because a field was touched.
+  const [draft, setDraft] = useState<Partial<RepositoryForm> | null>(null);
+  const repositoryKind = draft?.kind ?? 'GIT';
+  const dirty = props.open && draft !== null && snapshot(draft) !== snapshot(INITIAL_VALUES);
+  const requestClose = useDirtyClose(dirty, props.onClose);
   useEffect(() => {
     if (props.open) {
       form.resetFields();
+      setDraft(form.getFieldsValue(true));
+    } else {
+      setDraft(null);
     }
   }, [props.open, form]);
   return (
@@ -39,13 +65,14 @@ export function RepositoryDrawer(props: {
       title={t('builds.repositories.create')}
       open={props.open}
       size={520}
-      onClose={props.onClose}
+      onClose={requestClose}
     >
       <Form
         form={form}
         layout="vertical"
         initialValues={{ kind: 'GIT', svnDepth: 'infinity' }}
         onFinish={props.onCreate}
+        onValuesChange={(_, values) => setDraft(values)}
         disabled={props.busy === 'repository'}
       >
         <Form.Item name="kind" label={t('builds.repositories.kind')}>
@@ -123,7 +150,7 @@ export function RepositoryDrawer(props: {
           <Button type="primary" htmlType="submit" loading={props.busy === 'repository'}>
             {t('common.save')}
           </Button>
-          <Button onClick={props.onClose}>{t('common.cancel')}</Button>
+          <Button onClick={requestClose}>{t('common.cancel')}</Button>
         </Space>
       </Form>
     </Drawer>

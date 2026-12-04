@@ -102,7 +102,7 @@ export function SignInCard(props: {
               maxLength={6}
             />
           </Form.Item>
-          <Form.Item style={{ marginBottom: 0 }}>
+          <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
             <Space>
               <Button type="primary" htmlType="submit" loading={props.busy}>
                 {t('signIn.submitCode')}
@@ -123,7 +123,7 @@ export function SignInCard(props: {
         <Alert
           type="warning"
           showIcon
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
           title={t('signIn.optionsUnread')}
           action={
             <Button size="small" onClick={() => setReadEpoch((value) => value + 1)}>

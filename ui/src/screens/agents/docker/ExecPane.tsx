@@ -296,7 +296,7 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
           disabled={running}
         />
         {execId !== null ? (
-          <Typography.Text code style={{ fontSize: 12 }}>
+          <Typography.Text code style={{ fontSize: 'var(--lp-font-xs)' }}>
             {t('docker.exec.session')} {execId.slice(0, 8)}
           </Typography.Text>
         ) : null}
@@ -338,13 +338,13 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
       <pre
         ref={preRef}
         style={{
-          margin: 0,
-          padding: 8,
+          margin: 'var(--lp-space-0)',
+          padding: 'var(--lp-space-2)',
           maxHeight: 320,
           overflow: 'auto',
           background: 'rgba(0,0,0,0.85)',
           color: '#d4d4d4',
-          fontSize: 12,
+          fontSize: 'var(--lp-font-xs)',
           minHeight: 120,
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',

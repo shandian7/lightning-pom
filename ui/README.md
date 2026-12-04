@@ -23,7 +23,7 @@ export JAVA_HOME=…/jdk-25.0.5.1+2/Contents/Home
 mvn -B -ntp -o -pl next-control-plane -am package -DskipTests
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=localadmin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
-  java -jar next-control-plane/target/next-control-plane-0.2.1-exec.jar --server.port=18081
+  java -jar next-control-plane/target/next-control-plane-0.2.2-exec.jar --server.port=18081
 
 # 前端
 cd ui && pnpm install && pnpm dev      # http://127.0.0.1:5173，/api 走同源代理
@@ -37,30 +37,36 @@ pnpm clone:check                       # jscpd：100 token / 5 行，重复行�
 
 ## 真浏览器 e2e（前端门禁的一部分；SSH 那一格仍是手动）
 
-`pnpm e2e:gate` 是六条**不进 Java 四路门禁**的浏览器判据：未登录首屏真的画出登录表单；登录后未知 `/api/` 路径回 404 + `UNKNOWN_PATH`，点退出后 204 让界面回到登录屏；390×844 下导航收进页头抽屉、侧栏消失且页面不横向溢出；同一个手机视口打开伪本地化 lens 后，alerts / builds / transfers / org / agents 五个屏仍不横向溢出；真实 API 创建的流水线能打开图编辑器、版本面板并导出 JSON；运行图能展示矩阵实例并只重试目标实例。`pnpm e2e` 另外跑 `terminal.e2e.mjs` 那一条需要 SSH 主机的用例。七条都走 `playwright-core`，`pnpm install` 不下载浏览器。
+`pnpm e2e:gate` 是六条核心浏览器判据：未登录首屏真的画出登录表单；登录后未知 `/api/` 路径回 404 + `UNKNOWN_PATH`，点退出后 204 让界面回到登录屏；390×844 下导航收进页头抽屉、侧栏消失且页面不横向溢出；同一个手机视口打开伪本地化 lens 后，alerts / builds / transfers / org / agents 五个屏仍不横向溢出；真实 API 创建的流水线能打开图编辑器、版本面板并导出 JSON；运行图能展示矩阵实例并只重试目标实例。`pnpm e2e:a11y` 另有五条 axe 场景（登录、纳管 Modal、13 个路由屏、403 + 移动导航、角色 Drawer + Select portal），`role-editor.e2e.mjs` 有两条角色新建/菜单与动作合并/删除回归；`pnpm e2e` 还会跑 `terminal.e2e.mjs` 那一条需要 SSH 主机的用例。它们都走 `playwright-core`，`pnpm install` 不下载浏览器。
 
-**前端门禁现在会自己跑前六条。** `mvn -B -ntp -pl next-control-plane -am -P standalone,ui-tests test` 里的 `UiE2eGateTest` 会：
+**`ui-tests` 现在依次跑核心六条、axe 五条和角色两条。** `mvn -B -ntp -pl next-control-plane -am -P standalone,ui-tests test` 里的 `UiE2eGateTest` 会：
 
 1. 用临时 SQLite 库与引导管理员在本机随机端口起一个真控制面；
 2. 自己找 Chrome 并以无头模式启动（`LIGHTNINGPOM_E2E_CHROME` 可指定路径；macOS、Linux、Windows 的常见安装位置都会找）；
-3. 以 `LIGHTNINGPOM_E2E_REQUIRED=1` 跑 `ui/e2e/console.e2e.mjs`，断言 TAP 汇总恰好是 `# skipped 0` / `# pass 6` / `# fail 0`。
+3. 以 `LIGHTNINGPOM_E2E_REQUIRED=1` 分别运行 `console.e2e.mjs`、`a11y.e2e.mjs` 和 `role-editor.e2e.mjs`，断言无 skip、核心 `# pass 6`、axe `# pass 5`、角色 `# pass 2` 且 `# fail 0`。任一案违规或失败都会让门禁变红。
 
 因此**门禁机器现在需要一台 Chrome**；缺 Chrome、缺 `ui/node_modules` 或浏览器用例失败都会让这条门禁红，而不是跳过。门禁不重新构建前端，读的是已提交进控制面的 `static/` 槽；源码与槽的一致性仍由 `UiSlotFreshnessTest` 负责。
 
 手动跑同一批断言（例如在没装 Chrome 的机器上改用一台已经开着的 Chrome）时，控制面与 Chrome 仍按老办法准备；脚本会先试 `LIGHTNINGPOM_E2E_CDP`（缺省 `http://127.0.0.1:9222`），连不上再自己启动本机 Chrome：
 
 ```bash
-# 1) 控制面，带引导管理员（与第 3 步的凭据同名）
+# 1) 控制面，带引导管理员（与第 3 步的凭据同名）。
+# 手动复现门禁请用全新临时库：已有库的 localadmin 口令可能不是本次环境变量值，登录会被拒。
+# graph-editor 能力默认关闭；第 5 条编辑用例会检查图编辑器画布，所以手动跑也要显式打开。
+LIGHTNINGPOM_DB='jdbc:sqlite:/absolute/path/to/lightningpom-e2e.db' \
+LIGHTNINGPOM_PIPELINE_GRAPH_EDITOR_ENABLED=true \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=localadmin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
-  java -jar next-control-plane/target/next-control-plane-0.2.1-exec.jar --server.port=18081
+  java -jar next-control-plane/target/next-control-plane-0.2.2-exec.jar --server.port=18081
 
 # 2) Chrome 开远程调试（可选；不启动时脚本会自己找 Chrome）
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --remote-debugging-port=9222 --user-data-dir=/tmp/lightningpom-e2e-chrome
 
-# 3) 跑六条门禁判据；要连 SSH 那一条就把 SSH 变量也给上
+# 3) 跑核心、axe 与角色三组门禁；要连 SSH 那一条就把 SSH 变量也给上
 LIGHTNINGPOM_E2E_LOGIN=localadmin LIGHTNINGPOM_E2E_PASSWORD='同一段口令' pnpm e2e:gate
+LIGHTNINGPOM_E2E_LOGIN=localadmin LIGHTNINGPOM_E2E_PASSWORD='同一段口令' pnpm e2e:a11y
+LIGHTNINGPOM_E2E_LOGIN=localadmin LIGHTNINGPOM_E2E_PASSWORD='同一段口令' node --test e2e/role-editor.e2e.mjs
 LIGHTNINGPOM_E2E_LOGIN=localadmin LIGHTNINGPOM_E2E_PASSWORD='同一段口令' \
 LIGHTNINGPOM_E2E_SSH_HOST=… LIGHTNINGPOM_E2E_SSH_PORT=22 \
 LIGHTNINGPOM_E2E_SSH_USER=… LIGHTNINGPOM_E2E_SSH_PASSWORD=… pnpm e2e

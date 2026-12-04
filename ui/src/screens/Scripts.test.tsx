@@ -339,4 +339,68 @@ describe('the script library', () => {
       timeoutMillis: 60_000,
     });
   });
+
+  it('keeps a refused create open with the body and a local failure', async () => {
+    handler = async (url, init) => {
+      if (url === '/api/v1/scripts' && (init?.method ?? 'GET') === 'GET') {
+        return answered(200, { records: [], total: 0, size: 20, current: 1, pages: 0 });
+      }
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 't1', headerName: 'X-CSRF' });
+      }
+      if (url === '/api/v1/scripts' && init?.method === 'POST') {
+        return answered(409, { error: 'name taken', code: 'NAME_TAKEN' });
+      }
+      return answered(404, {});
+    };
+    const { report, slots } = reporter();
+    render(
+      <GrantAll>
+        <ScriptsScreen report={report} />
+      </GrantAll>,
+    );
+    await screen.findByText(/这个租户还没有脚本/);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /新建脚本/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('名称'), 'deploy');
+    await user.type(within(dialog).getByLabelText('正文'), 'echo hello');
+    await user.click(within(dialog).getByRole('button', { name: /保\s*存/ }));
+
+    expect(
+      await within(dialog).findByText('这个名字已经被占用了（机器、脚本或账号）'),
+    ).toBeTruthy();
+    expect(screen.getByDisplayValue('echo hello')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(slots.get('script-write')?.mock.calls.every(([answer]) => answer === null)).toBe(true);
+  });
+
+  it('asks before discarding a dirty create drawer but not an untouched one', async () => {
+    handler = async (url) => {
+      if (url === '/api/v1/scripts') {
+        return answered(200, { records: [], total: 0, size: 20, current: 1, pages: 0 });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+    render(
+      <GrantAll>
+        <ScriptsScreen report={report} />
+      </GrantAll>,
+    );
+    await screen.findByText(/这个租户还没有脚本/);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /新建脚本/ }));
+    let dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /取\s*消/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: /新建脚本/ }));
+    dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('名称'), 'deploy');
+    await user.click(within(dialog).getByRole('button', { name: /取\s*消/ }));
+    expect((await screen.findAllByText('这份编辑还没有保存')).length).toBeGreaterThan(0);
+    await user.click(await screen.findByRole('button', { name: '再想想' }));
+    expect(screen.getByDisplayValue('deploy')).toBeTruthy();
+  });
 });

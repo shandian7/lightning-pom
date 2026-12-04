@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Switch,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -27,6 +26,7 @@ import {
   updatePipelineChain,
   type Failure,
   type Page,
+  type PipelineChainEventState,
   type PipelineChainEventView,
   type PipelineChainOnBusy,
   type PipelineChainOnStatus,
@@ -37,9 +37,12 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
+import { formatDurationSeconds, when } from '../../utils/time';
+import { chainEventStateKey, onBusyKey, runStatusKey, statusColor } from './i18n/labels';
 
 const STATUSES: PipelineChainOnStatus[] = [
   'SUCCEEDED',
@@ -267,17 +270,21 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
       title: t('pipelines.chains.onStatus'),
       dataIndex: 'onStatus',
       key: 'onStatus',
-      render: (status: PipelineChainOnStatus) => <Tag>{status}</Tag>,
+      render: (status: PipelineChainOnStatus) => (
+        <Tag color={statusColor(status)}>{t(runStatusKey(status))}</Tag>
+      ),
     },
     {
       title: t('pipelines.chains.onBusy'),
       dataIndex: 'onBusy',
       key: 'onBusy',
+      render: (value: PipelineChainOnBusy) => t(onBusyKey(value)),
     },
     {
       title: t('pipelines.chains.ttl'),
       dataIndex: 'queueTtlSeconds',
       key: 'queueTtlSeconds',
+      render: (value: number) => formatDurationSeconds(value),
     },
     {
       title: t('pipelines.enabled'),
@@ -295,9 +302,18 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
       render: (_: unknown, chain: PipelineChainView) => (
         <Can action="MANAGE_PIPELINE_CHAINS">
           <Space>
-            <Button icon={<EditOutlined />} onClick={() => open(chain)} />
-            <Popconfirm title={`${t('pipelines.delete')}?`} onConfirm={() => void remove(chain)}>
-              <Button danger icon={<DeleteOutlined />} />
+            <Button
+              icon={<EditOutlined />}
+              aria-label={t('common.edit')}
+              onClick={() => open(chain)}
+            />
+            <Popconfirm
+              title={t('pipelines.deleteNamedConfirm', {
+                name: definitionName(chain.downstreamDefinitionId),
+              })}
+              onConfirm={() => void remove(chain)}
+            >
+              <Button danger icon={<DeleteOutlined />} aria-label={t('common.delete')} />
             </Popconfirm>
           </Space>
         </Can>
@@ -330,27 +346,31 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
           failures={[readFailures.chains, readFailures.definitions, readFailures.grants]}
           onRetry={() => void reload()}
         />
-        {page?.records?.length === 0 ? <Empty description={t('pipelines.chains.empty')} /> : null}
-        <Table
+        <ReadableTable
+          tableId="pipeline-chains"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.chains.unread')} />}
+          emptyText={<Empty description={t('pipelines.chains.empty')} />}
           columns={columns}
           pagination={false}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(nextCurrent, nextSize) => {
+                setCurrent(nextCurrent);
+                setSize(nextSize);
+              }}
+            />
+          }
           expandable={{
             expandedRowRender: (chain) => (
               <ChainRecentEvents chainId={chain.id} report={props.report} />
             ),
-          }}
-        />
-        <Pagination
-          current={current}
-          pageSize={size}
-          total={page?.total ?? 0}
-          showSizeChanger
-          onChange={(nextCurrent, nextSize) => {
-            setCurrent(nextCurrent);
-            setSize(nextSize);
           }}
         />
       </Space>
@@ -411,7 +431,10 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
               style={{ width: '100%' }}
               value={onStatus}
               onChange={setOnStatus}
-              options={STATUSES.map((status) => ({ value: status, label: status }))}
+              options={STATUSES.map((status) => ({
+                value: status,
+                label: t(runStatusKey(status)),
+              }))}
             />
           </label>
           <label htmlFor="chain-when">
@@ -441,8 +464,8 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
                 value={onBusy}
                 onChange={setOnBusy}
                 options={[
-                  { value: 'SKIP', label: 'SKIP' },
-                  { value: 'QUEUE', label: 'QUEUE' },
+                  { value: 'SKIP', label: t(onBusyKey('SKIP')) },
+                  { value: 'QUEUE', label: t(onBusyKey('QUEUE')) },
                 ]}
               />
             </label>
@@ -496,23 +519,21 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
   return (
     <>
       <InlineFailures failures={[readFailure]} onRetry={() => setReadEpoch((value) => value + 1)} />
-      <Table
+      <ReadableTable
+        tableUi={false}
         size="small"
         rowKey="id"
         loading={page === null}
-        dataSource={page?.records ?? []}
+        reading={page?.records ?? null}
+        emptyText={<Empty description={t('pipelines.chains.events.empty')} />}
         pagination={false}
         columns={[
           {
             title: t('pipelines.chains.events.state'),
             dataIndex: 'state',
             key: 'state',
-            render: (state: string) => (
-              <Tag
-                color={state === 'STARTED' ? 'success' : state === 'FAILED' ? 'error' : 'default'}
-              >
-                {state}
-              </Tag>
+            render: (state: PipelineChainEventState) => (
+              <Tag color={statusColor(state)}>{t(chainEventStateKey(state))}</Tag>
             ),
           },
           {
@@ -543,7 +564,7 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
             title: t('pipelines.chains.events.created'),
             dataIndex: 'createdAtEpochMillis',
             key: 'createdAtEpochMillis',
-            render: (value: number) => new Date(value).toLocaleString(),
+            render: (value: number) => when(value),
           },
         ]}
       />

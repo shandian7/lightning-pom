@@ -118,9 +118,31 @@ describe('the shared table experience', () => {
     await user.click(screen.getByText('显示设置'));
     await user.click(screen.getByText('卡片'));
     expect(document.querySelector('.lp-table-cards')).not.toBeNull();
+    expect(screen.getByRole('list')).toBeTruthy();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByText('agent-1')).toBeTruthy();
     await user.click(screen.getByText('表格'));
     expect(document.querySelector('table')).not.toBeNull();
+  });
+
+  it('honours an explicit table preference on a first phone visit and persists the choice', () => {
+    window.matchMedia = ((query: string) => ({
+      matches: !query.includes('min-width: 768px'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    localStorage.setItem(
+      'lightningpom.table.prefs.t-1.u-1.test-table',
+      JSON.stringify({ density: 'small', view: 'table', hidden: [], order: [] }),
+    );
+    renderTable();
+    expect(document.querySelector('table')).not.toBeNull();
+    expect(document.querySelector('.lp-table-cards')).toBeNull();
   });
 
   it('lets the toolbar be turned off for a small table', () => {

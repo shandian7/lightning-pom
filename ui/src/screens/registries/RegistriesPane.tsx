@@ -170,7 +170,7 @@ export function RegistriesPane(props: { report: Reporter }) {
         <Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>
           {t('common.refresh')}
         </Button>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('docker.registries.caveat')}
         </Typography.Text>
       </Space>

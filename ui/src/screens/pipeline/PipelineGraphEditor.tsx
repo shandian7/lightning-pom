@@ -3,6 +3,7 @@ import { Alert, Button, Input, Select, Space, Typography } from 'antd';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { PipelineStageWrite } from '../../api/api';
 import { t, type MessageKey } from '../../i18n/i18n';
+import { scrollElementIntoView } from '../../utils/scroll';
 import {
   cloneStagesForInsertion,
   EDGE_WHEN_OPTIONS,
@@ -309,14 +310,46 @@ export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
           {issues.length === 0 ? (
             <Typography.Text type="success">{t('pipelines.graph.valid')}</Typography.Text>
           ) : null}
-          {issues.map((issue) => (
-            <Alert
-              key={`${issue.level}:${issue.stageKey ?? ''}:${issue.message}`}
-              type={issue.level === 'error' ? 'error' : 'warning'}
-              showIcon
-              title={issue.message}
-            />
-          ))}
+          {issues.map((issue) => {
+            const key = `${issue.level}:${issue.stageKey ?? ''}:${issue.message}`;
+            if (issue.stageKey !== undefined) {
+              // Every validation answer has a non-pointer way to reach the fix: the message itself
+              // selects the offending stage so its card and dependency form come into view.
+              return (
+                <Button
+                  key={key}
+                  type="link"
+                  danger={issue.level === 'error'}
+                  onClick={() => {
+                    const stageKey = issue.stageKey as string;
+                    select([stageKey]);
+                    // Selection expands the stage card below the graph. Wait one frame for that render,
+                    // then move keyboard focus to its stage-key field instead of only scrolling it into
+                    // view and leaving the operator in the validation list.
+                    requestAnimationFrame(() => {
+                      const card = document.querySelector<HTMLElement>(
+                        `[data-stage-editor-key="${CSS.escape(stageKey)}"]`,
+                      );
+                      scrollElementIntoView(card, { block: 'center', behavior: 'smooth' });
+                      card
+                        ?.querySelector<HTMLElement>('input[aria-label]')
+                        ?.focus({ preventScroll: true });
+                    });
+                  }}
+                >
+                  {issue.message}
+                </Button>
+              );
+            }
+            return (
+              <Alert
+                key={key}
+                type={issue.level === 'error' ? 'error' : 'warning'}
+                showIcon
+                title={issue.message}
+              />
+            );
+          })}
         </div>
       </div>
     </div>

@@ -74,7 +74,7 @@ export function ResetPasswordModal(props: {
         >
           <Input.Password autoComplete="new-password" />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Button
             type="primary"
             htmlType="submit"
@@ -119,7 +119,7 @@ export function UnbindOidcModal(props: {
         >
           <Input placeholder="https://sso.example.com/realms/acme" spellCheck={false} />
         </Form.Item>
-        <Form.Item style={{ marginBottom: 0 }}>
+        <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
           <Button
             danger
             type="primary"

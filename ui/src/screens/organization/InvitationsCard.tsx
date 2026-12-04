@@ -230,7 +230,7 @@ export function InvitationsCard(props: { report: Reporter }) {
       }
     >
       <Flex vertical gap={12}>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
           {t('org.invitations.explainer')}
         </Typography.Paragraph>
         {notice !== null ? (

@@ -32,7 +32,7 @@ export function WhoMovedIt(props: { reading: OwnTrail | Failure | null }) {
   }
   if (isFailure(props.reading)) {
     return (
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
         {t('rotate.trailUnavailable')}
       </Typography.Paragraph>
     );
@@ -42,7 +42,7 @@ export function WhoMovedIt(props: { reading: OwnTrail | Failure | null }) {
     (event) => event.action === ACCOUNT_CREATE_ACTION || event.action === BOOTSTRAP_ACTION,
   );
   const beyond = props.reading.complete ? null : (
-    <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+    <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
       {t('rotate.trailTruncated', { read: props.reading.eventsRead })}
     </Typography.Paragraph>
   );

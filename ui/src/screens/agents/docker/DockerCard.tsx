@@ -21,9 +21,9 @@ export function DockerCard(props: { agent: Agent; report: Reporter }) {
   return (
     <Card
       title={t('docker.title')}
-      style={{ marginTop: 16 }}
+      style={{ marginTop: 'var(--lp-space-4)' }}
       extra={
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
           {t('docker.subtitle')}
         </Typography.Text>
       }

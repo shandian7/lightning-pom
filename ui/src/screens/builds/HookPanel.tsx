@@ -81,24 +81,24 @@ export function HookPanel(props: { config: BuildConfigView; report: Reporter }) 
           showIcon
           closable
           title={notice}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
           onClose={() => setNotice(null)}
         />
       ) : null}
 
-      <Typography.Paragraph strong style={{ marginBottom: 4 }}>
+      <Typography.Paragraph strong style={{ marginBottom: 'var(--lp-space-1)' }}>
         {t('builds.hook.url')}
       </Typography.Paragraph>
       <Typography.Paragraph code copyable={{ text: triggerUrl }} style={{ wordBreak: 'break-all' }}>
         {triggerUrl}
       </Typography.Paragraph>
 
-      <Typography.Paragraph strong style={{ marginBottom: 4 }}>
+      <Typography.Paragraph strong style={{ marginBottom: 'var(--lp-space-1)' }}>
         {t('builds.hook.protocol')}
       </Typography.Paragraph>
       <Typography.Paragraph type="secondary">{t('builds.hook.protocolBody')}</Typography.Paragraph>
 
-      <Typography.Paragraph strong style={{ marginBottom: 4 }}>
+      <Typography.Paragraph strong style={{ marginBottom: 'var(--lp-space-1)' }}>
         <Space size={8}>
           {t('builds.hook.example')}
           <Typography.Text copyable={{ text: example, icon: <CopyOutlined />, tooltips: false }} />
@@ -106,9 +106,9 @@ export function HookPanel(props: { config: BuildConfigView; report: Reporter }) 
       </Typography.Paragraph>
       <pre
         style={{
-          margin: '0 0 16px',
-          padding: 12,
-          fontSize: 12,
+          margin: 'var(--lp-space-0) 0 var(--lp-space-4)',
+          padding: 'var(--lp-space-3)',
+          fontSize: 'var(--lp-font-xs)',
           lineHeight: 1.7,
           borderRadius: 6,
           background: 'rgba(128, 128, 128, 0.12)',
@@ -162,7 +162,10 @@ export function HookPanel(props: { config: BuildConfigView; report: Reporter }) 
         </Button>
       </Popconfirm>
 
-      <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
+      <Typography.Paragraph
+        type="secondary"
+        style={{ marginTop: 'var(--lp-space-4)', marginBottom: 'var(--lp-space-0)' }}
+      >
         {t('builds.hook.stateNote')}
       </Typography.Paragraph>
     </Card>

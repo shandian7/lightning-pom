@@ -36,9 +36,14 @@ export function ReleaseFormBody(props: {
   return (
     <>
       {props.initialNotice === undefined ? null : (
-        <Alert type="info" showIcon title={props.initialNotice} style={{ marginBottom: 12 }} />
+        <Alert
+          type="info"
+          showIcon
+          title={props.initialNotice}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
+        />
       )}
-      <Space align="center" style={{ marginBottom: 12 }}>
+      <Space align="center" style={{ marginBottom: 'var(--lp-space-3)' }}>
         <Select
           aria-label={t('builds.release.recent')}
           value={null}

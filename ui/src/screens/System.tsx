@@ -1,4 +1,5 @@
 import { PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { scrollToTop } from '../utils/scroll';
 import {
   Button,
   Card,
@@ -65,7 +66,7 @@ export function SystemScreen(props: { report: Reporter }) {
   const tab = systemSectionOf(segments[1]);
   const selectTab = (next: string) => {
     navigate(systemSectionOf(next), true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop();
   };
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [config, setConfig] = useState<Record<string, string>>({});

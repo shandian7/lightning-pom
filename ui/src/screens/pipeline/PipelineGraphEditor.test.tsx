@@ -127,6 +127,26 @@ describe('pipeline graph editor', () => {
     expect(screen.getByRole('button', { name: 'test-2, BUILD' })).toBeTruthy();
   });
 
+  it('exposes graph nodes as a group with pressed selection state and keyboard activation', () => {
+    const onInspect = vi.fn();
+    const { container } = render(
+      <PipelineGraphEditor
+        stages={[stage('build'), stage('test')]}
+        onChange={() => {}}
+        onInspect={onInspect}
+      />,
+    );
+    const svg = container.querySelector('.pipeline-graph-svg');
+    expect(svg?.getAttribute('role')).toBe('group');
+    const node = screen.getByRole('button', { name: 'build, BUILD' });
+    expect(node.getAttribute('aria-pressed')).toBe('false');
+    expect(node.tabIndex).toBe(0);
+    fireEvent.keyDown(node, { key: 'Enter' });
+    expect(node.getAttribute('aria-pressed')).toBe('true');
+    expect(onInspect).toHaveBeenCalledWith('build');
+    expect(svg?.querySelector('[role="img"]')).toBeNull();
+  });
+
   it('shows dependency validation problems', () => {
     render(
       <PipelineGraphEditor

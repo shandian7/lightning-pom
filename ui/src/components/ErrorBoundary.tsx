@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
             </Button>
           </Space>
         }
-        style={{ margin: 24 }}
+        style={{ margin: 'var(--lp-space-6)' }}
       />
     );
   }

@@ -195,7 +195,10 @@ export function ReadStamp(props: { lastReadAt: Date | null; stale: boolean }) {
     ? whenShort(props.lastReadAt.toISOString())
     : when(props.lastReadAt.toISOString());
   return (
-    <Typography.Text type={props.stale ? 'warning' : 'secondary'} style={{ fontSize: 12 }}>
+    <Typography.Text
+      type={props.stale ? 'warning' : 'secondary'}
+      style={{ fontSize: 'var(--lp-font-xs)' }}
+    >
       {props.stale ? t('common.readStale', { at }) : t('common.readAt', { at })}
     </Typography.Text>
   );

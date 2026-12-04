@@ -116,8 +116,10 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       },
       Table: {
         // The header band is painted by styles.css's --lp-panel-2; the token stays transparent on purpose.
+        // 12px normal text needs >=4.5:1: #71717A measured 4.32 on the light panel, so the header leads with
+        // a darker ink step rather than relying on bold alone.
         headerBg: 'transparent',
-        headerColor: '#71717A',
+        headerColor: '#52525B',
         headerSplitColor: 'transparent',
         headerBorderRadius: 0,
         borderColor: '#E4E4E7',

@@ -8,6 +8,7 @@ export const upgradesZh = {
   'upgrades.check.run': '检查更新',
   'upgrades.check.start': '立即更新',
   'upgrades.check.empty': '还没有检查过',
+  'upgrades.check.agentsEmpty': '这次检查没有带回机器清单。',
   'upgrades.check.upToDate': '已是最新',
   'upgrades.check.available': '有更新',
   'upgrades.check.unknown': '无法确认',

@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Empty, Modal, Select, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Modal, Select, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
   type Failure,
   type FileEntry,
 } from '../../api/api';
+import { ReadableTable } from '../../components/ReadableTable';
 import { TruncationNotice } from '../../components/TruncationNotice';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -265,7 +266,7 @@ export function FileBrowserCard(props: {
           }
         }}
       />
-      <Space size={4} wrap style={{ marginBottom: 8 }}>
+      <Space size={4} wrap style={{ marginBottom: 'var(--lp-space-2)' }}>
         <Button
           size="small"
           type="link"
@@ -287,7 +288,8 @@ export function FileBrowserCard(props: {
         ))}
       </Space>
       <TruncationNotice truncated={truncated} message={t('files.listTruncated')} />
-      <Table
+      <ReadableTable
+        tableId="agent-files"
         rowKey="path"
         size="small"
         // A directory reads back whole, up to the protocol's listing window; paging locally keeps that
@@ -302,11 +304,9 @@ export function FileBrowserCard(props: {
         }}
         loading={loading}
         columns={columns}
-        dataSource={entries}
+        reading={entries}
+        emptyText={<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('files.empty')} />}
         scroll={{ x: 580 }}
-        locale={{
-          emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('files.empty')} />,
-        }}
       />
       <Modal
         open={preview !== null}
@@ -320,7 +320,12 @@ export function FileBrowserCard(props: {
         }
       >
         {preview?.view.truncated ? (
-          <Alert type="warning" showIcon title={t('files.truncated')} style={{ marginBottom: 8 }} />
+          <Alert
+            type="warning"
+            showIcon
+            title={t('files.truncated')}
+            style={{ marginBottom: 'var(--lp-space-2)' }}
+          />
         ) : null}
         {preview?.view.binary ? (
           <Alert type="info" showIcon title={t('files.binary')} />

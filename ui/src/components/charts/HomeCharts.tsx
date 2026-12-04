@@ -422,7 +422,7 @@ export function DeliveryStatusChart(props: {
 /** The KPI row's own label, kept here so the screen does not restate the catalogue. */
 export function KpiLabel(props: { children: string }) {
   return (
-    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+    <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
       {props.children}
     </Typography.Text>
   );

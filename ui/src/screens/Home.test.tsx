@@ -177,11 +177,11 @@ describe('home attention list', () => {
     expect(rows.map((row) => row.getAttribute('href'))).toEqual([
       '#/audit/chain',
       '#/audit/ops',
-      '#/alerts/deliveries',
+      '#/alerts/deliveries/status/DEAD',
       '#/audit/ops',
-      '#/agents',
-      '#/agents',
-      '#/alerts/deliveries',
+      '#/agents/filter/stale',
+      '#/agents/filter/never-seen',
+      '#/alerts/deliveries/status/PENDING',
       '#/alerts/rules',
     ]);
     expect(rows.map((row) => row.querySelector('.lp-attention-count')?.textContent)).toEqual([

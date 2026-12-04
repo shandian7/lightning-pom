@@ -12,8 +12,6 @@ import {
   InputNumber,
   Segmented,
   Space,
-  Spin,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -30,6 +28,7 @@ import {
 } from '../../api/api';
 import { when } from '../../utils/time';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
@@ -562,7 +561,7 @@ export function ChainCard(props: { report: Reporter }) {
         failures={[readFailures.window, readFailures.health]}
         onRetry={() => void refresh()}
       />
-      <Space size={8} wrap style={{ marginBottom: 12 }}>
+      <Space size={8} wrap style={{ marginBottom: 'var(--lp-space-3)' }}>
         {intact ? (
           <Tag color="green">{t('chain.pageIntact')}</Tag>
         ) : (
@@ -591,51 +590,49 @@ export function ChainCard(props: { report: Reporter }) {
           </>
         )}
       </Space>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ marginTop: 'var(--lp-space-0)' }}>
         {t(mode === 'head' ? 'chain.headExplainer' : 'chain.coverage')}
       </Typography.Paragraph>
-      {loading && entries === null ? (
-        <Spin description={t('chain.loading')} />
-      ) : (
-        <Table
-          rowKey="seq"
-          size="small"
-          pagination={false}
-          tableLayout="fixed"
-          scroll={{ x: 1100 }}
-          columns={columns}
-          dataSource={entries ?? []}
-          locale={{
-            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />,
-          }}
-          expandable={{
-            expandedRowRender: (row) => (
-              <Descriptions column={1} size="small">
-                <Descriptions.Item label={t('chain.eventId')}>
-                  <Typography.Text code copyable>
-                    {row.id}
-                  </Typography.Text>
-                </Descriptions.Item>
-                <Descriptions.Item label={t('common.detail')}>
-                  <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
-                    {row.detail.length > 0 ? row.detail : t('common.empty')}
-                  </Typography.Paragraph>
-                </Descriptions.Item>
-                <Descriptions.Item label={t('chain.rowHash')}>
-                  <Typography.Text code copyable>
-                    {row.hash}
-                  </Typography.Text>
-                </Descriptions.Item>
-                <Descriptions.Item label={t('chain.prevHash')}>
-                  <Typography.Text code copyable>
-                    {row.prevHash}
-                  </Typography.Text>
-                </Descriptions.Item>
-              </Descriptions>
-            ),
-          }}
-        />
-      )}
+      <ReadableTable
+        tableId="audit-chain"
+        rowKey="seq"
+        size="small"
+        pagination={false}
+        tableLayout="fixed"
+        scroll={{ x: 1100 }}
+        columns={columns}
+        loading={loading}
+        reading={entries}
+        emptyText={<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />}
+        expandable={{
+          expandedRowRender: (row) => (
+            <Descriptions column={1} size="small">
+              <Descriptions.Item label={t('chain.eventId')}>
+                <Typography.Text code copyable>
+                  {row.id}
+                </Typography.Text>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('common.detail')}>
+                <Typography.Paragraph
+                  style={{ marginBottom: 'var(--lp-space-0)', whiteSpace: 'pre-wrap' }}
+                >
+                  {row.detail.length > 0 ? row.detail : t('common.empty')}
+                </Typography.Paragraph>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('chain.rowHash')}>
+                <Typography.Text code copyable>
+                  {row.hash}
+                </Typography.Text>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('chain.prevHash')}>
+                <Typography.Text code copyable>
+                  {row.prevHash}
+                </Typography.Text>
+              </Descriptions.Item>
+            </Descriptions>
+          ),
+        }}
+      />
     </Card>
   );
 }

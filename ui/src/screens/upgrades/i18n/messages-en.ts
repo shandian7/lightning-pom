@@ -8,6 +8,7 @@ export const upgradesEn = {
   'upgrades.check.run': 'Check now',
   'upgrades.check.start': 'Upgrade now',
   'upgrades.check.empty': 'Not checked yet',
+  'upgrades.check.agentsEmpty': 'This check returned no machine list.',
   'upgrades.check.upToDate': 'Up to date',
   'upgrades.check.available': 'Update available',
   'upgrades.check.unknown': 'Unknown',

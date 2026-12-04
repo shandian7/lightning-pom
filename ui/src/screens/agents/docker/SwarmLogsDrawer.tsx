@@ -127,17 +127,17 @@ export function SwarmLogsDrawer(props: {
             terminal.kind === 'failed' ? 'docker.logs.endedFailed' : 'docker.logs.endedClosed',
             { reason: terminal.reason },
           )}
-          style={{ marginBottom: 8 }}
+          style={{ marginBottom: 'var(--lp-space-2)' }}
         />
       ) : null}
       <pre
         style={{
-          margin: 0,
-          padding: 8,
+          margin: 'var(--lp-space-0)',
+          padding: 'var(--lp-space-2)',
           maxHeight: 'calc(100vh - 220px)',
           overflow: 'auto',
           background: 'rgba(128,128,128,0.08)',
-          fontSize: 12,
+          fontSize: 'var(--lp-font-xs)',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',
         }}

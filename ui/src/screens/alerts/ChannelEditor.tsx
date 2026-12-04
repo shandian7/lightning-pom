@@ -1,9 +1,90 @@
 import { Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { createAlertChannel, isFailure, updateAlertChannel } from '../../api/api';
+import {
+  createAlertChannel,
+  isFailure,
+  unreachableFailure,
+  updateAlertChannel,
+} from '../../api/api';
 import type { AlertChannelView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
+
+type ChannelValues = {
+  name: string;
+  kind: 'EMAIL' | 'WEBHOOK';
+  provider: 'GENERIC' | 'DINGTALK' | 'WECOM';
+  enabled: boolean;
+  emailHost: string;
+  emailPort: number;
+  emailUsername: string;
+  emailPassword: string;
+  emailFrom: string;
+  emailFromName: string;
+  emailTo: string;
+  emailSecurity: string;
+  webhookUrl: string;
+  signingSecret: string;
+};
+
+function defaultValues(): ChannelValues {
+  return {
+    name: '',
+    kind: 'WEBHOOK',
+    provider: 'GENERIC',
+    enabled: true,
+    emailHost: '',
+    emailPort: 587,
+    emailUsername: '',
+    emailPassword: '',
+    emailFrom: '',
+    emailFromName: '',
+    emailTo: '',
+    emailSecurity: 'STARTTLS',
+    webhookUrl: '',
+    signingSecret: '',
+  };
+}
+
+function storedValues(channel: AlertChannelView): ChannelValues {
+  return {
+    ...defaultValues(),
+    name: channel.name,
+    kind: channel.kind,
+    provider: channel.provider ?? 'GENERIC',
+    enabled: channel.enabled,
+  };
+}
+
+/** The active channel shape is what the write sends; the other shape's hidden inputs are irrelevant. */
+function submittedValues(values: Partial<ChannelValues> | undefined): Partial<ChannelValues> {
+  const common: Partial<ChannelValues> = {
+    name: values?.name,
+    kind: values?.kind,
+    enabled: values?.enabled,
+  };
+  if (values?.kind === 'EMAIL') {
+    return {
+      ...common,
+      emailHost: values.emailHost,
+      emailPort: values.emailPort,
+      emailUsername: values.emailUsername,
+      emailPassword: values.emailPassword,
+      emailFrom: values.emailFrom,
+      emailFromName: values.emailFromName,
+      emailTo: values.emailTo,
+      emailSecurity: values.emailSecurity,
+    };
+  }
+  return {
+    ...common,
+    provider: values?.provider,
+    webhookUrl: values?.webhookUrl,
+    signingSecret: values?.signingSecret,
+  };
+}
 
 export function ChannelEditor(props: {
   open: boolean;
@@ -12,48 +93,34 @@ export function ChannelEditor(props: {
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const onFailure = props.report('alerts.channel');
-  const [form] = Form.useForm();
-  const [kind, setKind] = useState<'EMAIL' | 'WEBHOOK'>('WEBHOOK');
+  const writeFailure = useLocalWriteFailure(props.report, 'alerts.channel');
+  const [form] = Form.useForm<ChannelValues>();
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<Partial<ChannelValues> | null>(null);
+  const kind = draft?.kind ?? 'WEBHOOK';
+  const initial = props.editing === null ? defaultValues() : storedValues(props.editing);
+  const dirty =
+    props.open &&
+    draft !== null &&
+    JSON.stringify(submittedValues(draft)) !== JSON.stringify(submittedValues(initial));
+  const requestClose = useDirtyClose(dirty, props.onClose);
 
   useEffect(() => {
     if (!props.open) {
+      setDraft(null);
       return;
     }
-    const channel = props.editing;
-    setKind(channel?.kind ?? 'WEBHOOK');
-    form.setFieldsValue(
-      channel === null
-        ? {
-            name: '',
-            kind: 'WEBHOOK',
-            provider: 'GENERIC',
-            enabled: true,
-            emailHost: '',
-            emailPort: 587,
-            emailUsername: '',
-            emailPassword: '',
-            emailFrom: '',
-            emailFromName: '',
-            emailTo: '',
-            emailSecurity: 'STARTTLS',
-            webhookUrl: '',
-            signingSecret: '',
-          }
-        : {
-            name: channel.name,
-            kind: channel.kind,
-            provider: channel.provider ?? 'GENERIC',
-            enabled: channel.enabled,
-            webhookUrl: '',
-            signingSecret: '',
-          },
-    );
-  }, [form, props.editing, props.open]);
+    form.resetFields();
+    form.setFieldsValue(props.editing === null ? defaultValues() : storedValues(props.editing));
+    writeFailure.clear();
+    setDraft(form.getFieldsValue(true));
+  }, [form, props.editing, props.open, writeFailure.clear]);
 
   const submit = useCallback(async () => {
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (values === null) {
+      return;
+    }
     const body =
       values.kind === 'EMAIL'
         ? {
@@ -85,41 +152,51 @@ export function ChannelEditor(props: {
             },
           };
     setBusy(true);
-    const answer =
-      props.editing === null
-        ? await createAlertChannel(body)
-        : await updateAlertChannel(props.editing.id, body);
-    setBusy(false);
-    if (isFailure(answer)) {
-      onFailure(answer);
-      return;
+    try {
+      const answer =
+        props.editing === null
+          ? await createAlertChannel(body)
+          : await updateAlertChannel(props.editing.id, body);
+      if (isFailure(answer)) {
+        writeFailure.note(answer);
+        return;
+      }
+      writeFailure.note(null);
+      props.onSaved();
+    } catch (cause) {
+      writeFailure.note(unreachableFailure(cause));
+    } finally {
+      setBusy(false);
     }
-    onFailure(null);
-    props.onSaved();
-  }, [form, onFailure, props]);
+  }, [form, props, writeFailure.note]);
 
   return (
     <Drawer
       title={props.editing === null ? t('alerts.action.createChannel') : t('alerts.action.edit')}
       size={520}
       open={props.open}
-      onClose={props.onClose}
+      onClose={requestClose}
       extra={
         <Space>
-          <Button onClick={props.onClose}>{t('common.cancel')}</Button>
+          <Button onClick={requestClose}>{t('common.cancel')}</Button>
           <Button type="primary" loading={busy} onClick={() => void submit()}>
             {t('alerts.save')}
           </Button>
         </Space>
       }
     >
-      <Form form={form} layout="vertical">
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
+      <Form
+        form={form}
+        layout="vertical"
+        disabled={busy}
+        onValuesChange={(_, values) => setDraft(values)}
+      >
         <Form.Item name="name" label={t('alerts.column.name')} rules={[{ required: true }]}>
           <Input />
         </Form.Item>
         <Form.Item name="kind" label={t('alerts.column.kind')}>
           <Select
-            onChange={(value: 'EMAIL' | 'WEBHOOK') => setKind(value)}
             options={[
               { value: 'WEBHOOK', label: 'WEBHOOK' },
               { value: 'EMAIL', label: 'EMAIL' },

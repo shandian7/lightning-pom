@@ -39,8 +39,13 @@
   --lp-radius: 8px;
   --lp-radius-sm: 6px;
 
+  /* Type rungs used by inline text when a Typography component cannot carry the class itself. */
+  --lp-font-xs: 12px;
+  --lp-font-lg: 16px;
+
   /* Spacing is a 4px grid. The shell's containers ask for one of these steps instead of inventing a
      number per screen; a new value belongs here only if several screens share it. */
+  --lp-space-0: 0;
   --lp-space-1: 4px;
   --lp-space-2: 8px;
   --lp-space-3: 12px;
@@ -73,6 +78,8 @@
   --lp-line: #e4e4e7;
   --lp-line-strong: #8a8a92;
   --lp-accent: #047857;
+  /* Text on the quiet selected tint needs a darker step than the brand fill; #047857 measured 4.34:1. */
+  --lp-accent-ink: #036a4f;
   --lp-accent-soft: rgba(4, 120, 87, 0.07);
   --lp-accent-soft-strong: rgba(4, 120, 87, 0.12);
   --lp-focus: #047857;
@@ -106,6 +113,7 @@
   --lp-line: #27272a;
   --lp-line-strong: #6b6b74;
   --lp-accent: #34d399;
+  --lp-accent-ink: #34d399;
   --lp-accent-soft: rgba(52, 211, 153, 0.1);
   --lp-accent-soft-strong: rgba(52, 211, 153, 0.14);
   --lp-focus: #34d399;
@@ -583,14 +591,14 @@ body.lp-resizing {
    matching Menu.itemSelectedBg token stays transparent on purpose (see theme.ts). */
 .lp-shell .lp-nav .ant-menu-item-selected,
 .lp-drawer .ant-menu-item-selected {
-  color: var(--lp-accent);
+  color: var(--lp-accent-ink);
   font-weight: 600;
   background: var(--lp-nav-selected);
 }
 
 .lp-shell .lp-nav .ant-menu-item-selected:hover,
 .lp-drawer .ant-menu-item-selected:hover {
-  color: var(--lp-accent);
+  color: var(--lp-accent-ink);
   background: var(--lp-nav-selected);
 }
 
@@ -785,15 +793,27 @@ body.lp-resizing {
   color: var(--lp-ink-2);
 }
 
-/* The KPI strip is one band: every tile takes the height of the tallest in the row, so a footnote that one
-   card carries (the alert rule count) cannot leave the row's bottom edge ragged. The body is a column so
-   that footnote can sit on that bottom edge instead of floating under the number. */
-.lp-kpi-card {
-  height: 100%;
+/* The KPI strip is one instrument band, not six cards: a 1px shared edge and equal-height tiles keep the
+scan on the numbers. It reflows from six columns to two on a phone without horizontal page overflow. */
+.lp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  margin-top: var(--lp-space-4);
+  overflow: hidden;
+  background: var(--lp-line);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius);
 }
 
-/* A KPI is a native link: the anchor fills the card so the whole tile is the target, and the focus ring
-   rides the anchor rather than a synthetic role. No key handler is involved - Enter is the browser's. */
+.lp-kpi-tile {
+  height: 100%;
+  padding: var(--lp-space-3) var(--lp-space-4);
+  background: var(--lp-panel);
+}
+
+/* A KPI is a native link: the anchor fills the tile so the whole tile is the target, and the focus ring
+rides the anchor rather than a synthetic role. No key handler is involved - Enter is the browser's. */
 .lp-kpi-link {
   display: flex;
   flex-direction: column;
@@ -808,20 +828,23 @@ body.lp-resizing {
   border-radius: var(--lp-radius-sm);
 }
 
-.lp-kpi-card .ant-card-body {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-/* A KPI is a door (role=link): its hover is a quiet border-and-tint, not a lift. The number is the anchor
-   of the front page, so it leads in size and weight while the icon stays a neutral mark. */
-.lp-kpi-card:hover {
-  border-color: var(--lp-card-hover-line);
+/* A KPI is a door: its hover is a quiet tint, not a lift. The number is the anchor of the front page,
+so it leads in size and weight while the icon stays a neutral mark. */
+.lp-kpi-tile:hover {
   background: var(--lp-accent-soft);
 }
 
-.lp-kpi-card .ant-statistic-content {
+/* The hover tint is a painted background for axe, not just a visual wash. Ant's tertiary text token
+   (#71717a) falls below 4.5:1 on that pale mint at 12px, so KPI labels and notes use the darker ink-2
+   while the tile is hovered or keyboard-focused. */
+.lp-kpi-tile:hover .ant-statistic-title,
+.lp-kpi-tile:focus-within .ant-statistic-title,
+.lp-kpi-tile:hover .lp-kpi-note,
+.lp-kpi-tile:focus-within .lp-kpi-note {
+  color: var(--lp-ink-2);
+}
+
+.lp-kpi-tile .ant-statistic-content {
   font-size: 28px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -953,7 +976,8 @@ body.lp-resizing {
    token stays transparent on purpose, the paint lives here (see theme.ts). */
 .lp-shell .lp-page .ant-table-wrapper .ant-table-thead > tr > th {
   padding-block: 9px;
-  color: var(--lp-ink-3);
+  /* ink-3 measured 4.32:1 at 12px on the light panel; ink-2 keeps the secondary look and clears AA. */
+  color: var(--lp-ink-2);
   font-family: var(--lp-font-body);
   font-size: 12px;
   font-weight: 600;
@@ -1544,15 +1568,15 @@ body.lp-resizing {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-shell *,
-  .lp-shell *::before,
-  .lp-shell *::after,
-  .lp-gate *,
-  .lp-gate *::before,
-  .lp-gate *::after {
+  /* The whole console, not just `.lp-shell` descendants: antd portals (Drawer, Modal, Select dropdown,
+     Popconfirm) append to <body> and would otherwise keep their full motion. */
+  *,
+  *::before,
+  *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -1573,6 +1597,9 @@ body.lp-resizing {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .lp-table-card {
@@ -1732,4 +1759,23 @@ body.lp-resizing {
   .pipeline-revision-diff {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The pipeline editor's title bar is its drag handle: the modal is wider than most, and an operator looking
+   at the list or a graph behind it pulls it aside rather than closing it. */
+.pipeline-editor-drag-handle {
+  display: flex;
+  align-items: center;
+  gap: var(--lp-space-2);
+  margin-right: var(--lp-space-4);
+  cursor: grab;
+  user-select: none;
+}
+
+.pipeline-editor-drag-handle .anticon {
+  color: var(--lp-ink-3);
+}
+
+.pipeline-editor-drag-handle:active {
+  cursor: grabbing;
 }

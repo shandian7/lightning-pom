@@ -145,6 +145,30 @@ export async function listOwnTenants(
   };
 }
 
+/** The directory behind cross-tenant cooperation. Only a platform administrator can read it - the whole
+ *  point of the endpoint is that a normal member must not enumerate tenants they do not belong to. */
+export interface PlatformTenantView {
+  tenantId: string;
+  displayName: string;
+  status: string;
+}
+
+export async function listPlatformTenants(): Promise<PlatformTenantView[] | Failure> {
+  const response = await call('/api/v1/platform/tenants');
+  if (isFailure(response)) {
+    return response;
+  }
+  if (!response.ok) {
+    return classify(response, await answered(response));
+  }
+  const body = await jsonOrFail(response);
+  if (isFailure(body)) {
+    return body;
+  }
+  const list = body as PlatformTenantView[];
+  return list.map((item) => checkRecord<PlatformTenantView>('PlatformTenantView', item));
+}
+
 /**
  * Moves the session, not just the screen: the control plane changes the session id and rewrites the security
  * context, and the caller holds a different set of roles there. The caller must re-read `/api/v1/session`

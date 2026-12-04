@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { App as AntApp } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PermissionView } from '../api/api';
+import type { Failure, PermissionView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import { PermissionProvider } from '../permissions/PermissionProvider';
 import { PERMISSIVE } from '../test/permissions';
@@ -110,7 +110,9 @@ const STAGE = {
 };
 const calls: { url: string; method: string; body?: string }[] = [];
 let answer: (url: string, init?: RequestInit) => Promise<Response>;
-const report: Reporter = () => vi.fn();
+// useSessionMachine caches one failure writer per owner for the life of the shell. A fresh vi.fn on
+// every `report(owner)` call made effects that depend on that writer reread forever in this harness.
+let report: Reporter;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -121,6 +123,15 @@ function json(body: unknown, status = 200): Response {
 
 beforeEach(() => {
   calls.length = 0;
+  const reporters = new Map<string, (answer: Failure | null) => void>();
+  report = (owner) => {
+    let writer = reporters.get(owner);
+    if (writer === undefined) {
+      writer = vi.fn();
+      reporters.set(owner, writer);
+    }
+    return writer;
+  };
   answer = async (url) => {
     if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
     if (url.endsWith('/triggers')) return json([]);
@@ -131,6 +142,11 @@ beforeEach(() => {
       return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
     if (url.includes('/chains?'))
       return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+    if (url.includes('/pipeline-grants?'))
+      return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+    if (url.includes('/tenants/members?') || url.includes('/assets?'))
+      return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+    if (url.endsWith('/platform/tenants')) return json([]);
     if (url.includes('/chain-events?'))
       return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
     if (url.startsWith('/api/v1/pipelines?'))
@@ -185,6 +201,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  document.querySelectorAll('.lp-return-scroll-fixture').forEach((element) => {
+    element.remove();
+  });
+  window.sessionStorage.removeItem('lp-pipelines-return-context');
   window.history.replaceState(null, '', '#');
   document.querySelectorAll('.ant-modal-root, .ant-select-dropdown').forEach((el) => {
     el.remove();
@@ -300,7 +320,7 @@ describe('pipeline screens', () => {
     renderWith(['READ_PIPELINES'], false);
 
     expect(await screen.findByText('release')).toBeTruthy();
-    expect(screen.getByText('RUNNING')).toBeTruthy();
+    expect(screen.getByText('运行中')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /详\s*情/ })).toBeNull();
     expect(screen.queryByRole('button', { name: '新建流水线' })).toBeNull();
     expect(screen.queryByRole('button', { name: /运\s*行/ })).toBeNull();
@@ -315,7 +335,7 @@ describe('pipeline screens', () => {
     await user.click(screen.getByRole('button', { name: /详\s*情/ }));
     expect(await screen.findByText('ship it')).toBeTruthy();
     expect((await screen.findAllByText(/build-app/)).length).toBeGreaterThan(0);
-    expect(screen.getByText('MANUAL')).toBeTruthy();
+    expect(screen.getByText('手动')).toBeTruthy();
   });
 
   it('renders the run timeline and reads logs from the server cursor', async () => {
@@ -324,7 +344,7 @@ describe('pipeline screens', () => {
     renderWith();
 
     expect(await screen.findByText(/build-app/)).toBeTruthy();
-    expect(screen.getByText('buildRunId=build-1').closest('a')?.getAttribute('href')).toBe(
+    expect(screen.getByText('构建运行: build-1').closest('a')?.getAttribute('href')).toBe(
       '#/builds/configs/config-1/runs/build-1',
     );
     expect(screen.getByText('阶段配置快照')).toBeTruthy();
@@ -401,7 +421,7 @@ describe('pipeline screens', () => {
     renderWith();
 
     expect(await screen.findByText(/审批状态/)).toBeTruthy();
-    expect(screen.getByText(/approver-1: APPROVE/)).toBeTruthy();
+    expect(screen.getByText(/approver-1: 批准/)).toBeTruthy();
     expect(screen.getByText(/审批票数/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /批\s*准/ }));
     const dialog = await screen.findByRole('dialog');
@@ -418,6 +438,61 @@ describe('pipeline screens', () => {
     );
   });
 
+  it('returns keyboard focus to the row it came from', async () => {
+    setHash('#/pipelines');
+    renderWith();
+
+    await screen.findByText('release');
+    fireEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_/pipe-1'));
+
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-pipeline-return="pipe-1"]'),
+      );
+    });
+  });
+
+  it('restores list scroll and keeps detail history addressable', async () => {
+    setHash('#/pipelines');
+    renderWith();
+    await screen.findByText('release');
+    // The real shell owns `.lp-page`; this screen test mounts only the screen, so provide the scroll
+    // container explicitly and assert the bookmark restores the value it captured.
+    const scroller = document.createElement('div');
+    scroller.className = 'lp-page lp-return-scroll-fixture';
+    document.body.append(scroller);
+    scroller.scrollTop = 320;
+
+    fireEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_/pipe-1'));
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll('h3')].some((heading) => heading.textContent === 'release'),
+      ).toBe(true),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+    await waitFor(() => expect(scroller.scrollTop).toBe(320));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-pipeline-return="pipe-1"]'),
+      ),
+    );
+
+    window.history.back();
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_/pipe-1'));
+    window.history.forward();
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+    await waitFor(() =>
+      expect(document.querySelector('[data-pipeline-return="pipe-1"]')).not.toBeNull(),
+    );
+  });
+
   it('filters, pages, starts, copies, toggles and deletes definitions', {
     timeout: 30_000,
   }, async () => {
@@ -426,25 +501,25 @@ describe('pipeline screens', () => {
     renderWith();
 
     await screen.findByText('release');
-    await user.type(screen.getByPlaceholderText('名称'), 'rel');
-    fireEvent.click(document.querySelector('.ant-input-search-btn') as HTMLElement);
+    await user.type(screen.getByPlaceholderText('名称'), 'rel{Enter}');
     await waitFor(() => expect(calls.at(-1)?.url).toContain('name=rel'));
 
     await user.click((await screen.findAllByRole('button', { name: /运\s*行/ }))[0] as HTMLElement);
     await waitFor(() =>
       expect(calls.some((call) => call.url.endsWith('/runs') && call.method === 'POST')).toBe(true),
     );
-    fireEvent.click(screen.getByRole('button', { name: '← 流水线' }));
-    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/pipe-1'));
-    fireEvent.click(screen.getByRole('button', { name: '← 流水线' }));
-    await waitFor(() => expect(window.location.hash).toBe('#/pipelines'));
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/rel/pipe-1'));
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/rel'));
     // Copy is a routine-but-occasional action, so it sits behind the row's 更多 menu rather than in the
     // row itself; delete stays directly visible because it is destructive.
     const more = (await screen.findAllByRole('button', { name: '更多' }))[0] as HTMLElement;
     await user.hover(more);
     fireEvent.click(await screen.findByRole('menuitem', { name: '复制' }));
     const copy = await waitFor(() => screen.getByDisplayValue('release-copy'));
-    expect(window.location.hash).toBe('#/pipelines');
+    expect(window.location.hash).toBe('#/pipelines/list/1/10/rel');
+    expect(screen.getByDisplayValue('rel')).toBeTruthy();
     expect(screen.getByRole('table').textContent).toContain('release');
     await user.clear(copy);
     await user.type(copy, 'release-copy');
@@ -467,15 +542,46 @@ describe('pipeline screens', () => {
     // fast enough.
     await waitFor(async () => {
       fireEvent.click(screen.getByRole('button', { name: '删除' }));
-      await screen.findByText('删除?', undefined, { timeout: 500 });
+      await screen.findByText(/删除「release」？/, undefined, { timeout: 500 });
     });
-    const confirmation = screen.getByText('删除?');
+    const confirmation = screen.getByText(/删除「release」？/);
     fireEvent.click(
       within(confirmation.closest('.ant-popover') as HTMLElement).getByRole('button', {
         name: 'OK',
       }),
     );
     await waitFor(() => expect(calls.some((call) => call.method === 'DELETE')).toBe(true));
+  });
+
+  it('distinguishes a filtered empty page and clears the name filter', async () => {
+    const user = userEvent.setup();
+    const base = answer;
+    answer = async (url, init) => {
+      if (url.startsWith('/api/v1/pipelines?') && url.includes('name=missing')) {
+        return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+      }
+      return base(url, init);
+    };
+    setHash('#/pipelines/list/1/10/missing');
+    renderWith();
+
+    expect(await screen.findByText(/没有名称包含「missing」的流水线/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+    await waitFor(() => expect(calls.some((call) => call.url.includes('name=missing'))).toBe(true));
+  });
+
+  it('shows the first-empty explanation without a create control when write is denied', async () => {
+    answer = async (url) => {
+      if (url.startsWith('/api/v1/pipelines?')) {
+        return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+      }
+      return json({});
+    };
+    renderWith(['READ_PIPELINES', 'READ_PIPELINE_DETAILS']);
+
+    expect(await screen.findByText('还没有流水线。新建一条后即可手动运行。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /新建流水线/ })).toBeNull();
   });
 
   it('does not prefetch templates when the graph editor is disabled', async () => {
@@ -521,7 +627,8 @@ describe('pipeline screens', () => {
   }, async () => {
     const user = userEvent.setup();
     setHash('#/pipelines');
-    answer = async (url) => {
+    const base = answer;
+    answer = async (url, init) => {
       if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
       if (url === '/api/v1/pipelines' && calls.at(-1)?.method === 'POST') return json(DEFINITION);
       if (url.startsWith('/api/v1/pipelines?'))
@@ -611,7 +718,7 @@ describe('pipeline screens', () => {
           current: 1,
           pages: 1,
         });
-      return json(DEFINITION);
+      return base(url, init);
     };
     renderWith();
 
@@ -631,13 +738,13 @@ describe('pipeline screens', () => {
     const stageKey = screen.getByDisplayValue(/^stage-/);
     fireEvent.change(stageKey, { target: { value: 'build-app' } });
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '120' } });
-    await pick(screen.getByRole('combobox', { name: '失败策略' }), 'CONTINUE');
+    await pick(screen.getByRole('combobox', { name: '失败策略' }), '继续执行');
     await user.click(screen.getByRole('button', { name: /添加阶段/ }));
     await waitFor(() => expect(screen.getAllByRole('combobox', { name: '类型' })).toHaveLength(2));
-    await pick(screen.getAllByRole('combobox', { name: '类型' })[1] as HTMLElement, 'SCRIPT');
+    await pick(screen.getAllByRole('combobox', { name: '类型' })[1] as HTMLElement, '脚本');
     await user.click(screen.getByRole('button', { name: /添加阶段/ }));
     await waitFor(() => expect(screen.getAllByRole('combobox', { name: '类型' })).toHaveLength(3));
-    await pick(screen.getAllByRole('combobox', { name: '类型' })[2] as HTMLElement, 'RELEASE');
+    await pick(screen.getAllByRole('combobox', { name: '类型' })[2] as HTMLElement, '发布');
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '上游构建阶段' })).toBeTruthy(),
     );
@@ -647,7 +754,7 @@ describe('pipeline screens', () => {
     await user.type(screen.getByPlaceholderText('目标路径'), '/srv/app');
     await user.click(screen.getByRole('button', { name: /添加阶段/ }));
     await waitFor(() => expect(screen.getAllByRole('combobox', { name: '类型' })).toHaveLength(4));
-    await pick(screen.getAllByRole('combobox', { name: '类型' })[3] as HTMLElement, 'NOTIFY');
+    await pick(screen.getAllByRole('combobox', { name: '类型' })[3] as HTMLElement, '通知');
 
     const variables = screen.getAllByLabelText('变量（JSON）').at(-1) as HTMLTextAreaElement;
     fireEvent.change(variables, { target: { value: '{"version":"1.0"}' } });
@@ -698,6 +805,35 @@ describe('pipeline screens', () => {
     expect(calls.some((call) => call.url === '/api/v1/pipelines' && call.method === 'POST')).toBe(
       false,
     );
+  });
+
+  it('asks before throwing away an unsaved pipeline draft', async () => {
+    const user = userEvent.setup();
+    setHash('#/pipelines');
+    answer = async (url) =>
+      url === '/api/v1/csrf'
+        ? json({ token: 'csrf', headerName: 'X-CSRF' })
+        : json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+    renderWith();
+
+    await screen.findByText('还没有流水线。新建一条后即可手动运行。');
+    await user.click(screen.getByRole('button', { name: /新建流水线/ }));
+    const name = (await screen.findByLabelText('名称')) as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, 'unsaved-pipeline');
+    await waitFor(() => expect(name.value).toBe('unsaved-pipeline'));
+
+    const cancel = () =>
+      document.querySelector('.ant-modal-footer .ant-btn:not(.ant-btn-primary)') as HTMLElement;
+    const modalOpen = () => document.querySelector('.ant-modal-footer .ant-btn-primary') !== null;
+
+    fireEvent.click(cancel());
+    fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    expect(modalOpen()).toBe(true);
+
+    fireEvent.click(cancel());
+    fireEvent.click(await screen.findByRole('button', { name: '丢弃修改' }));
+    await waitFor(() => expect(modalOpen()).toBe(false));
   });
 
   it('collapses matrix instances and retries a selected instance with its key', async () => {
@@ -808,9 +944,7 @@ describe('pipeline screens', () => {
     renderWith();
 
     expect(await screen.findByText(/取消确认: 未确认/)).toBeTruthy();
-    expect(screen.getByText(/取消确认: UNREACHABLE/).textContent).toContain(
-      'cancelAckAtEpochMillis=4',
-    );
+    expect(screen.getByText(/取消确认: 无法连接/).textContent).toContain('取消确认时间:');
   });
 
   it('shows abnormal and notification outcomes, then downloads an artifact', async () => {
@@ -889,13 +1023,13 @@ describe('pipeline screens', () => {
     renderWith(['READ_PIPELINE_DETAILS']);
 
     expect(await screen.findByText('异常关闭，未能确认后台已停止')).toBeTruthy();
-    expect(screen.getByText('releaseBatchId=batch-1').closest('a')?.getAttribute('href')).toBe(
+    expect(screen.getByText('发布批次: batch-1').closest('a')?.getAttribute('href')).toBe(
       '#/builds/configs/config-1/release/batch-1',
     );
-    expect(screen.getByText('scriptRunId=script-run-1').closest('a')?.getAttribute('href')).toBe(
+    expect(screen.getByText('脚本运行: script-run-1').closest('a')?.getAttribute('href')).toBe(
       '#/scripts/script-1/history/script-run-1',
     );
-    expect(screen.getByText('notificationDeliveryId=delivery-1')).toBeTruthy();
+    expect(screen.getByText('通知投递: delivery-1')).toBeTruthy();
     expect(screen.getByText('channel down')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /文\s*件\s*清\s*单/ }));
     expect(await screen.findByText('app.jar')).toBeTruthy();

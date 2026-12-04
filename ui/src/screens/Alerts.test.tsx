@@ -5,6 +5,7 @@ import {
   render as rtlRender,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { GrantAll } from '../test/permissions';
@@ -52,6 +53,9 @@ const write = vi.fn();
 const report: Reporter = () => write;
 let calls: { url: string; method: string }[] = [];
 let refuseRules = false;
+// The rule filter is a server-side read, so "this rule has no events" arrives as an empty page for the
+// filtered URL. The stub answers empty only when the query carries the rule.
+let emptyFilteredEvents = false;
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -67,6 +71,7 @@ function pageOf(records: unknown[]): object {
 beforeEach(() => {
   calls = [];
   refuseRules = false;
+  emptyFilteredEvents = false;
   write.mockClear();
   vi.stubGlobal(
     'fetch',
@@ -92,6 +97,9 @@ beforeEach(() => {
         return Promise.resolve(json(pageOf([CHANNEL])));
       }
       if (text.includes('/alert-events?')) {
+        if (emptyFilteredEvents && text.includes('ruleId=')) {
+          return Promise.resolve(json(pageOf([])));
+        }
         return Promise.resolve(
           json(
             pageOf([
@@ -194,6 +202,40 @@ describe('the alert console', () => {
       await Promise.resolve();
     });
     expect(calls.some((call) => call.url.includes('/resend'))).toBe(true);
+  });
+
+  it('restores the delivery status from the home attention link', async () => {
+    window.location.hash = '#/alerts/deliveries/status/DEAD';
+    render(<AlertsScreen report={report} />);
+
+    expect(await screen.findByText(/状态筛选只作用于已载入的页/)).toBeTruthy();
+    expect(screen.getByText(/本页 1 \/ 1 条命中/)).toBeTruthy();
+  });
+
+  it('says when the rule filter matched no event and clears it again', async () => {
+    emptyFilteredEvents = true;
+    render(<AlertsScreen report={report} />);
+    await screen.findByText('agents stale');
+
+    fireEvent.click(screen.getByRole('tab', { name: '事件' }));
+    const picker = await screen.findByLabelText('按规则过滤');
+    fireEvent.mouseDown(picker.closest('.ant-select-selector') ?? picker);
+    const options = await waitFor(() => {
+      const dropdown = document.querySelector(
+        '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
+      );
+      expect(dropdown).not.toBeNull();
+      return dropdown as HTMLElement;
+    });
+    fireEvent.click(within(options).getByText('agents stale'));
+
+    expect(await screen.findByText('该规则下没有告警事件；清除筛选可查看全部事件。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    // Clearing drops the ruleId from the query, and the unfiltered page answers with the event again.
+    await screen.findByText('FIRING');
+    expect(
+      calls.some((call) => call.url.includes('/alert-events?') && !call.url.includes('ruleId=')),
+    ).toBe(true);
   });
 
   it('keeps a refused rules read on the rules pane and retries it there', async () => {

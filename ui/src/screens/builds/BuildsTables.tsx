@@ -1,5 +1,6 @@
-import { Button, Empty, Modal, Space, Switch, Table, Typography } from 'antd';
+import { Button, Empty, Modal, Space, Switch, Typography } from 'antd';
 import { PageBar } from '../../components/PageBar';
+import { ReadableTable } from '../../components/ReadableTable';
 import type { TableProps } from 'antd';
 import type { BuildConfigView, BuildRepositoryView, Page } from '../../api/api';
 import { t } from '../../i18n/i18n';
@@ -22,7 +23,7 @@ export function RepositorySection(props: {
       <Typography.Paragraph type="secondary">
         {t('builds.repositories.explainer')}
       </Typography.Paragraph>
-      <Space style={{ marginBottom: 12 }}>
+      <Space style={{ marginBottom: 'var(--lp-space-3)' }}>
         {/* Recording a repository credential is owner-only on the control plane; hiding the door keeps an
             operator from a button that can only answer 403. */}
         <Can action="MANAGE_BUILD_REPOSITORY">
@@ -31,27 +32,28 @@ export function RepositorySection(props: {
           </Button>
         </Can>
       </Space>
-      <PageBar page={props.page} onChange={props.onPage} />
-      <Table
+      <ReadableTable
+        tableId="builds-repositories"
         rowKey="id"
         size="small"
         pagination={false}
         tableLayout="fixed"
         scroll={{ x: 840 }}
         columns={props.columns}
-        dataSource={repositories ?? []}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                repositories === null
-                  ? t('builds.repositories.unread')
-                  : t('builds.repositories.empty')
-              }
-            />
-          ),
-        }}
+        reading={repositories}
+        unreadText={
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={t('builds.repositories.unread')}
+          />
+        }
+        emptyText={
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={t('builds.repositories.empty')}
+          />
+        }
+        toolbarExtra={<PageBar page={props.page} onChange={props.onPage} marginTop={0} />}
       />
     </>
   );
@@ -67,11 +69,11 @@ export function ConfigSection(props: {
   const configs = props.page?.records ?? null;
   return (
     <>
-      <Typography.Title level={5} style={{ marginTop: 24 }}>
+      <Typography.Title level={5} style={{ marginTop: 'var(--lp-space-6)' }}>
         {t('builds.configs.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary">{t('builds.configs.explainer')}</Typography.Paragraph>
-      <Space style={{ marginBottom: 12 }}>
+      <Space style={{ marginBottom: 'var(--lp-space-3)' }}>
         <Can button="builds.create">
           <Button
             size="small"
@@ -86,25 +88,22 @@ export function ConfigSection(props: {
           <Typography.Text type="secondary">{t('builds.configs.noRepository')}</Typography.Text>
         )}
       </Space>
-      <PageBar page={props.page} onChange={props.onPage} />
-      <Table
+      <ReadableTable
+        tableId="builds-configs"
         rowKey="id"
         size="small"
         pagination={false}
         tableLayout="fixed"
         scroll={{ x: 1280 }}
         columns={props.columns}
-        dataSource={configs ?? []}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                configs === null ? t('builds.configs.unread') : t('builds.configs.empty')
-              }
-            />
-          ),
-        }}
+        reading={configs}
+        unreadText={
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('builds.configs.unread')} />
+        }
+        emptyText={
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('builds.configs.empty')} />
+        }
+        toolbarExtra={<PageBar page={props.page} onChange={props.onPage} marginTop={0} />}
       />
     </>
   );

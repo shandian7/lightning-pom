@@ -72,6 +72,42 @@ describe('a failure on screen', () => {
     expect(screen.getByText('lightningpom.system.certificate-key is not configured')).toBeTruthy();
   });
 
+  it.each([
+    ['PLATFORM_ADMIN_ALREADY_EXISTS', '这个账号已经是平台管理员，不需要重复授予'],
+    ['LAST_PLATFORM_ADMIN', '这是最后一个平台管理员，不能撤销；先授予另一个账号再操作'],
+  ])('localizes the platform-admin outcome %s', (code, firstLine) => {
+    render(
+      <FailureAlert
+        failure={{
+          kind: code === 'LAST_PLATFORM_ADMIN' ? 'forbidden' : 'unknown',
+          code,
+          message: { text: 'raw contract wording' },
+          detail: {
+            key:
+              code === 'LAST_PLATFORM_ADMIN'
+                ? 'failure.code.lastPlatformAdmin'
+                : 'failure.code.platformAdminAlreadyExists',
+          },
+        }}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByText(firstLine)).toBeTruthy();
+    expect(screen.getByText('技术详情')).toBeTruthy();
+  });
+
+  it('moves focus to a local portal failure and exposes an alert role', () => {
+    const { rerender } = render(
+      <FailureAlert failure={CERTIFICATE_DOWN} onClose={() => {}} focusOnFailure />,
+    );
+    const region = document.querySelector('.lp-failure')?.parentElement as HTMLElement;
+    expect(region.getAttribute('role')).toBe('alert');
+    expect(document.activeElement).toBe(region);
+    rerender(<FailureAlert failure={UNREACHABLE} onClose={() => {}} focusOnFailure />);
+    expect(document.activeElement).toBe(region);
+  });
+
   it('offers an inline retry without taking over the close affordance', async () => {
     const user = userEvent.setup();
     const retry = vi.fn();

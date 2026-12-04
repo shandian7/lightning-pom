@@ -1,5 +1,5 @@
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { Button, Flex, Space, Table, Tag, Typography } from 'antd';
+import { Button, Flex, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -14,6 +14,7 @@ import {
   type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
@@ -143,12 +144,14 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
       </Flex>
       <InlineFailures failures={[readFailure]} onRetry={() => void load()} />
       {rows === null ? null : (
-        <Table
+        <ReadableTable
+          tableId="agent-upgrade-jobs"
           rowKey="id"
           size="small"
           pagination={false}
           columns={columns}
-          dataSource={rows}
+          reading={rows}
+          emptyText={t('system.agentUpgrade.empty')}
           scroll={{ x: 620 }}
         />
       )}

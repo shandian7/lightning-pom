@@ -309,18 +309,18 @@ export function AssetFilesScreen(props: {
           showIcon
           closable
           title={notice}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 'var(--lp-space-3)' }}
           onClose={() => setNotice(null)}
         />
       ) : null}
       <Breadcrumb
-        style={{ marginBottom: 12 }}
+        style={{ marginBottom: 'var(--lp-space-3)' }}
         items={crumbs(directory).map((crumb) => ({
           title: (
             <Button
               type="link"
               size="small"
-              style={{ padding: 0 }}
+              style={{ padding: 'var(--lp-space-0)' }}
               onClick={() => navigate(crumb.path)}
             >
               {crumb.label}

@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import type { Reporter } from '../components/FailureAlert';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { t } from '../i18n/i18n';
+import { scrollToTop } from '../utils/scroll';
 import { AccountsCard } from './organization/AccountsCard';
 import { InvitationsCard } from './organization/InvitationsCard';
 import { MembersCard } from './organization/MembersCard';
@@ -34,10 +35,8 @@ export function OrganizationScreen(props: { report: Reporter }) {
 
   const select = (next: string) => {
     navigate(next, true);
-    // A JS scroll is outside CSS's reduced-motion reach; an operator who asked the system for less
-    // motion gets the jump without the animation.
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    // The shared helper owns the reduced-motion decision for programmatic movement.
+    scrollToTop();
   };
 
   return (

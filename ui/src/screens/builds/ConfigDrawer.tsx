@@ -15,6 +15,7 @@ import {
   createBuildConfig,
   isFailure,
   repositoryUrl,
+  unreachableFailure,
   updateBuildConfig,
   type BuildConfigView,
   type BuildConfigWrite,
@@ -22,6 +23,8 @@ import {
   type BuildType,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 import { parseArtifactPaths } from './constants';
 
@@ -39,6 +42,52 @@ type ConfigForm = {
   newCommitOnly?: boolean;
 };
 
+/** Normalize absent optional fields: an untouched `undefined` and `null` from the row are the same draft. */
+function snapshot(values: Partial<ConfigForm> | undefined): string {
+  return JSON.stringify({
+    name: values?.name ?? '',
+    repositoryId: values?.repositoryId ?? '',
+    branch: values?.branch ?? '',
+    type: values?.type ?? 'SHELL',
+    buildCommand: values?.buildCommand ?? '',
+    dockerfile: values?.dockerfile ?? '',
+    imageTag: values?.imageTag ?? '',
+    artifactPaths: values?.artifactPaths ?? '',
+    retentionDays: values?.retentionDays ?? 14,
+    scheduleCron: values?.scheduleCron ?? '',
+    newCommitOnly: values?.newCommitOnly === true,
+  });
+}
+
+function initialFor(
+  config: BuildConfigView | 'new',
+  repositories: BuildRepositoryView[],
+): ConfigForm {
+  if (config === 'new') {
+    return {
+      name: '',
+      repositoryId: repositories[0]?.id ?? '',
+      branch: repositories[0]?.kind === 'SVN' ? 'HEAD' : 'main',
+      type: 'SHELL',
+      artifactPaths: '',
+      retentionDays: 14,
+    };
+  }
+  return {
+    name: config.name,
+    repositoryId: config.repositoryId,
+    branch: config.branch,
+    type: config.type,
+    buildCommand: config.buildCommand ?? undefined,
+    dockerfile: config.dockerfile ?? undefined,
+    imageTag: config.imageTag ?? undefined,
+    artifactPaths: config.artifactPaths.join('\n'),
+    retentionDays: config.retentionDays,
+    scheduleCron: config.scheduleCron ?? undefined,
+    newCommitOnly: config.newCommitOnly,
+  };
+}
+
 /**
  * One configuration's form. It owns the request and the two shapes: a shell build has a command and no
  * container fields, a container build the reverse. The optimistic snapshot is the row the operator read, so a
@@ -52,14 +101,23 @@ export function ConfigDrawer(props: {
   onClose: () => void;
   onSaved: (config: BuildConfigView) => void;
 }) {
-  const onWriteFailure = props.report('build-config-write');
+  const writeFailure = useLocalWriteFailure(props.report, 'build-config-write');
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<ConfigForm>();
-  const type =
-    Form.useWatch('type', form) ?? (props.config === 'new' ? 'SHELL' : props.config.type);
-  const repositoryId = Form.useWatch('repositoryId', form);
+  // Both parents mount this drawer only while editing/creating, so the opening row is the baseline.
+  const [initialValues] = useState(() => initialFor(props.config, props.repositories));
+  const [draft, setDraft] = useState<Partial<ConfigForm> | null>(null);
+  const type = draft?.type ?? (props.config === 'new' ? 'SHELL' : props.config.type);
+  const repositoryId = draft?.repositoryId;
   const svn =
     props.repositories.find((repository) => repository.id === repositoryId)?.kind === 'SVN';
+
+  // `initialValues` is consumed by Form.Item registration; writing the snapshot explicitly first makes
+  // the whole baseline available even when this effect runs before the conditional fields have mounted.
+  useEffect(() => {
+    form.setFieldsValue(initialValues);
+    setDraft(form.getFieldsValue(true));
+  }, [form, initialValues]);
 
   // An SVN row is a shell build and its ref is HEAD or a revision: swap the two defaults the form writes
   // for the other protocol, and never leave a container type selected where the control plane would refuse it.
@@ -74,40 +132,19 @@ export function ConfigDrawer(props: {
     } else if (form.getFieldValue('branch') === 'HEAD') {
       form.setFieldValue('branch', 'main');
     }
+    // Publish both the initial backfill and the protocol-driven branch/type correction. Without this,
+    // the first render has no snapshot and an automatic main -> HEAD rewrite could be omitted from dirty.
+    setDraft(form.getFieldsValue(true));
   }, [svn, form]);
 
-  const initial = useCallback((): ConfigForm => {
-    if (props.config === 'new') {
-      return {
-        name: '',
-        repositoryId: props.repositories[0]?.id ?? '',
-        branch: props.repositories[0]?.kind === 'SVN' ? 'HEAD' : 'main',
-        type: 'SHELL',
-        artifactPaths: '',
-        retentionDays: 14,
-      };
-    }
-    const config = props.config;
-    return {
-      name: config.name,
-      repositoryId: config.repositoryId,
-      branch: config.branch,
-      type: config.type,
-      buildCommand: config.buildCommand ?? undefined,
-      dockerfile: config.dockerfile ?? undefined,
-      imageTag: config.imageTag ?? undefined,
-      artifactPaths: config.artifactPaths.join('\n'),
-      retentionDays: config.retentionDays,
-      scheduleCron: config.scheduleCron ?? undefined,
-      newCommitOnly: config.newCommitOnly,
-    };
-  }, [props.config, props.repositories]);
+  const dirty = draft !== null && snapshot(draft) !== snapshot(initialValues);
+  const requestClose = useDirtyClose(dirty, props.onClose);
 
   const onSubmit = useCallback(
     async (values: ConfigForm) => {
       const artifactPaths = parseArtifactPaths(values.artifactPaths);
       if (artifactPaths.length === 0) {
-        onWriteFailure({
+        writeFailure.note({
           kind: 'unknown',
           code: null,
           message: { key: 'builds.configs.needArtifacts' },
@@ -129,22 +166,27 @@ export function ConfigDrawer(props: {
         imageTag: values.type === 'DOCKER' ? values.imageTag : undefined,
       };
       setSaving(true);
-      const answer =
-        props.config === 'new'
-          ? await createBuildConfig(request)
-          : await updateBuildConfig(props.config.id, {
-              ...request,
-              updatedAtEpochMillis: props.config.updatedAtEpochMillis,
-            });
-      setSaving(false);
-      if (isFailure(answer)) {
-        onWriteFailure(answer);
-        return;
+      try {
+        const answer =
+          props.config === 'new'
+            ? await createBuildConfig(request)
+            : await updateBuildConfig(props.config.id, {
+                ...request,
+                updatedAtEpochMillis: props.config.updatedAtEpochMillis,
+              });
+        if (isFailure(answer)) {
+          writeFailure.note(answer);
+          return;
+        }
+        writeFailure.note(null);
+        props.onSaved(answer);
+      } catch (cause) {
+        writeFailure.note(unreachableFailure(cause));
+      } finally {
+        setSaving(false);
       }
-      onWriteFailure(null);
-      props.onSaved(answer);
     },
-    [onWriteFailure, props],
+    [props, writeFailure.note],
   );
 
   return (
@@ -152,13 +194,15 @@ export function ConfigDrawer(props: {
       title={t(props.config === 'new' ? 'builds.configs.create' : 'builds.configs.edit')}
       open
       size={640}
-      onClose={props.onClose}
+      onClose={requestClose}
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Form
         form={form}
         layout="vertical"
-        initialValues={initial()}
+        initialValues={initialValues}
         onFinish={onSubmit}
+        onValuesChange={(_, values) => setDraft(values)}
         disabled={saving}
       >
         <Form.Item
@@ -263,7 +307,7 @@ export function ConfigDrawer(props: {
           <Button type="primary" htmlType="submit" loading={saving}>
             {t('common.save')}
           </Button>
-          <Button onClick={props.onClose}>{t('common.cancel')}</Button>
+          <Button onClick={requestClose}>{t('common.cancel')}</Button>
         </Space>
         {props.repositories.length === 0 ? (
           <Typography.Paragraph type="warning" style={{ marginTop: 'var(--lp-space-3)' }}>

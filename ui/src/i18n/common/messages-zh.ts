@@ -198,6 +198,8 @@ export const commonZh = {
   'failure.code.roleBuiltinImmutable': '内置角色不能修改；需要调整就复制后再改副本',
   'failure.code.roleVersionConflict': '这个角色刚被别人改过，重新载入最新状态后再试',
   'failure.code.lastFullRole': '这是最后一个完整权限角色，不能删除或降级',
+  'failure.code.platformAdminAlreadyExists': '这个账号已经是平台管理员，不需要重复授予',
+  'failure.code.lastPlatformAdmin': '这是最后一个平台管理员，不能撤销；先授予另一个账号再操作',
   'failure.code.tenantExists': '这个租户标识已经被占了，换一个',
   'failure.code.invalidRequest': '这个请求这个平台服务不了，字段与取值先对一遍',
   'failure.code.invitationInvalid':

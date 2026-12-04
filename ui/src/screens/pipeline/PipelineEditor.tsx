@@ -8,7 +8,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Switch,
@@ -45,7 +44,6 @@ import {
   type PipelineDefinitionView,
   type PipelineFailurePolicy,
   type PipelineParameter,
-  type PipelineRunIf,
   type PipelineSimulationView,
   type PipelineStageConfig,
   type PipelineStageKind,
@@ -59,9 +57,9 @@ import type { Reporter } from '../../components/FailureAlert';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
-import { formatDurationSeconds } from '../../utils/time';
 import { PipelineGraphEditor } from './PipelineGraphEditor';
-import { failurePolicyKey, onLimitKey, runIfKey, stageKindKey } from './i18n/labels';
+import { failurePolicyKey, onLimitKey } from './i18n/labels';
+import { StageDeleteButton, StageEditorFields, stageKindOptions } from './StageEditorFields';
 import {
   StageConfigEditor,
   StageOrchestrationEditor,
@@ -81,14 +79,7 @@ export function PipelineEditor(props: {
   const { message } = AntApp.useApp();
   // Rebuilt per render rather than memoized: the language switch re-renders the tree, and a cached array
   // would keep yesterday's labels on screen.
-  const kindOptions = [
-    { value: 'BUILD', label: t(stageKindKey('BUILD')) },
-    { value: 'SCRIPT', label: t(stageKindKey('SCRIPT')) },
-    { value: 'RELEASE', label: t(stageKindKey('RELEASE')) },
-    { value: 'NOTIFY', label: t(stageKindKey('NOTIFY')) },
-    { value: 'APPROVAL', label: t(stageKindKey('APPROVAL')) },
-    { value: 'PIPELINE', label: t(stageKindKey('PIPELINE')) },
-  ];
+  const kindOptions = stageKindOptions();
   const initialDraft = {
     name: props.initial?.name ?? '',
     description: props.initial?.description ?? '',
@@ -739,110 +730,47 @@ export function PipelineEditor(props: {
           return (
             <Card
               key={`${stage.stageKey}-${stage.kind}`}
+              data-stage-editor-key={stage.stageKey}
               size="small"
               title={`${index + 1}. ${stage.stageKey || t('pipelines.stageUnnamed')}`}
               extra={
-                <Popconfirm
-                  title={t('pipelines.stageDeleteTitle', { key: stage.stageKey })}
-                  description={
-                    dependentCount > 0
-                      ? t('pipelines.stageDeleteBody', { count: dependentCount })
-                      : t('pipelines.stageDeleteClean')
-                  }
-                  okText={t('common.delete')}
-                  cancelText={t('common.cancel')}
-                  okButtonProps={{ danger: true }}
-                  onConfirm={() => removeStage(index)}
-                >
-                  <Button danger>{t('common.delete')}</Button>
-                </Popconfirm>
+                <StageDeleteButton
+                  stage={stage}
+                  dependentCount={dependentCount}
+                  onDelete={() => removeStage(index)}
+                />
               }
             >
               <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-                <Space wrap>
-                  <Space.Compact>
-                    <Space.Addon>{t('pipelines.stageKey')}</Space.Addon>
-                    <Input
-                      aria-label={t('pipelines.stageKey')}
-                      value={stage.stageKey}
-                      onChange={(event) => updateStage(index, { stageKey: event.target.value })}
-                    />
-                  </Space.Compact>
-                  <Select
-                    aria-label={t('pipelines.kind')}
-                    value={stage.kind}
-                    options={kindOptions}
-                    style={{ minWidth: 150 }}
-                    popupMatchSelectWidth={false}
-                    onChange={(kind) =>
-                      updateStage(index, {
-                        kind: kind as PipelineStageKind,
-                        config: configForKind(kind as PipelineStageKind, references),
-                        timeoutSeconds: defaultTimeout(kind as PipelineStageKind),
-                      })
-                    }
-                  />
-                  <Select
-                    aria-label={t('pipelines.failurePolicy')}
-                    value={stage.failurePolicy ?? 'STOP'}
-                    style={{ minWidth: 180 }}
-                    popupMatchSelectWidth={false}
-                    options={[
-                      { value: 'STOP', label: t(failurePolicyKey('STOP')) },
-                      { value: 'CONTINUE', label: t(failurePolicyKey('CONTINUE')) },
-                    ]}
-                    onChange={(failurePolicy) =>
-                      updateStage(index, { failurePolicy: failurePolicy as PipelineFailurePolicy })
-                    }
-                  />
-                  <Select
-                    aria-label={t('pipelines.runIf')}
-                    value={index === 0 ? 'ON_SUCCESS' : (stage.runIf ?? 'ON_SUCCESS')}
-                    style={{ minWidth: 160 }}
-                    popupMatchSelectWidth={false}
-                    options={[
-                      { value: 'ON_SUCCESS', label: t(runIfKey('ON_SUCCESS')) },
-                      { value: 'ON_FAILURE', label: t(runIfKey('ON_FAILURE')) },
-                      { value: 'ALWAYS', label: t(runIfKey('ALWAYS')) },
-                    ]}
-                    disabled={index === 0}
-                    onChange={(runIf) => updateStage(index, { runIf: runIf as PipelineRunIf })}
-                  />
-                  <Space.Compact>
-                    <Space.Addon>{t('pipelines.timeout')}</Space.Addon>
-                    <Input
-                      aria-label={t('pipelines.timeout')}
-                      type="number"
-                      value={stage.timeoutSeconds}
-                      onChange={(event) =>
-                        updateStage(index, { timeoutSeconds: Number(event.target.value) })
-                      }
-                    />
-                  </Space.Compact>
-                  <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
-                    {t('pipelines.approxDuration', {
-                      duration: formatDurationSeconds(stage.timeoutSeconds ?? 0),
-                    })}
-                  </Typography.Text>
-                  <Space.Compact>
-                    <Space.Addon>{t('pipelines.parallelGroup')}</Space.Addon>
-                    <Input
-                      aria-label={t('pipelines.parallelGroup')}
-                      value={stage.parallelGroup ?? ''}
-                      placeholder={t('pipelines.parallelGroup')}
-                      onChange={(event) =>
-                        updateStage(index, {
-                          parallelGroup: event.target.value.trim() || null,
-                        })
-                      }
-                    />
-                  </Space.Compact>
-                  <Switch
-                    aria-label={t('pipelines.enabled')}
-                    checked={stage.enabled}
-                    onChange={(value) => updateStage(index, { enabled: value })}
-                  />
-                </Space>
+                <StageEditorFields
+                  stage={stage}
+                  index={index}
+                  kindOptions={kindOptions}
+                  updateStage={updateStage}
+                  firstRunIfLocked
+                  onKindChange={(kind) =>
+                    updateStage(index, {
+                      kind,
+                      config: configForKind(kind, references),
+                      timeoutSeconds: defaultTimeout(kind),
+                    })
+                  }
+                  parallelGroup={
+                    <Space.Compact>
+                      <Space.Addon>{t('pipelines.parallelGroup')}</Space.Addon>
+                      <Input
+                        aria-label={t('pipelines.parallelGroup')}
+                        value={stage.parallelGroup ?? ''}
+                        placeholder={t('pipelines.parallelGroup')}
+                        onChange={(event) =>
+                          updateStage(index, {
+                            parallelGroup: event.target.value.trim() || null,
+                          })
+                        }
+                      />
+                    </Space.Compact>
+                  }
+                />
                 <StageConfigEditor
                   stage={stage}
                   index={index}

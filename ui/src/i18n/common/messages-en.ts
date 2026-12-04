@@ -251,6 +251,10 @@ export const commonEn = {
     'This role was changed by someone else; reload the latest state and try again',
   'failure.code.lastFullRole':
     'This is the last full-privilege role and cannot be deleted or downgraded',
+  'failure.code.platformAdminAlreadyExists':
+    'That account is already a platform administrator; no second grant is needed',
+  'failure.code.lastPlatformAdmin':
+    'This is the last platform administrator and cannot be removed; grant another account first',
   'failure.code.tenantExists': 'That tenant identifier is already taken; choose another',
   'failure.code.invalidRequest':
     'This platform cannot serve that request: check the fields and the values first',

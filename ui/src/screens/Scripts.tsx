@@ -4,10 +4,12 @@ import { Alert, Button, Card, Drawer, Flex, Form, Space, Typography } from 'antd
 import type { TableProps } from 'antd';
 import { useCallback, useMemo, useState } from 'react';
 import { ReadableTable } from '../components/ReadableTable';
+import { LocalWriteFailure, useLocalWriteFailure } from '../components/LocalWriteFailure';
+import { useDirtyClose } from '../hooks/useDirtyClose';
 import {
   DEFAULT_PAGE_SIZE,
   createScript,
-  isFailure,
+  isScriptFailure,
   listScripts,
   type Failure,
   type ScriptView,
@@ -39,7 +41,7 @@ import { PieChart } from '../components/charts/HomeCharts';
  */
 export function ScriptsScreen(props: { report: Reporter }) {
   const onListFailure = props.report('script-list');
-  const onWriteFailure = props.report('script-write');
+  const writeFailure = useLocalWriteFailure(props.report, 'script-write');
   const { segments, navigate } = useHashRoute('scripts');
   // localeTag() is module-level and its function identity never changes, so it cannot be the dependency;
   // the value it returns is what the memo must recompute on.
@@ -53,6 +55,14 @@ export function ScriptsScreen(props: { report: Reporter }) {
   const [creating, setCreating] = useState(false);
   const [listEpoch, setListEpoch] = useState(0);
   const [form] = Form.useForm<ScriptFormValues>();
+  const draft = Form.useWatch([], form) as Partial<ScriptFormValues> | undefined;
+  const dirty =
+    creating &&
+    (draft?.kind === 'ARGV' ||
+      ['name', 'description', 'body', 'defaultArgs'].some((key) => {
+        const value = draft?.[key as keyof ScriptFormValues];
+        return typeof value === 'string' && value.length > 0;
+      }));
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
@@ -60,7 +70,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
     setLoading(true);
     const answer = await listScripts(pageNo, pageSize);
     const failures: { list?: Failure } = {};
-    if (isFailure(answer)) {
+    if (isScriptFailure(answer)) {
       failures.list = answer;
     } else {
       setScripts(answer);
@@ -69,7 +79,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
     // A refused list stays beside the table; only a shell decision (sign-out, reconnect, rotation) travels.
     onListFailure(escalatedFailure(Object.values(failures)));
     setLoading(false);
-    return !isFailure(answer);
+    return !isScriptFailure(answer);
   }, [onListFailure, pageNo, pageSize, listEpoch]);
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
@@ -77,15 +87,19 @@ export function ScriptsScreen(props: { report: Reporter }) {
   });
 
   const openCreate = useCallback(() => {
+    writeFailure.clear();
     form.resetFields();
     form.setFieldsValue({ kind: 'SHELL' });
     setCreating(true);
-  }, [form]);
+  }, [form, writeFailure.clear]);
 
   const closeCreate = useCallback(() => {
+    writeFailure.clear();
     form.resetFields();
     setCreating(false);
-  }, [form]);
+  }, [form, writeFailure.clear]);
+
+  const requestClose = useDirtyClose(dirty, closeCreate);
 
   const onSave = useCallback(
     async (values: ScriptFormValues) => {
@@ -98,20 +112,20 @@ export function ScriptsScreen(props: { report: Reporter }) {
         defaultArgs: values.defaultArgs ?? '',
       });
       setBusy(false);
-      if (isFailure(answer)) {
-        onWriteFailure(answer);
+      if (isScriptFailure(answer)) {
+        writeFailure.note(answer);
         // The list is re-read so the operator can see what landed; the drawer stays open so the text
         // they typed is not lost to a conflict they did not cause.
         void refresh();
         return;
       }
-      onWriteFailure(null);
+      writeFailure.note(null);
       setNotice(t('scripts.created', { name: answer.name }));
       closeCreate();
       setListEpoch((value) => value + 1);
       void refresh();
     },
-    [closeCreate, onWriteFailure, refresh],
+    [closeCreate, refresh, writeFailure.note],
   );
 
   const columns: TableProps<ScriptView>['columns'] = useMemo(
@@ -277,12 +291,14 @@ export function ScriptsScreen(props: { report: Reporter }) {
         </Flex>
       </Card>
 
-      <Drawer title={t('scripts.create')} open={creating} size={560} onClose={closeCreate}>
+      <Drawer title={t('scripts.create')} open={creating} size={560} onClose={requestClose}>
+        <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
         <ScriptForm
           form={form}
           busy={busy}
           submitLabel={t('scripts.save')}
           onFinish={(values) => void onSave(values)}
+          onCancel={requestClose}
         />
       </Drawer>
     </>

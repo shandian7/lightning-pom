@@ -1,5 +1,6 @@
-import { Alert, Modal, Space, Table, Tag } from 'antd';
+import { Alert, Modal, Space, Tag } from 'antd';
 import type { AlertRuleView } from '../../api/api';
+import { ReadableTable } from '../../components/ReadableTable';
 import { t } from '../../i18n/i18n';
 
 export type RulePreview = {
@@ -27,12 +28,14 @@ export function PreviewModal(props: { preview: RulePreview | null; onClose: () =
           {!preview.complete ? (
             <Alert type="warning" showIcon title={t('alerts.previewIncomplete')} />
           ) : null}
-          <Table
+          <ReadableTable
+            tableUi={false}
             rowKey={(row) => String(row.targetKey)}
             size="small"
             pagination={false}
             scroll={{ x: 530 }}
-            dataSource={preview.candidates}
+            reading={preview.candidates}
+            emptyText={t('alerts.previewEmpty')}
             columns={[
               { title: t('alerts.column.target'), dataIndex: 'targetKey', ellipsis: true },
               { title: t('alerts.column.value'), dataIndex: 'value', width: 100 },

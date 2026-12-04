@@ -410,7 +410,7 @@ describe('the service editor', () => {
     fireEvent.change(replicas, { target: { value: '5' } });
     await flush();
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith());
 
     const put = calls.find(
       (call) => call.method === 'PUT' && call.url.endsWith(`/docker/swarm/services/${SERVICE_ID}`),
@@ -422,6 +422,63 @@ describe('the service editor', () => {
     expect(body.spec.replicas).toBe(5);
     // The readback's own groups are carried through, not rebuilt.
     expect(body.spec.name).toBe('web');
+  });
+
+  it('keeps the edited spec open with a local error after a refused save', async () => {
+    route((url, method) => {
+      if (method === 'PUT' && url.endsWith(`/docker/swarm/services/${SERVICE_ID}`)) {
+        return json({ error: 'version moved', code: 'CONFLICT' }, 409);
+      }
+      return null;
+    });
+    const onClose = vi.fn();
+    render(
+      <GrantAll>
+        <ServiceEditor
+          agent={AGENT}
+          open
+          editing={SERVICE}
+          report={report}
+          onClose={onClose}
+          onSaved={() => {}}
+        />
+      </GrantAll>,
+    );
+
+    const replicas = await screen.findByDisplayValue('3');
+    fireEvent.change(replicas, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+
+    expect(await screen.findByText('这个对象在你读取之后被人改过，刷新后再试')).toBeTruthy();
+    expect(screen.getByDisplayValue('5')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('asks before discarding a dirty service draft', async () => {
+    route(() => null);
+    const onClose = vi.fn();
+    render(
+      <GrantAll>
+        <ServiceEditor
+          agent={AGENT}
+          open
+          editing={SERVICE}
+          report={report}
+          onClose={onClose}
+          onSaved={() => {}}
+        />
+      </GrantAll>,
+    );
+
+    const replicas = await screen.findByDisplayValue('3');
+    fireEvent.change(replicas, { target: { value: '5' } });
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+    expect((await screen.findAllByText('这份编辑还没有保存')).length).toBeGreaterThan(0);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: '丢弃修改' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it('creates a service as a POST with version 0', async () => {
@@ -452,7 +509,7 @@ describe('the service editor', () => {
     fireEvent.change(image, { target: { value: 'nginx:1.28' } });
     await flush();
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith());
 
     const post = calls.find(
       (call) => call.method === 'POST' && call.url.endsWith('/docker/swarm/services'),

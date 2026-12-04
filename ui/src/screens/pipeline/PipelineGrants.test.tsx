@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,11 +48,13 @@ beforeEach(() => {
       if (text.startsWith('/api/v1/pipeline-grants?') && (init?.method ?? 'GET') === 'GET') {
         return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
       }
-      if (text === '/api/v1/platform/tenants')
-        return json([
+      if (text === '/api/v1/platform/tenants') {
+        const tenants = [
           { tenantId: 'tenant-b', displayName: 'Tenant B', status: 'ACTIVE' },
           { tenantId: 'tenant-c', displayName: 'Tenant C', status: 'ACTIVE' },
-        ]);
+        ];
+        return init?.method === 'POST' ? json(GRANT, 201) : json(tenants);
+      }
       if (text.startsWith('/api/v1/pipelines?')) {
         return json({
           records: [
@@ -89,7 +91,10 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
   cleanup();
   vi.unstubAllGlobals();
   document.querySelectorAll('.ant-modal-root, .ant-select-dropdown').forEach((element) => {
@@ -157,6 +162,86 @@ describe('pipeline grants', () => {
     });
   });
 
+  it('keeps a refused grant creation open with its entered definitions', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text === '/api/v1/pipeline-grants' && init?.method === 'POST') {
+          return json({ error: 'not allowed', code: 'ROLE_ESCALATION' }, 403);
+        }
+        if (text.startsWith('/api/v1/pipeline-grants?')) {
+          return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
+        }
+        if (text === '/api/v1/platform/tenants') {
+          return json([{ tenantId: 'tenant-b', displayName: 'Tenant B', status: 'ACTIVE' }]);
+        }
+        if (text.startsWith('/api/v1/pipelines?')) {
+          return json({
+            records: [
+              {
+                id: 'pipe-a',
+                name: 'pipe-a',
+                enabled: true,
+                definitionVersion: 3,
+                formatVersion: 2,
+                maxParallelStages: 8,
+                graphEditorEnabled: true,
+                lastRunStatus: null,
+                activeRunId: null,
+                lastRunAtEpochMillis: null,
+              },
+            ],
+            total: 1,
+            current: 1,
+            size: 200,
+            pages: 1,
+          });
+        }
+        return json(GRANT);
+      }),
+    );
+    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /新建授权/ }));
+    const dialog = await screen.findByRole('dialog');
+    const counterparty = dialog.querySelector('#grant-counterparty') as HTMLElement;
+    await userEvent.click(counterparty);
+    await userEvent.click(await screen.findByRole('option', { name: /Tenant B/ }));
+    fireEvent.change(dialog.querySelector('#grant-upstream') as HTMLInputElement, {
+      target: { value: 'pipe-b' },
+    });
+    const localSide = screen.getByRole('combobox', { name: /本租户定义/ });
+    await userEvent.click(localSide);
+    await userEvent.click(await screen.findByRole('option', { name: /pipe-a/ }));
+    const ok = dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
+    await waitFor(() => expect(ok.disabled).toBe(false));
+    fireEvent.click(ok);
+
+    expect(
+      await within(dialog).findByText('这个角色会把成员带到当前租户权限之外，不能保存'),
+    ).toBeTruthy();
+    expect(dialog.textContent).toContain('Tenant B');
+    expect((dialog.querySelector('#grant-upstream') as HTMLInputElement).value).toBe('pipe-b');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('asks before discarding a partially entered grant', async () => {
+    renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /新建授权/ }));
+    const dialog = await screen.findByRole('dialog');
+    const counterparty = dialog.querySelector('#grant-counterparty') as HTMLElement;
+    await userEvent.click(counterparty);
+    await userEvent.click(await screen.findByRole('option', { name: /Tenant B/ }));
+    fireEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn:not(.ant-btn-primary)') as HTMLElement,
+    );
+
+    expect((await screen.findAllByText('这份编辑还没有保存')).length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    expect(dialog.textContent).toContain('Tenant B');
+  });
+
   it('hides the create and decision controls without the grant action', async () => {
     renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />, []);
 
@@ -181,6 +266,9 @@ describe('pipeline grants', () => {
           }
           return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
         }
+        if (text === '/api/v1/platform/tenants') return json([]);
+        if (text.startsWith('/api/v1/pipelines?'))
+          return json({ records: [], total: 0, current: 1, size: 200, pages: 0 });
         return json(GRANT);
       }),
     );

@@ -13,6 +13,7 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 import { join, rwxOf } from './paths';
 
@@ -34,6 +35,7 @@ export function NewDirModal(props: {
   const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const requestClose = useDirtyClose(open && name.trim().length > 0, onClose);
 
   useEffect(() => {
     if (open) {
@@ -70,7 +72,7 @@ export function NewDirModal(props: {
       cancelText={t('common.cancel')}
       confirmLoading={busy}
       onOk={() => void create()}
-      onCancel={onClose}
+      onCancel={requestClose}
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Input
@@ -95,6 +97,7 @@ export function RenameModal(props: {
   const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
+  const requestClose = useDirtyClose(entry !== null && newName !== entry.name, onClose);
 
   useEffect(() => {
     setNewName(entry?.name ?? '');
@@ -129,7 +132,7 @@ export function RenameModal(props: {
       confirmLoading={busy}
       okButtonProps={{ disabled: newName.trim().length === 0 }}
       onOk={() => void rename()}
-      onCancel={onClose}
+      onCancel={requestClose}
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Input
@@ -153,6 +156,10 @@ export function ChmodModal(props: {
   const writeFailure = useLocalWriteFailure(report, 'asset-files-write');
   const [mode, setMode] = useState('');
   const [busy, setBusy] = useState(false);
+  const requestClose = useDirtyClose(
+    entry !== null && mode !== (entry.mode ?? '0644').slice(-3),
+    onClose,
+  );
 
   useEffect(() => {
     setMode((entry?.mode ?? '0644').slice(-3));
@@ -187,7 +194,7 @@ export function ChmodModal(props: {
       confirmLoading={busy}
       okButtonProps={{ disabled: !/^[0-7]{3}$/.test(mode) }}
       onOk={() => void chmod()}
-      onCancel={onClose}
+      onCancel={requestClose}
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>
@@ -226,6 +233,7 @@ export function ExtractModal(props: {
   const [target, setTarget] = useState('');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
+  const requestClose = useDirtyClose(entry !== null && (target !== directory || replace), onClose);
 
   useEffect(() => {
     if (entry !== null) {
@@ -268,7 +276,7 @@ export function ExtractModal(props: {
       confirmLoading={busy}
       okButtonProps={{ disabled: target.trim().length === 0 }}
       onOk={() => void extract()}
-      onCancel={onClose}
+      onCancel={requestClose}
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>
@@ -302,6 +310,10 @@ export function CompressModal(props: {
   const [target, setTarget] = useState('');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
+  const requestClose = useDirtyClose(
+    open && (target !== join(directory, 'archive.zip') || replace),
+    onClose,
+  );
 
   useEffect(() => {
     if (open) {
@@ -344,7 +356,7 @@ export function CompressModal(props: {
       confirmLoading={busy}
       okButtonProps={{ disabled: entries.length === 0 || target.trim().length === 0 }}
       onOk={() => void compress()}
-      onCancel={onClose}
+      onCancel={requestClose}
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>

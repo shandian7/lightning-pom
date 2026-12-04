@@ -1,7 +1,8 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Popconfirm, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
+import { ReadableTable } from '../../components/ReadableTable';
 import {
   checkUpdates,
   startPlatformUpgrade,
@@ -151,16 +152,18 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
           {platform.detail.length > 0 ? (
             <Alert type="warning" showIcon title={platform.detail} />
           ) : null}
-          {view !== null && view.agents.length > 0 ? (
-            <Table
+          {view === null ? null : (
+            <ReadableTable
+              tableId="upgrade-check-agents"
               rowKey="agentId"
               size="small"
               pagination={false}
               columns={columns}
-              dataSource={view.agents}
+              reading={view.agents}
+              emptyText={t('upgrades.check.agentsEmpty')}
               scroll={{ y: 240 }}
             />
-          ) : null}
+          )}
         </Space>
       )}
     </Card>

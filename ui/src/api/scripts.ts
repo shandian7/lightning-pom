@@ -39,6 +39,15 @@ export interface ScriptView {
   updatedBy: string;
 }
 
+/**
+ * A stored script also has a `kind`, and its SHELL/ARGV values are not FailureKind members but the shared
+ * structural guard cannot know that. A real refusal always carries a operator-readable `message`; requiring
+ * it keeps a successful ScriptView on the success branch at both the API boundary and its callers.
+ */
+export function isScriptFailure(answer: unknown): answer is Failure {
+  return isFailure(answer) && 'message' in answer;
+}
+
 /** `kind` defaults to SHELL; an ARGV body is one argument per line. */
 export interface ScriptWrite {
   name: string;
@@ -83,14 +92,14 @@ export async function listScripts(
   size = DEFAULT_PAGE_SIZE,
 ): Promise<Page<ScriptView> | Failure> {
   const response = await call(pageUrl('/api/v1/scripts', current, size));
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const parsed = await jsonOrFail(response);
-  if (isFailure(parsed)) {
+  if (isScriptFailure(parsed)) {
     return parsed;
   }
   const page = parsed as Page<ScriptView>;
@@ -106,14 +115,14 @@ export async function listScripts(
  */
 export async function readScript(id: string): Promise<ScriptView | Failure> {
   const response = await call(`/api/v1/scripts/${id}` as ApiCallPath);
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return checkRecord<ScriptView>('ScriptView', body);
@@ -121,14 +130,14 @@ export async function readScript(id: string): Promise<ScriptView | Failure> {
 
 export async function createScript(request: ScriptWrite): Promise<ScriptView | Failure> {
   const response = await post('/api/v1/scripts', requestBody('ScriptRequest', request));
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return checkRecord<ScriptView>('ScriptView', body);
@@ -148,14 +157,14 @@ export async function updateScript(
     `/api/v1/scripts/${id}`,
     requestBody('ScriptUpdateRequest', request),
   );
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return checkRecord<ScriptView>('ScriptView', body);
@@ -163,14 +172,14 @@ export async function updateScript(
 
 export async function deleteScript(id: string): Promise<ScriptDeleteAnswer | Failure> {
   const response = await write('DELETE', `/api/v1/scripts/${id}`);
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return body as ScriptDeleteAnswer;
@@ -186,14 +195,14 @@ export async function runScript(
     requestBody('ScriptRunRequest', request),
     { timeoutMillis: 0 },
   );
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return body as CommandRunAccepted;
@@ -206,14 +215,14 @@ export async function getScriptRun(
   after = 0,
 ): Promise<CommandRun | Failure> {
   const response = await call(`/api/v1/scripts/${id}/runs/${runId}?after=${after}&limit=100`);
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return body as CommandRun;
@@ -225,14 +234,14 @@ export async function listScriptRuns(
   size = DEFAULT_PAGE_SIZE,
 ): Promise<Page<ScriptRunRow> | Failure> {
   const response = await call(pageUrl(`/api/v1/scripts/${id}/runs` as ApiCallPath, current, size));
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return body as Page<ScriptRunRow>;
@@ -288,14 +297,14 @@ export async function listScriptTriggers(
   const response = await call(
     pageUrl(`/api/v1/scripts/${id}/triggers` as ApiCallPath, current, size),
   );
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return body as Page<ScriptTriggerView>;
@@ -309,14 +318,14 @@ export async function createScriptTrigger(
     `/api/v1/scripts/${id}/triggers`,
     requestBody('ScriptTriggerRequest', request),
   );
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return body as ScriptTriggerCreated;
@@ -327,14 +336,14 @@ export async function revokeScriptTrigger(
   triggerId: string,
 ): Promise<ScriptTriggerRevoked | Failure> {
   const response = await write('DELETE', `/api/v1/scripts/${id}/triggers/${triggerId}`);
-  if (isFailure(response)) {
+  if (isScriptFailure(response)) {
     return response;
   }
   if (!response.ok) {
     return classify(response, await answered(response));
   }
   const body = await jsonOrFail(response);
-  if (isFailure(body)) {
+  if (isScriptFailure(body)) {
     return body;
   }
   return body as ScriptTriggerRevoked;

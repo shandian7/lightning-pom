@@ -47,6 +47,7 @@ export function LocalWriteFailure(props: { failure: Failure | null; onClose: () 
       onClose={props.onClose}
       closable={false}
       marginBottom={12}
+      focusOnFailure
     />
   );
 }

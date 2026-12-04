@@ -834,6 +834,16 @@ so it leads in size and weight while the icon stays a neutral mark. */
   background: var(--lp-accent-soft);
 }
 
+/* The hover tint is a painted background for axe, not just a visual wash. Ant's tertiary text token
+   (#71717a) falls below 4.5:1 on that pale mint at 12px, so KPI labels and notes use the darker ink-2
+   while the tile is hovered or keyboard-focused. */
+.lp-kpi-tile:hover .ant-statistic-title,
+.lp-kpi-tile:focus-within .ant-statistic-title,
+.lp-kpi-tile:hover .lp-kpi-note,
+.lp-kpi-tile:focus-within .lp-kpi-note {
+  color: var(--lp-ink-2);
+}
+
 .lp-kpi-tile .ant-statistic-content {
   font-size: 28px;
   font-weight: 600;
@@ -1587,6 +1597,9 @@ so it leads in size and weight while the icon stays a neutral mark. */
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .lp-table-card {

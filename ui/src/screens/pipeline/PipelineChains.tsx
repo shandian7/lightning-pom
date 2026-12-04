@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Switch,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -38,6 +37,7 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
@@ -346,27 +346,31 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
           failures={[readFailures.chains, readFailures.definitions, readFailures.grants]}
           onRetry={() => void reload()}
         />
-        {page?.records?.length === 0 ? <Empty description={t('pipelines.chains.empty')} /> : null}
-        <Table
+        <ReadableTable
+          tableId="pipeline-chains"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.chains.unread')} />}
+          emptyText={<Empty description={t('pipelines.chains.empty')} />}
           columns={columns}
           pagination={false}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(nextCurrent, nextSize) => {
+                setCurrent(nextCurrent);
+                setSize(nextSize);
+              }}
+            />
+          }
           expandable={{
             expandedRowRender: (chain) => (
               <ChainRecentEvents chainId={chain.id} report={props.report} />
             ),
-          }}
-        />
-        <Pagination
-          current={current}
-          pageSize={size}
-          total={page?.total ?? 0}
-          showSizeChanger
-          onChange={(nextCurrent, nextSize) => {
-            setCurrent(nextCurrent);
-            setSize(nextSize);
           }}
         />
       </Space>
@@ -515,11 +519,13 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
   return (
     <>
       <InlineFailures failures={[readFailure]} onRetry={() => setReadEpoch((value) => value + 1)} />
-      <Table
+      <ReadableTable
+        tableUi={false}
         size="small"
         rowKey="id"
         loading={page === null}
-        dataSource={page?.records ?? []}
+        reading={page?.records ?? null}
+        emptyText={<Empty description={t('pipelines.chains.events.empty')} />}
         pagination={false}
         columns={[
           {

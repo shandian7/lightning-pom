@@ -4,6 +4,7 @@ import type { Failure, Principal } from '../api/api';
 import { useFocusableTableScroll } from '../hooks/useFocusableTableScroll';
 import { useTabVisibility } from '../hooks/useTabVisibility';
 import { t } from '../i18n/i18n';
+import { scrollElementIntoView } from '../utils/scroll';
 import { usePermissions } from '../permissions/PermissionProvider';
 import { PreferenceScopeProvider } from '../preferences/PreferenceScope';
 import { ScreenOutlet } from '../screens/ScreenOutlet';
@@ -115,7 +116,7 @@ function ConsoleBody(props: {
       return;
     }
     main.focus({ preventScroll: true });
-    main.scrollIntoView({ block: 'start' });
+    scrollElementIntoView(main, { block: 'start' });
   };
 
   // The URL fragment is not an authorization, but a hidden page should not be the landing screen either.

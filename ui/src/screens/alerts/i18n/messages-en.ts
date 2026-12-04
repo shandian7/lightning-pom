@@ -57,6 +57,8 @@ export const alertsEn = {
   'alerts.rules.empty': 'This tenant has no alert rules yet',
   'alerts.events.unread': 'Could not read the alert events',
   'alerts.events.empty': 'This tenant has no alert events yet',
+  'alerts.events.filterNoMatch':
+    'No alert event under this rule; clear the filter to see every event.',
   'alerts.channels.unread': 'Could not read the alert channels',
   'alerts.channels.empty': 'This tenant has no alert channels yet',
   'alerts.deliveries.unread': 'Could not read the delivery queue',
@@ -72,6 +74,7 @@ export const alertsEn = {
   'alerts.previewTitle': 'Preview of {name}',
   'alerts.previewIncomplete':
     'The snapshot is incomplete: UNKNOWN means "cannot tell", not "clear".',
+  'alerts.previewEmpty': 'This preview has no candidate target.',
   'alerts.save': 'Save',
   'alerts.field.cpuPercent': 'CPU ceiling (%)',
   'alerts.field.memoryPercent': 'Memory ceiling (%)',

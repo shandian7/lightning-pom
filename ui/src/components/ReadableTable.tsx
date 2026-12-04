@@ -15,7 +15,7 @@ import { TableViewCards } from './TableViewCards';
  *
  * <p>Every other table prop passes straight through. On top of that single shape it now carries the shared
  * table experience (F13): density, column visibility/order and a card view, all persisted per user and tenant.
- * The old three-state contract and every one of the 26 call sites stay unchanged - the toolbar simply sits
+ * The old three-state contract and existing call sites stay unchanged - the toolbar simply sits
  * above the table with defaults that reproduce today's small, all-columns, table view. `tableUi={false}` opts a
  * small in-dialog table out of the toolbar without giving up the three-state contract.
  */

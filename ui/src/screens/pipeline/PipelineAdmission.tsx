@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -32,6 +31,7 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
@@ -244,26 +244,28 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
         </Space>
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
-        {page?.records?.length === 0 ? (
-          <Empty description={t('pipelines.admission.empty')} />
-        ) : null}
-        <Table
+        <ReadableTable
+          tableId="pipeline-admission-queue"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.admission.unread')} />}
+          emptyText={<Empty description={t('pipelines.admission.empty')} />}
           columns={columns}
           pagination={false}
           scroll={{ x: 1100 }}
-        />
-        <Pagination
-          current={current}
-          pageSize={size}
-          total={page?.total ?? 0}
-          showSizeChanger
-          onChange={(next, nextSize) => {
-            setCurrent(next);
-            setSize(nextSize);
-          }}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(next, nextSize) => {
+                setCurrent(next);
+                setSize(nextSize);
+              }}
+            />
+          }
         />
       </Space>
       {action ? (
@@ -434,26 +436,28 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
-        {page?.records?.length === 0 ? (
-          <Empty description={t('pipelines.admission.empty')} />
-        ) : null}
-        <Table
+        <ReadableTable
+          tableId="pipeline-admission-policies"
           rowKey={(row) => `${row.scope}:${row.tenantId}:${row.scopeKey}`}
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.admission.unread')} />}
+          emptyText={<Empty description={t('pipelines.admission.empty')} />}
           columns={columns}
           pagination={false}
           scroll={{ x: 900 }}
-        />
-        <Pagination
-          current={current}
-          pageSize={size}
-          total={page?.total ?? 0}
-          showSizeChanger
-          onChange={(next, nextSize) => {
-            setCurrent(next);
-            setSize(nextSize);
-          }}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(next, nextSize) => {
+                setCurrent(next);
+                setSize(nextSize);
+              }}
+            />
+          }
         />
       </Space>
       {editing ? (

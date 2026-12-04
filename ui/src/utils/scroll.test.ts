@@ -30,4 +30,28 @@ describe('reduced-motion aware scrolling', () => {
     scrollElementIntoView(element);
     expect(intoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
   });
+
+  it('passes an explicit block and animation through for operators without reduced motion', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: false,
+      media: '(prefers-reduced-motion: reduce)',
+    } as MediaQueryList);
+    const intoView = vi.fn();
+    const element = { scrollIntoView: intoView } as unknown as Element;
+
+    scrollElementIntoView(element, { block: 'center', behavior: 'smooth' });
+    expect(intoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+  });
+
+  it('replaces an animated request with an instant jump under reduced motion', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      media: '(prefers-reduced-motion: reduce)',
+    } as MediaQueryList);
+    const intoView = vi.fn();
+    const element = { scrollIntoView: intoView } as unknown as Element;
+
+    scrollElementIntoView(element, { block: 'center', behavior: 'smooth' });
+    expect(intoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+  });
 });

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { App as AntApp } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PermissionView } from '../api/api';
+import type { Failure, PermissionView } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import { PermissionProvider } from '../permissions/PermissionProvider';
 import { PERMISSIVE } from '../test/permissions';
@@ -110,7 +110,9 @@ const STAGE = {
 };
 const calls: { url: string; method: string; body?: string }[] = [];
 let answer: (url: string, init?: RequestInit) => Promise<Response>;
-const report: Reporter = () => vi.fn();
+// useSessionMachine caches one failure writer per owner for the life of the shell. A fresh vi.fn on
+// every `report(owner)` call made effects that depend on that writer reread forever in this harness.
+let report: Reporter;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -121,6 +123,15 @@ function json(body: unknown, status = 200): Response {
 
 beforeEach(() => {
   calls.length = 0;
+  const reporters = new Map<string, (answer: Failure | null) => void>();
+  report = (owner) => {
+    let writer = reporters.get(owner);
+    if (writer === undefined) {
+      writer = vi.fn();
+      reporters.set(owner, writer);
+    }
+    return writer;
+  };
   answer = async (url) => {
     if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
     if (url.endsWith('/triggers')) return json([]);
@@ -131,6 +142,11 @@ beforeEach(() => {
       return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
     if (url.includes('/chains?'))
       return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+    if (url.includes('/pipeline-grants?'))
+      return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+    if (url.includes('/tenants/members?') || url.includes('/assets?'))
+      return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+    if (url.endsWith('/platform/tenants')) return json([]);
     if (url.includes('/chain-events?'))
       return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
     if (url.startsWith('/api/v1/pipelines?'))
@@ -185,6 +201,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  document.querySelectorAll('.lp-return-scroll-fixture').forEach((element) => {
+    element.remove();
+  });
+  window.sessionStorage.removeItem('lp-pipelines-return-context');
   window.history.replaceState(null, '', '#');
   document.querySelectorAll('.ant-modal-root, .ant-select-dropdown').forEach((el) => {
     el.remove();
@@ -418,6 +438,61 @@ describe('pipeline screens', () => {
     );
   });
 
+  it('returns keyboard focus to the row it came from', async () => {
+    setHash('#/pipelines');
+    renderWith();
+
+    await screen.findByText('release');
+    fireEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_/pipe-1'));
+
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-pipeline-return="pipe-1"]'),
+      );
+    });
+  });
+
+  it('restores list scroll and keeps detail history addressable', async () => {
+    setHash('#/pipelines');
+    renderWith();
+    await screen.findByText('release');
+    // The real shell owns `.lp-page`; this screen test mounts only the screen, so provide the scroll
+    // container explicitly and assert the bookmark restores the value it captured.
+    const scroller = document.createElement('div');
+    scroller.className = 'lp-page lp-return-scroll-fixture';
+    document.body.append(scroller);
+    scroller.scrollTop = 320;
+
+    fireEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_/pipe-1'));
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll('h3')].some((heading) => heading.textContent === 'release'),
+      ).toBe(true),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '流水线' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+    await waitFor(() => expect(scroller.scrollTop).toBe(320));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-pipeline-return="pipe-1"]'),
+      ),
+    );
+
+    window.history.back();
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_/pipe-1'));
+    window.history.forward();
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+    await waitFor(() =>
+      expect(document.querySelector('[data-pipeline-return="pipe-1"]')).not.toBeNull(),
+    );
+  });
+
   it('filters, pages, starts, copies, toggles and deletes definitions', {
     timeout: 30_000,
   }, async () => {
@@ -478,6 +553,37 @@ describe('pipeline screens', () => {
     await waitFor(() => expect(calls.some((call) => call.method === 'DELETE')).toBe(true));
   });
 
+  it('distinguishes a filtered empty page and clears the name filter', async () => {
+    const user = userEvent.setup();
+    const base = answer;
+    answer = async (url, init) => {
+      if (url.startsWith('/api/v1/pipelines?') && url.includes('name=missing')) {
+        return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+      }
+      return base(url, init);
+    };
+    setHash('#/pipelines/list/1/10/missing');
+    renderWith();
+
+    expect(await screen.findByText(/没有名称包含「missing」的流水线/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_'));
+    await waitFor(() => expect(calls.some((call) => call.url.includes('name=missing'))).toBe(true));
+  });
+
+  it('shows the first-empty explanation without a create control when write is denied', async () => {
+    answer = async (url) => {
+      if (url.startsWith('/api/v1/pipelines?')) {
+        return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+      }
+      return json({});
+    };
+    renderWith(['READ_PIPELINES', 'READ_PIPELINE_DETAILS']);
+
+    expect(await screen.findByText('还没有流水线。新建一条后即可手动运行。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /新建流水线/ })).toBeNull();
+  });
+
   it('does not prefetch templates when the graph editor is disabled', async () => {
     const base = answer;
     let templateReads = 0;
@@ -521,7 +627,8 @@ describe('pipeline screens', () => {
   }, async () => {
     const user = userEvent.setup();
     setHash('#/pipelines');
-    answer = async (url) => {
+    const base = answer;
+    answer = async (url, init) => {
       if (url === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
       if (url === '/api/v1/pipelines' && calls.at(-1)?.method === 'POST') return json(DEFINITION);
       if (url.startsWith('/api/v1/pipelines?'))
@@ -611,7 +718,7 @@ describe('pipeline screens', () => {
           current: 1,
           pages: 1,
         });
-      return json(DEFINITION);
+      return base(url, init);
     };
     renderWith();
 

@@ -1,0 +1,1 @@
+import{_ as e,g as t,h as n,m as r,p as i}from"./app-core-BpEiepnO.js";async function a(){let a=await r(`/api/v1/agent-labels`);if(t(a))return a;if(!a.ok)return n(a,await i(a));let o=await e(a);return t(o),o}export{a as t};

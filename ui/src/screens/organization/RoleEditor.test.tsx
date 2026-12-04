@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { RoleEditor, mergedRoleActions } from './RoleEditor';
@@ -84,8 +84,17 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // antd's modal confirm schedules its destroy/motion work after click. Let that work finish while the
+  // jsdom window still exists before testing-library tears the tree down; otherwise the next test file can
+  // inherit a scheduler callback whose global `window` has already gone away.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
   cleanup();
+  document.querySelectorAll('.ant-modal-root').forEach((node) => {
+    node.remove();
+  });
   vi.unstubAllGlobals();
 });
 

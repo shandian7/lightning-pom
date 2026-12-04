@@ -3,6 +3,7 @@ import { Alert, Button, Input, Select, Space, Typography } from 'antd';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { PipelineStageWrite } from '../../api/api';
 import { t, type MessageKey } from '../../i18n/i18n';
+import { scrollElementIntoView } from '../../utils/scroll';
 import {
   cloneStagesForInsertion,
   EDGE_WHEN_OPTIONS,
@@ -319,7 +320,22 @@ export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
                   key={key}
                   type="link"
                   danger={issue.level === 'error'}
-                  onClick={() => select([issue.stageKey as string])}
+                  onClick={() => {
+                    const stageKey = issue.stageKey as string;
+                    select([stageKey]);
+                    // Selection expands the stage card below the graph. Wait one frame for that render,
+                    // then move keyboard focus to its stage-key field instead of only scrolling it into
+                    // view and leaving the operator in the validation list.
+                    requestAnimationFrame(() => {
+                      const card = document.querySelector<HTMLElement>(
+                        `[data-stage-editor-key="${CSS.escape(stageKey)}"]`,
+                      );
+                      scrollElementIntoView(card, { block: 'center', behavior: 'smooth' });
+                      card
+                        ?.querySelector<HTMLElement>('input[aria-label]')
+                        ?.focus({ preventScroll: true });
+                    });
+                  }}
                 >
                   {issue.message}
                 </Button>

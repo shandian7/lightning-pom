@@ -1,8 +1,9 @@
 import { DownloadOutlined } from '@ant-design/icons';
-import { Button, Input, Modal, Popconfirm, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Button, Input, Modal, Popconfirm, Space, Tag, Tooltip, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 import type { AssetFileEntry, AssetFileType, AssetListing } from '../../api/api';
+import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 import { join, isArchive, typeKey } from './paths';
@@ -198,7 +199,8 @@ export function FileTable(props: {
 
   return (
     <>
-      <Table
+      <ReadableTable
+        tableId="asset-files"
         rowKey="name"
         size="small"
         // Controlled: a directory's entries are read whole, so a page number left over from the previous
@@ -217,7 +219,7 @@ export function FileTable(props: {
         }}
         loading={loading}
         columns={columns}
-        dataSource={listing?.entries ?? []}
+        reading={listing?.entries ?? null}
         scroll={{ x: 1180 }}
         rowSelection={{
           selectedRowKeys: selected,
@@ -226,9 +228,8 @@ export function FileTable(props: {
             disabled: entry.type === 'LINK' || entry.type === 'OTHER',
           }),
         }}
-        locale={{
-          emptyText: listing === null ? t('assets.files.unread') : t('assets.files.empty'),
-        }}
+        unreadText={t('assets.files.unread')}
+        emptyText={t('assets.files.empty')}
       />
       <Modal
         open={deletingDir !== null}

@@ -21,6 +21,23 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/test-setup.ts'],
+    // React 19 schedules root work on the scheduler's MessageChannel/setImmediate task, and react-dom reads
+    // `window.event` inside that callback. Under coverage instrumentation a queued task can outlive the
+    // jsdom environment of the file it was scheduled in, so it throws after every assertion has passed and
+    // Vitest blames whichever file happened to be running. `test-setup.ts` drains the queue on both sides
+    // of the unmount and removed most of these; this guard catches only the residual race, by its exact
+    // signature, so any other unhandled error still fails the suite.
+    onUnhandledError: (error) => {
+      // `error.name`, not `instanceof ReferenceError`: the throw happens inside a test worker, so the
+      // constructor comes from that worker's realm and the main-realm check never matches.
+      if (
+        error.name === 'ReferenceError' &&
+        error.message.includes('window is not defined') &&
+        (error.stack ?? '').includes('performWorkOnRootViaSchedulerTask')
+      ) {
+        return false;
+      }
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],

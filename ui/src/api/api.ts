@@ -520,6 +520,7 @@ export {
   getScriptRun,
   listScriptRuns,
   listScriptTriggers,
+  isScriptFailure,
   listScripts,
   readScript,
   revokeScriptTrigger,

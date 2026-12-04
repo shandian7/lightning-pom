@@ -1,5 +1,5 @@
 import { PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Empty, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,6 +20,7 @@ import {
   type Page,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
@@ -570,41 +571,50 @@ export function ReleasePanel(props: {
             }}
           />
           <Typography.Text type="secondary">{t('builds.history.explainer')}</Typography.Text>
-          <PageBar
-            page={batchPage}
-            marginTop={0}
-            onChange={(current, size) => {
-              setPageNo(current);
-              setPageSize(size);
-            }}
-          />
-          <Table
+          <ReadableTable
+            tableId="builds-release-batches"
             rowKey="id"
             size="small"
             pagination={false}
             tableLayout="fixed"
             scroll={{ x: 1160 }}
             columns={columns}
-            dataSource={batches ?? []}
+            reading={batches}
+            unreadText={
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t('builds.history.unread')}
+              />
+            }
+            emptyText={
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('builds.history.empty')} />
+            }
+            toolbarExtra={
+              <PageBar
+                page={batchPage}
+                marginTop={0}
+                onChange={(current, size) => {
+                  setPageNo(current);
+                  setPageSize(size);
+                }}
+              />
+            }
             expandable={{
               expandedRowRender: (batch) => (
-                <Table
+                <ReadableTable
+                  tableUi={false}
                   rowKey="id"
                   size="small"
                   pagination={false}
                   columns={targetColumns}
-                  dataSource={batch.targets}
-                  scroll={{ x: 560 }}
-                />
-              ),
-            }}
-            locale={{
-              emptyText: (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={
-                    batches === null ? t('builds.history.unread') : t('builds.history.empty')
+                  reading={batch.targets}
+                  emptyText={
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={t('builds.release.targetsEmpty')}
+                    />
                   }
+                  scroll={{ x: 560 }}
                 />
               ),
             }}
@@ -621,11 +631,18 @@ export function ReleasePanel(props: {
         <Typography.Paragraph type="secondary">
           {t('builds.release.pickRunHint')}
         </Typography.Paragraph>
-        <Table
+        <ReadableTable
+          tableUi={false}
           rowKey="id"
           size="small"
           pagination={false}
-          dataSource={releasable}
+          reading={releasable}
+          emptyText={
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={t('builds.release.pickEmpty')}
+            />
+          }
           columns={[
             { title: t('builds.runs.buildNo'), dataIndex: 'buildNo', width: 90 },
             {

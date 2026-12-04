@@ -1,17 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  Button,
-  Card,
-  Empty,
-  Input,
-  Modal,
-  Popconfirm,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, Button, Card, Empty, Input, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -38,7 +26,9 @@ import {
 import { Can } from '../../permissions/PermissionProvider';
 import { t } from '../../i18n/i18n';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
+import { useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { ServiceFormDrawer, type ServiceFormValues } from './ServiceFormDrawer';
 
 /** The machine panel's constant-service card (M14-6). Read is READ_AGENTS; every write is MANAGE_SERVICES. */
@@ -49,8 +39,10 @@ export function ServiceCard(props: {
   // The reporter is a fresh closure each render; the ref keeps the load effect from looping on it.
   const readReporter = useRef(props.report('agent-services'));
   readReporter.current = props.report('agent-services');
-  // Every service write (start/stop/restart/create/update/delete/clear) stays a shell alert.
+  // Immediate lifecycle/delete writes use the shell slot; the edit drawer owns its own refusal so its
+  // fields stay visible beside the error.
   const onWriteFailure = props.report('agent-services-write');
+  const editWrite = useLocalWriteFailure(props.report, 'agent-service-edit');
   const [page, setPage] = useState<Page<ConstantServiceView> | null>(null);
   const [readFailures, setReadFailures] = useState<{ list?: Failure; logs?: Failure }>({});
   const readFailuresRef = useRef<{ list?: Failure; logs?: Failure }>({});
@@ -142,10 +134,10 @@ export function ServiceCard(props: {
     const answer =
       editing === 'new' ? await createService(body) : await updateService(editing.id, body);
     if (isFailure(answer)) {
-      onWriteFailure(answer);
+      editWrite.note(answer);
       return false;
     }
-    onWriteFailure(null);
+    editWrite.note(null);
     setEditing(null);
     await load();
     return true;
@@ -271,23 +263,25 @@ export function ServiceCard(props: {
           }
         }}
       />
-      <Table
+      <ReadableTable
+        tableId="agent-services"
         rowKey="id"
         size="small"
         pagination={false}
         columns={columns}
-        dataSource={services}
+        reading={services}
+        emptyText={<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('services.empty')} />}
         scroll={{ x: 620 }}
-        locale={{
-          emptyText: (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('services.empty')} />
-          ),
-        }}
       />
       <ServiceFormDrawer
         open={editing !== null}
         service={editing === 'new' ? null : editing}
-        onClose={() => setEditing(null)}
+        writeFailure={editWrite.failure}
+        onClearFailure={editWrite.clear}
+        onClose={() => {
+          editWrite.clear();
+          setEditing(null);
+        }}
         onSave={save}
       />
       <DeleteServiceModal

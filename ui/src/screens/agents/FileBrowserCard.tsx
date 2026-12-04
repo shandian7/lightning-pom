@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Empty, Modal, Select, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Modal, Select, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
   type Failure,
   type FileEntry,
 } from '../../api/api';
+import { ReadableTable } from '../../components/ReadableTable';
 import { TruncationNotice } from '../../components/TruncationNotice';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -287,7 +288,8 @@ export function FileBrowserCard(props: {
         ))}
       </Space>
       <TruncationNotice truncated={truncated} message={t('files.listTruncated')} />
-      <Table
+      <ReadableTable
+        tableId="agent-files"
         rowKey="path"
         size="small"
         // A directory reads back whole, up to the protocol's listing window; paging locally keeps that
@@ -302,11 +304,9 @@ export function FileBrowserCard(props: {
         }}
         loading={loading}
         columns={columns}
-        dataSource={entries}
+        reading={entries}
+        emptyText={<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('files.empty')} />}
         scroll={{ x: 580 }}
-        locale={{
-          emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('files.empty')} />,
-        }}
       />
       <Modal
         open={preview !== null}

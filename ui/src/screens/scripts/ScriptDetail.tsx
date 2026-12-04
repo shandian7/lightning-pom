@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import {
   deleteScript,
-  isFailure,
+  isScriptFailure,
   readScript,
   updateScript,
   type Failure,
@@ -26,6 +26,8 @@ import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { Can } from '../../permissions/PermissionProvider';
 import { BODY_STYLE } from './constants';
 import { RunPanel } from './RunPanel';
@@ -40,14 +42,6 @@ export function scriptSectionOf(value: string | undefined): ScriptSection {
   return (SCRIPT_SECTIONS as readonly string[]).includes(value ?? '')
     ? (value as ScriptSection)
     : 'content';
-}
-
-/**
- * A {@link ScriptView} carries a `kind` of its own (`SHELL` / `ARGV`), and the shared guard keys on that one
- * word. The sentence is what actually separates a refusal from a script, so this read checks for it too.
- */
-function isRefusal(answer: ScriptView | Failure): answer is Failure {
-  return isFailure(answer) && 'message' in answer;
 }
 
 /**
@@ -106,7 +100,7 @@ export function ScriptDetail(props: {
         return;
       }
       setLoading(false);
-      if (isRefusal(answer)) {
+      if (isScriptFailure(answer)) {
         setReadFailures({ script: answer });
         // The page keeps the refusal beside its own card; only a shell decision goes further.
         onRead(escalatedFailure([answer]));
@@ -232,20 +226,34 @@ function ScriptContent(props: {
   onDeleted: () => void;
 }) {
   const { script } = props;
-  const onWrite = props.report('script-write');
+  const writeFailure = useLocalWriteFailure(props.report, 'script-write');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<ScriptFormValues>();
+  const draft = Form.useWatch([], form) as Partial<ScriptFormValues> | undefined;
+  const currentValues: ScriptFormValues = {
+    name: script.name,
+    description: script.description,
+    body: script.body,
+    kind: script.kind,
+    defaultArgs: script.defaultArgs,
+  };
+  const dirty =
+    editing &&
+    draft !== undefined &&
+    (['name', 'description', 'body', 'kind', 'defaultArgs'] as const).some(
+      (key) => (draft[key] ?? '') !== (currentValues[key] ?? ''),
+    );
+  const cancelEdit = () => {
+    writeFailure.clear();
+    setEditing(false);
+  };
+  const requestClose = useDirtyClose(dirty, cancelEdit);
 
   const startEdit = () => {
+    writeFailure.clear();
     form.resetFields();
-    form.setFieldsValue({
-      name: script.name,
-      description: script.description,
-      body: script.body,
-      kind: script.kind,
-      defaultArgs: script.defaultArgs,
-    });
+    form.setFieldsValue(currentValues);
     setEditing(true);
   };
 
@@ -260,11 +268,11 @@ function ScriptContent(props: {
       expectedUpdatedAtEpochMillis: script.updatedAtEpochMillis,
     });
     setBusy(false);
-    if (isFailure(answer)) {
-      onWrite(answer);
+    if (isScriptFailure(answer)) {
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     setEditing(false);
     props.onUpdated(answer);
   };
@@ -273,23 +281,24 @@ function ScriptContent(props: {
     setBusy(true);
     const answer = await deleteScript(script.id);
     setBusy(false);
-    if (isFailure(answer)) {
-      onWrite(answer);
+    if (isScriptFailure(answer)) {
+      writeFailure.note(answer);
       return;
     }
-    onWrite(null);
+    writeFailure.note(null);
     props.onDeleted();
   };
 
   if (editing) {
     return (
       <Card title={t('scripts.edit')}>
+        <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
         <ScriptForm
           form={form}
           busy={busy}
           submitLabel={t('scripts.save')}
           onFinish={(values) => void onSave(values)}
-          onCancel={() => setEditing(false)}
+          onCancel={requestClose}
         />
       </Card>
     );
@@ -322,6 +331,7 @@ function ScriptContent(props: {
       }
     >
       <Flex vertical gap={12}>
+        <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
         <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-0)' }}>
           {script.description.length > 0 ? script.description : '—'}
         </Typography.Paragraph>

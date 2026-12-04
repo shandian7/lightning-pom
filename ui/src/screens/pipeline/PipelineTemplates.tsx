@@ -17,7 +17,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -53,6 +52,7 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -422,27 +422,29 @@ export function PipelineTemplates(props: {
           />
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()} />
         </Space>
-        {page && page.records.length === 0 ? (
-          <Empty description={t('pipelines.templates.empty')} />
-        ) : null}
-        <Table
+        <ReadableTable
+          tableId="pipelines-templates"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.templates.unread')} />}
+          emptyText={<Empty description={t('pipelines.templates.empty')} />}
           columns={columns}
           pagination={false}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(next, nextSize) => {
+                setCurrent(next);
+                setSize(nextSize);
+              }}
+            />
+          }
         />
         <Space>
-          <Pagination
-            current={current}
-            pageSize={size}
-            total={page?.total ?? 0}
-            showSizeChanger
-            onChange={(next, nextSize) => {
-              setCurrent(next);
-              setSize(nextSize);
-            }}
-          />
           <span>{lastReadAt?.toLocaleString() ?? ''}</span>
           {stale ? (
             <Alert
@@ -567,10 +569,12 @@ export function PipelineTemplates(props: {
                   slots: bindingSlots(portable).length,
                 })}
               </Typography.Text>
-              <Table
+              <ReadableTable
+                tableUi={false}
                 size="small"
                 rowKey="placeholder"
-                dataSource={bindingSlots(portable)}
+                reading={bindingSlots(portable)}
+                emptyText={<Empty description={t('pipelines.templates.bindingsEmpty')} />}
                 pagination={false}
                 columns={[
                   {

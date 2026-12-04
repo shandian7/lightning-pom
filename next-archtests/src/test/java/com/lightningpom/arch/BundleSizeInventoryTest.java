@@ -56,8 +56,14 @@ class BundleSizeInventoryTest {
      * navigation with a per-group icon and heavier head, a shared first-read list skeleton, the skip link,
      * and tokenised spacing/z-index/radius in the shell CSS. The growth sits in the shell chunk plus one new
      * lazy ListSkeleton chunk; vendor chunks and the 405,876-byte largest chunk are unchanged.
+     *
+     * <p>3,100,000 -> 3,200,000 on 2026-12-04: measured 3,121,914 after the operator pass - the home screen's
+     * KPI strip and attention list, the pipeline console's run graph, revision panel and stage editors, and
+     * the per-screen empty/failure states became their own modules, each a lazy chunk. The growth sits in
+     * those screen chunks; the vendor chunks are unchanged and the largest chunk is still the antd-vendor
+     * pair, at 425,197 bytes.
      */
-    private static final long JS_CEILING = 3_100_000L;
+    private static final long JS_CEILING = 3_200_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before

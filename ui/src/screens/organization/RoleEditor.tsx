@@ -59,9 +59,11 @@ function MenusGate(props: {
   onChange?: (value: string[]) => void;
   options: { label: React.ReactNode; options: { value: string; label: string }[] }[];
   onPicked: (value: string[]) => void;
+  ariaLabel: string;
 }) {
   return (
     <Select
+      aria-label={props.ariaLabel}
       mode="multiple"
       allowClear
       options={props.options}
@@ -84,9 +86,11 @@ function ActionsGate(props: {
   onChange?: (value: string[]) => void;
   options: { value: string; label: string }[];
   onPick: (picked: Set<string>) => void;
+  ariaLabel: string;
 }) {
   return (
     <Select
+      aria-label={props.ariaLabel}
       mode="multiple"
       allowClear
       options={props.options}
@@ -295,6 +299,7 @@ export function RoleEditor(props: {
           extra={t('org.roles.editor.menusHint')}
         >
           <MenusGate
+            ariaLabel={t('org.roles.editor.menus')}
             options={[
               { label: t('org.roles.editor.menuPages'), options: pageOptions },
               { label: t('org.roles.editor.menuButtons'), options: buttonOptions },
@@ -305,6 +310,7 @@ export function RoleEditor(props: {
 
         <Form.Item name="actions" label={t('org.roles.editor.actions')}>
           <ActionsGate
+            ariaLabel={t('org.roles.editor.actions')}
             options={actionOptions}
             onPick={(picked) => {
               // The select reports its whole checked list, the menus' own actions included. Those are the
@@ -324,6 +330,7 @@ export function RoleEditor(props: {
             rules={[{ required: true, message: t('org.roles.editor.needTemplate') }]}
           >
             <Select
+              aria-label={t('org.roles.editor.template')}
               options={props.roles.map((role) => ({ value: role.id, label: role.slug }))}
               onChange={(value: string) => setTemplate(value)}
             />

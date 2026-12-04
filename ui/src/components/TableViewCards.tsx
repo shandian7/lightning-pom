@@ -49,9 +49,9 @@ export function TableViewCards<T extends object>(props: {
     // The cards are what a refresh is refreshing, so the overlay belongs on them rather than nowhere: a
     // polling re-read used to swap the rows under the operator with no sign a read was in flight at all.
     <Spin spinning={loading}>
-      <div className="lp-table-cards">
+      <ul className="lp-table-cards">
         {reading.map((record, index) => (
-          <div className="lp-table-card" key={keyOf(record, index)}>
+          <li className="lp-table-card" key={keyOf(record, index)}>
             {columns.map((column, columnIndex) => {
               if (!column || 'children' in column) {
                 return null;
@@ -77,9 +77,9 @@ export function TableViewCards<T extends object>(props: {
                 </div>
               );
             })}
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </Spin>
   );
 }

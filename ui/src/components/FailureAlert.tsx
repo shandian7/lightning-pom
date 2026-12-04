@@ -2,6 +2,7 @@ import { Alert, Button } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Failure } from '../api/api';
 import { resolve, t, type Sentence } from '../i18n/i18n';
+import { scrollElementIntoView } from '../utils/scroll';
 import { guidanceFor } from './failureGuidance';
 
 /**
@@ -41,23 +42,30 @@ export function FailureAlert(props: {
   scope?: Sentence;
   /** Bottom spacing; inline stacks pass zero and own their gap. */
   marginBottom?: number;
+  /** Focus the alert itself after a local write failure inside a portal, so keyboard users reach it. */
+  focusOnFailure?: boolean;
 }) {
-  const { failure } = props;
+  const { failure, focusOnFailure = false } = props;
+  const focusOnFailureRef = useRef(focusOnFailure);
+  focusOnFailureRef.current = focusOnFailure;
   const alertRef = useRef<HTMLDivElement>(null);
   const copiedTimer = useRef<number | null>(null);
   const [copied, setCopied] = useState(false);
   // The failure object is the trigger, not an input: a new failure has to scroll again, and the effect body
   // reads nothing else. Biome's "unnecessary dependency" half is off in biome.json for exactly this shape.
-  // `block: 'nearest'` brings the alert itself into view with the smallest scroll that can do it: an operator
-  // reading the middle of a long page is moved to the new failure, not yanked back to the top of the page.
+  // `scrollElementIntoView` defaults to `block: 'nearest'`, so the alert itself comes into view with the
+  // smallest scroll that can do it; the shared helper also owns the reduced-motion decision.
   useEffect(() => {
     const alert = alertRef.current;
     if (alert !== null) {
+      if (focusOnFailureRef.current) {
+        alert.focus({ preventScroll: true });
+      }
       const rect = alert.getBoundingClientRect();
       if (rect.bottom >= 0 && rect.top <= window.innerHeight) {
         return;
       }
-      alert.scrollIntoView({ block: 'nearest' });
+      scrollElementIntoView(alert);
     }
   }, [failure]);
   useEffect(
@@ -100,7 +108,12 @@ export function FailureAlert(props: {
     props.onRetry !== undefined ||
     scope !== undefined;
   return (
-    <div ref={alertRef} style={{ width: '100%' }}>
+    <div
+      ref={alertRef}
+      tabIndex={props.focusOnFailure === true ? -1 : undefined}
+      role={props.focusOnFailure === true ? 'alert' : undefined}
+      style={{ width: '100%' }}
+    >
       <Alert
         className={`lp-failure lp-failure--${tone}`}
         type={tone}

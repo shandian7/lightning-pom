@@ -311,6 +311,11 @@ const CODED = {
   ROLE_BUILTIN_IMMUTABLE: { kind: 'unknown', detail: 'failure.code.roleBuiltinImmutable' },
   ROLE_VERSION_CONFLICT: { kind: 'unknown', detail: 'failure.code.roleVersionConflict' },
   LAST_FULL_ROLE: { kind: 'forbidden', detail: 'failure.code.lastFullRole' },
+  PLATFORM_ADMIN_ALREADY_EXISTS: {
+    kind: 'unknown',
+    detail: 'failure.code.platformAdminAlreadyExists',
+  },
+  LAST_PLATFORM_ADMIN: { kind: 'forbidden', detail: 'failure.code.lastPlatformAdmin' },
   TENANT_EXISTS: { kind: 'unknown', detail: 'failure.code.tenantExists' },
   INVALID_REQUEST: { kind: 'unknown', detail: 'failure.code.invalidRequest' },
   INVITATION_INVALID: { kind: 'unknown', detail: 'failure.code.invitationInvalid' },
@@ -396,11 +401,7 @@ type DeliberatelyUnmappedCode =
   | 'ENROLLMENT_CODE_REJECTED'
   // Machine enrollment validates the presented SPKI before spending its code; this console never calls
   // that route, so the code travels in the contract without a screen-specific sentence here.
-  | 'INVALID_AGENT_PUBLIC_KEY'
-  // Platform-admin bootstrap/demotion still travels through org membership writes rather than the
-  // role editor; keep it registered until that screen owns the sentence.
-  | 'PLATFORM_ADMIN_ALREADY_EXISTS'
-  | 'LAST_PLATFORM_ADMIN';
+  | 'INVALID_AGENT_PUBLIC_KEY';
 /**
  * The reverse direction of the witness above, the one it lacked for a round: the generated list
  * growing a code this console neither maps nor registers used to compile clean and fall through to

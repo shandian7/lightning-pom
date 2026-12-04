@@ -13,7 +13,6 @@ import {
   Radio,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -36,6 +35,7 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
@@ -315,23 +315,27 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
           <span>{lastReadAt?.toLocaleString() ?? ''}</span>
         </Space>
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
-        {page?.records?.length === 0 ? <Empty description={t('pipelines.shares.empty')} /> : null}
-        <Table
+        <ReadableTable
+          tableId="pipeline-template-shares"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.shares.unread')} />}
+          emptyText={<Empty description={t('pipelines.shares.empty')} />}
           columns={columns}
           pagination={false}
-        />
-        <Pagination
-          current={current}
-          pageSize={size}
-          total={page?.total ?? 0}
-          showSizeChanger
-          onChange={(next, nextSize) => {
-            setCurrent(next);
-            setSize(nextSize);
-          }}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(next, nextSize) => {
+                setCurrent(next);
+                setSize(nextSize);
+              }}
+            />
+          }
         />
       </Space>
     </Card>

@@ -13,6 +13,7 @@ export const screensZh = {
   'system.agentUpgrade.to': '目标版本',
   'system.agentUpgrade.detail': '说明',
   'system.agentUpgrade.updated': '更新时间',
+  'system.agentUpgrade.empty': '还没有升级记录',
   'system.agentUpgrade.start': '开始升级',
   'system.agentUpgrade.semver': '版本必须形如 1.2.3',
   'system.backups.unread': '没读到备份列表',

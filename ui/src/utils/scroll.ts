@@ -10,9 +10,12 @@ export function scrollToTop(): void {
   window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
-export function scrollElementIntoView(element: Element | null): void {
+export function scrollElementIntoView(
+  element: Element | null,
+  options?: { block?: ScrollLogicalPosition; behavior?: ScrollBehavior },
+): void {
   element?.scrollIntoView({
-    block: 'nearest',
-    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    block: options?.block ?? 'nearest',
+    behavior: prefersReducedMotion() ? 'auto' : (options?.behavior ?? 'smooth'),
   });
 }

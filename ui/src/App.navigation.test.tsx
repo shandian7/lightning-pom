@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -30,10 +30,10 @@ let handler: Handler;
 const PERMISSIONS = {
   userId: 'u-1',
   tenantId: 't-1',
-  platformAdmin: false,
-  roles: [],
-  actions: [],
-  menus: ['agents', 'assets', 'scripts', 'builds', 'audit', 'org', 'me'],
+  platformAdmin: true,
+  roles: ['OWNER'],
+  actions: ['READ_PIPELINES', 'READ_PIPELINE_DETAILS', 'MANAGE_PIPELINES'],
+  menus: ['agents', 'assets', 'scripts', 'builds', 'pipelines', 'audit', 'org', 'me'],
   buttons: [],
   scopes: {},
 };
@@ -58,6 +58,10 @@ afterEach(() => {
 });
 
 /** A session that lands in the console, with the agents screen answering an empty list. */
+async function waitForTitle(title: string): Promise<void> {
+  await waitFor(() => expect(document.title).toContain(title));
+}
+
 const consoleSession = async (url: string): Promise<Response> => {
   if (url === '/api/v1/session') {
     return answered(200, PRINCIPAL);
@@ -91,6 +95,63 @@ describe('the tab fragment', () => {
     // The "my account" branch is the one screen that is not lazily loaded, so its identity card is the
     // evidence that the initial fragment selected it rather than leaving the console on agents.
     expect(await screen.findByText('已登录')).toBeTruthy();
+  });
+
+  it('names pipeline list, definition and run documents from the full fragment', async () => {
+    const pipelineSession = async (url: string): Promise<Response> => {
+      if (url === '/api/v1/session') return answered(200, PRINCIPAL);
+      if (url.startsWith('/api/v1/pipelines?')) {
+        return answered(200, { records: [], total: 0, size: 10, current: 1, pages: 0 });
+      }
+      if (url === '/api/v1/pipelines/pipe-1') {
+        return answered(200, {
+          id: 'pipe-1',
+          name: 'release',
+          description: '',
+          enabled: true,
+          definitionVersion: 1,
+          formatVersion: 2,
+          maxParallelStages: 8,
+          stages: [],
+          parameters: [],
+          concurrency: null,
+        });
+      }
+      if (url.includes('/triggers')) return answered(200, []);
+      if (url.includes('/revisions'))
+        return answered(200, { records: [], total: 0, size: 50, current: 1, pages: 0 });
+      if (url.includes('/chains') || url.includes('/runs?'))
+        return answered(200, { records: [], total: 0, size: 20, current: 1, pages: 0 });
+      if (url === '/api/v1/pipeline-runs/run-1') {
+        return answered(200, {
+          id: 'run-1',
+          runNo: 1,
+          definitionId: 'pipe-1',
+          definitionSnapshot: { name: 'release', stages: [] },
+          status: 'SUCCEEDED',
+          triggerSource: 'MANUAL',
+          startedAtEpochMillis: 1,
+          endedAtEpochMillis: 2,
+          stages: [],
+        });
+      }
+      if (url.includes('/stages') || url.includes('/artifacts')) return answered(200, []);
+      return answered(200, {});
+    };
+    handler = pipelineSession;
+    window.history.replaceState({}, '', '/#/pipelines/list/2/20/release');
+
+    render(<App />);
+    await screen.findByText(/没有名称包含「release」的流水线/);
+    expect(document.title).toContain('流水线 · LightningPom');
+
+    window.history.replaceState({}, '', '/#/pipelines/list/2/20/release/pipe-1');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitForTitle('流水线定义');
+
+    window.history.replaceState({}, '', '/#/pipelines/runs/pipe-1/run-1');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitForTitle('流水线运行');
   });
 
   it('falls back to the machines screen for a fragment no screen owns', async () => {

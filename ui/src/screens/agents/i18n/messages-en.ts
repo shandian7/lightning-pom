@@ -40,6 +40,7 @@ export const agentsEn = {
   'batch.cancelRequestedNo': 'No cancel requested',
   'batch.history': 'Batch history',
   'batch.historyEmpty': 'No batches yet',
+  'batch.targetsEmpty': 'This batch has no target machine yet',
   'batch.view': 'View',
   'batch.noTargets': 'No targets',
   'batch.targetAgent': 'Machine',

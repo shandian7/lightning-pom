@@ -1,5 +1,5 @@
 import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Agent } from '../../../api/api';
 import {
   createSwarmService,
@@ -9,6 +9,8 @@ import {
   type SwarmServiceView,
 } from '../../../api/api';
 import type { Reporter } from '../../../components/FailureAlert';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../../hooks/useDirtyClose';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t } from '../../../i18n/i18n';
 import { lines } from './swarmLines';
@@ -50,52 +52,67 @@ export function buildSpec(
   };
 }
 
+function editorValues(editing: SwarmServiceView | null): ServiceFormValues {
+  if (editing === null) {
+    return {
+      name: '',
+      mode: 'REPLICATED',
+      replicas: 1,
+      image: '',
+      hostname: '',
+      command: '',
+      args: '',
+      env: '',
+    };
+  }
+  const spec = editing.spec;
+  return {
+    name: spec?.name ?? editing.name,
+    mode: spec?.mode ?? (editing.mode === 'GLOBAL' ? 'GLOBAL' : 'REPLICATED'),
+    replicas: spec?.replicas ?? (editing.replicas > 0 ? editing.replicas : 1),
+    image: spec?.image ?? editing.image,
+    hostname: spec?.hostname ?? '',
+    command: (spec?.command ?? []).join('\n'),
+    args: (spec?.args ?? []).join('\n'),
+    env: (spec?.env ?? []).join('\n'),
+  };
+}
+
+function sameValues(draft: Partial<ServiceFormValues>, initial: ServiceFormValues): boolean {
+  return (Object.keys(initial) as (keyof ServiceFormValues)[]).every(
+    (key) => (draft[key] ?? '') === (initial[key] ?? ''),
+  );
+}
+
 export function ServiceEditor(props: {
   agent: Agent;
   open: boolean;
   editing: SwarmServiceView | null;
   report: Reporter;
   onClose: () => void;
-  onSaved: (failed: boolean) => void;
+  /** Called only after a successful write; a refusal keeps this drawer open with its draft. */
+  onSaved: () => void;
 }) {
   const { agent, editing, open } = props;
-  const onFailure = props.report('docker.swarm.editor');
+  const writeFailure = useLocalWriteFailure(props.report, 'docker.swarm.editor');
   const [form] = Form.useForm<ServiceFormValues>();
+  const draft = Form.useWatch([], form) as Partial<ServiceFormValues> | undefined;
   const [busy, setBusy] = useState(false);
   // GLOBAL runs one task per node, so a replica count is meaningless: buildSpec already forces 0, and the
   // field is disabled here so the operator is not invited to type a number that would be silently dropped.
   const mode = Form.useWatch('mode', form);
   const spec = editing?.spec ?? null;
   const editable = editing === null || (spec !== null && editing.version !== null);
+  const initial = useMemo(() => editorValues(editing), [editing]);
+  const dirty = open && draft !== undefined && !sameValues(draft, initial);
+  const requestClose = useDirtyClose(dirty, props.onClose);
 
   useEffect(() => {
     if (!open) {
       return;
     }
-    if (editing !== null) {
-      form.setFieldsValue({
-        name: spec?.name ?? editing.name,
-        mode: spec?.mode ?? (editing.mode === 'GLOBAL' ? 'GLOBAL' : 'REPLICATED'),
-        replicas: spec?.replicas ?? (editing.replicas > 0 ? editing.replicas : 1),
-        image: spec?.image ?? editing.image,
-        hostname: spec?.hostname ?? '',
-        command: (spec?.command ?? []).join('\n'),
-        args: (spec?.args ?? []).join('\n'),
-        env: (spec?.env ?? []).join('\n'),
-      });
-    } else {
-      form.setFieldsValue({
-        name: '',
-        mode: 'REPLICATED',
-        replicas: 1,
-        image: '',
-        hostname: '',
-        command: '',
-        args: '',
-        env: '',
-      });
-    }
-  }, [editing, form, open, spec]);
+    form.setFieldsValue(initial);
+  }, [form, initial, open]);
 
   const submit = useCallback(async () => {
     const values = await form.validateFields();
@@ -107,23 +124,22 @@ export function ServiceEditor(props: {
         : await updateSwarmService(agent.id, editing.id, editing.version, built);
     setBusy(false);
     if (isFailure(answer)) {
-      onFailure(answer);
-      props.onSaved(true);
+      writeFailure.note(answer);
       return;
     }
-    onFailure(null);
-    props.onSaved(false);
-  }, [agent.id, editing, form, onFailure, props, spec]);
+    writeFailure.note(null);
+    props.onSaved();
+  }, [agent.id, editing, form, props.onSaved, spec, writeFailure.note]);
 
   return (
     <Drawer
       title={editing === null ? t('docker.swarm.editor.create') : t('docker.swarm.editor.edit')}
       size={520}
       open={open}
-      onClose={props.onClose}
+      onClose={requestClose}
       extra={
         <Space>
-          <Button onClick={props.onClose}>{t('common.cancel')}</Button>
+          <Button onClick={requestClose}>{t('common.cancel')}</Button>
           <Can action="MANAGE_DOCKER_SWARM_SERVICE">
             <Button
               type="primary"
@@ -137,6 +153,7 @@ export function ServiceEditor(props: {
         </Space>
       }
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       {!editable ? (
         <Alert type="warning" showIcon title={t('docker.swarm.readbackMissing')} />
       ) : null}

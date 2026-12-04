@@ -17,6 +17,7 @@ import { ReadableTable } from '../../components/ReadableTable';
 import {
   createScriptTrigger,
   isFailure,
+  isScriptFailure,
   listAgents,
   listScriptTriggers,
   revokeScriptTrigger,
@@ -30,6 +31,7 @@ import {
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
@@ -44,8 +46,9 @@ import { Can } from '../../permissions/PermissionProvider';
  */
 export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
   const onRead = props.report('script-triggers');
-  // Minting and revoking a door are writes: their refusals still belong to the console's alert region.
-  const onWrite = props.report('script-trigger-write');
+  // Minting and revoking a door are writes, but their refusals belong beside this panel; the shared hook
+  // still escalates session-level failures to the shell.
+  const writeFailure = useLocalWriteFailure(props.report, 'script-trigger-write');
   const [rows, setRows] = useState<Page<ScriptTriggerView> | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [readFailures, setReadFailures] = useState<{ triggers?: Failure; agents?: Failure }>({});
@@ -105,17 +108,17 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
             : new Date(values.expiresAt).getTime(),
       });
       setBusy(null);
-      if (isFailure(answer)) {
-        onWrite(answer);
+      if (isScriptFailure(answer)) {
+        writeFailure.note(answer);
         return;
       }
-      onWrite(null);
+      writeFailure.note(null);
       setMinted({ name: answer.trigger.name, token: answer.token });
       setNotice(t('scripts.triggers.created', { name: answer.trigger.name }));
       form.resetFields();
       void reload();
     },
-    [form, onWrite, props.script.id, reload],
+    [form, writeFailure.note, props.script.id, reload],
   );
 
   const onRevoke = useCallback(
@@ -123,11 +126,11 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
       setBusy(`revoke:${trigger.id}`);
       const answer = await revokeScriptTrigger(props.script.id, trigger.id);
       setBusy(null);
-      if (isFailure(answer)) {
-        onWrite(answer);
+      if (isScriptFailure(answer)) {
+        writeFailure.note(answer);
         return;
       }
-      onWrite(null);
+      writeFailure.note(null);
       setNotice(
         t(answer.revoked ? 'scripts.triggers.revoked' : 'scripts.triggers.alreadyRevoked', {
           name: trigger.name,
@@ -135,7 +138,7 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
       );
       void reload();
     },
-    [onWrite, props.script.id, reload],
+    [writeFailure.note, props.script.id, reload],
   );
 
   const columns: TableProps<ScriptTriggerView>['columns'] = [
@@ -240,6 +243,8 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
           onClose={() => setFormError(null)}
         />
       ) : null}
+
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
 
       <Space size={8}>
         <Button

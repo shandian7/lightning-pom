@@ -62,6 +62,7 @@ export const meEn = {
   'who.explainer':
     'Machines, commands and aborts, the audit chain and the operations summary are all in the left-hand column; every one of them goes through the same contract (see docs/API.md).',
   'me.trailTitle': 'What the chain records about this account',
+  'me.trail.empty': 'No entry recorded for this account yet.',
   'me.trailAction': 'Action',
   'me.trailAt': 'When',
   'me.trailBy': 'By',

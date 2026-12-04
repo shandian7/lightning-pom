@@ -1,8 +1,10 @@
 import { Button, Drawer, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { createAlertRule, isFailure, updateAlertRule } from '../../api/api';
+import { createAlertRule, isFailure, unreachableFailure, updateAlertRule } from '../../api/api';
 import type { AlertChannelView, AlertRuleView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
 const RULE_TYPES = [
@@ -18,6 +20,113 @@ const RULE_TYPES = [
 
 const SEVERITIES = ['INFO', 'WARNING', 'CRITICAL'] as const;
 
+type RuleValues = {
+  name: string;
+  type: string;
+  severity: string;
+  enabled: boolean;
+  repeatMinutes: number;
+  resolveAfterClean: number;
+  notifyOnResolve: boolean;
+  staleMinutes?: number;
+  stalledMinutes?: number;
+  windowMinutes?: number;
+  failures?: number;
+  cpuPercent?: number;
+  memoryPercent?: number;
+  diskPercent?: number;
+  load1?: number;
+  ownerUserIds: string;
+  channelIds: string[];
+};
+
+function defaultValues(): RuleValues {
+  return {
+    name: '',
+    type: 'AGENT_STALE',
+    severity: 'WARNING',
+    enabled: true,
+    repeatMinutes: 60,
+    resolveAfterClean: 2,
+    notifyOnResolve: true,
+    staleMinutes: 15,
+    stalledMinutes: 30,
+    windowMinutes: 60,
+    failures: 1,
+    cpuPercent: 80,
+    memoryPercent: 85,
+    diskPercent: 90,
+    load1: 4,
+    ownerUserIds: '',
+    channelIds: [],
+  };
+}
+
+function storedValues(rule: AlertRuleView): RuleValues {
+  return {
+    ...defaultValues(),
+    name: rule.name,
+    type: rule.type,
+    severity: rule.severity,
+    enabled: rule.enabled,
+    repeatMinutes: rule.repeatMinutes,
+    resolveAfterClean: rule.resolveAfterClean,
+    notifyOnResolve: rule.notifyOnResolve,
+    staleMinutes: rule.params.staleMinutes,
+    stalledMinutes: rule.params.stalledMinutes,
+    windowMinutes: rule.params.windowMinutes,
+    failures: rule.params.failures,
+    cpuPercent: rule.params.cpuPercent,
+    memoryPercent: rule.params.memoryPercent,
+    diskPercent: rule.params.diskPercent,
+    load1: rule.params.load1,
+    ownerUserIds: rule.ownerUserIds.join(','),
+    channelIds: rule.channelIds,
+  };
+}
+
+/**
+ * Only fields the current rule type can submit count; hidden defaults must not make an edit dirty.
+ * The explicit order matters: antd registers watched keys in field-mount order, while the stored object
+ * has another order, so comparing raw JSON would call every untouched edit dirty.
+ */
+function submittedValues(values: Partial<RuleValues> | undefined): Partial<RuleValues> {
+  const type = values?.type;
+  const common: Partial<RuleValues> = {
+    name: values?.name,
+    type,
+    severity: values?.severity,
+    enabled: values?.enabled,
+    repeatMinutes: values?.repeatMinutes,
+    resolveAfterClean: values?.resolveAfterClean,
+    notifyOnResolve: values?.notifyOnResolve,
+    ownerUserIds: values?.ownerUserIds,
+    channelIds: values?.channelIds,
+  };
+  if (type === 'AGENT_STALE') return { ...common, staleMinutes: values?.staleMinutes };
+  if (type === 'TRANSFER_STALLED') return { ...common, stalledMinutes: values?.stalledMinutes };
+  if (type === 'BUILD_FAILED') {
+    return {
+      ...common,
+      windowMinutes: values?.windowMinutes,
+      failures: values?.failures,
+    };
+  }
+  if (type === 'AGENT_RESOURCE') {
+    return {
+      ...common,
+      cpuPercent: values?.cpuPercent,
+      memoryPercent: values?.memoryPercent,
+      diskPercent: values?.diskPercent,
+      load1: values?.load1,
+    };
+  }
+  if (type === 'TRANSFER_FAILED' || type === 'RELEASE_FAILED_OR_PARTIAL') {
+    return { ...common, windowMinutes: values?.windowMinutes };
+  }
+  return common;
+}
+
 export function RuleEditor(props: {
   open: boolean;
   editing: AlertRuleView | null;
@@ -26,61 +135,37 @@ export function RuleEditor(props: {
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const onFailure = props.report('alerts.rule');
-  const [form] = Form.useForm();
+  const writeFailure = useLocalWriteFailure(props.report, 'alerts.rule');
+  const [form] = Form.useForm<RuleValues>();
   const [busy, setBusy] = useState(false);
-  const type = Form.useWatch('type', form) as string | undefined;
+  const [draft, setDraft] = useState<Partial<RuleValues> | null>(null);
+  const type = draft?.type;
+  const initial = props.editing === null ? defaultValues() : storedValues(props.editing);
+  const dirty =
+    props.open &&
+    draft !== null &&
+    JSON.stringify(submittedValues(draft)) !== JSON.stringify(submittedValues(initial));
+  const requestClose = useDirtyClose(dirty, props.onClose);
 
   useEffect(() => {
     if (!props.open) {
+      setDraft(null);
       return;
     }
-    const rule = props.editing;
-    form.setFieldsValue(
-      rule === null
-        ? {
-            name: '',
-            type: 'AGENT_STALE',
-            severity: 'WARNING',
-            enabled: true,
-            repeatMinutes: 60,
-            resolveAfterClean: 2,
-            notifyOnResolve: true,
-            staleMinutes: 15,
-            stalledMinutes: 30,
-            windowMinutes: 60,
-            failures: 1,
-            cpuPercent: 80,
-            memoryPercent: 85,
-            diskPercent: 90,
-            load1: 4,
-            ownerUserIds: '',
-            channelIds: [],
-          }
-        : {
-            name: rule.name,
-            type: rule.type,
-            severity: rule.severity,
-            enabled: rule.enabled,
-            repeatMinutes: rule.repeatMinutes,
-            resolveAfterClean: rule.resolveAfterClean,
-            notifyOnResolve: rule.notifyOnResolve,
-            staleMinutes: rule.params.staleMinutes,
-            stalledMinutes: rule.params.stalledMinutes,
-            windowMinutes: rule.params.windowMinutes,
-            failures: rule.params.failures,
-            cpuPercent: rule.params.cpuPercent,
-            memoryPercent: rule.params.memoryPercent,
-            diskPercent: rule.params.diskPercent,
-            load1: rule.params.load1,
-            ownerUserIds: rule.ownerUserIds.join(','),
-            channelIds: rule.channelIds,
-          },
-    );
-  }, [props.editing, props.open, form]);
+    // Reset first: switching from edit to create must not retain a hidden field, a validation message or
+    // the previous visit's touched state. Snapshot only after this backfill. Reading the store directly
+    // also includes the conditional parameter field on the render where its Form.Item first mounts.
+    form.resetFields();
+    form.setFieldsValue(props.editing === null ? defaultValues() : storedValues(props.editing));
+    writeFailure.clear();
+    setDraft(form.getFieldsValue(true));
+  }, [props.editing, props.open, form, writeFailure.clear]);
 
   const submit = useCallback(async () => {
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (values === null) {
+      return;
+    }
     const params =
       values.type === 'AGENT_STALE'
         ? { staleMinutes: values.staleMinutes }
@@ -114,35 +199,46 @@ export function RuleEditor(props: {
       channelIds: values.channelIds,
     };
     setBusy(true);
-    const answer =
-      props.editing === null
-        ? await createAlertRule(body)
-        : await updateAlertRule(props.editing.id, body);
-    setBusy(false);
-    if (isFailure(answer)) {
-      onFailure(answer);
-      return;
+    try {
+      const answer =
+        props.editing === null
+          ? await createAlertRule(body)
+          : await updateAlertRule(props.editing.id, body);
+      if (isFailure(answer)) {
+        writeFailure.note(answer);
+        return;
+      }
+      writeFailure.note(null);
+      props.onSaved();
+    } catch (cause) {
+      writeFailure.note(unreachableFailure(cause));
+    } finally {
+      setBusy(false);
     }
-    onFailure(null);
-    props.onSaved();
-  }, [form, onFailure, props]);
+  }, [form, props, writeFailure.note]);
 
   return (
     <Drawer
       title={props.editing === null ? t('alerts.action.create') : t('alerts.action.edit')}
       size={520}
       open={props.open}
-      onClose={props.onClose}
+      onClose={requestClose}
       extra={
         <Space>
-          <Button onClick={props.onClose}>{t('common.cancel')}</Button>
+          <Button onClick={requestClose}>{t('common.cancel')}</Button>
           <Button type="primary" loading={busy} onClick={() => void submit()}>
             {t('alerts.save')}
           </Button>
         </Space>
       }
     >
-      <Form form={form} layout="vertical">
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
+      <Form
+        form={form}
+        layout="vertical"
+        disabled={busy}
+        onValuesChange={(_, values) => setDraft(values)}
+      >
         <Form.Item name="name" label={t('alerts.column.name')} rules={[{ required: true }]}>
           <Input />
         </Form.Item>

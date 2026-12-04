@@ -26,11 +26,10 @@ import {
   Result,
   Space,
   Switch,
-  Table,
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   copyPipeline,
@@ -55,7 +54,7 @@ import {
 } from '../api/api';
 import type { Reporter } from '../components/FailureAlert';
 import { InlineFailures } from '../components/InlineFailures';
-import { ListSkeleton } from '../components/ListSkeleton';
+import { ReadableTable } from '../components/ReadableTable';
 import { escalatedFailure } from '../components/failurePolicy';
 import { t } from '../i18n/i18n';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
@@ -72,6 +71,59 @@ import { PipelineRunDetail } from './pipeline/PipelineRunDetail';
 import { PipelineStatusTag } from './pipeline/PipelineStatusTag';
 import { PipelineTemplates } from './pipeline/PipelineTemplates';
 import { PipelineTriggers } from './pipeline/PipelineTriggers';
+
+const RETURN_CONTEXT_KEY = 'lp-pipelines-return-context';
+
+type ReturnContext = {
+  prefix: string;
+  id: string;
+  scrollTop: number;
+};
+
+function rememberReturnContext(prefix: string, id: string): void {
+  try {
+    sessionStorage.setItem(
+      RETURN_CONTEXT_KEY,
+      JSON.stringify({
+        prefix,
+        id,
+        scrollTop:
+          document.querySelector<HTMLElement>('.lp-page')?.scrollTop ??
+          document.querySelector<HTMLElement>('.lp-content')?.scrollTop ??
+          0,
+      } satisfies ReturnContext),
+    );
+  } catch {
+    // A private-mode tab cannot use sessionStorage; the route context is still preserved.
+  }
+}
+
+function readReturnContext(): ReturnContext | null {
+  try {
+    const raw = sessionStorage.getItem(RETURN_CONTEXT_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as Partial<ReturnContext>;
+    if (
+      typeof parsed.prefix !== 'string' ||
+      typeof parsed.id !== 'string' ||
+      typeof parsed.scrollTop !== 'number'
+    ) {
+      sessionStorage.removeItem(RETURN_CONTEXT_KEY);
+      return null;
+    }
+    return parsed as ReturnContext;
+  } catch {
+    return null;
+  }
+}
+
+function clearReturnContext(): void {
+  try {
+    sessionStorage.removeItem(RETURN_CONTEXT_KEY);
+  } catch {
+    // Storage can be unavailable; focus restoration simply has no bookmark to consume.
+  }
+}
 
 function positiveSegment(value: string | undefined, fallback: number): number {
   const parsed = Number(value);
@@ -98,6 +150,7 @@ export function PipelinesScreen(props: { report: Reporter }) {
   const listSize = listRoute ? positiveSegment(segments[3], DEFAULT_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
   const listName = listRoute ? decodeListName(segments[4]) : '';
   const listPrefix = listRoute ? `list/${listCurrent}/${listSize}/${encodeListName(listName)}` : '';
+  const listContext = `list/${listCurrent}/${listSize}/${encodeListName(listName)}`;
   const runRoute = !listRoute && segments[1] === 'runs';
   const templateRoute = !listRoute && segments[1] === 'templates';
   const admissionRoute = !listRoute && segments[1] === 'admission';
@@ -158,8 +211,8 @@ export function PipelinesScreen(props: { report: Reporter }) {
       <PipelineDefinitionDetail
         id={definitionId}
         report={props.report}
-        onBack={() => navigate(listPrefix)}
-        onOpen={(id) => navigate(listPrefix.length > 0 ? `${listPrefix}/${id}` : id)}
+        onBack={() => navigate(listRoute ? listPrefix : '')}
+        onOpen={(id) => navigate(listRoute ? `${listPrefix}/${id}` : id)}
         onRun={(id) =>
           navigate(
             listPrefix.length > 0
@@ -179,18 +232,13 @@ export function PipelinesScreen(props: { report: Reporter }) {
       size={listSize}
       name={listName}
       listPrefix={listPrefix}
+      listContext={listContext}
       onPageChange={(next, nextSize) =>
         navigate(`list/${next}/${nextSize}/${encodeListName(listName)}`, true)
       }
       onNameChange={(next) => navigate(`list/1/${listSize}/${encodeListName(next)}`, true)}
-      onOpen={(id) => navigate(listPrefix.length > 0 ? `${listPrefix}/${id}` : id)}
-      onOpenRun={(definitionId, runId) =>
-        navigate(
-          listPrefix.length > 0
-            ? `${listPrefix}/${definitionId}/${runId}`
-            : `runs/${definitionId}/${runId}`,
-        )
-      }
+      onOpen={(id) => navigate(`${listContext}/${id}`)}
+      onOpenRun={(definitionId, runId) => navigate(`${listContext}/${definitionId}/${runId}`)}
       onOpenTemplates={() => navigate('templates')}
       onOpenGrants={() => navigate('grants')}
       onOpenAdmission={() => navigate('admission')}
@@ -204,6 +252,7 @@ function PipelineList(props: {
   size: number;
   name: string;
   listPrefix: string;
+  listContext: string;
   onPageChange: (current: number, size: number) => void;
   onNameChange: (name: string) => void;
   onOpen: (id: string) => void;
@@ -219,6 +268,38 @@ function PipelineList(props: {
   const [readFailure, setReadFailure] = useState<Failure | null>(null);
   const [page, setPage] = useState<Page<PipelineDefinitionSummaryView> | null>(null);
   const { current, size, name } = props;
+  // Opening a row unmounts this list; the fragment keeps page/filter, and this bookmark restores the
+  // scroll position and puts focus back on the same row's Detail control. Consume it only once the row
+  // exists: the first paint can still be a skeleton or a previous page while the answer is in flight.
+  useEffect(() => {
+    if (page === null) return;
+    const target = readReturnContext();
+    const prefix = props.listPrefix || props.listContext;
+    // Browser Back/Forward restores focus itself. A forward navigation has usually already restored the
+    // button and consumed the bookmark; do not steal focus again from the history-restored element.
+    if (target === null || target.prefix !== prefix) return;
+    let frame = 0;
+    let cancelled = false;
+    const restore = () => {
+      if (cancelled) return;
+      const button = document.querySelector<HTMLElement>(`[data-pipeline-return="${target.id}"]`);
+      if (button) {
+        const scroller =
+          document.querySelector<HTMLElement>('.lp-page') ??
+          document.querySelector<HTMLElement>('.lp-content');
+        if (scroller) scroller.scrollTop = target.scrollTop;
+        if (!button.matches(':focus')) button.focus({ preventScroll: true });
+        clearReturnContext();
+        return;
+      }
+      frame = requestAnimationFrame(restore);
+    };
+    frame = requestAnimationFrame(restore);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [page, props.listPrefix, props.listContext]);
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<PipelineDefinitionView | 'new' | null>(null);
   const [copying, setCopying] = useState<PipelineDefinitionSummaryView | null>(null);
@@ -333,6 +414,9 @@ function PipelineList(props: {
           <Switch
             checked={row.enabled}
             disabled={busy === row.id}
+            aria-label={t(row.enabled ? 'pipelines.disableNamed' : 'pipelines.enableNamed', {
+              name: row.name,
+            })}
             onChange={() => void toggle(row)}
           />
         </Can>
@@ -371,7 +455,15 @@ function PipelineList(props: {
         return (
           <Space wrap>
             <Can action="READ_PIPELINE_DETAILS">
-              <Button onClick={() => props.onOpen(row.id)}>{t('common.detail')}</Button>
+              <Button
+                data-pipeline-return={row.id}
+                onClick={() => {
+                  rememberReturnContext(props.listPrefix || props.listContext, row.id);
+                  props.onOpen(row.id);
+                }}
+              >
+                {t('common.detail')}
+              </Button>
             </Can>
             <Can action="RUN_PIPELINES">
               <Button
@@ -464,22 +556,29 @@ function PipelineList(props: {
             />
           </Space>
         </div>
-        {/* The first read in flight is a skeleton, not a spinner over an empty table that reads as "no
-            pipelines yet" before the answer has landed. When the answer lands empty, the table's own
-            empty slot carries the sentence - one illustration, not two stacked. */}
-        {loading && page === null ? (
-          <ListSkeleton />
-        ) : (
-          <Table
-            rowKey="id"
-            loading={loading}
-            dataSource={page?.records ?? []}
-            columns={columns}
-            pagination={false}
-            locale={{ emptyText: t('pipelines.empty') }}
-            caption={<span className="lp-visually-hidden">{t('pipelines.title')}</span>}
-          />
-        )}
+        <ReadableTable
+          tableId="pipelines-definitions"
+          rowKey="id"
+          size="small"
+          loading={loading}
+          reading={page?.records ?? null}
+          columns={columns}
+          pagination={false}
+          tableLabelKey="pipelines.title"
+          unreadText={t('pipelines.list.unread')}
+          emptyText={
+            name.trim().length > 0 ? (
+              <Space orientation="vertical" size={8}>
+                <Typography.Text>{t('pipelines.list.filterEmpty', { name })}</Typography.Text>
+                <Button size="small" onClick={() => props.onNameChange('')}>
+                  {t('common.clearFilter')}
+                </Button>
+              </Space>
+            ) : (
+              <Typography.Text>{t('pipelines.empty')}</Typography.Text>
+            )
+          }
+        />
         <Space>
           <Pagination
             current={current}
@@ -545,6 +644,14 @@ function PipelineDefinitionDetail(props: {
   const [definition, setDefinition] = useState<PipelineDefinitionView | null>(null);
   const [history, setHistory] = useState<PipelineRunSummaryView[]>([]);
   const [loading, setLoading] = useState(true);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const title = definition?.name ?? props.id;
+  const definitionId = definition?.id ?? null;
+  useEffect(() => {
+    // A background refresh replaces the definition object; only the first arrival or a route change
+    // should move focus to the title, not every poll.
+    if (definitionId !== null) titleRef.current?.focus({ preventScroll: true });
+  }, [definitionId]);
   const [editor, setEditor] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateName, setTemplateName] = useState('');
@@ -660,7 +767,9 @@ function PipelineDefinitionDetail(props: {
           <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
             {t('pipelines.title')}
           </Button>
-          <Typography.Title level={3}>{definition?.name ?? props.id}</Typography.Title>
+          <Typography.Title level={3} tabIndex={-1} ref={titleRef} aria-label={title}>
+            {title}
+          </Typography.Title>
           {/* The header keeps one primary action (run) and the routine edit. Export/import/template are
               occasional, so they live behind one named More menu instead of competing with run. */}
           <Dropdown
@@ -803,10 +912,12 @@ function PipelineDefinitionDetail(props: {
           </Card>
         ))}
         <Typography.Title level={4}>{t('pipelines.history')}</Typography.Title>
-        <Table
+        <ReadableTable
+          tableId="pipeline-history"
           rowKey="runNo"
           loading={loading}
-          dataSource={history}
+          reading={history}
+          emptyText={t('pipelines.history.empty')}
           columns={[
             { title: t('pipelines.runNo'), dataIndex: 'runNo' },
             {

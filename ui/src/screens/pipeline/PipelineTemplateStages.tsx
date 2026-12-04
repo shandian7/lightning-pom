@@ -7,19 +7,14 @@ import {
   Collapse,
   Input,
   Modal,
-  Popconfirm,
-  Select,
   Space,
-  Switch,
   Typography,
 } from 'antd';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   createPipelineTemplate,
   isFailure,
   updatePipelineTemplate,
-  type PipelineFailurePolicy,
-  type PipelineRunIf,
   type PipelineStageConfig,
   type PipelineStageKind,
   type PipelineStageWrite,
@@ -27,10 +22,11 @@ import {
   type PipelineTemplateWrite,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { useModalDrag } from '../../hooks/useModalDrag';
 import { t } from '../../i18n/i18n';
-import { formatDurationSeconds } from '../../utils/time';
-import { failurePolicyKey, runIfKey, stageKindKey } from './i18n/labels';
+import { StageDeleteButton, StageEditorFields, stageKindOptions } from './StageEditorFields';
 import {
   StageConfigEditor,
   StageOrchestrationEditor,
@@ -45,6 +41,14 @@ function writableStages(stages: PipelineTemplateView['stages']): PipelineStageWr
     configVersion: stage.configVersion ?? 1,
     config: { ...stage.config },
   }));
+}
+
+function templateDraft(initial: PipelineTemplateView | null) {
+  return {
+    name: initial?.name ?? '',
+    description: initial?.description ?? '',
+    stages: initial ? writableStages(initial.stages) : [newStage()],
+  };
 }
 
 /** The same per-kind defaults the pipeline editor seeds, so switching a template stage's kind does not
@@ -102,26 +106,21 @@ export function PipelineTemplateEditorDialog(props: {
   onSaved: () => void;
   report: Reporter;
 }) {
-  const writeFailure = props.report('pipeline-templates-write');
+  const writeFailure = useLocalWriteFailure(props.report, 'pipeline-templates-write');
   const { message } = AntApp.useApp();
-  const [name, setName] = useState(props.initial?.name ?? '');
-  const [description, setDescription] = useState(props.initial?.description ?? '');
-  const [stages, setStages] = useState<PipelineStageWrite[]>(() =>
-    props.initial ? writableStages(props.initial.stages) : [newStage()],
-  );
+  const initialDraft = useRef(templateDraft(props.initial));
+  const initialSnapshot = useRef(JSON.stringify(initialDraft.current)).current;
+  const [name, setName] = useState(initialDraft.current.name);
+  const [description, setDescription] = useState(initialDraft.current.description);
+  const [stages, setStages] = useState<PipelineStageWrite[]>(initialDraft.current.stages);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const dirty = JSON.stringify({ name, description, stages }) !== initialSnapshot;
+  const requestClose = useDirtyClose(dirty, props.onCancel);
   const { style, handleProps } = useModalDrag();
   const formatVersion = props.initial?.formatVersion ?? 2;
 
-  const kindOptions = [
-    { value: 'BUILD', label: t(stageKindKey('BUILD')) },
-    { value: 'SCRIPT', label: t(stageKindKey('SCRIPT')) },
-    { value: 'RELEASE', label: t(stageKindKey('RELEASE')) },
-    { value: 'NOTIFY', label: t(stageKindKey('NOTIFY')) },
-    { value: 'APPROVAL', label: t(stageKindKey('APPROVAL')) },
-    { value: 'PIPELINE', label: t(stageKindKey('PIPELINE')) },
-  ];
+  const kindOptions = stageKindOptions();
 
   const save = async () => {
     setBusy(true);
@@ -145,12 +144,12 @@ export function PipelineTemplateEditorDialog(props: {
         })
       : await createPipelineTemplate(body);
     setBusy(false);
-    // A failure carries the machine code; the screen's own failure slot shows it and the modal stays open.
+    // A refusal belongs to this open editor: the draft and its stage list stay mounted.
     if (isFailure(answer)) {
-      writeFailure(answer);
+      writeFailure.note(answer);
       return;
     }
-    writeFailure(null);
+    writeFailure.note(null);
     props.onSaved();
   };
 
@@ -212,10 +211,11 @@ export function PipelineTemplateEditorDialog(props: {
       width={1200}
       style={style}
       onOk={() => void save()}
-      onCancel={props.onCancel}
+      onCancel={requestClose}
       confirmLoading={busy}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
         {error ? <Alert type="error" title={error} /> : null}
         <Space.Compact block>
           <Space.Addon>{t('common.name')}</Space.Addon>
@@ -240,102 +240,30 @@ export function PipelineTemplateEditorDialog(props: {
           return (
             <Card
               key={`${stage.stageKey}-${stage.kind}`}
+              data-stage-editor-key={stage.stageKey}
               size="small"
               title={`${index + 1}. ${stage.stageKey || t('pipelines.stageUnnamed')}`}
               extra={
-                <Popconfirm
-                  title={t('pipelines.stageDeleteTitle', { key: stage.stageKey })}
-                  description={
-                    dependentCount > 0
-                      ? t('pipelines.stageDeleteBody', { count: dependentCount })
-                      : t('pipelines.stageDeleteClean')
-                  }
-                  okText={t('common.delete')}
-                  cancelText={t('common.cancel')}
-                  okButtonProps={{ danger: true }}
-                  onConfirm={() => removeStage(index)}
-                >
-                  <Button danger>{t('common.delete')}</Button>
-                </Popconfirm>
+                <StageDeleteButton
+                  stage={stage}
+                  dependentCount={dependentCount}
+                  onDelete={() => removeStage(index)}
+                />
               }
             >
               <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-                <Space wrap>
-                  <Space.Compact>
-                    <Space.Addon>{t('pipelines.stageKey')}</Space.Addon>
-                    <Input
-                      aria-label={t('pipelines.stageKey')}
-                      value={stage.stageKey}
-                      onChange={(event) => updateStage(index, { stageKey: event.target.value })}
-                    />
-                  </Space.Compact>
-                  <Select
-                    aria-label={t('pipelines.kind')}
-                    value={stage.kind}
-                    options={kindOptions}
-                    style={{ minWidth: 150 }}
-                    popupMatchSelectWidth={false}
-                    onChange={(kind) =>
-                      updateStage(index, {
-                        kind: kind as PipelineStageKind,
-                        config: emptyConfig(
-                          kind as PipelineStageKind,
-                          props.references,
-                        ) as PipelineStageConfig,
-                      })
-                    }
-                  />
-                  <Select
-                    aria-label={t('pipelines.failurePolicy')}
-                    value={stage.failurePolicy ?? 'STOP'}
-                    style={{ minWidth: 180 }}
-                    popupMatchSelectWidth={false}
-                    options={[
-                      { value: 'STOP', label: t(failurePolicyKey('STOP')) },
-                      { value: 'CONTINUE', label: t(failurePolicyKey('CONTINUE')) },
-                    ]}
-                    onChange={(failurePolicy) =>
-                      updateStage(index, {
-                        failurePolicy: failurePolicy as PipelineFailurePolicy,
-                      })
-                    }
-                  />
-                  <Select
-                    aria-label={t('pipelines.runIf')}
-                    value={stage.runIf ?? 'ON_SUCCESS'}
-                    style={{ minWidth: 160 }}
-                    popupMatchSelectWidth={false}
-                    options={[
-                      { value: 'ON_SUCCESS', label: t(runIfKey('ON_SUCCESS')) },
-                      { value: 'ON_FAILURE', label: t(runIfKey('ON_FAILURE')) },
-                      { value: 'ALWAYS', label: t(runIfKey('ALWAYS')) },
-                    ]}
-                    onChange={(runIf) => updateStage(index, { runIf: runIf as PipelineRunIf })}
-                  />
-                  <Space.Compact>
-                    <Space.Addon>{t('pipelines.timeout')}</Space.Addon>
-                    <Input
-                      aria-label={t('pipelines.timeout')}
-                      type="number"
-                      value={stage.timeoutSeconds ?? 2100}
-                      onChange={(event) =>
-                        updateStage(index, {
-                          timeoutSeconds: Number(event.target.value),
-                        })
-                      }
-                    />
-                  </Space.Compact>
-                  <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
-                    {t('pipelines.approxDuration', {
-                      duration: formatDurationSeconds(stage.timeoutSeconds ?? 0),
-                    })}
-                  </Typography.Text>
-                  <Switch
-                    aria-label={t('pipelines.enabled')}
-                    checked={stage.enabled}
-                    onChange={(value) => updateStage(index, { enabled: value })}
-                  />
-                </Space>
+                <StageEditorFields
+                  stage={{ ...stage, timeoutSeconds: stage.timeoutSeconds ?? 2100 }}
+                  index={index}
+                  kindOptions={kindOptions}
+                  updateStage={updateStage}
+                  onKindChange={(kind) =>
+                    updateStage(index, {
+                      kind,
+                      config: emptyConfig(kind, props.references) as PipelineStageConfig,
+                    })
+                  }
+                />
                 <StageConfigEditor
                   stage={stage}
                   index={index}

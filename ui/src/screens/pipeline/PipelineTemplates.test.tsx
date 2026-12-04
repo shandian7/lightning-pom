@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionView } from '../../api/api';
@@ -126,6 +126,7 @@ beforeEach(() => {
       }
       if (text.startsWith('/api/v1/pipelines?'))
         return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+      if (text === '/api/v1/platform/tenants') return json([]);
       if (text.startsWith('/api/v1/pipeline-template-shares?'))
         return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
       if (text.startsWith('/api/v1/pipeline-templates?'))
@@ -286,6 +287,73 @@ describe('pipeline templates', () => {
     );
   });
 
+  it('keeps a refused template save local and preserves the edited name', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text === '/api/v1/pipeline-templates/template-1' && init?.method === 'GET') {
+          return json(TEMPLATE);
+        }
+        if (text === '/api/v1/pipeline-templates/template-1' && init?.method === 'PUT') {
+          return json({ error: 'version moved', code: 'CONFLICT' }, 409);
+        }
+        if (text.startsWith('/api/v1/pipeline-templates?')) {
+          return json({ records: [TEMPLATE], total: 1, size: 10, current: 1, pages: 1 });
+        }
+        if (text.startsWith('/api/v1/pipeline-template-shares?')) {
+          return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+        }
+        if (
+          text.startsWith('/api/v1/build-configs?') ||
+          text.startsWith('/api/v1/scripts?') ||
+          text.startsWith('/api/v1/agents?') ||
+          text.startsWith('/api/v1/alert-channels?') ||
+          text.startsWith('/api/v1/assets?') ||
+          text.startsWith('/api/v1/tenants/members?') ||
+          text.startsWith('/api/v1/pipelines?')
+        ) {
+          return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
+        }
+        if (text === '/api/v1/platform/tenants') return json([]);
+        return json(TEMPLATE);
+      }),
+    );
+    renderTemplates();
+    await screen.findByText('release-template');
+    await userEvent.click(screen.getByRole('button', { name: /详\s*情/ }));
+    const dialog = await screen.findByRole('dialog');
+    const name = dialog.querySelector('input') as HTMLInputElement;
+    fireEvent.change(name, { target: { value: 'release-template-unsaved' } });
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement,
+    );
+
+    expect(
+      await within(dialog).findByText('这个对象在你读取之后被人改过，刷新后再试'),
+    ).toBeTruthy();
+    expect(screen.getByDisplayValue('release-template-unsaved')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('asks before discarding a dirty template draft', async () => {
+    renderTemplates();
+    await screen.findByText('release-template');
+    await userEvent.click(screen.getByRole('button', { name: /新建模板/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
+      target: { value: 'unsaved-template' },
+    });
+    await userEvent.click(
+      dialog.querySelector('.ant-modal-footer .ant-btn:not(.ant-btn-primary)') as HTMLElement,
+    );
+
+    expect((await screen.findAllByText('这份编辑还没有保存')).length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole('button', { name: '再想想' }));
+    expect(screen.getByDisplayValue('unsaved-template')).toBeTruthy();
+  });
+
   it('deletes a local template after confirmation', async () => {
     renderTemplates();
     await screen.findByText('release-template');
@@ -380,6 +448,20 @@ describe('pipeline templates', () => {
             return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
           }
           return json({ records: [TEMPLATE], total: 1, size: 10, current: 1, pages: 1 });
+        }
+        if (
+          text.startsWith('/api/v1/scripts?') ||
+          text.startsWith('/api/v1/agents?') ||
+          text.startsWith('/api/v1/alert-channels?') ||
+          text.startsWith('/api/v1/assets?') ||
+          text.startsWith('/api/v1/tenants/members?') ||
+          text.startsWith('/api/v1/build-configs?') ||
+          text.startsWith('/api/v1/pipelines?') ||
+          text === '/api/v1/platform/tenants'
+        ) {
+          return text === '/api/v1/platform/tenants'
+            ? json([])
+            : json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
         }
         return json(TEMPLATE);
       }),

@@ -13,7 +13,6 @@ import {
   Select,
   Space,
   Switch,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -38,7 +37,10 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
@@ -89,6 +91,22 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
   const [scopes, setScopes] = useState<PipelineGrantScope[]>(['TRIGGER']);
   const [expiresInHours, setExpiresInHours] = useState<number | null>(null);
   const [enabled, setEnabled] = useState(true);
+  const createWrite = useLocalWriteFailure(props.report, 'pipeline-grants-create');
+  const createDirty =
+    creating &&
+    (counterpartyTenantId.trim().length > 0 ||
+      upstreamDefinitionId.trim().length > 0 ||
+      downstreamDefinitionId.trim().length > 0 ||
+      expiresInHours !== null ||
+      formDirection !== direction ||
+      !enabled ||
+      scopes.length !== 1 ||
+      scopes[0] !== 'TRIGGER');
+  const closeCreate = useCallback(() => {
+    createWrite.clear();
+    setCreating(false);
+  }, [createWrite.clear]);
+  const requestCloseCreate = useDirtyClose(createDirty, closeCreate);
   // The side of the grant that lives in this tenant is picked from its own catalogue; the counterparty's
   // side cannot be listed and stays an input.
   const [definitions, setDefinitions] = useState<PipelineDefinitionSummaryView[]>([]);
@@ -137,6 +155,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
   });
 
   const open = () => {
+    createWrite.clear();
     setFormDirection(direction);
     setCounterpartyTenantId('');
     setUpstreamDefinitionId('');
@@ -168,8 +187,11 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
     setBusy('create');
     const answer = await createPipelineGrant(body);
     setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
+    if (isFailure(answer)) {
+      createWrite.note(answer);
+      return;
+    }
+    createWrite.note(null);
     setCreating(false);
     await reload();
   };
@@ -310,35 +332,38 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
         </Space>
         <Typography.Text type="secondary">{t('pipelines.grants.description')}</Typography.Text>
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
-        {page && page.records.length === 0 ? (
-          <Empty description={t('pipelines.grants.empty')} />
-        ) : null}
-        <Table
+        <ReadableTable
+          tableId="pipeline-grants"
           rowKey="id"
           loading={loading}
-          dataSource={page?.records ?? []}
+          reading={page?.records ?? null}
+          unreadText={<Empty description={t('pipelines.grants.unread')} />}
+          emptyText={<Empty description={t('pipelines.grants.empty')} />}
           columns={columns}
           pagination={false}
-        />
-        <Pagination
-          current={current}
-          pageSize={size}
-          total={page?.total ?? 0}
-          showSizeChanger
-          onChange={(next, nextSize) => {
-            setCurrent(next);
-            setSize(nextSize);
-          }}
+          toolbarExtra={
+            <Pagination
+              current={current}
+              pageSize={size}
+              total={page?.total ?? 0}
+              showSizeChanger
+              onChange={(next, nextSize) => {
+                setCurrent(next);
+                setSize(nextSize);
+              }}
+            />
+          }
         />
         <Modal
           title={t('pipelines.grants.create')}
           open={creating}
           onOk={() => void submit()}
-          onCancel={() => setCreating(false)}
+          onCancel={requestCloseCreate}
           confirmLoading={busy === 'create'}
           okButtonProps={{ disabled: !canSubmit }}
         >
           <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+            <LocalWriteFailure failure={createWrite.failure} onClose={createWrite.clear} />
             <label htmlFor="grant-direction">
               {t('pipelines.grants.direction')}
               <Select

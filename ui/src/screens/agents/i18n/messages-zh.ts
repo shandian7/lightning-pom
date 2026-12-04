@@ -37,6 +37,7 @@ export const agentsZh = {
   'batch.cancelRequestedNo': '未请求取消',
   'batch.history': '批次历史',
   'batch.historyEmpty': '还没有批次',
+  'batch.targetsEmpty': '这次批次还没有目标机器',
   'batch.view': '查看',
   'batch.noTargets': '没有目标',
   'batch.targetAgent': '机器',

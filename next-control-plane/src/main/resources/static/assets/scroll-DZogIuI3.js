@@ -1,1 +1,0 @@
-function e(){return typeof window.matchMedia==`function`&&window.matchMedia(`(prefers-reduced-motion: reduce)`).matches}function t(){window.scrollTo({top:0,behavior:e()?`auto`:`smooth`})}function n(t){t?.scrollIntoView({block:`nearest`,behavior:e()?`auto`:`smooth`})}export{t as n,n as t};

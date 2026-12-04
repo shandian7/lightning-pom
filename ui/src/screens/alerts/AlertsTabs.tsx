@@ -122,7 +122,20 @@ export function AlertsTabs(props: {
                 loading={props.events === null}
                 reading={props.events?.records ?? null}
                 unreadText={t('alerts.events.unread')}
-                emptyText={t('alerts.events.empty')}
+                emptyText={
+                  props.eventRule !== null &&
+                  props.events !== null &&
+                  props.events.records.length === 0 ? (
+                    <Space orientation="vertical" size={8}>
+                      <Typography.Text>{t('alerts.events.filterNoMatch')}</Typography.Text>
+                      <Button size="small" onClick={() => props.onEventRuleChange(null)}>
+                        {t('common.clearFilter')}
+                      </Button>
+                    </Space>
+                  ) : (
+                    t('alerts.events.empty')
+                  )
+                }
                 columns={props.eventColumns}
                 pagination={false}
                 scroll={{ x: 1080 }}

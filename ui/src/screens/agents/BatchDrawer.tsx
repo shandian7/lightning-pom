@@ -9,7 +9,6 @@ import {
   InputNumber,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -32,6 +31,9 @@ import {
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { ReadableTable } from '../../components/ReadableTable';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
@@ -97,6 +99,19 @@ export function buildBatchDispatch(agents: Agent[], values: DispatchForm): Comma
   };
 }
 
+/** Only the fields dispatch reads participate in the draft comparison. */
+function dispatchSnapshot(values: Partial<DispatchForm> | undefined): string {
+  return JSON.stringify({
+    scriptId: values?.scriptId ?? '',
+    concurrency: values?.concurrency === undefined ? 4 : values.concurrency,
+    timeoutMinutes: values?.timeoutMinutes === undefined ? 5 : values.timeoutMinutes,
+    variables: values?.variables ?? [],
+    secrets: values?.secrets ?? [],
+  });
+}
+
+const INITIAL_DISPATCH_SNAPSHOT = dispatchSnapshot(undefined);
+
 export function BatchDrawer(props: {
   open: boolean;
   agents: Agent[];
@@ -106,11 +121,17 @@ export function BatchDrawer(props: {
   report: Reporter;
 }) {
   const onFailure = props.report('batch');
+  const writeFailure = useLocalWriteFailure(props.report, 'batch-write');
   // The reporter is a fresh closure on every render in the host component, so an effect that lists it as a
   // dependency re-runs the load on each reading and never settles. The callback is read through a ref
   // instead: the load still happens once per open, and a new reporter is picked up without re-triggering it.
   const onFailureRef = useRef(onFailure);
   onFailureRef.current = onFailure;
+  const [form] = Form.useForm<DispatchForm>();
+  const watched = Form.useWatch([], form);
+  const [savedSnapshot, setSavedSnapshot] = useState(INITIAL_DISPATCH_SNAPSHOT);
+  const dirty = props.open && dispatchSnapshot(watched) !== savedSnapshot;
+  const requestClose = useDirtyClose(dirty, props.onClose);
   const [scripts, setScripts] = useState<ScriptView[] | null>(null);
   const [batch, setBatch] = useState<CommandBatchView | null>(null);
   const batchIdRef = useRef<string | null>(null);
@@ -135,6 +156,9 @@ export function BatchDrawer(props: {
     if (!props.open) {
       return;
     }
+    form.resetFields();
+    setSavedSnapshot(INITIAL_DISPATCH_SNAPSHOT);
+    writeFailure.clear();
     setBatch(null);
     setNotice(null);
     void reloadHistory();
@@ -147,7 +171,7 @@ export function BatchDrawer(props: {
       onFailureRef.current(null);
       setScripts(answer.records);
     })();
-  }, [props.open, reloadHistory]);
+  }, [form, props.open, reloadHistory, writeFailure.clear]);
 
   // The running batch is polled, not streamed: the same one-second cadence the single-command result uses.
   const batchId = batch?.id ?? null;
@@ -222,14 +246,15 @@ export function BatchDrawer(props: {
       const answer = await dispatchCommandBatch(buildBatchDispatch(props.agents, values));
       setDispatching(false);
       if (isFailure(answer)) {
-        onFailureRef.current(answer);
+        writeFailure.note(answer);
         return;
       }
-      onFailureRef.current(null);
+      writeFailure.note(null);
+      setSavedSnapshot(dispatchSnapshot(values));
       const view = await getCommandBatch(answer.id);
       if (view === null || isFailure(view)) {
         if (view !== null) {
-          onFailureRef.current(view);
+          writeFailure.note(view);
         }
         return;
       }
@@ -237,7 +262,7 @@ export function BatchDrawer(props: {
       setNotice(t('batch.dispatched', { id: answer.id.slice(0, 8) }));
       void reloadHistory();
     },
-    [props.agents, reloadHistory],
+    [props.agents, reloadHistory, writeFailure.note],
   );
 
   const onCancel = useCallback(async () => {
@@ -249,15 +274,15 @@ export function BatchDrawer(props: {
     setCancelling(false);
     if (answer === null || isFailure(answer)) {
       if (answer !== null) {
-        onFailureRef.current(answer);
+        writeFailure.note(answer);
       }
       return;
     }
-    onFailureRef.current(null);
+    writeFailure.note(null);
     setBatch(answer);
     setNotice(t('batch.cancelRequested'));
     void reloadHistory();
-  }, [batch, reloadHistory]);
+  }, [batch, reloadHistory, writeFailure.note]);
 
   const openBatch = useCallback(async (id: string) => {
     const answer = await getCommandBatch(id);
@@ -349,10 +374,11 @@ export function BatchDrawer(props: {
   return (
     <Drawer
       open={props.open}
-      onClose={props.onClose}
+      onClose={requestClose}
       size={720}
       title={t('batch.title', { count: props.agents.length })}
     >
+      <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         {notice !== null ? (
           <Alert type="info" showIcon closable title={notice} onClose={() => setNotice(null)} />
@@ -389,7 +415,7 @@ export function BatchDrawer(props: {
           }
         />
 
-        <Form layout="vertical" onFinish={onDispatch} disabled={dispatching}>
+        <Form form={form} layout="vertical" onFinish={onDispatch} disabled={dispatching}>
           <Form.Item name="scriptId" label={t('batch.script')} rules={[{ required: true }]}>
             <Select
               placeholder={t('batch.scriptPlaceholder')}
@@ -484,12 +510,16 @@ export function BatchDrawer(props: {
         </Form>
 
         {batch !== null ? (
-          <Table
+          <ReadableTable
+            tableUi={false}
             rowKey="agentId"
             size="small"
             pagination={false}
             columns={targetColumns}
-            dataSource={batch.targets}
+            reading={batch.targets}
+            emptyText={
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('batch.targetsEmpty')} />
+            }
             scroll={{ x: 620 }}
             title={() => (
               <Space size={8}>
@@ -514,20 +544,16 @@ export function BatchDrawer(props: {
                 ) : null}
               </Space>
             )}
-            locale={{
-              emptyText: (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('batch.noTargets')} />
-              ),
-            }}
           />
         ) : null}
 
-        <Table
+        <ReadableTable
+          tableUi={false}
           rowKey="id"
           size="small"
           pagination={false}
           columns={historyColumns}
-          dataSource={history?.records ?? []}
+          reading={history?.records ?? null}
           scroll={{ x: 560 }}
           title={() => (
             <Space size={8}>
@@ -543,11 +569,9 @@ export function BatchDrawer(props: {
               </Button>
             </Space>
           )}
-          locale={{
-            emptyText: (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('batch.historyEmpty')} />
-            ),
-          }}
+          emptyText={
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('batch.historyEmpty')} />
+          }
         />
         <PageBar
           page={history}

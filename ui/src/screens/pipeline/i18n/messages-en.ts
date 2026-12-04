@@ -34,6 +34,8 @@ export const pipelineEn = {
   'pipelines.cancelConfirmOk': 'Cancel run',
   'pipelines.rerun': 'Rerun',
   'pipelines.enabled': 'Enabled',
+  'pipelines.enableNamed': 'Enable pipeline {name}',
+  'pipelines.disableNamed': 'Disable pipeline {name}',
   'pipelines.description': 'Description',
   'pipelines.stages': 'Stages',
   'pipelines.addStage': 'Add stage',
@@ -56,6 +58,7 @@ export const pipelineEn = {
   'pipelines.environment': 'Environment (JSON)',
   'pipelines.secretRefs': 'Secret references (JSON)',
   'pipelines.history': 'Run history',
+  'pipelines.history.empty': 'This pipeline has no run yet.',
   'pipelines.runNo': 'Run number',
   'pipelines.timeline': 'Stage timeline',
   'pipelines.instances': 'Instances',
@@ -67,6 +70,8 @@ export const pipelineEn = {
   'pipelines.logs.tailTruncated':
     'The log is large; the interface is keeping only the tail window. {count} earlier entries are not shown.',
   'pipelines.artifacts': 'Build artifacts',
+  'pipelines.artifacts.empty': 'This run has no artifact yet.',
+  'pipelines.manifest.empty': 'This run has no artifact manifest.',
   'pipelines.manifest': 'Manifest',
   'pipelines.download': 'Download',
   'pipelines.snapshot': 'Definition snapshot',
@@ -90,6 +95,9 @@ export const pipelineEn = {
   'pipelines.options.queueTtlSeconds': 'Queue TTL (seconds)',
   'pipelines.options.priority': 'Queue priority',
   'pipelines.empty': 'No pipeline yet. Create one to run it manually.',
+  'pipelines.list.unread': 'The pipeline list has not been read yet',
+  'pipelines.list.filterEmpty':
+    'No pipeline name contains “{name}”; clear the name filter to see all pipelines.',
   'pipelines.saved': 'Pipeline saved',
   'pipelines.deleted': 'Pipeline deleted',
   'pipelines.copied': 'Pipeline copied',
@@ -102,6 +110,8 @@ export const pipelineEn = {
   'pipelines.templates.create': 'New template',
   'pipelines.templates.save': 'Save as template',
   'pipelines.templates.instantiate': 'Create pipeline from template',
+  'pipelines.templates.unread': 'Templates have not been read yet',
+  'pipelines.templates.bindingsEmpty': 'This template declares no binding slot',
   'pipelines.templates.empty':
     'No templates yet. Save an existing pipeline or create one directly.',
   'pipelines.templates.origin': 'Origin',
@@ -147,6 +157,7 @@ export const pipelineEn = {
   'pipelines.chains.description':
     'Trigger a downstream pipeline after a matching upstream terminal state; only explicitly mapped parameters are passed.',
   'pipelines.chains.empty': 'No chains configured.',
+  'pipelines.chains.unread': 'Chains have not been read yet',
   'pipelines.chains.downstream': 'Downstream pipeline',
   'pipelines.chains.onStatus': 'Trigger status',
   'pipelines.chains.when': 'Additional condition',
@@ -161,6 +172,7 @@ export const pipelineEn = {
   'pipelines.chains.grantState': 'Grant state',
   'pipelines.chains.events.title': 'Chain dispatch events',
   'pipelines.chains.events.empty': 'This run has no chain dispatch events.',
+  'pipelines.chains.events.unread': 'Dispatch events have not been read yet',
   'pipelines.chains.events.state': 'State',
   'pipelines.chains.events.reason': 'Reason',
   'pipelines.chains.events.downstream': 'Downstream run',
@@ -171,6 +183,7 @@ export const pipelineEn = {
   'pipelines.grants.description':
     'A grant stays visible to this tenant only; the counterparty must approve before any trigger, and a revoke disables both sides.',
   'pipelines.grants.empty': 'No grants yet.',
+  'pipelines.grants.unread': 'Grants have not been read yet',
   'pipelines.grants.direction': 'Direction',
   'pipelines.grants.counterparty': 'Counterparty tenant id',
   'pipelines.grants.upstream': 'Upstream definition id',
@@ -303,6 +316,7 @@ export const pipelineEn = {
   'pipelines.admission.tenantFilter': 'Filter by tenant ID',
   'pipelines.admission.stateFilter': 'Filter by state',
   'pipelines.admission.empty': 'No matching records.',
+  'pipelines.admission.unread': 'Admissions have not been read yet',
   'pipelines.admission.id': 'Queue ID',
   'pipelines.admission.tenant': 'Tenant',
   'pipelines.admission.subject': 'Subject',
@@ -362,6 +376,7 @@ export const pipelineEn = {
     'Revocation takes effect immediately; pipelines using the template may stop running.',
   'pipelines.shares.template': 'Template',
   'pipelines.shares.empty': 'No share records.',
+  'pipelines.shares.unread': 'Shares have not been read yet',
   'pipelines.shares.hint':
     'The portable view appears after the recipient administrator approves; either side may revoke future instantiations.',
 

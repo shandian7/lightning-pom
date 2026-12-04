@@ -3,6 +3,27 @@ import assert from 'node:assert/strict';
 import { AxeBuilder } from '@axe-core/playwright';
 import { BASE, freshContext, openBrowser, requireEnv } from './support.mjs';
 
+const LOGIN = /登\s*录/;
+
+async function signIn(page) {
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
+  await page
+    .locator('input[autocomplete="current-password"]')
+    .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
+  await page.getByRole('button', { name: LOGIN }).click();
+  await page.locator('.lp-shell').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.locator('.ant-layout-content').waitFor({ state: 'visible' });
+}
+
+async function assertNoSeriousViolations(page, label) {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const blocking = result.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  assert.equal(blocking.length, 0, `${label}: ${JSON.stringify(blocking, null, 2)}`);
+}
+
 const ROUTES = [
   ['home', '#/home'],
   ['agents', '#/agents'],
@@ -68,13 +89,7 @@ test('the enrollment modal portal has no serious axe violations', async (t) => {
   const context = await freshContext(browser);
   try {
     const page = await context.newPage();
-    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-    await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
-    await page
-      .locator('input[autocomplete="current-password"]')
-      .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-    await page.getByRole('button', { name: /登\s*录/ }).click();
-    await page.locator('li.ant-menu-item').first().waitFor();
+    await signIn(page);
     await page.goto(`${BASE}/#/agents`, { waitUntil: 'domcontentloaded' });
     await page.locator('.ant-layout-content').waitFor();
     await page
@@ -112,13 +127,7 @@ test('all thirteen screens have no serious axe violations', async (t) => {
   const context = await freshContext(browser);
   try {
     const page = await context.newPage();
-    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-    await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
-    await page
-      .locator('input[autocomplete="current-password"]')
-      .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-    await page.getByRole('button', { name: /登\s*录/ }).click();
-    await page.locator('li.ant-menu-item').first().waitFor();
+    await signIn(page);
 
     for (const [name, route] of ROUTES) {
       await page.goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded' });
@@ -126,12 +135,106 @@ test('all thirteen screens have no serious axe violations', async (t) => {
       // Lazy screens and their first reads settle just after the route paints; scanning earlier would
       // measure a skeleton rather than the screen.
       await page.waitForTimeout(700);
-      const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-      const blocking = result.violations.filter(
-        (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-      );
-      assert.equal(blocking.length, 0, `${name} (${route}): ${JSON.stringify(blocking, null, 2)}`);
+      await assertNoSeriousViolations(page, `${name} (${route})`);
     }
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('the 403 result and mobile navigation drawer have no serious axe violations', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the 403 and mobile navigation scans need an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) return;
+  const context = await freshContext(browser, { width: 390, height: 844 });
+  try {
+    const page = await context.newPage();
+    await signIn(page);
+    // A 200 snapshot with one visible menu makes the shell redirect a denied fragment to that first
+    // menu, not render the Result. Intercept the permission read itself as a refusal to exercise the
+    // shell's actual "console closed" 403 branch and its retry action.
+    await page.route('**/api/v1/me/permissions', async (route) => {
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: 'permission read refused for the accessibility scan',
+          code: 'FORBIDDEN',
+        }),
+      });
+    });
+    await page.goto(`${BASE}/#/me`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.lp-shell').waitFor();
+    await page
+      .getByText('权限读取失败；在读取成功前控制台不开放。')
+      .first()
+      .waitFor({ timeout: 15_000 });
+    await assertNoSeriousViolations(page, '403 result');
+    await page.unroute('**/api/v1/me/permissions');
+    // A full reload resets the provider's failed permission state; hash navigation alone would keep
+    // the closed console mounted, so there would be no header/menu button to find.
+    await page.goto(`${BASE}/#/agents`, { waitUntil: 'domcontentloaded' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('.ant-layout-content').waitFor();
+    await page.getByRole('button', { name: '打开导航菜单' }).first().click();
+    const drawer = page.locator('.ant-drawer-open');
+    await drawer.waitFor({ state: 'visible' });
+    // rc-motion fades and translates the panel. Axe composites ancestor opacity, so scanning a
+    // half-open frame reports false contrast on tokens that pass once the panel settles.
+    await page.waitForFunction(() => {
+      const panel = document.querySelector('.ant-drawer-open .ant-drawer-content-wrapper');
+      return (
+        panel !== null &&
+        getComputedStyle(panel).opacity === '1' &&
+        getComputedStyle(panel).transform === 'none'
+      );
+    });
+    await assertNoSeriousViolations(page, 'mobile navigation drawer');
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('the role editor drawer and an open select portal have no serious axe violations', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the role drawer accessibility scan needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) return;
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    await signIn(page);
+    await page.goto(`${BASE}/#/org/roles`, { waitUntil: 'domcontentloaded' });
+    await page
+      .getByRole('button', { name: /新建角色/ })
+      .first()
+      .click();
+    const drawer = page.locator('.ant-drawer-open');
+    await drawer.waitFor({ state: 'visible' });
+    await page.waitForTimeout(400);
+    await assertNoSeriousViolations(page, 'role editor drawer');
+
+    await drawer.locator('.ant-select').nth(2).locator('input').click();
+    const options = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+    await options.waitFor({ state: 'visible' });
+    await assertNoSeriousViolations(page, 'role template select portal');
   } finally {
     await context.close();
     await browser.close();

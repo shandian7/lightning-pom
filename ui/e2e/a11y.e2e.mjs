@@ -5,6 +5,10 @@ import { BASE, freshContext, openBrowser, requireEnv } from './support.mjs';
 
 const LOGIN = /登\s*录/;
 
+// WCAG 2.0 A/AA plus the 2.1 additions this console leans on (reflow, target size,
+// non-text contrast). The older pair alone let 2.1-only failures land silently.
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
 async function signIn(page) {
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
   await page.locator('input[autocomplete="username"]').fill(process.env.LIGHTNINGPOM_E2E_LOGIN);
@@ -17,7 +21,7 @@ async function signIn(page) {
 }
 
 async function assertNoSeriousViolations(page, label) {
-  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   const blocking = result.violations.filter(
     (violation) => violation.impact === 'serious' || violation.impact === 'critical',
   );
@@ -58,7 +62,7 @@ test('the signed-out gate has no serious axe violations', async (t) => {
     await page.locator('#lightningpom-shell').waitFor();
     await page.locator('input[autocomplete="username"]').waitFor({ state: 'visible' });
 
-    const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     assert.equal(
       result.violations.filter(
         (violation) => violation.impact === 'serious' || violation.impact === 'critical',
@@ -99,7 +103,7 @@ test('the enrollment modal portal has no serious axe violations', async (t) => {
     const dialog = page.getByRole('dialog');
     await dialog.waitFor();
 
-    const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     const blocking = result.violations.filter(
       (violation) => violation.impact === 'serious' || violation.impact === 'critical',
     );
@@ -235,6 +239,50 @@ test('the role editor drawer and an open select portal have no serious axe viola
     const options = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
     await options.waitFor({ state: 'visible' });
     await assertNoSeriousViolations(page, 'role template select portal');
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('reduced motion leaves no serious axe violations on the dense screens', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the reduced-motion scan needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) return;
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    // The stylesheet disables transitions under this preference; scanning with it on verifies both
+    // that rule and the settled layout it produces, which is what a vestibular-sensitive operator sees.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signIn(page);
+    for (const [name, route] of [
+      ['home', '#/home'],
+      ['agents', '#/agents'],
+      ['org', '#/org'],
+    ]) {
+      await page.goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.ant-layout-content').waitFor();
+      await page.waitForTimeout(700);
+      await assertNoSeriousViolations(page, `${name} (reduced motion)`);
+    }
+    // 大字号/浏览器放大：项目的字号是 px，系统级更大字体不会自动传导，但浏览器缩放会整体放大。
+    // zoom=2 是 Web 场景下最接近“大字号”的可复现近似，用来守住版式不塌、不出现重叠遮挡。
+    await page.goto(`${BASE}/#/agents`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.ant-layout-content').waitFor();
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '2';
+    });
+    await page.waitForTimeout(700);
+    await assertNoSeriousViolations(page, 'agents (200% zoom)');
   } finally {
     await context.close();
     await browser.close();

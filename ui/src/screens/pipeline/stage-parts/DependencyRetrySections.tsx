@@ -214,7 +214,7 @@ export function DependencyRetrySections(props: {
               />
             </Space.Compact>
             <Select
-              aria-label={t('pipelines.orchestration.retry')}
+              aria-label={t('pipelines.orchestration.retryBackoff')}
               style={{ minWidth: 160 }}
               popupMatchSelectWidth={false}
               value={retry.backoff}
@@ -255,7 +255,7 @@ export function DependencyRetrySections(props: {
               />
             </Space.Compact>
             <Select
-              aria-label={t('pipelines.orchestration.retry')}
+              aria-label={t('pipelines.orchestration.retryOnChoice')}
               mode="multiple"
               style={{ minWidth: 180 }}
               popupMatchSelectWidth={false}

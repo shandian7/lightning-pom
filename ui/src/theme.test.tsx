@@ -1,0 +1,206 @@
+import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { Alert, ConfigProvider, Typography, theme as antdTheme } from 'antd';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { initialThemeMode, themeTokens, useUiTheme, type ThemeMode } from './theme';
+
+/** The theme is one shared preference: every hook sees the same mode and one versioned key. */
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  window.localStorage.clear();
+});
+
+describe('the remembered theme', () => {
+  it('writes the choice under the versioned key', () => {
+    const { result } = renderHook(() => useUiTheme());
+    act(() => result.current.toggle());
+    expect(window.localStorage.getItem('lightningpom:v1:theme')).toBe(result.current.mode);
+    expect(document.documentElement.dataset.theme).toBe(result.current.mode);
+  });
+
+  it('reads versioned and legacy choices from an earlier session', () => {
+    window.localStorage.setItem('lightningpom-theme', 'dark');
+    expect(initialThemeMode()).toBe('dark');
+    window.localStorage.setItem('lightningpom:v1:theme', 'light');
+    expect(initialThemeMode()).toBe('light');
+  });
+
+  it('falls back to the system scheme when storage refuses the read', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('storage denied', 'SecurityError');
+    });
+    expect(initialThemeMode()).toBe('light');
+  });
+
+  it('keeps every mounted hook on the same mode', () => {
+    const first = renderHook(() => useUiTheme());
+    const second = renderHook(() => useUiTheme());
+    const before = first.result.current.mode;
+    act(() => first.result.current.toggle());
+    expect(first.result.current.mode).not.toBe(before);
+    expect(second.result.current.mode).toBe(first.result.current.mode);
+  });
+
+  it('still changes the in-memory theme when storage refuses the write', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('storage denied', 'SecurityError');
+    });
+    const { result } = renderHook(() => useUiTheme());
+    const before = result.current.mode;
+    expect(() => act(() => result.current.toggle())).not.toThrow();
+    expect(result.current.mode).not.toBe(before);
+  });
+});
+
+/**
+ * WCAG 2.1 §1.4.3 regression for the contrast overrides in `CONTRAST_TOKENS`. The 2026-11-20 audit found
+ * 95 low-contrast nodes, all of them on default token colours; the fixes live here as seed and map-token
+ * overrides, and without these assertions the next "let me tweak the blue" silently re-opens the finding.
+ * Ratios are computed against the tokens the algorithm actually derives (not the raw overrides), so a
+ * change that alters a derived background shifts the measured ratio and fails here, in the unit run,
+ * before any browser is opened.
+ */
+const ALGORITHMS: Record<ThemeMode, typeof antdTheme.defaultAlgorithm> = {
+  light: antdTheme.defaultAlgorithm,
+  dark: antdTheme.darkAlgorithm,
+};
+
+function luminance(hex: string): number {
+  const hexBody = hex.replace('#', '');
+  const channel = (offset: number) => {
+    const value = parseInt(hexBody.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const lighter = Math.max(luminance(foreground), luminance(background));
+  const darker = Math.min(luminance(foreground), luminance(background));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+type DesignToken = ReturnType<typeof antdTheme.getDesignToken>;
+
+/** The text-on-background pairs every mode renders: status texts sit on their derived tag/alert fills. */
+function textPairs(token: DesignToken): Array<[string, string, string]> {
+  return [
+    [token.colorPrimaryText, token.colorBgContainer, 'primary text on container (links, pagers)'],
+    [token.colorSuccessText, token.colorSuccessBg, 'success text on its tag background'],
+    [token.colorWarningText, token.colorWarningBg, 'warning text on its tag background'],
+    [token.colorErrorText, token.colorErrorBg, 'error text on its tag background'],
+    [token.colorInfoText, token.colorInfoBg, 'info text on its background'],
+  ];
+}
+
+describe('the contrast overrides', () => {
+  it.each([['light'], ['dark']] as const)('clears WCAG AA for %s text tokens', (mode) => {
+    const token = antdTheme.getDesignToken({
+      algorithm: [ALGORITHMS[mode], antdTheme.compactAlgorithm],
+      token: themeTokens(mode).token,
+    });
+    // In dark mode raw `colorPrimary` never renders as text on the container - the menu's selection
+    // colour is pinned to a lighter step and buttons carry white labels - so the pair is light-only.
+    const pairs: Array<[string, string, string]> =
+      mode === 'light'
+        ? [
+            [token.colorPrimary, token.colorBgContainer, 'primary on container (menu selection)'],
+            ...textPairs(token),
+          ]
+        : textPairs(token);
+    for (const [foreground, background, name] of pairs) {
+      expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+      expect(name, `${mode}: ${name} = ${foreground} on ${background}`);
+    }
+  });
+
+  it.each([['light'], ['dark']] as const)(
+    'keeps %s primary buttons above AA with white labels',
+    (mode) => {
+      const token = antdTheme.getDesignToken({
+        algorithm: [ALGORITHMS[mode], antdTheme.compactAlgorithm],
+        token: themeTokens(mode).token,
+      });
+      expect(contrastRatio('#ffffff', token.colorPrimary)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it('pins the tag text colours to AA against their derived backgrounds in light mode', () => {
+    const token = antdTheme.getDesignToken({
+      algorithm: [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm],
+      token: themeTokens('light').token,
+    });
+    // The cast names the four pins this test guards; if one is removed the undefined value fails below.
+    const tagOverrides = themeTokens('light').components?.Tag as {
+      green7: string;
+      orange7: string;
+      colorSuccess: string;
+      colorWarning: string;
+    };
+    const pinned: Array<[string, string, string]> = [
+      [tagOverrides.green7, token.green1, 'preset green tag text'],
+      [tagOverrides.orange7, token.orange1, 'preset orange tag text'],
+      [tagOverrides.colorSuccess, token.colorSuccessBg, 'status success tag text'],
+      [tagOverrides.colorWarning, token.colorWarningBg, 'status warning tag text'],
+    ];
+    for (const [foreground, background, name] of pinned) {
+      expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+      expect(name, `light: ${name} = ${foreground} on ${background}`);
+    }
+  });
+
+  it('keeps the alert backgrounds on their pale stock steps in light mode', () => {
+    // The first pass at this fix shifted the success/warning seeds, which dragged their step-1
+    // backgrounds into murky sage and beige - caught by the assertions above. The backgrounds must
+    // stay on the stock pale steps; only tag text darkens, scoped to the Tag component.
+    const token = antdTheme.getDesignToken({
+      algorithm: [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm],
+      token: themeTokens('light').token,
+    });
+    expect(token.colorSuccessBg).toBe('#f6ffed');
+    expect(token.colorWarningBg).toBe('#fffbe6');
+  });
+});
+
+/**
+ * The dark algorithm re-derives a second, muddier mint (#06694d) for the global info/link steps while the
+ * stylesheet paints #34d399 everywhere else. Component-scoped pins hand those surfaces the bright accent;
+ * this asserts the emitted CSS actually carries it, so removing a pin fails here rather than on screen.
+ */
+describe('the dark accent', () => {
+  it('scopes the bright mint onto info surfaces that draw outside Tag', () => {
+    render(
+      <ConfigProvider
+        theme={{
+          algorithm: [ALGORITHMS.dark, antdTheme.compactAlgorithm],
+          ...themeTokens('dark'),
+        }}
+      >
+        <Alert type="info" showIcon message="probe" />
+      </ConfigProvider>,
+    );
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((node) => node.textContent ?? '')
+      .join('\n');
+    expect(css).toContain('--ant-color-info:#34d399');
+  });
+
+  it('hands Typography links the same mint instead of the derived link green', () => {
+    // Typography.Link reads colorLink/colorLinkHover/colorLinkActive; left unpinned the dark algorithm
+    // answered with a third green (#2fb685) beside the stylesheet's #34d399.
+    render(
+      <ConfigProvider
+        theme={{
+          algorithm: [ALGORITHMS.dark, antdTheme.compactAlgorithm],
+          ...themeTokens('dark'),
+        }}
+      >
+        <Typography.Link>probe</Typography.Link>
+      </ConfigProvider>,
+    );
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((node) => node.textContent ?? '')
+      .join('\n');
+    expect(css).toContain('--ant-color-link:#34d399');
+  });
+});

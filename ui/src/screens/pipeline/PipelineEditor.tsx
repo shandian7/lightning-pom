@@ -57,6 +57,7 @@ import type { Reporter } from '../../components/FailureAlert';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
+import { scrollElementIntoView } from '../../utils/scroll';
 import { PipelineGraphEditor } from './PipelineGraphEditor';
 import { failurePolicyKey, onLimitKey } from './i18n/labels';
 import { StageDeleteButton, StageEditorFields, stageKindOptions } from './StageEditorFields';
@@ -432,7 +433,21 @@ export function PipelineEditor(props: {
       props.onSaved();
     } catch (cause) {
       setSaving(false);
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setError(message);
+      // A config validation error names a stage; the operator lands beside that stage's card with focus
+      // in its first field, rather than reading a bare label at the top of a 1440px modal.
+      const stageKey = cause instanceof StageConfigError ? cause.stageKey : null;
+      if (stageKey !== null) {
+        setSelectedStageKey(stageKey);
+        requestAnimationFrame(() => {
+          const card = document.querySelector<HTMLElement>(
+            `[data-stage-editor-key="${CSS.escape(stageKey)}"]`,
+          );
+          scrollElementIntoView(card, { block: 'center', behavior: 'smooth' });
+          card?.querySelector<HTMLElement>('input[aria-label]')?.focus({ preventScroll: true });
+        });
+      }
     }
   };
 
@@ -460,7 +475,7 @@ export function PipelineEditor(props: {
     >
       <LocalWriteFailure failure={writeFailure.failure} onClose={writeFailure.clear} />
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-        {error ? <Alert type="error" title={error} /> : null}
+        {error ? <Alert type="error" role="alert" title={error} /> : null}
         <Space wrap>
           <Button icon={<UndoOutlined />} disabled={!history.canUndo} onClick={history.undo}>
             {t('common.undo')}
@@ -856,22 +871,37 @@ function defaultTimeout(kind: PipelineStageKind): number {
   }
 }
 
+/** A config validation failure that knows which stage it came from, so the save handler can navigate to it. */
+class StageConfigError extends Error {
+  constructor(message: string, readonly stageKey: string) {
+    super(message);
+    this.name = 'StageConfigError';
+  }
+}
+
 function normalizeConfig(stage: PipelineStageWrite): PipelineStageConfig {
   const config = stage.config;
-  if (stage.kind === 'BUILD' && !config.buildConfigId) throw new Error(t('pipelines.buildConfig'));
+  // One sentence per missing field, naming the stage: the save error used to be a bare field label at the
+  // top of a modal whose stages sit far below the fold.
+  const missing = (field: string) =>
+    new StageConfigError(
+      t('pipelines.fieldRequired', { field, stage: stage.stageKey }),
+      stage.stageKey,
+    );
+  if (stage.kind === 'BUILD' && !config.buildConfigId) throw missing(t('pipelines.buildConfig'));
   if (
     stage.kind === 'SCRIPT' &&
     (!config.scriptId || (!config.agentId && !config.agentIds?.length))
   )
-    throw new Error(`${t('pipelines.script')} / ${t('pipelines.agent')}`);
+    throw missing(`${t('pipelines.script')} / ${t('pipelines.agent')}`);
   if (
     stage.kind === 'RELEASE' &&
     (!(config.upstreamStageKeys?.length || config.upstreamStageKey) || !config.targets?.length)
   )
-    throw new Error(`${t('pipelines.upstream')} / ${t('pipelines.targets')}`);
+    throw missing(`${t('pipelines.upstream')} / ${t('pipelines.targets')}`);
   if (stage.kind === 'NOTIFY' && (!config.channelId || !config.templateId))
-    throw new Error(`${t('pipelines.channel')} / ${t('pipelines.template')}`);
+    throw missing(`${t('pipelines.channel')} / ${t('pipelines.template')}`);
   if (stage.kind === 'APPROVAL' && (!config.approverIds?.length || !config.approvalTimeoutSeconds))
-    throw new Error(`${t('pipelines.approverIds')} / ${t('pipelines.approvalTimeout')}`);
+    throw missing(`${t('pipelines.approverIds')} / ${t('pipelines.approvalTimeout')}`);
   return config;
 }

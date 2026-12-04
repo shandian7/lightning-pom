@@ -111,7 +111,7 @@ export function HookPanel(props: { config: BuildConfigView; report: Reporter }) 
           fontSize: 'var(--lp-font-xs)',
           lineHeight: 1.7,
           borderRadius: 6,
-          background: 'rgba(128, 128, 128, 0.12)',
+          background: 'var(--lp-panel-2)',
           overflowX: 'auto',
         }}
       >

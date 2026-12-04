@@ -159,7 +159,7 @@ export function BuildsScreen(props: { report: Reporter }) {
         repositoryById,
         onOpen: (config) => {
           navigate(`configs/${config.id}/runs`);
-          window.scrollTo({ top: 0 });
+          scrollToTop();
         },
       }),
     [busy, navigate, repositoryById],
@@ -201,7 +201,7 @@ export function BuildsScreen(props: { report: Reporter }) {
         onBack={() => {
           setListEpoch((value) => value + 1);
           navigate('configs');
-          window.scrollTo({ top: 0 });
+          scrollToTop();
         }}
         onListChanged={() => {
           setListEpoch((value) => value + 1);

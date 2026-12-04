@@ -168,4 +168,19 @@ describe('the assembled catalog', () => {
       expect(Object.keys(shard).length).toBeGreaterThan(0);
     }
   });
+
+  it('gives every key the same placeholders in both languages', () => {
+    // A deleted {name} cannot fail the key-set guard above, but it reaches the operator as a raw
+    // "{name}" in one language only. The placeholder set is part of the message's contract.
+    const placeholders = (value: unknown): string[] =>
+      typeof value === 'string'
+        ? [...value.matchAll(/\{([a-zA-Z][\w]*)\}/g)]
+            .map((match) => match[1])
+            .filter((name): name is string => name !== undefined)
+            .sort()
+        : [];
+    for (const key of Object.keys(zh) as MessageKey[]) {
+      expect(placeholders(en[key]), `${key} placeholder mismatch`).toEqual(placeholders(zh[key]));
+    }
+  });
 });

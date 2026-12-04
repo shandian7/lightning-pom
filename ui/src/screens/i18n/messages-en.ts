@@ -9,12 +9,15 @@ export const screensEn = {
   'system.agentUpgrade.explainer':
     "The package is signed by the platform and verified against the machine's local anchor. The platform checks the version and signature before driving offer → push → stage → apply, and failures stay in the ledger.",
   'system.agentUpgrade.current': 'Current version',
-  'system.agentUpgrade.from': 'Current version',
+  'system.agentUpgrade.from': 'Previous version',
   'system.agentUpgrade.to': 'Target version',
   'system.agentUpgrade.detail': 'Detail',
   'system.agentUpgrade.updated': 'Updated',
   'system.agentUpgrade.empty': 'No upgrade recorded yet',
   'system.agentUpgrade.start': 'Start upgrade',
+  'system.agentUpgrade.startConfirm': 'Upgrade this machine now?',
+  'system.agentUpgrade.startConfirmBody':
+    'The agent binary is replaced and its connection may drop for a moment.',
   'system.agentUpgrade.semver': 'Version must look like 1.2.3',
   'system.backups.unread': 'Could not read the backup list',
   'system.backups.failed': 'The backup list failed to load; see the notice above',

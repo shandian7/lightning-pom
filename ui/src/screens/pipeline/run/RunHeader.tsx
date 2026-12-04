@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { PipelineRunView } from '../../../api/api';
 import { t } from '../../../i18n/i18n';
 import { Can } from '../../../permissions/PermissionProvider';
+import { ReadStamp } from '../../../hooks/useLiveRefresh';
 import { PipelineStatusTag } from '../PipelineStatusTag';
 import { ACTIVE_RUN_STATUSES } from './runModel';
 
@@ -16,6 +17,8 @@ export function RunHeader(props: {
   onRefresh: () => void;
   onCancel: () => void;
   onRerun: () => void;
+  lastReadAt: Date | null;
+  stale: boolean;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { run } = props;
@@ -37,6 +40,7 @@ export function RunHeader(props: {
       </Typography.Title>
       {run ? <PipelineStatusTag status={run.status} /> : null}
       <Button icon={<ReloadOutlined />} loading={props.loading} onClick={props.onRefresh} />
+      <ReadStamp lastReadAt={props.lastReadAt} stale={props.stale} />
       <Can action="CANCEL_PIPELINES">
         {run && ACTIVE_RUN_STATUSES.includes(run.status) ? (
           <Popconfirm

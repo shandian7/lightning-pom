@@ -15,7 +15,7 @@ const JOB: UpgradeJobView = {
   agentId: 'ag-1',
   fromVersion: '1.0.0',
   toVersion: '2.0.0',
-  stage: 'DOWNLOAD',
+  stage: 'DOWNLOADING',
   percent: 50,
   detail: '',
   packageName: 'agent',
@@ -71,7 +71,7 @@ describe('upgrade job polling', () => {
 
     expect(listUpgradeJobs).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('这个账号在当前租户里做不了这件事')).toBeNull();
-    expect(screen.getByText('DOWNLOAD')).toBeTruthy();
+    expect(screen.getByText('下载中')).toBeTruthy();
   });
 
   it('polls while a job is in flight and stops after it settles', async () => {

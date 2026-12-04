@@ -120,6 +120,8 @@ export function ConsoleMenu(props: {
   return (
     <nav ref={navRef} className="lp-nav" aria-label={t('nav.label')}>
       <Menu
+        // `light` on purpose: the nav paints every colour from --lp-* variables in styles.css, so rc-menu's
+        // own theme only supplies structure. Following the console theme here would risk a second paint.
         theme="light"
         mode="inline"
         inlineCollapsed={props.inlineCollapsed}

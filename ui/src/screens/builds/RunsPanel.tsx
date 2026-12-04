@@ -19,7 +19,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { RUN_STATUS_COLOR, isRunInFlight } from './constants';
 import { RunLogDrawer } from './RunLogDrawer';
@@ -97,7 +97,9 @@ export function RunsPanel(props: {
       key: 'status',
       width: 130,
       render: (status: BuildRunSummary['status']) => (
-        <Tag color={RUN_STATUS_COLOR[status]}>{status}</Tag>
+        <Tag color={RUN_STATUS_COLOR[status]}>
+          {t(`builds.runStatus.${status}` as MessageKey)}
+        </Tag>
       ),
     },
     {

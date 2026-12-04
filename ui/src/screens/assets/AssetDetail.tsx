@@ -275,6 +275,7 @@ export function AssetDetail(props: {
                             description={t('assets.resetConfirmBody')}
                             okText={t('assets.resetOk')}
                             cancelText={t('common.rethink')}
+                            okButtonProps={{ danger: true }}
                             onConfirm={() => void onReset()}
                           >
                             <Button
@@ -297,6 +298,7 @@ export function AssetDetail(props: {
                             description={t('assets.deleteConfirmBody')}
                             okText={t('assets.deleteOk')}
                             cancelText={t('common.rethink')}
+                            okButtonProps={{ danger: true }}
                             onConfirm={() => void onDelete()}
                           >
                             <Button size="small" danger loading={busy === `delete:${asset.id}`}>

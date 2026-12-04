@@ -7,6 +7,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Select,
   Space,
   Tag,
@@ -531,15 +532,18 @@ export function BatchDrawer(props: {
                 </Typography.Text>
                 {batch.status === 'RUNNING' && !batch.cancelRequested ? (
                   <Can button="agents.dispatch">
-                    <Button
-                      size="small"
-                      danger
-                      icon={<StopOutlined />}
-                      loading={cancelling}
-                      onClick={() => void onCancel()}
+                    <Popconfirm
+                      title={t('batch.cancelConfirm')}
+                      description={t('batch.cancelConfirmBody')}
+                      okText={t('batch.cancel')}
+                      cancelText={t('common.rethink')}
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void onCancel()}
                     >
-                      {t('batch.cancel')}
-                    </Button>
+                      <Button size="small" danger icon={<StopOutlined />} loading={cancelling}>
+                        {t('batch.cancel')}
+                      </Button>
+                    </Popconfirm>
                   </Can>
                 ) : null}
               </Space>

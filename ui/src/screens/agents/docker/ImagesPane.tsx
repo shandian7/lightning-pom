@@ -226,7 +226,8 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
               title={t('docker.removeConfirmTitle')}
               description={t('docker.images.removeConfirmBody')}
               okText={t('docker.confirmOk')}
-              cancelText={t('common.cancel')}
+              cancelText={t('common.rethink')}
+              okButtonProps={{ danger: true }}
               onConfirm={() => void onRemove(name)}
             >
               <Button size="small" danger disabled={busy}>

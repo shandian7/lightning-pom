@@ -1,6 +1,12 @@
+import { useState } from 'react';
 import type { Failure } from '../api/api';
 import { FailureAlert, type Reporter } from './FailureAlert';
 import { ReconnectBanner } from './ReconnectBanner';
+
+/** The one sentence a slot carries, independent of which read happened to report it. */
+function failureKey(answer: Failure): string {
+  return `${answer.kind}|${answer.code ?? ''}|${'text' in answer.message ? answer.message.text : answer.message.key}`;
+}
 
 /**
  * The console's alert region: one named slot per read, rendered above whichever surface the session is on.
@@ -20,27 +26,25 @@ export function FailureAlerts(props: {
   reconnecting?: boolean;
 }) {
   const reconnecting = props.reconnecting ?? false;
-  // The same failure can arrive through several reads at once (one outage, one sentence). The inline
-  // regions already fold those into one alert; the global region used to draw the same sentence once per
-  // owner, which made a single fault look like several.
-  const seen = new Set<string>();
+  // Closing dismisses the *sentence*, not one owner: several reads can carry the same failure, and clearing
+  // only the first owner used to let the next copy resurface one render later. The dismissed keys live for
+  // the life of the region, so a dismissal survives a re-render but a genuinely new failure (new key) shows.
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const shown = Object.entries(props.failures)
     .filter(([, answer]) => !(reconnecting && answer.kind === 'unreachable'))
-    .filter(([, answer]) => {
-      const key = `${answer.kind}|${answer.code ?? ''}|${
-        'text' in answer.message ? answer.message.text : answer.message.key
-      }`;
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
+    .filter(([, answer]) => !dismissed.has(failureKey(answer)));
   return (
     <>
       <ReconnectBanner reconnecting={reconnecting} />
       {shown.map(([owner, answer]) => (
-        <FailureAlert key={owner} failure={answer} onClose={() => props.report(owner)(null)} />
+        <FailureAlert
+          key={owner}
+          failure={answer}
+          onClose={() => {
+            setDismissed((previous) => new Set(previous).add(failureKey(answer)));
+            props.report(owner)(null);
+          }}
+        />
       ))}
     </>
   );

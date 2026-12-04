@@ -57,6 +57,9 @@ export const commonEn = {
     'The list exceeds the control plane cap and is only partially shown; narrow the scope.',
   'common.truncatedCount': 'Showing {shown} of {total}',
   'common.loadMore': 'Load more',
+  // Cancel-wording rule: destructive or hard-to-reverse confirmations say "Think again"; every other
+  // cancellation says "Cancel". Create-style buttons say "New X" (a resource from nothing), append-style
+  // ones say "Add X" (a member into an existing collection).
   'common.cancel': 'Cancel',
   'common.discardTitle': 'This edit is not saved',
   'common.discardBody': 'Leaving now discards unsaved changes; are you sure?',
@@ -83,10 +86,11 @@ export const commonEn = {
   'failure.badRequest': 'This request is not shaped correctly',
   'failure.credentials': 'Wrong password, or this session is not signed in',
   'failure.forbidden': 'This account cannot do that in the current tenant',
-  'failure.throttled': 'Too many sign-in attempts; try again later',
+  'failure.throttled': 'Too many requests; try again in a moment',
   'failure.noAgentSession': 'That machine has no active session right now',
   'failure.unavailable': 'The service is temporarily unavailable; try again shortly',
-  'failure.status': 'The control plane answered {status}',
+  'failure.status':
+    'The control plane answered {status}. Refresh and retry; if it keeps happening, note the time and this code for an administrator',
   'failure.csrfDetail':
     'The CSRF token in this session does not pair with the control plane; submit once more. There is no need to sign in again.',
   'failure.retry': 'Retry',
@@ -198,7 +202,7 @@ export const commonEn = {
     'This account still owes a password change: change it before using anything else',
   'failure.code.mfaRequired':
     'This account has a second factor: enter the six-digit code from its authenticator',
-  'failure.code.mfaInvalid': 'That code is not correct',
+  'failure.code.mfaInvalid': 'That code is incorrect',
   'failure.code.mfaReplayed': 'That code has already been used; wait for the next one',
   'failure.code.mfaEnrollment':
     'This role requires a second factor: enroll an authenticator and confirm one code first',

@@ -79,7 +79,13 @@ export function AppHeader(props: {
         <Segmented
           aria-label={t('app.theme')}
           value={props.mode}
-          onChange={() => props.onToggleTheme()}
+          // A single-choice group whose selection *is* the state: clicking the mode already on must not
+          // invert it. The value is read, so the toggle fires only on an actual change of choice.
+          onChange={(value) => {
+            if (value !== props.mode) {
+              props.onToggleTheme();
+            }
+          }}
           options={[
             { label: t('app.theme.light'), value: 'light' },
             { label: t('app.theme.dark'), value: 'dark' },

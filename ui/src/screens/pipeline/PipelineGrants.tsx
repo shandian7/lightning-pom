@@ -287,7 +287,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
                 title={t('pipelines.grant.revokeConfirm')}
                 description={t('pipelines.grant.revokeBody')}
                 okText={t('pipelines.grants.revoke')}
-                cancelText={t('common.cancel')}
+                cancelText={t('common.rethink')}
                 okButtonProps={{ danger: true }}
                 onConfirm={() => void act(grant, 'revoke')}
               >

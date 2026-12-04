@@ -136,7 +136,7 @@ export function SwarmLogsDrawer(props: {
           padding: 'var(--lp-space-2)',
           maxHeight: 'calc(100vh - 220px)',
           overflow: 'auto',
-          background: 'rgba(128,128,128,0.08)',
+          background: 'var(--lp-panel-2)',
           fontSize: 'var(--lp-font-xs)',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',

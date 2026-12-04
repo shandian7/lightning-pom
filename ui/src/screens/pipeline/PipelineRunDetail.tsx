@@ -109,7 +109,7 @@ export function PipelineRunDetail(props: {
   }, [props.runId, onReadFailure]);
 
   const currentStatus = run?.status ?? crossTenantRun?.status;
-  const { refresh } = useLiveRefresh(reload, {
+  const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
     active: currentStatus != null && ACTIVE_RUN_STATUSES.includes(currentStatus),
     subject: props.runId,
   });
@@ -236,6 +236,8 @@ export function PipelineRunDetail(props: {
           onRefresh={() => void refresh()}
           onCancel={() => void cancel()}
           onRerun={() => void rerun()}
+          lastReadAt={lastReadAt}
+          stale={stale}
         />
         {run ? <RunSummary run={run} /> : null}
         {run ? (

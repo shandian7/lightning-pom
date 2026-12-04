@@ -291,12 +291,15 @@ export function PipelineTriggers(props: { definitionId: string; report: Reporter
               </Button>
               {hook ? (
                 <>
-                  <Button
-                    loading={busy}
-                    onClick={() => void run(() => rotatePipelineHookSecret(props.definitionId))}
+                  <Popconfirm
+                    title={t('pipelines.triggers.rotateConfirm')}
+                    okText={t('pipelines.triggers.rotate')}
+                    cancelText={t('common.rethink')}
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => void run(() => rotatePipelineHookSecret(props.definitionId))}
                   >
-                    {t('pipelines.triggers.rotate')}
-                  </Button>
+                    <Button loading={busy}>{t('pipelines.triggers.rotate')}</Button>
+                  </Popconfirm>
                   <Popconfirm
                     title={t('pipelines.deleteNamedConfirm', {
                       name: t('pipelines.triggers.hook'),
@@ -335,7 +338,12 @@ export function PipelineTriggers(props: { definitionId: string; report: Reporter
           title={t('pipelines.triggers.secretWarning')}
           style={{ marginBottom: 'var(--lp-space-3)' }}
         />
-        <Input.TextArea value={secret ?? ''} readOnly autoSize={{ minRows: 3, maxRows: 5 }} />
+        <Input.TextArea
+          value={secret ?? ''}
+          readOnly
+          autoSize={{ minRows: 3, maxRows: 5 }}
+          aria-label={t('pipelines.triggers.secret')}
+        />
         <Typography.Text type="secondary">{t('pipelines.triggers.signature')}</Typography.Text>
       </Modal>
     </Card>

@@ -20,6 +20,7 @@ export const GraphMinimap = memo(function GraphMinimap(props: {
       width={MINIMAP_WIDTH}
       height={MINIMAP_HEIGHT}
       viewBox={`0 0 ${MINIMAP_WIDTH} ${MINIMAP_HEIGHT}`}
+      role="img"
       aria-label={t('pipelines.graph.minimap')}
     >
       <rect width={MINIMAP_WIDTH} height={MINIMAP_HEIGHT} fill="var(--lp-panel-2)" />

@@ -20,7 +20,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { STATUS_COLOR } from './constants';
 
@@ -76,7 +76,9 @@ export function ScriptHistory(props: {
       dataIndex: 'status',
       key: 'status',
       width: 120,
-      render: (value: ScriptRunStatus) => <Tag color={STATUS_COLOR[value]}>{value}</Tag>,
+      render: (value: ScriptRunStatus) => (
+        <Tag color={STATUS_COLOR[value]}>{t(`scripts.status.${value}` as MessageKey)}</Tag>
+      ),
     },
     {
       title: t('result.exitCode'),
@@ -238,17 +240,21 @@ function ScriptRunDrawer(props: {
               children: <Typography.Text code>{run.commandId}</Typography.Text>,
             },
             { key: 'agent', label: t('pipelines.agent'), children: run.agentId },
-            { key: 'stdout', label: 'stdoutBytes', children: run.stdoutBytes },
-            { key: 'stderr', label: 'stderrBytes', children: run.stderrBytes },
-            { key: 'failure', label: 'failureReason', children: run.failureReason ?? '—' },
+            { key: 'stdout', label: t('scripts.history.stdoutBytes'), children: run.stdoutBytes },
+            { key: 'stderr', label: t('scripts.history.stderrBytes'), children: run.stderrBytes },
+            {
+              key: 'failure',
+              label: t('scripts.history.failureReason'),
+              children: run.failureReason ?? '—',
+            },
             {
               key: 'started',
-              label: 'startedAtEpochMillis',
+              label: t('scripts.history.startedAt'),
               children: run.startedAtEpochMillis == null ? '—' : when(run.startedAtEpochMillis),
             },
             {
               key: 'finished',
-              label: 'finishedAtEpochMillis',
+              label: t('scripts.history.finishedAt'),
               children: run.finishedAtEpochMillis == null ? '—' : when(run.finishedAtEpochMillis),
             },
           ]}

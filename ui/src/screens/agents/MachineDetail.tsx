@@ -1,5 +1,5 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFailure, readAgent, revokeAgent, type Agent, type Failure } from '../../api/api';
 import { when } from '../../utils/time';
@@ -58,6 +58,9 @@ export function MachineDetail(props: {
       : null,
   );
   const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  // A successful revoke changes a live machine's state; the header tag alone is easy to miss, so the
+  // outcome is said once in words as well (the catalogue already had the sentence).
+  const [revokedNotice, setRevokedNotice] = useState(false);
   const [loading, setLoading] = useState(agent === null);
   const [revoking, setRevoking] = useState(false);
   // The detail header used to have no age and no way to re-read it: the only refresh lived inside each
@@ -123,10 +126,23 @@ export function MachineDetail(props: {
     }
     onWriteFailure(null);
     setAgent(answer);
+    setRevokedNotice(true);
   };
 
   return (
     <>
+      {revokedNotice && agent !== null ? (
+        <Alert
+          type="success"
+          style={{ marginBottom: 'var(--lp-space-3)' }}
+          title={t('revoke.done', { name: agent.name })}
+          description={
+            agent.revokedAtEpochMillis === null
+              ? undefined
+              : t('revoke.doneBody', { at: when(agent.revokedAtEpochMillis) })
+          }
+        />
+      ) : null}
       <div className="lp-detail-head">
         <Button
           type="text"
@@ -143,7 +159,7 @@ export function MachineDetail(props: {
             </Typography.Title>
             <Space size={10} wrap className="lp-detail-meta">
               {agent.revokedAtEpochMillis !== null ? (
-                <Tag>{t('common.revokedAt', { at: when(agent.revokedAtEpochMillis) })}</Tag>
+                <Tag color="red">{t('common.revokedAt', { at: when(agent.revokedAtEpochMillis) })}</Tag>
               ) : (
                 <Tag color="green">{t('common.active')}</Tag>
               )}
@@ -192,6 +208,7 @@ export function MachineDetail(props: {
                 description={t('revoke.confirmBody')}
                 okText={t('revoke.ok')}
                 cancelText={t('common.rethink')}
+                okButtonProps={{ danger: true }}
                 onConfirm={() => void onRevoke()}
               >
                 <Button

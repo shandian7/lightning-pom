@@ -7,7 +7,7 @@ import {
   type BuildConfigView,
   type BuildRepositoryView,
 } from '../../api/api';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 
 /**
@@ -25,7 +25,9 @@ export function repositoryColumns(handlers: {
       key: 'kind',
       width: 80,
       render: (kind: BuildRepositoryView['kind']) => (
-        <Tag color={kind === 'SVN' ? 'purple' : 'blue'}>{kind}</Tag>
+        <Tag color={kind === 'SVN' ? 'purple' : 'blue'}>
+          {t(`builds.repoKind.${kind}` as MessageKey)}
+        </Tag>
       ),
     },
     {
@@ -88,7 +90,9 @@ export function configColumns(handlers: {
       dataIndex: 'type',
       key: 'type',
       width: 100,
-      render: (type: BuildConfigView['type']) => <Tag>{type}</Tag>,
+      render: (type: BuildConfigView['type']) => (
+        <Tag>{t(`builds.configType.${type}` as MessageKey)}</Tag>
+      ),
     },
     {
       title: t('builds.configs.repository'),

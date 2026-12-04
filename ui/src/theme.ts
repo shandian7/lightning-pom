@@ -1,5 +1,6 @@
 import { type ThemeConfig, theme as antdTheme } from 'antd';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { PALETTE } from './palette';
 import { readStoredValue, writeStoredValue } from './utils/storage';
 
 export type ThemeMode = 'light' | 'dark';
@@ -15,7 +16,7 @@ const LEGACY_STORAGE_KEY = 'lightningpom-theme';
  * YaHei; the display face in the stylesheet adds SF Pro Display ahead of the same fallbacks.
  */
 const FONT_BODY =
-  '"Avenir Next", "Segoe UI Variable", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif';
+  '"SF Pro Text", "Avenir Next", "Segoe UI Variable", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif';
 export const FONT_MONO =
   '"SF Mono", "Cascadia Code", "JetBrains Mono", "IBM Plex Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace';
 
@@ -69,15 +70,15 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       colorBorder: '#8A8A92',
       colorBorderSecondary: '#E4E4E7',
       colorSplit: '#EFEFF1',
-      colorPrimary: '#047857',
-      colorLink: '#047857',
-      colorInfo: '#047857',
-      colorPrimaryText: '#047857',
+      colorPrimary: PALETTE.light.accent,
+      colorLink: PALETTE.light.accent,
+      colorInfo: PALETTE.light.accent,
+      colorPrimaryText: PALETTE.light.accent,
       colorInfoText: '#044c37',
-      colorSuccessText: '#237804',
-      colorWarningText: '#874d00',
-      colorError: '#cf1322',
-      colorErrorText: '#cf1322',
+      colorSuccessText: PALETTE.light.success,
+      colorWarningText: PALETTE.light.warning,
+      colorError: PALETTE.light.error,
+      colorErrorText: PALETTE.light.error,
       // The antd-level text steps point at the same ink ramp the console paints, so a component that
       // reads its colour from the theme (tooltips, breadcrumbs) matches one that reads the CSS variable.
       colorTextTertiary: 'var(--lp-ink-3)',
@@ -116,8 +117,8 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       },
       Table: {
         // The header band is painted by styles.css's --lp-panel-2; the token stays transparent on purpose.
-        // 12px normal text needs >=4.5:1: #71717A measured 4.32 on the light panel, so the header leads with
-        // a darker ink step rather than relying on bold alone.
+        // 12px normal text needs >=4.5:1: #71717A measures 4.32 on --lp-panel-2 (#f2f2f4) and 4.83 on
+        // the white panel, so the header leads with a darker ink step rather than relying on bold alone.
         headerBg: 'transparent',
         headerColor: '#52525B',
         headerSplitColor: 'transparent',
@@ -136,10 +137,21 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         // status text darkens while every alert background stays on the stock pale steps. The same
         // mechanism covers the preset ramp steps (`green7`, `orange7`) that only the palette
         // regeneration writes - blue and red ship passing stock values and stay untouched.
-        colorSuccess: '#237804',
-        colorWarning: '#874d00',
-        green7: '#237804',
-        orange7: '#874d00',
+        colorSuccess: PALETTE.light.success,
+        colorWarning: PALETTE.light.warning,
+        green7: PALETTE.light.success,
+        orange7: PALETTE.light.warning,
+        // The filled status variants read `colorInfo`/`colorError` plus their *Bg steps straight from the
+        // seed, so a deep seed drags the tints to murky sage and beige; text and background are pinned
+        // together (light ratios: 4.79 / 4.70 / 5.78 / 4.87 on the tints). The preset ramp misses two
+        // tags the console uses - gold ("已密封") and volcano - whose stock step-7 text fails AA.
+        colorInfo: PALETTE.light.accent,
+        colorInfoBg: '#e6f2f0',
+        colorSuccessBg: '#e3efe0',
+        colorWarningBg: '#f5ecd9',
+        colorErrorBg: '#fdeceb',
+        gold7: '#874d00',
+        volcano7: '#ad2102',
       },
       ...TARGET_COMPONENTS,
     },
@@ -209,9 +221,37 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         borderColor: '#27272A',
         rowHoverBg: 'transparent',
       },
-      Tag: { fontSizeSM: 12 },
+      Tag: {
+        fontSizeSM: 12,
+        // Dark keeps the same device as light: status text on its own quiet tint, both pinned because the
+        // dark algorithm re-derives the seed into #06694d (2.7:1 on the derived tint). Ratios: 8.88 /
+        // 9.98 / 10.05 / 6.64.
+        colorInfo: PALETTE.dark.accent,
+        colorInfoBg: '#0e1f1a',
+        colorSuccess: PALETTE.dark.success,
+        colorSuccessBg: '#152413',
+        colorWarning: PALETTE.dark.warning,
+        colorWarningBg: '#2a2110',
+        colorError: PALETTE.dark.error,
+        colorErrorBg: '#2c1618',
+      },
+      // The algorithm also re-derives the *global* info/link steps to deep greens (#06694d / #2fb685),
+      // which read as a second, muddier mint next to the stylesheet's #34d399. Scoping the accent to
+      // the surfaces that draw it outside the Tag component closes that drift; buttons deliberately keep
+      // their deep fill, whose white label is what passes AA.
+      Alert: { colorInfo: PALETTE.dark.accent },
+      Badge: { colorInfo: PALETTE.dark.accent },
+      Progress: { defaultColor: PALETTE.dark.accent },
+      Modal: { colorInfo: PALETTE.dark.accent },
+      // Typography.Link draws colorLink / colorLinkHover / colorLinkActive; the algorithm's link step
+      // (#2fb685, and its darker hover) was a third green next to the stylesheet's #34d399.
+      Typography: {
+        colorLink: PALETTE.dark.accent,
+        colorLinkHover: PALETTE.dark.accent,
+        colorLinkActive: PALETTE.dark.accent,
+      },
       ...TARGET_COMPONENTS,
-      Pagination: { ...TARGET_COMPONENTS.Pagination, itemActiveColor: '#34D399' },
+      Pagination: { ...TARGET_COMPONENTS.Pagination, itemActiveColor: PALETTE.dark.accent },
     },
   },
 };

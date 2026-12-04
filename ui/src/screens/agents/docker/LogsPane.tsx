@@ -127,7 +127,7 @@ export function LogsPane(props: { agent: Agent; report: Reporter }) {
           padding: 'var(--lp-space-2)',
           maxHeight: 360,
           overflow: 'auto',
-          background: 'rgba(128,128,128,0.08)',
+          background: 'var(--lp-panel-2)',
           fontSize: 'var(--lp-font-xs)',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',

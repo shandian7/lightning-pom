@@ -88,6 +88,8 @@ export const assetsEn = {
   'assets.files.chmodOwner': 'Owner {owner} · group {group} (read only; chown is not offered here)',
   'assets.files.chmodLabel': 'Octal mode (e.g. 644)',
   'assets.files.chmodPreview': 'Effect: {rwx} (000–777, no setuid/setgid/sticky)',
+  'assets.files.chmodWorldWrite':
+    'This mode lets anyone on the machine write this entry. Double-check before saving.',
   'assets.files.chmodDone': 'Changed the mode of {name} to {mode}',
   'assets.files.view': 'View',
   'assets.files.download': 'Download',

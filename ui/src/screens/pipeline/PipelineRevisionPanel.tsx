@@ -118,7 +118,7 @@ export function PipelineRevisionPanel(props: {
       props.definitionId,
       targetVersion,
       target?.definitionSnapshot.name,
-      `恢复版本 v${targetVersion}`,
+      t('pipelines.revisions.restoreNote', { version: targetVersion }),
     );
     setBusy(false);
     if (isFailure(answer)) return onWriteFailure(answer);

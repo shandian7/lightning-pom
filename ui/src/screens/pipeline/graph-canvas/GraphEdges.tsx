@@ -9,36 +9,58 @@ export const GraphEdges = memo(function GraphEdges(props: {
   critical: Set<string>;
   onEdgeSelect?: (id: string) => void;
 }) {
+  const editable = props.onEdgeSelect !== undefined;
   return (
     <>
       {props.edges.map((edge) => {
         const from = props.displayNode(edge.from);
         const to = props.displayNode(edge.to);
+        // The critical path has its own channel - a dashed mint line - distinct from the solid mint a
+        // click selection paints, so "on the path" and "the thing I just selected" never share a look.
         const onPath =
           props.critical.has(edge.from) && props.critical.has(edge.to) ? 'var(--lp-accent)' : null;
         const isSelected = props.selectedEdgeId === edge.id;
         const stroke = isSelected ? 'var(--lp-accent)' : (onPath ?? 'var(--lp-line-strong)');
         const waiting = edge.state === 'WAITING';
+        const dash = waiting ? '6 4' : onPath ? '8 4' : undefined;
+        const path = edgePath(from, to);
         return (
-          <g key={edge.id}>
-            {/* biome-ignore lint/a11y/useSemanticElements: SVG graph edges cannot be HTML buttons. */}
+          <g key={edge.id} aria-hidden={editable ? undefined : true}>
+            {/* The visible edge is a thin stroke; a 12-unit transparent hit path carries pointer and
+                keyboard so selecting an edge does not demand sub-pixel aim. */}
+            {editable ? (
+              // biome-ignore lint/a11y/useSemanticElements: SVG graph edges cannot be HTML buttons.
+              <path
+                d={path}
+                fill="none"
+                stroke="transparent"
+                strokeWidth={12}
+                className="pipeline-graph-edge-hit"
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
+                aria-label={`${edge.from}->${edge.to}${edge.label ? ` ${edge.label}` : ''}`}
+                style={{ cursor: 'pointer' }}
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                  props.onEdgeSelect?.(edge.id);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    props.onEdgeSelect?.(edge.id);
+                  }
+                }}
+              />
+            ) : null}
             <path
-              d={edgePath(from, to)}
+              d={path}
               fill="none"
               stroke={stroke}
-              strokeWidth={isSelected || onPath ? (onPath ? 2.5 : 3) : 1.5}
-              strokeDasharray={waiting ? '6 4' : undefined}
+              strokeWidth={isSelected || onPath ? 2.5 : 1.5}
+              strokeDasharray={dash}
               markerEnd="url(#pipeline-arrow)"
-              role="button"
-              tabIndex={isSelected ? 0 : -1}
-              aria-pressed={isSelected}
-              aria-label={`${edge.from}->${edge.to}${edge.label ? ` ${edge.label}` : ''}`}
-              style={{ cursor: props.onEdgeSelect ? 'pointer' : undefined }}
-              onPointerDown={(event) => {
-                if (!props.onEdgeSelect) return;
-                event.stopPropagation();
-                props.onEdgeSelect(edge.id);
-              }}
+              pointerEvents="none"
             />
             {edge.label ? <EdgeLabel edge={edge} from={from} to={to} /> : null}
           </g>
@@ -73,8 +95,8 @@ function EdgeLabel(props: {
         x={(startX + endX) / 2}
         y={(startY + endY) / 2 + 3}
         textAnchor="middle"
-        fontSize={10}
-        fill="var(--lp-ink-3)"
+        fontSize={11}
+        fill="var(--lp-ink-2)"
         pointerEvents="none"
       >
         {props.edge.label}

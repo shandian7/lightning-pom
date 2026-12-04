@@ -3,7 +3,7 @@ import type { TableProps } from 'antd';
 import type { BuildReleaseTargetView, BuildReleaseView } from '../../api/api';
 import { ReadableTable } from '../../components/ReadableTable';
 import { RELEASE_STATUS_COLOR } from './constants';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 
 /** The release-target table's columns; the agent column resolves ids through the screen's roster. */
 export function releaseTargetColumns(
@@ -27,7 +27,9 @@ export function releaseTargetColumns(
       title: t('builds.release.status'),
       dataIndex: 'status',
       render: (status: BuildReleaseTargetView['status']) => (
-        <Tag color={RELEASE_STATUS_COLOR[status]}>{status}</Tag>
+        <Tag color={RELEASE_STATUS_COLOR[status]}>
+          {t(`builds.releaseStatus.${status}` as MessageKey)}
+        </Tag>
       ),
     },
     {
@@ -81,7 +83,9 @@ export function ReleaseProgress(props: {
         <>
           <Descriptions column={2} size="small" bordered>
             <Descriptions.Item label={t('builds.release.status')}>
-              <Tag color={RELEASE_STATUS_COLOR[release.status]}>{release.status}</Tag>
+              <Tag color={RELEASE_STATUS_COLOR[release.status]}>
+                {t(`builds.releaseStatus.${release.status}` as MessageKey)}
+              </Tag>
             </Descriptions.Item>
             <Descriptions.Item
               label={t('builds.release.counts', {

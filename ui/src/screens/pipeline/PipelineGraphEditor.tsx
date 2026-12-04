@@ -337,7 +337,7 @@ export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
                     });
                   }}
                 >
-                  {issue.message}
+                  {t(issue.message, issue.params)}
                 </Button>
               );
             }
@@ -346,7 +346,7 @@ export const PipelineGraphEditor = memo(function PipelineGraphEditor(props: {
                 key={key}
                 type={issue.level === 'error' ? 'error' : 'warning'}
                 showIcon
-                title={issue.message}
+                title={t(issue.message, issue.params)}
               />
             );
           })}

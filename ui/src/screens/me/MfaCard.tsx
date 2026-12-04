@@ -1,5 +1,5 @@
 import { SafetyOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Flex, Form, Input, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Flex, Form, Input, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { disableMfa, isFailure, readOwnMfa, type Failure, type MfaStatus } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
@@ -22,6 +22,9 @@ export function MfaCard(props: { report: Reporter }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // The disable card confirms before it submits; the form instance is how the confirmation reaches the
+  // same validation path a plain submit would.
+  const [form] = Form.useForm();
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -100,7 +103,7 @@ export function MfaCard(props: { report: Reporter }) {
                 {t('mfa.requiredCannotDisable')}
               </Typography.Paragraph>
             ) : (
-              <Form layout="vertical" onFinish={onDisable} disabled={busy}>
+              <Form layout="vertical" form={form} onFinish={onDisable} disabled={busy}>
                 <Typography.Paragraph type="secondary">{t('mfa.disableBody')}</Typography.Paragraph>
                 <Form.Item
                   name="code"
@@ -110,9 +113,18 @@ export function MfaCard(props: { report: Reporter }) {
                   <Input autoComplete="one-time-code" inputMode="numeric" maxLength={6} />
                 </Form.Item>
                 <Form.Item style={{ marginBottom: 'var(--lp-space-0)' }}>
-                  <Button danger htmlType="submit" loading={busy}>
-                    {t('mfa.disable')}
-                  </Button>
+                  <Popconfirm
+                    title={t('mfa.disable')}
+                    description={t('mfa.disableBody')}
+                    okText={t('mfa.disable')}
+                    cancelText={t('common.rethink')}
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => form.submit()}
+                  >
+                    <Button danger htmlType="submit" loading={busy}>
+                      {t('mfa.disable')}
+                    </Button>
+                  </Popconfirm>
                 </Form.Item>
               </Form>
             )

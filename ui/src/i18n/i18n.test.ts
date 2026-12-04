@@ -20,8 +20,12 @@ describe('a sentence', () => {
 
   it('substitutes the parameters a key declares, and leaves an unknown name standing', () => {
     setLocale('zh');
-    expect(resolve({ key: 'failure.status', params: { status: 503 } })).toBe('控制面回了 503');
-    expect(resolve({ key: 'failure.status', params: { nosuch: 1 } })).toBe('控制面回了 {status}');
+    expect(resolve({ key: 'failure.status', params: { status: 503 } })).toBe(
+      '控制面回了 503。刷新重试；若持续出现，把时间与这个错误码交给管理员',
+    );
+    expect(resolve({ key: 'failure.status', params: { nosuch: 1 } })).toBe(
+      '控制面回了 {status}。刷新重试；若持续出现，把时间与这个错误码交给管理员',
+    );
   });
 });
 

@@ -13,7 +13,7 @@ import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { LOG_STYLE, RUN_STATUS_COLOR, isRunInFlight } from './constants';
 import { ReleaseModal } from './ReleaseModal';
@@ -150,7 +150,9 @@ export function RunLogDrawer(props: {
             <>
               <Descriptions column={2} size="small" bordered>
                 <Descriptions.Item label={t('builds.runs.status')}>
-                  <Tag color={RUN_STATUS_COLOR[run.status]}>{run.status}</Tag>
+                  <Tag color={RUN_STATUS_COLOR[run.status]}>
+                    {t(`builds.runStatus.${run.status}` as MessageKey)}
+                  </Tag>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('builds.run.exit')}>
                   {run.exitCode === null ? '—' : run.exitCode}

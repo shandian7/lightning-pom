@@ -8,7 +8,7 @@
  * Budgets are generous on purpose - they are a ceiling against dependency explosions, not a tuning
  * tool. Raising one is a deliberate change, like raising the coverage floors.
  */
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +21,22 @@ const ASSETS = fileURLToPath(
 
 const BUDGET_TOTAL_BYTES = 3 * 1024 * 1024;
 const BUDGET_CHUNK_BYTES = 600 * 1024;
+
+// The total is the trend ceiling; first paint is a different question. Sum the chunks the built
+// index.html actually pulls (script + modulepreload) so a regression in the entry path shows up here
+// rather than only inside the grand total.
+const ENTRY_HTML = join(ASSETS, '..', 'index.html');
+function entryChunkTotal(sizes) {
+  let html;
+  try {
+    html = readFileSync(ENTRY_HTML, 'utf8');
+  } catch {
+    return null;
+  }
+  const names = new Set([...html.matchAll(/assets\/([\w.-]+\.js)/g)].map((match) => match[1]));
+  const entry = sizes.filter((file) => names.has(file.name));
+  return { bytes: entry.reduce((sum, file) => sum + file.bytes, 0), count: entry.length };
+}
 
 const sizes = readdirSync(ASSETS)
   .filter((name) => name.endsWith('.js'))
@@ -42,6 +58,10 @@ if (failures.length > 0) {
   for (const line of failures) console.error(`  ${line}`);
   console.error('\nAudit the dependency first; raise the budget only as a deliberate change.');
   process.exit(1);
+}
+const entry = entryChunkTotal(sizes);
+if (entry !== null) {
+  console.log(`bundle: ${entry.bytes} bytes across ${entry.count} entry chunks (first paint)`);
 }
 console.log(
   `bundle: ${total} bytes across ${sizes.length} chunks, largest ${

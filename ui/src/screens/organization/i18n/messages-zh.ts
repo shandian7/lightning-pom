@@ -22,8 +22,9 @@ export const organizationZh = {
   'org.roles.deleteBody': '持有这个角色的成员会被重新登录；内置角色不能删除。',
   'org.roles.deleteOk': '删除角色',
   'org.roles.unread': '没读到角色',
-  'org.roles.empty': '这个租户还没有自定义角色',
+  'org.roles.empty': '这个租户还没有自定义角色——用上方「新建角色」开始',
   'org.roles.count': '{count} 项',
+  'org.roles.slug': '标识',
   'org.roles.editor.createTitle': '新建角色',
   'org.roles.editor.editTitle': '编辑角色 · {slug}',
   'org.roles.editor.slug': 'Slug',
@@ -103,7 +104,7 @@ export const organizationZh = {
   'org.members.enable': '启用',
   'org.members.disableConfirmTitle': '改变这个账号的登录状态？',
   'org.members.disableConfirmBody':
-    '停用会结束这个账号在所有租户里的会话，从下一次请求起被拒；已经打开的长连接不会因此关闭。停用最后一个还能用的 OWNER 会被控制面以 400 拒绝。',
+    '状态改变从下一次请求起生效。停用会结束这个账号在所有租户里的会话，已经打开的长连接不会因此关闭；停用最后一个还能用的 OWNER 会被控制面以 400 拒绝。启用则立即恢复登录。',
   'org.members.statusChanged': '账号状态已改',
   'org.members.resetPassword': '重置口令',
   'org.members.resetTitle': '给 {name} 换一道新口令',
@@ -169,7 +170,7 @@ export const organizationZh = {
   'org.invitations.copy': '复制链接',
   'org.invitations.copied': '链接已复制',
   'org.invitations.copyFailed': '浏览器拒绝了剪贴板写入；请手动选中下面的链接复制。',
-  'org.invitations.empty': '这个租户没有待接受的邀请',
+  'org.invitations.empty': '这个租户没有待接受的邀请——用上方「发起邀请」发出一份',
   'org.invitations.unread': '没读到待接受的邀请',
 
   'org.password': '口令',
@@ -214,6 +215,6 @@ export const organizationZh = {
   'variables.needKey': '写一个变量名',
   'variables.needValue': '写一个值',
   'variables.keyHint': '变量名是字母、数字与下划线，且以字母或下划线开头',
-  'variables.empty': '这个租户还没有环境变量',
+  'variables.empty': '这个租户还没有环境变量——新增一个，脚本与阶段才能拿到配置',
   'variables.unread': '没读到变量列表',
 };

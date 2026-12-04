@@ -1,4 +1,5 @@
 import type { PipelineDependency, PipelineStageWrite } from '../../api/api';
+import type { MessageKey } from '../../i18n/i18n';
 
 export const GRAPH_NODE_WIDTH = 184;
 export const GRAPH_NODE_HEIGHT = 64;
@@ -22,7 +23,9 @@ export type GraphEdge = {
 export type GraphValidationIssue = {
   level: 'error' | 'warning';
   stageKey?: string;
-  message: string;
+  /** A catalog key, not a sentence: the validation panel serves both languages from one graph model. */
+  message: MessageKey;
+  params?: Record<string, string>;
 };
 
 export function graphNodes(stages: PipelineStageWrite[]): GraphNode[] {
@@ -138,14 +141,19 @@ export function validateGraph(stages: PipelineStageWrite[]): GraphValidationIssu
       issues.push({
         level: 'error',
         stageKey: stage.stageKey,
-        message: `Invalid stage key: ${stage.stageKey || '(empty)'}`,
+        message:
+          stage.stageKey.length === 0
+            ? 'pipelines.graph.validation.keyEmpty'
+            : 'pipelines.graph.validation.keyInvalid',
+        ...(stage.stageKey.length > 0 ? { params: { key: stage.stageKey } } : {}),
       });
     }
     if (keys.has(stage.stageKey)) {
       issues.push({
         level: 'error',
         stageKey: stage.stageKey,
-        message: `Duplicate stage key: ${stage.stageKey}`,
+        message: 'pipelines.graph.validation.keyDuplicate',
+        params: { key: stage.stageKey },
       });
     }
     keys.add(stage.stageKey);
@@ -156,19 +164,21 @@ export function validateGraph(stages: PipelineStageWrite[]): GraphValidationIssu
         issues.push({
           level: 'error',
           stageKey: stage.stageKey,
-          message: `${stage.stageKey} depends on itself`,
+          message: 'pipelines.graph.validation.selfDependency',
+          params: { key: stage.stageKey },
         });
       } else if (!keys.has(dependency.stageKey)) {
         issues.push({
           level: 'error',
           stageKey: stage.stageKey,
-          message: `${stage.stageKey} depends on missing stage ${dependency.stageKey}`,
+          message: 'pipelines.graph.validation.missingDependency',
+          params: { key: stage.stageKey, dependency: dependency.stageKey },
         });
       }
     }
   }
   if (findCycle(stages)) {
-    issues.push({ level: 'error', message: 'Dependency cycle detected' });
+    issues.push({ level: 'error', message: 'pipelines.graph.validation.cycle' });
   }
   return issues;
 }

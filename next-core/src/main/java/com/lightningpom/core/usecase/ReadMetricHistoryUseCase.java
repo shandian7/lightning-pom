@@ -24,6 +24,11 @@ import java.util.List;
  * rather than in the controller because it is a product rule: raw is a 24-hour view, 5-minute rollups a
  * seven-day one, and a query that asks for more points than the response budget is refused rather than
  * silently truncated.
+ *
+ * <p>Whether a window still falls inside the retention is judged by its end, not its start: the caller
+ * generates {@code [from, to]} before the request reaches this machine, so measuring {@code from} against
+ * this server's {@code now} refuses a window that is exactly one retention period long - the console's own
+ * seven-day tab answered 400 on every click for exactly this reason.
  */
 public final class ReadMetricHistoryUseCase {
 
@@ -69,14 +74,18 @@ public final class ReadMetricHistoryUseCase {
         if (Duration.between(from, to).compareTo(MAX_WINDOW) > 0) {
             throw new IllegalArgumentException("the metric window is at most seven days");
         }
+        // Both ends inclusive and the retention is judged at the end of the window: the request was
+        // generated before this machine saw it, so a start measured against this server's now walks the
+        // boundary forward with every millisecond in flight and would refuse the windows the console asks
+        // for - a full seven days at five-minute buckets is 2,016 points, exactly the response budget.
         if (step == MetricStep.RAW) {
             if (Duration.between(from, to).compareTo(RAW_WINDOW) > 0) {
                 throw new IllegalArgumentException("raw samples are available for the last 24 hours only");
             }
-            if (from.isBefore(now.minus(RAW_WINDOW))) {
+            if (to.isBefore(now.minus(RAW_WINDOW))) {
                 throw new IllegalArgumentException("raw samples are available for the last 24 hours only");
             }
-        } else if (from.isBefore(now.minus(MAX_WINDOW))) {
+        } else if (to.isBefore(now.minus(MAX_WINDOW))) {
             throw new IllegalArgumentException("rollups are available for the last seven days only");
         }
 

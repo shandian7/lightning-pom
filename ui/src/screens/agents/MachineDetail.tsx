@@ -159,7 +159,9 @@ export function MachineDetail(props: {
             </Typography.Title>
             <Space size={10} wrap className="lp-detail-meta">
               {agent.revokedAtEpochMillis !== null ? (
-                <Tag color="red">{t('common.revokedAt', { at: when(agent.revokedAtEpochMillis) })}</Tag>
+                <Tag color="red">
+                  {t('common.revokedAt', { at: when(agent.revokedAtEpochMillis) })}
+                </Tag>
               ) : (
                 <Tag color="green">{t('common.active')}</Tag>
               )}

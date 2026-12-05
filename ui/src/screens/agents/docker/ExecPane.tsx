@@ -335,11 +335,7 @@ export function ExecPane(props: { agent: Agent; report: Reporter }) {
           )
         ) : null}
       </Space>
-      <pre
-        ref={preRef}
-        className="lp-code-view"
-        style={{ maxHeight: 320, minHeight: 120 }}
-      >
+      <pre ref={preRef} className="lp-code-view" style={{ maxHeight: 320, minHeight: 120 }}>
         {chunks.length === 0
           ? t('docker.exec.empty')
           : chunks.map((chunk) => (

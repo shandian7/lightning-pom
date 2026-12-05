@@ -83,9 +83,7 @@ export function ClusterDialog(props: {
         confirmLoading={busy}
         okText={t('docker.swarm.save')}
         // Leaving a swarm is the disruptive half of this dialog; joining or initializing is routine.
-        cancelText={
-          action === 'leave' ? t('common.rethink') : t('common.cancel')
-        }
+        cancelText={action === 'leave' ? t('common.rethink') : t('common.cancel')}
         onOk={() => void submit()}
         okButtonProps={{ danger: action === 'leave' }}
       >

@@ -83,11 +83,7 @@ export function UpgradeJobsCard(props: {
       key: 'stage',
       width: 130,
       render: (stage: string) => (
-        <Tag>
-          {UPGRADE_STAGES.has(stage)
-            ? t(`upgrades.stage.${stage}` as MessageKey)
-            : stage}
-        </Tag>
+        <Tag>{UPGRADE_STAGES.has(stage) ? t(`upgrades.stage.${stage}` as MessageKey) : stage}</Tag>
       ),
     },
     {

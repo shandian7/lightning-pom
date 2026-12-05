@@ -111,7 +111,8 @@ export const scriptsZh = {
   'scripts.triggers.intervalRange': '间隔在 0 到 86400 秒之间；0 表示不限制',
   'scripts.triggers.expiresAt': '过期时间',
   'scripts.triggers.expiresHint': '留空表示不过期；格式是 ISO 8601，例如 2026-12-31T00:00:00Z。',
-  'scripts.triggers.expiresBad': '过期时间无法解析，请使用 ISO 8601 格式，例如 2026-12-31T00:00:00Z。',
+  'scripts.triggers.expiresBad':
+    '过期时间无法解析，请使用 ISO 8601 格式，例如 2026-12-31T00:00:00Z。',
   'scripts.triggers.prefix': '令牌前缀',
   'scripts.triggers.lastUsedAt': '最近使用',
   'scripts.triggers.revoke': '撤销',

@@ -39,8 +39,14 @@ import org.junit.jupiter.api.Test;
  */
 class DeploymentPrivilegesInventoryTest {
 
-    private static final String DEPLOY_SCRIPT = "db/deploy/mysql-privileges.sql";
-    private static final String MIGRATION_DIR = "db/migration/mysql";
+    /**
+     * The dialects a deployment script exists for, each mapped to its own migration directory. SQLite
+     * ships no two-account split - the standalone delivery owns its file - so the grant duty is asserted
+     * where it exists: MySQL and PostgreSQL.
+     */
+    private static final Map<String, String> DIALECTS = Map.of(
+            "mysql", "db/deploy/mysql-privileges.sql",
+            "postgresql", "db/deploy/postgresql-grants.sql");
 
     /**
      * Tables the runtime account may write but never rewrite. Anything the migrations create and does not
@@ -70,51 +76,71 @@ class DeploymentPrivilegesInventoryTest {
 
     private static final int GRANTS_FLOOR = 9;
 
-    private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+) \\(");
-    private static final Pattern DROP_TABLE = Pattern.compile("DROP TABLE(?: IF EXISTS)? (\\w+)");
+    /**
+     * One ordered scan of both verbs: within one file the drops come before the creates (a dump's shape,
+     * and the postgresql baseline's), so applying them in text order is what leaves a table present iff its
+     * last statement about it is a CREATE.
+     */
+    private static final Pattern DDL = Pattern.compile("CREATE TABLE (\\w+) \\(|DROP TABLE(?: IF EXISTS)? (\\w+)");
+
     private static final Pattern GRANT =
             Pattern.compile("GRANT\\s+(.+?)\\s+ON\\s+(\\S+)\\s+TO\\s+([^\\s;]+)", Pattern.DOTALL);
     private static final Pattern CREATE_USER = Pattern.compile("CREATE USER (?:IF NOT EXISTS )?'([^']+)'@'([^']+)'");
+    private static final Pattern CREATE_ROLE = Pattern.compile("CREATE ROLE (\\w+)");
 
     @Test
     void everyTableTheMigrationsCreateIsNamedByAGrantInTheDeploymentScript() throws IOException {
-        Set<String> created = createdTables();
-        Map<String, Set<String>> granted = tableGrants();
-
-        assertEquals(
-                created,
-                granted.keySet(),
-                "the migrations and the deployment script no longer name the same tables - a table missing "
+        List<String> problems = new ArrayList<>();
+        for (Map.Entry<String, String> dialect : DIALECTS.entrySet()) {
+            Set<String> created = createdTables(dialect.getKey());
+            Map<String, Set<String>> granted = tableGrants(dialect.getValue());
+            if (!created.equals(granted.keySet())) {
+                problems.add(dialect.getKey() + ": migrations create " + created + " while the script names "
+                        + granted.keySet());
+            }
+        }
+        assertTrue(
+                problems.isEmpty(),
+                "the migrations and their deployment script no longer name the same tables - a table missing "
                         + "from the script is one the runtime account cannot touch at all, and a table in the "
-                        + "script that no migration creates is a grant that guards nothing");
+                        + "script that no migration creates is a grant that guards nothing: " + problems);
     }
 
     @Test
     void thePrivilegeTierOfEveryTableIsTheOneThisFileDeclares() throws IOException {
-        Map<String, Set<String>> granted = tableGrants();
-        Map<String, Set<String>> expected = new TreeMap<>();
-        for (String table : createdTables()) {
-            expected.put(
-                    table,
-                    APPEND_ONLY_TABLES.contains(table)
-                            ? APPEND_ONLY_DML
-                            : READ_ONLY_TABLES.contains(table) ? READ_ONLY_DML : ROW_DML);
+        List<String> problems = new ArrayList<>();
+        for (Map.Entry<String, String> dialect : DIALECTS.entrySet()) {
+            Map<String, Set<String>> granted = tableGrants(dialect.getValue());
+            Map<String, Set<String>> expected = new TreeMap<>();
+            for (String table : createdTables(dialect.getKey())) {
+                expected.put(
+                        table,
+                        APPEND_ONLY_TABLES.contains(table)
+                                ? APPEND_ONLY_DML
+                                : READ_ONLY_TABLES.contains(table) ? READ_ONLY_DML : ROW_DML);
+            }
+            if (!expected.equals(granted)) {
+                problems.add(dialect.getKey() + ": expected " + expected + " but the script grants " + granted);
+            }
         }
-
-        assertEquals(
-                expected,
-                granted,
+        assertTrue(
+                problems.isEmpty(),
                 "a grant tier changed shape - the audit trail in particular is promised INSERT and SELECT and "
-                        + "nothing else, because MySQL has no other way to make a row unwritable once it exists");
+                        + "nothing else, because the engines have no other way to make a row unwritable once it "
+                        + "exists: " + problems);
     }
 
     @Test
     void theApplicationRoleIsNeverGrantedMoreThanOneTableAtATime() throws IOException {
-        String role = applicationRole();
-        List<String> schemaWide = grants().stream()
-                .filter(grant -> grant.grantee().equals(role) && grant.table().indexOf('*') >= 0)
-                .map(Grant::describe)
-                .toList();
+        List<String> schemaWide = new ArrayList<>();
+        for (Map.Entry<String, String> dialect : DIALECTS.entrySet()) {
+            String role = applicationRole(dialect.getValue());
+            schemaWide.addAll(grants(dialect.getValue()).stream()
+                    .filter(grant ->
+                            grant.grantee().equals(role) && grant.table().indexOf('*') >= 0)
+                    .map(Grant::describe)
+                    .toList());
+        }
 
         assertTrue(
                 schemaWide.isEmpty(),
@@ -127,55 +153,75 @@ class DeploymentPrivilegesInventoryTest {
 
     @Test
     void theScanSeesTheWholeSurfaceItClaimsToCompare() throws IOException {
-        Set<String> created = createdTables();
-        List<Grant> parsed = grants();
-        System.out.println("[T24-priv] tables=" + created.size() + " grants=" + parsed.size() + " appendOnly="
-                + APPEND_ONLY_TABLES.size() + " role=" + applicationRole());
+        int tables = 0;
+        int grants = 0;
+        boolean sawAppendOnly = false;
+        for (Map.Entry<String, String> dialect : DIALECTS.entrySet()) {
+            Set<String> created = createdTables(dialect.getKey());
+            List<Grant> parsed = grants(dialect.getValue());
+            tables += created.size();
+            grants += parsed.size();
+            sawAppendOnly |= parsed.stream().anyMatch(grant -> APPEND_ONLY_TABLES.contains(grant.table()));
+            assertTrue(
+                    created.containsAll(APPEND_ONLY_TABLES),
+                    "this test registers a table the " + dialect.getKey() + " migrations do not create: "
+                            + difference(APPEND_ONLY_TABLES, created));
+            assertFalse(
+                    tableGrants(dialect.getValue()).isEmpty(),
+                    dialect.getKey() + ": " + parsed.size() + " grants were parsed but none of them is attributed to "
+                            + applicationRole(dialect.getValue()));
+        }
+        System.out.println("[T24-priv] tables=" + tables + " grants=" + grants + " appendOnly="
+                + APPEND_ONLY_TABLES.size() + " dialects=" + DIALECTS.keySet());
 
         assertTrue(
-                created.size() >= TABLES_FLOOR,
-                "the migration scan found " + created.size() + " tables, below the floor of " + TABLES_FLOOR
+                tables >= TABLES_FLOOR,
+                "the migration scans found " + tables + " tables, below the floor of " + TABLES_FLOOR
                         + " - the scan is broken, not the schema");
         assertTrue(
-                parsed.size() >= GRANTS_FLOOR,
-                "the script parse found " + parsed.size()
-                        + " grants, below the floor of " + GRANTS_FLOOR
-                        + " - the script is being read wrong, and an empty reading would pass every comparison above");
+                grants >= GRANTS_FLOOR,
+                "the script parses found " + grants + " grants, below the floor of " + GRANTS_FLOOR
+                        + " - the scripts are being read wrong, and an empty reading would pass every comparison above");
         assertTrue(
-                created.containsAll(APPEND_ONLY_TABLES),
-                "this test registers a table the migrations do not create: " + difference(APPEND_ONLY_TABLES, created)
-                        + " - the append-only promise would be a claim about a table that is not there");
-        assertTrue(
-                parsed.stream().anyMatch(grant -> APPEND_ONLY_TABLES.contains(grant.table())),
+                sawAppendOnly,
                 "no grant line names an append-only table, so the tier this file is for is not being read at all");
-        assertFalse(
-                tableGrants().isEmpty(),
-                parsed.size() + " grants were parsed but none of them is attributed to "
-                        + applicationRole()
-                        + " - every comparison above would then be comparing an empty reading, which is how this parse"
-                        + " first went green by accident: the grantee swallowed the line's trailing semicolon");
     }
 
-    /** Every {@code CREATE USER} in the file, after comments are dropped: today the script provisions one role. */
-    private String applicationRole() throws IOException {
-        Matcher users = CREATE_USER.matcher(statements());
+    /**
+     * The role the script provisions: MySQL's {@code CREATE USER ... @'%'} on one dialect, PostgreSQL's
+     * {@code CREATE ROLE} on the other. Each script must provision exactly one.
+     */
+    private String applicationRole(String script) throws IOException {
+        Matcher users = CREATE_USER.matcher(statements(script));
         List<String> roles = new ArrayList<>();
         while (users.find()) {
             roles.add("'" + users.group(1) + "'@'" + users.group(2) + "'");
         }
+        if (!roles.isEmpty()) {
+            assertEquals(
+                    List.of("'lightningpom_app'@'%'"),
+                    roles,
+                    "the mysql deployment script no longer provisions exactly the one role this test reads "
+                            + "grants for");
+            return roles.getFirst();
+        }
+        Matcher pgRole = CREATE_ROLE.matcher(statements(script));
+        List<String> pgRoles = new ArrayList<>();
+        while (pgRole.find()) {
+            pgRoles.add(pgRole.group(1));
+        }
         assertEquals(
-                List.of("'lightningpom_app'@'%'"),
-                roles,
-                "the deployment script no longer provisions exactly the one role this test reads grants for, so "
-                        + "which grantee is the application is no longer a fact of the file - the assertions above "
-                        + "would be checking a role the application does not connect as");
-        return roles.getFirst();
+                List.of("lightningpom_app"),
+                pgRoles,
+                "the postgresql deployment script no longer provisions exactly the one role this test reads "
+                        + "grants for, so which grantee is the application is no longer a fact of the file");
+        return pgRoles.getFirst();
     }
 
-    private Map<String, Set<String>> tableGrants() throws IOException {
-        String role = applicationRole();
+    private Map<String, Set<String>> tableGrants(String script) throws IOException {
+        String role = applicationRole(script);
         Map<String, Set<String>> byTable = new TreeMap<>();
-        for (Grant grant : grants()) {
+        for (Grant grant : grants(script)) {
             if (grant.grantee().equals(role)) {
                 byTable.merge(grant.table(), grant.privileges(), (held, added) -> {
                     Set<String> together = new TreeSet<>(held);
@@ -187,9 +233,9 @@ class DeploymentPrivilegesInventoryTest {
         return byTable;
     }
 
-    private List<Grant> grants() throws IOException {
+    private List<Grant> grants(String script) throws IOException {
         List<Grant> parsed = new ArrayList<>();
-        Matcher grant = GRANT.matcher(statements());
+        Matcher grant = GRANT.matcher(statements(script));
         while (grant.find()) {
             Set<String> privileges = Arrays.stream(grant.group(1).toUpperCase().split(","))
                     .map(String::trim)
@@ -206,34 +252,34 @@ class DeploymentPrivilegesInventoryTest {
         return table.replace("`", "").replace(";", "").trim();
     }
 
-    private Set<String> createdTables() throws IOException {
+    private Set<String> createdTables(String dialect) throws IOException {
         Set<String> tables = new LinkedHashSet<>();
-        for (String migration : migrations()) {
-            String sql = resource(MIGRATION_DIR + "/" + migration);
-            Matcher created = CREATE_TABLE.matcher(sql);
-            while (created.find()) {
-                tables.add(created.group(1));
-            }
-            // Migrations are version-ordered, so a later DROP removes what an earlier CREATE added: a
-            // retired table must not stay in the set and demand a grant for a table that no longer exists.
-            Matcher dropped = DROP_TABLE.matcher(sql);
-            while (dropped.find()) {
-                tables.remove(dropped.group(1));
+        for (String migration : migrations(dialect)) {
+            String sql = resource("db/migration/" + dialect + "/" + migration);
+            Matcher ddl = DDL.matcher(sql);
+            while (ddl.find()) {
+                if (ddl.group(1) != null) {
+                    tables.add(ddl.group(1));
+                } else {
+                    // A later DROP removes what an earlier CREATE added: a retired table must not stay in
+                    // the set and demand a grant for a table that no longer exists.
+                    tables.remove(ddl.group(2));
+                }
             }
         }
         return tables;
     }
 
-    private List<String> migrations() throws IOException {
-        var dir = getClass().getClassLoader().getResource(MIGRATION_DIR);
-        assertNotNull(dir, "no " + MIGRATION_DIR + " on the classpath");
+    private List<String> migrations(String dialect) throws IOException {
+        var dir = getClass().getClassLoader().getResource("db/migration/" + dialect);
+        assertNotNull(dir, "no db/migration/" + dialect + " on the classpath");
         try (var files = Files.list(Path.of(dir.toURI()))) {
             return files.map(path -> path.getFileName().toString())
                     .filter(name -> name.endsWith(".sql"))
                     .sorted(Comparator.comparingInt(name -> Integer.parseInt(name.substring(1, name.indexOf("__")))))
                     .toList();
         } catch (URISyntaxException impossible) {
-            throw new IOException("cannot list " + MIGRATION_DIR, impossible);
+            throw new IOException("cannot list db/migration/" + dialect, impossible);
         }
     }
 
@@ -242,8 +288,8 @@ class DeploymentPrivilegesInventoryTest {
      * recommends a schema-wide grant to a second, human-operated role, and reading it as an instruction
      * would make this test fail for a line an operator is meant to run by hand.
      */
-    private String statements() throws IOException {
-        return resource(DEPLOY_SCRIPT)
+    private String statements(String path) throws IOException {
+        return resource(path)
                 .lines()
                 .filter(line -> !line.stripLeading().startsWith("--"))
                 .collect(Collectors.joining("\n"));

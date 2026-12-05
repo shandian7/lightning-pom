@@ -121,7 +121,12 @@ public class JdbcPipelineDefinitionRevisionStore implements PipelineDefinitionRe
 
     @Override
     public int deleteExcess(UUID tenantId, UUID definitionId, int keepLatest) {
-        String sql = vendor == DatabaseVendor.MYSQL ? DELETE_EXCESS_REVISIONS_MYSQL : DELETE_EXCESS_REVISIONS_SQLITE;
+        // SQLite and PostgreSQL accept the same delete shape; MySQL needs the derived-table wrapper
+        // around its LIMIT subquery.
+        String sql = switch (vendor) {
+            case MYSQL -> DELETE_EXCESS_REVISIONS_MYSQL;
+            case SQLITE, POSTGRESQL -> DELETE_EXCESS_REVISIONS_SQLITE;
+        };
         return jdbc.update(
                 sql,
                 tenantId.toString(),

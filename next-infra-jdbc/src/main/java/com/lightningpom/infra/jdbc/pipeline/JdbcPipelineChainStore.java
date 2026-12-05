@@ -332,7 +332,9 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
 
     @Override
     public List<PipelineChainEvent> claimDueEvents(Instant now, Instant claimExpiresAt, int limit) {
-        if (vendor == DatabaseVendor.MYSQL && transactions != null) {
+        // MySQL and PostgreSQL both take FOR UPDATE SKIP LOCKED; SQLite has neither row locks nor the
+        // clause, so it claims one event at a time.
+        if (vendor != DatabaseVendor.SQLITE && transactions != null) {
             List<PipelineChainEvent> claimed = transactions.execute(_ -> claimMySql(now, claimExpiresAt, limit));
             return claimed == null ? List.of() : claimed;
         }
@@ -501,7 +503,7 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
 
     @Override
     public boolean lockDownstream(UUID tenantId, UUID definitionId) {
-        String sql = vendor == DatabaseVendor.MYSQL ? LOCK_DOWNSTREAM_MYSQL : LOCK_DOWNSTREAM_SQLITE;
+        String sql = vendor == DatabaseVendor.SQLITE ? LOCK_DOWNSTREAM_SQLITE : LOCK_DOWNSTREAM_MYSQL;
         return !jdbc.queryForList(sql, String.class, tenantId.toString(), definitionId.toString())
                 .isEmpty();
     }

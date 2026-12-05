@@ -43,7 +43,7 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 | `next-core-tck` | SPI 技术兼容 kit |
 | `next-session` | 会话原语 |
 | `next-credential` | 凭据库 |
-| `next-infra-jdbc` | JDBC 适配器（SQLite/MySQL 两方言） |
+| `next-infra-jdbc` | JDBC 适配器（SQLite/MySQL/PostgreSQL 三方言） |
 | `next-infra-standalone` | standalone 适配器 |
 | `next-cloud-alibaba` | 仅 cluster profile 编译：Nacos 配置中心 |
 | `next-control-plane-adapters` | 控制面适配器（SSH/Docker/告警/加密） |
@@ -118,14 +118,15 @@ spool），替换容器不会丢数据。
 # standalone 全门（默认交付）
 ./mvnw -B -ntp -Pstandalone clean verify
 
-# cluster profile（MySQL 方言 + Nacos 模块）
+# cluster profile（MySQL/PostgreSQL 方言 + Nacos 模块）
 ./mvnw -B -ntp -Pcluster clean verify
 
 # 控制台四件套
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# 真引擎门（MySQL 26 / 无头 Chrome / 运维提供的 Nacos）
+# 真引擎门（MySQL 26 / PostgreSQL 17+pgvector / 无头 Chrome / 运维提供的 Nacos）
 bash tools/real-engines.sh mysql
+bash tools/real-engines.sh postgres
 bash tools/real-engines.sh browser
 bash tools/real-engines.sh nacos
 ```

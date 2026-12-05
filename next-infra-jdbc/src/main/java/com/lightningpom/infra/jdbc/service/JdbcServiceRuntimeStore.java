@@ -74,7 +74,11 @@ public class JdbcServiceRuntimeStore implements ServiceRuntimeStore {
 
     @Override
     public void upsert(ServiceRuntime runtime) {
-        String sql = vendor == DatabaseVendor.MYSQL ? UPSERT_MYSQL : UPSERT_SQLITE;
+        // PostgreSQL spells the conflict update exactly like SQLite does; MySQL keeps its own.
+        String sql = switch (vendor) {
+            case MYSQL -> UPSERT_MYSQL;
+            case SQLITE, POSTGRESQL -> UPSERT_SQLITE;
+        };
         jdbc.update(
                 sql,
                 runtime.tenant().toString(),

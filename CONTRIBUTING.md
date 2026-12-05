@@ -17,13 +17,13 @@ submit changes without breaking the gates.
 # Full standalone gate (default delivery)
 ./mvnw -B -ntp -Pstandalone clean verify
 
-# Cluster profile (MySQL dialect + Nacos module)
+# Cluster profile (MySQL/PostgreSQL dialect + Nacos module)
 ./mvnw -B -ntp -Pcluster clean verify
 
 # Console gates
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# Real-engine gates (MySQL 26 / headless Chrome / operator-owned Nacos)
+# Real-engine gates (MySQL 26 / PostgreSQL 17+pgvector / headless Chrome / operator-owned Nacos)
 bash tools/real-engines.sh mysql
 bash tools/real-engines.sh browser
 bash tools/real-engines.sh nacos
@@ -34,9 +34,9 @@ bash tools/real-engines.sh nacos
 | Gate | Command | Covers | Does not prove |
 |---|---|---|---|
 | standalone | `mvn -B -ntp clean verify` | All module unit/integration tests, architecture and inventory gates, wire contracts, migration parity, coverage, `next-dist` packaging; SQLite by default | Real InnoDB, real browser, real Docker/SVN engines; coverage green ≠ correct behaviour |
-| cluster | `mvn -B -ntp -Pcluster clean verify` | MySQL-dialect migrations, `next-cloud-alibaba` compilation, cluster wiring | Real MySQL (conditional cases skip without a server), live Nacos |
+| cluster | `mvn -B -ntp -Pcluster clean verify` | MySQL/PostgreSQL-dialect migrations, `next-cloud-alibaba` compilation, cluster wiring | Real MySQL or PostgreSQL (conditional cases skip without a server), live Nacos |
 | console | `pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build` | vitest coverage, Biome lint/format, `tsc` types, production build | Real browser behaviour (vitest uses jsdom mocks), backend integration |
-| real engines | `bash tools/real-engines.sh {mysql,browser,nacos}` | InnoDB, headless Chrome and live Nacos cases that the default gate skips visibly | Docker/SVN real engines (no such suites exist); Nacos without an operator-owned namespace |
+| real engines | `bash tools/real-engines.sh {mysql,postgres,browser,nacos}` | InnoDB, PostgreSQL and live Nacos cases that the default gate skips visibly | Docker/SVN real engines (no such suites exist); Nacos without an operator-owned namespace |
 | security | `mvn -Pdependency-check verify -DfailBuildOnCVSS=7` in both push pipelines | Known CVEs in dependencies | Runtime exploitability, business-logic flaws |
 
 A green gate only proves the surface it covers. Read the "does not prove" column before

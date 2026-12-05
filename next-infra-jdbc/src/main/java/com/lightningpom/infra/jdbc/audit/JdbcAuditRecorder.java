@@ -24,8 +24,9 @@ import org.springframework.jdbc.core.RowMapper;
  * <p>The head row's hash is written back only after the event lands, so a rolled-back append rolls back
  * its sequence number too; the chain never sees a number that was spent on an event which does not exist.
  *
- * <p>SQLite has no upsert syntax matching MySQL's, so the allocation statement is vendor-gated; it is the
- * same statement in every other respect. SQLite serialises its writers anyway, so the shape that races is
+ * <p>SQLite has no upsert syntax matching MySQL's, and PostgreSQL spells its own differently again
+ * ({@code ON CONFLICT} with a table-qualified increment), so the allocation statement is vendor-gated; it is
+ * the same statement in every other respect. SQLite serialises its writers anyway, so the shape that races is
  * tested only where it can actually race — the MySQL concurrency test.
  *
  * <p>Must be called inside a transaction; the caller owns the boundary, and a lock only means anything
@@ -39,6 +40,15 @@ public class JdbcAuditRecorder implements AuditRecorder {
     private static final String ALLOCATE_HEAD_SQLITE =
             "INSERT INTO chain_head (tenant_id, seq, last_hash) VALUES (?, 1, ?)"
                     + " ON CONFLICT (tenant_id) DO UPDATE SET seq = seq + 1";
+
+    /**
+     * The PostgreSQL spelling: {@code ON CONFLICT} like SQLite, but the increment is qualified with the table
+     * name because an unqualified {@code seq} on the right-hand side would read as the proposed insert's
+     * value rather than the stored one.
+     */
+    private static final String ALLOCATE_HEAD_POSTGRESQL =
+            "INSERT INTO chain_head (tenant_id, seq, last_hash) VALUES (?, 1, ?)"
+                    + " ON CONFLICT (tenant_id) DO UPDATE SET seq = chain_head.seq + 1";
 
     private static final String SELECT_HEAD = "SELECT seq, last_hash FROM chain_head WHERE tenant_id = ?";
 
@@ -70,6 +80,7 @@ public class JdbcAuditRecorder implements AuditRecorder {
         this.allocateHead = switch (vendor) {
             case MYSQL -> ALLOCATE_HEAD_MYSQL;
             case SQLITE -> ALLOCATE_HEAD_SQLITE;
+            case POSTGRESQL -> ALLOCATE_HEAD_POSTGRESQL;
         };
     }
 

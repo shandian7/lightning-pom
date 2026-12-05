@@ -394,6 +394,16 @@
                     <scope>runtime</scope>
                 </dependency>
                 <dependency>
+                    <groupId>org.postgresql</groupId>
+                    <artifactId>postgresql</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.flywaydb</groupId>
+                    <artifactId>flyway-database-postgresql</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
                     <groupId>org.xerial</groupId>
                     <artifactId>sqlite-jdbc</artifactId>
                     <scope>test</scope>
@@ -647,6 +657,8 @@
                                 <ignoredUnusedDeclaredDependency>org.xerial:sqlite-jdbc</ignoredUnusedDeclaredDependency>
                                 <ignoredUnusedDeclaredDependency>com.mysql:mysql-connector-j</ignoredUnusedDeclaredDependency>
                                 <ignoredUnusedDeclaredDependency>org.flywaydb:flyway-mysql</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>org.postgresql:postgresql</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>org.flywaydb:flyway-database-postgresql</ignoredUnusedDeclaredDependency>
                                 <ignoredUnusedDeclaredDependency>com.lightningpom:next-infra-standalone</ignoredUnusedDeclaredDependency>
                                 <ignoredUnusedDeclaredDependency>com.lightningpom:next-cloud-alibaba</ignoredUnusedDeclaredDependency>
                             </ignoredUnusedDeclaredDependencies>

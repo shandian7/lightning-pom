@@ -1,6 +1,6 @@
 # Quality baseline
 
-LightningPom uses deterministic local gates, architecture inventories and conditional real-engine suites. A green default gate proves the standalone/SQLite and mocked-engine surface; it does not prove live MySQL, Nacos, Docker, SVN or browser behaviour.
+LightningPom uses deterministic local gates, architecture inventories and conditional real-engine suites. A green default gate proves the standalone/SQLite and mocked-engine surface; it does not prove live MySQL, live PostgreSQL, live Nacos, Docker, SVN or browser behaviour.
 
 ## Required checks
 
@@ -20,7 +20,7 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 |---|---|
 | HTTP routes and bilingual contract | Controller inventory, route parity and response-field checks |
 | WebSocket frames | Protocol codec and wire contract tests |
-| Migrations and schema | SQLite/MySQL parity, bounded columns, indexes and destructive-migration review |
+| Migrations and schema | SQLite/MySQL/PostgreSQL parity (the third dialect ships a terminal-state baseline), bounded columns, indexes and destructive-migration review |
 | Authorization and audit | Action catalog, row-scope inventory, audit vocabulary checks, and the anchor comparison that catches a tail rewritten with its links recomputed |
 | Architecture | Package boundaries, port wiring, lifecycle and resource inventories |
 | Documentation | Public API/roadmap/quality claims, repository-path references, runbook link integrity, every `LIGHTNINGPOM_*` key a runbook names existing in the shipped configuration surfaces, the baseline's computable numbers (console test files, bundle bytes and chunks, conditional classes), the roadmap's capability rows being backed by shipped routes, and its stated boundaries still holding |
@@ -34,7 +34,7 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 - Console tests: 108 test files; the case count is a reading from the run rather than a standing claim (613 on
   the last run, measured on 2026-12-04).
 - Console coverage: 73.51% lines, 69.45% functions, 64.73% branches and 72.19% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-04.
-- Console bundle: 3,125,306 bytes across 48 chunks; largest chunk 425,193 bytes.
+- Console bundle: 3,138,228 bytes across 47 chunks; largest chunk 428,423 bytes.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence
@@ -58,10 +58,12 @@ first.
 
 ## Real-engine gates
 
-The default gate still skips live MySQL, live Nacos and real-browser cases visibly. Those skips are not passing measurements. One command runs the exact tests behind each skip:
+The default gate still skips live MySQL, live PostgreSQL, live Nacos and real-browser cases visibly. Those skips are not passing measurements. One command runs the exact tests behind each skip:
 
 ```bash
 bash tools/real-engines.sh mysql     # 23 MySQL-conditional classes; needs MySQL 26 on 127.0.0.1:3306
+bash tools/real-engines.sh postgres  # PostgresDialectTest against a real server; the cluster-profile suites still
+                                      # name their engine through the MySQL properties, so they do not run here
 bash tools/real-engines.sh browser   # ui-tests profile + headless Chrome; needs pnpm and Chrome
 bash tools/real-engines.sh docker    # live daemon; image is LIGHTNINGPOM_TEST_DOCKER_IMAGE (default alpine:latest)
 bash tools/real-engines.sh svn       # real svnserve on loopback; needs svn, svnadmin and svnserve

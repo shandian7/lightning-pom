@@ -1,0 +1,53 @@
+# PostgreSQL-backed integration gate.
+#
+# Mirror of mysql.yml for the third dialect. The service image carries the pgvector extension because
+# the knowledge-base slice (plan C, C2) creates its vector columns against this same server shape.
+#
+# Scope, stated rather than implied: the cluster-profile suites still gate on the MySQL properties
+# (see tools/real-engines.sh postgres_gate), so this job runs the full next-infra-jdbc surface -
+# the terminal-state baseline, the CHECK and identity-key guarantees, the audit chain and every
+# store's PostgreSQL branch - and does not pretend to cover the cluster assembly tests.
+name: postgresql
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Wednesday 03:00 UTC, offset from the MySQL weekly by two days so a shared runner failure does
+    # not take both engines out in one morning.
+    - cron: "0 3 * * 3"
+
+jobs:
+  postgresql:
+    name: verify (JDBC adapters against PostgreSQL 17 + pgvector)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: lightningpom
+          POSTGRES_PASSWORD: lightningpom
+          POSTGRES_DB: lightningpom
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U lightningpom -d lightningpom"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # An empty database is the right starting state: each *Dialect test migrates its own schema through
+      # FlywayMigrator, which on PostgreSQL is the single terminal-state baseline V1.
+      - name: next-infra-jdbc against PostgreSQL
+        run: >-
+          ./mvnw -B -ntp -pl :next-infra-jdbc -am test
+          -Dlightningpom.test.postgresql.url='jdbc:postgresql://127.0.0.1:5432/lightningpom'
+          -Dlightningpom.test.postgresql.username=lightningpom
+          -Dlightningpom.test.postgresql.password=lightningpom

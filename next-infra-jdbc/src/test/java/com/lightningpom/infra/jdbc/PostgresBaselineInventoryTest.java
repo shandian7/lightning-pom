@@ -1,0 +1,159 @@
+package com.lightningpom.infra.jdbc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What the PostgreSQL baseline has to keep true that {@code SchemaParityTest} and the per-file MySQL
+ * histories do not reach.
+ *
+ * <p>The other dialect inventories ({@code BoundedColumnInventoryTest}, {@code RowTextWidthInventoryTest},
+ * {@code ConstraintIndexInventoryTest}) parse the step-by-step migration history of MySQL and SQLite. The
+ * PostgreSQL dialect deliberately ships one terminal-state baseline instead (plan D, D2.2), so those
+ * scanners do not apply to it and this class carries the equivalent claims for its own shape: no MySQL
+ * spelling survived the translation, every table still declares a key, the set of unbounded text columns
+ * is exactly the one MySQL declared unbounded, and the seed rows the other dialects insert across their
+ * history are all present in one file.
+ */
+class PostgresBaselineInventoryTest {
+
+    private static final String BASELINE = "db/migration/postgresql/V1__baseline_platform_schema.sql";
+
+    private static final Pattern BLOCK = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\n\\)", Pattern.DOTALL);
+
+    /** The columns MySQL lets grow without limit; on PostgreSQL they are {@code text}. */
+    private static final Pattern MYSQL_UNBOUNDED =
+            Pattern.compile("^[ ]{4}(\\w+) +(?:LONG|MEDIUM)?TEXT\\b", Pattern.MULTILINE | Pattern.CASE_INSENSITIVE);
+
+    /** Later slices add columns through ALTER TABLE, where the name is not at the line start. */
+    private static final Pattern MYSQL_ADDED_UNBOUNDED =
+            Pattern.compile("ADD COLUMN (\\w+) +(?:LONG|MEDIUM)?TEXT\\b", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern PG_TEXT = Pattern.compile("^ {2}(\\w+) +text\\b", Pattern.MULTILINE);
+
+    private static final Pattern SEED_ROW = Pattern.compile(
+            "^INSERT INTO (audit_action|menu_item|platform_role_template|platform_role_template_action"
+                    + "|pipeline_concurrency_policy|platform_admin_guard) \\(",
+            Pattern.MULTILINE);
+
+    /** Counts measured from the migrated MySQL schema on 2026-12-05; the baseline ships the same rows. */
+    private static final Map<String, Integer> EXPECTED_SEEDS = Map.of(
+            "audit_action", 178,
+            "menu_item", 45,
+            "platform_role_template", 3,
+            "platform_role_template_action", 67,
+            "pipeline_concurrency_policy", 1,
+            "platform_admin_guard", 1);
+
+    @Test
+    void noMysqlSpellingSurvivedTheTranslation() throws IOException {
+        String sql = resource(BASELINE);
+        List<String> survivors =
+                List.of("`", "ENGINE=", "AUTO_INCREMENT", "TINYINT", "_utf8mb4", "CHARACTER SET").stream()
+                        .filter(sql::contains)
+                        .toList();
+        assertTrue(
+                survivors.isEmpty(),
+                "the postgresql baseline still carries MySQL syntax (" + survivors + "), which PostgreSQL "
+                        + "would either reject or silently misread");
+    }
+
+    @Test
+    void everyTableDeclaresAPrimaryKeyAndTheSchemaIsTheWholeSurface() throws IOException {
+        Matcher blocks = BLOCK.matcher(resource(BASELINE));
+        int seen = 0;
+        while (blocks.find()) {
+            seen++;
+            assertTrue(
+                    blocks.group(2).contains("PRIMARY KEY"),
+                    blocks.group(1) + " declares no primary key in the postgresql baseline");
+        }
+        assertTrue(seen >= 95, "only " + seen + " tables parsed - the scan is broken, not the schema");
+    }
+
+    /**
+     * An unbounded column is a claim that the code clips what it writes. MySQL's history declares which
+     * columns those are; PostgreSQL must agree exactly, or a write that MySQL would have refused (strict
+     * mode) becomes one PostgreSQL stores at any length.
+     */
+    @Test
+    void theUnboundedTextColumnsAreExactlyTheOnesMysqlDeclared() throws IOException {
+        Set<String> mysqlUnbounded = new TreeSet<>();
+        for (String migration : migrations("mysql")) {
+            String sql = resource("db/migration/mysql/" + migration);
+            Matcher columns = MYSQL_UNBOUNDED.matcher(sql);
+            while (columns.find()) {
+                mysqlUnbounded.add(columns.group(1));
+            }
+            Matcher added = MYSQL_ADDED_UNBOUNDED.matcher(sql);
+            while (added.find()) {
+                mysqlUnbounded.add(added.group(1));
+            }
+        }
+        Set<String> postgresText = new TreeSet<>();
+        Matcher blocks = BLOCK.matcher(resource(BASELINE));
+        while (blocks.find()) {
+            Matcher columns = PG_TEXT.matcher(blocks.group(2));
+            while (columns.find()) {
+                postgresText.add(columns.group(1));
+            }
+        }
+        assertEquals(mysqlUnbounded, postgresText, "the unbounded text columns drifted between the dialects");
+    }
+
+    /** The other dialects spread these rows over their history; here they are one file's worth of INSERTs. */
+    @Test
+    void theSeedRowsCrossEveryDialectAreAllPresent() throws IOException {
+        Map<String, Integer> counted = new LinkedHashMap<>();
+        Matcher inserts = SEED_ROW.matcher(resource(BASELINE));
+        while (inserts.find()) {
+            counted.merge(inserts.group(1), 1, Integer::sum);
+        }
+        assertEquals(EXPECTED_SEEDS, counted, "a seed table the other dialects ship is missing or duplicated");
+    }
+
+    private static List<String> migrations(String dialect) throws IOException {
+        var dir = PostgresBaselineInventoryTest.class.getClassLoader().getResource("db/migration/" + dialect);
+        assertTrue(dir != null, "no db/migration/" + dialect + " on the classpath");
+        try (Stream<Path> files = Files.list(Path.of(dir.toURI()))) {
+            return files.map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".sql"))
+                    .sorted()
+                    .toList();
+        } catch (URISyntaxException impossible) {
+            throw new IOException("cannot list db/migration/" + dialect, impossible);
+        }
+    }
+
+    private static String resource(String path) throws IOException {
+        try (InputStream in =
+                PostgresBaselineInventoryTest.class.getClassLoader().getResourceAsStream(path)) {
+            assertTrue(in != null, "missing classpath resource " + path);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test
+    void theBaselineStillReadsAsPlainPortableSql() throws IOException {
+        // A guard on the guard: if someone re-runs the translator with quoting enabled, the class above
+        // keeps passing on shape while Spring Session's uppercase names would freeze case-sensitively.
+        assertFalse(resource(BASELINE).contains("\"SPRING_SESSION\""));
+    }
+}

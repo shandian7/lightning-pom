@@ -11,6 +11,9 @@ MVN="${MVN:-$ROOT/mvnw}"
 MYSQL_URL="${LIGHTNINGPOM_TEST_MYSQL_URL:-jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}"
 MYSQL_USER="${LIGHTNINGPOM_TEST_MYSQL_USER:-root}"
 MYSQL_PASSWORD="${LIGHTNINGPOM_TEST_MYSQL_PASSWORD:-root}"
+POSTGRESQL_URL="${LIGHTNINGPOM_TEST_POSTGRESQL_URL:-jdbc:postgresql://127.0.0.1:5432/lightningpom}"
+POSTGRESQL_USER="${LIGHTNINGPOM_TEST_POSTGRESQL_USER:-pz}"
+POSTGRESQL_PASSWORD="${LIGHTNINGPOM_TEST_POSTGRESQL_PASSWORD:-}"
 RATCHET="$(cd "$ROOT" && bash tools/format-ratchet-base.sh)"
 
 mysql_gate() {
@@ -32,6 +35,18 @@ mysql_gate() {
     -Dlightningpom.test.mysql.username="$MYSQL_USER" \
     -Dlightningpom.test.mysql.password="$MYSQL_PASSWORD" \
     -Dspotless.ratchetFrom="$RATCHET"
+}
+
+# The third dialect's real engine. The cluster-profile suites still name their engine through the
+# MySQL properties - an honest boundary recorded in docs/QUALITY-BASELINE.md, not a silent skip:
+# what this gate exercises on PostgreSQL is the whole next-infra-jdbc surface (the terminal-state
+# baseline, the CHECK and identity-key guarantees, the audit chain, every store's PG branch).
+postgres_gate() {
+  cd "$ROOT"
+  "$MVN" -B -ntp -pl :next-infra-jdbc -am test \
+    -Dlightningpom.test.postgresql.url="$POSTGRESQL_URL" \
+    -Dlightningpom.test.postgresql.username="$POSTGRESQL_USER" \
+    -Dlightningpom.test.postgresql.password="$POSTGRESQL_PASSWORD"
 }
 
 browser_gate() {
@@ -73,16 +88,17 @@ svn_gate() {
 }
 
 usage() {
-  echo "usage: bash tools/real-engines.sh {mysql|browser|nacos|docker|svn|all}" >&2
+  echo "usage: bash tools/real-engines.sh {mysql|postgres|browser|nacos|docker|svn|all}" >&2
   exit 2
 }
 
 case "${1:-}" in
   mysql) mysql_gate ;;
+  postgres) postgres_gate ;;
   browser) browser_gate ;;
   nacos) nacos_gate ;;
   docker) docker_gate ;;
   svn) svn_gate ;;
-  all) mysql_gate; browser_gate; nacos_gate; docker_gate; svn_gate ;;
+  all) mysql_gate; postgres_gate; browser_gate; nacos_gate; docker_gate; svn_gate ;;
   *) usage ;;
 esac

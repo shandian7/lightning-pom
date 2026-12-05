@@ -96,6 +96,17 @@
             <artifactId>flyway-mysql</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <!-- only PostgresDialectTest reaches for these, and only when a server is configured -->
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <profiles>
@@ -135,14 +146,17 @@
                             <ignoredUnusedDeclaredDependencies combine.children="append">
                                 <!--
                                   Moved out of the parent in T11h, to the one module that actually carries these:
-                                  the drivers and flyway-mysql are read by Flyway and the connection pool at runtime,
-                                  so nothing here compiles against them. Declared on the SAME execution id the parent
-                                  configures, and appended to its list rather than replacing it - measured, because a
-                                  plain configuration block here silently dropped the two entries the parent keeps.
+                                  the drivers and their Flyway database modules are read by Flyway and the
+                                  connection pool at runtime, so nothing here compiles against them. Declared on
+                                  the SAME execution id the parent configures, and appended to its list rather
+                                  than replacing it - measured, because a plain configuration block here silently
+                                  dropped the two entries the parent keeps.
                                 -->
                                 <ignoredUnusedDeclaredDependency>org.xerial:sqlite-jdbc</ignoredUnusedDeclaredDependency>
                                 <ignoredUnusedDeclaredDependency>com.mysql:mysql-connector-j</ignoredUnusedDeclaredDependency>
                                 <ignoredUnusedDeclaredDependency>org.flywaydb:flyway-mysql</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>org.postgresql:postgresql</ignoredUnusedDeclaredDependency>
+                                <ignoredUnusedDeclaredDependency>org.flywaydb:flyway-database-postgresql</ignoredUnusedDeclaredDependency>
                             </ignoredUnusedDeclaredDependencies>
                         </configuration>
                     </execution>

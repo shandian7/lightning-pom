@@ -18,6 +18,7 @@ import com.lightningpom.core.alert.AlertState;
 import com.lightningpom.core.alert.AlertStateValue;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -34,7 +35,7 @@ class JdbcAlertStateStoreTest {
     @Test
     void statesRoundTripAndEventsAreReadNewestFirst(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("states.db"))) {
-            JdbcAlertStateStore store = new JdbcAlertStateStore(fixture.jdbc());
+            JdbcAlertStateStore store = new JdbcAlertStateStore(fixture.jdbc(), DatabaseVendor.SQLITE);
             AlertRule rule = rule(fixture);
             AlertState state = new AlertState(
                     TENANT, rule.id(), "agent-1", AlertStateValue.FIRING, AT, "15", "10", false, AT, "instance-1", 0);

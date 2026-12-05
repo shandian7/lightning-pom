@@ -82,8 +82,13 @@ class BundleSizeInventoryTest {
      * <p>32,000 -> 33,000 on 2026-12-01: measured 32,166 after the UX walkthrough changes added the nav group
      * heads, skip link and compact-rail overlay styles to that same single shell CSS file; no new CSS chunk
      * appeared.
+     *
+     * <p>33,000 -> 34,000 on 2026-12-05: measured 33,766 after the apple-design review pass
+     * (605c990) tightened contrast, focus-visible rings and severity marks across the console's screens. The
+     * split is three files - the 27,935-byte index sheet, the 3,939-byte terminal panel sheet and the 1,892-byte
+     * shell sheet - still one-time downloads with the shell rather than per-screen chunks.
      */
-    private static final long CSS_CEILING = 33_000L;
+    private static final long CSS_CEILING = 34_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

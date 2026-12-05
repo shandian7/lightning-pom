@@ -75,7 +75,11 @@ public class JdbcPipelineApprovalStore implements PipelineApprovalStore {
 
     public JdbcPipelineApprovalStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
         this.jdbc = jdbc;
-        this.insertVote = vendor == DatabaseVendor.MYSQL ? INSERT_VOTE_MYSQL : INSERT_VOTE_SQLITE;
+        // PostgreSQL spells the ignored conflict like SQLite does; MySQL keeps INSERT IGNORE.
+        this.insertVote = switch (vendor) {
+            case MYSQL -> INSERT_VOTE_MYSQL;
+            case SQLITE, POSTGRESQL -> INSERT_VOTE_SQLITE;
+        };
     }
 
     @Override

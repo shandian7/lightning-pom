@@ -41,6 +41,8 @@ class ConditionalTestInventoryTest {
     /** Class-level gating on a configured MySQL server. */
     private static final String MYSQL_URL = "mysql-url";
 
+    private static final String POSTGRESQL_URL = "postgresql-url";
+
     /** Runs either way and picks its engine from the property — it never reports a skip. */
     private static final String ENGINE_SWITCH = "engine-switch";
 
@@ -62,6 +64,11 @@ class ConditionalTestInventoryTest {
             "^\\s*@(?:[\\w.]+\\.)?Enabled\\w*\\s*\\([^\\n]*lightningpom\\.test\\.mysql\\.url", Pattern.MULTILINE);
     private static final Pattern URL_READ =
             Pattern.compile("System\\.getProperty\\(\"lightningpom\\.test\\.mysql\\.url\"\\)");
+
+    private static final Pattern POSTGRES_URL_ANNOTATION = Pattern.compile(
+            "^\\s*@(?:[\\w.]+\\.)?Enabled\\w*\\s*\\([^\\n]*lightningpom\\.test\\.postgresql\\.url", Pattern.MULTILINE);
+    private static final Pattern POSTGRES_URL_READ =
+            Pattern.compile("System\\.getProperty\\(\"lightningpom\\.test\\.postgresql\\.url\"\\)");
     private static final Pattern ASSUME =
             Pattern.compile("(?:Assumptions\\.)?assume(?:True|False|That|NotNull)\\s*\\(");
     private static final Pattern CONDITION_ANNOTATION =
@@ -114,6 +121,13 @@ class ConditionalTestInventoryTest {
                 "the MySQL side of the two-vendor"
                         + " promise (its DDL, the utf8mb4_bin collation choices, how a violated unique index arrives);"
                         + " runs in the real-InnoDB gate of §10"));
+        out.add(new Row(
+                "next-infra-jdbc.PostgresDialectTest",
+                POSTGRESQL_URL,
+                1,
+                "the PostgreSQL side of the three-vendor promise (the single terminal-state baseline, CHECK"
+                        + " constraints, identity keys and audit chain on a real server); runs in the real-engine gate"
+                        + " of §10"));
         out.add(new Row(
                 "next-infra-jdbc.MysqlLoginThrottleTckTest",
                 MYSQL_URL,
@@ -443,7 +457,7 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                40,
+                41,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
@@ -546,7 +560,13 @@ class ConditionalTestInventoryTest {
             if (count(text, URL_ANNOTATION) > 0) {
                 families.add(MYSQL_URL);
             }
+            if (count(text, POSTGRES_URL_ANNOTATION) > 0) {
+                families.add(POSTGRESQL_URL);
+            }
             if (count(text, URL_READ) > 0 && count(text, URL_ANNOTATION) == 0) {
+                families.add(ENGINE_SWITCH);
+            }
+            if (count(text, POSTGRES_URL_READ) > 0 && count(text, POSTGRES_URL_ANNOTATION) == 0) {
                 families.add(ENGINE_SWITCH);
             }
             if (count(text, ASSUME) > 0) {
@@ -555,7 +575,10 @@ class ConditionalTestInventoryTest {
             if (count(text, ENV_ANNOTATION) > 0) {
                 families.add(ENVIRONMENT);
             }
-            if (count(text, CONDITION_ANNOTATION) > count(text, URL_ANNOTATION) + count(text, ENV_ANNOTATION)) {
+            if (count(text, CONDITION_ANNOTATION)
+                    > count(text, URL_ANNOTATION)
+                            + count(text, POSTGRES_URL_ANNOTATION)
+                            + count(text, ENV_ANNOTATION)) {
                 families.add(OTHER);
             }
             if (!families.isEmpty()) {
@@ -570,6 +593,9 @@ class ConditionalTestInventoryTest {
         assertTrue(text != null, name + " is not in the walked test sources");
         if (family.equals(MYSQL_URL)) {
             return count(text, URL_ANNOTATION);
+        }
+        if (family.equals(POSTGRESQL_URL)) {
+            return count(text, POSTGRES_URL_ANNOTATION);
         }
         if (family.equals(ENGINE_SWITCH)) {
             return count(text, URL_READ);

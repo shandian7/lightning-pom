@@ -35,11 +35,28 @@ class SchemaParityTest {
 
     private static final String MYSQL = "mysql";
 
+    /**
+     * The third dialect. Its file set is deliberately not compared against the other two: PostgreSQL
+     * ships one terminal-state baseline (see plan D, D2.2) instead of the 146-step history, so only the
+     * schema each engine ends up owning is held equal.
+     */
+    private static final String POSTGRESQL = "postgresql";
+
     /** A floor, not a constant to match: an empty listing must report a broken scan, not an empty duty. */
     private static final int MIGRATIONS_FLOOR = 10;
 
-    private static final Pattern TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\n\\)", Pattern.DOTALL);
-    private static final Pattern COLUMN = Pattern.compile("^[ ]{4}([A-Za-z_][A-Za-z0-9_]*)[ ]+\\w", Pattern.MULTILINE);
+    private static final Pattern TABLE = Pattern.compile("CREATE TABLE \"?(\\w+)\"? \\((.*?)\\n\\)", Pattern.DOTALL);
+    /**
+     * A column line is anchored on the type keyword rather than the indent alone: constraint bodies wrap
+     * onto continuation lines, and an indent-only pattern would read a wrapped {@code REFERENCES} as a
+     * column of the table.
+     */
+    private static final Pattern COLUMN = Pattern.compile(
+            "^[ ]+\"?([A-Za-z_][A-Za-z0-9_]*)\"?[ ]+(?:character(?:\\s+varying)?|varchar|char|text|longtext|mediumtext|bigint|integer|int"
+                    + "|smallint|tinyint(?:\\(\\d+\\))?|boolean|double(?: precision)?|real|datetime|timestamp"
+                    + "|numeric|decimal|bytea|blob|jsonb?|date|time)\\b",
+            Pattern.MULTILINE | Pattern.CASE_INSENSITIVE);
+
     private static final Set<String> CONSTRAINT_KEYWORDS =
             Set.of("PRIMARY", "UNIQUE", "KEY", "CONSTRAINT", "FOREIGN", "INDEX", "CREATE", "ALTER");
 
@@ -121,6 +138,23 @@ class SchemaParityTest {
                     "both engines build " + table
                             + " but not with the same columns: sqlite has " + sqlite.get(table) + ", mysql has "
                             + mysql.get(table));
+        }
+    }
+
+    @Test
+    void postgresqlEndsUpOwningTheSameSchemaAsMysql() throws IOException {
+        Map<String, Set<String>> mysql = cumulative(MYSQL);
+        Map<String, Set<String>> postgres = cumulative(POSTGRESQL);
+        assertEquals(
+                mysql.keySet(),
+                postgres.keySet(),
+                "the tables mysql and postgresql end up owning differ: mysql arrives at " + mysql.keySet()
+                        + " while postgresql arrives at " + postgres.keySet());
+        for (String table : mysql.keySet()) {
+            assertEquals(
+                    mysql.get(table),
+                    postgres.get(table),
+                    "mysql and postgresql build " + table + " with different columns");
         }
     }
 

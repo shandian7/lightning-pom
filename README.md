@@ -50,7 +50,7 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 | `next-core-tck` | SPI technology compatibility kit |
 | `next-session` | Session primitives |
 | `next-credential` | Credential store |
-| `next-infra-jdbc` | JDBC adapters (SQLite and MySQL dialects) |
+| `next-infra-jdbc` | JDBC adapters (SQLite, MySQL and PostgreSQL dialects) |
 | `next-infra-standalone` | Standalone adapters |
 | `next-cloud-alibaba` | Cluster profile only: Nacos config center |
 | `next-control-plane-adapters` | Control-plane adapters (SSH, Docker, alerting, crypto) |
@@ -129,14 +129,15 @@ secret of your own instead, set it in `.env` before the first `up` and set
 # Full standalone gate (default delivery)
 ./mvnw -B -ntp -Pstandalone clean verify
 
-# Cluster profile (MySQL dialect + Nacos module)
+# Cluster profile (MySQL/PostgreSQL dialect + Nacos module)
 ./mvnw -B -ntp -Pcluster clean verify
 
 # Console gates
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# Real-engine gates (MySQL 26 / headless Chrome / operator-owned Nacos)
+# Real-engine gates (MySQL 26 / PostgreSQL 17+pgvector / headless Chrome / operator-owned Nacos)
 bash tools/real-engines.sh mysql
+bash tools/real-engines.sh postgres
 bash tools/real-engines.sh browser
 bash tools/real-engines.sh nacos
 ```

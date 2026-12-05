@@ -873,7 +873,10 @@ function defaultTimeout(kind: PipelineStageKind): number {
 
 /** A config validation failure that knows which stage it came from, so the save handler can navigate to it. */
 class StageConfigError extends Error {
-  constructor(message: string, readonly stageKey: string) {
+  constructor(
+    message: string,
+    readonly stageKey: string,
+  ) {
     super(message);
     this.name = 'StageConfigError';
   }

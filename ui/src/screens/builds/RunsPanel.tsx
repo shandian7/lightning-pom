@@ -97,9 +97,7 @@ export function RunsPanel(props: {
       key: 'status',
       width: 130,
       render: (status: BuildRunSummary['status']) => (
-        <Tag color={RUN_STATUS_COLOR[status]}>
-          {t(`builds.runStatus.${status}` as MessageKey)}
-        </Tag>
+        <Tag color={RUN_STATUS_COLOR[status]}>{t(`builds.runStatus.${status}` as MessageKey)}</Tag>
       ),
     },
     {

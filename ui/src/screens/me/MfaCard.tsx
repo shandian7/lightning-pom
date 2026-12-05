@@ -1,5 +1,17 @@
 import { SafetyOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Flex, Form, Input, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Flex,
+  Form,
+  Input,
+  Popconfirm,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { disableMfa, isFailure, readOwnMfa, type Failure, type MfaStatus } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';

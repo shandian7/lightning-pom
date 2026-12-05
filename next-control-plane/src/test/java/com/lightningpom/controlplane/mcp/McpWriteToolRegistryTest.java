@@ -1,0 +1,159 @@
+package com.lightningpom.controlplane.mcp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.audit.AuditChainEntry;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.credential.CredentialKeyring;
+import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.Role;
+import com.lightningpom.core.usecase.ChangeContainerStateUseCase;
+import com.lightningpom.core.usecase.DeleteServiceUseCase;
+import com.lightningpom.core.usecase.DispatchCommandUseCase;
+import com.lightningpom.core.usecase.OpenDockerExecUseCase;
+import com.lightningpom.core.usecase.RestartServiceUseCase;
+import com.lightningpom.core.usecase.RunPipelineUseCase;
+import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
+import com.lightningpom.core.usecase.StartBuildRunUseCase;
+import com.lightningpom.core.usecase.StartServiceUseCase;
+import com.lightningpom.core.usecase.StopServiceUseCase;
+import com.lightningpom.core.usecase.WriteAgentFileUseCase;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class McpWriteToolRegistryTest {
+
+    private static final TenantId TENANT = new TenantId(UUID.randomUUID());
+    private static final Instant NOW = Instant.parse("2026-12-05T10:00:00Z");
+    private static final CredentialKeyring KEYRING =
+            new CredentialKeyring(Map.of(1, "0123456789abcdef0123456789abcdef".getBytes()), 1);
+
+    @Test
+    void previewDoesNotWriteAndConfirmExecutes() {
+        Fixture fixture = fixture();
+        Map<String, Object> args = Map.of(
+                "agentId", UUID.randomUUID().toString(),
+                "argv", List.of("echo", "ok"),
+                "confirm", false);
+
+        McpProtocol.CallResult preview = fixture.registry().call("dispatch_command", caller(), "cursor", args);
+        assertFalse(preview.isError());
+        verify(fixture.dispatch(), never()).dispatch(any(), any(), any(), any(), any());
+        String token = tokenOf(preview);
+
+        Map<String, Object> confirmed = new java.util.LinkedHashMap<>(args);
+        confirmed.put("confirm", true);
+        confirmed.put("confirmationToken", token);
+        fixture.registry().call("dispatch_command", caller(), "cursor", confirmed);
+
+        verify(fixture.dispatch()).dispatch(any(), any(), any(), any(), any());
+        assertEquals(2, fixture.audit().events.size());
+        AuditEvent event = fixture.audit().events.get(1);
+        assertEquals("mcp.call", event.action());
+        assertTrue(event.detail().contains("kind=write"));
+        assertTrue(event.detail().contains("status=OK"));
+        assertTrue(event.detail().contains("tool=dispatch_command"));
+    }
+
+    @Test
+    void aConfirmWithoutItsTokenIsRefusedBeforeTheUseCase() {
+        Fixture fixture = fixture();
+        Map<String, Object> args = Map.of(
+                "agentId", UUID.randomUUID().toString(),
+                "argv", List.of("echo", "ok"),
+                "confirm", true);
+        Principal caller = caller();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fixture.registry().call("dispatch_command", caller, "cursor", args));
+        verify(fixture.dispatch(), never()).dispatch(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void destructiveToolsPreviewWithoutSettingTheKind() {
+        Fixture fixture = fixture();
+        McpProtocol.CallResult preview = fixture.registry()
+                .call(
+                        "service_action",
+                        caller(),
+                        "cursor",
+                        Map.of("serviceId", UUID.randomUUID().toString(), "action", "STOP", "confirm", false));
+
+        assertFalse(preview.isError());
+        assertTrue(tokenOf(preview).startsWith(McpConfirmation.PREFIX));
+        verify(fixture.stopService(), never()).stop(any(), any(), any(), any());
+    }
+
+    private static String tokenOf(McpProtocol.CallResult result) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = McpJson.read(result.content().get(0).text(), Map.class);
+        return String.valueOf(body.get("confirmationToken"));
+    }
+
+    private static Principal caller() {
+        return new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OWNER));
+    }
+
+    private static Fixture fixture() {
+        RecordingAudit audit = new RecordingAudit();
+        DispatchCommandUseCase dispatch = mock(DispatchCommandUseCase.class);
+        StopServiceUseCase stopService = mock(StopServiceUseCase.class);
+        McpWriteToolRegistry registry = new McpWriteToolRegistry(
+                dispatch,
+                mock(WriteAgentFileUseCase.class),
+                mock(RunPipelineUseCase.class),
+                mock(StartBuildRunUseCase.class),
+                mock(ChangeContainerStateUseCase.class),
+                mock(OpenDockerExecUseCase.class),
+                mock(StartServiceUseCase.class),
+                stopService,
+                mock(RestartServiceUseCase.class),
+                mock(DeleteServiceUseCase.class),
+                mock(StartBuildReleaseUseCase.class),
+                KEYRING,
+                audit,
+                Clock.fixed(NOW, Clock.systemUTC().getZone()));
+        return new Fixture(registry, dispatch, stopService, audit);
+    }
+
+    private record Fixture(
+            McpWriteToolRegistry registry,
+            DispatchCommandUseCase dispatch,
+            StopServiceUseCase stopService,
+            RecordingAudit audit) {}
+
+    private static final class RecordingAudit implements AuditRecorder {
+        private final List<AuditEvent> events = new ArrayList<>();
+
+        @Override
+        public void append(AuditEvent event) {
+            events.add(event);
+        }
+
+        @Override
+        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
+            return List.of();
+        }
+    }
+}

@@ -29,6 +29,8 @@ import com.lightningpom.core.identity.MfaStore;
 import com.lightningpom.core.identity.SessionAccountStateStore;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.kb.KbStore;
+import com.lightningpom.core.mcp.McpClientStore;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.MetricHistoryStore;
 import com.lightningpom.core.port.OidcIdentityStore;
@@ -97,6 +99,8 @@ import com.lightningpom.infra.jdbc.identity.rbac.JdbcRbacBootstrapStore;
 import com.lightningpom.infra.jdbc.identity.rbac.JdbcResourceDirectory;
 import com.lightningpom.infra.jdbc.identity.rbac.JdbcRoleStore;
 import com.lightningpom.infra.jdbc.identity.rbac.JdbcRoleWriteStore;
+import com.lightningpom.infra.jdbc.kb.JdbcKbStore;
+import com.lightningpom.infra.jdbc.mcp.JdbcMcpClientStore;
 import com.lightningpom.infra.jdbc.observation.JdbcMetricHistoryStore;
 import com.lightningpom.infra.jdbc.script.JdbcScriptRunStore;
 import com.lightningpom.infra.jdbc.script.JdbcScriptStore;
@@ -306,6 +310,16 @@ public class PersistenceConfiguration {
     @Bean
     DockerRegistryStore dockerRegistryStore(JdbcTemplate jdbc) {
         return new JdbcDockerRegistryStore(jdbc);
+    }
+
+    @Bean
+    McpClientStore mcpClientStore(JdbcTemplate jdbc) {
+        return new JdbcMcpClientStore(jdbc);
+    }
+
+    @Bean
+    KbStore kbStore(JdbcTemplate jdbc, TransactionTemplate transactions, DatabaseVendor vendor) {
+        return new JdbcKbStore(jdbc, transactions, vendor);
     }
 
     @Bean

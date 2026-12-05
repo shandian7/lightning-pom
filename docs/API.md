@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 301 条是控制器上的全部入口，加上面那条登出。
+以下 312 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -505,6 +505,38 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `DELETE /api/v1/tenant-variables/{key}` | — | `{key, removed}` | 第二次调用 `removed=false`。授到 `OWNER`；审计 `identity.tenant.variable.delete`，detail 记名字与是否真的删掉 |
 
 
+### 最小 AI 闭环（C1）
+| 方法 路径 | 参数/请求体 | 响应 | 备注 |
+|---|---|---|---|
+| `GET /api/v1/ai/config` | — | `{model, baseUrl, apiKeyMasked, tenantOverride}` | 当前租户生效的模型配置：部署默认 + 租户变量（`AI_MODEL` / `AI_BASE_URL` / 封存的 `AI_API_KEY`）两层。密钥只回末四位掩码，永不回明文；授到 `MANAGE_TENANT_VARIABLES`（OWNER） |
+| `POST /api/v1/ai/chat` | `{prompt, structured?}` | `text/event-stream`：`event: delta` 若干预期分片，`event: done` 带完整答案（`structured` 时为严格 JSON），`event: error` 带异常类名 | SSE。请求体**不接受** baseUrl 或 model：两者只能来自上面的两层配置，且必须命中部署白名单，避免把本端点变成出站代理。`prompt` 必填且 ≤8000 字符。`structured=true` 发送 OpenAI 兼容的 `response_format: json_schema`（strict、必填键齐备、`additionalProperties=false`）。每次调用（成功或上游失败）追加 `ai.invoke` 审计：detail 记模型、主机、状态、字符数与耗时，绝不记提示词或密钥。授到 `MANAGE_TENANT_VARIABLES`（OWNER） |
+
+### MCP 服务端（B1/B2）
+| 方法 路径 | 参数/请求体 | 响应 | 备注 |
+|---|---|---|---|
+| `POST /api/v1/mcp` | `Authorization: Bearer lpmcp.<payload>.<sig>` + JSON-RPC 2.0：`initialize` / `ping` / `tools/list` / `tools/call` | 200 + JSON-RPC `result` 或 `error` | Streamable HTTP。**请求体不接受会话**；令牌自证租户、客户端 id、角色（OBSERVER/OPERATOR/OWNER）、`mcp:<clientId>` actor 与过期时间，HMAC 用 `CredentialKeyring` 活动密钥签名，CSRF 豁免。校验失败 401 `MCP_TOKEN_REFUSED`。令牌可由部署侧用 `McpToken.issue(...)` 签发，过期或轮换密钥即撤销（最小实现尚无单行注册/即时撤销表）。 |
+| `initialize` 结果 | — | `{protocolVersion:"2025-06-18", capabilities:{tools:{listChanged:false}}, serverInfo:{name:"lightningpom",version:"0.2.2"}}` | 客户端据此只调用本服务器声明的工具能力。 |
+| `tools/list` 结果 | — | `{tools:[{name, description, inputSchema}]}` | 共 20 个工具。**只读 12 个**：`list_assets` / `get_asset_detail` / `list_scripts` / `get_script` / `list_pipelines` / `get_pipeline_run` / `tail_stage_log` / `tail_service_log` / `list_services` / `docker_list` / `node_metrics` / `query_audit`。**受控写 5 个**：`dispatch_command` / `write_file` / `run_pipeline` / `cancel_pipeline` / `start_build`。**破坏性 3 个**：`docker_exec` / `service_action` / `release_publish`。每个 schema 都是 strict（`required` 齐备、`additionalProperties=false`）。 |
+| `tools/call` 结果 | `{name, arguments}` | `{content:[{type:"text",text:"<JSON>"}], isError:false}` | 每次调用委托既有 use case，沿用其授权与行范围。只读工具直接执行；写/破坏性工具必须两步：先以 `confirm=false` 调用拿 `confirmationToken`（2 分钟、绑定工具+参数+客户端），再以 `confirm=true` + token 执行。`dispatch_command` 经 `CommandSpecFactory` → `DispatchCommandUseCase`，shadow/enforce 原样生效；`write_file` 只接受注册 root 下的相对路径。每次调用（含预览）写审计 `mcp.call`，detail 记工具名、状态、类别（read/write/destructive）与耗时；不记文件内容、环境变量值或密钥。 |
+
+### MCP 客户端管理（B4/B5）
+| 方法 路径 | 参数/请求体 | 响应 | 备注 |
+|---|---|---|---|
+| `GET /api/v1/mcp-clients` | `?current=1&size=20` | `{records:[{id, clientId, name, role, tokenPrefix, createdBy, createdAt, revokedAt, lastUsedAt}], total, size, current, pages}` | 只回前缀与时间，**永不回 token、哈希或密文**。授到 `MANAGE_TENANT_VARIABLES`（OWNER）。 |
+| `POST /api/v1/mcp-clients` | `{name, clientId, role}` | 201 + `{client, token}` | `clientId` 为 1–32 位小写字母/数字/连字符；`role` 为 `OBSERVER`/`OPERATOR`/`OWNER`。**明文 token 只在此处出现一次**；库存 SHA-256 与 AES-GCM 密文各一份，密文只供连通测试。审计 `mcp.client.create`，detail 记 name/clientId/role，不记 token。 |
+| `DELETE /api/v1/mcp-clients/{id}` | — | `{id, clientId, name, role, tokenPrefix, createdBy, createdAt, revokedAt, lastUsedAt}` | 撤销是时间戳不是删行；下一请求即 401。第二次调用 400（已撤销）。审计 `mcp.client.revoke`。 |
+| `POST /api/v1/mcp-clients/{id}/test` | — | `{ok, clientId, role, reason}` | 服务端解封存、验签并与行内哈希比对，不发网络请求、不回 token；已撤销返回 `ok=false, reason="revoked"`。 |
+
+### 知识库（C2）
+| 方法 路径 | 参数/请求体 | 响应 | 备注 |
+|---|---|---|---|
+| `GET /api/v1/kb/documents` | `?current=1&size=20` | `{records:[{id,title,sourceType,sourceRef,chunkCount,createdBy,createdAt,updatedAt}],total,...}` | 租户文档列表；OWNER（`MANAGE_TENANT_VARIABLES`）。 |
+| `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content}` | 201 + 文档行 | `sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维离线哈希向量。审计 `kb.document.create`，只记标题/类型/切片数，不记正文。 |
+| `DELETE /api/v1/kb/documents/{id}` | — | 204 | 删除文档及其切片；审计 `kb.document.delete`。 |
+| `POST /api/v1/kb/search` | `{query,mode,topK}` | `{mode,tookMillis,hitCount,hits:[{rank,documentId,title,sourceType,heading,content,score,ordinal}]}` | `mode` 为 `VECTOR`/`FULLTEXT`/`HYBRID`；`topK` 1–50。PG 用 pgvector HNSW 余弦 + `to_tsvector`/`ts_rank_cd`；MySQL/SQLite 在适配器内做余弦/词法排序。HYBRID 取两路候选后 `0.65*向量 + 0.35*归一化词法` 重排。每次检索审计 `kb.query`（mode/hitCount/millis）。 |
+| 存储 | — | — | `kb_document` + `kb_chunk`；PG `embedding vector(256)` + HNSW + GIN 全文索引，MySQL/SQLite `embedding` 存 JSON 数组。三方言列名一致，`SchemaParityTest` 兜底。 |
+| 基准 | — | — | `KbEmbeddingBenchmarkTest`：1k 切片 2 ms / 10k 切片 12 ms（本机、进程内线性扫描，topK=10）；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
+
 ### 常驻服务（M14，`T288`）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
@@ -566,7 +598,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 2. **传输与运维的窗口数字是下界**：`complete=false` 时"在跑多少条"只保证不低于它。别在界面上把它当准确值写成"当前 N 条"。
 3. **角色变化与停用在下一请求就生效**：`T205` 起有 operator 会话注册表，安全链每个请求校验一次（`OperatorSessionFilter`），会话行不在就清安全上下文并失效会话。撤角色/移除成员结束该账号在**本租户**的会话，停用结束它在**所有租户**的会话，**下一请求 401**——不是"下次登录才生效"。口令那一侧见上面 `session/password` 与 `users/password/reset` 两行（`T209`）。所以界面上"权限刚被撤掉"与"我还能点"**不该**同时出现；权限与会话生命周期以当前代码和测试为准。
 
-**状态变化没有推送通道**：除资产终端那条 WebSocket（推的是 PTY 字节，不是平台状态）以外，操作员这一侧没有 SSE / WebSocket / long-poll。状态变化只能靠轮询，而轮询频率要和心跳周期（默认 15 秒，属性 `lightningpom.agent.heartbeat-interval-millis`）对齐——轮询周期必须与心跳周期保持一致。
+**状态变化没有通用推送通道**：资产终端的 WebSocket 推 PTY 字节，`POST /api/v1/ai/chat` 的 SSE 只推一次模型生成的增量片段；两者都不是平台状态变更的通知。其他状态变化仍只能靠轮询，轮询频率要和心跳周期（默认 15 秒，属性 `lightningpom.agent.heartbeat-interval-millis`）对齐——轮询周期必须与心跳周期保持一致。
 
 ---
 
@@ -624,3 +656,9 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-12-03 · 命令通道 V2 接线与证明（不占 T 格；**迁移 143 → 144**；动作/帧/路由/菜单/表/审计动词不变）· `sha256:9941d6960bb9f68f0ed9965c822ed402f94a625b0b78f8401f1ced0ffc2eedf4` · 新增 `command_run.environment_dropped` 列与运行视图字段；命令请求支持 `rootId`/`relativePath` 走 V2 帧；`CommandResult` 增加 policy/cwd/env 摘要证明字段；SMTP `security=NONE` 创建即 400 拒绝
 - 2026-12-03 · 运行行补执行证明（不占 T 格；**迁移 144 → 145**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:75a47e7ad156ebaea808ee9f8b5604ed0f73bf3c96938187a3086f64cb138012` · `command_run` 新增 `policy_id` / `cwd_root_id` / `cwd_relative` / `env_names` / `env_sha256` / `refusal_code` / `refusal_field` 七列（全部可空，旧行与未报告时读作 null，含义是"没有证明"而不是"干净的一跑"）；运行视图与回放形状同步带上这七个字段。读一行运行记录即可看到由哪本规则决定、在哪个根与相对目录下、带着哪些环境变量名与摘要；被拒的命令额外带原因码与字段名
 - 2026-12-03 · 机器拒绝成为独立的失败原因（不占 T 格；**迁移 145 → 146**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:8d3cb24ddaf339bdf9af842372d4dcab94ba0da45cb56cdd627db5dace9fd78a` · `ck_command_run_failure` 此前只允许四个传输类原因，导致真实拒绝写库时被 CHECK 挡下、运行行永远停在 RUNNING；现在允许 `POLICY_REFUSED:<code>` 前缀与 `AGENT_POLICY_UNSUPPORTED`，并把 `failure_reason` 放宽到 64 字符。SQLite 侧按 V28 的写法重建表并复原两个索引
+- 2026-12-05 · 最小 AI 闭环（不占 T 格；**路由 +2、迁移 146 → 147、审计动词 178 → 179**；帧/动作/菜单/表不变）· `sha256:827165608e5ad0b98b5f84dc3335b9a8041892e24ce40982ae973ed48556979f` · 新增 `GET /api/v1/ai/config`（掩码配置读）与 `POST /api/v1/ai/chat`（SSE，delta/done/error 三类事件）。模型 baseUrl 只允许来自部署白名单与租户封存变量，请求体不能指定；JDK HttpClient + Jackson 直连 OpenAI 兼容协议，`structured=true` 发送严格 JSON Schema。每次调用追加 `ai.invoke` 审计，detail 只记模型、主机、状态、字符数与耗时。
+- 2026-12-05 · MCP 只读骨架（不占 T 格；**路由 +1、迁移 147 → 148、审计动词 179 → 180**；帧/动作/菜单/表不变）· `sha256:074593d9cacff3b0d4f6102eadabcb44374d2c5b851f9ef6eb8981947ae34c82` · 新增 `POST /api/v1/mcp`（JSON-RPC 2.0：initialize / ping / tools/list / tools/call）与 12 个严格 schema 的只读工具。令牌自证租户/客户端/过期时间，HMAC 用 `CredentialKeyring` 活动密钥签名；独立过滤器注入 OBSERVER Principal，CSRF 豁免；每次工具调用委托既有 use case 并追加 `mcp.call`。最小实现不含客户端注册表与即时撤销，过期或轮换密钥即撤销。
+- 2026-12-05 · MCP 客户端注册表与管理面（不占 T 格；**路由 +4、迁移 148 → 149、表 101 → 102、审计动词 180 → 182**；帧/动作/菜单不变）· `sha256:d9485e56ad7291ca6fb588969b9ef96fad8297be18f3768aabc9869e57101a92` · 新增 `mcp_client` 表与 `GET/POST /api/v1/mcp-clients`、`DELETE /api/v1/mcp-clients/{id}`、`POST /api/v1/mcp-clients/{id}/test`：注册时明文 token 只回一次，库存 SHA-256 与 AES-GCM 密文；过滤器按行校验，撤销下一请求即 401，连通测试只在服务端解封验签。审计 `mcp.client.create` / `mcp.client.revoke`；管理面在系统页“MCP 客户端”页签。
+
+**STDIO 桥**：`com.lightningpom.controlplane.mcp.McpStdioBridge` 逐行读 stdin 的 JSON-RPC，带 `Authorization: Bearer <token>` POST 到 `LIGHTNINGPOM_MCP_URL`（默认 `http://127.0.0.1:8080/api/v1/mcp`），把响应逐行写 stdout。它不自带工具、不落盘、不打印 token；token 从 `LIGHTNINGPOM_MCP_TOKEN` 环境变量读。
+- 2026-12-05 · RAG 知识库（C2；不占 T 格；**路由 +4、迁移 149 → 150、表 102 → 104、审计动词 182 → 185**；帧/动作/菜单不变）· `sha256:2b0e90259890682c9e094f555e63641277098354f4ae3293f879be2e208d52ed` · 新增 `kb_document` / `kb_chunk` 三方言表（PG `vector(256)` + HNSW + GIN，MySQL/SQLite JSON 向量），`GET/POST /api/v1/kb/documents`、`DELETE /api/v1/kb/documents/{id}`、`POST /api/v1/kb/search`；检索测试台并排比较 VECTOR/FULLTEXT/HYBRID 的 topK、命中与延迟。

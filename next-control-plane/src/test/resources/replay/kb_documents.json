@@ -1,0 +1,18 @@
+{
+  "flow": "read-kb-documents",
+  "domain": "kb",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/kb/documents",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.size:number",
+        "$.total:number"
+      ]
+    }
+  ]
+}

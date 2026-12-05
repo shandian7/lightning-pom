@@ -39,8 +39,10 @@ import {
 import { when } from '../utils/time';
 import { t } from '../i18n/i18n';
 import { useHashRoute } from '../hooks/useHashRoute';
+import { KnowledgeCard } from './system/KnowledgeCard';
+import { McpClientsCard } from './system/McpClientsCard';
 
-const SYSTEM_SECTIONS = ['backups', 'certificates', 'settings'] as const;
+const SYSTEM_SECTIONS = ['backups', 'certificates', 'mcp', 'kb', 'settings'] as const;
 type SystemSection = (typeof SYSTEM_SECTIONS)[number];
 type LoadKey = 'info' | 'config' | 'backups' | 'certificates';
 
@@ -396,6 +398,16 @@ export function SystemScreen(props: { report: Reporter }) {
                   />
                 </Space>
               ),
+            },
+            {
+              key: 'mcp',
+              label: t('system.tab.mcp'),
+              children: <McpClientsCard report={props.report} />,
+            },
+            {
+              key: 'kb',
+              label: t('system.tab.kb'),
+              children: <KnowledgeCard report={props.report} />,
             },
             {
               key: 'settings',

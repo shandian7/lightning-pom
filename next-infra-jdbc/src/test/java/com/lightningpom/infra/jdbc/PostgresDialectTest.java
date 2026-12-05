@@ -1,6 +1,7 @@
 package com.lightningpom.infra.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,11 +14,17 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.identity.LoginNameAlreadyTakenException;
 import com.lightningpom.core.identity.TenantDisplayNameTakenException;
 import com.lightningpom.core.identity.UserAccount;
+import com.lightningpom.core.kb.KbChunk;
+import com.lightningpom.core.kb.KbDocument;
+import com.lightningpom.core.kb.KbEmbedding;
+import com.lightningpom.core.kb.KbSourceType;
+import com.lightningpom.core.kb.KbStore;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.infra.jdbc.agent.JdbcAgentStore;
 import com.lightningpom.infra.jdbc.audit.JdbcAuditRecorder;
 import com.lightningpom.infra.jdbc.identity.JdbcTenantStore;
 import com.lightningpom.infra.jdbc.identity.JdbcUserStore;
+import com.lightningpom.infra.jdbc.kb.JdbcKbStore;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.PreparedStatement;
@@ -34,6 +41,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The PostgreSQL side of the three-vendor promise. PostgreSQL ships one terminal-state baseline instead
@@ -101,7 +110,10 @@ class PostgresDialectTest {
     void theSingleBaselineRanAndTheVendorWasDetectedFromTheConnection() throws SQLException {
         List<String> applied = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank", String.class);
-        assertEquals(List.of("1"), applied, "the postgresql dialect ships exactly the terminal-state baseline");
+        assertEquals(
+                List.of("1", "2"),
+                applied,
+                "the postgresql dialect runs the released baseline and its first increment");
         assertEquals("PostgreSQL", dataSource.getConnection().getMetaData().getDatabaseProductName());
         assertEquals(DatabaseVendor.POSTGRESQL, DatabaseVendor.of(dataSource));
 
@@ -124,9 +136,16 @@ class PostgresDialectTest {
                         "pipeline_definition",
                         "spring_session",
                         "menu_item",
-                        "audit_action")),
+                        "audit_action",
+                        "mcp_client",
+                        "kb_document",
+                        "kb_chunk")),
                 tables.toString());
         assertTrue(tables.contains("flyway_schema_history"), "flyway created its own history table");
+        assertEquals(
+                Integer.valueOf(1),
+                jdbc.queryForObject("SELECT count(*) FROM pg_extension WHERE extname = 'vector'", Integer.class),
+                "V2 creates the pgvector extension the knowledge base column needs");
     }
 
     /** The strongest claim in the DDL: a bad enum value cannot get in. */
@@ -271,5 +290,40 @@ class PostgresDialectTest {
         assertTrue(read.isRevoked());
         assertEquals(AT.plusSeconds(60), read.revokedAt());
         assertEquals(AT, read.lastSeenAt());
+    }
+
+    @Test
+    void theKnowledgeBaseStoresVectorsAndRanksThemInPostgresql() {
+        KbStore store = new JdbcKbStore(
+                jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)), DatabaseVendor.POSTGRESQL);
+        TenantId tenant = new TenantId(UUID.randomUUID());
+        UUID documentId = UUID.randomUUID();
+        Instant now = Instant.now();
+        String content = "backup disk full permissions restore runbook";
+        KbChunk chunk = new KbChunk(
+                tenant,
+                UUID.randomUUID(),
+                documentId,
+                "Backup runbook",
+                KbSourceType.SOP,
+                0,
+                "Backup",
+                content,
+                KbEmbedding.embed(content),
+                6,
+                now);
+        store.createDocument(
+                new KbDocument(tenant, documentId, "Backup runbook", KbSourceType.SOP, null, 1, "test", now, now),
+                List.of(chunk));
+        try {
+            List<com.lightningpom.core.kb.KbHit> vector =
+                    store.searchVector(tenant, KbEmbedding.embed("backup disk"), 3);
+            assertFalse(vector.isEmpty(), "pgvector returned no candidate for an exact-token query");
+            assertTrue(vector.getFirst().score() > 0, "cosine score should be positive");
+            List<com.lightningpom.core.kb.KbHit> text = store.searchText(tenant, "backup disk", 3);
+            assertFalse(text.isEmpty(), "the GIN full-text expression returned no candidate");
+        } finally {
+            store.deleteDocument(tenant, documentId);
+        }
     }
 }

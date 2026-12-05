@@ -32,6 +32,7 @@ import com.lightningpom.core.enroll.EnrollmentCode;
 import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.UserAccount;
+import com.lightningpom.core.kb.KbSourceType;
 import com.lightningpom.core.observation.AgentMetricKind;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
@@ -170,6 +171,14 @@ class BoundedColumnInventoryTest {
                 "asset.id",
                 "docker_registry.tenant_id",
                 "docker_registry.id",
+                "mcp_client.tenant_id",
+                "mcp_client.id",
+                "kb_document.tenant_id",
+                "kb_document.id",
+                "kb_document.created_by",
+                "kb_chunk.tenant_id",
+                "kb_chunk.id",
+                "kb_chunk.document_id",
                 "alert_channel.tenant_id",
                 "alert_channel.id",
                 "alert_rule.tenant_id",
@@ -852,6 +861,46 @@ class BoundedColumnInventoryTest {
                 "docker_registry.secret_ciphertext",
                 "bound|AesGcmBox's v1: envelope; the column carries a variable-length nonce and ciphertext, the"
                         + " same headroom the asset and MFA secret columns take for the identical shape");
+        out.put("mcp_client.role", "enum|Role");
+        out.put(
+                "mcp_client.client_id",
+                "bound|McpToken's client-id rule is 1-32 lowercase letters, digits or dashes; the service calls it"
+                        + " before the token is minted");
+        out.put(
+                "mcp_client.name",
+                "bound|McpClientService.register refuses a blank name or one longer than 128 before the row exists");
+        out.put(
+                "mcp_client.token_prefix",
+                "bound|McpClientService keeps at most the first 12 characters of the token, and the token itself is"
+                        + " at least that long");
+        out.put(
+                "mcp_client.token_sha256",
+                "digest|SHA-256 hex of the token, 64 characters by construction; the column's width is the digest's");
+        out.put(
+                "mcp_client.token_ciphertext",
+                "bound|AesGcmBox's v1: envelope with the tenant/client id as AAD; the same headroom the asset, MFA"
+                        + " and registry secret columns take for the identical shape");
+        out.put(
+                "mcp_client.created_by",
+                "composition|caller.id() at McpClientService.register, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put("kb_document.source_type", "enum|KbSourceType");
+        out.put(
+                "kb_document.title",
+                "bound|KbService.ingest refuses a blank title or one longer than 200 before the row exists");
+        out.put(
+                "kb_document.source_ref",
+                "bound|KbService.ingest refuses a source reference longer than 200 before the row exists");
+        out.put(
+                "kb_chunk.heading",
+                "bound|KbEmbedding.split takes a heading from a title (at most 200) or a heading line (at most 40)");
+        out.put(
+                "kb_chunk.content",
+                "bound|KbEmbedding.split emits chunks of at most 800 characters; the column carries exactly that text");
+        out.put(
+                "kb_chunk.embedding",
+                "bound|KbEmbedding.embed always returns 256 floats; PostgreSQL stores vector(256), MySQL/SQLite the"
+                        + " same fixed-length JSON array");
         out.put(
                 "alert_channel.name",
                 "bound|AlertChannelNames.MAX_CHARS, refused before anything is sealed; names are unique per tenant");
@@ -1679,6 +1728,8 @@ class BoundedColumnInventoryTest {
         enums.put("app_user.identity_source", names(UserAccount.Origin.values()));
         enums.put("app_user.status", names(UserAccount.Status.values()));
         enums.put("app_membership.role", names(Role.values()));
+        enums.put("mcp_client.role", names(Role.values()));
+        enums.put("kb_document.source_type", names(KbSourceType.values()));
         enums.put("file_transfer.direction", names(FileDirection.values()));
         enums.put("file_transfer.state", names(TransferLedger.State.values()));
         enums.put("asset.auth_type", names(AssetAuthType.values()));
@@ -1800,6 +1851,8 @@ class BoundedColumnInventoryTest {
 
         Map<String, Set<String>> expected = new TreeMap<>();
         expected.put("agent.kind", names(SubjectKind.values()));
+        expected.put("mcp_client.role", names(Role.values()));
+        expected.put("kb_document.source_type", names(KbSourceType.values()));
         expected.put("agent.active_session_state", names(AgentSessionRegistry.SessionState.values()));
         expected.put("agent_session_task.task_type", names(AgentSessionTaskStore.Type.values()));
         expected.put("agent_session_task.state", names(AgentSessionTaskStore.State.values()));

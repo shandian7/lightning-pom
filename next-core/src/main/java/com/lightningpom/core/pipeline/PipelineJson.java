@@ -211,7 +211,7 @@ public final class PipelineJson {
         out.append('{');
         field(out, "when", orchestration.when());
         PipelineJoin join = orchestration.join();
-        if (join != null && (join.mode() != PipelineJoin.Mode.ALL || join.quorum() != null || join.cancelRemaining())) {
+        if (join != null && join.declared()) {
             StringBuilder value = new StringBuilder(96);
             value.append('{');
             field(value, "mode", join.mode().name());
@@ -384,9 +384,7 @@ public final class PipelineJson {
     private static boolean hasOrchestration(PipelineStageOrchestration orchestration) {
         return orchestration != null
                 && (orchestration.when() != null
-                        || orchestration.join().mode() != PipelineJoin.Mode.ALL
-                        || orchestration.join().quorum() != null
-                        || orchestration.join().cancelRemaining()
+                        || orchestration.join().declared()
                         || orchestration.retry() != null
                         || orchestration.matrix() != null
                         || orchestration.repeat() != null

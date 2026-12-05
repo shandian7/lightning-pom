@@ -1,0 +1,17 @@
+{
+  "flow": "read-ai-config",
+  "domain": "ai",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/config",
+      "status": 200,
+      "shape": [
+        "$.apiKeyMasked:string",
+        "$.baseUrl:string",
+        "$.model:string",
+        "$.tenantOverride:boolean"
+      ]
+    }
+  ]
+}

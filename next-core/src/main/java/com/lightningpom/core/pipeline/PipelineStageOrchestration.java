@@ -16,7 +16,7 @@ public record PipelineStageOrchestration(
         PipelineFailurePolicy failurePolicy) {
 
     public PipelineStageOrchestration {
-        join = join == null ? PipelineJoin.all() : join;
+        join = join == null ? PipelineJoin.implicit() : join;
         outputs = outputs == null ? List.of() : List.copyOf(outputs);
     }
 
@@ -34,6 +34,6 @@ public record PipelineStageOrchestration(
     }
 
     public static PipelineStageOrchestration empty() {
-        return new PipelineStageOrchestration(null, PipelineJoin.all(), null, null, null, null, List.of(), null, null);
+        return new PipelineStageOrchestration(null, null, null, null, null, null, List.of(), null, null);
     }
 }

@@ -743,7 +743,9 @@ public class PipelineController {
                     stage.parallelGroup(),
                     stage.dependsOn(),
                     stage.orchestration().when(),
-                    stage.orchestration().join(),
+                    stage.orchestration().join().declared()
+                            ? stage.orchestration().join()
+                            : PipelineJoin.all(),
                     stage.orchestration().retry(),
                     stage.orchestration().matrix(),
                     stage.orchestration().repeat(),

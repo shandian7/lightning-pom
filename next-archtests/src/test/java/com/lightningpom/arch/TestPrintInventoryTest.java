@@ -209,6 +209,10 @@ class TestPrintInventoryTest {
                 "next-session",
                 "src/test/java/com/lightningpom/session/FileTransferFramesTest.java",
                 "gate print: the widest permitted ack row");
+        put(
+                "next-core",
+                "src/test/java/com/lightningpom/core/kb/KbEmbeddingBenchmarkTest.java",
+                "benchmark print: the 1k/10k chunk vector-scan latency the C2 acceptance record quotes");
     }
 
     private static void put(String module, String tail, String reason) {

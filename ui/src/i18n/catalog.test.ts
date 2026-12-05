@@ -52,7 +52,7 @@ const SHARD_NAMESPACES: Record<string, readonly string[]> = {
     'shell',
     'chart',
   ],
-  screensZh: ['home', 'system'],
+  screensZh: ['home', 'system', 'mcp', 'kb'],
   agentsZh: ['agents', 'services', 'batch', 'enroll', 'revoke'],
   dockerZh: ['docker'],
   assetsZh: ['assets', 'files', 'terminal'],

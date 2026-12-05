@@ -441,8 +441,16 @@ export function ChainCard(props: { report: Reporter }) {
       title: t('chain.actor'),
       dataIndex: 'actor',
       key: 'actor',
-      width: 130,
-      render: (value: string) => <Typography.Text ellipsis>{value}</Typography.Text>,
+      width: 150,
+      render: (value: string) =>
+        value.startsWith('mcp:') ? (
+          <Space size={4}>
+            <Tag color="purple">MCP</Tag>
+            <Typography.Text ellipsis>{value.slice(4)}</Typography.Text>
+          </Space>
+        ) : (
+          <Typography.Text ellipsis>{value}</Typography.Text>
+        ),
     },
     { title: t('chain.action'), dataIndex: 'action', key: 'action', width: 150 },
     {

@@ -55,7 +55,7 @@ class PostgresBaselineInventoryTest {
 
     /** Counts measured from the migrated MySQL schema on 2026-12-05; the baseline ships the same rows. */
     private static final Map<String, Integer> EXPECTED_SEEDS = Map.of(
-            "audit_action", 178,
+            "audit_action", 185,
             "menu_item", 45,
             "platform_role_template", 3,
             "platform_role_template_action", 67,
@@ -64,7 +64,7 @@ class PostgresBaselineInventoryTest {
 
     @Test
     void noMysqlSpellingSurvivedTheTranslation() throws IOException {
-        String sql = resource(BASELINE);
+        String sql = postgresSchema();
         List<String> survivors =
                 List.of("`", "ENGINE=", "AUTO_INCREMENT", "TINYINT", "_utf8mb4", "CHARACTER SET").stream()
                         .filter(sql::contains)
@@ -77,7 +77,7 @@ class PostgresBaselineInventoryTest {
 
     @Test
     void everyTableDeclaresAPrimaryKeyAndTheSchemaIsTheWholeSurface() throws IOException {
-        Matcher blocks = BLOCK.matcher(resource(BASELINE));
+        Matcher blocks = BLOCK.matcher(postgresSchema());
         int seen = 0;
         while (blocks.find()) {
             seen++;
@@ -107,8 +107,12 @@ class PostgresBaselineInventoryTest {
                 mysqlUnbounded.add(added.group(1));
             }
         }
+        // The embedding column is the one intentional type divergence: PostgreSQL owns vector(256), a bounded
+        // pgvector type, while MySQL stores the same 256 floats as JSON text. The parity claim is about text
+        // columns both engines store unbounded, not about a dialect capability.
+        mysqlUnbounded.remove("embedding");
         Set<String> postgresText = new TreeSet<>();
-        Matcher blocks = BLOCK.matcher(resource(BASELINE));
+        Matcher blocks = BLOCK.matcher(postgresSchema());
         while (blocks.find()) {
             Matcher columns = PG_TEXT.matcher(blocks.group(2));
             while (columns.find()) {
@@ -122,11 +126,20 @@ class PostgresBaselineInventoryTest {
     @Test
     void theSeedRowsCrossEveryDialectAreAllPresent() throws IOException {
         Map<String, Integer> counted = new LinkedHashMap<>();
-        Matcher inserts = SEED_ROW.matcher(resource(BASELINE));
+        Matcher inserts = SEED_ROW.matcher(postgresSchema());
         while (inserts.find()) {
             counted.merge(inserts.group(1), 1, Integer::sum);
         }
         assertEquals(EXPECTED_SEEDS, counted, "a seed table the other dialects ship is missing or duplicated");
+    }
+
+    /** Every PostgreSQL migration, concatenated: V1 is the released baseline and V2 is the first increment. */
+    private static String postgresSchema() throws IOException {
+        StringBuilder out = new StringBuilder();
+        for (String migration : migrations("postgresql")) {
+            out.append(resource("db/migration/postgresql/" + migration)).append('\n');
+        }
+        return out.toString();
     }
 
     private static List<String> migrations(String dialect) throws IOException {

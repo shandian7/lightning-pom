@@ -1,0 +1,115 @@
+package com.lightningpom.controlplane.ai;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * JDK HttpClient plus Jackson, speaking just the slice of OpenAI-compatible chat completions this platform
+ * needs. No framework is pulled in: the protocol is small, append-only on our side, and the streaming parser
+ * has to be explicit about what it forwards to a browser.
+ */
+public final class OpenAiCompatibleAiClient implements AiClient {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final HttpClient http;
+    private final Duration timeout;
+
+    public OpenAiCompatibleAiClient(HttpClient http, Duration timeout) {
+        this.http = http;
+        this.timeout = timeout;
+    }
+
+    @Override
+    public String complete(
+            String baseUrl, String apiKey, String model, String prompt, boolean structured, Consumer<String> delta) {
+        URI endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/chat/completions");
+        if (!endpoint.getScheme().equalsIgnoreCase("https")
+                && !endpoint.getHost().equals("localhost")
+                && !endpoint.getHost().equals("127.0.0.1")) {
+            throw new IllegalStateException("the model endpoint must be https or loopback");
+        }
+        String body = JSON.writeValueAsString(request(model, prompt, structured));
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(timeout)
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        HttpResponse<Stream<String>> response;
+        try {
+            response = http.send(request, HttpResponse.BodyHandlers.ofLines());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("the model call was interrupted", interrupted);
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException("the model endpoint could not be reached", failure);
+        }
+        if (response.statusCode() != 200) {
+            throw new IllegalStateException("the model endpoint answered " + response.statusCode());
+        }
+        StringBuilder answer = new StringBuilder();
+        response.body().forEach(line -> {
+            String data = line.startsWith("data:") ? line.substring(5).trim() : "";
+            if (data.isEmpty() || data.equals("[DONE]")) {
+                return;
+            }
+            Map<?, ?> event = JSON.readValue(data, Map.class);
+            List<?> choices = (List<?>) event.get("choices");
+            if (choices == null || choices.isEmpty()) {
+                return;
+            }
+            Object first = choices.get(0);
+            if (!(first instanceof Map<?, ?> choice)) {
+                return;
+            }
+            Object fragment = choice.get("delta");
+            if (!(fragment instanceof Map<?, ?> deltaMap)) {
+                return;
+            }
+            Object content = deltaMap.get("content");
+            if (content instanceof String text && !text.isEmpty()) {
+                answer.append(text);
+                delta.accept(text);
+            }
+        });
+        return answer.toString();
+    }
+
+    private static Map<String, Object> request(String model, String prompt, boolean structured) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("stream", true);
+        List<Map<String, String>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "user", "content", prompt));
+        body.put("messages", messages);
+        if (structured) {
+            body.put("response_format", Map.of("type", "json_schema", "json_schema", strictSchema()));
+        }
+        return body;
+    }
+
+    private static Map<String, Object> strictSchema() {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", Map.of("answer", Map.of("type", "string")));
+        schema.put("required", List.of("answer"));
+        schema.put("additionalProperties", false);
+        Map<String, Object> wrapper = new LinkedHashMap<>();
+        wrapper.put("name", "lightningpom_answer");
+        wrapper.put("strict", true);
+        wrapper.put("schema", schema);
+        return wrapper;
+    }
+}

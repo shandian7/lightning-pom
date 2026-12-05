@@ -461,10 +461,13 @@ class ArchitectureTest {
             .layer("Applications")
             .definedBy(
                     "com.lightningpom.controlplane",
+                    "com.lightningpom.controlplane.ai..",
                     "com.lightningpom.controlplane.application..",
                     "com.lightningpom.controlplane.config..",
                     "com.lightningpom.controlplane.controller..",
                     "com.lightningpom.controlplane.error..",
+                    "com.lightningpom.controlplane.mcp..",
+                    "com.lightningpom.controlplane.kb..",
                     "com.lightningpom.controlplane.pipeline..",
                     "com.lightningpom.controlplane.security..",
                     "com.lightningpom.runner..",

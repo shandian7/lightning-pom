@@ -59,3 +59,7 @@ AgentSessionTaskStore	dueForOwner	SYSTEM	owner dispatcher claims encrypted tasks
 AgentSessionTaskStore	terminalForOrigin	SYSTEM	origin dispatcher completes local futures for one control-plane instance across tenants
 PipelineAdmissionStore	allQueueItems	PLATFORM	global queue inspection behind requirePlatformAdmin; tenant row scope does not apply to the platform administrator view
 PipelineAdmissionStore	policies	PLATFORM	global concurrency-policy inventory behind requirePlatformAdmin; policies span tenant, definition and global scopes by design
+McpClientStore	page	CONFIG	the tenant-wide MCP client registry is OWNER configuration, like tenant variables; there is no per-row owner scope by design
+KbStore	pageDocuments	CONFIG	the tenant-wide knowledge base document list is OWNER configuration; no per-row owner scope
+KbStore	searchVector	CONFIG	retrieval reads the tenant corpus as one searchable index; row scope is the tenant boundary by design
+KbStore	searchText	CONFIG	full-text retrieval reads the tenant corpus as one searchable index; row scope is the tenant boundary by design

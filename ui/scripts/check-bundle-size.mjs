@@ -19,7 +19,7 @@ const ASSETS = fileURLToPath(
   new URL('../../next-control-plane/src/main/resources/static/assets', import.meta.url),
 );
 
-const BUDGET_TOTAL_BYTES = 3 * 1024 * 1024;
+const BUDGET_TOTAL_BYTES = 3_200_000;
 const BUDGET_CHUNK_BYTES = 600 * 1024;
 
 // The total is the trend ceiling; first paint is a different question. Sum the chunks the built

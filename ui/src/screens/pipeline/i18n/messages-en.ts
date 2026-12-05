@@ -235,6 +235,8 @@ export const pipelineEn = {
   'pipelines.graph.validation.missingDependency':
     '{key} depends on "{dependency}", which is not in the graph.',
   'pipelines.graph.validation.cycle': 'The dependencies contain a cycle.',
+  'pipelines.graph.validation.implicitJoin':
+    '{key} joins independent branches; choose an explicit join mode (ALL / ANY / QUORUM).',
   'pipelines.fieldRequired': 'Stage "{stage}" is missing: {field}',
   'pipelines.graph.instances': 'Instances',
   'pipelines.graph.criticalPath': 'Critical path',

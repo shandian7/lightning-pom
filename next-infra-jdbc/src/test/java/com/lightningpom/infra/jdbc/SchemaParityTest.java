@@ -54,7 +54,7 @@ class SchemaParityTest {
     private static final Pattern COLUMN = Pattern.compile(
             "^[ ]+\"?([A-Za-z_][A-Za-z0-9_]*)\"?[ ]+(?:character(?:\\s+varying)?|varchar|char|text|longtext|mediumtext|bigint|integer|int"
                     + "|smallint|tinyint(?:\\(\\d+\\))?|boolean|double(?: precision)?|real|datetime|timestamp"
-                    + "|numeric|decimal|bytea|blob|jsonb?|date|time)\\b",
+                    + "|numeric|decimal|bytea|blob|jsonb?|date|time|vector(?:\\(\\d+\\))?)\\b",
             Pattern.MULTILINE | Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> CONSTRAINT_KEYWORDS =
@@ -201,6 +201,9 @@ class SchemaParityTest {
                         "app_user_mfa",
                         "account_invitation",
                         "docker_registry",
+                        "mcp_client",
+                        "kb_document",
+                        "kb_chunk",
                         "git_repository",
                         "build_config",
                         "build_run",

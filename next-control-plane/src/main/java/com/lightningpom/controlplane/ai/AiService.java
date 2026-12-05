@@ -77,6 +77,9 @@ public final class AiService {
         if (model == null || model.isBlank() || baseUrl == null || baseUrl.isBlank()) {
             throw new IllegalStateException("the AI supplier configuration is incomplete");
         }
+        if (!properties.allowsModel(model)) {
+            throw new IllegalStateException("the configured model is not on this deployment's allowlist");
+        }
         if (requireKey && (key == null || key.isBlank())) {
             throw new IllegalStateException("no AI API key is configured for this tenant");
         }

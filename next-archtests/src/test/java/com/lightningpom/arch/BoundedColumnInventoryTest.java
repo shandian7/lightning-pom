@@ -899,8 +899,8 @@ class BoundedColumnInventoryTest {
                 "bound|KbEmbedding.split emits chunks of at most 800 characters; the column carries exactly that text");
         out.put(
                 "kb_chunk.embedding",
-                "bound|KbEmbedding.embed always returns 256 floats; PostgreSQL stores vector(256), MySQL/SQLite the"
-                        + " same fixed-length JSON array");
+                "bound|KbEmbedder.dimensions() is 256 and every implementation refuses a different width;"
+                        + " PostgreSQL stores vector(256), MySQL/SQLite the same fixed-length JSON array");
         out.put(
                 "alert_channel.name",
                 "bound|AlertChannelNames.MAX_CHARS, refused before anything is sealed; names are unique per tenant");

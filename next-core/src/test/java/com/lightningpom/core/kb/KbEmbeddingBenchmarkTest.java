@@ -2,6 +2,7 @@ package com.lightningpom.core.kb;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lightningpom.core.TenantId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -15,11 +16,13 @@ import org.junit.jupiter.api.Test;
  */
 class KbEmbeddingBenchmarkTest {
 
+    private static final KbHashingEmbedder EMBEDDER = new KbHashingEmbedder();
+
     @Test
     void ranksTenThousandChunksWithinTheLinearScanBudget() {
         for (int size : List.of(1_000, 10_000)) {
             List<KbChunk> chunks = synthetic(size);
-            float[] query = KbEmbedding.embed("backup disk full permission");
+            float[] query = EMBEDDER.embed(TenantId.STANDALONE, "backup disk full permission");
             long started = System.nanoTime();
             List<KbHit> hits = chunks.stream()
                     .map(chunk -> new KbHit(chunk, KbEmbedding.cosine(query, chunk.embedding())))
@@ -53,7 +56,7 @@ class KbEmbeddingBenchmarkTest {
                     i,
                     "heading",
                     text.toString(),
-                    KbEmbedding.embed(text.toString()),
+                    EMBEDDER.embed(TenantId.STANDALONE, text.toString()),
                     24,
                     null));
         }

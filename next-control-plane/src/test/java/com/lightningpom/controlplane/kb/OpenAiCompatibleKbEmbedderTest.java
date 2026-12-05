@@ -1,0 +1,106 @@
+package com.lightningpom.controlplane.kb;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.controlplane.ai.AiProperties;
+import com.lightningpom.core.TenantId;
+import com.lightningpom.core.kb.KbEmbedding;
+import com.lightningpom.core.variable.TenantVariableResolver;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+
+class OpenAiCompatibleKbEmbedderTest {
+
+    @Test
+    void asksForTheStoredWidthAndParsesTheReturnedVector() throws IOException {
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/embeddings", exchange -> {
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] payload = response().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, payload.length);
+            exchange.getResponseBody().write(payload);
+            exchange.close();
+        });
+        server.start();
+        String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+        try {
+            OpenAiCompatibleKbEmbedder embedder = new OpenAiCompatibleKbEmbedder(
+                    properties(base),
+                    tenant -> Map.of(
+                            AiProperties.API_KEY_VARIABLE,
+                            "sk-test",
+                            AiProperties.EMBEDDING_MODEL_VARIABLE,
+                            "text-embedding-3-small"),
+                    HttpClient.newBuilder().build(),
+                    Duration.ofSeconds(5));
+
+            float[] vector = embedder.embed(TenantId.STANDALONE, "backup disk full");
+
+            assertEquals(KbEmbedding.DIMENSIONS, vector.length);
+            assertEquals(1f, vector[0], 0.0001f);
+            assertTrue(requestBody.get().contains("\"dimensions\":256"));
+            assertTrue(requestBody.get().contains("\"model\":\"text-embedding-3-small\""));
+            assertTrue(requestBody.get().contains("\"input\":\"backup disk full\""));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void refusesAnEmbeddingModelOutsideTheAllowlist() {
+        OpenAiCompatibleKbEmbedder embedder = new OpenAiCompatibleKbEmbedder(
+                properties("http://127.0.0.1:1/v1"),
+                tenant -> Map.of(
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-test",
+                        AiProperties.EMBEDDING_MODEL_VARIABLE,
+                        "not-on-the-list"),
+                HttpClient.newBuilder().build(),
+                Duration.ofSeconds(1));
+
+        assertThrows(IllegalStateException.class, () -> embedder.embed(TenantId.STANDALONE, "anything"));
+    }
+
+    @Test
+    void refusesWhenTheTenantHasNoKey() {
+        OpenAiCompatibleKbEmbedder embedder = new OpenAiCompatibleKbEmbedder(
+                properties("http://127.0.0.1:1/v1"),
+                TenantVariableResolver.NONE,
+                HttpClient.newBuilder().build(),
+                Duration.ofSeconds(1));
+
+        assertThrows(IllegalStateException.class, () -> embedder.embed(TenantId.STANDALONE, "anything"));
+    }
+
+    private static AiProperties properties(String baseUrl) {
+        return new AiProperties(
+                List.of(baseUrl),
+                "gpt-4o-mini",
+                30,
+                List.of("gpt-4o-mini", "text-embedding-3-small"),
+                "text-embedding-3-small");
+    }
+
+    private static String response() {
+        StringBuilder embedding = new StringBuilder("[");
+        for (int i = 0; i < KbEmbedding.DIMENSIONS; i++) {
+            if (i > 0) {
+                embedding.append(',');
+            }
+            embedding.append(i == 0 ? 1 : 0);
+        }
+        return "{\"data\":[{\"embedding\":" + embedding.append("]}]}");
+    }
+}

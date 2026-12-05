@@ -108,7 +108,14 @@ lightningpom:
   ai:
     allowed-base-urls:
       - https://api.openai.com/v1
+    # Both the chat model and the embedding model must be named here before a tenant override can use
+    # them. The two defaults are always added back by AiProperties, so this list only widens the choice.
+    allowed-models:
+      - gpt-4o-mini
+      - gpt-4o
+      - text-embedding-3-small
     default-model: gpt-4o-mini
+    default-embedding-model: text-embedding-3-small
     timeout-seconds: 30
   upgrade:
     # Where "check for updates" reads releases from. Blank means the deployment's own upgrades/ directory

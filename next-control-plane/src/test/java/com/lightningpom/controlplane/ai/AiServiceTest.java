@@ -85,6 +85,22 @@ class AiServiceTest {
     }
 
     @Test
+    void refusesATenantModelThatIsNotOnTheDeploymentAllowlist() {
+        AiService service = service(
+                Map.of(
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-secret-1234",
+                        AiProperties.MODEL_VARIABLE,
+                        "some-other-model"),
+                new RecordingAudit(),
+                false);
+
+        IllegalStateException refused =
+                assertThrows(IllegalStateException.class, () -> service.chat(owner(), "hello", false, _ -> {}));
+        assertTrue(refused.getMessage().contains("allowlist"));
+    }
+
+    @Test
     void refusesAOperatorWithoutTheOwnerVariableGrant() {
         AiService service =
                 service(Map.of(AiProperties.API_KEY_VARIABLE, "sk-secret-1234"), new RecordingAudit(), false);
@@ -98,7 +114,8 @@ class AiServiceTest {
     }
 
     private static AiService service(Map<String, String> values, RecordingAudit audit, boolean fail) {
-        AiProperties properties = new AiProperties(List.of(BASE), "gpt-4o-mini", 30);
+        AiProperties properties =
+                new AiProperties(List.of(BASE), "gpt-4o-mini", 30, List.of("gpt-4o-mini"), "text-embedding-3-small");
         TenantVariableResolver resolver = _ -> values;
         AiClient client = new AiClient() {
             @Override

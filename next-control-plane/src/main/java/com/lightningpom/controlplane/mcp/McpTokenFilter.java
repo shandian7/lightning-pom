@@ -19,8 +19,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * The MCP door. A valid self-attesting token becomes an OBSERVER principal in its own tenant; an invalid one
- * ends the request here with the project's JSON error shape instead of reaching any tool.
+ * The MCP door. A valid self-attesting token is matched against its active {@code mcp_client} row and becomes a
+ * principal carrying that row's role in its own tenant; an invalid, revoked or mismatched token ends the request
+ * here with the project's JSON error shape instead of reaching any tool.
  */
 public final class McpTokenFilter extends OncePerRequestFilter {
 

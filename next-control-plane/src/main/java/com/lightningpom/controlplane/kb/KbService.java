@@ -7,6 +7,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.kb.KbChunk;
 import com.lightningpom.core.kb.KbDocument;
+import com.lightningpom.core.kb.KbEmbedder;
 import com.lightningpom.core.kb.KbEmbedding;
 import com.lightningpom.core.kb.KbHit;
 import com.lightningpom.core.kb.KbSourceType;
@@ -38,11 +39,20 @@ public final class KbService {
     }
 
     private final KbStore store;
+    private final KbEmbedder embedder;
     private final AuditRecorder audit;
     private final Clock clock;
 
-    public KbService(KbStore store, AuditRecorder audit, Clock clock) {
+    public KbService(KbStore store, KbEmbedder embedder, AuditRecorder audit, Clock clock) {
         this.store = store;
+        this.embedder = embedder;
+        // The store's column is fixed at KbEmbedding.DIMENSIONS on every dialect. An embedder that cannot
+        // produce that width would write vectors the ranker cannot compare, so the mismatch is refused when
+        // the service is built rather than on the first ingest.
+        if (embedder.dimensions() != KbEmbedding.DIMENSIONS) {
+            throw new IllegalArgumentException(
+                    "the knowledge-base embedder must produce " + KbEmbedding.DIMENSIONS + " dimensions");
+        }
         this.audit = audit;
         this.clock = clock;
     }
@@ -86,7 +96,7 @@ public final class KbService {
                     i,
                     split.heading(),
                     split.content(),
-                    KbEmbedding.embed(split.content()),
+                    embedder.embed(caller.tenant(), split.content()),
                     KbEmbedding.tokens(split.content()).size(),
                     now));
         }
@@ -126,7 +136,7 @@ public final class KbService {
         int limit = Math.min(Math.max(topK, 1), 50);
         long started = System.nanoTime();
         List<KbHit> hits = switch (mode == null ? Mode.HYBRID : mode) {
-            case VECTOR -> store.searchVector(caller.tenant(), KbEmbedding.embed(query), limit);
+            case VECTOR -> store.searchVector(caller.tenant(), embedder.embed(caller.tenant(), query), limit);
             case FULLTEXT -> store.searchText(caller.tenant(), query, limit);
             case HYBRID -> hybrid(caller.tenant(), query, limit);
         };
@@ -147,7 +157,7 @@ public final class KbService {
     }
 
     private List<KbHit> hybrid(TenantId tenant, String query, int limit) {
-        float[] vector = KbEmbedding.embed(query);
+        float[] vector = embedder.embed(tenant, query);
         Map<UUID, KbChunk> chunks = new LinkedHashMap<>();
         Map<UUID, Double> scores = new LinkedHashMap<>();
         for (KbHit hit : store.searchVector(tenant, vector, limit * 3)) {

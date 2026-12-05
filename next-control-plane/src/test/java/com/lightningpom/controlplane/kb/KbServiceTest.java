@@ -11,6 +11,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.kb.KbChunk;
 import com.lightningpom.core.kb.KbDocument;
 import com.lightningpom.core.kb.KbEmbedding;
+import com.lightningpom.core.kb.KbHashingEmbedder;
 import com.lightningpom.core.kb.KbHit;
 import com.lightningpom.core.kb.KbSourceType;
 import com.lightningpom.core.kb.KbStore;
@@ -38,8 +39,11 @@ class KbServiceTest {
     void ingestionSplitsEmbedsAndAuditsWithoutEchoingContent() {
         FakeStore store = new FakeStore();
         RecordingAudit audit = new RecordingAudit();
-        KbService service =
-                new KbService(store, audit, Clock.fixed(NOW, Clock.systemUTC().getZone()));
+        KbService service = new KbService(
+                store,
+                new KbHashingEmbedder(),
+                audit,
+                Clock.fixed(NOW, Clock.systemUTC().getZone()));
 
         KbService.DocumentView document = service.ingest(
                 owner(),
@@ -59,8 +63,11 @@ class KbServiceTest {
     void allThreeModesReturnTheRelevantChunkAndTheQueryIsAudited() {
         FakeStore store = new FakeStore();
         RecordingAudit audit = new RecordingAudit();
-        KbService service =
-                new KbService(store, audit, Clock.fixed(NOW, Clock.systemUTC().getZone()));
+        KbService service = new KbService(
+                store,
+                new KbHashingEmbedder(),
+                audit,
+                Clock.fixed(NOW, Clock.systemUTC().getZone()));
         service.ingest(owner(), "备份手册", KbSourceType.MANUAL, null, "备份失败\n\n先检查磁盘空间是否已满，再检查目标目录权限。\n\n网络\n\n检查防火墙。");
 
         KbService.SearchView vector = service.search(owner(), "磁盘空间", KbService.Mode.VECTOR, 5);
@@ -83,7 +90,10 @@ class KbServiceTest {
     void deleteRemovesOnlyTheTenantsDocument() {
         FakeStore store = new FakeStore();
         KbService service = new KbService(
-                store, new RecordingAudit(), Clock.fixed(NOW, Clock.systemUTC().getZone()));
+                store,
+                new KbHashingEmbedder(),
+                new RecordingAudit(),
+                Clock.fixed(NOW, Clock.systemUTC().getZone()));
         KbService.DocumentView document = service.ingest(owner(), "SOP", KbSourceType.SOP, null, "步骤一。");
 
         assertTrue(service.delete(owner(), document.id()));

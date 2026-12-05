@@ -70,7 +70,7 @@
 | `GET /api/v1/oidc/callback` | `?code&state` | 302 `/`、`/?oidc=mfa` 或 `/?oidc=bound` | 公开；失败统一 302 `/?oidc=failed`，不透露账号是否存在。已登记 MFA 的账号进入受限会话，`OperatorView.mfaVerifyRequired=true`。**登录与绑定共用这一条回调**：会话里带绑定标记时走绑定半程，成功 302 `/?oidc=bound`；标记与当前登录账号不是同一人（中途换号/登出）什么都不写 |
 | `POST /api/v1/me/oidc-bind` | — | `{redirectUrl}` | 把外部身份绑到**当前会话的账号**——特权账号（OWNER/OPERATOR）唯一的绑定门，自动匹配只绑非特权。要 CSRF；未登录 401，未配置 404，IdP 不可达 503。浏览器随后导航到 `redirectUrl`，回调写 `identity.oidc.bind`（detail 带 `via=explicit`）；同一 subject 已绑在本账号是幂等成功，绑在别人账号上回调拒（302 `/?oidc=failed`） |
 | `POST /api/v1/session/mfa/verify` | `{code}` | 204 | OIDC 会话的第二步；无 pending 409 `MFA_NOT_PENDING`，错码 401 `MFA_INVALID`，重放 401 `MFA_REPLAYED`，同源失败过多 429 `MFA_THROTTLED`。通过后 `/session` 的 `mfaVerifyRequired` 变回 `false` |
-| `POST /api/v1/session/password` | `{"current","newPassword"}` | 204 | `passwordChangeRequired=true` 时**豁免名单之外的工作路由都是 403**；名单是 `session`、`session/password`、`session/mfa/verify`、`csrf`、`login`、`logout`、`me/events`、`me/permissions`、`actuator/health` 与机器那两条（`PasswordRotationGuard.EXEMPT`，共 11 条）。`T209` 起同一事务里结束该账号在**其他所有租户**的会话，发起这次修改的浏览器保留 |
+| `POST /api/v1/session/password` | `{"current","newPassword"}` | 204 | `passwordChangeRequired=true` 时**豁免名单之外的工作路由都是 403**；名单是 `session`、`session/password`、`session/mfa/verify`、`csrf`、`login`、`logout`、`me/events`、`me/permissions`、`actuator/health` 与机器那三条（agent 登记、agent 会话、MCP；`PasswordRotationGuard.EXEMPT`，共 12 条）。`T209` 起同一事务里结束该账号在**其他所有租户**的会话，发起这次修改的浏览器保留 |
 | `GET /api/v1/session/mfa` | — | `{enrolled, pending, required}` | 读调用者自己的登记状态；`pending` 是"生成了密钥但还没确认码" |
 | `POST /api/v1/session/mfa/enroll` | — | `{secret, otpauthUri}` | 生成/替换 pending 密钥；明文只在这条回答里出现一次。已确认登记回 409 `MFA_ALREADY_ENROLLED` |
 | `POST /api/v1/session/mfa/activate` | `{code}` | 204 | 确认六位码后登记生效，写 `identity.mfa.enroll`；其他会话结束，当前会话保留。登记被并发替换时 409 `MFA_ENROLLMENT_SUPERSEDED`；错码过多 429 `MFA_THROTTLED` |
@@ -514,7 +514,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 ### MCP 服务端（B1/B2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `POST /api/v1/mcp` | `Authorization: Bearer lpmcp.<payload>.<sig>` + JSON-RPC 2.0：`initialize` / `ping` / `tools/list` / `tools/call` | 200 + JSON-RPC `result` 或 `error` | Streamable HTTP。**请求体不接受会话**；令牌自证租户、客户端 id、角色（OBSERVER/OPERATOR/OWNER）、`mcp:<clientId>` actor 与过期时间，HMAC 用 `CredentialKeyring` 活动密钥签名，CSRF 豁免。校验失败 401 `MCP_TOKEN_REFUSED`。令牌可由部署侧用 `McpToken.issue(...)` 签发，过期或轮换密钥即撤销（最小实现尚无单行注册/即时撤销表）。 |
+| `POST /api/v1/mcp` | `Authorization: Bearer lpmcp.<payload>.<sig>` + JSON-RPC 2.0：`initialize` / `ping` / `tools/list` / `tools/call` | 200 + JSON-RPC `result` 或 `error`；`Accept: text/event-stream` 时以 SSE `event: message` 返回同一文档 | Streamable HTTP。令牌自证租户、客户端 id、角色（OBSERVER/OPERATOR/OWNER）、`mcp:<clientId>` actor 与过期时间，HMAC 用 `CredentialKeyring` 活动密钥签名，CSRF 豁免；过滤器按 `mcp_client` 行比对 SHA-256 与角色，撤销下一请求即 401。`initialize` 返回 `Mcp-Session-Id`（30 分钟，绑定租户+客户端），后续请求必须携带；本端点不提供 GET 服务端推送流。校验失败 401 `MCP_TOKEN_REFUSED`。令牌由 `POST /api/v1/mcp-clients` 注册签发，过期、轮换密钥或撤销行都会失效。 |
 | `initialize` 结果 | — | `{protocolVersion:"2025-06-18", capabilities:{tools:{listChanged:false}}, serverInfo:{name:"lightningpom",version:"0.2.2"}}` | 客户端据此只调用本服务器声明的工具能力。 |
 | `tools/list` 结果 | — | `{tools:[{name, description, inputSchema}]}` | 共 20 个工具。**只读 12 个**：`list_assets` / `get_asset_detail` / `list_scripts` / `get_script` / `list_pipelines` / `get_pipeline_run` / `tail_stage_log` / `tail_service_log` / `list_services` / `docker_list` / `node_metrics` / `query_audit`。**受控写 5 个**：`dispatch_command` / `write_file` / `run_pipeline` / `cancel_pipeline` / `start_build`。**破坏性 3 个**：`docker_exec` / `service_action` / `release_publish`。每个 schema 都是 strict（`required` 齐备、`additionalProperties=false`）。 |
 | `tools/call` 结果 | `{name, arguments}` | `{content:[{type:"text",text:"<JSON>"}], isError:false}` | 每次调用委托既有 use case，沿用其授权与行范围。只读工具直接执行；写/破坏性工具必须两步：先以 `confirm=false` 调用拿 `confirmationToken`（2 分钟、绑定工具+参数+客户端），再以 `confirm=true` + token 执行。`dispatch_command` 经 `CommandSpecFactory` → `DispatchCommandUseCase`，shadow/enforce 原样生效；`write_file` 只接受注册 root 下的相对路径。每次调用（含预览）写审计 `mcp.call`，detail 记工具名、状态、类别（read/write/destructive）与耗时；不记文件内容、环境变量值或密钥。 |
@@ -531,11 +531,11 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
 | `GET /api/v1/kb/documents` | `?current=1&size=20` | `{records:[{id,title,sourceType,sourceRef,chunkCount,createdBy,createdAt,updatedAt}],total,...}` | 租户文档列表；OWNER（`MANAGE_TENANT_VARIABLES`）。 |
-| `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content}` | 201 + 文档行 | `sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维离线哈希向量。审计 `kb.document.create`，只记标题/类型/切片数，不记正文。 |
+| `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content}` | 201 + 文档行 | `sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维向量。向量默认由 `OpenAiCompatibleKbEmbedder` 调 OpenAI 兼容 `/embeddings` 生成（租户变量 `AI_EMBEDDING_MODEL`，默认 `text-embedding-3-small`，`dimensions=256`；复用 `AI_BASE_URL` 与封存的 `AI_API_KEY`，baseUrl/model 均须命中部署白名单）。`KbHashingEmbedder` 只保留给离线单测与基准。审计 `kb.document.create`，只记标题/类型/切片数，不记正文。 |
 | `DELETE /api/v1/kb/documents/{id}` | — | 204 | 删除文档及其切片；审计 `kb.document.delete`。 |
 | `POST /api/v1/kb/search` | `{query,mode,topK}` | `{mode,tookMillis,hitCount,hits:[{rank,documentId,title,sourceType,heading,content,score,ordinal}]}` | `mode` 为 `VECTOR`/`FULLTEXT`/`HYBRID`；`topK` 1–50。PG 用 pgvector HNSW 余弦 + `to_tsvector`/`ts_rank_cd`；MySQL/SQLite 在适配器内做余弦/词法排序。HYBRID 取两路候选后 `0.65*向量 + 0.35*归一化词法` 重排。每次检索审计 `kb.query`（mode/hitCount/millis）。 |
 | 存储 | — | — | `kb_document` + `kb_chunk`；PG `embedding vector(256)` + HNSW + GIN 全文索引，MySQL/SQLite `embedding` 存 JSON 数组。三方言列名一致，`SchemaParityTest` 兜底。 |
-| 基准 | — | — | `KbEmbeddingBenchmarkTest`：1k 切片 2 ms / 10k 切片 12 ms（本机、进程内线性扫描，topK=10）；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
+| 基准 | — | — | `KbEmbeddingBenchmarkTest`：1k 切片 2 ms / 10k 切片 12 ms（本机、进程内线性扫描，topK=10；测的是离线哈希 fallback 的排序开销，不是托管 embedding 的网络延迟）；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
 
 ### 常驻服务（M14，`T288`）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |

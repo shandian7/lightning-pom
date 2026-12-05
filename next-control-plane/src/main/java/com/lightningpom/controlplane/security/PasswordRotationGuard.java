@@ -54,6 +54,10 @@ public final class PasswordRotationGuard implements HandlerInterceptor {
             "/api/v1/me/permissions",
             "/api/v1/agent/enrollment",
             "/api/v1/agent/session",
+            // B2: an MCP client is a machine principal with a bearer token, not an account whose first
+            // password an administrator typed. It has no password to rotate, so gating it here would only
+            // punish the operator who owns the client.
+            "/api/v1/mcp",
             "/actuator/health");
 
     private final AwaitingPasswordChangeUseCase awaiting;

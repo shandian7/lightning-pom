@@ -8,6 +8,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.kb.KbChunk;
 import com.lightningpom.core.kb.KbDocument;
 import com.lightningpom.core.kb.KbEmbedding;
+import com.lightningpom.core.kb.KbHashingEmbedder;
 import com.lightningpom.core.kb.KbHit;
 import com.lightningpom.core.kb.KbSourceType;
 import com.lightningpom.core.kb.KbStore;
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class JdbcKbStoreTest {
 
     private static final Instant AT = Instant.parse("2026-12-05T09:00:00Z");
+    private static final KbHashingEmbedder EMBEDDER = new KbHashingEmbedder();
 
     @Test
     void documentChunksRoundTripAndTheFallbackRanksThem(@TempDir Path dir) {
@@ -44,7 +46,8 @@ class JdbcKbStoreTest {
                     store.pageDocuments(TenantId.STANDALONE, PageRequest.of(1, 20))
                             .records()
                             .size());
-            List<KbHit> vector = store.searchVector(TenantId.STANDALONE, KbEmbedding.embed("disk backup"), 5);
+            List<KbHit> vector =
+                    store.searchVector(TenantId.STANDALONE, EMBEDDER.embed(TenantId.STANDALONE, "disk backup"), 5);
             assertFalse(vector.isEmpty());
             assertTrue(vector.getFirst().chunk().content().contains("disk"));
             assertTrue(vector.getFirst().score() > 0);
@@ -57,7 +60,7 @@ class JdbcKbStoreTest {
             assertTrue(store.pageDocuments(TenantId.STANDALONE, PageRequest.of(1, 20))
                     .records()
                     .isEmpty());
-            assertTrue(store.searchVector(TenantId.STANDALONE, KbEmbedding.embed("disk"), 5)
+            assertTrue(store.searchVector(TenantId.STANDALONE, EMBEDDER.embed(TenantId.STANDALONE, "disk"), 5)
                     .isEmpty());
         }
     }
@@ -71,7 +74,8 @@ class JdbcKbStoreTest {
 
             TenantId other = new TenantId(UUID.randomUUID());
             assertTrue(store.searchText(other, "tenant", 5).isEmpty());
-            assertTrue(store.searchVector(other, KbEmbedding.embed("tenant"), 5).isEmpty());
+            assertTrue(store.searchVector(other, EMBEDDER.embed(other, "tenant"), 5)
+                    .isEmpty());
             assertFalse(store.deleteDocument(other, document.id()));
         }
     }
@@ -97,7 +101,7 @@ class JdbcKbStoreTest {
                 ordinal,
                 heading,
                 content,
-                KbEmbedding.embed(content),
+                EMBEDDER.embed(document.tenant(), content),
                 KbEmbedding.tokens(content).size(),
                 AT);
     }

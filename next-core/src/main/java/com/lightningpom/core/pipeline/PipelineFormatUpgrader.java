@@ -88,6 +88,9 @@ public final class PipelineFormatUpgrader {
                 stage.enabled(),
                 null,
                 edges,
-                PipelineStageOrchestration.empty());
+                edges.size() > 1
+                        ? new PipelineStageOrchestration(
+                                null, PipelineJoin.all(), null, null, null, null, List.of(), null, null)
+                        : PipelineStageOrchestration.empty());
     }
 }

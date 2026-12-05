@@ -29,6 +29,7 @@ import com.lightningpom.core.pipeline.PipelineDraft;
 import com.lightningpom.core.pipeline.PipelineFailurePolicy;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineGraphValidator;
+import com.lightningpom.core.pipeline.PipelineJoin;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineNameTakenException;
 import com.lightningpom.core.pipeline.PipelineNotFoundException;
@@ -504,7 +505,10 @@ class PipelineUseCasesTest {
                 dependencies.stream()
                         .map(dependencyKey -> new PipelineDependency(dependencyKey, "SUCCESS"))
                         .toList(),
-                PipelineStageOrchestration.empty());
+                dependencies.size() > 1
+                        ? new PipelineStageOrchestration(
+                                null, PipelineJoin.all(), null, null, null, null, List.of(), null, null)
+                        : PipelineStageOrchestration.empty());
     }
 
     private static ManagePipelinesUseCase manage(Store store, RecordingAudit audit) {

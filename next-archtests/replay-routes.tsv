@@ -7,6 +7,9 @@
 # ReplayInventoryTest refuses a row without one. The ratchet only moves one way: fixtures grow as slices land.
 #
 # route	path	domain	status	detail
+GET	/api/v1/ai/config	ai	fixture	ai.json
+GET	/api/v1/mcp-clients	mcp	fixture	mcp_clients.json
+GET	/api/v1/kb/documents	kb	fixture	kb_documents.json
 GET	/api/v1/agent-labels	agents	fixture	agents_labels.json
 GET	/api/v1/agents	agents	fixture	agents_docker.json
 GET	/api/v1/agents/{agentId}/commands	agents	fixture	agents_commands.json

@@ -76,6 +76,30 @@ describe('pipeline graph model', () => {
     expect(issues.filter((issue) => issue.level === 'error')).toHaveLength(4);
   });
 
+  it('flags an implicit join only when independent branches reconverge', () => {
+    const implicit = [
+      stage('a'),
+      stage('b'),
+      stage('joined', [{ stageKey: 'a' }, { stageKey: 'b' }]),
+    ];
+    const key = 'pipelines.graph.validation.implicitJoin';
+    expect(validateGraph(implicit).filter((issue) => issue.message === key)).toHaveLength(1);
+
+    const explicit = implicit.map((item, index) =>
+      index === 2
+        ? { ...item, join: { mode: 'ALL' as const, quorum: null, cancelRemaining: false } }
+        : item,
+    );
+    expect(validateGraph(explicit).filter((issue) => issue.message === key)).toHaveLength(0);
+
+    const chained = [
+      stage('a'),
+      stage('b', [{ stageKey: 'a' }]),
+      stage('joined', [{ stageKey: 'a' }, { stageKey: 'b' }]),
+    ];
+    expect(validateGraph(chained).filter((issue) => issue.message === key)).toHaveLength(0);
+  });
+
   it('finds the longest dependency path', () => {
     expect(
       criticalPath([

@@ -68,7 +68,10 @@ class CsrfSurfaceTest {
             "POST /api/v1/script-triggers/run",
             // P2#17: a CI job holding a bearer token minted for one build config. Same reason as the script
             // door above - this caller never had a session to carry a CSRF token.
-            "POST /api/v1/build-triggers/run");
+            "POST /api/v1/build-triggers/run",
+            // B2: an MCP client proves itself with a self-attesting bearer token and has no operator session
+            // from which a CSRF token could be taken.
+            "POST /api/v1/mcp");
 
     /** A floor for this scan: the surface was 16 writes when it was measured, 15 of them guarded. */
     private static final int GUARDED_WRITES_FLOOR = 15;

@@ -25,6 +25,8 @@ export const API_ROUTES = [
   'DELETE /api/v1/docker-registries/{id}',
   'DELETE /api/v1/git-repositories/{id}',
   'DELETE /api/v1/invitations/{invitationId}',
+  'DELETE /api/v1/kb/documents/{id}',
+  'DELETE /api/v1/mcp-clients/{id}',
   'DELETE /api/v1/pipeline-chains/{chainId}',
   'DELETE /api/v1/pipeline-templates/{templateId}',
   'DELETE /api/v1/pipeline-triggers/{triggerId}',
@@ -67,6 +69,7 @@ export const API_ROUTES = [
   'GET /api/v1/agents/{agentId}/transfers',
   'GET /api/v1/agents/{agentId}/upgrade/target',
   'GET /api/v1/agents/{agentId}/upgrades',
+  'GET /api/v1/ai/config',
   'GET /api/v1/alert-channels',
   'GET /api/v1/alert-deliveries',
   'GET /api/v1/alert-events',
@@ -95,7 +98,9 @@ export const API_ROUTES = [
   'GET /api/v1/docker-registries',
   'GET /api/v1/git-repositories',
   'GET /api/v1/invitations',
+  'GET /api/v1/kb/documents',
   'GET /api/v1/login/tenants',
+  'GET /api/v1/mcp-clients',
   'GET /api/v1/me/events',
   'GET /api/v1/me/permissions',
   'GET /api/v1/members/{userId}/roles',
@@ -190,6 +195,7 @@ export const API_ROUTES = [
   'POST /api/v1/agents/{agentId}/files/rename',
   'POST /api/v1/agents/{agentId}/upgrade',
   'POST /api/v1/agents/{agentId}/upgrade/precheck',
+  'POST /api/v1/ai/chat',
   'POST /api/v1/alert-channels',
   'POST /api/v1/alert-channels/{channelId}/test',
   'POST /api/v1/alert-deliveries/{deliveryId}/resend',
@@ -221,7 +227,12 @@ export const API_ROUTES = [
   'POST /api/v1/git-repositories',
   'POST /api/v1/invitations',
   'POST /api/v1/invitations/accept',
+  'POST /api/v1/kb/documents',
+  'POST /api/v1/kb/search',
   'POST /api/v1/login',
+  'POST /api/v1/mcp',
+  'POST /api/v1/mcp-clients',
+  'POST /api/v1/mcp-clients/{id}/test',
   'POST /api/v1/me/oidc-bind',
   'POST /api/v1/pipeline-admin/queue/{queueItemId}/admit',
   'POST /api/v1/pipeline-admin/queue/{queueItemId}/expire',
@@ -452,6 +463,10 @@ export const API_REQUEST_FIELDS = {
   'AgentUpgradeStartBody': [
     'upgradeId',
   ],
+  'AiChatRequest': [
+    'prompt',
+    'structured',
+  ],
   'AssignRolesBody': [
     'roles',
   ],
@@ -600,6 +615,12 @@ export const API_REQUEST_FIELDS = {
     'image',
     'version',
   ],
+  'Ingest': [
+    'title',
+    'sourceType',
+    'sourceRef',
+    'content',
+  ],
   'InitRequest': [
     'confirmInit',
     'listenAddr',
@@ -678,6 +699,11 @@ export const API_REQUEST_FIELDS = {
   ],
   'QueueAction': [
     'reason',
+  ],
+  'Register': [
+    'name',
+    'clientId',
+    'role',
   ],
   'RemoveImageRequest': [
     'image',
@@ -834,6 +860,11 @@ export const API_REQUEST_FIELDS = {
     'kind',
     'defaultArgs',
     'expectedUpdatedAtEpochMillis',
+  ],
+  'Search': [
+    'query',
+    'mode',
+    'topK',
   ],
   'SecretBody': [
     'secret',
@@ -997,6 +1028,10 @@ export const API_RECORD_FIELDS = {
     'lastSeenAtEpochMillis',
     'revokedAtEpochMillis',
     'versionMatches',
+  ],
+  'AiChatRequest': [
+    'prompt',
+    'structured',
   ],
   'AlertDeliveryView': [
     'id',
@@ -1508,6 +1543,12 @@ export const API_RECORD_FIELDS = {
     'repoTags',
     'sizeBytes',
     'createdEpochSeconds',
+  ],
+  'Ingest': [
+    'title',
+    'sourceType',
+    'sourceRef',
+    'content',
   ],
   'InitRequest': [
     'confirmInit',
@@ -2179,6 +2220,11 @@ export const API_RECORD_FIELDS = {
     'expiresAtEpochMillis',
     'waitMillis',
   ],
+  'Register': [
+    'name',
+    'clientId',
+    'role',
+  ],
   'RegistryView': [
     'id',
     'host',
@@ -2622,6 +2668,11 @@ export const API_RECORD_FIELDS = {
     'updatedAtEpochMillis',
     'updatedBy',
   ],
+  'Search': [
+    'query',
+    'mode',
+    'topK',
+  ],
   'SecretBody': [
     'secret',
   ],
@@ -2976,6 +3027,10 @@ export const API_RECORD_TYPES = {
     'lastSeenAtEpochMillis': 'number',
     'revokedAtEpochMillis': 'number',
     'versionMatches': 'boolean',
+  },
+  'AiChatRequest': {
+    'prompt': 'string',
+    'structured': 'boolean',
   },
   'AlertDeliveryView': {
     'id': 'string',
@@ -3487,6 +3542,12 @@ export const API_RECORD_TYPES = {
     'repoTags': 'array',
     'sizeBytes': 'number',
     'createdEpochSeconds': 'number',
+  },
+  'Ingest': {
+    'title': 'string',
+    'sourceType': 'string',
+    'sourceRef': 'string',
+    'content': 'string',
   },
   'InitRequest': {
     'confirmInit': 'boolean',
@@ -4158,6 +4219,11 @@ export const API_RECORD_TYPES = {
     'expiresAtEpochMillis': 'number',
     'waitMillis': 'number',
   },
+  'Register': {
+    'name': 'string',
+    'clientId': 'string',
+    'role': 'string',
+  },
   'RegistryView': {
     'id': 'string',
     'host': 'string',
@@ -4600,6 +4666,11 @@ export const API_RECORD_TYPES = {
     'createdBy': 'string',
     'updatedAtEpochMillis': 'number',
     'updatedBy': 'string',
+  },
+  'Search': {
+    'query': 'string',
+    'mode': 'string',
+    'topK': 'number',
   },
   'SecretBody': {
     'secret': 'string',

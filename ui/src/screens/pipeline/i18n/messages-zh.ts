@@ -224,6 +224,8 @@ export const pipelineZh = {
   'pipelines.graph.validation.selfDependency': '{key} 依赖了自身。',
   'pipelines.graph.validation.missingDependency': '{key} 依赖的阶段「{dependency}」不在图中。',
   'pipelines.graph.validation.cycle': '依赖关系存在循环。',
+  'pipelines.graph.validation.implicitJoin':
+    '{key} 汇聚了独立分支，请显式选择汇聚方式（全部完成 / 任一完成 / 法定数）。',
   'pipelines.fieldRequired': '阶段「{stage}」缺少必填项：{field}',
   'pipelines.graph.instances': '实例',
   'pipelines.graph.criticalPath': '关键路径',

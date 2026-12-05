@@ -601,3 +601,9 @@ export type {
   StartedRun,
   SvnDepth,
 } from './builds';
+
+export { listMcpClients, registerMcpClient, revokeMcpClient, testMcpClient } from './mcp';
+export type { McpClientRegistration, McpClientTest, McpClientView } from './mcp';
+
+export { deleteKbDocument, ingestKbDocument, listKbDocuments, searchKb } from './kb';
+export type { KbDocumentView, KbHitView, KbSearchView } from './kb';

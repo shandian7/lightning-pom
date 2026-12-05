@@ -247,7 +247,11 @@ migration	V143	command_environment_action
 migration	V144	command_run_environment_dropped
 migration	V145	command_run_policy_proof
 migration	V146	command_run_refusal_reason
+migration	V147	ai_invoke_audit
+migration	V148	mcp_call_audit
+migration	V149	mcp_clients
 migration	V15	terminal_ticket
+migration	V150	knowledge_base
 migration	V16	audit_action_check
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
@@ -356,6 +360,8 @@ route	DELETE /api/v1/build-configs/{id}
 route	DELETE /api/v1/docker-registries/{id}	
 route	DELETE /api/v1/git-repositories/{id}	
 route	DELETE /api/v1/invitations/{invitationId}	
+route	DELETE /api/v1/kb/documents/{id}	
+route	DELETE /api/v1/mcp-clients/{id}	
 route	DELETE /api/v1/pipeline-chains/{chainId}	
 route	DELETE /api/v1/pipeline-templates/{templateId}	
 route	DELETE /api/v1/pipeline-triggers/{triggerId}	
@@ -398,6 +404,7 @@ route	GET /api/v1/agents/{agentId}/metrics/history
 route	GET /api/v1/agents/{agentId}/transfers	
 route	GET /api/v1/agents/{agentId}/upgrade/target	
 route	GET /api/v1/agents/{agentId}/upgrades	
+route	GET /api/v1/ai/config	
 route	GET /api/v1/alert-channels	
 route	GET /api/v1/alert-deliveries	
 route	GET /api/v1/alert-events	
@@ -426,7 +433,9 @@ route	GET /api/v1/csrf
 route	GET /api/v1/docker-registries	
 route	GET /api/v1/git-repositories	
 route	GET /api/v1/invitations	
+route	GET /api/v1/kb/documents	
 route	GET /api/v1/login/tenants	
+route	GET /api/v1/mcp-clients	
 route	GET /api/v1/me/events	
 route	GET /api/v1/me/permissions	
 route	GET /api/v1/members/{userId}/roles	
@@ -521,6 +530,7 @@ route	POST /api/v1/agents/{agentId}/files/mkdir
 route	POST /api/v1/agents/{agentId}/files/rename	
 route	POST /api/v1/agents/{agentId}/upgrade	
 route	POST /api/v1/agents/{agentId}/upgrade/precheck	
+route	POST /api/v1/ai/chat	
 route	POST /api/v1/alert-channels	
 route	POST /api/v1/alert-channels/{channelId}/test	
 route	POST /api/v1/alert-deliveries/{deliveryId}/resend	
@@ -552,7 +562,12 @@ route	POST /api/v1/enrollment-codes
 route	POST /api/v1/git-repositories	
 route	POST /api/v1/invitations	
 route	POST /api/v1/invitations/accept	
+route	POST /api/v1/kb/documents	
+route	POST /api/v1/kb/search	
 route	POST /api/v1/login	
+route	POST /api/v1/mcp	
+route	POST /api/v1/mcp-clients	
+route	POST /api/v1/mcp-clients/{id}/test	
 route	POST /api/v1/me/oidc-bind	
 route	POST /api/v1/pipeline-admin/queue/{queueItemId}/admit	
 route	POST /api/v1/pipeline-admin/queue/{queueItemId}/expire	
@@ -687,8 +702,11 @@ table	docker_registry
 table	enrollment_code	
 table	file_transfer	
 table	git_repository	
+table	kb_chunk	
+table	kb_document	
 table	login_failure	
 table	login_throttle_state	
+table	mcp_client	
 table	member_role	
 table	menu_item	
 table	operator_session	
@@ -751,6 +769,7 @@ verb	agent.revoke
 verb	agent.upgrade.observe	
 verb	agent.upgrade.precheck	
 verb	agent.upgrade.start	
+verb	ai.invoke	
 verb	alert.channel.create	
 verb	alert.channel.delete	
 verb	alert.channel.test	
@@ -846,6 +865,12 @@ verb	identity.tenant.variable.set
 verb	identity.user.create	
 verb	identity.user.disable	
 verb	identity.user.enable	
+verb	kb.document.create	
+verb	kb.document.delete	
+verb	kb.query	
+verb	mcp.call	
+verb	mcp.client.create	
+verb	mcp.client.revoke	
 verb	pipeline.agent.unreported	
 verb	pipeline.approve	
 verb	pipeline.cancel	

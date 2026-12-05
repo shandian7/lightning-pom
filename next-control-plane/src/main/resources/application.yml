@@ -102,6 +102,14 @@ management:
 # auto-configuration, so there is deliberately no spring.flyway block here.
 
 lightningpom:
+  # The model hop's deployment half. A caller may never name a base URL: the tenant supplies its own
+  # override from sealed tenant variables, and both levels must land on this allowlist before any request
+  # is sent. The API key lives only as the sealed AI_API_KEY tenant variable, never in a property or a log.
+  ai:
+    allowed-base-urls:
+      - https://api.openai.com/v1
+    default-model: gpt-4o-mini
+    timeout-seconds: 30
   upgrade:
     # Where "check for updates" reads releases from. Blank means the deployment's own upgrades/ directory
     # (the air-gapped channel, the same directory the precheck reads); a value like owner/repo means the

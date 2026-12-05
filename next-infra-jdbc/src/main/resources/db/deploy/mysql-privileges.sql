@@ -105,6 +105,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 -- application produced. All four are row DML: the row is a decision about a credential, not a record.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.docker_registry TO 'lightningpom_app'@'%';
+-- An MCP client is registered, listed, revoked and touched on every authenticated tool call. All four are
+-- row DML; the token itself is only ever a hash and a sealed ciphertext in the row.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.mcp_client TO 'lightningpom_app'@'%';
+-- The knowledge base is ordinary tenant row DML; the vector column lives only in the PostgreSQL twin.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.kb_document TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.kb_chunk TO 'lightningpom_app'@'%';
 -- A notification channel is created, edited, disabled and deleted through ordinary row DML; the sealed
 -- config is written by the app and read back only to send. All four privileges.
 GRANT SELECT, INSERT, UPDATE, DELETE

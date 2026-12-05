@@ -248,7 +248,7 @@ public final class PipelineGraphPlanner {
                         JoinState.FAILURE, null, new Failure(definition, "EXPRESSION_ERROR", failure.getMessage()));
             }
         }
-        PipelineJoin.Mode mode = join.mode();
+        PipelineJoin.Mode mode = join.mode() == null ? PipelineJoin.Mode.ALL : join.mode();
         boolean joinsDisabled = false;
         if (mode != PipelineJoin.Mode.ALL && !features.joins()) {
             // The gate closes the optimisation, not the stage: without ANY/QUORUM the join is the plain

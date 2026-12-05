@@ -337,11 +337,15 @@ public final class PipelineGraphValidator {
         for (PipelineDraft.Stage stage : byKey.values()) {
             boolean finalizer = stage.runIf() != PipelineRunIf.ON_SUCCESS;
             if (finalizer) {
-                if (!stage.dependsOn().isEmpty()
-                        || !Set.of(PipelineStageKind.SCRIPT, PipelineStageKind.NOTIFY, PipelineStageKind.PIPELINE)
+                if (!Set.of(PipelineStageKind.SCRIPT, PipelineStageKind.NOTIFY, PipelineStageKind.PIPELINE)
                                 .contains(stage.kind())
                         || stage.positionIndex() <= lastNonFinalizer) {
-                    throw new PipelineGraphInvalidException("finalizer dependencies, kind or position are invalid");
+                    throw new PipelineGraphInvalidException("finalizer kind or position are invalid");
+                }
+                if (stage.dependsOn().size() > 1
+                        && !stage.orchestration().join().declared()) {
+                    throw new PipelineGraphInvalidException(
+                            "a finalizer with multiple dependencies must declare an explicit join");
                 }
             }
         }
@@ -377,7 +381,7 @@ public final class PipelineGraphValidator {
         }
         validateReleaseDependencies(stage, byKey);
         PipelineStageOrchestration orchestration = stage.orchestration();
-        validateJoin(stage, orchestration.join());
+        validateJoin(stage, orchestration.join(), ancestors);
         validateRetry(stage, orchestration.retry(), byKey, ancestors, parameterTypes);
         validateExpressions(stage, byKey, ancestors, parameterTypes);
         validateMatrix(stage, orchestration.matrix(), byKey, ancestors, parameterTypes);
@@ -452,8 +456,12 @@ public final class PipelineGraphValidator {
         }
     }
 
-    private void validateJoin(PipelineDraft.Stage stage, PipelineJoin join) {
-        if (join == null) {
+    private void validateJoin(PipelineDraft.Stage stage, PipelineJoin join, Map<String, Set<String>> ancestors) {
+        if (join == null || !join.declared()) {
+            if (hasIndependentUpstreams(stage, ancestors)) {
+                throw new PipelineGraphInvalidException(
+                        "a stage joining independent branches must declare an explicit join");
+            }
             return;
         }
         if (join.mode() == PipelineJoin.Mode.ALL) {
@@ -471,6 +479,22 @@ public final class PipelineGraphValidator {
                         || join.quorum() > stage.dependsOn().size())) {
             throw new PipelineGraphInvalidException("QUORUM must be between 1 and the dependency count");
         }
+    }
+
+    private boolean hasIndependentUpstreams(PipelineDraft.Stage stage, Map<String, Set<String>> ancestors) {
+        List<String> upstreams =
+                stage.dependsOn().stream().map(PipelineDependency::stageKey).toList();
+        for (int i = 0; i < upstreams.size(); i++) {
+            for (int j = i + 1; j < upstreams.size(); j++) {
+                String left = upstreams.get(i);
+                String right = upstreams.get(j);
+                if (!ancestors.get(left).contains(right)
+                        && !ancestors.get(right).contains(left)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void validateRetry(

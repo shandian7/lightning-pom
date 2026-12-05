@@ -67,6 +67,7 @@ class AuditActionVocabularyInventoryTest {
 
     /** The first segment of every action; a new family is a navigability decision, not a naming whim. */
     private static final List<String> FAMILIES = List.of(
+            "ai",
             "rbac",
             "platform",
             "pipeline",
@@ -80,12 +81,35 @@ class AuditActionVocabularyInventoryTest {
             "enrollment",
             "file",
             "identity",
+            "mcp",
+            "kb",
             "alert",
             "script",
             "service",
             "terminal");
 
     static {
+        VOCABULARY.put(
+                "ai.invoke",
+                "AiService - one model completion was charged to the tenant; the detail names the model, host,"
+                        + " status, character count and duration, never the prompt or the key");
+        VOCABULARY.put(
+                "mcp.call",
+                "McpToolRegistry - one read-only MCP tool was called; the actor names the client and the detail"
+                        + " names the tool and duration");
+        VOCABULARY.put(
+                "mcp.client.create",
+                "McpClientService - one MCP client was registered; the detail names the client and role, never"
+                        + " the token");
+        VOCABULARY.put(
+                "mcp.client.revoke",
+                "McpClientService - one MCP client was revoked; the detail names the client and its human name");
+        VOCABULARY.put(
+                "kb.document.create",
+                "KbService - one document was ingested; the detail names the title, source type and chunk count,"
+                        + " never the body");
+        VOCABULARY.put("kb.document.delete", "KbService - one document and its chunks were deleted");
+        VOCABULARY.put("kb.query", "KbService - one retrieval ran; the detail names the mode, hit count and duration");
         VOCABULARY.put("build.config.create", "CreateBuildConfigUseCase - one build configuration was recorded");
         VOCABULARY.put("build.run", "StartBuildRunUseCase - one build was handed to a runner");
         VOCABULARY.put(

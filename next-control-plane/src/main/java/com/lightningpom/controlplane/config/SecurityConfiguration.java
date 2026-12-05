@@ -1,5 +1,7 @@
 package com.lightningpom.controlplane.config;
 
+import com.lightningpom.controlplane.mcp.McpClientService;
+import com.lightningpom.controlplane.mcp.McpTokenFilter;
 import com.lightningpom.controlplane.security.MetricsScrapeTokenFilter;
 import com.lightningpom.controlplane.security.OperatorAuthenticationProvider;
 import com.lightningpom.controlplane.security.OperatorSessionEstablisher;
@@ -7,6 +9,7 @@ import com.lightningpom.controlplane.security.OperatorSessionFilter;
 import com.lightningpom.controlplane.security.OperatorSessionLogoutHandler;
 import com.lightningpom.controlplane.security.PermissionContextFilter;
 import com.lightningpom.controlplane.security.RequestIdFilter;
+import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.identity.LocalAuthentication;
 import com.lightningpom.core.identity.SessionAccountStateStore;
 import com.lightningpom.core.identity.TenantStore;
@@ -108,6 +111,8 @@ public class SecurityConfiguration {
             SessionAccountStateStore accountStates,
             PermissionResolver permissions,
             TenantStore tenants,
+            McpClientService mcpClients,
+            CredentialKeyring keyring,
             @Value("${lightningpom.metrics.token:}") String metricsToken,
             Clock clock)
             throws Exception {
@@ -136,6 +141,7 @@ public class SecurityConfiguration {
         http.addFilterBefore(new RequestIdFilter(), SecurityContextHolderFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 .addFilterBefore(sessionFilter, AuthorizationFilter.class)
+                .addFilterBefore(new McpTokenFilter(mcpClients, keyring, clock), AuthorizationFilter.class)
                 .addFilterAfter(permissionContextFilter, OperatorSessionFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -202,7 +208,8 @@ public class SecurityConfiguration {
                             && (uri.startsWith("/api/v1/build-hooks/")
                                     || uri.startsWith("/api/v1/pipeline-hooks/")
                                     || "/api/v1/script-triggers/run".equals(uri)
-                                    || "/api/v1/build-triggers/run".equals(uri));
+                                    || "/api/v1/build-triggers/run".equals(uri)
+                                    || "/api/v1/mcp".equals(uri));
                 }))
                 // A 302 to a login page belongs to a server-rendered UI. This console is a same-origin SPA:
                 // it already knows it signed out, and a redirect would be a second answer with a body that

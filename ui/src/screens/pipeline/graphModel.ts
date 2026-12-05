@@ -177,8 +177,49 @@ export function validateGraph(stages: PipelineStageWrite[]): GraphValidationIssu
       }
     }
   }
-  if (findCycle(stages)) {
+  const cycle = findCycle(stages);
+  if (cycle) {
     issues.push({ level: 'error', message: 'pipelines.graph.validation.cycle' });
+    return issues;
+  }
+  const byKey = new Map(stages.map((stage) => [stage.stageKey, stage]));
+  const ancestors = new Map<string, Set<string>>();
+  const upstreamOf = (key: string, visiting: Set<string>): Set<string> => {
+    const cached = ancestors.get(key);
+    if (cached) return cached;
+    const result = new Set<string>();
+    for (const dependency of byKey.get(key)?.dependsOn ?? []) {
+      if (visiting.has(dependency.stageKey)) continue;
+      result.add(dependency.stageKey);
+      for (const ancestor of upstreamOf(dependency.stageKey, new Set([...visiting, key]))) {
+        result.add(ancestor);
+      }
+    }
+    ancestors.set(key, result);
+    return result;
+  };
+  for (const stage of stages) upstreamOf(stage.stageKey, new Set());
+  for (const stage of stages) {
+    const dependencies = stage.dependsOn ?? [];
+    if (dependencies.length < 2 || stage.join) continue;
+    joinCheck: for (let i = 0; i < dependencies.length; i += 1) {
+      for (let j = i + 1; j < dependencies.length; j += 1) {
+        const left = dependencies[i]?.stageKey;
+        const right = dependencies[j]?.stageKey;
+        if (left === undefined || right === undefined) continue;
+        const leftAncestors = ancestors.get(left) ?? new Set<string>();
+        const rightAncestors = ancestors.get(right) ?? new Set<string>();
+        if (!leftAncestors.has(right) && !rightAncestors.has(left)) {
+          issues.push({
+            level: 'error',
+            stageKey: stage.stageKey,
+            message: 'pipelines.graph.validation.implicitJoin',
+            params: { key: stage.stageKey },
+          });
+          break joinCheck;
+        }
+      }
+    }
   }
   return issues;
 }

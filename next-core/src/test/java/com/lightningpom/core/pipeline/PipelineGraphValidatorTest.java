@@ -11,6 +11,9 @@ import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.build.GitRepositoryStore;
+import com.lightningpom.core.script.Script;
+import com.lightningpom.core.script.ScriptKind;
+import com.lightningpom.core.script.ScriptStore;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +28,7 @@ class PipelineGraphValidatorTest {
     private static final Instant NOW = Instant.parse("2026-11-27T10:00:00Z");
     private static final UUID BUILD = UUID.randomUUID();
     private static final UUID AGENT = UUID.randomUUID();
+    private static final UUID SCRIPT = UUID.randomUUID();
 
     @Test
     void acceptsAnArbitraryDagWithTypedConditionsAndOutputs() {
@@ -77,6 +81,28 @@ class PipelineGraphValidatorTest {
     }
 
     @Test
+    void requiresExplicitJoinOnlyWhenIndependentBranchesReconverge() {
+        PipelineGraphValidator validator = validator(features(true, true));
+        PipelineDraft.Stage first = stage("a", 0, List.of(), PipelineStageOrchestration.empty());
+        PipelineDraft.Stage second = stage("b", 1, List.of(), PipelineStageOrchestration.empty());
+
+        PipelineDraft.Stage implicitFanIn = stage("fan-in", 2, List.of("a", "b"), PipelineStageOrchestration.empty());
+        assertThrows(
+                PipelineGraphInvalidException.class,
+                () -> validator.validate(TENANT, draft(first, second, implicitFanIn)));
+
+        PipelineDraft.Stage explicitAll = stage("fan-in", 2, List.of("a", "b"), withJoin(PipelineJoin.all()));
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(first, second, explicitAll)));
+        PipelineDraft.Stage explicitAny =
+                stage("fan-in", 2, List.of("a", "b"), withJoin(new PipelineJoin(PipelineJoin.Mode.ANY, null, false)));
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(first, second, explicitAny)));
+
+        PipelineDraft.Stage chained = stage("b", 1, List.of("a"), PipelineStageOrchestration.empty());
+        PipelineDraft.Stage comparableFanIn = stage("fan-in", 2, List.of("a", "b"), PipelineStageOrchestration.empty());
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(first, chained, comparableFanIn)));
+    }
+
+    @Test
     void rejectsCyclesDanglingEdgesDisabledDependenciesAndFinalizerEdges() {
         PipelineGraphValidator validator = validator(features(true, false));
 
@@ -96,13 +122,62 @@ class PipelineGraphValidatorTest {
                 () -> validator.validate(
                         TENANT,
                         draft(disabled("a", 0), stage("b", 1, List.of("a"), PipelineStageOrchestration.empty()))));
+        assertDoesNotThrow(() -> validator.validate(
+                TENANT,
+                draft(
+                        stage("a", 0, List.of(), PipelineStageOrchestration.empty()),
+                        finalizer("cleanup", 1, List.of("a"), PipelineStageOrchestration.empty()))));
+    }
+
+    @Test
+    void finalizerWithSeveralDependenciesNeedsAnExplicitJoin() {
+        PipelineGraphValidator validator = validator(features(true, true));
+        PipelineDraft.Stage first = stage("a", 0, List.of(), PipelineStageOrchestration.empty());
+        PipelineDraft.Stage second = stage("b", 1, List.of(), PipelineStageOrchestration.empty());
+
         assertThrows(
                 PipelineGraphInvalidException.class,
                 () -> validator.validate(
                         TENANT,
                         draft(
-                                stage("a", 0, List.of(), PipelineStageOrchestration.empty()),
-                                finalizer("cleanup", 1, List.of("a")))));
+                                first,
+                                second,
+                                finalizer("cleanup", 2, List.of("a", "b"), PipelineStageOrchestration.empty()))));
+        assertDoesNotThrow(() -> validator.validate(
+                TENANT,
+                draft(first, second, finalizer("cleanup", 2, List.of("a", "b"), withJoin(PipelineJoin.all())))));
+    }
+
+    @Test
+    void conditionsCannotReadAnOutputFromAnUnrelatedBranch() {
+        PipelineGraphValidator validator = validator(features(true, true));
+        PipelineOutput token = new PipelineOutput(
+                "token",
+                PipelineParameter.Type.STRING,
+                "outputs.token",
+                false,
+                "",
+                Map.of(),
+                PipelineMatrix.Collect.LIST);
+        PipelineDraft.Stage fork = stage("fork", 0, List.of(), PipelineStageOrchestration.empty());
+        PipelineDraft.Stage left = stage(
+                "left",
+                1,
+                List.of("fork"),
+                new PipelineStageOrchestration(null, null, null, null, null, null, List.of(token), null, null));
+        PipelineDraft.Stage right = stage("right", 2, List.of("fork"), PipelineStageOrchestration.empty());
+        PipelineDraft.Stage joined = stage(
+                "joined",
+                3,
+                List.of("left", "right"),
+                withJoinAndWhen("stages.left.outputs.token == 'ok'", PipelineJoin.all()));
+        PipelineDraft.Stage crossBranch = stage(
+                "cross", 4, List.of("right"), withJoinAndWhen("stages.left.outputs.token == 'ok'", PipelineJoin.all()));
+
+        assertDoesNotThrow(() -> validator.validate(TENANT, draft(fork, left, right, joined)));
+        assertThrows(
+                PipelineConditionInvalidException.class,
+                () -> validator.validate(TENANT, draft(fork, left, right, crossBranch)));
     }
 
     @Test
@@ -629,6 +704,14 @@ class PipelineGraphValidatorTest {
         assertThrows(PipelineGraphInvalidException.class, () -> validator.validate(TENANT, draft(subStage)));
     }
 
+    private static PipelineStageOrchestration withJoin(PipelineJoin join) {
+        return new PipelineStageOrchestration(null, join, null, null, null, null, List.of(), null, null);
+    }
+
+    private static PipelineStageOrchestration withJoinAndWhen(String when, PipelineJoin join) {
+        return new PipelineStageOrchestration(when, join, null, null, null, null, List.of(), null, null);
+    }
+
     private static PipelineMatrix matrix() {
         return new PipelineMatrix(
                 Map.of("os", List.of("linux", "darwin")),
@@ -771,7 +854,20 @@ class PipelineGraphValidatorTest {
                                 new SealedSecret("ciphertext", 1),
                                 "owner",
                                 NOW))),
-                null,
+                returning(
+                        ScriptStore.class,
+                        Optional.of(new Script(
+                                SCRIPT,
+                                TENANT,
+                                "clean",
+                                "",
+                                "echo ok",
+                                "",
+                                NOW,
+                                "owner",
+                                NOW,
+                                "owner",
+                                ScriptKind.SHELL))),
                 null,
                 agentStore(new AgentRecord(
                         new com.lightningpom.core.AgentId(AGENT), TENANT, "runner", "key", "1.0.0", NOW, NOW, null)),
@@ -854,14 +950,16 @@ class PipelineGraphValidatorTest {
                 PipelineStageOrchestration.empty());
     }
 
-    private static PipelineDraft.Stage finalizer(String key, int position, List<String> dependencies) {
+    private static PipelineDraft.Stage finalizer(
+            String key, int position, List<String> dependencies, PipelineStageOrchestration orchestration) {
+        PipelineStageConfig config = PipelineStageConfig.script(SCRIPT, AGENT, Map.of(), Map.of(), Map.of());
         return new PipelineDraft.Stage(
                 key,
-                PipelineStageKind.BUILD,
+                PipelineStageKind.SCRIPT,
                 position,
                 1,
-                PipelineStageConfig.build(BUILD),
-                PipelineJson.writeConfig(PipelineStageConfig.build(BUILD)),
+                config,
+                PipelineJson.writeConfig(config),
                 PipelineFailurePolicy.STOP_PIPELINE,
                 PipelineRunIf.ALWAYS,
                 60,
@@ -870,7 +968,7 @@ class PipelineGraphValidatorTest {
                 dependencies.stream()
                         .map(value -> new PipelineDependency(value, "SUCCESS"))
                         .toList(),
-                PipelineStageOrchestration.empty());
+                orchestration);
     }
 
     private static AgentStore agentStore(AgentRecord agent) {

@@ -61,19 +61,21 @@ class UiE2eGateTest {
             Integer port = context.getEnvironment().getProperty("local.server.port", Integer.class);
             assertNotNull(port, "the control plane did not publish the port it listened on");
             String output = runBrowserGate(ui, port);
-            assertTrue(output.contains("# skipped 0"),
+            assertTrue(
+                    output.contains("# skipped 0"),
                     () -> "the browser gate skipped a case instead of asking it; output:\n" + tail(output));
-            assertTrue(output.contains("# pass 6"),
+            assertTrue(
+                    output.contains("# pass 6"),
                     () -> "the core browser gate did not report six passing cases; output:\n" + tail(output));
-            assertTrue(output.contains("# fail 0"),
+            assertTrue(
+                    output.contains("# fail 0"),
                     () -> "the core browser gate did not report a clean run; output:\n" + tail(output));
 
-            String a11y = runNodeSuite(ui, port, "e2e/a11y.e2e.mjs", "# pass 5");
-            assertTrue(a11y.contains("# fail 0"),
-                    () -> "the axe gate reported a violation; output:\n" + tail(a11y));
+            String a11y = runNodeSuite(ui, port, "e2e/a11y.e2e.mjs", "# pass 6");
+            assertTrue(a11y.contains("# fail 0"), () -> "the axe gate reported a violation; output:\n" + tail(a11y));
             String roles = runNodeSuite(ui, port, "e2e/role-editor.e2e.mjs", "# pass 2");
-            assertTrue(roles.contains("# fail 0"),
-                    () -> "the role editor browser chain failed; output:\n" + tail(roles));
+            assertTrue(
+                    roles.contains("# fail 0"), () -> "the role editor browser chain failed; output:\n" + tail(roles));
         } finally {
             deleteRecursively(work);
         }
@@ -124,9 +126,9 @@ class UiE2eGateTest {
                 finished,
                 () -> "the browser gate did not finish within " + NODE_TIMEOUT_SECONDS + "s; output:\n" + tail(text));
         assertEquals(0, process.exitValue(), () -> file + " answered red; output:\n" + tail(text));
-        assertTrue(text.contains("# skipped 0"),
-                () -> file + " skipped a required case; output:\n" + tail(text));
-        assertTrue(text.contains(expectedPass),
+        assertTrue(text.contains("# skipped 0"), () -> file + " skipped a required case; output:\n" + tail(text));
+        assertTrue(
+                text.contains(expectedPass),
                 () -> file + " did not report " + expectedPass + "; output:\n" + tail(text));
         return text;
     }

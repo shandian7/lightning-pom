@@ -56,6 +56,14 @@ public class JdbcMetricHistoryStore implements MetricHistoryStore {
             + " min_value = MIN(min_value, excluded.min_value),"
             + " sample_count = sample_count + 1";
 
+    private static final String UPSERT_ROLLUP_POSTGRESQL = "INSERT INTO agent_metric_rollup (" + ROLLUP_COLUMNS
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, 1)"
+            + " ON CONFLICT(tenant_id, agent_id, bucket_start_epoch_millis, metric) DO UPDATE SET"
+            + " avg_value = (agent_metric_rollup.avg_value * sample_count + excluded.avg_value) / (sample_count + 1),"
+            + " max_value = GREATEST(agent_metric_rollup.max_value, excluded.max_value),"
+            + " min_value = LEAST(agent_metric_rollup.min_value, excluded.min_value),"
+            + " sample_count = sample_count + 1";
+
     private static final String SELECT_SAMPLES = "SELECT sampled_at_epoch_millis, cpu_percent, load1, load5,"
             + " load15, memory_total_bytes, memory_used_bytes, disk_total_bytes, disk_used_bytes, process_count"
             + " FROM agent_metric_sample WHERE tenant_id = ? AND agent_id = ?"
@@ -122,7 +130,13 @@ public class JdbcMetricHistoryStore implements MetricHistoryStore {
                 throw failure;
             }
             long bucket = bucketStart(sample.sampledAt());
-            String sql = vendor == DatabaseVendor.MYSQL ? UPSERT_ROLLUP_MYSQL : UPSERT_ROLLUP_SQLITE;
+            // PostgreSQL's pair functions are GREATEST/LEAST like MySQL's; SQLite only has the
+            // two-argument MAX/MIN, hence the third spelling.
+            String sql = switch (vendor) {
+                case MYSQL -> UPSERT_ROLLUP_MYSQL;
+                case POSTGRESQL -> UPSERT_ROLLUP_POSTGRESQL;
+                case SQLITE -> UPSERT_ROLLUP_SQLITE;
+            };
             for (RollupValue rollup : rollups) {
                 jdbc.update(
                         sql,

@@ -63,7 +63,9 @@ public class JdbcLoginThrottle implements LoginThrottle {
         this.transactions = transactions;
         this.upsertGuard = switch (vendor) {
             case MYSQL -> UPSERT_GUARD_MYSQL;
-            case SQLITE -> UPSERT_GUARD_SQLITE;
+            // PostgreSQL spells the conflict update the same way SQLite does - EXCLUDED carries the proposed
+            // row - so the statement is shared rather than duplicated.
+            case SQLITE, POSTGRESQL -> UPSERT_GUARD_SQLITE;
         };
     }
 

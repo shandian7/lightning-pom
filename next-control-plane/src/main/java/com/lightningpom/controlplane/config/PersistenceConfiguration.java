@@ -187,8 +187,8 @@ public class PersistenceConfiguration {
 
     /**
      * Detected once from the connection rather than from a property that could disagree with the JDBC
-     * URL. Only two things in this codebase legitimately vary by database: which migration scripts to
-     * run, and which upsert statement allocates the audit chain's head.
+     * URL. Three things in this codebase legitimately vary by database: which migration scripts to run,
+     * which upsert/lock spellings the stores use, and how an identifier like {@code last_value} is quoted.
      */
     @Bean
     DatabaseVendor databaseVendor(DataSource dataSource) {
@@ -319,8 +319,8 @@ public class PersistenceConfiguration {
     }
 
     @Bean
-    AlertStateStore alertStateStore(JdbcTemplate jdbc) {
-        return new JdbcAlertStateStore(jdbc);
+    AlertStateStore alertStateStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        return new JdbcAlertStateStore(jdbc, vendor);
     }
 
     @Bean

@@ -8,6 +8,7 @@ import com.lightningpom.core.alert.AlertStateStore;
 import com.lightningpom.core.alert.AlertStateValue;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,19 +21,27 @@ import org.springframework.jdbc.core.RowMapper;
 /** Current states and the transition log. Writes are single-tenant because the evaluator holds the lease. */
 public class JdbcAlertStateStore implements AlertStateStore {
 
-    private static final String STATE_COLUMNS = "tenant_id, rule_id, target_key, state, since_epoch_millis,"
-            + " `last_value`, last_threshold, data_untrusted, last_evaluated_at_epoch_millis,"
-            + " last_evaluator, consecutive_clean";
+    private final JdbcTemplate jdbc;
 
-    private static final String SELECT_STATES =
-            "SELECT " + STATE_COLUMNS + " FROM alert_state WHERE tenant_id = ? AND rule_id = ?";
+    private final String selectStates;
+    private final String updateState;
+    private final String insertState;
 
-    private static final String UPDATE_STATE = "UPDATE alert_state SET state = ?, since_epoch_millis = ?,"
-            + " `last_value` = ?, last_threshold = ?, data_untrusted = ?, last_evaluated_at_epoch_millis = ?,"
-            + " last_evaluator = ?, consecutive_clean = ? WHERE tenant_id = ? AND rule_id = ? AND target_key = ?";
-
-    private static final String INSERT_STATE =
-            "INSERT INTO alert_state (" + STATE_COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    public JdbcAlertStateStore(JdbcTemplate jdbc, DatabaseVendor vendor) {
+        this.jdbc = jdbc;
+        // LAST_VALUE is reserved on MySQL 26; PostgreSQL accepts the bare word but quotes identifiers
+        // with the double quote, while SQLite and MySQL both take the backtick.
+        String q = vendor == DatabaseVendor.POSTGRESQL ? "\"" : "`";
+        String stateColumns = "tenant_id, rule_id, target_key, state, since_epoch_millis,"
+                + " " + q + "last_value" + q + ", last_threshold, data_untrusted, last_evaluated_at_epoch_millis,"
+                + " last_evaluator, consecutive_clean";
+        this.selectStates = "SELECT " + stateColumns + " FROM alert_state WHERE tenant_id = ? AND rule_id = ?";
+        this.updateState = "UPDATE alert_state SET state = ?, since_epoch_millis = ?,"
+                + " " + q + "last_value" + q + " = ?, last_threshold = ?, data_untrusted = ?,"
+                + " last_evaluated_at_epoch_millis = ?, last_evaluator = ?, consecutive_clean = ?"
+                + " WHERE tenant_id = ? AND rule_id = ? AND target_key = ?";
+        this.insertState = "INSERT INTO alert_state (" + stateColumns + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    }
 
     private static final String DELETE_STATE =
             "DELETE FROM alert_state WHERE tenant_id = ? AND rule_id = ? AND target_key = ?";
@@ -43,21 +52,15 @@ public class JdbcAlertStateStore implements AlertStateStore {
     private static final String INSERT_EVENT =
             "INSERT INTO alert_event (" + EVENT_COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-    private final JdbcTemplate jdbc;
-
-    public JdbcAlertStateStore(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
-
     @Override
     public List<AlertState> list(TenantId tenant, UUID ruleId) {
-        return jdbc.query(SELECT_STATES, STATE_MAPPER, tenant.toString(), ruleId.toString());
+        return jdbc.query(selectStates, STATE_MAPPER, tenant.toString(), ruleId.toString());
     }
 
     @Override
     public void upsert(AlertState state) {
         int updated = jdbc.update(
-                UPDATE_STATE,
+                updateState,
                 state.state().name(),
                 state.since().toEpochMilli(),
                 state.lastValue(),
@@ -73,7 +76,7 @@ public class JdbcAlertStateStore implements AlertStateStore {
             return;
         }
         jdbc.update(
-                INSERT_STATE,
+                insertState,
                 state.tenant().toString(),
                 state.ruleId().toString(),
                 state.targetKey(),

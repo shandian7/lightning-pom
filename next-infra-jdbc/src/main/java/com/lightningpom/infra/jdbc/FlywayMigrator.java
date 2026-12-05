@@ -18,6 +18,8 @@ import org.flywaydb.core.Flyway;
  * <p>MySQL 26 turned LAST_VALUE into a reserved word. V74 keeps the column name for every database
  * that already applied it, and uses the quote placeholder so only servers that need it get the
  * quoted form; an older server resolves the placeholder to nothing and its V74 checksum is unchanged.
+ * PostgreSQL quotes identifiers with {@code "} rather than MySQL's backtick, so the placeholder
+ * resolves per vendor rather than being hard-coded to either engine.
  */
 public final class FlywayMigrator {
 
@@ -33,8 +35,11 @@ public final class FlywayMigrator {
 
     private static String quoteFor(DataSource dataSource) {
         try (Connection connection = dataSource.getConnection()) {
-            if (connection.getMetaData().getDatabaseProductName().equalsIgnoreCase("mysql")
-                    && connection.getMetaData().getDatabaseMajorVersion() >= 26) {
+            String product = connection.getMetaData().getDatabaseProductName();
+            if (product.equalsIgnoreCase("postgresql")) {
+                return "\"";
+            }
+            if (product.equalsIgnoreCase("mysql") && connection.getMetaData().getDatabaseMajorVersion() >= 26) {
                 return "\u0060";
             }
             return "";

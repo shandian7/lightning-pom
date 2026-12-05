@@ -713,7 +713,7 @@ public class JdbcPipelineStore implements PipelineStore {
     @Override
     public PipelineRunCreation createRun(PipelineDefinition definition, PipelineRun requested) {
         String lock = "SELECT next_run_no, enabled, deleted_at_epoch_millis FROM pipeline_definition"
-                + " WHERE tenant_id = ? AND id = ?" + (vendor == DatabaseVendor.MYSQL ? " FOR UPDATE" : "");
+                + " WHERE tenant_id = ? AND id = ?" + (vendor == DatabaseVendor.SQLITE ? "" : " FOR UPDATE");
         List<Map<String, Object>> rows = jdbc.queryForList(
                 lock, definition.tenantId().toString(), definition.id().toString());
         if (rows.isEmpty()) {
@@ -744,7 +744,8 @@ public class JdbcPipelineStore implements PipelineStore {
                 runNo + 1,
                 definition.tenantId().toString(),
                 definition.id().toString(),
-                vendor == DatabaseVendor.MYSQL ? true : 1);
+                // SQLite has no BOOLEAN type and stores 0/1; MySQL and PostgreSQL both take a real boolean.
+                vendor == DatabaseVendor.SQLITE ? 1 : true);
         if (changed != 1) {
             throw new PipelineConflictException("pipeline definition changed while creating the run", null);
         }
@@ -2108,7 +2109,7 @@ public class JdbcPipelineStore implements PipelineStore {
             JdbcPipelineRows::mapNotification;
 
     private String currentRead(String sql) {
-        return vendor == DatabaseVendor.MYSQL ? sql + " FOR UPDATE" : sql;
+        return vendor == DatabaseVendor.SQLITE ? sql : sql + " FOR UPDATE";
     }
 
     private static String placeholders(int count) {

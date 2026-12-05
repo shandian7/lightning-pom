@@ -29,7 +29,11 @@ spring:
     # supply LIGHTNINGPOM_DB explicitly with TLS (L4, HANDOFF §9); the default is deliberately not changed
     # because that would break existing intranet and local deployments for a deployment decision.
     url: ${LIGHTNINGPOM_DB:jdbc:mysql://127.0.0.1:3306/lightningpom?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    # MySQL is the default engine, so its driver stays the default. A PostgreSQL deployment overrides both
+    # knobs together: LIGHTNINGPOM_DB=jdbc:postgresql://host:5432/lightningpom and
+    # LIGHTNINGPOM_DB_DRIVER=org.postgresql.Driver. Leaving the class fixed to MySQL here would make a
+    # PostgreSQL URL fail at connection time rather than read as an unsupported configuration.
+    driver-class-name: ${LIGHTNINGPOM_DB_DRIVER:com.mysql.cj.jdbc.Driver}
     hikari:
       # The audit chain treats a concurrent append as a conflict to retry, so it needs more than one
       # writer to make that path observable rather than theoretical.

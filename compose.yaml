@@ -38,8 +38,34 @@ services:
       retries: 5
       start_period: 60s
 
+  # The third dialect's real engine, for local runs and the gate scripts. Behind the "pg" profile so a
+  # default `docker compose up` still brings up exactly what it did before; start it with
+  #   docker compose --profile pg up -d postgres
+  # and point the control plane at it with
+  #   LIGHTNINGPOM_DB=jdbc:postgresql://127.0.0.1:5432/lightningpom LIGHTNINGPOM_DB_DRIVER=org.postgresql.Driver
+  # The image is the pgvector one: the knowledge-base slice (plan C, C2) needs the vector extension, and a
+  # plain postgres image would refuse CREATE EXTENSION vector later.
+  postgres:
+    profiles: ["pg"]
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lp_pg_dev}
+      POSTGRES_DB: lightningpom
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - lightningpom-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pz -d lightningpom"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
 volumes:
   lightningpom-data:
     # Fixed name so `docker run -v lightningpom-data:/data` and Compose share
     # the same volume instead of Compose creating a project-prefixed one.
     name: lightningpom-data
+  lightningpom-pg:

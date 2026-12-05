@@ -275,8 +275,14 @@ public class JdbcPipelineAdmissionStore implements PipelineAdmissionStore {
             savePolicy(PipelineConcurrencyPolicy.defaults(
                     PipelineConcurrencyPolicy.GLOBAL_TENANT, PipelineConcurrencyPolicy.Scope.GLOBAL, "*"));
         }
-        String tenantLock = vendor == DatabaseVendor.MYSQL ? LOCK_TENANT_POLICY_MYSQL : LOCK_TENANT_POLICY_SQLITE;
-        String globalLock = vendor == DatabaseVendor.MYSQL ? LOCK_GLOBAL_POLICY_MYSQL : LOCK_GLOBAL_POLICY_SQLITE;
+        String tenantLock = switch (vendor) {
+            case SQLITE -> LOCK_TENANT_POLICY_SQLITE;
+            case MYSQL, POSTGRESQL -> LOCK_TENANT_POLICY_MYSQL;
+        };
+        String globalLock = switch (vendor) {
+            case SQLITE -> LOCK_GLOBAL_POLICY_SQLITE;
+            case MYSQL, POSTGRESQL -> LOCK_GLOBAL_POLICY_MYSQL;
+        };
         jdbc.queryForObject(tenantLock, Long.class, tenantId.toString(), tenantId.toString());
         jdbc.queryForObject(globalLock, Long.class, PipelineConcurrencyPolicy.GLOBAL_TENANT.toString());
     }
@@ -344,7 +350,11 @@ public class JdbcPipelineAdmissionStore implements PipelineAdmissionStore {
 
     @Override
     public PipelineConcurrencyPolicy savePolicy(PipelineConcurrencyPolicy policy) {
-        String sql = vendor == DatabaseVendor.MYSQL ? UPSERT_POLICY_MYSQL : UPSERT_POLICY_SQLITE;
+        // PostgreSQL spells the conflict update like SQLite does.
+        String sql = switch (vendor) {
+            case MYSQL -> UPSERT_POLICY_MYSQL;
+            case SQLITE, POSTGRESQL -> UPSERT_POLICY_SQLITE;
+        };
         jdbc.update(
                 sql,
                 policy.tenantId().toString(),
@@ -376,7 +386,7 @@ public class JdbcPipelineAdmissionStore implements PipelineAdmissionStore {
     }
 
     private String currentRead(String sql) {
-        return vendor == DatabaseVendor.MYSQL ? sql + " FOR UPDATE" : sql;
+        return vendor == DatabaseVendor.SQLITE ? sql : sql + " FOR UPDATE";
     }
 
     private static PipelineQueueItem queue(ResultSet row) throws SQLException {

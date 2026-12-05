@@ -117,7 +117,7 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
 
     @Override
     public Optional<PipelineGrant> findForUpdate(UUID tenantId, UUID grantId) {
-        String sql = SELECT_GRANT + (vendor == DatabaseVendor.MYSQL ? " FOR UPDATE" : "");
+        String sql = SELECT_GRANT + (vendor == DatabaseVendor.SQLITE ? "" : " FOR UPDATE");
         return jdbc.query(sql, GRANT_MAPPER, tenantId.toString(), grantId.toString()).stream()
                 .findFirst();
     }

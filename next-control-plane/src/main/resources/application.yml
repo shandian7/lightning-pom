@@ -11,7 +11,10 @@ spring:
       enabled: true
   datasource:
     # SQLite accepts a path only; the directory has to already exist, so keep the default beside the
-    # process and let deployments point LIGHTNINGPOM_DB anywhere they like.
+    # process and let deployments point LIGHTNINGPOM_DB anywhere they like. Three dialects are supported
+    # and chosen from this URL alone: jdbc:sqlite: (standalone default), jdbc:mysql:// (cluster default,
+    # see application-cluster.yml) and jdbc:postgresql:// (override LIGHTNINGPOM_DB_DRIVER with
+    # org.postgresql.Driver there). FlywayMigrator reads the vendor from the connection, never from here.
     url: ${LIGHTNINGPOM_DB:jdbc:sqlite:lightningpom.db}
     # One writer: the audit chain treats a concurrent append as a conflict to retry, and SQLite would
     # otherwise surface SQLITE_BUSY depending on scheduling.

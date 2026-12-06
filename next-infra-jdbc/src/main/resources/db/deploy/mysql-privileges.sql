@@ -342,6 +342,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_grant TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.cross_tenant_invite TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_template_share TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.pipeline_queue_item TO 'lightningpom_app'@'%';

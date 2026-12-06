@@ -254,6 +254,7 @@ migration	V15	terminal_ticket
 migration	V150	knowledge_base
 migration	V151	tenant_visibility
 migration	V152	permission_version
+migration	V153	cross_tenant_invite
 migration	V16	audit_action_check
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
@@ -431,6 +432,7 @@ route	GET /api/v1/build-configs/{configId}/triggers
 route	GET /api/v1/build-releases/{id}/rollbacks	
 route	GET /api/v1/command-batches	
 route	GET /api/v1/command-batches/{id}	
+route	GET /api/v1/cross-tenant-invites/mine	
 route	GET /api/v1/csrf	
 route	GET /api/v1/docker-registries	
 route	GET /api/v1/git-repositories	
@@ -560,6 +562,10 @@ route	POST /api/v1/build-releases/{id}/rollback
 route	POST /api/v1/build-triggers/run	
 route	POST /api/v1/command-batches	
 route	POST /api/v1/command-batches/{id}/cancel	
+route	POST /api/v1/cross-tenant-invites	
+route	POST /api/v1/cross-tenant-invites/preview	
+route	POST /api/v1/cross-tenant-invites/redeem	
+route	POST /api/v1/cross-tenant-invites/{id}/revoke	
 route	POST /api/v1/docker-registries	
 route	POST /api/v1/enrollment-codes	
 route	POST /api/v1/git-repositories	
@@ -701,6 +707,7 @@ table	command_batch
 table	command_batch_target	
 table	command_run	
 table	command_running	
+table	cross_tenant_invite	
 table	docker_registry	
 table	enrollment_code	
 table	file_transfer	

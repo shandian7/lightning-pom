@@ -1605,6 +1605,29 @@ class BoundedColumnInventoryTest {
                 "enum|TENANT/DEFINITION/GLOBAL, checked against the column and its CHECK");
         out.put("pipeline_grant.direction", "enum|INBOUND/OUTBOUND, checked against the column and its CHECK");
         out.put(
+                "cross_tenant_invite.id",
+                "uuid|primary key, and every uuid column is capped at its canonical 36 characters");
+        out.put(
+                "cross_tenant_invite.invite_type",
+                "enum|GRANT/TEMPLATE_SHARE, checked against the column and its CHECK");
+        out.put(
+                "cross_tenant_invite.issuer_tenant_id",
+                "uuid|the issuing tenant, again a canonical 36-character key");
+        out.put(
+                "cross_tenant_invite.issuer_user_id",
+                "length|an app_user id, which is itself a uuid rendered as text");
+        out.put(
+                "cross_tenant_invite.offered_side",
+                "length|UPSTREAM or DOWNSTREAM depending on the offered side; null for a template share, "
+                        + "and the pair is validated in the use case rather than by a database CHECK");
+        out.put(
+                "cross_tenant_invite.resource_id",
+                "uuid|a definition or template key the code carries, canonical 36 characters");
+        out.put(
+                "cross_tenant_invite.token_hash",
+                "length|sha256 hex, fixed at 64 characters and never longer");
+
+        out.put(
                 "pipeline_queue_item.state",
                 "enum|WAITING/CLAIMED/ADMITTED/EXPIRED/CANCELLED, checked against the CHECK");
         out.put("pipeline_queue_item.subject_type", "enum|RUN/STAGE, checked against the column and its CHECK");
@@ -1772,6 +1795,7 @@ class BoundedColumnInventoryTest {
                 "pipeline_chain_event.upstream_status",
                 Set.of("SUCCEEDED", "FAILED", "PARTIAL", "ABNORMAL", "CANCELLED"));
         enums.put("pipeline_concurrency_policy.scope", Set.of("TENANT", "DEFINITION", "GLOBAL"));
+        enums.put("cross_tenant_invite.invite_type", Set.of("GRANT", "TEMPLATE_SHARE"));
         enums.put("pipeline_grant.direction", Set.of("INBOUND", "OUTBOUND"));
         enums.put("pipeline_queue_item.state", Set.of("WAITING", "CLAIMED", "ADMITTED", "EXPIRED", "CANCELLED"));
         enums.put("pipeline_queue_item.subject_type", Set.of("RUN", "STAGE"));
@@ -1932,6 +1956,7 @@ class BoundedColumnInventoryTest {
                 "pipeline_chain_event.upstream_status",
                 Set.of("SUCCEEDED", "FAILED", "PARTIAL", "ABNORMAL", "CANCELLED"));
         expected.put("pipeline_concurrency_policy.scope", Set.of("TENANT", "DEFINITION", "GLOBAL"));
+        expected.put("cross_tenant_invite.invite_type", Set.of("GRANT", "TEMPLATE_SHARE"));
         expected.put("pipeline_grant.direction", Set.of("INBOUND", "OUTBOUND"));
         expected.put("pipeline_queue_item.state", Set.of("WAITING", "CLAIMED", "ADMITTED", "EXPIRED", "CANCELLED"));
         expected.put("pipeline_queue_item.subject_type", Set.of("RUN", "STAGE"));

@@ -94,6 +94,7 @@ export const API_ROUTES = [
   'GET /api/v1/build-releases/{id}/rollbacks',
   'GET /api/v1/command-batches',
   'GET /api/v1/command-batches/{id}',
+  'GET /api/v1/cross-tenant-invites/mine',
   'GET /api/v1/csrf',
   'GET /api/v1/docker-registries',
   'GET /api/v1/git-repositories',
@@ -223,6 +224,10 @@ export const API_ROUTES = [
   'POST /api/v1/build-triggers/run',
   'POST /api/v1/command-batches',
   'POST /api/v1/command-batches/{id}/cancel',
+  'POST /api/v1/cross-tenant-invites',
+  'POST /api/v1/cross-tenant-invites/preview',
+  'POST /api/v1/cross-tenant-invites/redeem',
+  'POST /api/v1/cross-tenant-invites/{id}/revoke',
   'POST /api/v1/docker-registries',
   'POST /api/v1/enrollment-codes',
   'POST /api/v1/git-repositories',
@@ -694,12 +699,19 @@ export const API_REQUEST_FIELDS = {
   'PausePipeline': [
     'reason',
   ],
+  'PreviewRequest': [
+    'token',
+  ],
   'PullRequest': [
     'image',
     'registryHost',
   ],
   'QueueAction': [
     'reason',
+  ],
+  'RedeemRequest': [
+    'token',
+    'localDefinitionId',
   ],
   'Register': [
     'name',
@@ -803,6 +815,13 @@ export const API_REQUEST_FIELDS = {
   'SaveHookTrigger': [
     'enabled',
     'minIntervalSeconds',
+  ],
+  'SaveInvite': [
+    'inviteType',
+    'resourceId',
+    'offeredSide',
+    'maxUses',
+    'expiresAtEpochMillis',
   ],
   'SavePipeline': [
     'name',
@@ -1583,6 +1602,28 @@ export const API_RECORD_FIELDS = {
     'expiresAtEpochMillis',
     'expired',
   ],
+  'InviteCreatedView': [
+    'id',
+    'token',
+    'expiresAtEpochMillis',
+  ],
+  'InvitePreviewView': [
+    'inviteType',
+    'issuerTenantName',
+    'remoteResourceName',
+    'remoteSide',
+    'expiresAtEpochMillis',
+  ],
+  'IssuedInviteView': [
+    'id',
+    'inviteType',
+    'offeredSide',
+    'state',
+    'maxUses',
+    'usedCount',
+    'expiresAtEpochMillis',
+    'createdAtEpochMillis',
+  ],
   'JoinRequest': [
     'confirmJoin',
     'remoteAddrs',
@@ -2188,6 +2229,9 @@ export const API_RECORD_FIELDS = {
     'updatedBy',
     'updatedAtEpochMillis',
   ],
+  'PreviewRequest': [
+    'token',
+  ],
   'PreviewView': [
     'ruleId',
     'evaluatedAtEpochMillis',
@@ -2227,6 +2271,17 @@ export const API_RECORD_FIELDS = {
     'queuedAtEpochMillis',
     'expiresAtEpochMillis',
     'waitMillis',
+  ],
+  'RedeemRequest': [
+    'token',
+    'localDefinitionId',
+  ],
+  'RedeemedInviteView': [
+    'kind',
+    'grantId',
+    'shareId',
+    'counterpartyTenantId',
+    'counterpartyTenantName',
   ],
   'Register': [
     'name',
@@ -2527,6 +2582,13 @@ export const API_RECORD_FIELDS = {
   'SaveHookTrigger': [
     'enabled',
     'minIntervalSeconds',
+  ],
+  'SaveInvite': [
+    'inviteType',
+    'resourceId',
+    'offeredSide',
+    'maxUses',
+    'expiresAtEpochMillis',
   ],
   'SavePipeline': [
     'name',
@@ -3604,6 +3666,28 @@ export const API_RECORD_TYPES = {
     'expiresAtEpochMillis': 'number',
     'expired': 'boolean',
   },
+  'InviteCreatedView': {
+    'id': 'string',
+    'token': 'string',
+    'expiresAtEpochMillis': 'number',
+  },
+  'InvitePreviewView': {
+    'inviteType': 'string',
+    'issuerTenantName': 'string',
+    'remoteResourceName': 'string',
+    'remoteSide': 'string',
+    'expiresAtEpochMillis': 'number',
+  },
+  'IssuedInviteView': {
+    'id': 'string',
+    'inviteType': 'string',
+    'offeredSide': 'string',
+    'state': 'string',
+    'maxUses': 'number',
+    'usedCount': 'number',
+    'expiresAtEpochMillis': 'number',
+    'createdAtEpochMillis': 'number',
+  },
   'JoinRequest': {
     'confirmJoin': 'boolean',
     'remoteAddrs': 'array',
@@ -4209,6 +4293,9 @@ export const API_RECORD_TYPES = {
     'updatedBy': 'string',
     'updatedAtEpochMillis': 'number',
   },
+  'PreviewRequest': {
+    'token': 'string',
+  },
   'PreviewView': {
     'ruleId': 'string',
     'evaluatedAtEpochMillis': 'number',
@@ -4248,6 +4335,17 @@ export const API_RECORD_TYPES = {
     'queuedAtEpochMillis': 'number',
     'expiresAtEpochMillis': 'number',
     'waitMillis': 'number',
+  },
+  'RedeemRequest': {
+    'token': 'string',
+    'localDefinitionId': 'string',
+  },
+  'RedeemedInviteView': {
+    'kind': 'string',
+    'grantId': 'string',
+    'shareId': 'string',
+    'counterpartyTenantId': 'string',
+    'counterpartyTenantName': 'string',
   },
   'Register': {
     'name': 'string',
@@ -4548,6 +4646,13 @@ export const API_RECORD_TYPES = {
   'SaveHookTrigger': {
     'enabled': 'boolean',
     'minIntervalSeconds': 'number',
+  },
+  'SaveInvite': {
+    'inviteType': 'string',
+    'resourceId': 'string',
+    'offeredSide': 'string',
+    'maxUses': 'number',
+    'expiresAtEpochMillis': 'number',
   },
   'SavePipeline': {
     'name': 'string',

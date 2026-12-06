@@ -64,6 +64,10 @@ public final class AuditDetails {
             "host",
             "image",
             "issuer",
+            // Cross-tenant invite redemption records both sides of one event; the two user ids are what
+            // lets an operator on either side see who offered and who accepted the code.
+            "issuerUserId",
+            "redeemerUserId",
             "kind",
             "mfa",
             "millis",

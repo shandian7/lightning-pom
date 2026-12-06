@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 313 条是控制器上的全部入口，加上面那条登出。
+以下 318 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -431,6 +431,11 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | `POST` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | INBOUND 申请或 OUTBOUND 授权；scope 固定 6 枚举 |
 | `POST` | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 `GrantView` | 对方租户批准并生成镜像；双方各写审计；重复批准幂等 |
 | `POST` | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 `GrantView` | 双边停用镜像，阻止未来触发；已创建 run 不受影响 |
+| `GET` | `/api/v1/cross-tenant-invites/mine` | `MANAGE_PIPELINE_GRANTS` | `current`, `size` → 200 `IssuedInviteView` 分页 | 本租户发出的邀请名册；只有类型/状态/次数/时间，不含明文与对端标识 |
+| `POST` | `/api/v1/cross-tenant-invites` | `MANAGE_PIPELINE_GRANTS` | `{inviteType, resourceId, offeredSide?, maxUses?, expiresAtEpochMillis?}` → 201 `{id, token, expiresAtEpochMillis}` | 发起方生成邀请码；明文只出现一次，库里只存 SHA-256 hex |
+| `POST` | `/api/v1/cross-tenant-invites/preview` | `MANAGE_PIPELINE_GRANTS` | `{token}` → `{inviteType, issuerTenantName, remoteResourceName, remoteSide?, expiresAtEpochMillis}` | 脱敏预览：不返回对端租户/资源 id；每用户+租户限流 |
+| `POST` | `/api/v1/cross-tenant-invites/redeem` | `MANAGE_PIPELINE_GRANTS` | `{token, localDefinitionId?}` → `{kind, grantId?, shareId?, counterpartyTenantId, counterpartyTenantName}` | 条件更新原子核销并创建 grant/share；拒绝同租户自领；双边审计 |
+| `POST` | `/api/v1/cross-tenant-invites/{id}/revoke` | `MANAGE_PIPELINE_GRANTS` | — → 204 | 仅发起方可撤销；幂等 |
 | GET/POST | `/api/v1/pipeline-templates` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | 分页 / `TemplateDefinition` → 200/201 | 含已批准共享 |
 | GET/PUT/DELETE | `/api/v1/pipeline-templates/{id}` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | — / `{expectedVersion,...}` → 200/204 | 跨租户只返回可移植视图 |
 | POST | `/api/v1/pipeline-templates/{id}/shares` | `MANAGE_PIPELINE_TEMPLATES` | `{granteeTenantId,scopes,expiresAtEpochMillis?}` → 201 | 默认关闭 |
@@ -616,6 +621,8 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 
 `next-archtests/contract-baseline.tsv` 是七面契约清单的机器读数（路由 / 帧 / 动作 / 菜单 / 迁移 / 表 / 审计动词），摘要与它同名放 `.sha256`。`ContractBaselineInventoryTest` 每次构建重算这份清单：少了或多了都红，并提示先跑 `tools/contract-baseline.sh`，再在**本节末尾追加**一行——新摘要必须出现在本节，`docs/API.en.md` 的同名节也要同一行。本节只追加，不改写旧行：旧摘要描述的是它那一天的真实表面。
 
+- 2026-12-07 · 邀请「我的列表」（不占 T 格；**路由 317 → 318**；迁移/表/帧/动作/菜单/审计动词不变）· `sha256:bbc88f7c166c1be7dc2c40f823b8c020a31c2c8241bebb52dac408ecca562dfd` · `GET /api/v1/cross-tenant-invites/mine` 分页列出本租户发出的邀请（类型、提供侧、状态 PENDING/REDEEMED/EXPIRED/REVOKED、次数与过期时间）；不含明文，也不回对端标识。
+- 2026-12-06 · 跨租户邀请码（不占 T 格；**路由 313 → 317、迁移 152 → 153、表 104 → 105**；帧/动作/菜单/审计动词不变）· `sha256:7afb3e45dbbddd763aa071d45c77608e5505233feb5f979c2c781a2c70c252cb` · `V153`（mysql / postgresql / sqlite）新增 `cross_tenant_invite`：邀请码明文只出现一次，行内存 SHA-256 hex。四条写路由 `/api/v1/cross-tenant-invites`（创建）、`/preview`、`/redeem`、`/{id}/revoke`，均要求 `Role.OWNER` 与 `features.crossTenant()`；核销走单条条件 UPDATE（未撤销/未过期/次数未满）原子完成并创建 grant/share，拒绝同租户自领、双边审计、按用户+租户限流；预览只回脱敏名称，不含对端租户或资源 id。
 - 2026-11-19 · `T314` · 基线建立 · `sha256:e7b29ecf33c7a8461d592a2f50b150ab77b1b107857b05b1a25cbf71b457f7bd` · 路由 221 / 帧 82 / 动作 47（44 租户 + 3 平台）/ 菜单 28 / 迁移 103 / 表 70 / 审计动词 131。
 - 2026-11-20 · 审计修复批（不占 T 格）· **响应时间字段统一为 epoch millis** · `sha256:e7b29ecf33c7a8461d592a2f50b150ab77b1b107857b05b1a25cbf71b457f7bd`（七面机器基线不变）· 凡 ISO 字符串/Instant 的视图时间字段一律改名 `*EpochMillis` 并为毫秒数（可空者为 number|null）：identity/alert/asset/agent/command/script/service/transfer/invitation/session/backup/rollback 等域；请求体时间字段（silence 的 `silentUntilEpochMillis`、脚本乐观锁 `expectedUpdatedAtEpochMillis`、触发器 `expiresAtEpochMillis`）同步。旧 ISO 客户端不兼容。回放夹具与生成契约模块已重录。
 - 2026-11-21 · 控制台对象切分（不占 T 格）· **菜单 28 → 29（9 页 + 20 按钮）、迁移 103 → 104** · `sha256:73434a1a1f9f19960a7e46ec5420c8729ccf25ce47503dd67748df55cc358768` · `V104`（sqlite + mysql）下架 `enroll`、`transfers` 两个 PAGE（纳管/撤销回到机器对象、传输账本成为机器页 tab），把 `transfers.cancel` 的父级从 `transfers` 改到 `agents`，并新增 `registries` PAGE 与 `registries.create`/`registries.delete` 两个 BUTTON（`MANAGE_DOCKER_REGISTRY`，OWNER）。`MenuCatalog` 同步；`ContractBaselineInventoryTest` 的 `menuSeeds` 改为按文档顺序解析 `INSERT`/`DELETE`，让后续迁移可以下架菜单。路由 / 帧 / 动作 / 表 / 审计动词不变。

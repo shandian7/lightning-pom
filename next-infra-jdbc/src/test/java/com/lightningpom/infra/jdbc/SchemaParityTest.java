@@ -255,6 +255,7 @@ class SchemaParityTest {
                         "pipeline_chain_trigger",
                         "pipeline_chain_event",
                         "pipeline_grant",
+                        "cross_tenant_invite",
                         "pipeline_template_share",
                         "pipeline_queue_item",
                         "pipeline_resource_lock",

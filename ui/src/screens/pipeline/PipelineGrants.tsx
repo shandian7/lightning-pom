@@ -10,6 +10,7 @@ import {
   Modal,
   Pagination,
   Popconfirm,
+  Radio,
   Select,
   Space,
   Switch,
@@ -35,17 +36,28 @@ import {
   type PipelineGrantWrite,
   type PlatformTenantView,
 } from '../../api/api';
+import {
+  createCrossTenantInvite,
+  previewCrossTenantInvite,
+  redeemCrossTenantInvite,
+  type CrossTenantOfferedSide,
+  type InviteCreatedView,
+  type InvitePreviewView,
+} from '../../api/crossTenantInvites';
 import type { Reporter } from '../../components/FailureAlert';
 import { IdentifierText } from '../../components/IdentifierText';
+import { IssuedInvitesCard } from './IssuedInvitesCard';
 import { InlineFailures } from '../../components/InlineFailures';
+import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { EntitySelect, type EntityFetcher } from '../../components/selectors/EntitySelect';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
-import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
 import { when } from '../../utils/time';
+import { asInviteFailure, InviteCodeReveal } from './PipelineTemplateShares';
 import { grantDirectionKey, grantScopeKey } from './i18n/labels';
 
 const DIRECTIONS: PipelineGrantDirection[] = ['INBOUND', 'OUTBOUND'];
@@ -57,6 +69,7 @@ const SCOPES: PipelineGrantScope[] = [
   'READ_ARTIFACT',
   'READ_LOG',
 ];
+const OFFERED_SIDES: CrossTenantOfferedSide[] = ['UPSTREAM', 'DOWNSTREAM'];
 
 function grantStateKey(grant: PipelineGrantView): MessageKey {
   if (!grant.enabled) return 'pipelines.grants.revoked';
@@ -68,6 +81,263 @@ function grantStateKey(grant: PipelineGrantView): MessageKey {
 
 function timeText(epochMillis: number | null): string {
   return when(epochMillis);
+}
+
+/** This tenant's own pipeline catalogue, searched by name: the issuer picks one side, never types an id. */
+const definitionFetcher: EntityFetcher = async (query, current, size) => {
+  const answer = await listPipelines(current, size, query.trim() === '' ? undefined : query.trim());
+  if (isFailure(answer)) return answer;
+  return {
+    ...answer,
+    records: answer.records.map((pipeline) => ({
+      value: pipeline.id,
+      label: `${pipeline.name} · v${pipeline.definitionVersion}`,
+    })),
+  };
+};
+
+function offeredSideKey(side: CrossTenantOfferedSide): MessageKey {
+  return side === 'UPSTREAM'
+    ? 'pipelines.grants.invite.side.UPSTREAM'
+    : 'pipelines.grants.invite.side.DOWNSTREAM';
+}
+
+/** Mint a grant invite: this tenant's own definition plus the role it plays in the pair. The counterparty
+ *  receives the code and supplies their own matching side. */
+export function CreateGrantInviteModal(props: {
+  onClose: () => void;
+  onDone: () => void;
+  report: Reporter;
+}) {
+  const write = useLocalWriteFailure(props.report, 'pipeline-grants-invite');
+  const [definitionId, setDefinitionId] = useState('');
+  const [offeredSide, setOfferedSide] = useState<CrossTenantOfferedSide>('UPSTREAM');
+  const [maxUses, setMaxUses] = useState(1);
+  const [expiresInHours, setExpiresInHours] = useState<number | null>(null);
+  const [created, setCreated] = useState<InviteCreatedView | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const generate = async () => {
+    setBusy(true);
+    const answer = await createCrossTenantInvite({
+      inviteType: 'GRANT',
+      resourceId: definitionId,
+      offeredSide,
+      maxUses,
+      expiresAtEpochMillis:
+        expiresInHours == null ? undefined : Date.now() + expiresInHours * 60 * 60 * 1000,
+    });
+    setBusy(false);
+    if (isFailure(answer)) {
+      write.note(answer);
+      return;
+    }
+    write.note(null);
+    setCreated(answer);
+  };
+
+  if (created !== null) {
+    return (
+      <Modal
+        title={t('pipelines.invite.revealTitle')}
+        open
+        onOk={props.onClose}
+        onCancel={props.onClose}
+        okText={t('pipelines.invite.done')}
+      >
+        <InviteCodeReveal
+          token={created.token}
+          expiresAtEpochMillis={created.expiresAtEpochMillis}
+        />
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      title={t('pipelines.grants.invite.create')}
+      open
+      onOk={() => void generate()}
+      onCancel={props.onClose}
+      confirmLoading={busy}
+      okButtonProps={{ disabled: definitionId === '' }}
+      okText={t('pipelines.invite.generate')}
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <LocalWriteFailure failure={write.failure} onClose={write.clear} />
+        <div>
+          <Typography.Text>{t('pipelines.grants.invite.definition')}</Typography.Text>
+          <EntitySelect
+            value={definitionId}
+            onChange={(next) => setDefinitionId(next as string)}
+            fetch={definitionFetcher}
+            placeholder={t('pipelines.grants.invite.definition')}
+            ariaLabel={t('pipelines.grants.invite.definition')}
+            allowClear
+            style={{ width: '100%' }}
+          />
+        </div>
+        <div>
+          <Typography.Text>{t('pipelines.grants.invite.side')}</Typography.Text>
+          <Radio.Group
+            value={offeredSide}
+            onChange={(event) => setOfferedSide(event.target.value as CrossTenantOfferedSide)}
+            optionType="button"
+            options={OFFERED_SIDES.map((side) => ({
+              value: side,
+              label: t(offeredSideKey(side)),
+            }))}
+          />
+        </div>
+        <InputNumber
+          min={1}
+          max={999}
+          value={maxUses}
+          onChange={(value) => setMaxUses(value ?? 1)}
+          aria-label={t('pipelines.invite.maxUses')}
+          style={{ width: '100%' }}
+        />
+        <InputNumber
+          min={1}
+          max={8760}
+          value={expiresInHours}
+          onChange={(value) => setExpiresInHours(value)}
+          placeholder={t('pipelines.grants.expiresInHours')}
+          style={{ width: '100%' }}
+          aria-label={t('pipelines.grants.expiresInHours')}
+        />
+        <Alert type="info" title={t('pipelines.grants.invite.hint')} />
+      </Space>
+    </Modal>
+  );
+}
+
+/** Paste a grant invite, preview the pairing, then pick this tenant's own definition on the opposite side. */
+export function AcceptGrantInviteModal(props: {
+  onClose: () => void;
+  onDone: () => void;
+  report: Reporter;
+}) {
+  const write = useLocalWriteFailure(props.report, 'pipeline-grants-accept');
+  const [token, setToken] = useState('');
+  const [preview, setPreview] = useState<InvitePreviewView | null>(null);
+  const [localDefinitionId, setLocalDefinitionId] = useState('');
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const runPreview = async () => {
+    write.clear();
+    setPreview(null);
+    setLocalDefinitionId('');
+    setBusy(true);
+    const answer = await previewCrossTenantInvite(token.trim());
+    setBusy(false);
+    if (isFailure(answer)) {
+      write.note(answer);
+      return;
+    }
+    write.note(null);
+    setPreview(answer);
+  };
+
+  const redeem = async () => {
+    setBusy(true);
+    const answer = await redeemCrossTenantInvite({
+      token: token.trim(),
+      localDefinitionId: localDefinitionId === '' ? undefined : localDefinitionId,
+    });
+    setBusy(false);
+    const failure = asInviteFailure(answer);
+    if (failure !== null) {
+      write.note(failure);
+      return;
+    }
+    write.note(null);
+    setAccepted(true);
+  };
+
+  // Whatever side the issuer offered, ours is the mirror of it - an upstream offer is answered downstream.
+  const localLabel =
+    preview?.remoteSide === 'DOWNSTREAM'
+      ? t('pipelines.grants.accept.localUpstream')
+      : t('pipelines.grants.accept.localDownstream');
+
+  return (
+    <Modal
+      title={t('pipelines.grants.accept.title')}
+      open
+      onOk={() => (accepted ? props.onClose() : void redeem())}
+      onCancel={props.onClose}
+      confirmLoading={busy}
+      okButtonProps={{
+        disabled: preview === null || localDefinitionId === '' || busy || accepted,
+      }}
+      okText={accepted ? t('pipelines.invite.done') : t('pipelines.grants.accept.confirm')}
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <LocalWriteFailure failure={write.failure} onClose={write.clear} />
+        {accepted ? <Alert type="success" title={t('pipelines.grants.accept.success')} /> : null}
+        <label htmlFor="grant-invite-token">
+          {t('pipelines.invite.token')}
+          <Input
+            id="grant-invite-token"
+            value={token}
+            onChange={(event) => {
+              setToken(event.target.value);
+              setPreview(null);
+              setLocalDefinitionId('');
+            }}
+            placeholder={t('pipelines.invite.token')}
+            aria-label={t('pipelines.invite.token')}
+          />
+        </label>
+        <Button
+          onClick={() => void runPreview()}
+          loading={busy}
+          disabled={token.trim().length === 0}
+        >
+          {t('pipelines.invite.preview')}
+        </Button>
+        {preview === null ? (
+          <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+            {t('pipelines.invite.emptyPreview')}
+          </Typography.Text>
+        ) : (
+          <>
+            <Space orientation="vertical" size={4}>
+              <Typography.Text>
+                {t('pipelines.invite.issuer')}：{preview.issuerTenantName}
+              </Typography.Text>
+              <Typography.Text>
+                {t('pipelines.grants.accept.remoteDefinition')}：{preview.remoteResourceName}
+              </Typography.Text>
+              <Typography.Text>
+                {t('pipelines.grants.accept.remoteSide')}：
+                {preview.remoteSide === null ? '—' : t(offeredSideKey(preview.remoteSide))}
+              </Typography.Text>
+              <Typography.Text>
+                {t('pipelines.invite.expires')}：
+                {new Date(preview.expiresAtEpochMillis).toLocaleString()}
+              </Typography.Text>
+            </Space>
+            <div>
+              <Typography.Text>{localLabel}</Typography.Text>
+              <EntitySelect
+                value={localDefinitionId}
+                onChange={(next) => setLocalDefinitionId(next as string)}
+                fetch={definitionFetcher}
+                placeholder={localLabel}
+                ariaLabel={localLabel}
+                allowClear
+                disabled={preview === null}
+                style={{ width: '100%' }}
+              />
+            </div>
+          </>
+        )}
+      </Space>
+    </Modal>
+  );
 }
 
 /** The tenant-side mirror of §17.10.3: apply, approve the counterparty's mirror, or revoke. */
@@ -85,6 +355,8 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [accepting, setAccepting] = useState(false);
   const [formDirection, setFormDirection] = useState<PipelineGrantDirection>('INBOUND');
   const [counterpartyTenantId, setCounterpartyTenantId] = useState('');
   const [upstreamDefinitionId, setUpstreamDefinitionId] = useState('');
@@ -108,12 +380,9 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
     setCreating(false);
   }, [createWrite.clear]);
   const requestCloseCreate = useDirtyClose(createDirty, closeCreate);
-  // The side of the grant that lives in this tenant is picked from its own catalogue; the counterparty's
-  // side cannot be listed and stays an input.
+  // The direct-creation form belongs to a platform administrator, who can see the cross-tenant directory;
+  // everyone else mints an invite code instead of naming the counterparty.
   const [definitions, setDefinitions] = useState<PipelineDefinitionSummaryView[]>([]);
-  // The counterparty itself is only discoverable by a platform administrator; everyone else asks the
-  // other tenant for its id, so the field degrades to an input rather than offering a directory they
-  // would be refused.
   const [platformTenants, setPlatformTenants] = useState<PlatformTenantView[]>([]);
   const mayPickCounterparty = permissions.permissions?.platformAdmin === true;
 
@@ -323,9 +592,23 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
           </Button>
           <Typography.Title level={3}>{t('pipelines.grants.title')}</Typography.Title>
           <Can action="MANAGE_PIPELINE_GRANTS">
-            <Button type="primary" icon={<PlusOutlined />} onClick={open}>
-              {t('pipelines.grants.create')}
-            </Button>
+            <Space wrap>
+              {mayPickCounterparty ? (
+                <Button type="primary" icon={<PlusOutlined />} onClick={open}>
+                  {t('pipelines.grants.create')}
+                </Button>
+              ) : null}
+              <Button
+                type={mayPickCounterparty ? 'default' : 'primary'}
+                icon={<PlusOutlined />}
+                onClick={() => setInviting(true)}
+              >
+                {t('pipelines.grants.invite.create')}
+              </Button>
+              <Button onClick={() => setAccepting(true)}>
+                {t('pipelines.grants.accept.title')}
+              </Button>
+            </Space>
           </Can>
           <Select
             aria-label={t('pipelines.grants.direction')}
@@ -344,6 +627,9 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
         </Space>
         <Typography.Text type="secondary">{t('pipelines.grants.description')}</Typography.Text>
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
+        <Can action="MANAGE_PIPELINE_GRANTS">
+          <IssuedInvitesCard report={props.report} onChanged={() => void refresh()} />
+        </Can>
         <ReadableTable
           tableId="pipeline-grants"
           rowKey="id"
@@ -391,36 +677,19 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
             </label>
             <label htmlFor="grant-counterparty">
               {t('pipelines.grants.counterparty')}
-              {mayPickCounterparty ? (
-                <Select
-                  id="grant-counterparty"
-                  style={{ width: '100%' }}
-                  showSearch
-                  popupMatchSelectWidth={false}
-                  value={counterpartyTenantId || undefined}
-                  options={platformTenants.map((tenant) => ({
-                    value: tenant.tenantId,
-                    label: `${tenant.displayName} (${tenant.tenantId})`,
-                  }))}
-                  onChange={(value) => setCounterpartyTenantId(value)}
-                />
-              ) : (
-                // A normal owner has no directory to pick from - tenant isolation is exactly what stops it -
-                // so this stays a typed id until the invite flow replaces it. The platform branch is a picker.
-                // ux-allow UX003: cross-tenant blind input required by tenant isolation for Role.OWNER
-                <Input
-                  id="grant-counterparty"
-                  value={counterpartyTenantId}
-                  onChange={(event) => setCounterpartyTenantId(event.target.value)}
-                  placeholder="00000000-0000-0000-0000-000000000000"
-                />
-              )}
+              <Select
+                id="grant-counterparty"
+                style={{ width: '100%' }}
+                showSearch
+                popupMatchSelectWidth={false}
+                value={counterpartyTenantId || undefined}
+                options={platformTenants.map((tenant) => ({
+                  value: tenant.tenantId,
+                  label: `${tenant.displayName} (${tenant.tenantId})`,
+                }))}
+                onChange={(value) => setCounterpartyTenantId(value)}
+              />
             </label>
-            {mayPickCounterparty ? null : (
-              <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
-                {t('pipelines.grants.counterpartyHint')}
-              </Typography.Text>
-            )}
             <GrantDefinitionField
               id="grant-upstream"
               local={formDirection === 'OUTBOUND'}
@@ -462,13 +731,33 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
             <Alert type="info" title={t('pipelines.grants.hint')} />
           </Space>
         </Modal>
+        {inviting ? (
+          <CreateGrantInviteModal
+            report={props.report}
+            onClose={() => setInviting(false)}
+            onDone={() => {
+              setInviting(false);
+              void refresh();
+            }}
+          />
+        ) : null}
+        {accepting ? (
+          <AcceptGrantInviteModal
+            report={props.report}
+            onClose={() => setAccepting(false)}
+            onDone={() => {
+              setAccepting(false);
+              void refresh();
+            }}
+          />
+        ) : null}
       </Space>
     </Card>
   );
 }
 
 /** One side of the grant. Whichever side belongs to this tenant is chosen from its pipeline catalogue by
- *  name; the counterparty's side has no readable directory and stays an id input, labelled as such. */
+ *  name; the counterparty's side has no readable directory and stays an input, labelled as such. */
 function GrantDefinitionField(props: {
   id: string;
   local: boolean;

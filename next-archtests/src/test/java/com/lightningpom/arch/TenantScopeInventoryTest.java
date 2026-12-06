@@ -303,6 +303,11 @@ class TenantScopeInventoryTest {
                         + " credential row; the tenant boundary is the use case's OWNER authorization and roster"
                         + " check (BindOidcIdentityUseCase.unbind), not a predicate on this delete");
         out.put(
+                "JdbcCrossTenantInviteStore.REDEEM",
+                "the claim is guarded by the row's own state (not revoked, not expired, uses remaining) and by"
+                        + " the same-tenant refusal in ManageCrossTenantInvitesUseCase: the hash names the code, the"
+                        + " code names both tenants, so the update cannot retarget another tenant's row");
+        out.put(
                 "JdbcAccountInvitationStore.REDEEM",
                 "the accepting caller is not signed in and cannot name a tenant: the"
                         + " digest names the row, the row names the tenant, and the condition is unaccepted, unrevoked,"
@@ -579,6 +584,11 @@ class TenantScopeInventoryTest {
                         + " UpgradeJobService.list after requirePlatformAdmin(). A tenant caller gets"
                         + " BY_TARGET_TENANT instead, so this constant is the platform-administrator path and"
                         + " nothing else.");
+        out.put(
+                "JdbcCrossTenantInviteStore.SELECT_BY_TOKEN_HASH",
+                "a lookup whose key is the secret itself: only whoever holds the code can name it, the row then"
+                        + " carries both tenant ids, and the conditional claim is what decides whether that holder"
+                        + " may act - the same shape as the enrollment digest above");
         out.put(
                 "JdbcAccountInvitationStore.SELECT_BY_DIGEST",
                 "the accepting caller is anonymous and cannot name a tenant, so the"

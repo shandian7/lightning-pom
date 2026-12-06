@@ -65,6 +65,39 @@ beforeEach(() => {
       if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
       if (text === '/api/v1/platform/tenants')
         return json([{ tenantId: 'tenant-recipient', displayName: 'Recipient', status: 'ACTIVE' }]);
+      if (text === '/api/v1/cross-tenant-invites' && init?.method === 'POST') {
+        const body = JSON.parse((init?.body as string) ?? '{}') as { inviteType?: string };
+        return json(
+          {
+            id: 'invite-1',
+            token: body.inviteType === 'GRANT' ? 'pgi_demo' : 'tsi_demo',
+            expiresAtEpochMillis: 4102444800000,
+          },
+          201,
+        );
+      }
+      if (text === '/api/v1/cross-tenant-invites/preview' && init?.method === 'POST') {
+        const body = JSON.parse((init?.body as string) ?? '{}') as { token?: string };
+        const grant = body.token === 'pgi_demo';
+        return json({
+          inviteType: grant ? 'GRANT' : 'TEMPLATE_SHARE',
+          issuerTenantName: grant ? 'Beta Corp' : 'Acme',
+          remoteResourceName: grant ? 'pipe-b' : 'release-template',
+          remoteSide: grant ? 'UPSTREAM' : null,
+          expiresAtEpochMillis: 4102444800000,
+        });
+      }
+      if (text === '/api/v1/cross-tenant-invites/redeem' && init?.method === 'POST') {
+        const body = JSON.parse((init?.body as string) ?? '{}') as { token?: string };
+        const grant = body.token === 'pgi_demo';
+        return json({
+          kind: grant ? 'GRANT' : 'TEMPLATE_SHARE',
+          grantId: grant ? 'grant-9' : null,
+          shareId: grant ? null : 'share-9',
+          counterpartyTenantId: 'tenant-x',
+          counterpartyTenantName: grant ? 'Beta Corp' : 'Acme',
+        });
+      }
       if (text.startsWith('/api/v1/pipeline-template-shares?')) {
         const approved = text.includes('direction=OUTBOUND');
         return json({
@@ -93,8 +126,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderWithPermissions(node: ReactNode) {
-  const permissions: PermissionView = { ...PERMISSIVE, actions: PERMISSIVE.actions };
+function renderWithPermissions(node: ReactNode, platformAdmin = true) {
+  const permissions: PermissionView = {
+    ...PERMISSIVE,
+    platformAdmin,
+    actions: PERMISSIVE.actions,
+  };
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
       {node}
@@ -109,7 +146,7 @@ describe('pipeline template shares', () => {
     );
     const dialog = await screen.findByRole('dialog');
     // The tester is a platform administrator, so the grantee is picked from the cross-tenant directory.
-    const grantee = dialog.querySelector('[aria-label="接收租户 ID"]') as HTMLElement;
+    const grantee = dialog.querySelector('[aria-label="接收租户"]') as HTMLElement;
     await userEvent.click(grantee);
     await userEvent.click(await screen.findByRole('option', { name: /Recipient/ }));
     await userEvent.click(
@@ -149,6 +186,80 @@ describe('pipeline template shares', () => {
         calls.some((call) => call.url.endsWith('/pipeline-template-shares/share-1/revoke')),
       ).toBe(true),
     );
+  });
+
+  it('mints a one-time share invite for a normal owner', async () => {
+    renderWithPermissions(
+      <ShareTemplateModal template={TEMPLATE} onClose={vi.fn()} onDone={vi.fn()} report={report} />,
+      false,
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('生成分享邀请');
+    fireEvent.click(dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement);
+
+    expect(await screen.findByText('tsi_demo')).toBeTruthy();
+    // The reveal warns twice over - modal title and alert title - both say the code is one-time.
+    expect(screen.getAllByText('邀请码只显示一次').length).toBeGreaterThan(0);
+    await waitFor(() => {
+      const post = calls.find(
+        (call) => call.url === '/api/v1/cross-tenant-invites' && call.method === 'POST',
+      );
+      expect(post?.body).toContain('"inviteType":"TEMPLATE_SHARE"');
+      expect(post?.body).toContain('"resourceId":"template-1"');
+      expect(post?.body).toContain('"maxUses":1');
+    });
+  });
+
+  it('accepts a share invite by pasting its code', async () => {
+    renderWithPermissions(<PipelineTemplateShares report={report} />, false);
+    fireEvent.click(await screen.findByRole('button', { name: '通过邀请码接收' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('#share-invite-token') as HTMLInputElement, {
+      target: { value: 'tsi_demo' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /预\s*览/ }));
+
+    expect(await within(dialog).findByText(/Acme/)).toBeTruthy();
+    const ok = dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
+    await waitFor(() => expect(ok.disabled).toBe(false));
+    fireEvent.click(ok);
+
+    await waitFor(() => {
+      const post = calls.find(
+        (call) => call.url === '/api/v1/cross-tenant-invites/redeem' && call.method === 'POST',
+      );
+      expect(post?.body).toContain('"token":"tsi_demo"');
+    });
+    expect(await within(dialog).findByText('已接收模板共享，等待模板属主批准。')).toBeTruthy();
+  });
+
+  it('keeps an unreadable share invite code in the dialog', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const text = String(url);
+        if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
+        if (text === '/api/v1/cross-tenant-invites/preview' && init?.method === 'POST') {
+          return json({ error: 'unknown token', code: 'INVALID_REQUEST' }, 400);
+        }
+        if (text.startsWith('/api/v1/pipeline-template-shares?')) {
+          return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
+        }
+        return json(SHARE);
+      }),
+    );
+    renderWithPermissions(<PipelineTemplateShares report={report} />, false);
+    fireEvent.click(await screen.findByRole('button', { name: '通过邀请码接收' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('#share-invite-token') as HTMLInputElement, {
+      target: { value: 'tsi_gone' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /预\s*览/ }));
+
+    expect(
+      await within(dialog).findByText('这个请求这个平台服务不了，字段与取值先对一遍'),
+    ).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('keeps a failed share read in the panel and re-reads on retry', async () => {

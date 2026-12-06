@@ -9,13 +9,13 @@
  *
  *  - `// ux-allow UX00x: reason` at the site itself. This is the normal escape hatch: the reason lives
  *    next to the code that needs it, and the marker is visible in review.
- *  - `scripts/ux-baseline.json`, the unfixed legacy list from the first pass. Entries are keyed by
- *    (file, rule, field) only - never by line or by the exact source text - so formatting a file does
- *    not make the baseline drift. A baseline entry that no longer matches an offender is a failure:
- *    the list may only shrink.
+ *  - `scripts/ux-baseline.json` used to hold the unfixed legacy list from the first pass. It is gone now
+ *    that the last entry closed: a missing file means an empty list, which is what makes this gate zero
+ *    tolerance. Should debt ever need listing again, entries are keyed by (file, rule, field) only -
+ *    never by line or by the exact source text - so formatting a file does not make it drift.
  *
  * Run `node scripts/check-ux-antipatterns.mjs --write-baseline` after a deliberate, reviewed reduction
- * of the legacy list. Never regenerate the baseline to make a new offender disappear.
+ * of the list. Never regenerate it to make a new offender disappear.
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';

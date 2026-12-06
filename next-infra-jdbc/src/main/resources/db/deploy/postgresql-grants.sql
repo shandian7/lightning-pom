@@ -108,6 +108,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_template TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_chain_trigger TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_chain_event TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_grant TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cross_tenant_invite TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_template_share TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_queue_item TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON pipeline_resource_lock TO lightningpom_app;

@@ -30,11 +30,11 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 
 ## Current baselines
 
-- Contract counts: tenant actions 55 / platform actions 4, menu buttons 34, tables **104**, audit verbs **185**.
-- Console tests: 116 test files; the case count is a reading from the run rather than a standing claim (646 on
+- Contract counts: tenant actions 55 / platform actions 4, menu buttons 34, tables **105**, audit verbs **185**.
+- Console tests: 117 test files; the case count is a reading from the run rather than a standing claim (646 on
   the last run, measured on 2026-12-06).
-- Console coverage: 73.07% lines, 69.52% functions, 64.32% branches and 71.83% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-06 after the UX anti-pattern batch.
-- Console bundle: 3,211,875 bytes across 50 chunks; largest chunk 428,443 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,200,000 to 3,250,000 on 2026-12-06 when the UX anti-pattern batch (entity selectors and their per-domain wrappers, the enum vocabulary in both catalogues, the created-by/updated-by columns reading through `IdentifierText`) took the measurement to 3,211,875; vendor chunks are unchanged and the largest is still the antd-vendor pair.
+- Console coverage: 73.16% lines, 69.69% functions, 64.26% branches and 71.95% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-06 after the UX anti-pattern batch.
+- Console bundle: 3,230,741 bytes across 50 chunks; largest chunk 428,443 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,200,000 to 3,250,000 on 2026-12-06 when the UX anti-pattern batch (entity selectors and their per-domain wrappers, the enum vocabulary in both catalogues, the created-by/updated-by columns reading through `IdentifierText`) took the measurement to 3,230,741; vendor chunks are unchanged and the largest is still the antd-vendor pair.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence

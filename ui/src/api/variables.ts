@@ -25,6 +25,8 @@ export interface TenantVariableView {
   secret: boolean;
   updatedAtEpochMillis: number;
   updatedBy: string;
+  /** The readable name behind `updatedBy`; null when no account answers, so the id stays the handle. */
+  updatedByName?: string | null;
 }
 
 export interface TenantVariableWrite {

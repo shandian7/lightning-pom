@@ -73,6 +73,7 @@ const REPOSITORY = {
   svnTrustAnchor: null,
   svnDepth: null,
   createdBy: 'u-1',
+  createdByName: 'Ann Admin',
   createdAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
 };
 
@@ -86,6 +87,7 @@ const SVN_REPOSITORY = {
   svnTrustAnchor: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n',
   svnDepth: 'infinity' as const,
   createdBy: 'u-1',
+  createdByName: 'Ann Admin',
   createdAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
 };
 
@@ -189,8 +191,10 @@ const SCRIPT = {
   defaultArgs: '',
   createdAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
   createdBy: 'u-1',
+  createdByName: 'Ann Admin',
   updatedAtEpochMillis: Date.parse('2026-11-11T09:00:00Z'),
   updatedBy: 'u-1',
+  updatedByName: 'Ann Admin',
 };
 
 const RELEASE_VIEW = {

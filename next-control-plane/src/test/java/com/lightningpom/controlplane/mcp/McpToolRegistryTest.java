@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -59,7 +60,7 @@ class McpToolRegistryTest {
         McpProtocol.CallResult result = fixture.registry().call("list_assets", caller, "mcp:cursor", Map.of("size", 5));
 
         assertFalse(result.isError());
-        verify(fixture.assets()).page(eq(caller), any(PageRequest.class));
+        verify(fixture.assets()).page(eq(caller), isNull(), any(PageRequest.class));
         assertEquals(1, fixture.audit().events.size());
         AuditEvent event = fixture.audit().events.get(0);
         assertEquals("mcp.call", event.action());

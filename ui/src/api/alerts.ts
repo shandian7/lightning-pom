@@ -9,6 +9,7 @@ import {
   post,
   write,
   type Failure,
+  withQuery,
 } from './core';
 import { checkRecord, requestBody, type RequestBody } from './contract';
 import type { ApiCallPath } from './routes';
@@ -241,11 +242,10 @@ export async function previewAlertRule(
 export async function listAlertChannels(
   current = 1,
   size = 20,
+  query?: string,
 ): Promise<PageOf<AlertChannelView> | Failure> {
-  return page<AlertChannelView>(
-    `/api/v1/alert-channels?current=${current}&size=${size}`,
-    'ChannelView',
-  );
+  const base = `/api/v1/alert-channels?current=${current}&size=${size}` as ApiCallPath;
+  return page<AlertChannelView>(withQuery(base, query), 'ChannelView');
 }
 
 export async function createAlertChannel(

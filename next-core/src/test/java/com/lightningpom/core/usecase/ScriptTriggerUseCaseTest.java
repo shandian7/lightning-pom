@@ -407,7 +407,7 @@ class ScriptTriggerUseCaseTest {
         }
 
         @Override
-        public PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        public PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageResult.of(List.copyOf(rows.values()), rows.size(), request);
         }
 
@@ -554,7 +554,7 @@ class ScriptTriggerUseCaseTest {
     private static final class FakeAssets implements AssetStore {
 
         @Override
-        public PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        public PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageResult.empty(request);
         }
 

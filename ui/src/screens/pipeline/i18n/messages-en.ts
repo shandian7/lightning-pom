@@ -118,7 +118,7 @@ export const pipelineEn = {
   'pipelines.templates.shared': 'Cross-tenant share',
   'pipelines.templates.portable': 'Portable template preview',
   'pipelines.templates.portableHint':
-    'Shared templates contain placeholders only. Provide a resource UUID from this tenant for every placeholder.',
+    'Shared templates contain placeholders only; pick a resource from this tenant for each one.',
   'pipelines.templates.bindingRequired': 'Fill every resource binding first.',
   'pipelines.templates.parameterValues': 'Instance parameter defaults (JSON)',
   'pipelines.templates.parametersInvalid': 'Instance parameter defaults must be a JSON object.',
@@ -307,7 +307,7 @@ export const pipelineEn = {
   'pipelines.orchestration.repeat': 'Loop',
   'pipelines.orchestration.repeatItems': 'Items expression',
   'pipelines.orchestration.subPipeline': 'Sub-pipeline',
-  'pipelines.orchestration.subPipelineId': 'Sub-pipeline definition ID',
+  'pipelines.orchestration.subPipelineId': 'Sub-pipeline',
   'pipelines.orchestration.subParameters': 'Parameter mapping (JSON)',
   'pipelines.orchestration.subOutputMapping': 'Output mapping (JSON)',
   'pipelines.orchestration.subArtifactMapping': 'Artifact mapping (JSON)',
@@ -330,10 +330,11 @@ export const pipelineEn = {
     'Only platform administrators manage the global admission queue and quotas',
   'pipelines.admission.queueTitle': 'Durable admission queue',
   'pipelines.admission.limitsTitle': 'Concurrency quota policies',
-  'pipelines.admission.tenantFilter': 'Filter by tenant ID',
+  'pipelines.admission.tenantFilter': 'Filter by tenant',
   'pipelines.admission.stateFilter': 'Filter by state',
   'pipelines.admission.empty': 'No matching records.',
   'pipelines.admission.unread': 'Admissions have not been read yet',
+  'pipelines.admission.object': 'Subject',
   'pipelines.admission.id': 'Queue ID',
   'pipelines.admission.tenant': 'Tenant',
   'pipelines.admission.subject': 'Subject',
@@ -400,7 +401,7 @@ export const pipelineEn = {
 
   // Field names and enum labels: the UI no longer shows raw API field names or machine tokens.
   'pipelines.field.runId': 'Run ID',
-  'pipelines.field.definitionId': 'Definition ID',
+  'pipelines.field.definitionId': 'Definition',
   'pipelines.field.errorCode': 'Error code',
   'pipelines.field.errorMessage': 'Error message',
   'pipelines.field.startedAt': 'Started at',
@@ -555,7 +556,12 @@ export const pipelineEn = {
   'pipelines.templates.portableSummary':
     '{stages} stages in total, with {slots} resource placeholders to bind.',
   'pipelines.templates.bindingLabel': 'Resources to bind',
-  'pipelines.binding.uuidHint': 'Enter the UUID of a resource in this tenant',
+  // The slot label already names the type; the input only has to say where to pick it.
+  'pipelines.binding.pick.BUILD_CONFIG': 'Pick a build config from this tenant',
+  'pipelines.binding.pick.SCRIPT': 'Pick a script from this tenant',
+  'pipelines.binding.pick.AGENT': 'Pick an agent from this tenant',
+  'pipelines.binding.pick.CHANNEL': 'Pick a channel from this tenant',
+  'pipelines.binding.pick.SECRET': 'Pick a secret asset from this tenant',
   'pipelines.templates.stagesInvalid': 'The stage configuration must be a JSON array.',
   'pipelines.orchestration.maxAttempts': 'Max attempts',
   'pipelines.orchestration.initialDelay': 'Initial delay (s)',

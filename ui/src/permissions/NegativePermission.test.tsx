@@ -32,8 +32,10 @@ const SCRIPT: ScriptView = {
   defaultArgs: '',
   createdAtEpochMillis: Date.parse('2026-11-12T00:00:00.000Z'),
   createdBy: 'admin',
+  createdByName: 'Ann Admin',
   updatedAtEpochMillis: Date.parse('2026-11-13T00:00:00.000Z'),
   updatedBy: 'admin',
+  updatedByName: 'Ann Admin',
 };
 
 const ASSET: AssetView = {

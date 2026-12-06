@@ -565,7 +565,18 @@ body.lp-resizing {
 
 .lp-rail-foot {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
   border-top: 1px solid var(--lp-line);
+  /* The rail itself stays overflow:visible for the resizer handle parked outside its right edge,
+     so the bottom corners are clipped here: the foot is the sider's last band, and anything
+     full-width inside it (a hover background, a focus ring) would otherwise square off the
+     rail's rounded bottom card corner. */
+  overflow: hidden;
+  border-bottom-left-radius: var(--lp-radius-canvas);
+  border-bottom-right-radius: var(--lp-radius-canvas);
 }
 
 /* The account trigger in the foot: icon + id + caret, or just the mark in the icon tiers. */
@@ -596,14 +607,27 @@ body.lp-resizing {
   color: var(--lp-ink-3);
 }
 
-.lp-me-trigger--icon {
+/* The icon tier keeps the same 36x36 square hit area as a nav item, centred like the icons above
+   it. The three-class selector is deliberate: on its own `.lp-me-trigger--icon` loses to
+   `.lp-me-trigger.ant-btn`'s `justify-content: flex-start` (0,1,0 vs 0,2,0), which is exactly how
+   the mark ended up pinned to the left edge. */
+.lp-me-trigger.lp-me-trigger--icon.ant-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
   justify-content: center;
+  border-color: transparent;
+  box-shadow: none;
 }
 
-/* The collapse control shares the foot's line: one quiet icon row under the account. */
+/* The collapse control shares the foot's 36x36 square rather than owning the full row. */
 .lp-rail-collapse {
-  width: 100%;
-  padding: 7px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--lp-ink-3);

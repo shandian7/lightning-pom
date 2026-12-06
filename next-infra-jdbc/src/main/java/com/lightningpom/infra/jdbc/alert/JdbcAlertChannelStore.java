@@ -12,6 +12,7 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import com.lightningpom.infra.jdbc.PagedQuery;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,14 +48,21 @@ public class JdbcAlertChannelStore implements AlertChannelStore {
     }
 
     @Override
-    public PageResult<AlertChannel> page(TenantId tenant, PageRequest request) {
+    public PageResult<AlertChannel> page(TenantId tenant, String query, PageRequest request) {
+        String predicate = " FROM alert_channel WHERE tenant_id = ?";
+        List<Object> args = new ArrayList<>();
+        args.add(tenant.toString());
+        if (query != null && !query.isBlank()) {
+            predicate += " AND name LIKE ?";
+            args.add("%" + query.trim() + "%");
+        }
         return PagedQuery.fetch(
                 jdbc,
-                "SELECT COUNT(*) FROM alert_channel WHERE tenant_id = ?",
-                "SELECT " + COLUMNS + " FROM alert_channel WHERE tenant_id = ? ORDER BY name LIMIT ? OFFSET ?",
+                "SELECT COUNT(*)" + predicate,
+                "SELECT " + COLUMNS + predicate + " ORDER BY name LIMIT ? OFFSET ?",
                 MAPPER,
                 request,
-                List.of(tenant.toString()));
+                args);
     }
 
     @Override

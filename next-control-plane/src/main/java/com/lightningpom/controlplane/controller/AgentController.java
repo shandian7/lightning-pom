@@ -61,9 +61,10 @@ public class AgentController {
     public PageResult<AgentView> list(
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "current", required = false) Integer current,
-            @RequestParam(name = "size", required = false) Integer size) {
+            @RequestParam(name = "size", required = false) Integer size,
+            @RequestParam(name = "q", required = false) String query) {
         return listAgents
-                .page(caller, caller.tenant(), PageRequest.of(current, size))
+                .page(caller, caller.tenant(), query, PageRequest.of(current, size))
                 .map(agent -> AgentView.of(agent, expectedAgentVersion));
     }
 

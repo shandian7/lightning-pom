@@ -1,13 +1,13 @@
 import {
   AlertOutlined,
   ApartmentOutlined,
+  BranchesOutlined,
   BuildOutlined,
   CloudServerOutlined,
   ClusterOutlined,
   CodeOutlined,
   DatabaseOutlined,
   HomeOutlined,
-  NodeIndexOutlined,
   ProfileOutlined,
   SettingOutlined,
   ThunderboltOutlined,
@@ -47,7 +47,7 @@ export function ConsoleMenu(props: {
   // what runs the platform itself. Home stands alone above the three - it is the landing screen, not a
   // peer of any group - and every screen including upgrades is reachable here, so no feature lives only
   // in the header.
-  type NavLeaf = { key: Tab; label: ReactNode; icon: ReactNode };
+  type NavLeaf = { key: Tab; label: ReactNode; icon: ReactNode; title?: string };
   type NavEntry = NavLeaf | { type: 'group'; label: ReactNode; children: NavLeaf[] };
 
   /** The section heads carry no icon and no weight of a destination: they are labels for the scan, the
@@ -65,7 +65,10 @@ export function ConsoleMenu(props: {
         {
           key: 'alerts',
           // A firing alert shows a dot here and nowhere else in the rail; the count arrives with the
-          // backend's activeFiring field later.
+          // backend's activeFiring field later. The plain-string title is what the collapsed rail's
+          // hover tooltip reads - the label itself is JSX (the Badge), and an explicit title keeps
+          // the tooltip to one clean line of text.
+          title: t('nav.alerts'),
           label: (
             <Badge dot={props.status?.alertActive} title={t('nav.alerts')}>
               <span>{t('nav.alerts')}</span>
@@ -81,7 +84,7 @@ export function ConsoleMenu(props: {
       children: [
         { key: 'scripts', label: t('nav.scripts'), icon: <CodeOutlined /> },
         { key: 'builds', label: t('nav.builds'), icon: <BuildOutlined /> },
-        { key: 'pipelines', label: t('nav.pipelines'), icon: <NodeIndexOutlined /> },
+        { key: 'pipelines', label: t('nav.pipelines'), icon: <BranchesOutlined /> },
         { key: 'registries', label: t('nav.registries'), icon: <DatabaseOutlined /> },
       ],
     },
@@ -94,6 +97,7 @@ export function ConsoleMenu(props: {
         { key: 'system', label: t('nav.system'), icon: <SettingOutlined /> },
         {
           key: 'upgrades',
+          title: t('nav.upgrades'),
           label: (
             <Badge dot={props.status?.upgradeAvailable} title={t('nav.upgrades')}>
               <span>{t('nav.upgrades')}</span>

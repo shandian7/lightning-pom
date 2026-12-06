@@ -1,6 +1,8 @@
 import { DeleteOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
 import { Button, Modal, Popconfirm, Space, Tag } from 'antd';
 import type { TableProps } from 'antd';
+import { EnumTag } from '../../components/EnumTag';
+import { IdentifierText } from '../../components/IdentifierText';
 import { when } from '../../utils/time';
 import type {
   AlertChannelView,
@@ -25,7 +27,12 @@ export function alertRuleColumns(handlers: {
 }): TableProps<AlertRuleView>['columns'] {
   return [
     { title: t('alerts.column.name'), dataIndex: 'name', ellipsis: true },
-    { title: t('alerts.column.type'), dataIndex: 'type', width: 170 },
+    {
+      title: t('alerts.column.type'),
+      dataIndex: 'type',
+      width: 170,
+      render: (value: string) => <EnumTag domain="alertRuleType" value={value} />,
+    },
     {
       title: t('alerts.column.severity'),
       dataIndex: 'severity',
@@ -110,7 +117,12 @@ export function alertChannelColumns(handlers: {
 }): TableProps<AlertChannelView>['columns'] {
   return [
     { title: t('alerts.column.name'), dataIndex: 'name', ellipsis: true },
-    { title: t('alerts.column.kind'), dataIndex: 'kind', width: 110 },
+    {
+      title: t('alerts.column.kind'),
+      dataIndex: 'kind',
+      width: 110,
+      render: (value: string) => <EnumTag domain="alertChannelKind" value={value} />,
+    },
     {
       title: t('alerts.column.provider'),
       dataIndex: 'provider',
@@ -179,7 +191,12 @@ export function alertEventColumns(): TableProps<AlertEventView>['columns'] {
       width: 180,
       render: (value: string) => when(value),
     },
-    { title: t('alerts.column.rule'), dataIndex: 'ruleId', ellipsis: true },
+    {
+      title: t('alerts.column.rule'),
+      dataIndex: 'ruleId',
+      ellipsis: true,
+      render: (value: string) => <IdentifierText id={value} copyable />,
+    },
     { title: t('alerts.column.target'), dataIndex: 'targetKey', ellipsis: true },
     {
       title: t('alerts.column.state'),
@@ -220,7 +237,12 @@ export function alertDeliveryColumns(handlers: {
       width: 180,
       render: (v: string) => when(v),
     },
-    { title: t('alerts.column.kind'), dataIndex: 'kind', width: 90 },
+    {
+      title: t('alerts.column.kind'),
+      dataIndex: 'kind',
+      width: 90,
+      render: (value: string) => <EnumTag domain="alertChannelKind" value={value} />,
+    },
     {
       title: t('alerts.column.status'),
       dataIndex: 'status',

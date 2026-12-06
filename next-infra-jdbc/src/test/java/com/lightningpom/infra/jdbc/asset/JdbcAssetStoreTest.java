@@ -42,11 +42,11 @@ class JdbcAssetStoreTest {
             assertEquals(AT, read.createdAt());
             assertEquals(
                     1,
-                    store.page(TENANT, ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                    store.page(TENANT, ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
                             .records()
                             .size());
             assertTrue(
-                    store.page(new TenantId(UUID.randomUUID()), ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                    store.page(new TenantId(UUID.randomUUID()), ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
                             .records()
                             .isEmpty());
             assertTrue(store.find(new TenantId(UUID.randomUUID()), asset.id()).isEmpty());
@@ -65,12 +65,12 @@ class JdbcAssetStoreTest {
             store.create(asset(other, "edge-1", "sealed-3"));
             assertEquals(
                     1,
-                    store.page(TENANT, ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                    store.page(TENANT, ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
                             .records()
                             .size());
             assertEquals(
                     1,
-                    store.page(other, ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                    store.page(other, ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
                             .records()
                             .size());
         }

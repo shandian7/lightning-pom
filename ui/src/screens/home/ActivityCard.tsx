@@ -60,6 +60,7 @@ export function ActivityCard(props: { loading: boolean; entries: AuditEntry[] | 
         <ReadableTable<AuditEntry>
           tableId={ACTIVITY_TABLE_ID}
           tableUi={false}
+          cardView
           rowKey="seq"
           size="small"
           pagination={false}

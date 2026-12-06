@@ -358,7 +358,7 @@ class AlertRuleUseCasesTest {
         }
 
         @Override
-        public PageResult<AlertChannel> page(TenantId tenant, PageRequest request) {
+        public PageResult<AlertChannel> page(TenantId tenant, String query, PageRequest request) {
             return PageResult.of(List.of(), 0, request);
         }
 

@@ -13,6 +13,7 @@ import com.lightningpom.core.identity.BootstrapAdminAccount;
 import com.lightningpom.core.identity.LocalAuthentication;
 import com.lightningpom.core.identity.OperatorDisplayNameUseCase;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.AgentSessionCloser;
 import com.lightningpom.core.port.SessionRegistry;
@@ -232,6 +233,12 @@ public class IdentityConfiguration {
     @Bean
     OperatorDisplayNameUseCase operatorDisplayNameUseCase(UserStore users) {
         return new OperatorDisplayNameUseCase(users);
+    }
+
+    /** The same question for a whole page of rows, in one read rather than one per row. */
+    @Bean
+    UserDirectory userDirectory(UserStore users) {
+        return new UserDirectory(users);
     }
 
     /**

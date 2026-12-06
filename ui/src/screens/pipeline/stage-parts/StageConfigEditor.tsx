@@ -2,6 +2,7 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Input, Select, Space, Switch, Typography } from 'antd';
 import type { AssetView, PipelineStageConfig, PipelineStageWrite } from '../../../api/api';
 import { t } from '../../../i18n/i18n';
+import { FileRootSelect } from '../../../components/selectors/domainSelectors';
 import { JsonMapInput } from './common';
 import type { References } from './types';
 
@@ -143,14 +144,18 @@ export function StageConfigEditor(props: {
                 })
               }
             />
-            <Input
-              aria-label={t('pipelines.root')}
+            <FileRootSelect
+              agentId={target.agentId}
+              ariaLabel={t('pipelines.root')}
               placeholder={t('pipelines.root')}
-              value={target.rootId}
-              onChange={(event) =>
+              value={target.rootId === '' ? undefined : target.rootId}
+              initialOptions={
+                target.rootId !== '' ? [{ value: target.rootId, label: target.rootId }] : undefined
+              }
+              onChange={(rootId) =>
                 updateConfig(index, {
                   targets: targets.map((row, i) =>
-                    i === targetIndex ? { ...row, rootId: event.target.value } : row,
+                    i === targetIndex ? { ...row, rootId: String(rootId ?? '') } : row,
                   ),
                 })
               }

@@ -31,10 +31,10 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 ## Current baselines
 
 - Contract counts: tenant actions 55 / platform actions 4, menu buttons 34, tables **104**, audit verbs **185**.
-- Console tests: 110 test files; the case count is a reading from the run rather than a standing claim (631 on
+- Console tests: 116 test files; the case count is a reading from the run rather than a standing claim (646 on
   the last run, measured on 2026-12-06).
-- Console coverage: 72.83% lines, 69.05% functions, 64.19% branches and 71.58% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-06 after the tenant and permission-cache batch.
-- Console bundle: 3,194,648 bytes across 47 chunks; largest chunk 428,443 bytes. The 3.2 MB budget is the delivery-side ceiling in `BundleSizeInventoryTest` and this batch sits ~5 KB under it - the tenant switcher's server-side search and the self-service door state account for the growth; the shell CSS grew with the gate rework and its ceiling was re-measured with it.
+- Console coverage: 73.07% lines, 69.52% functions, 64.32% branches and 71.83% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-06 after the UX anti-pattern batch.
+- Console bundle: 3,211,875 bytes across 50 chunks; largest chunk 428,443 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,200,000 to 3,250,000 on 2026-12-06 when the UX anti-pattern batch (entity selectors and their per-domain wrappers, the enum vocabulary in both catalogues, the created-by/updated-by columns reading through `IdentifierText`) took the measurement to 3,211,875; vendor chunks are unchanged and the largest is still the antd-vendor pair.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence

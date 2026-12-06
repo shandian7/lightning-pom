@@ -116,6 +116,12 @@ export function bindingResourceTypeKey(resourceType: string): MessageKey {
   return `pipelines.binding.resourceType.${resourceType}` as MessageKey;
 }
 
+/** The picker's own invitation, phrased for the slot's resource type - the label beside it already names the
+ * type, so the box only has to say where the choice comes from. */
+export function bindingPickKey(resourceType: string): MessageKey {
+  return `pipelines.binding.pick.${resourceType}` as MessageKey;
+}
+
 /**
  * The colour language for every status-like token in the module - run status, stage status, chain event
  * state, queue state, notification status. One table so "is this good, bad, or in flight?" answers the same

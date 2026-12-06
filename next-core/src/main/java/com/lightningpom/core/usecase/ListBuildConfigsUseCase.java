@@ -31,8 +31,10 @@ public final class ListBuildConfigsUseCase {
     }
 
     /** One page, with SELF resolved to the configurations the caller created. */
-    public PageResult<BuildConfig> page(Principal caller, TenantId tenant, PageRequest request) {
+    public PageResult<BuildConfig> page(
+            Principal caller, TenantId tenant, String query, PageRequest request) {
         ResolvedScope scope = RoleBasedAuthorizer.requireRows(caller, ACTION, ResourceType.BUILD_CONFIG, tenant);
-        return configs.page(tenant, scope, caller.id(), request);
+        String needle = query == null || query.isBlank() ? null : query.trim();
+        return configs.page(tenant, scope, caller.id(), needle, request);
     }
 }

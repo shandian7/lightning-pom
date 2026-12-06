@@ -19,7 +19,10 @@ const ASSETS = fileURLToPath(
   new URL('../../next-control-plane/src/main/resources/static/assets', import.meta.url),
 );
 
-const BUDGET_TOTAL_BYTES = 3_200_000;
+// 3,200,000 -> 3,250,000 on 2026-12-06: measured 3,209,210 after the UX anti-pattern batch (the entity
+// selectors and their domain wrappers, the enum vocabulary in both catalogues, and the actor/id columns
+// reading through IdentifierText). Vendor chunks are unchanged; the largest is still the antd-vendor pair.
+const BUDGET_TOTAL_BYTES = 3_250_000;
 const BUDGET_CHUNK_BYTES = 600 * 1024;
 
 // The total is the trend ceiling; first paint is a different question. Sum the chunks the built

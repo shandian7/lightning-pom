@@ -1,4 +1,4 @@
-import { Button, Popconfirm, Space, Tag, Typography } from 'antd';
+import { Button, Popconfirm, Space, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import {
   resetMemberMfa,
@@ -7,6 +7,7 @@ import {
   type Failure,
   type Member,
 } from '../../api/api';
+import { IdentifierText } from '../../components/IdentifierText';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 
@@ -68,11 +69,7 @@ export function memberColumns(handlers: {
       dataIndex: 'id',
       key: 'id',
       width: 180,
-      render: (value: string) => (
-        <Typography.Text code copyable={{ text: value }}>
-          {value}
-        </Typography.Text>
-      ),
+      render: (value: string) => <IdentifierText id={value} copyable />,
     },
     {
       title: t('common.actions'),

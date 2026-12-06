@@ -118,12 +118,17 @@ public class JdbcAgentStore implements AgentStore {
     }
 
     @Override
-    public PageResult<AgentRecord> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+    public PageResult<AgentRecord> page(
+            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
         ScopeSql scoped = ScopeSql.of(scope, callerId, "id", null);
         String predicate = " FROM agent WHERE tenant_id = ? AND kind = 'AGENT' AND " + scoped.sql();
         List<Object> args = new ArrayList<>();
         args.add(tenant.toString());
         args.addAll(scoped.args());
+        if (query != null && !query.isBlank()) {
+            predicate += " AND name LIKE ?";
+            args.add("%" + query.trim() + "%");
+        }
         return PagedQuery.fetch(
                 jdbc,
                 "SELECT COUNT(*)" + predicate,

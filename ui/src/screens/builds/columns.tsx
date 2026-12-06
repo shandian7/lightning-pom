@@ -1,5 +1,6 @@
 import { Button, Popconfirm, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
+import { IdentifierText } from '../../components/IdentifierText';
 import { when } from '../../utils/time';
 import {
   repositoryUrl,
@@ -54,6 +55,9 @@ export function repositoryColumns(handlers: {
       dataIndex: 'createdBy',
       key: 'createdBy',
       width: 140,
+      render: (value: string, row: BuildRepositoryView) => (
+        <IdentifierText id={value} label={row.createdByName} />
+      ),
     },
     {
       title: t('common.actions'),

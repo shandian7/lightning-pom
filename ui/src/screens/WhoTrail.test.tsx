@@ -184,9 +184,11 @@ describe("the signed-in screen list of the account's own trail", () => {
       (row) => row.textContent,
     );
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain('identity.password.reset');
+    // The action column reads as the operator's language where a segment is known (`identity` -> 身份,
+    // `create` -> 创建) and keeps the unknown segments verbatim rather than dropping them.
+    expect(rows[0]).toContain('身份 · password · reset');
     expect(rows[0]).toContain('gone-id');
-    expect(rows[1]).toContain('identity.user.create');
+    expect(rows[1]).toContain('身份 · user · 创建');
     expect(rows[1]).toContain('Ann Admin');
   });
 

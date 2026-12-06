@@ -4,6 +4,8 @@ import { Alert, Button, Card, Drawer, Flex, Form, Space, Typography } from 'antd
 import type { TableProps } from 'antd';
 import { useCallback, useMemo, useState } from 'react';
 import { ReadableTable } from '../components/ReadableTable';
+import { EnumTag } from '../components/EnumTag';
+import { IdentifierText } from '../components/IdentifierText';
 import { LocalWriteFailure, useLocalWriteFailure } from '../components/LocalWriteFailure';
 import { useDirtyClose } from '../hooks/useDirtyClose';
 import {
@@ -136,7 +138,7 @@ export function ScriptsScreen(props: { report: Reporter }) {
         dataIndex: 'kind',
         key: 'kind',
         width: 110,
-        render: (value: ScriptView['kind']) => <Typography.Text code>{value}</Typography.Text>,
+        render: (value: ScriptView['kind']) => <EnumTag domain="scriptKind" value={value} />,
       },
       {
         title: t('scripts.description'),
@@ -151,7 +153,15 @@ export function ScriptsScreen(props: { report: Reporter }) {
         width: 180,
         render: when,
       },
-      { title: t('scripts.updatedBy'), dataIndex: 'updatedBy', key: 'updatedBy', width: 160 },
+      {
+        title: t('scripts.updatedBy'),
+        dataIndex: 'updatedBy',
+        key: 'updatedBy',
+        width: 160,
+        render: (value: string, row: ScriptView) => (
+          <IdentifierText id={value} label={row.updatedByName} />
+        ),
+      },
       {
         title: t('common.actions'),
         key: 'open',

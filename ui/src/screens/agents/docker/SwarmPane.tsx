@@ -13,7 +13,9 @@ import {
   type SwarmServiceView,
   type SwarmTaskView,
 } from '../../../api/api';
+import { EnumTag } from '../../../components/EnumTag';
 import type { Reporter } from '../../../components/FailureAlert';
+import { IdentifierText } from '../../../components/IdentifierText';
 import { ReadableTable } from '../../../components/ReadableTable';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
@@ -110,9 +112,14 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
       title: t('docker.swarm.column.state'),
       dataIndex: 'state',
       width: 120,
-      render: (state: string) => <Tag>{state}</Tag>,
+      render: (state: string) => <EnumTag domain="swarmNodeState" value={state} />,
     },
-    { title: t('docker.swarm.column.role'), dataIndex: 'role', width: 120 },
+    {
+      title: t('docker.swarm.column.role'),
+      dataIndex: 'role',
+      width: 120,
+      render: (role: string) => <EnumTag domain="swarmRole" value={role} />,
+    },
     {
       title: t('docker.swarm.column.availability'),
       dataIndex: 'availability',
@@ -180,10 +187,37 @@ export function SwarmPane(props: { agent: Agent; report: Reporter }) {
 
   const taskColumns: TableProps<SwarmTaskView>['columns'] = [
     { title: t('docker.swarm.column.name'), dataIndex: 'name', ellipsis: true },
-    { title: t('docker.swarm.column.service'), dataIndex: 'serviceId', ellipsis: true },
-    { title: t('docker.swarm.column.node'), dataIndex: 'nodeId', ellipsis: true },
+    {
+      title: t('docker.swarm.column.service'),
+      dataIndex: 'serviceId',
+      ellipsis: true,
+      render: (serviceId: string) => (
+        <IdentifierText
+          id={serviceId}
+          label={services?.find((service) => service.id === serviceId)?.name}
+          copyable
+        />
+      ),
+    },
+    {
+      title: t('docker.swarm.column.node'),
+      dataIndex: 'nodeId',
+      ellipsis: true,
+      render: (nodeId: string) => (
+        <IdentifierText
+          id={nodeId}
+          label={nodes?.find((node) => node.id === nodeId)?.name}
+          copyable
+        />
+      ),
+    },
     { title: t('docker.swarm.column.desiredState'), dataIndex: 'desiredState', width: 140 },
-    { title: t('docker.swarm.column.state'), dataIndex: 'state', width: 120 },
+    {
+      title: t('docker.swarm.column.state'),
+      dataIndex: 'state',
+      width: 120,
+      render: (state: string) => <EnumTag domain="swarmTaskState" value={state} />,
+    },
     {
       title: t('docker.containers.actions'),
       key: 'actions',

@@ -129,9 +129,12 @@ export async function listOwnTenants(
   size = DEFAULT_PAGE_SIZE,
   query = '',
 ): Promise<Page<TenantOption> | Failure> {
-  const base = pageUrl('/api/v1/tenants', current, size);
-  // The query rides the same URL shape; the assertion mirrors pageUrl's own widening of a known path.
-  const url = (query ? `${base}&q=${encodeURIComponent(query)}` : base) as ApiCallPath;
+  const base: string = pageUrl('/api/v1/tenants', current, size);
+  // The query rides the same URL shape; `pageUrl` omits the query entirely for the default first page,
+  // so the separator depends on what it actually returned rather than on the arguments.
+  const url = (
+    query ? `${base}${base.includes('?') ? '&' : '?'}q=${encodeURIComponent(query)}` : base
+  ) as ApiCallPath;
   const response = await call(url);
   if (isFailure(response)) {
     return response;

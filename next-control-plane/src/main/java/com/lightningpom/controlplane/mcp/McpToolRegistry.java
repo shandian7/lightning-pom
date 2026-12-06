@@ -58,8 +58,16 @@ public final class McpToolRegistry {
         register(
                 "list_assets",
                 "List assets in the caller's tenant",
-                schema(Map.of("current", integer("one-based page number"), "size", integer("page size")), List.of()),
-                args -> assets.page(caller(args), page(args)));
+                schema(
+                        Map.of(
+                                "current",
+                                integer("one-based page number"),
+                                "size",
+                                integer("page size"),
+                                "q",
+                                string("optional name fragment to search")),
+                        List.of()),
+                args -> assets.page(caller(args), query(args, "q"), page(args)));
         register(
                 "get_asset_detail",
                 "Read one asset by id",
@@ -68,8 +76,16 @@ public final class McpToolRegistry {
         register(
                 "list_scripts",
                 "List scripts in the caller's tenant",
-                schema(Map.of("current", integer("one-based page number"), "size", integer("page size")), List.of()),
-                args -> scripts.page(caller(args), page(args)));
+                schema(
+                        Map.of(
+                                "current",
+                                integer("one-based page number"),
+                                "size",
+                                integer("page size"),
+                                "q",
+                                string("optional name fragment to search")),
+                        List.of()),
+                args -> scripts.page(caller(args), query(args, "q"), page(args)));
         register(
                 "get_script",
                 "Read one script by id",
@@ -227,6 +243,15 @@ public final class McpToolRegistry {
 
     private static PageRequest page(Context context) {
         return PageRequest.of(number(context.args(), "current", 1), number(context.args(), "size", 20));
+    }
+
+    /** An optional search fragment: absent or blank means the unfiltered page. */
+    private static String query(Context context, String key) {
+        Object value = context.args().get(key);
+        if (!(value instanceof String text) || text.isBlank()) {
+            return null;
+        }
+        return text.trim();
     }
 
     private static String str(Context context, String key) {

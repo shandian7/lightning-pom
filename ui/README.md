@@ -13,7 +13,7 @@
 | 包管理 | pnpm | 用户 2026-11-07 拍 |
 | 界面语言 | **操作员选择并记住**：`localStorage` 一个键，默认中文，不告诉后端（`Principal` 没有 locale 位）；文案全进一套目录 | 用户 2026-11-08 拍，落地见 `T119` |
 | 后端那句 `error` | **加机器可读码、散文不翻译**：`code` 已随 `T118` 落地，英文散文原样显示 | 用户 2026-11-08 拍 |
-| 格式与 lint | **Biome 2.6**：`pnpm check` 一次跑 lint + 格式检查，接进 `-P standalone,ui-tests` 那扇门前端门;`useExhaustiveDependencies` 只保留"缺依赖"那一半（"多余依赖"是刻意的触发键，配置里关掉） | 用户 2026-11-10 拍;原选 ESLint+Prettier，因 typescript-eslint 8.72 拒绝 TypeScript 7.0 改为 Biome（`T166`） |
+| 格式与 lint | **Biome 2.6 + UX 反模式门禁**：`pnpm check` 一次跑 lint、格式检查和 `check-ux-antipatterns.mjs`（禁止手填内部 id、裸露 UUID、裸枚举 key），接进 `-P standalone,ui-tests` 那扇门前端门;`useExhaustiveDependencies` 只保留"缺依赖"那一半（"多余依赖"是刻意的触发键，配置里关掉） | 用户 2026-11-10 拍;原选 ESLint+Prettier，因 typescript-eslint 8.72 拒绝 TypeScript 7.0 改为 Biome（`T166`）；UX 门禁 2026-12-06 加入 |
 
 ## 跑起来
 
@@ -29,7 +29,7 @@ LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的口令' \
 cd ui && pnpm install && pnpm dev      # http://127.0.0.1:5173，/api 走同源代理
 pnpm build                             # 产物写进控制面的 static/ 槽，需要与源码一起提交
 pnpm typecheck
-pnpm check                             # Biome：lint + 格式检查（pnpm format 就地修格式）
+pnpm check                             # Biome：lint + 格式检查 + UX 反模式门禁（pnpm format 就地修格式）
 pnpm clone:check                       # jscpd：100 token / 5 行，重复行占比上限 2.8%（质量 profile 的一半，见 HANDOFF 台账 T315）
 ```
 

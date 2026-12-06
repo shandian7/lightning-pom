@@ -36,6 +36,7 @@ import {
   type PlatformTenantView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -216,22 +217,33 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
       render: (value: PipelineGrantDirection) => <Tag>{t(grantDirectionKey(value))}</Tag>,
     },
     {
+      // The name rides beside the id and is only ever read for a pair this grant already names; when the
+      // other side has not approved yet (or the definition is gone) the short id is what remains.
       title: t('pipelines.grants.counterparty'),
       dataIndex: 'counterpartyTenantId',
       key: 'counterpartyTenantId',
-      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+      width: 180,
+      render: (value: string, grant: PipelineGrantView) => (
+        <IdentifierText id={value} label={grant.counterpartyTenantName} />
+      ),
     },
     {
       title: t('pipelines.grants.upstream'),
       dataIndex: 'upstreamDefinitionId',
       key: 'upstreamDefinitionId',
-      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+      width: 220,
+      render: (value: string, grant: PipelineGrantView) => (
+        <IdentifierText id={value} label={grant.upstreamDefinitionName} />
+      ),
     },
     {
       title: t('pipelines.grants.downstream'),
       dataIndex: 'downstreamDefinitionId',
       key: 'downstreamDefinitionId',
-      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+      width: 220,
+      render: (value: string, grant: PipelineGrantView) => (
+        <IdentifierText id={value} label={grant.downstreamDefinitionName} />
+      ),
     },
     {
       title: t('pipelines.grants.scopes'),
@@ -393,6 +405,9 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
                   onChange={(value) => setCounterpartyTenantId(value)}
                 />
               ) : (
+                // A normal owner has no directory to pick from - tenant isolation is exactly what stops it -
+                // so this stays a typed id until the invite flow replaces it. The platform branch is a picker.
+                // ux-allow UX003: cross-tenant blind input required by tenant isolation for Role.OWNER
                 <Input
                   id="grant-counterparty"
                   value={counterpartyTenantId}

@@ -84,13 +84,13 @@ class JdbcScriptStoreTest {
             store.create(script(UUID.randomUUID(), other, "same", "echo", T0));
             assertEquals(
                     1,
-                    store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                    store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
                             .records()
                             .size(),
                     "another tenant may reuse the name");
             assertEquals(
                     1,
-                    store.page(other, ResolvedScope.all(), "caller", PageRequest.of(1, 200))
+                    store.page(other, ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
                             .records()
                             .size());
         }

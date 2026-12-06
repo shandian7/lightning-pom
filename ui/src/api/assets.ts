@@ -21,6 +21,7 @@ import {
   write,
   type Failure,
   type Page,
+  withQuery,
 } from './core';
 import type { ApiCallPath } from './routes';
 
@@ -60,8 +61,9 @@ export interface ProbeAnswer {
 export async function listAssets(
   current = 1,
   size = DEFAULT_PAGE_SIZE,
+  query?: string,
 ): Promise<Page<AssetView> | Failure> {
-  const response = await call(pageUrl('/api/v1/assets', current, size));
+  const response = await call(withQuery(pageUrl('/api/v1/assets', current, size), query));
   if (isFailure(response)) {
     return response;
   }

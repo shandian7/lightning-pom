@@ -1,3 +1,4 @@
+import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button, Form, Input, Popconfirm, Space, Typography } from 'antd';
@@ -104,7 +105,15 @@ export function RegistriesPane(props: { report: Reporter }) {
   const columns: TableProps<RegistryView>['columns'] = [
     { title: t('docker.registries.host'), dataIndex: 'host', ellipsis: true },
     { title: t('docker.registries.username'), dataIndex: 'username', ellipsis: true },
-    { title: t('docker.registries.createdBy'), dataIndex: 'createdBy', width: 160, ellipsis: true },
+    {
+      title: t('docker.registries.createdBy'),
+      dataIndex: 'createdBy',
+      width: 160,
+      ellipsis: true,
+      render: (value: string, row: RegistryView) => (
+        <IdentifierText id={value} label={row.createdByName} />
+      ),
+    },
     {
       title: t('docker.registries.createdAt'),
       dataIndex: 'createdAtEpochMillis',

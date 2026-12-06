@@ -387,8 +387,18 @@ class TerminalWebSocketHandlerTest {
     private AssetStore assetStore() {
         return new AssetStore() {
             @Override
-            public PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
-                return PageSlices.of(list(tenant), a -> scope.allows(a.id(), null, callerId), request);
+            public PageResult<Asset> page(
+                    TenantId tenant,
+                    ResolvedScope scope,
+                    String callerId,
+                    String query,
+                    PageRequest request) {
+                String needle = query == null ? null : query.toLowerCase();
+                return PageSlices.of(
+                        list(tenant),
+                        a -> scope.allows(a.id(), null, callerId)
+                                && (needle == null || a.name().toLowerCase().contains(needle)),
+                        request);
             }
 
             /** Not a port method: this is the double's own list, the one {@link #page} slices. */

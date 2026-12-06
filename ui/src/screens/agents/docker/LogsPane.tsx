@@ -1,7 +1,8 @@
-import { Alert, Button, Input, InputNumber, Space, Switch, Typography } from 'antd';
+import { Alert, Button, InputNumber, Space, Switch, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openLogStream, type Agent, type LogStreamEvent } from '../../../api/api';
 import type { Reporter } from '../../../components/FailureAlert';
+import { ContainerSelect } from '../../../components/selectors/domainSelectors';
 import { t } from '../../../i18n/i18n';
 
 /** The pane stops appending long before the DOM does: half a megabyte of log is more than a screen holds usefully. */
@@ -77,10 +78,13 @@ export function LogsPane(props: { agent: Agent; report: Reporter }) {
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
       <Space size={8} wrap>
         <Typography.Text>{t('docker.logs.container')}</Typography.Text>
-        <Input
+        <ContainerSelect
+          agentId={agent.id}
+          ariaLabel={t('docker.logs.container')}
           placeholder={t('docker.logs.containerPlaceholder')}
-          value={containerId}
-          onChange={(event) => setContainerId(event.target.value)}
+          value={containerId === '' ? undefined : containerId}
+          onChange={(next) => setContainerId(String(next ?? ''))}
+          allowClear
           style={{ width: 280 }}
           disabled={running}
         />

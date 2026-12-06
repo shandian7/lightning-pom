@@ -18,6 +18,7 @@ import {
   takeCsrfKey,
   type Failure,
   type Page,
+  withQuery,
 } from './core';
 
 /**
@@ -68,8 +69,9 @@ export interface AbortAnswer {
 export async function listAgents(
   current = 1,
   size = DEFAULT_PAGE_SIZE,
+  query?: string,
 ): Promise<Page<Agent> | Failure> {
-  const response = await call(pageUrl('/api/v1/agents', current, size));
+  const response = await call(withQuery(pageUrl('/api/v1/agents', current, size), query));
   if (isFailure(response)) {
     return response;
   }

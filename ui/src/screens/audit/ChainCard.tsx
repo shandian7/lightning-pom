@@ -27,6 +27,9 @@ import {
   type Failure,
 } from '../../api/api';
 import { when } from '../../utils/time';
+import { ActorName } from '../../components/ActorName';
+import { actionLabel } from '../../components/auditLabels';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -442,17 +445,22 @@ export function ChainCard(props: { report: Reporter }) {
       dataIndex: 'actor',
       key: 'actor',
       width: 150,
-      render: (value: string) =>
-        value.startsWith('mcp:') ? (
-          <Space size={4}>
-            <Tag color="purple">MCP</Tag>
-            <Typography.Text ellipsis>{value.slice(4)}</Typography.Text>
-          </Space>
-        ) : (
-          <Typography.Text ellipsis>{value}</Typography.Text>
-        ),
+      // The badge only says where the handle came from; the handle itself always goes through ActorName,
+      // so a long mcp: principal collapses like any other instead of printing its tail.
+      render: (value: string) => (
+        <Space size={4}>
+          {value.startsWith('mcp:') ? <Tag color="purple">MCP</Tag> : null}
+          <ActorName actor={value} />
+        </Space>
+      ),
     },
-    { title: t('chain.action'), dataIndex: 'action', key: 'action', width: 150 },
+    {
+      title: t('chain.action'),
+      dataIndex: 'action',
+      key: 'action',
+      width: 150,
+      render: (value: string) => actionLabel(value),
+    },
     {
       title: t('chain.target'),
       dataIndex: 'target',
@@ -616,9 +624,7 @@ export function ChainCard(props: { report: Reporter }) {
           expandedRowRender: (row) => (
             <Descriptions column={1} size="small">
               <Descriptions.Item label={t('chain.eventId')}>
-                <Typography.Text code copyable>
-                  {row.id}
-                </Typography.Text>
+                <IdentifierText id={row.id} copyable />
               </Descriptions.Item>
               <Descriptions.Item label={t('common.detail')}>
                 <Typography.Paragraph

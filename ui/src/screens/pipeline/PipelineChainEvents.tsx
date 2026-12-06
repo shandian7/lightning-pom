@@ -10,6 +10,7 @@ import {
   type PipelineChainEventView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -64,14 +65,16 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
       title: t('pipelines.chains.events.downstream'),
       dataIndex: 'downstreamRunId',
       key: 'downstreamRunId',
-      render: (runId: string | null, event: PipelineChainEventView) =>
-        runId ? (
+      // The link names the downstream pipeline when this tenant owns that definition. A grant-based chain
+      // points at a definition only the authorized projection may read, so there the run id stays as text.
+      render: (runId: string | null, event: PipelineChainEventView) => {
+        if (runId === null) return '—';
+        return (
           <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
-            {runId}
+            {event.downstreamPipelineName ?? <IdentifierText id={runId} />}
           </Typography.Link>
-        ) : (
-          '—'
-        ),
+        );
+      },
     },
     {
       title: t('pipelines.chains.events.attempts'),

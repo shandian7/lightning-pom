@@ -45,9 +45,12 @@ public interface AgentStore {
      * <p>AGENT has no owner column ({@code ResourceType.supportsSelf} is false), so SELF contributes
      * nothing here; CUSTOM ids are the agent ids.
      */
-    default PageResult<AgentRecord> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+    default PageResult<AgentRecord> page(
+            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
+        String needle = query == null ? null : query.toLowerCase();
         List<AgentRecord> visible = list(tenant).stream()
                 .filter(agent -> scope.allows(agent.id().value(), null, callerId))
+                .filter(agent -> needle == null || agent.name().toLowerCase().contains(needle))
                 .toList();
         int from = (int) Math.min(request.offset(), visible.size());
         int to = Math.min(from + request.size(), visible.size());

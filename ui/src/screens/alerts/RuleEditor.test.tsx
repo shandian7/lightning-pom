@@ -71,6 +71,34 @@ beforeEach(() => {
       if (String(url) === '/api/v1/csrf') {
         return json({ token: 't1', headerName: 'X-CSRF' });
       }
+      if (String(url).startsWith('/api/v1/tenants/members')) {
+        return json({
+          records: [
+            {
+              id: 'owner-1',
+              loginName: 'alice',
+              displayName: 'Alice',
+              roles: ['ADMIN'],
+              status: 'ACTIVE',
+              passwordChangeRequired: false,
+              mfaEnrolled: false,
+            },
+            {
+              id: 'owner-2',
+              loginName: 'bob',
+              displayName: 'Bob',
+              roles: ['OPERATOR'],
+              status: 'ACTIVE',
+              passwordChangeRequired: false,
+              mfaEnrolled: false,
+            },
+          ],
+          total: 2,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
+      }
       if (init?.method === 'PUT' || init?.method === 'POST') {
         return json({ error: 'version moved', code: 'CONFLICT' }, 409);
       }
@@ -95,16 +123,14 @@ describe('RuleEditor write failures', () => {
 
     const name = (await screen.findByLabelText('名称')) as HTMLInputElement;
     await waitFor(() => expect(name.value).toBe('agents stale'));
+    expect(await screen.findByText('Alice')).toBeTruthy();
     fireEvent.change(name, { target: { value: 'agents stale unsaved' } });
-    fireEvent.change(screen.getByLabelText('负责人 user id（逗号分隔）'), {
-      target: { value: 'owner-2' },
-    });
 
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
 
     expect(await screen.findByText('这个对象在你读取之后被人改过，刷新后再试')).toBeTruthy();
     expect(screen.getByDisplayValue('agents stale unsaved')).toBeTruthy();
-    expect(screen.getByDisplayValue('owner-2')).toBeTruthy();
+    expect(screen.getByText('Alice')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
     expect(slots.get('alerts.rule')?.mock.calls.every(([answer]) => answer === null)).toBe(true);

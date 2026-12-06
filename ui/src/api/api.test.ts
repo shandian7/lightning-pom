@@ -4,6 +4,7 @@ import {
   dispatchCommand,
   evictSession,
   isFailure,
+  listOwnTenants,
   pullFile,
   readLoginTenants,
   readSession,
@@ -62,6 +63,16 @@ describe('the call boundary', () => {
       tenants: [{ tenant: 'tenant-a', displayName: 'Tenant A', standalone: false }],
     });
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/login/tenants');
+  });
+
+  it('puts a tenant search on the first query parameter when the page defaults are omitted', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answered(200, { records: [], total: 0, size: 10, current: 1, pages: 0 }),
+    );
+
+    await listOwnTenants(1, 10, 'prod & qa');
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/tenants?q=prod%20%26%20qa');
   });
 
   it('classifies a call that got no answer at all as unreachable', async () => {

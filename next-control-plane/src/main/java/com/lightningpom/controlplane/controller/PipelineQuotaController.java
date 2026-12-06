@@ -1,6 +1,8 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.core.TenantId;
 import com.lightningpom.core.Uuids;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineConcurrencyPolicy;
@@ -9,6 +11,8 @@ import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ManagePipelineQuotaUseCase;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,10 +31,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class PipelineQuotaController {
 
     private final ManagePipelineQuotaUseCase quotas;
+    private final TenantStore tenants;
     private final Clock clock;
 
-    public PipelineQuotaController(ManagePipelineQuotaUseCase quotas, Clock clock) {
+    public PipelineQuotaController(ManagePipelineQuotaUseCase quotas, TenantStore tenants, Clock clock) {
         this.quotas = quotas;
+        this.tenants = tenants;
         this.clock = clock;
     }
 
@@ -55,12 +61,20 @@ public class PipelineQuotaController {
             @RequestParam(name = "state", required = false) PipelineQueueItem.State state,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
-        return quotas.queue(
-                        caller,
-                        tenantId == null ? null : Uuids.repository(tenantId),
-                        state,
-                        PageRequest.of(current, size))
-                .map(item -> view(item, clock.instant()));
+        PageResult<PipelineQueueItem> page = quotas.queue(
+                caller,
+                tenantId == null ? null : Uuids.repository(tenantId),
+                state,
+                PageRequest.of(current, size));
+        // One name read per distinct tenant on the page: the queue is a platform view across every tenant, so
+        // the column has to say which tenant it means rather than printing a uuid nobody can act on.
+        Map<UUID, String> tenantNames = new HashMap<>();
+        page.records().stream()
+                .map(PipelineQueueItem::tenantId)
+                .distinct()
+                .forEach(id -> tenants.displayNameOf(new TenantId(id)).ifPresent(name -> tenantNames.put(id, name)));
+        Instant now = clock.instant();
+        return page.map(item -> view(item, tenantNames.get(item.tenantId()), now));
     }
 
     @PostMapping("/queue/{queueItemId}/admit")
@@ -68,8 +82,9 @@ public class PipelineQuotaController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String queueItemId,
             @RequestBody QueueAction body) {
-        return view(
-                quotas.admit(caller, Uuids.repository(queueItemId), body.reason(), clock.instant()), clock.instant());
+        PipelineQueueItem admitted =
+                quotas.admit(caller, Uuids.repository(queueItemId), body.reason(), clock.instant());
+        return view(admitted, tenantName(admitted.tenantId()), clock.instant());
     }
 
     @PostMapping("/queue/{queueItemId}/expire")
@@ -77,8 +92,9 @@ public class PipelineQuotaController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String queueItemId,
             @RequestBody QueueAction body) {
-        return view(
-                quotas.expire(caller, Uuids.repository(queueItemId), body.reason(), clock.instant()), clock.instant());
+        PipelineQueueItem expired =
+                quotas.expire(caller, Uuids.repository(queueItemId), body.reason(), clock.instant());
+        return view(expired, tenantName(expired.tenantId()), clock.instant());
     }
 
     private static PolicyView view(PipelineConcurrencyPolicy policy) {
@@ -94,10 +110,16 @@ public class PipelineQuotaController {
                 policy.updatedAt().toEpochMilli());
     }
 
-    private static QueueItemView view(PipelineQueueItem item, Instant now) {
+    /** The registry's name for one tenant; null when no row answers, and the id stays what the operator reads. */
+    private String tenantName(UUID tenantId) {
+        return tenants.displayNameOf(new TenantId(tenantId)).orElse(null);
+    }
+
+    private static QueueItemView view(PipelineQueueItem item, String tenantName, Instant now) {
         return new QueueItemView(
                 item.id(),
                 item.tenantId(),
+                tenantName,
                 item.subjectType(),
                 item.subjectId(),
                 item.runId(),
@@ -123,9 +145,11 @@ public class PipelineQuotaController {
             String updatedBy,
             long updatedAtEpochMillis) {}
 
+    /** The registry's name rides beside the tenant id; absent when no row answers, and the id stays what is read. */
     public record QueueItemView(
             UUID id,
             UUID tenantId,
+            String tenantName,
             PipelineQueueItem.SubjectType subjectType,
             UUID subjectId,
             UUID runId,

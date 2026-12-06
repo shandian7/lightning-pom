@@ -55,7 +55,7 @@ class ListAgentsUseCaseTest {
         Principal foreign = new Principal("elsewhere-owner", new TenantId(UUID.randomUUID()), Set.of(Role.OWNER));
 
         AuthorizationException failure =
-                assertThrows(AuthorizationException.class, () -> useCase.page(foreign, home, PageRequest.of(1, 20)));
+                assertThrows(AuthorizationException.class, () -> useCase.page(foreign, home, null, PageRequest.of(1, 20)));
 
         assertTrue(failure.getMessage().contains("outside tenant"), failure.getMessage());
         assertEquals(0, store.lookups, "a refusal that still read the tenant's fleet is a leak with a 403 on it");
@@ -71,13 +71,13 @@ class ListAgentsUseCaseTest {
         store.add(elsewhere, "edge-abroad");
 
         assertTrue(
-                useCase.page(principal(home, Role.OWNER), home, PageRequest.of(1, 20))
+                useCase.page(principal(home, Role.OWNER), home, null, PageRequest.of(1, 20))
                         .records()
                         .isEmpty(),
                 "the store holds a machine, but not one belonging to the tenant asked about");
         assertEquals(
                 1,
-                useCase.page(principal(elsewhere, Role.OWNER), elsewhere, PageRequest.of(1, 20))
+                useCase.page(principal(elsewhere, Role.OWNER), elsewhere, null, PageRequest.of(1, 20))
                         .records()
                         .size(),
                 "and it is visible from the side it lives on");
@@ -92,7 +92,7 @@ class ListAgentsUseCaseTest {
         store.add(home, "edge-home");
 
         for (Role role : Role.values()) {
-            List<AgentRecord> fleet = useCase.page(principal(home, role), home, PageRequest.of(1, 20))
+            List<AgentRecord> fleet = useCase.page(principal(home, role), home, null, PageRequest.of(1, 20))
                     .records();
             assertEquals(1, fleet.size(), role.name());
             assertEquals("edge-home", fleet.getFirst().name(), role.name());

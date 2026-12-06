@@ -595,6 +595,19 @@ export function pageUrl(base: string, current: number, size: number): ApiCallPat
   ) as ApiCallPath;
 }
 
+/**
+ * Adds the optional search fragment to a paged read. A blank query is no query at all, so an unfiltered
+ * page keeps the exact same path it always had.
+ */
+export function withQuery(path: ApiCallPath, query?: string): ApiCallPath {
+  const needle = query?.trim();
+  if (needle === undefined || needle === '') {
+    return path;
+  }
+  const separator = String(path).includes('?') ? '&' : '?';
+  return `${path}${separator}q=${encodeURIComponent(needle)}` as ApiCallPath;
+}
+
 export async function noContent(response: Response | Failure): Promise<true | Failure> {
   if (isFailure(response)) {
     return response;

@@ -14,6 +14,7 @@ import {
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { ReadableTable } from '../../components/ReadableTable';
+import { IdentifierText } from '../../components/IdentifierText';
 import {
   createScriptTrigger,
   isFailure,
@@ -158,7 +159,16 @@ export function TriggersPanel(props: { script: ScriptView; report: Reporter }) {
       width: 140,
       render: (value: string) => <Typography.Text code>{value}…</Typography.Text>,
     },
-    { title: t('scripts.triggers.agent'), dataIndex: 'agentId', key: 'agentId', width: 200 },
+    {
+      title: t('scripts.triggers.agent'),
+      dataIndex: 'agentId',
+      key: 'agentId',
+      width: 200,
+      render: (id: string) => (
+        <IdentifierText id={id} label={agents?.find((agent) => agent.id === id)?.name} copyable />
+      ),
+    },
+    // ux-allow UX005: StateTag renders the translated trigger state
     {
       title: t('common.status'),
       dataIndex: 'state',

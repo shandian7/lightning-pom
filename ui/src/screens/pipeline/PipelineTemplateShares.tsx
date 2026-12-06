@@ -34,6 +34,7 @@ import {
   type PlatformTenantView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -117,6 +118,9 @@ export function ShareTemplateModal(props: {
             aria-label={t('pipelines.shares.grantee')}
           />
         ) : (
+          // No cross-tenant directory exists for a normal owner, so the recipient stays a manual id until
+          // the invite flow lands. The platform branch above is the picker.
+          // ux-allow UX003: a Role.OWNER cannot enumerate tenants, so this id is typed until the invite flow replaces it
           <Input
             value={granteeTenantId}
             onChange={(event) => setGranteeTenantId(event.target.value)}
@@ -202,24 +206,20 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
       title: t('pipelines.shares.template'),
       dataIndex: 'templateId',
       key: 'templateId',
-      // The whole id, not a prefix: a cross-tenant identifier is something the operator copies into a
-      // ticket or a request, and eight characters of it cannot be pasted anywhere it matters.
-      render: (value: string) => (
-        <Typography.Text code copyable={{ text: value }} style={{ wordBreak: 'break-all' }}>
-          {value}
-        </Typography.Text>
+      // The template's name leads; the id stays one hover and one click away for the ticket it gets quoted in.
+      render: (value: string, row: PipelineTemplateShareView) => (
+        <IdentifierText id={value} label={row.templateName} copyable />
       ),
     },
     {
       title: t('pipelines.shares.counterparty'),
       key: 'counterparty',
       render: (_: unknown, row: PipelineTemplateShareView) => {
-        const tenant = direction === 'INBOUND' ? row.tenantId : row.granteeTenantId;
-        return (
-          <Typography.Text code copyable={{ text: tenant }} style={{ wordBreak: 'break-all' }}>
-            {tenant}
-          </Typography.Text>
-        );
+        // Whoever the other side is, the name leads when this deployment knows it.
+        const inbound = direction === 'INBOUND';
+        const tenant = inbound ? row.tenantId : row.granteeTenantId;
+        const name = inbound ? row.tenantName : row.granteeTenantName;
+        return <IdentifierText id={tenant} label={name} copyable />;
       },
     },
     {

@@ -15,7 +15,7 @@ export const scriptsZh = {
   'scripts.charts.title': '脚本类型',
   'scripts.charts.kind': '脚本按类型分布',
   'scripts.explainer':
-    '脚本正文按你写的样子保存。SHELL 交给 sh -c 执行；ARGV 一行一个参数、按向量派发，不经过 shell。执行时才展开 ${name} 占位符，正文本身不改。密钥用「占位名=资产 id」指向口令型资产，明文只在那一次派发里出现；命令结果只回摘要与字节数，没有输出正文。',
+    '脚本正文按你写的样子保存。SHELL 交给 sh -c 执行；ARGV 一行一个参数、按向量派发，不经过 shell。执行时才展开 ${name} 占位符，正文本身不改。密钥通过占位名关联口令型资产，明文只在那一次派发里出现；命令结果只回摘要与字节数，没有输出正文。',
   'scripts.kind': '类型',
   'scripts.kind.shell': 'Shell 正文',
   'scripts.kind.argv': 'ARGV 向量',
@@ -57,10 +57,12 @@ export const scriptsZh = {
   'scripts.variablesHint':
     '正文里写 ${name}，执行时按这里的值展开；每个值都会按 shell 单引号转义，未提供的占位符由控制面点名拒绝。',
   'scripts.variablesExample': '例如 target=api-1',
-  'scripts.secretRefs': '密钥（每行 占位名=资产 id，可空）',
+  'scripts.secretRefs': '密钥（可选）',
   'scripts.secretRefsHint':
     '只接受口令型资产：控制面按租户解密，明文只进这一次派发，不落库也不入链；私钥型资产会被点名拒绝，同名占位符也会被拒绝。',
-  'scripts.secretRefsExample': '例如 token=3f2a…（资产 id）',
+  'scripts.secretName': '占位名',
+  'scripts.secretAsset': '选择口令资产',
+  'scripts.addSecret': '添加密钥引用',
   'scripts.timeout': '超时（毫秒，上限 600000）',
   'scripts.needTimeout': '要给一个超时',
   'scripts.timeoutRange': '超时要在 1 到 600000 毫秒之间',

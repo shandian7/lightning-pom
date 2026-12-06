@@ -164,11 +164,13 @@ describe('the Swarm tab', () => {
       </GrantAll>,
     );
 
-    await screen.findByText('edge-1');
+    // The node is named twice on purpose - once by the nodes table and once by the tasks table - so
+    // assert both rather than the first hit; a tasks table that stops naming its node must fail here.
+    expect(await screen.findAllByText('edge-1')).toHaveLength(2);
     expect(screen.getByText('10.0.0.1:2377')).toBeTruthy();
     expect(screen.getByText('nginx:1.27')).toBeTruthy();
     expect(screen.getByText('web.1')).toBeTruthy();
-    expect(screen.getByText('READY')).toBeTruthy();
+    expect(screen.getByText('就绪')).toBeTruthy();
     expect(screen.getAllByText('RUNNING').length).toBeGreaterThan(0);
   });
 
@@ -199,8 +201,9 @@ describe('the Swarm tab', () => {
       </GrantAll>,
     );
 
-    // One refused route does not blank the other two: the services table still shows its row.
-    await screen.findByText('web');
+    // One refused route does not blank the other two: the services table still shows its row, and the
+    // tasks table names the same service.
+    expect(await screen.findAllByText('web')).toHaveLength(2);
     expect(screen.getByText('nginx:1.27')).toBeTruthy();
     await waitFor(() => expect(document.querySelector('.lp-inline-failures')).not.toBeNull());
 
@@ -236,7 +239,7 @@ describe('the Swarm tab', () => {
         <SwarmPane agent={AGENT} report={report} />
       </GrantAll>,
     );
-    await screen.findByText('web');
+    expect(await screen.findAllByText('web')).toHaveLength(2);
 
     fireEvent.click(at(screen.getAllByRole('button', { name: /删\s*除/ }), 1));
     const dialog = await screen.findByRole('dialog');
@@ -275,7 +278,7 @@ describe('the Swarm tab', () => {
         <SwarmPane agent={AGENT} report={report} />
       </GrantAll>,
     );
-    await screen.findByText('edge-1');
+    expect(await screen.findAllByText('edge-1')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: /初始化\s*集群/ }));
     const dialog = await screen.findByRole('dialog');
@@ -313,7 +316,7 @@ describe('the Swarm tab', () => {
         <SwarmPane agent={AGENT} report={report} />
       </GrantAll>,
     );
-    await screen.findByText('web');
+    expect(await screen.findAllByText('web')).toHaveLength(2);
 
     fireEvent.click(at(screen.getAllByRole('button', { name: /日\s*志/ }), 0));
     await screen.findByText('first line', { exact: false });

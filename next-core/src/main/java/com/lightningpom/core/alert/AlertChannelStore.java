@@ -9,7 +9,8 @@ import java.util.UUID;
 /** The tenant-scoped channel rows. Names are unique per tenant; a changed config replaces the whole row. */
 public interface AlertChannelStore {
 
-    PageResult<AlertChannel> page(TenantId tenant, PageRequest request);
+    /** @param query a name fragment to match, or null for the unfiltered page */
+    PageResult<AlertChannel> page(TenantId tenant, String query, PageRequest request);
 
     Optional<AlertChannel> find(TenantId tenant, UUID id);
 

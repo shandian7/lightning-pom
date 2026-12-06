@@ -51,6 +51,7 @@ const SHARD_NAMESPACES: Record<string, readonly string[]> = {
     'reconnect',
     'shell',
     'chart',
+    'enum',
   ],
   screensZh: ['home', 'system', 'mcp', 'kb'],
   agentsZh: ['agents', 'services', 'batch', 'enroll', 'revoke'],

@@ -1,5 +1,5 @@
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { Button, Flex, Popconfirm, Space, Tag, Typography } from 'antd';
+import { Button, Flex, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
   type AgentUpgradeTarget,
   type Failure,
 } from '../../api/api';
+import { EnumTag } from '../../components/EnumTag';
 import type { Reporter } from '../../components/FailureAlert';
 import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -102,9 +103,11 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
       dataIndex: 'status',
       key: 'status',
       render: (status: string) => (
-        <Tag color={status === 'SUCCEEDED' ? 'green' : status === 'FAILED' ? 'red' : 'blue'}>
-          {status}
-        </Tag>
+        <EnumTag
+          domain="upgradeStatus"
+          value={status}
+          color={status === 'SUCCEEDED' ? 'green' : status === 'FAILED' ? 'red' : 'blue'}
+        />
       ),
     },
     { title: t('system.agentUpgrade.detail'), dataIndex: 'detail', key: 'detail', ellipsis: true },

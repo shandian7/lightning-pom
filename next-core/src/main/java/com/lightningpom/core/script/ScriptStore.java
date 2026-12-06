@@ -20,7 +20,9 @@ public interface ScriptStore {
      * so the owner column is {@code created_by}; CUSTOM ids are script ids. The JDBC adapter pages in
      * SQL; an adapter without a database uses {@link com.lightningpom.core.page.PageSlices#of}.
      */
-    PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request);
+    /** @param query a name fragment to match, or null for the unfiltered page */
+    PageResult<Script> page(
+            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request);
 
     Optional<Script> find(TenantId tenant, UUID id);
 

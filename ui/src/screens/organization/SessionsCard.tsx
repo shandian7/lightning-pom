@@ -1,5 +1,6 @@
 import { ClockCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Flex, Popconfirm, Space, Typography } from 'antd';
+import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
@@ -80,11 +81,7 @@ export function SessionsCard(props: { report: Reporter }) {
       dataIndex: 'id',
       key: 'id',
       width: 180,
-      render: (value: string) => (
-        <Typography.Text code copyable={{ text: value }}>
-          {value}
-        </Typography.Text>
-      ),
+      render: (value: string) => <IdentifierText id={value} copyable />,
     },
     {
       title: t('org.sessions.createdAt'),

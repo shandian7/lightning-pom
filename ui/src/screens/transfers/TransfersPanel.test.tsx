@@ -96,7 +96,8 @@ describe('the machine transfer ledger', () => {
   it('renders the ledger rows and reads the first page', async () => {
     renderPanel();
 
-    expect(await screen.findByText('IN_FLIGHT')).not.toBeNull();
+    // The state column reads through EnumTag (`enum.transferState.*`), not the raw backend key.
+    expect(await screen.findByText('传输中')).not.toBeNull();
     expect(screen.getByText('推出去')).not.toBeNull();
     expect(screen.getByText('40 / 100')).not.toBeNull();
     // Page 1 at the default size is the bare collection, with no query string.
@@ -105,7 +106,7 @@ describe('the machine transfer ledger', () => {
 
   it('asks for page 2 when the pager moves, because the page is part of the refresh subject', async () => {
     renderPanel();
-    await screen.findByText('IN_FLIGHT');
+    await screen.findByText('传输中');
 
     // The ledger polls while a transfer is in flight; a synchronous click keeps the poll from racing the
     // pager's state update.
@@ -199,7 +200,7 @@ describe('the machine transfer ledger', () => {
 
   it('cancels through the confirm and sends the typed reason', async () => {
     renderPanel();
-    await screen.findByText('IN_FLIGHT');
+    await screen.findByText('传输中');
 
     fireEvent.change(screen.getByPlaceholderText('取消原因（可空，进审计链）'), {
       target: { value: 'stop' },

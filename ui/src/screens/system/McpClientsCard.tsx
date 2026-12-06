@@ -1,5 +1,6 @@
 import { Button, Form, Input, Modal, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
+import { EnumTag } from '../../components/EnumTag';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
@@ -99,7 +100,12 @@ export function McpClientsCard(props: { report: Reporter }) {
   const columns: TableProps<McpClientView>['columns'] = [
     { title: t('mcp.column.name'), dataIndex: 'name', ellipsis: true },
     { title: t('mcp.column.clientId'), dataIndex: 'clientId', ellipsis: true },
-    { title: t('mcp.column.role'), dataIndex: 'role', width: 110 },
+    {
+      title: t('mcp.column.role'),
+      dataIndex: 'role',
+      width: 110,
+      render: (role: string) => <EnumTag domain="mcpRole" value={role} />,
+    },
     { title: t('mcp.column.tokenPrefix'), dataIndex: 'tokenPrefix', width: 140 },
     {
       title: t('mcp.column.lastUsed'),

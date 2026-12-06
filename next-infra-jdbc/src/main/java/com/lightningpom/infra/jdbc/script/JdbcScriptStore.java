@@ -44,12 +44,17 @@ public class JdbcScriptStore implements ScriptStore {
     private static final String SELECT_ALL = "SELECT " + COLUMNS + " FROM script WHERE tenant_id = ? ORDER BY name";
 
     @Override
-    public PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+    public PageResult<Script> page(
+            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
         ScopeSql scoped = ScopeSql.of(scope, callerId, "id", "created_by");
         String predicate = " FROM script WHERE tenant_id = ? AND " + scoped.sql();
         List<Object> args = new ArrayList<>();
         args.add(tenant.toString());
         args.addAll(scoped.args());
+        if (query != null && !query.isBlank()) {
+            predicate += " AND name LIKE ?";
+            args.add("%" + query.trim() + "%");
+        }
         return PagedQuery.fetch(
                 jdbc,
                 "SELECT COUNT(*)" + predicate,

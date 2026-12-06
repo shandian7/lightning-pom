@@ -1,6 +1,8 @@
 import { PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Empty, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Modal, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
+import { EnumTag } from '../../components/EnumTag';
+import { IdentifierText } from '../../components/IdentifierText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelBuildRelease,
@@ -348,14 +350,19 @@ export function ReleasePanel(props: {
       key: 'agentId',
       render: (id: string) => agentName(id),
     },
-    { title: t('builds.release.root'), dataIndex: 'rootId', key: 'rootId' },
+    {
+      title: t('builds.release.root'),
+      dataIndex: 'rootId',
+      key: 'rootId',
+      render: (rootId: string) => <IdentifierText id={rootId} copyable />,
+    },
     { title: t('builds.release.path'), dataIndex: 'targetPath', key: 'targetPath' },
     {
       title: t('builds.release.status'),
       dataIndex: 'status',
       key: 'status',
       render: (status: BuildReleaseTargetView['status']) => (
-        <Tag color={RELEASE_STATUS_COLOR[status]}>{status}</Tag>
+        <EnumTag domain="releaseStatus" value={status} color={RELEASE_STATUS_COLOR[status]} />
       ),
     },
     {
@@ -386,7 +393,7 @@ export function ReleasePanel(props: {
       key: 'status',
       width: 110,
       render: (status: BuildReleaseView['status']) => (
-        <Tag color={RELEASE_STATUS_COLOR[status]}>{status}</Tag>
+        <EnumTag domain="releaseStatus" value={status} />
       ),
     },
     {

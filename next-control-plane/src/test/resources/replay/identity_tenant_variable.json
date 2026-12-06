@@ -9,12 +9,12 @@
       "secret" : false
     },
     "status" : 200,
-    "shape" : [ "$.key:string", "$.secret:boolean", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
+    "shape" : [ "$.key:string", "$.secret:boolean", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.updatedByName:string" ]
   }, {
     "method" : "GET",
     "path" : "/api/v1/tenant-variables",
     "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].key:string", "$.records[].secret:boolean", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.size:number", "$.total:number" ]
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].key:string", "$.records[].secret:boolean", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.records[].updatedByName:string", "$.size:number", "$.total:number" ]
   }, {
     "method" : "DELETE",
     "path" : "/api/v1/tenant-variables/REPLAY_VAR",

@@ -36,6 +36,7 @@ import {
   type PipelineGrantView,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -544,14 +545,16 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
             title: t('pipelines.chains.events.downstream'),
             dataIndex: 'downstreamRunId',
             key: 'downstreamRunId',
-            render: (runId: string | null, event: PipelineChainEventView) =>
-              runId ? (
+            // The link names the downstream pipeline when this tenant owns that definition; a grant-based
+            // chain keeps the run id, which only the authorized projection may replace with a name.
+            render: (runId: string | null, event: PipelineChainEventView) => {
+              if (runId === null) return '—';
+              return (
                 <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
-                  {runId}
+                  {event.downstreamPipelineName ?? <IdentifierText id={runId} />}
                 </Typography.Link>
-              ) : (
-                '—'
-              ),
+              );
+            },
           },
           {
             title: t('pipelines.chains.events.attempts'),

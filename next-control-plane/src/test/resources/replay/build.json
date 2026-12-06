@@ -12,6 +12,7 @@
         "$.records:array",
         "$.records[].createdAtEpochMillis:number",
         "$.records[].createdBy:string",
+        "$.records[].createdByName:null",
         "$.records[].id:string",
         "$.records[].kind:string",
         "$.records[].svnDepth:null",

@@ -1542,7 +1542,12 @@ class BuildReleaseRunnerTest {
         }
 
         @Override
-        public PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        public PageResult<Script> page(
+                    TenantId tenant,
+                    ResolvedScope scope,
+                    String callerId,
+                    String query,
+                    PageRequest request) {
             return PageSlices.of(
                     list(tenant), script -> scope.allows(script.id(), script.createdBy(), callerId), request);
         }
@@ -1593,7 +1598,12 @@ class BuildReleaseRunnerTest {
     private static final class Assets implements AssetStore {
 
         @Override
-        public PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        public PageResult<Asset> page(
+                    TenantId tenant,
+                    ResolvedScope scope,
+                    String callerId,
+                    String query,
+                    PageRequest request) {
             return PageSlices.of(List.of(), asset -> scope.allows(asset.id(), null, callerId), request);
         }
 

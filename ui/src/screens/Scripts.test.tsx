@@ -58,8 +58,10 @@ const SCRIPT = {
   defaultArgs: '',
   createdAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
   createdBy: 'u-1',
+  createdByName: 'Ann Admin',
   updatedAtEpochMillis: Date.parse('2026-11-11T09:00:00Z'),
   updatedBy: 'u-1',
+  updatedByName: 'Ann Admin',
 };
 
 const AGENT = {
@@ -80,6 +82,28 @@ describe('the script library', () => {
       if (url === '/api/v1/scripts') {
         reads += 1;
         return answered(403, { error: 'principal may not READ_SCRIPTS', code: 'FORBIDDEN' });
+      }
+      if (url.startsWith('/api/v1/assets')) {
+        return answered(200, {
+          records: [
+            {
+              id: 'asset-1',
+              name: 'deploy-key',
+              host: 'git.example',
+              port: 22,
+              username: 'deploy',
+              authType: 'PASSWORD',
+              hostKeyFingerprint: null,
+              remark: null,
+              createdAtEpochMillis: 0,
+              updatedAtEpochMillis: 0,
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
       }
       return answered(404, {});
     };
@@ -110,6 +134,28 @@ describe('the script library', () => {
       if (url === '/api/v1/scripts/s-1' && init?.method === 'PUT') {
         putBody = String(init.body);
         return answered(200, { ...SCRIPT, name: 'deploy-2' });
+      }
+      if (url.startsWith('/api/v1/assets')) {
+        return answered(200, {
+          records: [
+            {
+              id: 'asset-1',
+              name: 'deploy-key',
+              host: 'git.example',
+              port: 22,
+              username: 'deploy',
+              authType: 'PASSWORD',
+              hostKeyFingerprint: null,
+              remark: null,
+              createdAtEpochMillis: 0,
+              updatedAtEpochMillis: 0,
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
       }
       return answered(404, {});
     };
@@ -153,6 +199,28 @@ describe('the script library', () => {
         putBody = String(init.body);
         return answered(200, argvScript);
       }
+      if (url.startsWith('/api/v1/assets')) {
+        return answered(200, {
+          records: [
+            {
+              id: 'asset-1',
+              name: 'deploy-key',
+              host: 'git.example',
+              port: 22,
+              username: 'deploy',
+              authType: 'PASSWORD',
+              hostKeyFingerprint: null,
+              remark: null,
+              createdAtEpochMillis: 0,
+              updatedAtEpochMillis: 0,
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
+      }
       return answered(404, {});
     };
     const { report } = reporter();
@@ -163,9 +231,9 @@ describe('the script library', () => {
       </GrantAll>,
     );
     await screen.findByText('deploy');
-    // The roster renders the kind as `code`; the script-kind chart's data table repeats the same word as
-    // plain text, so an unscoped query would find both.
-    expect(screen.getByText('ARGV', { selector: 'code' })).toBeTruthy();
+    // The roster renders the kind through EnumTag (`enum.scriptKind.*`), while the chart's data table still
+    // spells the raw backend key - so the translated label is the roster's own.
+    expect(screen.getByText('ARGV 参数')).toBeTruthy();
 
     await userEvent.setup().click(screen.getByRole('button', { name: /详\s*情/ }));
     await screen.findByRole('button', { name: /返\s*回\s*脚\s*本\s*库/ });
@@ -231,6 +299,28 @@ describe('the script library', () => {
           finishedAtEpochMillis: 1_700_000_001_000,
           events: [],
         });
+      if (url.startsWith('/api/v1/assets')) {
+        return answered(200, {
+          records: [
+            {
+              id: 'asset-1',
+              name: 'deploy-key',
+              host: 'git.example',
+              port: 22,
+              username: 'deploy',
+              authType: 'PASSWORD',
+              hostKeyFingerprint: null,
+              remark: null,
+              createdAtEpochMillis: 0,
+              updatedAtEpochMillis: 0,
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
+      }
       return answered(404, {});
     };
     const { report } = reporter();
@@ -298,6 +388,28 @@ describe('the script library', () => {
           events: [],
         });
       }
+      if (url.startsWith('/api/v1/assets')) {
+        return answered(200, {
+          records: [
+            {
+              id: 'asset-1',
+              name: 'deploy-key',
+              host: 'git.example',
+              port: 22,
+              username: 'deploy',
+              authType: 'PASSWORD',
+              hostKeyFingerprint: null,
+              remark: null,
+              createdAtEpochMillis: 0,
+              updatedAtEpochMillis: 0,
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
+      }
       return answered(404, {});
     };
     const { report } = reporter();
@@ -325,9 +437,11 @@ describe('the script library', () => {
     fireEvent.click(within(agentOptions).getByTitle('edge-1'));
 
     await userEvent.setup().type(screen.getByPlaceholderText('例如 target=api-1'), 'target=api-1');
-    await userEvent
-      .setup()
-      .type(screen.getByPlaceholderText('例如 token=3f2a…（资产 id）'), 'token=asset-1');
+    await userEvent.setup().click(screen.getByRole('button', { name: /添加密钥引用/ }));
+    await userEvent.setup().type(screen.getByRole('textbox', { name: '占位名' }), 'token');
+    const assetPicker = screen.getByRole('combobox', { name: '选择口令资产' });
+    fireEvent.mouseDown(assetPicker.closest('.ant-select-selector') ?? assetPicker);
+    fireEvent.click(await screen.findByText('deploy-key'));
     await userEvent.setup().click(screen.getByRole('button', { name: /执\s*行\s*脚\s*本/ }));
 
     await screen.findByText('已成功');
@@ -350,6 +464,28 @@ describe('the script library', () => {
       }
       if (url === '/api/v1/scripts' && init?.method === 'POST') {
         return answered(409, { error: 'name taken', code: 'NAME_TAKEN' });
+      }
+      if (url.startsWith('/api/v1/assets')) {
+        return answered(200, {
+          records: [
+            {
+              id: 'asset-1',
+              name: 'deploy-key',
+              host: 'git.example',
+              port: 22,
+              username: 'deploy',
+              authType: 'PASSWORD',
+              hostKeyFingerprint: null,
+              remark: null,
+              createdAtEpochMillis: 0,
+              updatedAtEpochMillis: 0,
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
       }
       return answered(404, {});
     };
@@ -379,6 +515,28 @@ describe('the script library', () => {
     handler = async (url) => {
       if (url === '/api/v1/scripts') {
         return answered(200, { records: [], total: 0, size: 20, current: 1, pages: 0 });
+      }
+      if (url.startsWith('/api/v1/assets')) {
+        return answered(200, {
+          records: [
+            {
+              id: 'asset-1',
+              name: 'deploy-key',
+              host: 'git.example',
+              port: 22,
+              username: 'deploy',
+              authType: 'PASSWORD',
+              hostKeyFingerprint: null,
+              remark: null,
+              createdAtEpochMillis: 0,
+              updatedAtEpochMillis: 0,
+            },
+          ],
+          total: 1,
+          size: 20,
+          current: 1,
+          pages: 1,
+        });
       }
       return answered(404, {});
     };

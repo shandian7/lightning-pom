@@ -62,8 +62,13 @@ class BundleSizeInventoryTest {
      * the per-screen empty/failure states became their own modules, each a lazy chunk. The growth sits in
      * those screen chunks; the vendor chunks are unchanged and the largest chunk is still the antd-vendor
      * pair, at 425,197 bytes.
+     *
+     * <p>3,200,000 -> 3,250,000 on 2026-12-06: measured 3,209,210 after the UX anti-pattern batch - the entity
+     * selectors and their per-domain wrappers became lazy chunks, the enum vocabulary joined both
+     * catalogues, and the created-by/updated-by columns render through IdentifierText. The vendor chunks are
+     * unchanged and the largest chunk is still the antd-vendor pair, at 428,443 bytes.
      */
-    private static final long JS_CEILING = 3_200_000L;
+    private static final long JS_CEILING = 3_250_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before

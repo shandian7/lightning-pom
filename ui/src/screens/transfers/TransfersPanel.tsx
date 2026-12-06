@@ -20,6 +20,7 @@ import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import { IdentifierText } from '../../components/IdentifierText';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -229,9 +230,7 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
             expandedRowRender: (row) => (
               <Descriptions column={1} size="small">
                 <Descriptions.Item label={t('ledger.transferId')}>
-                  <Typography.Text code copyable>
-                    {row.transferId}
-                  </Typography.Text>
+                  <IdentifierText id={row.transferId} copyable />
                 </Descriptions.Item>
                 <Descriptions.Item label={t('ledger.pathDigest')}>
                   <Typography.Text code>{row.pathDigest}</Typography.Text>
@@ -255,13 +254,19 @@ export function TransfersPanel(props: { agentId: string; report: Reporter }) {
       </Card>
 
       <PushCard
+        agentId={agentId}
         fileList={fileList}
         onFileListChange={setFileList}
         pushed={pushed}
         pushing={pushing}
         onPush={(values) => void onPush(values)}
       />
-      <PullCard pulled={pulled} pulling={pulling} onPull={(values) => void onPull(values)} />
+      <PullCard
+        agentId={agentId}
+        pulled={pulled}
+        pulling={pulling}
+        onPull={(values) => void onPull(values)}
+      />
     </>
   );
 }

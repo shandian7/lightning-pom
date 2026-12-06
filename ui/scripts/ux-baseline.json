@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "file": "src/screens/pipeline/i18n/messages-en.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.counterparty",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-en.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.counterpartyHint",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-en.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.downstream",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-en.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.remoteHint",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-en.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.remoteSide",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-en.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.upstream",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-en.ts",
+      "rule": "UX001",
+      "field": "pipelines.shares.grantee",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-zh.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.counterparty",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-zh.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.counterpartyHint",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-zh.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.downstream",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-zh.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.remoteHint",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-zh.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.remoteSide",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-zh.ts",
+      "rule": "UX001",
+      "field": "pipelines.grants.upstream",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    },
+    {
+      "file": "src/screens/pipeline/i18n/messages-zh.ts",
+      "rule": "UX001",
+      "field": "pipelines.shares.grantee",
+      "reason": "legacy UX debt, remove when the site is cleaned up"
+    }
+  ]
+}

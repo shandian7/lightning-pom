@@ -252,6 +252,8 @@ migration	V148	mcp_call_audit
 migration	V149	mcp_clients
 migration	V15	terminal_ticket
 migration	V150	knowledge_base
+migration	V151	tenant_visibility
+migration	V152	permission_version
 migration	V16	audit_action_check
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
@@ -497,6 +499,7 @@ route	GET /api/v1/tenant-variables
 route	GET /api/v1/tenants	
 route	GET /api/v1/tenants/members	
 route	GET /api/v1/tenants/members/former	
+route	GET /api/v1/tenants/self-serve	
 route	GET /api/v1/updates/check	
 route	GET /api/v1/updates/jobs	
 route	GET /api/v1/updates/jobs/{id}	

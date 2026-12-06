@@ -6,8 +6,12 @@ export const meEn = {
 
   signIn: 'Sign in',
   'signIn.tenant': 'Tenant',
+  'signIn.tenantStandalone': 'Standalone',
   'signIn.loginName': 'Login name',
   'signIn.password': 'Password',
+  'signIn.capsLock': 'Caps Lock is on; the password will be typed in capitals',
+  'signIn.submit': 'Enter the console',
+  'signIn.forgotHint': 'Forgot the password? Ask an administrator of this deployment to reset it.',
   'signIn.needLoginName': 'Enter a login name',
   'signIn.needPassword': 'Enter a password',
   'signIn.codeTitle': 'Enter the code',

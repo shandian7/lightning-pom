@@ -22,7 +22,6 @@ describe('the console menu', () => {
       '租户与成员',
       '系统',
       '升级',
-      '我的账号',
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }

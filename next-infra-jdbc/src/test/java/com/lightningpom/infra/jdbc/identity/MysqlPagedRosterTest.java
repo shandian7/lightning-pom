@@ -97,7 +97,7 @@ class MysqlPagedRosterTest {
         assertEquals(
                 Set.of(Role.OPERATOR, Role.OBSERVER), first.records().getFirst().roles());
 
-        PageResult<UserStore.Membership> memberships = store.pageMembershipsOf(alice, new PageRequest(1, 20));
+        PageResult<UserStore.Membership> memberships = store.pageMembershipsOf(alice, new PageRequest(1, 20), "");
         assertEquals(1, memberships.total(), "alice belongs to exactly the tenant this test created");
         assertEquals(
                 Set.of(Role.OPERATOR, Role.OBSERVER),

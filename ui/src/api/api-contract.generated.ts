@@ -162,6 +162,7 @@ export const API_ROUTES = [
   'GET /api/v1/tenants',
   'GET /api/v1/tenants/members',
   'GET /api/v1/tenants/members/former',
+  'GET /api/v1/tenants/self-serve',
   'GET /api/v1/updates/check',
   'GET /api/v1/updates/jobs',
   'GET /api/v1/updates/jobs/{id}',
@@ -1601,6 +1602,7 @@ export const API_RECORD_FIELDS = {
   'LoginTenantView': [
     'tenant',
     'displayName',
+    'standalone',
   ],
   'LoginTenantsView': [
     'tenants',
@@ -1695,6 +1697,7 @@ export const API_RECORD_FIELDS = {
     'mfaEnrolled',
     'mfaEnrollmentRequired',
     'mfaVerifyRequired',
+    'displayName',
   ],
   'OpsAgentView': [
     'id',
@@ -2802,6 +2805,12 @@ export const API_RECORD_FIELDS = {
     'current',
     'status',
   ],
+  'TenantSelfServeView': [
+    'enabled',
+    'maxCount',
+    'tenantCount',
+    'blocked',
+  ],
   'TenantVariableDeleted': [
     'key',
     'removed',
@@ -3600,6 +3609,7 @@ export const API_RECORD_TYPES = {
   'LoginTenantView': {
     'tenant': 'string',
     'displayName': 'string',
+    'standalone': 'boolean',
   },
   'LoginTenantsView': {
     'tenants': 'array',
@@ -3694,6 +3704,7 @@ export const API_RECORD_TYPES = {
     'mfaEnrolled': 'boolean',
     'mfaEnrollmentRequired': 'boolean',
     'mfaVerifyRequired': 'boolean',
+    'displayName': 'string',
   },
   'OpsAgentView': {
     'id': 'string',
@@ -4800,6 +4811,12 @@ export const API_RECORD_TYPES = {
     'roles': 'array',
     'current': 'boolean',
     'status': 'string',
+  },
+  'TenantSelfServeView': {
+    'enabled': 'boolean',
+    'maxCount': 'number',
+    'tenantCount': 'number',
+    'blocked': 'boolean',
   },
   'TenantVariableDeleted': {
     'key': 'string',

@@ -118,6 +118,12 @@ function Console(props: {
   // title, and every screen used to share the console's one name. The locale re-runs this so a language
   // switch never leaves a stale title behind.
   useEffect(() => {
+    // Before a session there is no screen to name: the tab still defaults to home, and titling the
+    // sign-in gate "首页 · LightningPom 控制台" reads as a routing bug in the browser chrome.
+    if (screen.stage !== 'signedIn') {
+      document.title = t('app.title');
+      return;
+    }
     let titleKey: MessageKey = TAB_TITLE[tab];
     if (tab === 'pipelines') {
       const segments = routeFromHash(hash);
@@ -135,7 +141,7 @@ function Console(props: {
       }
     }
     document.title = `${t(titleKey)} · ${t('app.title')}`;
-  }, [tab, hash, props.locale]);
+  }, [tab, hash, props.locale, screen.stage]);
 
   const clearFailures = machine.clearFailures;
   const onSelectTab = useCallback(

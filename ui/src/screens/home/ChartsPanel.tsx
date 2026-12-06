@@ -1,7 +1,7 @@
 import { Button, Card, Col, Empty, Row, Skeleton, Typography } from 'antd';
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { AgentLabel, AlertSummary, OpsSummary, UsageView } from '../../api/api';
-import { t } from '../../i18n/i18n';
+import { t, type MessageKey } from '../../i18n/i18n';
 import { activeAgentsOf } from './model';
 import { Pending } from './Pending';
 
@@ -42,11 +42,22 @@ function LazyChart(props: { children: ReactNode }) {
   );
 }
 
-function UnreadOrChart(props: { loading: boolean; hasData: boolean; children: ReactNode }) {
+function UnreadOrChart(props: {
+  loading: boolean;
+  hasData: boolean;
+  /** A next-step link under the empty answer, so a cold start reads as guidance, not a dead end. */
+  guide?: { key: string; href: string };
+  children: ReactNode;
+}) {
   if (!props.hasData) {
     return (
       <Pending loading={props.loading} rows={6}>
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
+        <div className="lp-chart-empty">
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('home.unread')} />
+          {props.guide === undefined ? null : (
+            <a href={props.guide.href}>{t(props.guide.key as MessageKey)}</a>
+          )}
+        </div>
       </Pending>
     );
   }
@@ -66,22 +77,26 @@ export function ChartsPanel(props: {
   return (
     <>
       <Card
+        className="lp-section-gap"
         title={t('home.trend.title')}
-        style={{ marginTop: 'var(--lp-space-4)' }}
         extra={
           <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
             {t('home.trend.explainer')}
           </Typography.Text>
         }
       >
-        <UnreadOrChart loading={props.loading} hasData={props.usage !== null}>
+        <UnreadOrChart
+          loading={props.loading}
+          hasData={props.usage !== null}
+          guide={{ key: 'home.chart.guide.trend', href: '#/builds' }}
+        >
           {props.usage === null ? null : (
             <TrendChart timeline={props.usage.timeline} days={props.windowDays} />
           )}
         </UnreadOrChart>
       </Card>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 'var(--lp-space-4)' }}>
+      <Row gutter={[16, 16]} className="lp-section-gap">
         <Col xs={24} lg={12}>
           <Card
             title={t('home.fleet.title')}
@@ -91,14 +106,22 @@ export function ChartsPanel(props: {
               </Button>
             }
           >
-            <UnreadOrChart loading={props.loading} hasData={props.labels !== null}>
+            <UnreadOrChart
+              loading={props.loading}
+              hasData={props.labels !== null}
+              guide={{ key: 'home.chart.guide.fleet', href: '#/agents' }}
+            >
               {props.labels === null ? null : <FleetByLabelChart labels={props.labels} />}
             </UnreadOrChart>
           </Card>
         </Col>
         <Col xs={24} lg={12}>
           <Card title={t('home.heartbeat.title')}>
-            <UnreadOrChart loading={props.loading} hasData={props.summary !== null}>
+            <UnreadOrChart
+              loading={props.loading}
+              hasData={props.summary !== null}
+              guide={{ key: 'home.chart.guide.heartbeat', href: '#/agents' }}
+            >
               {props.summary === null ? null : (
                 <HeartbeatChart
                   counts={{
@@ -114,7 +137,7 @@ export function ChartsPanel(props: {
         </Col>
       </Row>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 'var(--lp-space-4)' }}>
+      <Row gutter={[16, 16]} className="lp-section-gap">
         <Col xs={24} lg={12}>
           <Card
             title={t('home.alerts.title')}
@@ -124,7 +147,11 @@ export function ChartsPanel(props: {
               </Button>
             }
           >
-            <UnreadOrChart loading={props.loading} hasData={props.alertSummary !== null}>
+            <UnreadOrChart
+              loading={props.loading}
+              hasData={props.alertSummary !== null}
+              guide={{ key: 'home.chart.guide.alerts', href: '#/alerts/rules' }}
+            >
               {props.alertSummary === null ? null : (
                 <AlertSeverityChart counts={props.alertSummary.rules.bySeverity} />
               )}
@@ -140,7 +167,11 @@ export function ChartsPanel(props: {
               </Button>
             }
           >
-            <UnreadOrChart loading={props.loading} hasData={props.alertSummary !== null}>
+            <UnreadOrChart
+              loading={props.loading}
+              hasData={props.alertSummary !== null}
+              guide={{ key: 'home.chart.guide.deliveries', href: '#/alerts/channels' }}
+            >
               {props.alertSummary === null ? null : (
                 <DeliveryStatusChart counts={props.alertSummary.deliveries.byStatus} />
               )}

@@ -172,6 +172,16 @@ class TenantScopeInventoryTest {
                 "the single platform_admin_guard row is installation-wide and serialises the last-admin check"
                         + " with every grant/revoke; it carries no tenant dimension by design");
         out.put(
+                "JdbcPlatformAdminStore.BUMP_VERSIONS_FOR_USER",
+                "the version lives on tenant_member_rbac rows of one account across every tenant they stand"
+                        + " in: the platform-admin flag is part of each of those snapshots, so a change must move"
+                        + " all of them at once - there is no single tenant this statement could be scoped to");
+        out.put(
+                "JdbcTenantStore.UPDATE_VISIBILITY",
+                "the tenant row's own listing switch; the write only ever names the id it was handed, and the"
+                        + " right to flip it is checked before the statement runs (self-service ceiling or"
+                        + " platform governance), so it cannot retarget another tenant's row");
+        out.put(
                 "JdbcTransferLedger.COLLECT",
                 "the expired-row collector is deliberately fleet-wide: a row"
                         + " nobody has reported on inside the window has stopped being evidence for its own tenant too,"
@@ -468,6 +478,20 @@ class TenantScopeInventoryTest {
                 "the paged half of the same chooser question: the tenant ids come from the caller's own"
                         + " membership rows, so binding a tenant would be binding the answer; the page is cut on"
                         + " distinct tenants and each returned row carries its own tenant");
+        out.put(
+                "JdbcUserStore.SELECT_MEMBERSHIP_TENANTS_BY_NAME",
+                "the name-filtered half of that chooser: the tenant comes from the caller's own membership"
+                        + " rows (EXISTS against app_membership) and the display name only narrows which of them"
+                        + " are listed - the account id is still the sole outer predicate, so the filter cannot"
+                        + " reach a tenant the caller did not join");
+        out.put(
+                "JdbcUserStore.COUNT_MEMBERSHIPS_OF_BY_NAME",
+                "the total for that same filtered chooser; same EXISTS shape, same argument");
+        out.put(
+                "JdbcTenantStore.SELECT_VISIBILITY",
+                "a listing switch looked up by the tenant's own id - the login directory filters hidden"
+                        + " tenants before offering them, and the platform list carries the value; the id is the"
+                        + " key being read, so there is no second copy of it to bind");
         out.put(
                 "JdbcUserStore.COUNT_MEMBERSHIPS_OF",
                 "the exact total of that same chooser list; keyed by the account id alone because the tenants"

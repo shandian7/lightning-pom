@@ -5,6 +5,17 @@ export const commonEn = {
   'nav.alerts': 'Alerts',
   'app.title': 'LightningPom Console',
   'app.subtitle': 'Operator interface',
+  'app.tagline':
+    'A self-hosted operations platform: one control plane for machines, scripts, builds and alerts.',
+  'app.gateArt':
+    'An isometric drawing of the LightningPom architecture: the control plane at the upper right, holding sessions to the machine rack and to the independent build runner; the build bay at the lower left and the operator console below.',
+  // Station labels are roles in the system, not module names.
+  'app.station.console': 'Console',
+  'app.station.machines': 'Machines',
+  'app.station.builds': 'Builds',
+  'app.signinHint': 'Sign in to manage machines, scripts and builds.',
+  'app.station.plane': 'Control plane',
+  'app.station.audit': 'Audit',
   'app.loadingScreen': 'Loading this screen…',
   'app.checkingSession': 'Confirming the current session…',
   'app.theme.light': 'Light',
@@ -15,6 +26,9 @@ export const commonEn = {
   'nav.skipToContent': 'Skip to main content',
   'nav.drawerTitle': 'Navigation menu',
   'nav.resize': 'Resize navigation',
+  'nav.collapseRail': 'Collapse navigation',
+  'nav.expandRail': 'Expand navigation',
+  'nav.account': 'My account',
   'nav.upgrades': 'Upgrades',
   'nav.group.ops': 'Machines & monitoring',
   'nav.group.delivery': 'Build & delivery',
@@ -40,8 +54,8 @@ export const commonEn = {
   'common.delete': 'Delete',
   'common.undo': 'Undo',
   'common.redo': 'Redo',
-  'common.readAt': 'Read at {at}',
-  'common.readStale': 'May be stale: read at {at}',
+  'common.readAt': 'Data as of {at}',
+  'common.readStale': 'May be stale · data as of {at}',
   'common.name': 'Name',
   'common.version': 'Version',
   'common.status': 'State',
@@ -116,6 +130,9 @@ export const commonEn = {
   'failure.tag.system': 'System',
   'failure.hint.signIn': 'Sign in again; if you just changed your password, use the new one.',
   'failure.hint.csrf': 'Submit once more; you do not need to sign in again.',
+  'failure.tag.tenantSuspended': 'Tenant suspended',
+  'failure.hint.tenantSuspended':
+    'This tenant has been suspended: switch to another active tenant, or sign out and contact the platform administrator of this deployment.',
   'failure.hint.passwordChange': 'Change the password before using anything else.',
   'failure.hint.wrongPassword':
     'Enter the current password again; repeated failures trigger sign-in throttling.',
@@ -283,6 +300,7 @@ export const commonEn = {
   'failure.code.notDispatchable': 'This is not a dispatchable machine (it is a build runner)',
   'failure.code.terminalTicketExpired':
     'The terminal ticket is invalid or expired; open the terminal again',
+  'failure.code.tenantSuspended': 'The tenant is suspended.',
   'failure.code.conflict': 'This object changed after you read it; reload and try again',
   'failure.code.partialOperation':
     'The extraction or compression only partly completed; files already written to the host cannot be rolled back automatically, so check the target directory first.',

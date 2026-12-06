@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.security;
 
+import com.lightningpom.controlplane.config.ErrorContractHandlers;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.security.PermissionContext;
@@ -23,6 +24,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * tenant_member_rbac marker exists; assignment/revocation writes that marker, so a deliberately cleared
  * member gets an empty snapshot and is denied. The fallback is the upgrade window for memberships the old
  * surface has not mirrored yet, never a permanent authorization path.
+ *
+ * <p>Suspended tenants are refused here (403 TENANT_SUSPENDED) except on the narrow recovery routes, and
+ * suspension also ends what is already open: {@code SetTenantStatusUseCase} closes the tenant's terminal
+ * websockets, its agent command sockets and every operator session row in the same move. Execution points
+ * that sit outside this filter are checked against the status too - the build/release runners and the
+ * pipeline cron scheduler refuse to start new work for a suspended tenant, so a suspend cannot be bypassed
+ * by a request that only those paths serve. The remaining long-lived surfaces (AI SSE streams included) end
+ * at their own client disconnect or idle timeout, and each of their requests passes this filter first.
  */
 public final class PermissionContextFilter extends OncePerRequestFilter {
 
@@ -43,10 +52,7 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
             snapshot = resolver.resolve(caller.tenant(), caller.userId().toString());
             if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED && !snapshot.platformAdmin()) {
                 if (!isRecoveryRoute(request)) {
-                    response.setStatus(403);
-                    response.setContentType("application/json");
-                    response.getWriter()
-                            .write("{\"error\":\"this tenant is suspended\",\"code\":\"TENANT_SUSPENDED\"}");
+                    ErrorContractHandlers.writeTenantSuspended(response);
                     return;
                 }
                 // The caller may probe the session, list their tenants, switch to an ACTIVE one, refresh CSRF

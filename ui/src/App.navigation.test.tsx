@@ -18,6 +18,7 @@ const PRINCIPAL = {
   mfaEnrolled: false,
   mfaEnrollmentRequired: false,
   mfaVerifyRequired: false,
+  displayName: 'Lightning 操作员',
 };
 
 function answered(status: number, body: object): Response {
@@ -68,6 +69,13 @@ const consoleSession = async (url: string): Promise<Response> => {
   }
   if (url === '/api/v1/agents') {
     return answered(200, { records: [], truncated: false, total: 0 });
+  }
+  // The rail's ambient dots: no firing alerts, no pending upgrades.
+  if (url.startsWith('/api/v1/alert-events')) {
+    return answered(200, { records: [], total: 0, size: 50, current: 1, pages: 0 });
+  }
+  if (url.startsWith('/api/v1/ops/upgrades')) {
+    return answered(200, []);
   }
   return answered(404, {});
 };

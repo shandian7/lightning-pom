@@ -15,6 +15,12 @@ spring:
     # and chosen from this URL alone: jdbc:sqlite: (standalone default), jdbc:mysql:// (cluster default,
     # see application-cluster.yml) and jdbc:postgresql:// (override LIGHTNINGPOM_DB_DRIVER with
     # org.postgresql.Driver there). FlywayMigrator reads the vendor from the connection, never from here.
+    #
+    # The default is RELATIVE to the process working directory: the same checkout launched from its root
+    # and from next-control-plane/ opens two different files (root lightningpom.db vs
+    # next-control-plane/lightningpom.db). To pin one database regardless of how the node is started -
+    # IDEA run config, mvn spring-boot:run -pl ..., a dist script - give it an absolute path:
+    #   LIGHTNINGPOM_DB=jdbc:sqlite:/srv/lightningpom/data/lightningpom.db
     url: ${LIGHTNINGPOM_DB:jdbc:sqlite:lightningpom.db}
     # One writer: the audit chain treats a concurrent append as a conflict to retry, and SQLite would
     # otherwise surface SQLITE_BUSY depending on scheduling.
@@ -297,6 +303,12 @@ lightningpom:
   # as the only default, with the browser's last-used tenant still offered by the sign-in card.
   login:
     tenants: []
+  # Self-service tenant creation (the rail's "create" door): the switch defaults to today's behaviour and the
+  # ceiling defaults to none. The platform channel (/api/v1/platform/tenants) founds tenants without either.
+  tenants:
+    self-serve:
+      enabled: ${LIGHTNINGPOM_TENANTS_SELF_SERVE_ENABLED:true}
+      max-count: ${LIGHTNINGPOM_TENANTS_SELF_SERVE_MAX_COUNT:0}
 
 ---
 

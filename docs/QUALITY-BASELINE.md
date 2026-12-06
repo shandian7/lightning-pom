@@ -31,10 +31,10 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 ## Current baselines
 
 - Contract counts: tenant actions 55 / platform actions 4, menu buttons 34, tables **104**, audit verbs **185**.
-- Console tests: 108 test files; the case count is a reading from the run rather than a standing claim (617 on
-  the last run, measured on 2026-12-05).
-- Console coverage: 72.32% lines, 68.5% functions, 63.96% branches and 71.08% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-05 after the knowledge-base slice.
-- Console bundle: 3,151,706 bytes across 47 chunks; largest chunk 428,423 bytes. The 3.2 MB budget now matches the delivery-side ceiling in `BundleSizeInventoryTest`; the knowledge-base bench added ~6 KB to the system tab.
+- Console tests: 110 test files; the case count is a reading from the run rather than a standing claim (631 on
+  the last run, measured on 2026-12-06).
+- Console coverage: 72.83% lines, 69.05% functions, 64.19% branches and 71.58% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-06 after the tenant and permission-cache batch.
+- Console bundle: 3,194,648 bytes across 47 chunks; largest chunk 428,443 bytes. The 3.2 MB budget is the delivery-side ceiling in `BundleSizeInventoryTest` and this batch sits ~5 KB under it - the tenant switcher's server-side search and the self-service door state account for the growth; the shell CSS grew with the gate rework and its ceiling was re-measured with it.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence

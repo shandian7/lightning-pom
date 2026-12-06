@@ -14,6 +14,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.identity.TenantVisibility;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -130,7 +131,11 @@ class AuditAnchorSchedulerTest {
 
     private static TenantRecord tenant(String id) {
         return new TenantRecord(
-                TenantId.parse(id), "tenant-" + id.substring(id.length() - 2), TenantStatus.ACTIVE, NOW);
+                TenantId.parse(id),
+                "tenant-" + id.substring(id.length() - 2),
+                TenantStatus.ACTIVE,
+                TenantVisibility.PUBLIC,
+                NOW);
     }
 
     private static TenantStore tenants(TenantRecord... records) {

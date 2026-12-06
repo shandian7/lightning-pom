@@ -54,6 +54,10 @@ public class ErrorContractHandlers implements AuthenticationEntryPoint, AccessDe
      */
     public static final String DENIED_BY_CHAIN = "this session may not do that here";
 
+    /** The tenant the caller stands in has been suspended; the client should offer switching to another
+     *  ACTIVE tenant (or signing out), not retry this one. */
+    public static final String TENANT_SUSPENDED = "this tenant is suspended";
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Override
@@ -70,6 +74,11 @@ public class ErrorContractHandlers implements AuthenticationEntryPoint, AccessDe
                 HttpStatus.FORBIDDEN,
                 exception instanceof CsrfException ? CSRF_REQUIRED : DENIED_BY_CHAIN,
                 exception instanceof CsrfException ? "CSRF_REQUIRED" : "FORBIDDEN");
+    }
+
+    /** Writes the suspended-tenant refusal through the same ErrorView shape as every other error path. */
+    public static void writeTenantSuspended(HttpServletResponse response) throws IOException {
+        write(response, HttpStatus.FORBIDDEN, TENANT_SUSPENDED, "TENANT_SUSPENDED");
     }
 
     private static void write(HttpServletResponse response, HttpStatus status, String message, String code)

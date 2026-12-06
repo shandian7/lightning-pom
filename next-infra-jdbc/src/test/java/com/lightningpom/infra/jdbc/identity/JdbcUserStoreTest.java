@@ -755,12 +755,73 @@ class JdbcUserStoreTest {
                     UserAccount.local(alice, "alice", "Alice", "h", at), first, Set.of(Role.OPERATOR, Role.OWNER), at);
             store.addMembership(alice, second, Set.of(Role.OBSERVER), at);
 
-            PageResult<UserStore.Membership> page = store.pageMembershipsOf(alice, new PageRequest(1, 1));
+            PageResult<UserStore.Membership> page = store.pageMembershipsOf(alice, new PageRequest(1, 1), "");
 
             assertEquals(2, page.total(), "one row per tenant, not per role");
             assertEquals(first, page.records().getFirst().tenant());
             assertEquals(
                     Set.of(Role.OPERATOR, Role.OWNER), page.records().getFirst().roles());
+        }
+    }
+
+    @Test
+    void aMembershipPageFiltersOnTenantNameAndEscapesWildcards(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("memberships-filter.db"))) {
+            JdbcUserStore store = new JdbcUserStore(fixture.jdbc());
+            UUID alice = UUID.randomUUID();
+            TenantId acme = new TenantId(UUID.fromString("00000000-0000-0000-0000-00000000000a"));
+            TenantId other = new TenantId(UUID.fromString("00000000-0000-0000-0000-00000000000b"));
+            store.save(UserAccount.local(alice, "alice", "Alice", "h", at), acme, Set.of(Role.OPERATOR), at);
+            store.addMembership(alice, other, Set.of(Role.OBSERVER), at);
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant (id, display_name, created_at_epoch_millis) VALUES (?, ?, ?)",
+                            acme.toString(),
+                            "Acme %prod",
+                            at.toEpochMilli());
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant (id, display_name, created_at_epoch_millis) VALUES (?, ?, ?)",
+                            other.toString(),
+                            "Other",
+                            at.toEpochMilli());
+
+            PageResult<UserStore.Membership> hit = store.pageMembershipsOf(alice, new PageRequest(1, 20), "acme");
+            assertEquals(1, hit.total(), "the name matches case-insensitively and narrows the page");
+            assertEquals(acme, hit.records().getFirst().tenant());
+
+            PageResult<UserStore.Membership> literal = store.pageMembershipsOf(alice, new PageRequest(1, 20), "%prod");
+            assertEquals(1, literal.total(), "a wildcard in the term is text to match, not a pattern");
+
+            PageResult<UserStore.Membership> loneWildcard = store.pageMembershipsOf(alice, new PageRequest(1, 20), "_");
+            assertEquals(0, loneWildcard.total(), "no tenant name contains an underscore");
+        }
+    }
+
+    @Test
+    void aMembershipWriteBumpsThePairVersion(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("membership-version.db"))) {
+            JdbcUserStore store = new JdbcUserStore(fixture.jdbc());
+            UUID alice = UUID.randomUUID();
+            TenantId first = new TenantId(UUID.fromString("00000000-0000-0000-0000-00000000000a"));
+            store.save(UserAccount.local(alice, "alice", "Alice", "h", at), first, Set.of(Role.OPERATOR), at);
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant_member_rbac (tenant_id, user_id, marked_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?)",
+                            first.toString(),
+                            alice.toString(),
+                            at.toEpochMilli());
+
+            store.bumpPermissionVersion(first, alice);
+            assertEquals(
+                    1L,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT version FROM tenant_member_rbac WHERE tenant_id = ? AND user_id = ?",
+                                    Long.class,
+                                    first.toString(),
+                                    alice.toString()));
         }
     }
 }

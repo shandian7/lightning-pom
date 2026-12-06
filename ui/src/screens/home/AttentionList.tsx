@@ -1,4 +1,3 @@
-import { CheckCircleOutlined } from '@ant-design/icons';
 import { Card, Skeleton, Typography } from 'antd';
 import { t } from '../../i18n/i18n';
 import type { AlertSummary, AuditHealth, OpsSummary } from '../../api/api';
@@ -114,12 +113,33 @@ export function AttentionList(props: {
     props.readFailures.alertSummary !== undefined ||
     props.readFailures.chain !== undefined;
 
+  // Anything an operator must act on - errors, warnings, and pending deliveries waiting on them. The
+  // "no rules enabled" hint is not one of these: it belongs in the healthy line's own wording.
+  const blocking = attention.filter(
+    (item) => item.severity !== 'info' || item.key === 'pending-deliveries',
+  );
+
+  const firstReadPending =
+    props.loading && props.summary === null && props.alertSummary === null && props.chain === null;
+
+  if (!incomplete && !firstReadPending && blocking.length === 0) {
+    const noRules = props.alertSummary !== null && props.alertSummary.rules.enabled === 0;
+    return (
+      <div className="lp-attention-bar" role="status">
+        <span className="lp-attention-dot lp-attention-dot--ok" aria-hidden="true" />
+        <span>
+          {noRules ? t('home.attention.clearLineNoRules') : t('home.attention.clearLine')}
+        </span>
+        <a className="lp-attention-bar-action" href="#/alerts/rules">
+          {t('home.attention.clearAction')}
+        </a>
+      </div>
+    );
+  }
+
   return (
     <Card className="lp-attention-card" title={t('home.attention.title')}>
-      {props.loading &&
-      props.summary === null &&
-      props.alertSummary === null &&
-      props.chain === null ? (
+      {firstReadPending ? (
         <Skeleton active title={false} paragraph={{ rows: 2 }} />
       ) : (
         <>
@@ -142,12 +162,7 @@ export function AttentionList(props: {
                 </a>
               ))}
             </div>
-          ) : incomplete ? null : (
-            <div className="lp-attention-clear">
-              <CheckCircleOutlined />
-              {t('home.attention.none')}
-            </div>
-          )}
+          ) : null}
         </>
       )}
     </Card>

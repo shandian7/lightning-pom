@@ -13,9 +13,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** JDBC half of PermissionResolver. Every query is scoped by the caller's tenant and user. */
+/**
+ * JDBC half of PermissionResolver. Every query is scoped by the caller's tenant and user.
+ *
+ * <p>The snapshot is cached per (tenant,user) against the pair's {@code tenant_member_rbac.version}: a read
+ * costs one small indexed lookup, and a write bumps the version inside the same unit of work, so the next
+ * request misses and rebuilds. Version comparison - not time or node-local knowledge - is what makes the
+ * cache safe on a cluster too: another node holding an older copy simply reads a newer version and rebuilds.
+ * Pairs with no marker row (nothing dynamic to manage) are never cached, and the map ages entries out after
+ * {@link #TTL_MILLIS} as a backstop against a missed bump.
+ */
 public class JdbcPermissionResolver implements PermissionResolver {
 
     private static final String ROLES = "SELECT r.id, r.slug, r.name_key FROM tenant_role r JOIN member_role m"
@@ -46,7 +56,20 @@ public class JdbcPermissionResolver implements PermissionResolver {
 
     private static final String PLATFORM_ADMIN = "SELECT COUNT(*) FROM platform_admin WHERE user_id = ?";
 
+    private static final String VERSION = "SELECT version FROM tenant_member_rbac WHERE tenant_id = ? AND user_id = ?";
+
+    /** Backstop expiry; a bump that was somehow lost degrades to a bounded stale window rather than forever. */
+    private static final long TTL_MILLIS = 30_000L;
+
+    /** Above this many pairs, stale entries are swept on insert. One console operator is one entry. */
+    private static final int SWEEP_THRESHOLD = 2048;
+
+    private record CacheKey(String tenant, String userId) {}
+
+    private record Cached(PermissionSnapshot snapshot, long version, long storedAtEpochMillis) {}
+
     private final JdbcTemplate jdbc;
+    private final ConcurrentHashMap<CacheKey, Cached> cache = new ConcurrentHashMap<>();
 
     public JdbcPermissionResolver(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -60,7 +83,31 @@ public class JdbcPermissionResolver implements PermissionResolver {
 
     @Override
     public PermissionSnapshot resolve(TenantId tenant, String userId) {
-        String tenantText = tenant.toString();
+        long version = readVersion(tenant.toString(), userId);
+        CacheKey key = new CacheKey(tenant.toString(), userId);
+        if (version >= 0) {
+            Cached hit = cache.get(key);
+            if (hit != null && hit.version() == version && ageOf(hit) < TTL_MILLIS) {
+                return hit.snapshot();
+            }
+        }
+        PermissionSnapshot built = buildSnapshot(tenant.toString(), userId);
+        if (version >= 0) {
+            cache.put(key, new Cached(built, version, System.currentTimeMillis()));
+            if (cache.size() > SWEEP_THRESHOLD) {
+                cache.entrySet().removeIf(entry -> ageOf(entry.getValue()) >= TTL_MILLIS);
+            }
+        }
+        return built;
+    }
+
+    /** The pair's version, or -1 when no marker row exists (nothing dynamic governs them; nothing to cache). */
+    private long readVersion(String tenant, String userId) {
+        List<Long> versions = jdbc.query(VERSION, (row, number) -> row.getLong(1), tenant, userId);
+        return versions.stream().findFirst().orElse(-1L);
+    }
+
+    private PermissionSnapshot buildSnapshot(String tenantText, String userId) {
         List<RoleRef> roles = jdbc.query(
                 ROLES,
                 (rs, _) -> new RoleRef(
@@ -123,6 +170,10 @@ public class JdbcPermissionResolver implements PermissionResolver {
                 userId);
 
         return new PermissionSnapshot(actions, menus, buttons, scopes, isPlatformAdmin(userId), List.copyOf(roles));
+    }
+
+    private long ageOf(Cached cached) {
+        return System.currentTimeMillis() - cached.storedAtEpochMillis();
     }
 
     private boolean isPlatformAdmin(String userId) {

@@ -19,7 +19,7 @@ async function signIn(page) {
   await page
     .locator('input[autocomplete="current-password"]')
     .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-  await page.getByRole('button', { name: /登\s*录/ }).click();
+  await page.getByRole('button', { name: /进入控制台/ }).click();
   await page.locator('li.ant-menu-item').first().waitFor();
 }
 

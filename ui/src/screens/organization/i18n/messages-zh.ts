@@ -62,6 +62,8 @@ export const organizationZh = {
   'org.tenant.displayName': '例如 交付一组',
   'org.tenant.needDisplayName': '要给一个显示名',
   'org.tenant.create': '新建',
+  'org.tenant.selfServeBlocked':
+    '此部署已关闭自助建租户，或已达租户数上限；如需开户请联系平台管理员。',
   'org.tenant.created': '已建出租户 {tenant}',
   'org.tenant.createdBody': '会话仍留在原租户；要过去，用左侧的租户切换器切换。',
   'org.tenant.noTenants': '这个账号还没有别的租户',

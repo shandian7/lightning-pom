@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Segmented, Space, Typography } from 'antd';
+import { Button, Segmented, Space, Tooltip, Typography } from 'antd';
 import type { LiveReading } from '../../hooks/useLiveRefresh';
 import { ReadStamp } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
@@ -22,6 +22,11 @@ export function HomeHeader(props: {
         </Typography.Title>
       </div>
       <Space size={8} wrap>
+        <Tooltip title={t('home.windowScope')}>
+          <Typography.Text type="secondary" className="lp-page-head-scope">
+            {t('home.windowLabel')}
+          </Typography.Text>
+        </Tooltip>
         <Segmented
           size="small"
           value={props.windowDays}

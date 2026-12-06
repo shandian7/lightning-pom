@@ -34,8 +34,16 @@ class SetTenantStatusUseCaseTest {
         Tenants tenants = new Tenants();
         Audit audit = new Audit();
         Terminals terminals = new Terminals();
-        SetTenantStatusUseCase useCase =
-                new SetTenantStatusUseCase(tenants, audit, NoTransactionUnitOfWork.INSTANCE, new Admins(), terminals);
+        RecordingSessionRegistry sessions = new RecordingSessionRegistry();
+        java.util.List<String> agentCalls = new java.util.ArrayList<>();
+        SetTenantStatusUseCase useCase = new SetTenantStatusUseCase(
+                tenants,
+                audit,
+                NoTransactionUnitOfWork.INSTANCE,
+                new Admins(),
+                terminals,
+                sessions,
+                (tenant, reason) -> agentCalls.add(tenant + " " + reason));
 
         useCase.set(CALLER, TENANT, "SUSPENDED", NOW);
 
@@ -43,19 +51,29 @@ class SetTenantStatusUseCaseTest {
         assertEquals(TENANT, terminals.tenant);
         assertEquals("tenant_suspended", terminals.reason);
         assertEquals(1, audit.events.size());
+        assertTrue(sessions.calls.contains("revokeTenant " + TENANT));
+        assertTrue(agentCalls.contains(TENANT + " tenant_suspended"));
     }
 
     @Test
     void restoringATenantDoesNotCloseTerminals() {
         Tenants tenants = new Tenants();
         Terminals terminals = new Terminals();
+        RecordingSessionRegistry sessions = new RecordingSessionRegistry();
         SetTenantStatusUseCase useCase = new SetTenantStatusUseCase(
-                tenants, new Audit(), NoTransactionUnitOfWork.INSTANCE, new Admins(), terminals);
+                tenants,
+                new Audit(),
+                NoTransactionUnitOfWork.INSTANCE,
+                new Admins(),
+                terminals,
+                sessions,
+                (tenant, reason) -> {});
 
         useCase.set(CALLER, TENANT, "ACTIVE", NOW);
 
         assertEquals(TenantStatus.ACTIVE, tenants.status);
         assertTrue(terminals.tenant == null);
+        assertTrue(sessions.calls.isEmpty());
     }
 
     private static final class Tenants implements TenantStore {

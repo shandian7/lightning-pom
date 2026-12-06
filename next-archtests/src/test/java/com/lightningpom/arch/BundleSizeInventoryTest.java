@@ -87,8 +87,14 @@ class BundleSizeInventoryTest {
      * (605c990) tightened contrast, focus-visible rings and severity marks across the console's screens. The
      * split is three files - the 27,935-byte index sheet, the 3,939-byte terminal panel sheet and the 1,892-byte
      * shell sheet - still one-time downloads with the shell rather than per-screen chunks.
+     *
+     * <p>34,000 -> 45,500 on 2026-12-06: measured 44,783 in total - the 38,952-byte index sheet plus the
+     * 3,939-byte terminal panel and the 1,892-byte shell - after the gate rework landed: the split-screen
+     * panel, the orbital backdrop layers, the tenant line and its indicator chips, the switcher's search
+     * states and the self-serve door dimming all ride that same one-time download, and the hand-drawn
+     * isometric scene added no asset of its own. Still three sheets; no new CSS chunk appeared.
      */
-    private static final long CSS_CEILING = 34_000L;
+    private static final long CSS_CEILING = 45_500L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

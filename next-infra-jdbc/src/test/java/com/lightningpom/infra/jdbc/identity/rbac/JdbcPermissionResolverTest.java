@@ -2,6 +2,7 @@ package com.lightningpom.infra.jdbc.identity.rbac;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
@@ -29,6 +30,15 @@ class JdbcPermissionResolverTest {
             TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
             seed(fixture, tenant, "owner-1");
             bootstrap(fixture).run(AT);
+            // The cache rents pairs the dynamic-RBAC marker governs; the bootstrap builds role templates,
+            // not this row.
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant_member_rbac (tenant_id, user_id, marked_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?)",
+                            tenant.toString(),
+                            "owner-1",
+                            AT.toEpochMilli());
 
             PermissionSnapshot snapshot = resolver(fixture).resolve(tenant, "owner-1");
             assertTrue(snapshot.allows(Action.MANAGE_MEMBERSHIP));
@@ -49,6 +59,15 @@ class JdbcPermissionResolverTest {
             TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
             seed(fixture, tenant, "owner-1");
             bootstrap(fixture).run(AT);
+            // The cache rents pairs the dynamic-RBAC marker governs; the bootstrap builds role templates,
+            // not this row.
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant_member_rbac (tenant_id, user_id, marked_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?)",
+                            tenant.toString(),
+                            "owner-1",
+                            AT.toEpochMilli());
             UUID role = UUID.fromString(fixture.jdbc()
                     .queryForObject(
                             "SELECT id FROM tenant_role WHERE tenant_id = ? AND slug = 'owner'",
@@ -114,6 +133,75 @@ class JdbcPermissionResolverTest {
                             "nobody",
                             AT.toEpochMilli());
             assertTrue(resolver(fixture).resolve(tenant, "nobody").platformAdmin());
+        }
+    }
+
+    @Test
+    void aVersionBumpMakesTheNextResolveSeeTheChange(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("permissions-version.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seed(fixture, tenant, "owner-1");
+            bootstrap(fixture).run(AT);
+            // The cache rents pairs the dynamic-RBAC marker governs; the bootstrap builds role templates,
+            // not this row.
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant_member_rbac (tenant_id, user_id, marked_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?)",
+                            tenant.toString(),
+                            "owner-1",
+                            AT.toEpochMilli());
+
+            JdbcPermissionResolver resolver = resolver(fixture);
+            assertTrue(resolver.resolve(tenant, "owner-1").allows(Action.MANAGE_MEMBERSHIP));
+
+            // The role write's own bump, then the change it announced - both before the next read.
+            fixture.jdbc()
+                    .update(
+                            "UPDATE tenant_member_rbac SET version = version + 1 WHERE tenant_id = ? AND user_id = ?",
+                            tenant.toString(),
+                            "owner-1");
+            fixture.jdbc()
+                    .update(
+                            "DELETE FROM member_role WHERE tenant_id = ? AND user_id = ?",
+                            tenant.toString(),
+                            "owner-1");
+
+            PermissionSnapshot after = resolver.resolve(tenant, "owner-1");
+            assertFalse(after.allows(Action.MANAGE_MEMBERSHIP), "a bumped version must invalidate the cached copy");
+            assertEquals(0, after.roles().size());
+        }
+    }
+
+    @Test
+    void anUnchangedVersionIsServedFromTheCache(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("permissions-hit.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seed(fixture, tenant, "owner-1");
+            bootstrap(fixture).run(AT);
+            // The cache rents pairs the dynamic-RBAC marker governs; the bootstrap builds role templates,
+            // not this row.
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant_member_rbac (tenant_id, user_id, marked_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?)",
+                            tenant.toString(),
+                            "owner-1",
+                            AT.toEpochMilli());
+
+            JdbcPermissionResolver resolver = resolver(fixture);
+            PermissionSnapshot first = resolver.resolve(tenant, "owner-1");
+            // The rows change without a version bump - exactly the window the cache rents; the served copy is
+            // still the one stamped with the version that was current.
+            fixture.jdbc()
+                    .update(
+                            "DELETE FROM member_role WHERE tenant_id = ? AND user_id = ?",
+                            tenant.toString(),
+                            "owner-1");
+
+            PermissionSnapshot second = resolver.resolve(tenant, "owner-1");
+            assertSame(first, second, "same version must return the cached instance");
+            assertTrue(second.allows(Action.MANAGE_MEMBERSHIP));
         }
     }
 

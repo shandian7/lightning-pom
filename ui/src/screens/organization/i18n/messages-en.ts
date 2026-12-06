@@ -65,6 +65,8 @@ export const organizationEn = {
   'org.tenant.displayName': 'for example Delivery team one',
   'org.tenant.needDisplayName': 'Enter a display name',
   'org.tenant.create': 'Create',
+  'org.tenant.selfServeBlocked':
+    'Self-service tenant creation is off or the deployment has reached its tenant ceiling; contact a platform administrator to open one.',
   'org.tenant.created': 'Tenant {tenant} created',
   'org.tenant.createdBody':
     'The session stayed in the original tenant; use the tenant switcher in the rail to move.',

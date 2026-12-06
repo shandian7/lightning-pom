@@ -1,0 +1,1 @@
+import{_ as e,b as t,g as n,v as r,y as i}from"./app-core-BorXwAti.js";async function a(){let a=await e(`/api/v1/agent-labels`);if(i(a))return a;if(!a.ok)return r(a,await n(a));let o=await t(a);return i(o),o}export{a as t};

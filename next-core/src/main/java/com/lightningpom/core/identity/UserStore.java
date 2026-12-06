@@ -126,8 +126,13 @@ public interface UserStore {
      * One page of the caller's own memberships (D2). The table holds one row per (tenant, role), so a page
      * has to cut on distinct tenants; the default slices {@link #membershipsOf}, the JDBC adapter pages in
      * the database.
+     *
+     * <p>The optional {@code query} narrows to a case-insensitive fragment of the tenant display name. The
+     * default implementation has no name source - memberships are ids and roles - and ignores it; every
+     * storage-backed implementation that carries names filters in SQL (see {@code JdbcUserStore}). A blank
+     * query is always the unfiltered page.
      */
-    default PageResult<Membership> pageMembershipsOf(UUID userId, PageRequest request) {
+    default PageResult<Membership> pageMembershipsOf(UUID userId, PageRequest request, String query) {
         List<Membership> all = membershipsOf(userId);
         int from = (int) Math.min(request.offset(), all.size());
         int to = Math.min(from + request.size(), all.size());
@@ -259,6 +264,15 @@ public interface UserStore {
     void reinstate(UUID userId, Instant at);
 
     boolean hasAnyUser();
+
+    /**
+     * Bumps the (tenant,user) permission-snapshot version after a membership change that alters what the person
+     * may do in that tenant. Called inside the same unit of work as the change; stores without the version
+     * column stay silent.
+     */
+    default void bumpPermissionVersion(TenantId tenant, UUID userId) {
+        // no storage for the version here
+    }
 
     /**
      * One tenant's answer about one person: the tenant, and every role held there. A person with two rows in

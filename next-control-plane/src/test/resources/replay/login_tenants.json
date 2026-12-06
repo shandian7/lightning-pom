@@ -5,6 +5,6 @@
     "method" : "GET",
     "path" : "/api/v1/login/tenants",
     "status" : 200,
-    "shape" : [ "$.tenants:array", "$.tenants[].displayName:string", "$.tenants[].tenant:string" ]
+    "shape" : [ "$.tenants:array", "$.tenants[].displayName:null", "$.tenants[].displayName:string", "$.tenants[].standalone:boolean", "$.tenants[].tenant:string" ]
   } ]
 }

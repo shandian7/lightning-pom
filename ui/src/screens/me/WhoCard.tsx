@@ -30,7 +30,9 @@ export function WhoCard(props: { who: Principal; onSignOut: () => void }) {
       }
     >
       <Descriptions column={1} size="small">
-        <Descriptions.Item label={t('who.operator')}>{props.who.id}</Descriptions.Item>
+        <Descriptions.Item label={t('who.operator')}>
+          {props.who.displayName?.trim() || props.who.id}
+        </Descriptions.Item>
         <Descriptions.Item label={t('who.tenant')}>{props.who.tenant}</Descriptions.Item>
         <Descriptions.Item label={t('who.roles')}>
           <Space size={4} wrap>

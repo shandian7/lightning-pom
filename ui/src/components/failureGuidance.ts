@@ -29,6 +29,12 @@ const GROUPS: readonly Group[] = [
     scope: { key: 'failure.scope.account' },
   },
   {
+    codes: ['TENANT_SUSPENDED'],
+    tag: { key: 'failure.tag.tenantSuspended' },
+    hint: { key: 'failure.hint.tenantSuspended' },
+    scope: { key: 'failure.scope.account' },
+  },
+  {
     codes: ['PASSWORD_CHANGE_REQUIRED'],
     tag: { key: 'failure.tag.session' },
     hint: { key: 'failure.hint.passwordChange' },

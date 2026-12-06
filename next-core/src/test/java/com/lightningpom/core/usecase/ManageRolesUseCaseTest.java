@@ -308,6 +308,12 @@ class ManageRolesUseCaseTest {
         }
 
         @Override
+        public int revokeTenant(TenantId tenant) {
+            evicted++;
+            return 1;
+        }
+
+        @Override
         public List<Session> listInTenant(TenantId tenant, Instant activeSince) {
             return List.of();
         }

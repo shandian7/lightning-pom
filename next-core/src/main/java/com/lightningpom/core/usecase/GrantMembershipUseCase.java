@@ -96,6 +96,9 @@ public final class GrantMembershipUseCase {
                     AuditDetails.of("roles", granted, "signedOut", true),
                     now));
             users.addMembership(person, caller.tenant(), roles, now);
+            // The snapshot cache is versioned on the same row the marker lives on: same transaction, so a
+            // request never reads the new membership against the old version.
+            users.bumpPermissionVersion(caller.tenant(), person);
             // A grant is a role change too. Leaving the old Principal alive would make "you are now an
             // operator" true only at the next login, which is the stale-snapshot behaviour this slice exists
             // to remove; ending the session is the one mechanism that covers both directions of a role change.

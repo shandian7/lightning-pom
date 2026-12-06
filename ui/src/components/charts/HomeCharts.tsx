@@ -161,7 +161,7 @@ export function FleetByLabelChart(props: { labels: AgentLabel[] }) {
         name: t('home.chart.fleet'),
         data: entries.map(([, count], index) => ({
           value: count,
-          itemStyle: index >= 3 ? { color: theme.palette[6] } : undefined,
+          itemStyle: index >= 3 ? { color: theme.seriesPalette[3] } : undefined,
         })),
         barMaxWidth: 32,
         itemStyle: { borderRadius: [4, 4, 0, 0] },
@@ -451,7 +451,7 @@ export function BarChart(props: {
         type: 'bar',
         data: buckets.map((row) => ({
           value: row.value,
-          itemStyle: row.other ? { color: theme.palette[6] } : undefined,
+          itemStyle: row.other ? { color: theme.seriesPalette[3] } : undefined,
         })),
         barMaxWidth: 36,
         itemStyle: { borderRadius: [4, 4, 0, 0] },
@@ -498,7 +498,7 @@ export function PieChart(props: {
         data: buckets.map((row) => ({
           name: row.name,
           value: row.value,
-          itemStyle: row.other ? { color: theme.palette[6] } : undefined,
+          itemStyle: row.other ? { color: theme.seriesPalette[3] } : undefined,
         })),
       },
     ],

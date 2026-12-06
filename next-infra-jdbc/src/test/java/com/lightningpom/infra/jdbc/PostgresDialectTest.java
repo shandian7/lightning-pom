@@ -111,9 +111,9 @@ class PostgresDialectTest {
         List<String> applied = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank", String.class);
         assertEquals(
-                List.of("1", "2"),
+                List.of("1", "2", "3", "4"),
                 applied,
-                "the postgresql dialect runs the released baseline and its first increment");
+                "the postgresql dialect runs the released baseline and its increments");
         assertEquals("PostgreSQL", dataSource.getConnection().getMetaData().getDatabaseProductName());
         assertEquals(DatabaseVendor.POSTGRESQL, DatabaseVendor.of(dataSource));
 

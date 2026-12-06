@@ -39,6 +39,9 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
 
     private static final String DELETE_ROLE = "DELETE FROM tenant_role WHERE tenant_id = ? AND id = ?";
 
+    private static final String BUMP_PERMISSION_VERSION =
+            "UPDATE tenant_member_rbac SET version = version + 1 WHERE tenant_id = ? AND user_id = ?";
+
     private static final String INSERT_ACTION =
             "INSERT INTO tenant_role_action (tenant_id, role_id, action) VALUES (?, ?, ?)";
 
@@ -208,6 +211,11 @@ public class JdbcRoleWriteStore implements RoleWriteStore {
             out.add(UUID.fromString(id));
         }
         return List.copyOf(out);
+    }
+
+    @Override
+    public void bumpPermissionVersion(TenantId tenant, UUID userId) {
+        jdbc.update(BUMP_PERMISSION_VERSION, tenant.toString(), userId.toString());
     }
 
     private RoleRow row(TenantId tenant, UUID roleId) {

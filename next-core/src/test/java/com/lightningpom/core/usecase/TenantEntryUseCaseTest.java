@@ -605,7 +605,7 @@ class TenantEntryUseCaseTest {
         tenants.names.put(Users.ABROAD, "the other place");
 
         List<ListOwnTenantsUseCase.TenantListing> rows = new ListOwnTenantsUseCase(users, tenants)
-                .page(new Principal(admin.toString(), HOME, Set.of(Role.OWNER)), PageRequest.of(1, 20))
+                .page(new Principal(admin.toString(), HOME, Set.of(Role.OWNER)), PageRequest.of(1, 20), "")
                 .records();
 
         assertEquals(2, rows.size(), "both tenants the caller holds a role in, and no one else's");

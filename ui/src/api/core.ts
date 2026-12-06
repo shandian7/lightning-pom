@@ -202,6 +202,7 @@ const CODED = {
   NOT_SIGNED_IN: { kind: 'credentials', detail: 'failure.code.notSignedIn' },
   CREDENTIALS: { kind: 'credentials', detail: 'failure.credentials' },
   CSRF_REQUIRED: { kind: 'csrf', detail: 'failure.csrfDetail' },
+  TENANT_SUSPENDED: { kind: 'forbidden', detail: 'failure.code.tenantSuspended' },
   CONFLICT: { kind: 'unknown', detail: 'failure.code.conflict' },
   PARTIAL_OPERATION: { kind: 'unknown', detail: 'failure.code.partialOperation' },
   PASSWORD_CHANGE_REQUIRED: { kind: 'forbidden', detail: 'failure.code.passwordChange' },
@@ -365,7 +366,8 @@ type LocallyEmittedCode =
   | 'MFA_INVALID'
   | 'MFA_REPLAYED'
   | 'MALFORMED_PARAMETER'
-  | 'SSO_UNAVAILABLE';
+  | 'SSO_UNAVAILABLE'
+  | 'TENANT_SUSPENDED';
 
 /** Every code with a hand-written sentence; the guidance registry is bounded by the same set. */
 export type CodedCode = keyof typeof CODED;

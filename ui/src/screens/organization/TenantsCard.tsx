@@ -10,6 +10,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { listOwnTenants, type Failure, type TenantOption } from '../../api/api';
 import { t } from '../../i18n/i18n';
+import { tenantDisplayName } from '../../components/tenantName';
 
 /**
  * The tenant's own reference row: which tenants this account can stand in, their ids and its roles. The
@@ -42,9 +43,9 @@ export function TenantsCard(props: { report: Reporter }) {
       title: t('common.name'),
       dataIndex: 'displayName',
       key: 'displayName',
-      render: (value: string | null, row) => (
+      render: (_value: string | null, row) => (
         <Space size={6} wrap>
-          {value ?? t('org.tenant.unnamed')}
+          {tenantDisplayName(row, t)}
           {row.current ? <Tag color="blue">{t('org.tenant.current')}</Tag> : null}
           {row.status === 'SUSPENDED' ? <Tag color="red">{t('org.tenant.suspended')}</Tag> : null}
         </Space>

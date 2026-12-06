@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import type { Failure, Principal } from '../api/api';
 import { useFocusableTableScroll } from '../hooks/useFocusableTableScroll';
 import { useTabVisibility } from '../hooks/useTabVisibility';
+import { useRailCollapsed } from '../hooks/useRailCollapsed';
+import { useRailStatus } from '../hooks/useRailStatus';
 import { t } from '../i18n/i18n';
 import { scrollElementIntoView } from '../utils/scroll';
 import { usePermissions } from '../permissions/PermissionProvider';
@@ -12,6 +14,7 @@ import { TABS, type Tab } from '../tabs';
 import { ConsoleMenu } from './ConsoleMenu';
 import { FailureAlerts } from './FailureAlerts';
 import type { Reporter } from './FailureAlert';
+import { MeCard } from './MeCard';
 import { RailPane } from './RailPane';
 import { TenantSwitcher } from './TenantSwitcher';
 
@@ -94,6 +97,10 @@ function ConsoleBody(props: {
   const canOpen = useTabVisibility(permissions);
   const hasPermissions = permissions.permissions !== null;
   const visible = (tab: Tab) => canOpen(tab);
+  // The rail's ambient dots and its own collapse choice - both live here so the rail and the phone
+  // drawer share one fetch and one preference.
+  const railStatus = useRailStatus();
+  const { collapsed: railCollapsed, toggle: toggleRailCollapsed } = useRailCollapsed();
   const preferenceScope = useMemo(
     () => ({ userId: props.who.id, tenant: props.who.tenant }),
     [props.who.id, props.who.tenant],
@@ -196,6 +203,11 @@ function ConsoleBody(props: {
           tenant={props.who.tenant}
           report={props.report}
           onTenantChanged={props.onTenantChanged}
+          who={props.who}
+          onSignOut={props.onSignOut}
+          status={railStatus}
+          manuallyCollapsed={railCollapsed}
+          onToggleCollapsed={toggleRailCollapsed}
         />
       )}
       <Layout.Content
@@ -254,7 +266,11 @@ function ConsoleBody(props: {
               props.onNavClose();
             }}
             visible={visible}
+            status={railStatus}
           />
+          <div className="lp-drawer-foot">
+            <MeCard who={props.who} onSignOut={props.onSignOut} />
+          </div>
         </Drawer>
       ) : null}
     </Layout>

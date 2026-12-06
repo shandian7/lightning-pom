@@ -10,6 +10,8 @@ export interface Principal {
   id: string;
   tenant: string;
   roles: string[];
+  /** The account's display name when set, else its login name; null lets the UI fall back to the id. */
+  displayName?: string | null;
   passwordChangeRequired: boolean;
   /** A confirmed second factor. Absent in older fixtures, so callers compare with `=== true`. */
   mfaEnrolled?: boolean;
@@ -62,10 +64,15 @@ export async function readOidcStatus(): Promise<OidcStatus | Failure> {
   return checkRecord<OidcStatus>('StatusView', body);
 }
 
-/** Public sign-in choices. This is deployment configuration, never an account's membership list. */
+/**
+ * Public sign-in choices. This is deployment configuration, never an account's membership list. The reserved
+ * standalone entry (`standalone: true`) carries no display name - the client renders it in the operator's
+ * locale; configured entries always carry one.
+ */
 export interface LoginTenant {
   tenant: string;
-  displayName: string;
+  displayName: string | null;
+  standalone?: boolean;
 }
 
 export interface LoginTenantsView {

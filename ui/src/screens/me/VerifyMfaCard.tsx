@@ -24,7 +24,7 @@ export function VerifyMfaCard(props: {
   };
 
   return (
-    <Card title={t('mfaVerify.title')} style={{ maxWidth: 420 }}>
+    <Card title={t('mfaVerify.title')}>
       <Typography.Paragraph type="secondary">{t('mfaVerify.explainer')}</Typography.Paragraph>
       {problem !== null ? (
         <Alert

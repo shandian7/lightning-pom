@@ -30,6 +30,7 @@ const PRINCIPAL = {
   mfaEnrolled: false,
   mfaEnrollmentRequired: false,
   mfaVerifyRequired: false,
+  displayName: 'Lightning 操作员',
 };
 
 function answered(status: number, body: object): Response {
@@ -50,12 +51,16 @@ afterEach(() => {
 describe('the call boundary', () => {
   it('reads the public configured tenant choices from the login route', async () => {
     fetchMock.mockResolvedValueOnce(
-      answered(200, { tenants: [{ tenant: 'tenant-a', displayName: 'Tenant A' }] }),
+      answered(200, {
+        tenants: [{ tenant: 'tenant-a', displayName: 'Tenant A', standalone: false }],
+      }),
     );
 
     const answer = await readLoginTenants();
 
-    expect(answer).toEqual({ tenants: [{ tenant: 'tenant-a', displayName: 'Tenant A' }] });
+    expect(answer).toEqual({
+      tenants: [{ tenant: 'tenant-a', displayName: 'Tenant A', standalone: false }],
+    });
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/login/tenants');
   });
 

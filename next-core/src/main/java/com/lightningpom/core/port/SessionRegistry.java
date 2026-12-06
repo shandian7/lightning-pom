@@ -77,6 +77,14 @@ public interface SessionRegistry {
     int revokeInTenant(UUID userId, TenantId tenant);
 
     /**
+     * Ends every session standing in one tenant, whoever holds it. Used when the tenant is suspended: the
+     * registry row is the authority on whether a session may still be used, so removing the rows ends the
+     * operators' work immediately instead of waiting for each request to be refused one by one. The container
+     * session itself is left to its own idle timeout; the next authenticated request finds no live row.
+     */
+    int revokeTenant(TenantId tenant);
+
+    /**
      * The sessions in one tenant that were used at or after {@code activeSince}, newest activity first.
      *
      * <p>{@code loginName} and {@code displayName} are part of the answer because the only caller renders them;

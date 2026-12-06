@@ -37,12 +37,19 @@ public final class ManagePlatformAdminsUseCase {
         requireAdmin(caller);
         unitOfWork.run(() -> {
             admins.grant(userId, caller.id(), now);
+            // The platform-admin flag is part of the snapshot and it is global to the person, so every tenant
+            // pair they stand in moves - the store bumps them all.
+            admins.bumpPermissionVersion(userId);
             audit.append(AuditEvent.of(
                     caller.tenant(),
                     caller.id(),
                     GRANT,
                     AuditTargets.USER + userId,
-                    AuditDetails.of("subject", "platform-admin"),
+                    AuditDetails.of(
+                            "subject",
+                            "platform-admin",
+                            "sessionTenant",
+                            caller.tenant().toString()),
                     now));
             return null;
         });
@@ -52,12 +59,17 @@ public final class ManagePlatformAdminsUseCase {
         requireAdmin(caller);
         unitOfWork.run(() -> {
             admins.revokeUnlessLast(userId);
+            admins.bumpPermissionVersion(userId);
             audit.append(AuditEvent.of(
                     caller.tenant(),
                     caller.id(),
                     REVOKE,
                     AuditTargets.USER + userId,
-                    AuditDetails.of("subject", "platform-admin"),
+                    AuditDetails.of(
+                            "subject",
+                            "platform-admin",
+                            "sessionTenant",
+                            caller.tenant().toString()),
                     now));
             return null;
         });

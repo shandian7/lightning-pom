@@ -68,15 +68,16 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --lp-bg: #f7f7f8;
-  --lp-bg-deep: #efeff1;
   --lp-panel: #ffffff;
   --lp-panel-2: #f2f2f4;
   --lp-field: #ffffff;
   --lp-ink: #18181b;
   --lp-ink-2: #52525b;
-  --lp-ink-3: #71717a;
-  /* The fourth ink step carries placeholders and disabled text. It must clear AA on both the white
-     panel (5.3:1) and the quiet band #f2f2f4 (4.7:1): a lighter grey fails axe's placeholder check. */
+  /* Ink descends in four steps, and the third must stay darker than the fourth: auxiliary text may
+     be quieter than body text, never louder than placeholder/disabled text. The fourth step is the
+     floor the axe placeholder check measures - it clears 4.5:1 on both the white panel and the
+     quiet band. */
+  --lp-ink-3: #5f5f68;
   --lp-ink-4: #6b6b74;
   --lp-line: #e4e4e7;
   --lp-line-strong: #8a8a92;
@@ -86,61 +87,116 @@
   /* Text on the quiet selected tint needs a darker step than the brand fill; #047857 measures 4.6:1
      composited on --lp-accent-soft-strong and 5.5:1 on the white panel. */
   --lp-accent-ink: #036a4f;
-  --lp-accent-soft: rgba(4, 120, 87, 0.07);
-  --lp-accent-soft-strong: rgba(4, 120, 87, 0.12);
+  /* Alpha variants of the core tokens are written with color-mix, so one edit to --lp-accent /
+     --lp-ink / --lp-bg / --lp-panel re-tints every quiet surface at once. */
+  --lp-accent-soft: color-mix(in srgb, var(--lp-accent) 7%, transparent);
+  --lp-accent-soft-strong: color-mix(in srgb, var(--lp-accent) 12%, transparent);
   --lp-focus: #047857;
-  --lp-header-bg: rgba(247, 247, 248, 0.94);
-  --lp-header-line: rgba(24, 24, 27, 0.06);
-  --lp-glass-strong: rgba(255, 255, 255, 0.96);
+  --lp-header-bg: color-mix(in srgb, var(--lp-bg) 94%, transparent);
+  --lp-header-line: color-mix(in srgb, var(--lp-ink) 6%, transparent);
+  --lp-glass-strong: color-mix(in srgb, var(--lp-panel) 96%, transparent);
   --lp-card: #ffffff;
   --lp-card-line: #e4e4e7;
   --lp-card-hover-line: #a7f3d0;
-  --lp-card-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --lp-card-shadow: 0 1px 2px color-mix(in srgb, var(--lp-ink) 4%, transparent);
+  /* The sign-in brand panel's dot lattice: a static texture, visible but two steps quieter than the
+     card edge. PigX fades its lattice out towards the bottom; this one keeps an even field. */
+  --lp-dot: color-mix(in srgb, var(--lp-ink) 12%, transparent);
+  /* The segmented control rides on dark chips, so its track and thumb are glass whites, not ink. */
   --lp-seg-track: rgba(255, 255, 255, 0.55);
   --lp-seg-selected: #ffffff;
-  --lp-nav-hover: rgba(4, 120, 87, 0.06);
+  --lp-nav-hover: color-mix(in srgb, var(--lp-accent) 6%, transparent);
   --lp-nav-selected: var(--lp-accent-soft-strong);
   --lp-warning: #874d00;
+  --lp-danger: #cf1322;
+  /* Quiet fills behind status text (tag chips, attention rows); the text on top takes --lp-accent,
+     the success/warning/error steps, or their PALETTE twins. */
+  --lp-info-soft: #e6f2f0;
+  --lp-success-soft: #e3efe0;
+  --lp-warning-soft: #f5ecd9;
+  --lp-error-soft: #fdeceb;
+  /* The mark is the one saturated surface in the header; its neon step is dark-only and is the
+     single sanctioned fluorescent exception in the system. */
   --lp-logo-bg: #047857;
   --lp-logo-ink: #ffffff;
-  --lp-danger: #cf1322;
+  /* The sign-in gate is one panel alone on an empty page, so it stands a step deeper than a screen card:
+     the shared contact shadow plus one wide, low-alpha wash. Gate-only - no screen card reads it. The
+     dependency links in the brand panel's figure take the accent at half strength, so the flow into the
+     control plane is the one coloured line on that half. */
+  --lp-gate-shadow:
+    0 1px 2px color-mix(in srgb, var(--lp-ink) 5%, transparent),
+    0 24px 48px -32px color-mix(in srgb, var(--lp-ink) 22%, transparent);
+  --lp-gate-link: color-mix(in srgb, var(--lp-accent) 55%, transparent);
+  /* The gate scene's own palette: the drawing is ink on paper, so its plates are three steps of the
+     panel's own surface and its edges carry the line. The plates are opaque - a figure that borrowed
+     the page's texture would read as a hole rather than a solid. */
+  /* The gate scene draws in line, the way Hairline's figures do: the plate the objects sit on,
+     and three weights of stroke - the outline, the face edges, the fine detail. */
+  --lp-gate-plate: #f8f8f9;
+  --lp-gate-outline: #85858d;
+  --lp-gate-edge: #a9a9b1;
+  --lp-gate-lo: #cdcdd3;
+  --lp-gate-dot: #bcbcc3;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
   --lp-bg: #09090b;
-  --lp-bg-deep: #060608;
   --lp-panel: #131316;
   --lp-panel-2: #1a1a1e;
   --lp-field: #0e0e11;
   --lp-ink: #fafafa;
   --lp-ink-2: #a1a1aa;
+  /* Same rule as light: tertiary stays brighter than quaternary, so placeholder/disabled text is
+     always the faintest ink on the page; quaternary still clears 4.5:1 on the dark panel. */
   --lp-ink-3: #8b8b93;
-  --lp-ink-4: #a1a1aa;
+  --lp-ink-4: #7e7e87;
   --lp-line: #27272a;
   --lp-line-strong: #6b6b74;
   --lp-accent: #34d399;
-  --lp-accent-strong: #34d399;
-  --lp-on-accent: #09090b;
+  /* Solid accents (primary buttons, the skip link) keep the deep green in dark mode: a bright mint
+     slab reads as neon, while deep green holds white labels above AA. #34d399 stays on text/icons.
+     Same values as the light block's accent pair. */
+  --lp-accent-strong: #047857;
+  --lp-on-accent: #ffffff;
   --lp-accent-ink: #34d399;
-  --lp-accent-soft: rgba(52, 211, 153, 0.1);
-  --lp-accent-soft-strong: rgba(52, 211, 153, 0.14);
+  --lp-accent-soft: color-mix(in srgb, var(--lp-accent) 10%, transparent);
+  --lp-accent-soft-strong: color-mix(in srgb, var(--lp-accent) 14%, transparent);
   --lp-focus: #34d399;
-  --lp-header-bg: rgba(9, 9, 11, 0.92);
-  --lp-header-line: rgba(250, 250, 250, 0.06);
-  --lp-glass-strong: rgba(19, 19, 22, 0.96);
+  --lp-header-bg: color-mix(in srgb, var(--lp-bg) 92%, transparent);
+  --lp-header-line: color-mix(in srgb, var(--lp-ink) 6%, transparent);
+  --lp-glass-strong: color-mix(in srgb, var(--lp-panel) 96%, transparent);
   --lp-card: #17171a;
-  --lp-card-line: rgba(250, 250, 250, 0.08);
-  --lp-card-hover-line: rgba(52, 211, 153, 0.45);
+  --lp-card-line: color-mix(in srgb, var(--lp-ink) 8%, transparent);
+  --lp-card-hover-line: color-mix(in srgb, var(--lp-accent) 45%, transparent);
+  /* Dark shadows stay black: on a dark page the shadow is not an ink tint. */
   --lp-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --lp-dot: color-mix(in srgb, var(--lp-ink) 16%, transparent);
+  /* The segmented control rides on dark chips, so its track and thumb are glass whites, not ink. */
   --lp-seg-track: rgba(255, 255, 255, 0.05);
   --lp-seg-selected: rgba(255, 255, 255, 0.1);
   --lp-nav-hover: rgba(255, 255, 255, 0.045);
   --lp-nav-selected: var(--lp-accent-soft);
   --lp-warning: #ffc53d;
+  --lp-danger: #ff7875;
+  /* Same quiet fills as light, on dark tints; see PALETTE.dark.soft. */
+  --lp-info-soft: #0e1f1a;
+  --lp-success-soft: #152413;
+  --lp-warning-soft: #2a2110;
+  --lp-error-soft: #2c1618;
+  /* #00e599 is the one fluorescent step in the system (see the light block's note). */
   --lp-logo-bg: #00e599;
   --lp-logo-ink: #09090b;
-  --lp-danger: #ff7875;
+  --lp-gate-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 24px 48px -32px rgba(0, 0, 0, 0.7);
+  --lp-gate-link: color-mix(in srgb, var(--lp-accent) 50%, transparent);
+  /* The dark theme's plates are steps above the page rather than below it: on dark paper the top of a
+     solid catches the most light, and the drawing keeps the same three-step order it has on light. */
+  /* The dark theme keeps the same three weights a step above the page rather than below it. */
+  --lp-gate-plate: #232329;
+  --lp-gate-outline: #6a6a73;
+  --lp-gate-edge: #4e4e57;
+  --lp-gate-lo: #34343b;
+  --lp-gate-dot: #3e3e45;
 }
 
 html,
@@ -409,10 +465,6 @@ body {
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
 }
 
-.lp-rail--flyout.ant-layout-sider .ant-layout-sider-children {
-  overflow-y: auto;
-}
-
 /* The splitter lives in the gap, full height, with a short grip at its middle. The hit area is wider
    than the grip so the pane is easy to grab without making the rail look like it has a scrollbar. */
 .lp-rail-resizer {
@@ -501,8 +553,81 @@ body.lp-resizing {
   user-select: none;
 }
 
-.lp-nav {
+/* The rail is three bands, so the menu scrolls inside its own band instead of the whole pane growing a
+   scrollbar: tenant switcher on top, nav in the middle (the only part that may scroll), account and
+   collapse pinned at the bottom. */
+.lp-rail .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+  min-height: 0;
+}
+
+.lp-rail-foot {
+  flex: none;
+  border-top: 1px solid var(--lp-line);
+}
+
+/* The account trigger in the foot: icon + id + caret, or just the mark in the icon tiers. */
+.lp-me-trigger.ant-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  color: var(--lp-ink);
+}
+
+.lp-me-mark {
+  color: var(--lp-accent);
+}
+
+.lp-me-id {
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-me-caret {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--lp-ink-3);
+}
+
+.lp-me-trigger--icon {
+  justify-content: center;
+}
+
+/* The collapse control shares the foot's line: one quiet icon row under the account. */
+.lp-rail-collapse {
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: var(--lp-ink-3);
+  cursor: pointer;
+}
+
+.lp-rail-collapse:hover,
+.lp-rail-collapse:focus-visible {
+  color: var(--lp-accent);
+}
+
+.lp-rail-collapse:focus-visible {
+  outline: 2px solid var(--lp-focus);
+  outline-offset: -2px;
+}
+
+.lp-drawer-foot {
+  padding: 4px 8px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--lp-line);
+}
+
+.lp-nav {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -526,7 +651,7 @@ body.lp-resizing {
 
 /* The tenant is global context, so it sits above the screens rather than in one of them. */
 .lp-tenant-switcher {
-  padding: 12px 12px 10px;
+  padding: var(--lp-space-4) var(--lp-space-3) var(--lp-space-3);
   border-bottom: 1px solid var(--lp-line);
 }
 
@@ -551,7 +676,12 @@ body.lp-resizing {
 
 .lp-tenant-compact.ant-btn {
   display: flex;
-  margin: 10px auto 4px;
+  margin: 12px auto 8px;
+}
+
+/* Vertical rhythm shared by stacked sections (charts, cards): one class, so no inline margins. */
+.lp-section-gap {
+  margin-top: var(--lp-space-4);
 }
 
 .lp-tenant-popover {
@@ -577,16 +707,23 @@ body.lp-resizing {
 
 .lp-shell .lp-nav .ant-menu-item,
 .lp-drawer .ant-menu-item {
-  height: 42px;
-  margin-block: 3px;
+  height: 36px;
+  margin-block: 2px;
   color: var(--lp-ink-2);
   font-size: 13px;
   font-weight: 500;
-  line-height: 42px;
+  line-height: 36px;
   border-radius: 6px;
   transition:
     color var(--lp-transition),
     background-color var(--lp-transition);
+}
+
+/* The group heads get room of their own: one spacing step above each section keeps "section" and
+   "destination" legible at a glance. */
+.lp-shell .lp-nav .ant-menu-item-group-title,
+.lp-drawer .ant-menu-item-group-title {
+  padding-top: var(--lp-space-3);
 }
 
 .lp-shell .lp-nav .ant-menu-item:hover,
@@ -639,7 +776,8 @@ body.lp-resizing {
 
 /* ------------------------------------------------------------------- canvas */
 
-/* The work canvas is one solid pane. Elevation is a surface step and a 1px border, not a blur or a glow. */
+/* The work canvas is no longer its own white slab: the page title, KPI row and activity card sit directly
+   on the console's grey ground, and only the data modules carry a surface. Padding stays as the gutter. */
 .lp-content.ant-layout-content {
   position: relative;
   flex: 1 1 auto;
@@ -647,9 +785,7 @@ body.lp-resizing {
   min-width: 0;
   min-height: 0;
   padding: var(--lp-space-6);
-  background: var(--lp-panel);
-  border: 1px solid var(--lp-line);
-  border-radius: var(--lp-radius-canvas);
+  background: transparent;
 }
 
 /* The lazy screen's fallback keeps the page's height, so the arriving chunk does not shift the layout. */
@@ -724,9 +860,10 @@ body.lp-resizing {
 
 /* The attention list is the page's first answer, so each row is a full-width door: one line, a severity
    mark, and the count that says whether it is one machine or two hundred. The 44px minimum is the touch
-   target, not decoration; on a phone this list is most of what the screen is asked to show. */
+   target, not decoration; on a phone this list is most of what the screen is asked to show. The card
+   itself sits in the same rhythm as the aggregates below - one spacing step, not a raw number. */
 .lp-attention-card {
-  margin-bottom: 16px;
+  margin-bottom: var(--lp-space-4);
 }
 
 .lp-attention-incomplete {
@@ -802,23 +939,64 @@ body.lp-resizing {
   color: var(--lp-ink-2);
 }
 
-/* The KPI strip is one instrument band, not six cards: a 1px shared edge and equal-height tiles keep the
-scan on the numbers. It reflows from six columns to two on a phone without horizontal page overflow. */
-.lp-kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 1px;
-  margin-top: var(--lp-space-4);
-  overflow: hidden;
-  background: var(--lp-line);
+/* The healthy state collapses to one quiet line, so a clean system does not push the numbers down. */
+.lp-attention-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-bottom: var(--lp-space-4);
+  padding: 6px 14px;
+  color: var(--lp-ink-2);
+  background: var(--lp-success-soft);
   border: 1px solid var(--lp-line);
   border-radius: var(--lp-radius);
+}
+
+.lp-attention-dot--ok {
+  background: var(--lp-accent);
+}
+
+.lp-attention-bar-action {
+  margin-left: auto;
+}
+
+/* The header stamp and window label: same quiet step, no inline font sizes. */
+.lp-read-stamp,
+.lp-page-head-scope {
+  font-size: var(--lp-font-xs);
+  color: var(--lp-ink-3);
+}
+
+.lp-chart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The overview's aggregates are a card grid, not one shared band: every number is a door to its own
+   screen, so each tile carries the console's usual 1px card edge (rather than PigX's borderless tint)
+   and keeps its meaning when the six wrap to two rows. Columns fill from 240px - a phone holds one,
+   a wide monitor four to five - on the shared `--lp-card` / `--lp-card-line` surface tokens. */
+.lp-card-grid,
+.lp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--lp-space-4);
+  margin-top: var(--lp-space-4);
 }
 
 .lp-kpi-tile {
   height: 100%;
   padding: var(--lp-space-3) var(--lp-space-4);
-  background: var(--lp-panel);
+  background: var(--lp-card);
+  border: 1px solid var(--lp-card-line);
+  border-radius: var(--lp-radius);
+  transition:
+    border-color var(--lp-transition),
+    box-shadow var(--lp-transition),
+    background-color var(--lp-transition);
 }
 
 /* A KPI is a native link: the anchor fills the tile so the whole tile is the target, and the focus ring
@@ -837,10 +1015,13 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   border-radius: var(--lp-radius-sm);
 }
 
-/* A KPI is a door: its hover is a quiet tint, not a lift. The number is the anchor of the front page,
-so it leads in size and weight while the icon stays a neutral mark. */
-.lp-kpi-tile:hover {
+/* A KPI is a door: its hover is the quiet accent tint plus the card's own edge stepping forward, not
+   a lift or a glow. */
+.lp-kpi-tile:hover,
+.lp-kpi-tile:focus-within {
   background: var(--lp-accent-soft);
+  border-color: var(--lp-card-hover-line);
+  box-shadow: var(--lp-card-shadow);
 }
 
 /* The hover tint is a painted background for axe, not just a visual wash. Ant's tertiary text token
@@ -940,14 +1121,10 @@ so it leads in size and weight while the icon stays a neutral mark. */
   border: 1px solid var(--lp-card-line);
   border-radius: var(--lp-radius);
   box-shadow: var(--lp-card-shadow);
-  transition:
-    border-color var(--lp-transition),
-    background-color var(--lp-transition);
 }
 
-.lp-shell .lp-page .ant-card.ant-card:hover {
-  border-color: var(--lp-card-hover-line);
-}
+/* Cards do not recolor on hover: the green edge every card used to pick up read as a stray focus ring
+   next to the KPI tiles, which keep their own quiet hover language below. */
 
 .lp-shell .lp-page .ant-card .ant-card-head {
   min-height: 44px;
@@ -1366,32 +1543,555 @@ so it leads in size and weight while the icon stays a neutral mark. */
   width: 100%;
 }
 
+/* Wide screens split the gate into a brand panel beside the session card - the same two-column rhythm an
+   AI console reserves for its auth surface, kept here as one card-like panel rather than a full-bleed
+   marketing slab. Phones and tablets keep the single centred column; a second column there would only
+   shrink the form that is the whole point of the screen. */
+.lp-gate-split {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.lp-gate-brand-panel {
+  display: none;
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--lp-space-5);
+  min-height: 340px;
+  padding: var(--lp-space-7);
+  overflow: hidden;
+  /* One step below the card surface: the panel reads as the page's background layer, so the white
+     session card beside it is the thing that floats forward. */
+  background-color: var(--lp-panel-2);
+  background-image: radial-gradient(var(--lp-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border: 1px solid var(--lp-card-line);
+  border-radius: var(--lp-radius-canvas);
+}
+
+@media (min-width: 1024px) {
+  .lp-gate--split.ant-layout-content {
+    padding-block: var(--lp-space-6);
+  }
+
+  /* One panel, two halves: the brand half and the session card share an outer edge and a divider,
+     so the gate reads as a single connected surface (PigX's auth panel) rather than two cards
+     floating apart. `stretch` is explicit - the base rule centres flex children. */
+  .lp-gate-split {
+    position: relative;
+    z-index: var(--lp-z-flow);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+    max-width: 1040px;
+    margin-inline: auto;
+    overflow: hidden;
+    background: var(--lp-card);
+    border: 1px solid var(--lp-line);
+    border-radius: var(--lp-radius-canvas);
+    box-shadow: var(--lp-gate-shadow);
+  }
+
+  /* Header over figure, both centred in the column: the header names the product, the drawing states
+     its shape, and neither competes for a corner. */
+  .lp-gate-brand-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--lp-space-4);
+    min-height: 520px;
+    padding: var(--lp-space-8) var(--lp-space-7);
+    border: 0;
+    border-right: 1px solid var(--lp-line);
+    border-radius: 0;
+  }
+
+  /* The right half takes the full column width and the full row height: 440px was the single-column
+     measure, not a card sitting inside a 570px half. The body centres its form, so the stretched
+     card reads as the panel's twin rather than a small card in a big cell. */
+  .lp-gate--split .lp-gate-inner {
+    max-width: none;
+    justify-content: center;
+  }
+
+  /* `.lp-gate--split.lp-gate` is one element carrying both classes, and writing it without the
+     descendant space lifts these rules a class above the base `.lp-gate .ant-card` block below -
+     otherwise the tie is lost to source order and the card stays 420px in a 540px half. */
+  .lp-gate--split.lp-gate .ant-card.ant-card {
+    max-width: none;
+    /* Fills whatever height is left below the alert slots, so an open failure banner cannot push
+       the card past the brand panel's edge. */
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lp-gate--split.lp-gate .ant-card .ant-card-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  /* The form keeps a focused measure inside the wide half instead of stretching edge to edge. */
+  .lp-gate--split.lp-gate .ant-card .ant-card-body form {
+    width: min(100%, 380px);
+    margin-inline: auto;
+  }
+
+  /* The card says what signing in is for before it asks for credentials. */
+  /* The single-tenant line states a fact, it offers no choice: the mouse and the keyboard skip it. */
+  .lp-gate-tenant-static.ant-input-affix-wrapper {
+    pointer-events: none;
+  }
+
+  .lp-gate-signin-hint {
+    margin: 0 0 var(--lp-space-4);
+    color: var(--lp-ink-2);
+    font-size: 12px;
+  }
+
+  /* One control spec across the credentials form: taller fields, one radius, one rhythm. */
+  .lp-gate form .ant-form-item {
+    margin-bottom: 20px;
+  }
+
+  .lp-gate form .ant-input-affix-wrapper,
+  .lp-gate form .ant-input,
+  .lp-gate form .ant-select-selector {
+    min-height: 40px;
+    border-radius: var(--lp-radius);
+  }
+
+  .lp-gate form .ant-input-affix-wrapper {
+    padding-inline: 12px;
+  }
+
+  .lp-gate form .ant-btn {
+    min-height: 40px;
+    border-radius: var(--lp-radius);
+  }
+
+  /* The compact logo stays for phones; on a wide screen the brand panel already carries it. */
+  .lp-gate--split .lp-gate-brand {
+    display: none;
+  }
+
+  /* On the wide gate the brand panel introduces the product (mark, name, tagline), so the shell header
+     drops its whole brand block - the mark included. Hiding only the copy would leave a lone bolt that
+     repeats the panel's logo while carrying no text. Phones keep the full brand: their single column has
+     no panel, so the header is where the product gets its name. */
+  .lp-shell:has(.lp-gate--split) .lp-brand {
+    display: none;
+  }
+}
+
+.lp-gate-brand-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lp-space-4);
+}
+
+.lp-gate-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--lp-logo-ink);
+  font-size: 20px;
+  background: var(--lp-logo-bg);
+  border-radius: 10px;
+}
+
+.lp-gate-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-1);
+  min-width: 0;
+}
+
+/* The product name is the panel's page title, so it takes the display face at the top of the gate's
+   ladder, paired beside the 44px mark with the positioning line directly underneath. */
+.lp-gate-product {
+  margin: 0;
+  color: var(--lp-ink);
+  font-family: var(--lp-font-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.lp-gate-tagline {
+  max-width: 30em;
+  margin: 0;
+  color: var(--lp-ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* The signed-out surface's backdrop: a soft blurred constellation, plus the same sheet that a
+   pointer-carried spotlight reveals (PigX's mouse-reveal background). The artwork is still geometry,
+   so the reduced-motion and touch passes simply hide the revealed layer - nothing animates. */
+.lp-gate-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lp-gate-backdrop-layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* The orbital chart fills the whole surface (an SVG viewBox sliced to cover), so the rings reach
+   every margin around the panel - not one object floating in the middle. */
+.lp-gate-orbitmap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The chart's own classes (not the scene's `.lp-gate-orbit`): solid hairlines at full opacity, so the
+   washed copy in the margins still reads as a drawing instead of vanishing into the paper. */
+.lp-gate-chart-line {
+  fill: none;
+  stroke: var(--lp-line-strong);
+  stroke-width: 1;
+}
+
+.lp-gate-chart-node {
+  fill: var(--lp-ink-3);
+  opacity: 0.8;
+}
+
+/* The turntable is the chart's centre body, drawn in the same projection as the scene. Its
+   palette is the console's own - without this the plates would fight the washed copy it sits in. */
+.lp-gate-backdrop-figure {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --lp-gate-plate: var(--lp-bg);
+  --lp-gate-outline: var(--lp-ink-3);
+  --lp-gate-edge: var(--lp-ink-3);
+  --lp-gate-lo: var(--lp-line-strong);
+  --lp-gate-dot: var(--lp-ink-3);
+}
+
+.lp-gate-turntable {
+  width: min(480px, 36vw);
+  height: auto;
+}
+
+/* The turntable's ticks: the quietest line in the backdrop. */
+.lp-gate-ticks path {
+  fill: none;
+  stroke: var(--lp-gate-lo);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The revealed copy steps forward: darker strokes than the washed one underneath. */
+.lp-gate-backdrop-reveal .lp-gate-chart-line {
+  stroke: var(--lp-ink-2);
+  opacity: 1;
+}
+
+.lp-gate-backdrop-reveal .lp-gate-chart-node {
+  fill: var(--lp-ink-2);
+}
+
+.lp-gate-backdrop-reveal .lp-gate-backdrop-figure {
+  --lp-gate-outline: var(--lp-ink);
+  --lp-gate-edge: var(--lp-ink);
+  --lp-gate-lo: var(--lp-ink-3);
+  --lp-gate-dot: var(--lp-ink-2);
+}
+
+.lp-gate-backdrop-soft {
+  /* Tuned by walkthrough: at hairline grey and a heavier blur this layer measured as flat paper.
+     This is the floor the panel sits on - present, but never competing with the scene. */
+  /* With the drawn scene carrying the half, the orbital floor steps back: depth without competing
+     with the line figures. */
+  opacity: 0.55;
+  filter: blur(2px);
+}
+
+.lp-gate-backdrop-reveal {
+  opacity: 0;
+  mask-image: radial-gradient(circle 300px at -500px -500px, black 0%, transparent 70%);
+  transition: opacity 120ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .lp-gate-backdrop-reveal[data-active="true"] {
+    opacity: 1;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (hover: none) {
+  .lp-gate-backdrop-reveal {
+    display: none;
+    transition: none;
+  }
+}
+
+/* The scene: four isometric stations joined by one thin ring, staged like PigX's workspace
+   illustration. The geometry is the drawing's own - one projection places every corner - so the palette
+   is the console's and nothing here is a picture of something else. The box ratio is locked to the
+   SVG viewBox (400x320 = 5/4) on purpose: the HTML labels are positioned in percent of this box, so
+   they land on the same coordinates as the scaled vector art at any panel width. */
+.lp-gate-scene {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 460px;
+  aspect-ratio: 5 / 4;
+  margin-top: var(--lp-space-3);
+  margin-inline: auto;
+}
+
+/* The brand panel carries a 20px dot lattice. The figures want clean paper behind them, so the scene
+   lays the panel's own colour over the lattice first and fades it back out towards the edges: the
+   drawings stand on flat ground, the rest of the field keeps its texture. */
+.lp-gate-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse farthest-side at 50% 50%,
+    var(--lp-panel-2) 62%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.lp-gate-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lp-gate-links {
+  pointer-events: none;
+}
+
+.lp-gate-links path {
+  fill: none;
+  stroke: var(--lp-accent);
+  opacity: 0.45;
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* One carrier rides the triangle; the reduced-motion and touch passes get the still drawing. It is
+   a chip inside the drawing, so it rides the very path the links draw - at any size, on any theme. */
+.lp-gate-carrier {
+  fill: var(--lp-gate-plate);
+  stroke: var(--lp-accent);
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-gate-carrier {
+    offset-path: var(--lp-carrier-path);
+    animation: lp-gate-carrier-run 10s linear infinite;
+  }
+}
+
+@keyframes lp-gate-carrier-run {
+  to {
+    offset-distance: 100%;
+  }
+}
+
+/* The figures speak in line, not in colour - Hairline's language, which PigX's login page
+   uses: one plate for the paper the objects sit on, three weights of stroke for the outline, the face
+   edges and the fine detail, and rounded corners everywhere. Every stroke keeps its own width
+   through the projection. */
+.lp-gate-plate {
+  fill: var(--lp-gate-plate);
+  stroke: var(--lp-gate-outline);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lp-gate-line {
+  fill: none;
+  stroke: var(--lp-gate-edge);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lp-gate-line--faint {
+  stroke: var(--lp-gate-lo);
+}
+
+/* The outline of a drawn object: the heaviest stroke in the picture. */
+.lp-gate-outline {
+  stroke: var(--lp-gate-outline);
+}
+
+/* The fine detail: perforations, lamps, the holes in a tray's handle. */
+.lp-gate-dot {
+  fill: var(--lp-gate-dot);
+  stroke: none;
+}
+
+/* The transparent hit area: the pointer takes the figure's whole box, not its outline. */
+.lp-gate-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.lp-gate-figure {
+  transition: translate 220ms ease;
+}
+
+/* The live station takes the accent: one coloured line says which one it is. */
+.lp-gate-figure[data-active="true"] {
+  translate: 0 -5px;
+  --lp-gate-outline: var(--lp-accent);
+  --lp-gate-edge: color-mix(in oklab, var(--lp-accent) 55%, var(--lp-gate-plate));
+}
+
+/* The spokes from the deck's drum out to its satellites. */
+.lp-gate-spoke {
+  fill: none;
+  stroke: var(--lp-gate-lo);
+  stroke-width: 0.9;
+  stroke-dasharray: 3 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The console's window: the code lines and the prompt are drawn, not filled. */
+.lp-gate-code,
+.lp-gate-caret {
+  fill: none;
+  stroke: var(--lp-gate-edge);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lp-gate-caret {
+  stroke: var(--lp-gate-outline);
+}
+
+/* Plain text labels, PigX-style: they name the object, they do not decorate it. Each one is
+   anchored outside its own figure's hull along that figure's outward normal, pushed off by one global
+   LABEL_GAP, so the four read as one row of names instead of four guesses and never sit on the drawing.
+   The anchor arrives as a custom property in percent of the scene box - the same coordinate system as
+   the SVG, so the label's bottom edge is exactly at the anchor at any rendered size. */
+/* The label is an indicator readout: a status dot plus the role name. The active station lights the dot
+   and deepens the text. */
+.lp-gate-label {
+  position: absolute;
+  left: var(--lp-label-x);
+  top: var(--lp-label-y);
+  translate: -50% -100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--lp-ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: color 180ms ease;
+}
+
+.lp-gate-label-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+  opacity: 0.6;
+  transition:
+    opacity 180ms ease,
+    background-color 180ms ease;
+}
+
+.lp-gate-label[data-active="true"] .lp-gate-label-dot {
+  background: var(--lp-accent);
+  opacity: 1;
+}
+
+.lp-gate-label[data-active="true"] {
+  color: var(--lp-ink);
+}
 .lp-gate .ant-card.ant-card {
   position: relative;
   width: 100%;
+  max-width: 420px;
   background: var(--lp-glass-strong);
   border: 1px solid var(--lp-line);
   border-radius: 12px;
   box-shadow: var(--lp-card-shadow);
 }
 
+/* The invite card carries a longer explanation and was allowed a little more width on phones. */
+.lp-gate .ant-card.lp-gate-card--wide {
+  max-width: 460px;
+}
+
+/* The way out for an operator who cannot remember the password. Quiet on purpose: it is not the way in. */
+.lp-gate-forgot {
+  display: block;
+  margin-top: var(--lp-space-3);
+  color: var(--lp-ink-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .lp-gate .ant-card .ant-card-head {
-  min-height: 60px;
-  padding-inline: 28px;
+  min-height: 64px;
+  padding-inline: 32px;
   background: transparent;
   border-bottom: 1px solid var(--lp-line);
 }
 
+/* This head is the gate's page title, not one card title among thirteen screens, so it sits one step
+   above the 14px card title and keeps the display face. */
 .lp-gate .ant-card .ant-card-head-title {
   color: var(--lp-ink);
   font-family: var(--lp-font-display);
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: 0;
 }
 
 .lp-gate .ant-card .ant-card-body {
-  padding: 28px;
+  padding: 32px;
+}
+
+/* The submit row is the last thing in the form: antd's trailing 24px would push the button off the
+   optical centre of a card that is already centred in its half. */
+.lp-gate .ant-form > .ant-form-item:last-child {
+  margin-bottom: var(--lp-space-0);
 }
 
 .lp-gate .ant-form-item-label > label {
@@ -1412,6 +2112,24 @@ so it leads in size and weight while the icon stays a neutral mark. */
 .lp-gate .ant-input-affix-wrapper > .ant-input {
   min-height: 0;
   padding-block: 0;
+}
+
+/* A browser that autofills a credential paints its own pale blue over the field, which on this
+   surface reads as a selected row rather than a filled one - and in dark mode as a bright slab.
+   The inset shadow paints the field's own ground over it; the wrapper follows the inner input so
+   the two never disagree. */
+.lp-gate .ant-input:-webkit-autofill,
+.lp-gate .ant-input:-webkit-autofill:hover,
+.lp-gate .ant-input:-webkit-autofill:focus,
+.lp-gate .ant-input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px var(--lp-field) inset;
+  box-shadow: 0 0 0 1000px var(--lp-field) inset;
+  -webkit-text-fill-color: var(--lp-ink);
+  caret-color: var(--lp-ink);
+}
+
+.lp-gate .ant-input-affix-wrapper:has(input:-webkit-autofill) {
+  background: var(--lp-field);
 }
 
 .lp-gate .ant-btn-primary.ant-btn {
@@ -1619,10 +2337,19 @@ so it leads in size and weight while the icon stays a neutral mark. */
 /* Shared table experience (F13): a compact toolbar above the table and a labelled card view. Both use the
    same surface tokens as the rest of the console, so they read the same in light and dark. */
 .lp-table-toolbar {
-  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--lp-space-2);
+  margin-bottom: var(--lp-space-2);
   padding: 8px 10px;
   background: var(--lp-panel-2);
   border-radius: var(--lp-radius-sm);
+}
+
+.lp-table-toolbar-extra {
+  flex-shrink: 0;
 }
 
 /* A table can carry forty columns; without a height cap and its own scroll, the panel pushes the

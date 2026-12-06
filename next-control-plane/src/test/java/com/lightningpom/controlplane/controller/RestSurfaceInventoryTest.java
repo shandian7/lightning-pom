@@ -162,6 +162,7 @@ class RestSurfaceInventoryTest {
             "GET /api/v1/tenants",
             "GET /api/v1/tenants/members",
             "GET /api/v1/tenants/members/former",
+            "GET /api/v1/tenants/self-serve",
             "GET /api/v1/ai/config",
             "POST /api/v1/ai/chat",
             "POST /api/v1/mcp",

@@ -161,6 +161,8 @@ public final class ManageRolesUseCase {
                 RolePolicy.requireSubset(actor, role);
             }
             roles.assignMember(caller.tenant(), userId, target, now);
+            // Same transaction as the assignment: the snapshot cache reads this version before trusting a copy.
+            roles.bumpPermissionVersion(caller.tenant(), userId);
             audit.append(AuditEvent.of(
                     caller.tenant(),
                     caller.id(),

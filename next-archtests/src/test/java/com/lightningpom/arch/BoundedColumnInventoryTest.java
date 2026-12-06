@@ -31,6 +31,7 @@ import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.enroll.EnrollmentCode;
 import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantVisibility;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.kb.KbSourceType;
 import com.lightningpom.core.observation.AgentMetricKind;
@@ -456,6 +457,10 @@ class BoundedColumnInventoryTest {
         out.put(
                 "tenant.display_name",
                 "bound|AccountPolicy.MAX_DISPLAY_NAME_CHARS, compared in" + " RowTextWidthInventoryTest");
+        out.put(
+                "tenant.visibility",
+                "enum|TenantVisibility, checked against the column's CHECK: PUBLIC or HIDDEN - HIDDEN only"
+                        + " keeps the tenant off the pre-sign-in directory; sign-in by id still admits it");
         out.put(
                 "app_user.display_name",
                 "bound|AccountPolicy.MAX_DISPLAY_NAME_CHARS, compared in" + " RowTextWidthInventoryTest");
@@ -1889,6 +1894,7 @@ class BoundedColumnInventoryTest {
         expected.put("menu_item.kind", Set.of("PAGE", "BUTTON"));
         expected.put("tenant_role_scope.kind", Set.of("TENANT", "SELF", "CUSTOM"));
         expected.put("tenant_status.status", names(TenantStatus.values()));
+        expected.put("tenant.visibility", names(TenantVisibility.values()));
         expected.put("agent_metric_rollup.metric", names(AgentMetricKind.values()));
         expected.put("agent_upgrade.status", names(AgentUpgradeStatus.values()));
         expected.put("upgrade_job.stage", names(UpgradeStage.values()));

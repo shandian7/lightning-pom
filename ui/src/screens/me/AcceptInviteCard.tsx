@@ -29,7 +29,7 @@ export function AcceptInviteCard(props: {
   };
 
   return (
-    <Card title={t('acceptInvite.title')} style={{ maxWidth: 460 }}>
+    <Card title={t('acceptInvite.title')} className="lp-gate-card--wide">
       <Typography.Paragraph type="secondary">{t('acceptInvite.explainer')}</Typography.Paragraph>
       <Typography.Paragraph>
         <MailOutlined /> <Typography.Text code>{props.code.slice(0, 12)}…</Typography.Text>

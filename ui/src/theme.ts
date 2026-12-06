@@ -43,7 +43,10 @@ export function initialThemeMode(): ThemeMode {
  */
 const TARGET_COMPONENTS = {
   Pagination: { itemSizeSM: 24 },
-  Button: { controlHeightSM: 24 },
+  // The primary button's label is pinned white: antd would otherwise derive it from a bright seed,
+  // and white-on-mint fails AA. The fill stays the deep green (token.colorPrimary), so the pair
+  // clears AA in both modes - asserted in theme.test.
+  Button: { controlHeightSM: 24, primaryColor: '#ffffff' },
 };
 
 /**
@@ -64,17 +67,17 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       borderRadius: 8,
       borderRadiusLG: 10,
       borderRadiusSM: 6,
-      colorBgLayout: '#F7F7F8',
-      colorBgContainer: '#ffffff',
-      colorBgElevated: '#ffffff',
-      colorBorder: '#8A8A92',
-      colorBorderSecondary: '#E4E4E7',
-      colorSplit: '#EFEFF1',
+      colorBgLayout: PALETTE.light.surface.bg,
+      colorBgContainer: PALETTE.light.surface.panel,
+      colorBgElevated: PALETTE.light.surface.panel,
+      colorBorder: PALETTE.light.line.strong,
+      colorBorderSecondary: PALETTE.light.line.base,
+      colorSplit: PALETTE.light.line.subtle,
       colorPrimary: PALETTE.light.accent,
       colorLink: PALETTE.light.accent,
       colorInfo: PALETTE.light.accent,
       colorPrimaryText: PALETTE.light.accent,
-      colorInfoText: '#044c37',
+      colorInfoText: PALETTE.light.infoInk,
       colorSuccessText: PALETTE.light.success,
       colorWarningText: PALETTE.light.warning,
       colorError: PALETTE.light.error,
@@ -87,7 +90,7 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
     components: {
       Layout: {
         headerBg: 'transparent',
-        headerColor: '#18181B',
+        headerColor: PALETTE.light.ink.base,
         siderBg: 'transparent',
         lightSiderBg: 'transparent',
         bodyBg: 'transparent',
@@ -97,15 +100,19 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         // token stays transparent on purpose - that is "hand it to the CSS", not "no selection background".
         // The label takes the accent, not white, so it clears AA on the tint.
         itemBg: 'transparent',
-        itemColor: '#52525B',
-        itemHoverColor: '#18181B',
+        itemColor: PALETTE.light.ink.secondary,
+        itemHoverColor: PALETTE.light.ink.base,
         itemHoverBg: 'transparent',
-        itemSelectedColor: '#047857',
+        itemSelectedColor: PALETTE.light.accent,
         itemSelectedBg: 'transparent',
-        itemHeight: 42,
+        // The section heads are labels, not destinations: smaller and fainter than the items under
+        // them (still AA on the panel).
+        groupTitleFontSize: 12,
+        groupTitleColor: 'var(--lp-ink-3)',
+        itemHeight: 36,
         itemBorderRadius: 6,
         itemMarginInline: 10,
-        itemMarginBlock: 3,
+        itemMarginBlock: 2,
         iconSize: 15,
       },
       Card: {
@@ -117,13 +124,13 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       },
       Table: {
         // The header band is painted by styles.css's --lp-panel-2; the token stays transparent on purpose.
-        // 12px normal text needs >=4.5:1: #71717A measures 4.32 on --lp-panel-2 (#f2f2f4) and 4.83 on
-        // the white panel, so the header leads with a darker ink step rather than relying on bold alone.
+        // 12px normal text needs >=4.5:1: the lighter ink steps fall below that on --lp-panel-2
+        // (#f2f2f4), so the header leads with the secondary step rather than relying on bold alone.
         headerBg: 'transparent',
-        headerColor: '#52525B',
+        headerColor: PALETTE.light.ink.secondary,
         headerSplitColor: 'transparent',
         headerBorderRadius: 0,
-        borderColor: '#E4E4E7',
+        borderColor: PALETTE.light.line.base,
         rowHoverBg: 'transparent',
       },
       // Compact drops the status tag to 10px; even a passing ratio has no margin that small. 12px is
@@ -143,15 +150,16 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         orange7: PALETTE.light.warning,
         // The filled status variants read `colorInfo`/`colorError` plus their *Bg steps straight from the
         // seed, so a deep seed drags the tints to murky sage and beige; text and background are pinned
-        // together (light ratios: 4.79 / 4.70 / 5.78 / 4.87 on the tints). The preset ramp misses two
-        // tags the console uses - gold ("已密封") and volcano - whose stock step-7 text fails AA.
+        // together from the shared PALETTE (which also feeds the stylesheet's --lp-*-soft variables). The
+        // preset ramp misses two tags the console uses - gold ("已密封") and volcano - whose stock step-7
+        // text fails AA; both modes pin them here.
         colorInfo: PALETTE.light.accent,
-        colorInfoBg: '#e6f2f0',
-        colorSuccessBg: '#e3efe0',
-        colorWarningBg: '#f5ecd9',
-        colorErrorBg: '#fdeceb',
-        gold7: '#874d00',
-        volcano7: '#ad2102',
+        colorInfoBg: PALETTE.light.soft.info,
+        colorSuccessBg: PALETTE.light.soft.success,
+        colorWarningBg: PALETTE.light.soft.warning,
+        colorErrorBg: PALETTE.light.soft.error,
+        gold7: PALETTE.light.gold,
+        volcano7: PALETTE.light.volcano,
       },
       ...TARGET_COMPONENTS,
     },
@@ -163,29 +171,29 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       borderRadius: 8,
       borderRadiusLG: 10,
       borderRadiusSM: 6,
-      colorBgLayout: '#09090B',
-      colorBgContainer: '#131316',
-      colorBgElevated: '#1A1A1E',
-      colorBorder: '#6B6B74',
-      colorBorderSecondary: '#27272A',
-      colorSplit: '#232326',
-      // The dark primary is pinned to the same deep mint as light: white button text on it passes
+      colorBgLayout: PALETTE.dark.surface.bg,
+      colorBgContainer: PALETTE.dark.surface.panel,
+      colorBgElevated: PALETTE.dark.surface.panel,
+      colorBorder: PALETTE.dark.line.strong,
+      colorBorderSecondary: PALETTE.dark.line.base,
+      colorSplit: PALETTE.dark.line.subtle,
+      // The dark primary is pinned to the deep green in both themes: white button text on it passes
       // (5.5:1), while the text-layer tokens take the lighter mint step for contrast against the panel.
-      colorPrimary: '#047857',
-      colorLink: '#34D399',
-      colorInfo: '#047857',
-      colorPrimaryText: '#34D399',
-      colorInfoText: '#34D399',
-      colorSuccessText: '#95de64',
-      colorWarningText: '#ffc53d',
-      colorErrorText: '#ff7875',
+      colorPrimary: PALETTE.dark.accentStrong,
+      colorLink: PALETTE.dark.accent,
+      colorInfo: PALETTE.dark.accentStrong,
+      colorPrimaryText: PALETTE.dark.accent,
+      colorInfoText: PALETTE.dark.infoInk,
+      colorSuccessText: PALETTE.dark.success,
+      colorWarningText: PALETTE.dark.warning,
+      colorErrorText: PALETTE.dark.error,
       colorTextTertiary: 'var(--lp-ink-3)',
       colorTextQuaternary: 'var(--lp-ink-4)',
     },
     components: {
       Layout: {
         headerBg: 'transparent',
-        headerColor: '#FAFAFA',
+        headerColor: PALETTE.dark.ink.base,
         siderBg: 'transparent',
         lightSiderBg: 'transparent',
         bodyBg: 'transparent',
@@ -194,15 +202,17 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         // The selected background is painted by styles.css's --lp-nav-selected (maps to --lp-accent-soft in
         // dark); the token stays transparent on purpose. The label takes the light accent step for AA.
         itemBg: 'transparent',
-        itemColor: '#A1A1AA',
-        itemHoverColor: '#FAFAFA',
+        itemColor: PALETTE.dark.ink.secondary,
+        itemHoverColor: PALETTE.dark.ink.base,
         itemHoverBg: 'transparent',
-        itemSelectedColor: '#34D399',
+        itemSelectedColor: PALETTE.dark.accent,
         itemSelectedBg: 'transparent',
-        itemHeight: 42,
+        groupTitleFontSize: 12,
+        groupTitleColor: 'var(--lp-ink-3)',
+        itemHeight: 36,
         itemBorderRadius: 6,
         itemMarginInline: 10,
-        itemMarginBlock: 3,
+        itemMarginBlock: 2,
         iconSize: 15,
       },
       Card: {
@@ -215,25 +225,29 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       Table: {
         // The header band is painted by styles.css's --lp-panel-2; the token stays transparent on purpose.
         headerBg: 'transparent',
-        headerColor: '#8B8B93',
+        headerColor: PALETTE.dark.ink.tertiary,
         headerSplitColor: 'transparent',
         headerBorderRadius: 0,
-        borderColor: '#27272A',
+        borderColor: PALETTE.dark.line.base,
         rowHoverBg: 'transparent',
       },
       Tag: {
         fontSizeSM: 12,
-        // Dark keeps the same device as light: status text on its own quiet tint, both pinned because the
-        // dark algorithm re-derives the seed into #06694d (2.7:1 on the derived tint). Ratios: 8.88 /
-        // 9.98 / 10.05 / 6.64.
+        // Dark keeps the same device as light: status text on its own quiet tint, both pinned from
+        // PALETTE because the dark algorithm would derive a muddier pair. Ratios: 8.88 / 9.98 / 10.05 /
+        // 6.64.
         colorInfo: PALETTE.dark.accent,
-        colorInfoBg: '#0e1f1a',
+        colorInfoBg: PALETTE.dark.soft.info,
         colorSuccess: PALETTE.dark.success,
-        colorSuccessBg: '#152413',
+        colorSuccessBg: PALETTE.dark.soft.success,
         colorWarning: PALETTE.dark.warning,
-        colorWarningBg: '#2a2110',
+        colorWarningBg: PALETTE.dark.soft.warning,
         colorError: PALETTE.dark.error,
-        colorErrorBg: '#2c1618',
+        colorErrorBg: PALETTE.dark.soft.error,
+        // The preset steps map per mode too: gold reads as warning, volcano as error - both pass AA
+        // on their tints.
+        gold7: PALETTE.dark.gold,
+        volcano7: PALETTE.dark.volcano,
       },
       // The algorithm also re-derives the *global* info/link steps to deep greens (#06694d / #2fb685),
       // which read as a second, muddier mint next to the stylesheet's #34d399. Scoping the accent to

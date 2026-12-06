@@ -1,4 +1,5 @@
 import { Layout } from 'antd';
+import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
 import {
   useCallback,
   useEffect,
@@ -14,10 +15,13 @@ import {
   clampRailWidth,
   useRailWidth,
 } from '../hooks/useRailWidth';
+import type { Principal } from '../api/api';
+import type { RailStatus } from '../hooks/useRailStatus';
 import { t } from '../i18n/i18n';
 import type { Tab } from '../tabs';
 import type { Reporter } from './FailureAlert';
 import { ConsoleMenu } from './ConsoleMenu';
+import { MeCard } from './MeCard';
 import { TenantSwitcher } from './TenantSwitcher';
 
 const RAIL_KEYBOARD_STEP = 16;
@@ -44,6 +48,12 @@ export function RailPane(props: {
   tenant: string;
   report: Reporter;
   onTenantChanged: () => Promise<void>;
+  who: Principal;
+  onSignOut: () => Promise<void>;
+  status: RailStatus;
+  /** The operator's remembered choice to run the rail as an icon strip; independent of `compact`. */
+  manuallyCollapsed: boolean;
+  onToggleCollapsed: () => void;
 }) {
   const { width: railWidth, dragging, setDragging, commit } = useRailWidth();
   const railRef = useRef<HTMLDivElement>(null);
@@ -104,10 +114,10 @@ export function RailPane(props: {
   // Widening out of the compact tier closes the flyout again: an opened icon rail on a wide screen would
   // sit beside the full-width rail it had replaced for no reason.
   useEffect(() => {
-    if (!props.compact) {
+    if (!props.compact || props.manuallyCollapsed) {
       setFlyout(false);
     }
-  }, [props.compact]);
+  }, [props.compact, props.manuallyCollapsed]);
 
   // A drag cannot survive the sidebar collapsing (the handle disappears with it). Drop the gesture and
   // leave the rail at its remembered width rather than stranding a guide over the drawer layout.
@@ -197,9 +207,9 @@ export function RailPane(props: {
 
   // The opened-labels affordance belongs to the compact tier only. Hovering a full-width rail must leave
   // it exactly as it is: treating every hover as "opened" would put the overlay styles on the wide rail
-  // and drag its splitter out from under the pointer.
-  const flyoutOpen = props.compact && flyout;
-  const collapsed = props.compact && !flyout;
+  // and drag its splitter out from under the pointer. A manually collapsed rail is a fixed strip: no peek.
+  const flyoutOpen = props.compact && !props.manuallyCollapsed && flyout;
+  const collapsed = props.manuallyCollapsed || (props.compact && !flyout);
   const siderWidth = collapsed ? RAIL_COMPACT_WIDTH : flyoutOpen ? RAIL_FLYOUT_WIDTH : railWidth;
 
   return (
@@ -215,7 +225,7 @@ export function RailPane(props: {
         collapsed={false}
         trigger={null}
         onMouseEnter={() => {
-          if (props.compact) {
+          if (props.compact && !props.manuallyCollapsed) {
             setFlyout(true);
           }
         }}
@@ -245,8 +255,22 @@ export function RailPane(props: {
           onSelect={props.onSelect}
           visible={props.visible}
           inlineCollapsed={collapsed}
+          status={props.status}
         />
-        {props.compact ? null : (
+        {/* The account and the collapse control are pinned below the menu, always reachable without
+            scrolling the navigation. */}
+        <div className="lp-rail-foot">
+          <MeCard who={props.who} onSignOut={props.onSignOut} compact={collapsed} />
+          <button
+            type="button"
+            className="lp-rail-collapse"
+            aria-label={props.manuallyCollapsed ? t('nav.expandRail') : t('nav.collapseRail')}
+            onClick={props.onToggleCollapsed}
+          >
+            {props.manuallyCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+          </button>
+        </div>
+        {props.compact || props.manuallyCollapsed ? null : (
           <hr
             ref={railHandleRef}
             className="lp-rail-resizer"

@@ -5,13 +5,16 @@ import com.lightningpom.controlplane.security.BootstrapAdminRunner;
 import com.lightningpom.controlplane.security.MfaEnrollmentGuard;
 import com.lightningpom.controlplane.security.OidcMfaGuard;
 import com.lightningpom.controlplane.security.PasswordRotationGuard;
+import com.lightningpom.controlplane.security.TenantSelfServePolicy;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.AcceptInvitationUseCase;
 import com.lightningpom.core.identity.AccountInvitationStore;
 import com.lightningpom.core.identity.BootstrapAdminAccount;
 import com.lightningpom.core.identity.LocalAuthentication;
+import com.lightningpom.core.identity.OperatorDisplayNameUseCase;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
+import com.lightningpom.core.port.AgentSessionCloser;
 import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PasswordHasher;
@@ -150,8 +153,17 @@ public class IdentityConfiguration {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             PlatformAdminStore admins,
-            TerminalSessionCloser terminals) {
-        return new SetTenantStatusUseCase(tenants, audit, unitOfWork, admins, terminals);
+            TerminalSessionCloser terminals,
+            SessionRegistry sessions,
+            AgentSessionCloser agentSessions) {
+        return new SetTenantStatusUseCase(tenants, audit, unitOfWork, admins, terminals, sessions, agentSessions);
+    }
+
+    /** Self-service tenant creation: the switch and ceiling the rail's create door obeys; the platform
+     *  channel founds tenants without either limit. */
+    @Bean
+    TenantSelfServePolicy tenantSelfServePolicy(TenantSelfServeProperties properties, TenantStore tenants) {
+        return new TenantSelfServePolicy(properties, tenants);
     }
 
     @Bean
@@ -214,6 +226,12 @@ public class IdentityConfiguration {
     @Bean
     AwaitingPasswordChangeUseCase awaitingPasswordChangeUseCase(UserStore users) {
         return new AwaitingPasswordChangeUseCase(users);
+    }
+
+    /** The readable name behind a UUID principal, for the surfaces that greet the operator. */
+    @Bean
+    OperatorDisplayNameUseCase operatorDisplayNameUseCase(UserStore users) {
+        return new OperatorDisplayNameUseCase(users);
     }
 
     /**

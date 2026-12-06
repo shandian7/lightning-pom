@@ -444,6 +444,7 @@ export {
   listInvitations,
   listMembers,
   listOwnTenants,
+  readTenantSelfServe,
   listSessions,
   resetMemberMfa,
   resetMemberPassword,
@@ -474,6 +475,7 @@ export type {
   RoleView,
   RoleWriteBody,
   TenantOption,
+  TenantSelfServeView,
   TenantView,
   UpdateRoleBody,
 } from './tenants';

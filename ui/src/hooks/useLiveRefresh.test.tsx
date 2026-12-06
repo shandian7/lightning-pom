@@ -324,7 +324,7 @@ describe('the stamp beside the refresh button', () => {
     const at = new Date('2026-11-10T12:00:00.000Z');
     const { rerender } = render(<ReadStamp lastReadAt={at} stale={false} />);
 
-    expect(screen.getByText(/读到于/)).toBeTruthy();
+    expect(screen.getByText(/数据截至/)).toBeTruthy();
 
     rerender(<ReadStamp lastReadAt={at} stale />);
 

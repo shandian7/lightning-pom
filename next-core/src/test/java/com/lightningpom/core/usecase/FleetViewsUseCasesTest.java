@@ -14,6 +14,7 @@ import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.identity.TenantVisibility;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.AuthorizationException;
@@ -287,7 +288,8 @@ class FleetViewsUseCasesTest {
 
         FixedTenants(TenantId... ids) {
             this.tenants = Arrays.stream(ids)
-                    .map(id -> new TenantRecord(id, "tenant", TenantStatus.ACTIVE, Instant.EPOCH))
+                    .map(id ->
+                            new TenantRecord(id, "tenant", TenantStatus.ACTIVE, TenantVisibility.PUBLIC, Instant.EPOCH))
                     .toList();
         }
 

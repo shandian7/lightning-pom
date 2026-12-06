@@ -4,6 +4,7 @@ import com.lightningpom.controlplane.config.LoginTenantProperties;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,14 +29,24 @@ public class LoginTenantController {
 
     @GetMapping("/login/tenants")
     public LoginTenantsView list() {
-        List<LoginTenantView> active = configured.tenants().stream()
-                .map(option -> new LoginTenantView(option.tenant(), option.displayName()))
+        // The deployment's own tenant is always offered, first: a single-tenant install signs in here by
+        // default, and the choice is the server's to make rather than the client's to hard-code. Its name is
+        // left null - display language belongs to the client.
+        List<LoginTenantView> offered = new ArrayList<>();
+        offered.add(new LoginTenantView(TenantId.STANDALONE.toString(), null, true));
+        configured.tenants().stream()
+                .map(option -> new LoginTenantView(option.tenant(), option.displayName(), false))
                 .filter(option -> tenants.statusOf(TenantId.parse(option.tenant())) == TenantStatus.ACTIVE)
-                .toList();
-        return new LoginTenantsView(active);
+                .filter(option -> tenants.visibilityOf(TenantId.parse(option.tenant()))
+                                .orElse(com.lightningpom.core.identity.TenantVisibility.PUBLIC)
+                        != com.lightningpom.core.identity.TenantVisibility.HIDDEN)
+                .forEach(offered::add);
+        return new LoginTenantsView(offered);
     }
 
-    public record LoginTenantView(String tenant, String displayName) {}
+    /** A login choice. `standalone` marks the reserved single-tenant entry; `displayName` is null there - the
+     *  client renders it in the operator's locale. */
+    public record LoginTenantView(String tenant, String displayName, boolean standalone) {}
 
     public record LoginTenantsView(List<LoginTenantView> tenants) {}
 }

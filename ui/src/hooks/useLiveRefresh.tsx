@@ -1,4 +1,4 @@
-import { Grid, Typography } from 'antd';
+import { Grid, Tooltip, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { when, whenShort } from '../utils/time';
 import { t } from '../i18n/i18n';
@@ -195,11 +195,12 @@ export function ReadStamp(props: { lastReadAt: Date | null; stale: boolean }) {
     ? whenShort(props.lastReadAt.toISOString())
     : when(props.lastReadAt.toISOString());
   return (
-    <Typography.Text
-      type={props.stale ? 'warning' : 'secondary'}
-      style={{ fontSize: 'var(--lp-font-xs)' }}
-    >
-      {props.stale ? t('common.readStale', { at }) : t('common.readAt', { at })}
-    </Typography.Text>
+    // The full timestamp rides on hover: the visible stamp is the short form, the tooltip carries the
+    // exact instant so a hand-over conversation can quote it.
+    <Tooltip title={when(props.lastReadAt.toISOString())}>
+      <Typography.Text type={props.stale ? 'warning' : 'secondary'} className="lp-read-stamp">
+        {props.stale ? t('common.readStale', { at }) : t('common.readAt', { at })}
+      </Typography.Text>
+    </Tooltip>
   );
 }

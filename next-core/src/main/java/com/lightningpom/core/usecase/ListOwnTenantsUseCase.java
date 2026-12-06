@@ -41,8 +41,8 @@ public final class ListOwnTenantsUseCase {
      * a person holding two roles in one tenant still counts as one row; the exact total is the number of
      * memberships, so the console can jump between pages.
      */
-    public PageResult<TenantListing> page(Principal caller, PageRequest request) {
-        return users.pageMembershipsOf(caller.userId(), request)
+    public PageResult<TenantListing> page(Principal caller, PageRequest request, String query) {
+        return users.pageMembershipsOf(caller.userId(), request, query)
                 .map(membership -> new TenantListing(
                         membership, tenants.displayNameOf(membership.tenant()), tenants.statusOf(membership.tenant())));
     }

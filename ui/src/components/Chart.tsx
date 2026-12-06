@@ -111,7 +111,7 @@ export function Chart(props: {
     const theme = chartTheme(mode);
     chart.setOption(
       {
-        color: theme.palette,
+        color: theme.seriesPalette,
         backgroundColor: 'transparent',
         textStyle: { color: theme.ink, fontFamily: 'inherit' },
         animationDuration: reducedMotion() ? 0 : 400,
@@ -124,7 +124,7 @@ export function Chart(props: {
           borderWidth: 0,
           padding: [8, 12],
           textStyle: { color: theme.ink, fontSize: 'var(--lp-font-xs)' },
-          extraCssText: 'box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.35); border-radius: 8px;',
+          extraCssText: 'box-shadow: var(--lp-card-shadow); border-radius: 8px;',
           ...(option.tooltip ?? {}),
         },
       },

@@ -35,7 +35,7 @@ export const LOG_STYLE = {
   margin: 0,
   padding: 12,
   borderRadius: 6,
-  background: 'rgba(0, 0, 0, 0.04)',
+  background: 'var(--lp-panel-2)',
   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
   fontSize: 12,
   lineHeight: 1.5,

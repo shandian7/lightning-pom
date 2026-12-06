@@ -71,6 +71,13 @@ export function KpiStrip(props: {
             </Typography.Text>
           )
         }
+        note={
+          summary === null ? undefined : (
+            <Typography.Text type="secondary" className="lp-kpi-note">
+              {t('home.kpi.agentsNote')}
+            </Typography.Text>
+          )
+        }
       />
       <KpiTile
         href="#/agents"
@@ -89,6 +96,13 @@ export function KpiStrip(props: {
           </Space>
         }
         value={summary?.heartbeatStaleAgents ?? '—'}
+        note={
+          summary === null ? undefined : (
+            <Typography.Text type="secondary" className="lp-kpi-note">
+              {t('home.kpi.staleAgentsNote')}
+            </Typography.Text>
+          )
+        }
       />
       <KpiTile
         href="#/audit/ops"
@@ -100,6 +114,13 @@ export function KpiStrip(props: {
           </Space>
         }
         value={summary?.inFlightTransfers ?? '—'}
+        note={
+          summary === null ? undefined : (
+            <Typography.Text type="secondary" className="lp-kpi-note">
+              {t('home.kpi.transfersNote')}
+            </Typography.Text>
+          )
+        }
       />
       <KpiTile
         href="#/alerts/rules"
@@ -129,6 +150,13 @@ export function KpiStrip(props: {
           </Space>
         }
         value={usage?.current.builds ?? '—'}
+        note={
+          usage === null ? undefined : (
+            <Typography.Text type="secondary" className="lp-kpi-note">
+              {t('home.kpi.buildsNote')}
+            </Typography.Text>
+          )
+        }
       />
       <KpiTile
         href="#/audit/chain"
@@ -150,6 +178,13 @@ export function KpiStrip(props: {
         }
         value={
           chain === null ? '—' : chain.intact ? t('home.chain.intact') : t('home.chain.broken')
+        }
+        note={
+          chain === null ? undefined : (
+            <Typography.Text type={chain.intact ? 'success' : 'danger'} className="lp-kpi-note">
+              {chain.intact ? t('home.chain.verified') : t('home.chain.failed')}
+            </Typography.Text>
+          )
         }
       />
     </div>

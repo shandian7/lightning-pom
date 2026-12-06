@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.controlplane.security.OperatorAuthenticationProvider;
 import com.lightningpom.controlplane.security.OperatorSessionEstablisher;
 import com.lightningpom.core.identity.AcceptInvitationUseCase;
+import com.lightningpom.core.identity.OperatorDisplayNameUseCase;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Principal;
@@ -57,6 +58,7 @@ public class InvitationController {
     private final AwaitingPasswordChangeUseCase awaiting;
     private final MfaStatusUseCase mfaStatus;
     private final OperatorSessionEstablisher establisher;
+    private final OperatorDisplayNameUseCase displayNames;
     private final Clock clock;
 
     public InvitationController(
@@ -67,6 +69,7 @@ public class InvitationController {
             AwaitingPasswordChangeUseCase awaiting,
             MfaStatusUseCase mfaStatus,
             OperatorSessionEstablisher establisher,
+            OperatorDisplayNameUseCase displayNames,
             Clock clock) {
         this.create = create;
         this.list = list;
@@ -75,6 +78,7 @@ public class InvitationController {
         this.awaiting = awaiting;
         this.mfaStatus = mfaStatus;
         this.establisher = establisher;
+        this.displayNames = displayNames;
         this.clock = clock;
     }
 
@@ -139,7 +143,11 @@ public class InvitationController {
                     principal, null, OperatorAuthenticationProvider.authorities(accepted.roles()));
             establisher.establish(authenticated, request.getRemoteAddr(), null, false, request, response);
             return SessionController.OperatorView.of(
-                    principal, awaiting.awaiting(principal), mfaStatus.status(principal), false);
+                    principal,
+                    awaiting.awaiting(principal),
+                    mfaStatus.status(principal),
+                    false,
+                    displayNames.of(accepted.account().id()));
         } finally {
             Arrays.fill(password, '\0');
         }

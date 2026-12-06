@@ -81,6 +81,7 @@ describe('a tenant switch whose session re-read fails', () => {
               mfaEnrolled: false,
               mfaEnrollmentRequired: false,
               mfaVerifyRequired: false,
+              displayName: 'Lightning 操作员',
             })
           : answered(503, { error: 'the control plane cannot answer right now' });
       }
@@ -148,6 +149,7 @@ describe('the rotation card says which way the account came to owe a change', ()
     mfaEnrolled: false,
     mfaEnrollmentRequired: false,
     mfaVerifyRequired: false,
+    displayName: 'Lightning 操作员',
   };
   const trail = { events: [], eventsRead: 0, complete: true };
 
@@ -205,6 +207,7 @@ describe('an OIDC sign-in that still owes its second factor', () => {
     mfaEnrolled: true,
     mfaEnrollmentRequired: false,
     mfaVerifyRequired: false,
+    displayName: 'Lightning 操作员',
   };
 
   it('asks for the code and enters the console only after the follow-up session read', async () => {
@@ -278,6 +281,7 @@ describe('the OIDC bind callback landing', () => {
     mfaEnrolled: true,
     mfaEnrollmentRequired: false,
     mfaVerifyRequired: false,
+    displayName: 'Lightning 操作员',
   };
 
   beforeEach(() => {

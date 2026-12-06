@@ -135,9 +135,14 @@ class OperatorApiTest {
 
         mvc.perform(get("/api/v1/login/tenants"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tenants.length()").value(1))
-                .andExpect(jsonPath("$.tenants[0].tenant").value("11111111-1111-1111-1111-111111111111"))
-                .andExpect(jsonPath("$.tenants[0].displayName").value("Operations"));
+                // The deployment's own tenant leads the directory; the configured ACTIVE entry follows;
+                // the suspended one is off the list entirely.
+                .andExpect(jsonPath("$.tenants.length()").value(2))
+                .andExpect(jsonPath("$.tenants[0].tenant").value(TenantId.STANDALONE.toString()))
+                .andExpect(jsonPath("$.tenants[0].standalone").value(true))
+                .andExpect(jsonPath("$.tenants[0].displayName").value(nullValue()))
+                .andExpect(jsonPath("$.tenants[1].tenant").value("11111111-1111-1111-1111-111111111111"))
+                .andExpect(jsonPath("$.tenants[1].displayName").value("Operations"));
     }
 
     @Test

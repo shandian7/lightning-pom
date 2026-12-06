@@ -1,47 +1,87 @@
 {
-  "flow" : "identity-platform",
-  "domain" : "identity",
-  "steps" : [ {
-    "method" : "GET",
-    "path" : "/api/v1/session",
-    "status" : 200,
-    "capture" : {
-      "adminId" : "$.id"
+  "flow": "identity-platform",
+  "domain": "identity",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/session",
+      "status": 200,
+      "capture": {
+        "adminId": "$.id"
+      },
+      "shape": [
+        "$.displayName:string",
+        "$.id:string",
+        "$.mfaEnrolled:boolean",
+        "$.mfaEnrollmentRequired:boolean",
+        "$.mfaVerifyRequired:boolean",
+        "$.passwordChangeRequired:boolean",
+        "$.roles:array",
+        "$.roles[]:string",
+        "$.tenant:string"
+      ]
     },
-    "shape" : [ "$.id:string", "$.mfaEnrolled:boolean", "$.mfaEnrollmentRequired:boolean", "$.mfaVerifyRequired:boolean", "$.passwordChangeRequired:boolean", "$.roles:array", "$.roles[]:string", "$.tenant:string" ]
-  }, {
-    "method" : "POST",
-    "path" : "/api/v1/platform/tenants",
-    "body" : {
-      "displayName" : "Replay Tenant",
-      "ownerUserId" : "{{adminId}}"
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/tenants",
+      "body": {
+        "displayName": "Replay Tenant",
+        "ownerUserId": "{{adminId}}"
+      },
+      "status": 201,
+      "capture": {
+        "tenantId": "$.tenantId"
+      },
+      "shape": [
+        "$.displayName:string",
+        "$.status:string",
+        "$.tenantId:string"
+      ]
     },
-    "status" : 201,
-    "capture" : {
-      "tenantId" : "$.tenantId"
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/tenants",
+      "status": 200,
+      "shape": [
+        "$:array",
+        "$[].displayName:string",
+        "$[].status:string",
+        "$[].tenantId:string"
+      ]
     },
-    "shape" : [ "$.displayName:string", "$.status:string", "$.tenantId:string" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/platform/tenants",
-    "status" : 200,
-    "shape" : [ "$:array", "$[].displayName:string", "$[].status:string", "$[].tenantId:string" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/platform/admins",
-    "status" : 200,
-    "shape" : [ "$:array", "$[].userId:string" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/platform/credentials/keyring",
-    "status" : 200,
-    "shape" : [ "$.activeVersion:number", "$.versions:array", "$.versions[].alertChannel:number", "$.versions[].asset:number", "$.versions[].buildHook:number", "$.versions[].dockerRegistry:number", "$.versions[].gitRepository:number", "$.versions[].tenantVariable:number", "$.versions[].total:number", "$.versions[].version:number" ]
-  }, {
-    "method" : "PUT",
-    "path" : "/api/v1/platform/tenants/{{tenantId}}/status",
-    "body" : {
-      "status" : "SUSPENDED"
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/admins",
+      "status": 200,
+      "shape": [
+        "$:array",
+        "$[].userId:string"
+      ]
     },
-    "status" : 204
-  } ]
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/credentials/keyring",
+      "status": 200,
+      "shape": [
+        "$.activeVersion:number",
+        "$.versions:array",
+        "$.versions[].alertChannel:number",
+        "$.versions[].asset:number",
+        "$.versions[].buildHook:number",
+        "$.versions[].dockerRegistry:number",
+        "$.versions[].gitRepository:number",
+        "$.versions[].tenantVariable:number",
+        "$.versions[].total:number",
+        "$.versions[].version:number"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/tenants/{{tenantId}}/status",
+      "body": {
+        "status": "SUSPENDED"
+      },
+      "status": 204
+    }
+  ]
 }

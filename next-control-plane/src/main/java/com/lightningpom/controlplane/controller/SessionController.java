@@ -5,6 +5,7 @@ import com.lightningpom.controlplane.security.OperatorLoginToken;
 import com.lightningpom.controlplane.security.OperatorSessionEstablisher;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.identity.MfaStatus;
+import com.lightningpom.core.identity.OperatorDisplayNameUseCase;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.SessionRegistry;
@@ -21,6 +22,7 @@ import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -61,6 +63,7 @@ public class SessionController {
     private final MfaStatusUseCase mfaStatus;
     private final ListOperatorSessionsUseCase listSessions;
     private final EvictOperatorSessionUseCase evictSession;
+    private final OperatorDisplayNameUseCase displayNames;
 
     private final Clock clock;
 
@@ -72,6 +75,7 @@ public class SessionController {
             MfaStatusUseCase mfaStatus,
             ListOperatorSessionsUseCase listSessions,
             EvictOperatorSessionUseCase evictSession,
+            OperatorDisplayNameUseCase displayNames,
             Clock clock) {
         this.authenticationManager = authenticationManager;
         this.establisher = establisher;
@@ -80,6 +84,7 @@ public class SessionController {
         this.mfaStatus = mfaStatus;
         this.listSessions = listSessions;
         this.evictSession = evictSession;
+        this.displayNames = displayNames;
         this.clock = clock;
     }
 
@@ -108,7 +113,8 @@ public class SessionController {
             Principal caller = (Principal) authenticated.getPrincipal();
             // Reported at the moment the session is made, not only when someone asks: a person signing in with
             // a password their administrator chose learns that here, rather than by being refused later.
-            return OperatorView.of(caller, awaiting.awaiting(caller), mfaStatus.status(caller), false);
+            return OperatorView.of(
+                    caller, awaiting.awaiting(caller), mfaStatus.status(caller), false, displayNameOf(caller));
         } finally {
             if (body.password() != null) {
                 Arrays.fill(body.password(), '\0');
@@ -157,7 +163,17 @@ public class SessionController {
                 caller,
                 awaiting.awaiting(caller),
                 mfaStatus.status(caller),
-                session.getAttribute(OidcMfaGuard.PENDING_ATTRIBUTE) != null);
+                session.getAttribute(OidcMfaGuard.PENDING_ATTRIBUTE) != null,
+                displayNameOf(caller));
+    }
+
+    /** The account's display name when set, else its login name; {@code null} lets the client fall back to the id. */
+    private String displayNameOf(Principal caller) {
+        try {
+            return displayNames.of(UUID.fromString(caller.id()));
+        } catch (IllegalArgumentException absent) {
+            return null;
+        }
     }
 
     /**
@@ -266,10 +282,15 @@ public class SessionController {
             boolean passwordChangeRequired,
             boolean mfaEnrolled,
             boolean mfaEnrollmentRequired,
-            boolean mfaVerifyRequired) {
+            boolean mfaVerifyRequired,
+            String displayName) {
 
         static OperatorView of(
-                Principal principal, boolean passwordChangeRequired, MfaStatus mfa, boolean mfaVerifyRequired) {
+                Principal principal,
+                boolean passwordChangeRequired,
+                MfaStatus mfa,
+                boolean mfaVerifyRequired,
+                String displayName) {
             return new OperatorView(
                     principal.id(),
                     principal.tenant().toString(),
@@ -277,7 +298,8 @@ public class SessionController {
                     passwordChangeRequired,
                     mfa.enrolled(),
                     mfa.required() && !mfa.enrolled(),
-                    mfaVerifyRequired);
+                    mfaVerifyRequired,
+                    displayName);
         }
     }
 }

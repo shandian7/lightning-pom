@@ -7,6 +7,8 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.port.AgentSessionCloser;
+import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
@@ -23,18 +25,24 @@ public final class SetTenantStatusUseCase {
     private final UnitOfWork unitOfWork;
     private final PlatformAdminStore admins;
     private final TerminalSessionCloser terminals;
+    private final SessionRegistry sessions;
+    private final AgentSessionCloser agentSessions;
 
     public SetTenantStatusUseCase(
             TenantStore tenants,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             PlatformAdminStore admins,
-            TerminalSessionCloser terminals) {
+            TerminalSessionCloser terminals,
+            SessionRegistry sessions,
+            AgentSessionCloser agentSessions) {
         this.tenants = tenants;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.admins = admins;
         this.terminals = terminals;
+        this.sessions = sessions;
+        this.agentSessions = agentSessions;
     }
 
     public void set(Principal caller, TenantId tenant, String status, Instant now) {
@@ -57,7 +65,12 @@ public final class SetTenantStatusUseCase {
             return null;
         });
         if (wanted == TenantStatus.SUSPENDED) {
+            // Both halves of "signed in" are closed here: the terminal websockets, and the operators' own
+            // sessions in this tenant. A session whose row is gone meets no live registry entry at its next
+            // request; the HTTP filter would refuse it anyway - this ends it now instead of one 403 at a time.
             terminals.closeTenant(tenant, "tenant_suspended");
+            sessions.revokeTenant(tenant);
+            agentSessions.closeTenant(tenant, "tenant_suspended");
         }
     }
 }

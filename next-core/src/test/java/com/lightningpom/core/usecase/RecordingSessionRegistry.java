@@ -93,6 +93,14 @@ final class RecordingSessionRegistry implements SessionRegistry {
     }
 
     @Override
+    public int revokeTenant(TenantId tenant) {
+        calls.add("revokeTenant " + tenant);
+        int before = rows.size();
+        rows.entrySet().removeIf(entry -> entry.getValue().tenant.equals(tenant));
+        return before - rows.size();
+    }
+
+    @Override
     public List<Session> listInTenant(TenantId tenant, Instant activeSince) {
         calls.add("listInTenant " + tenant);
         return rows.values().stream()

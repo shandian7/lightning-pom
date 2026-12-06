@@ -1,80 +1,197 @@
 {
-  "flow" : "alerts",
-  "domain" : "alert",
-  "steps" : [ {
-    "method" : "GET",
-    "path" : "/api/v1/session",
-    "status" : 200,
-    "capture" : {
-      "adminId" : "$.id"
-    },
-    "shape" : [ "$.id:string", "$.mfaEnrolled:boolean", "$.mfaEnrollmentRequired:boolean", "$.mfaVerifyRequired:boolean", "$.passwordChangeRequired:boolean", "$.roles:array", "$.roles[]:string", "$.tenant:string" ]
-  }, {
-    "method" : "POST",
-    "path" : "/api/v1/alert-channels",
-    "body" : {
-      "name" : "replay-channel",
-      "kind" : "WEBHOOK",
-      "webhook" : {
-        "url" : "https://hooks.example.com/replay",
-        "provider" : "GENERIC",
-        "signingSecret" : "replay-signing-secret"
-      }
-    },
-    "status" : 201,
-    "capture" : {
-      "channelId" : "$.id"
-    },
-    "shape" : [ "$.createdAtEpochMillis:number", "$.createdBy:string", "$.enabled:boolean", "$.endpointHint:string", "$.id:string", "$.kind:string", "$.name:string", "$.provider:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
-  }, {
-    "method" : "POST",
-    "path" : "/api/v1/alert-rules",
-    "body" : {
-      "name" : "replay-rule",
-      "type" : "AGENT_STALE",
-      "params" : {
-        "staleMinutes" : 15
+  "flow": "alerts",
+  "domain": "alert",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/session",
+      "status": 200,
+      "capture": {
+        "adminId": "$.id"
       },
-      "ownerUserIds" : [ "{{adminId}}" ],
-      "channelIds" : [ "{{channelId}}" ]
+      "shape": [
+        "$.displayName:string",
+        "$.id:string",
+        "$.mfaEnrolled:boolean",
+        "$.mfaEnrollmentRequired:boolean",
+        "$.mfaVerifyRequired:boolean",
+        "$.passwordChangeRequired:boolean",
+        "$.roles:array",
+        "$.roles[]:string",
+        "$.tenant:string"
+      ]
     },
-    "status" : 201,
-    "capture" : {
-      "ruleId" : "$.id"
+    {
+      "method": "POST",
+      "path": "/api/v1/alert-channels",
+      "body": {
+        "name": "replay-channel",
+        "kind": "WEBHOOK",
+        "webhook": {
+          "url": "https://hooks.example.com/replay",
+          "provider": "GENERIC",
+          "signingSecret": "replay-signing-secret"
+        }
+      },
+      "status": 201,
+      "capture": {
+        "channelId": "$.id"
+      },
+      "shape": [
+        "$.createdAtEpochMillis:number",
+        "$.createdBy:string",
+        "$.enabled:boolean",
+        "$.endpointHint:string",
+        "$.id:string",
+        "$.kind:string",
+        "$.name:string",
+        "$.provider:string",
+        "$.updatedAtEpochMillis:number",
+        "$.updatedBy:string"
+      ]
     },
-    "shape" : [ "$.channelIds:array", "$.channelIds[]:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.enabled:boolean", "$.id:string", "$.name:string", "$.notifyOnResolve:boolean", "$.ownerUserIds:array", "$.ownerUserIds[]:string", "$.params.staleMinutes:number", "$.repeatMinutes:number", "$.resolveAfterClean:number", "$.severity:string", "$.silentUntilEpochMillis:null", "$.type:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/alert-channels",
-    "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].enabled:boolean", "$.records[].endpointHint:string", "$.records[].id:string", "$.records[].kind:string", "$.records[].name:string", "$.records[].provider:string", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.size:number", "$.total:number" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/alert-rules",
-    "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].channelIds:array", "$.records[].channelIds[]:string", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].enabled:boolean", "$.records[].id:string", "$.records[].name:string", "$.records[].notifyOnResolve:boolean", "$.records[].ownerUserIds:array", "$.records[].ownerUserIds[]:string", "$.records[].params.staleMinutes:number", "$.records[].repeatMinutes:number", "$.records[].resolveAfterClean:number", "$.records[].severity:string", "$.records[].silentUntilEpochMillis:null", "$.records[].type:string", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.size:number", "$.total:number" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/alert-events",
-    "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.size:number", "$.total:number" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/alert-deliveries",
-    "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.size:number", "$.total:number" ]
-  }, {
-    "method" : "GET",
-    "path" : "/api/v1/alerts/summary",
-    "status" : 200,
-    "shape" : [ "$.deliveries.byStatus.DEAD:number", "$.deliveries.byStatus.PENDING:number", "$.deliveries.byStatus.SENT:number", "$.deliveries.total:number", "$.rules.bySeverity.CRITICAL:number", "$.rules.bySeverity.INFO:number", "$.rules.bySeverity.WARNING:number", "$.rules.enabled:number", "$.rules.total:number" ]
-  }, {
-    "method" : "DELETE",
-    "path" : "/api/v1/alert-rules/{{ruleId}}",
-    "status" : 204
-  }, {
-    "method" : "DELETE",
-    "path" : "/api/v1/alert-channels/{{channelId}}",
-    "status" : 204
-  } ]
+    {
+      "method": "POST",
+      "path": "/api/v1/alert-rules",
+      "body": {
+        "name": "replay-rule",
+        "type": "AGENT_STALE",
+        "params": {
+          "staleMinutes": 15
+        },
+        "ownerUserIds": [
+          "{{adminId}}"
+        ],
+        "channelIds": [
+          "{{channelId}}"
+        ]
+      },
+      "status": 201,
+      "capture": {
+        "ruleId": "$.id"
+      },
+      "shape": [
+        "$.channelIds:array",
+        "$.channelIds[]:string",
+        "$.createdAtEpochMillis:number",
+        "$.createdBy:string",
+        "$.enabled:boolean",
+        "$.id:string",
+        "$.name:string",
+        "$.notifyOnResolve:boolean",
+        "$.ownerUserIds:array",
+        "$.ownerUserIds[]:string",
+        "$.params.staleMinutes:number",
+        "$.repeatMinutes:number",
+        "$.resolveAfterClean:number",
+        "$.severity:string",
+        "$.silentUntilEpochMillis:null",
+        "$.type:string",
+        "$.updatedAtEpochMillis:number",
+        "$.updatedBy:string"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alert-channels",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].createdAtEpochMillis:number",
+        "$.records[].createdBy:string",
+        "$.records[].enabled:boolean",
+        "$.records[].endpointHint:string",
+        "$.records[].id:string",
+        "$.records[].kind:string",
+        "$.records[].name:string",
+        "$.records[].provider:string",
+        "$.records[].updatedAtEpochMillis:number",
+        "$.records[].updatedBy:string",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alert-rules",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.records[].channelIds:array",
+        "$.records[].channelIds[]:string",
+        "$.records[].createdAtEpochMillis:number",
+        "$.records[].createdBy:string",
+        "$.records[].enabled:boolean",
+        "$.records[].id:string",
+        "$.records[].name:string",
+        "$.records[].notifyOnResolve:boolean",
+        "$.records[].ownerUserIds:array",
+        "$.records[].ownerUserIds[]:string",
+        "$.records[].params.staleMinutes:number",
+        "$.records[].repeatMinutes:number",
+        "$.records[].resolveAfterClean:number",
+        "$.records[].severity:string",
+        "$.records[].silentUntilEpochMillis:null",
+        "$.records[].type:string",
+        "$.records[].updatedAtEpochMillis:number",
+        "$.records[].updatedBy:string",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alert-events",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alert-deliveries",
+      "status": 200,
+      "shape": [
+        "$.current:number",
+        "$.pages:number",
+        "$.records:array",
+        "$.size:number",
+        "$.total:number"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/alerts/summary",
+      "status": 200,
+      "shape": [
+        "$.deliveries.byStatus.DEAD:number",
+        "$.deliveries.byStatus.PENDING:number",
+        "$.deliveries.byStatus.SENT:number",
+        "$.deliveries.total:number",
+        "$.rules.bySeverity.CRITICAL:number",
+        "$.rules.bySeverity.INFO:number",
+        "$.rules.bySeverity.WARNING:number",
+        "$.rules.enabled:number",
+        "$.rules.total:number"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/alert-rules/{{ruleId}}",
+      "status": 204
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/alert-channels/{{channelId}}",
+      "status": 204
+    }
+  ]
 }

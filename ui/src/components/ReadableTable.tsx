@@ -46,6 +46,14 @@ function columnTitle(column: Column, index: number): string {
   return columnId(column, index);
 }
 
+/** The settings popover's column list, shared so a card can host the same door in its own header. */
+export function tableColumnOptions(columns: readonly Column[]): ColumnOption[] {
+  return columns.map((column, index) => ({
+    id: columnId(column, index),
+    title: columnTitle(column, index),
+  }));
+}
+
 export function ReadableTable<T extends object>(
   props: {
     reading: readonly T[] | null;
@@ -113,14 +121,7 @@ export function ReadableTable<T extends object>(
     [effectiveIds, byId],
   );
 
-  const options = useMemo<ColumnOption[]>(
-    () =>
-      declared.map((column, index) => ({
-        id: ids[index] ?? columnId(column, index),
-        title: columnTitle(column, index),
-      })),
-    [declared, ids],
-  );
+  const options = useMemo<ColumnOption[]>(() => tableColumnOptions(declared), [declared]);
 
   // A first read in flight is neither an empty answer nor a spinner floating over one: the rows are on
   // their way. Six placeholder lines borrow the height of a real page so the arriving table does not jump

@@ -18,6 +18,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -25,7 +26,7 @@ import {
   Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   checkAiProvider,
@@ -51,17 +52,27 @@ import {
   type AiProviderView,
   type Failure,
   type Page,
+  unreachableFailure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
+import type { InputRef } from 'antd/es/input';
+import {
+  PROVIDER_PRESETS,
+  modelPresets,
+  providerNameKey,
+  providerPreset,
+  type ModelPreset,
+} from './presets';
 import { t } from '../../i18n/i18n';
 
 const MODEL_TYPES: AiModelType[] = ['CHAT', 'EMBEDDING'];
 
 type ProviderForm = {
+  presetCode: string;
   providerCode: string;
   name: string;
   logoKey?: string | null;
@@ -71,6 +82,36 @@ type ProviderForm = {
   enabled?: boolean;
 };
 
+/** The identity fields exactly as the dialog edits them; extra view columns are ignored. */
+function providerFormValues(provider: AiProviderView): ProviderForm {
+  return {
+    presetCode: '',
+    providerCode: provider.providerCode,
+    name: provider.name,
+    logoKey: provider.logoKey ?? '',
+    baseUrl: provider.baseUrl,
+    capabilities: provider.capabilities.filter(
+      (capability): capability is AiModelType =>
+        capability === 'CHAT' || capability === 'EMBEDDING',
+    ),
+    sortOrder: provider.sortOrder,
+    enabled: provider.enabled,
+  };
+}
+
+function newProviderValues(sortCount: number): ProviderForm {
+  return {
+    presetCode: '',
+    providerCode: '',
+    name: '',
+    logoKey: '',
+    baseUrl: '',
+    capabilities: ['CHAT'],
+    sortOrder: sortCount,
+    enabled: true,
+  };
+}
+
 type ModelForm = {
   providerId: string;
   modelType: AiModelType;
@@ -79,6 +120,17 @@ type ModelForm = {
   sortOrder?: number;
   enabled?: boolean;
 };
+
+function modelFormValues(model: AiModelView): ModelForm {
+  return {
+    providerId: model.providerId,
+    modelType: model.modelType,
+    modelName: model.modelName,
+    displayName: model.displayName,
+    sortOrder: model.sortOrder,
+    enabled: model.enabled,
+  };
+}
 
 function providerBody(values: ProviderForm): AiProviderBody {
   return {
@@ -137,10 +189,30 @@ export function AiModels(props: {
     undefined,
   );
   const [modelEditor, setModelEditor] = useState<AiModelView | null | undefined>(undefined);
+  const [modalError, setModalError] = useState<Failure | null>(null);
+  // The candidate a create dialog was opened for; consumed once by the form's initial values.
+  const [modelSeed, setModelSeed] = useState<ModelPreset | undefined>(undefined);
+  const [modelTypeFilter, setModelTypeFilter] = useState<AiModelType | null>(null);
   const [providerForm] = Form.useForm<ProviderForm>();
   const [modelForm] = Form.useForm<ModelForm>();
+  // The preset picker only drives the create dialog; editing keeps the stored row untouched.
+  const presetChoice = Form.useWatch('presetCode', providerForm);
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // Chrome re-injects a learned value (the signed-in account) into this field *after* mount,
+  // later than React's first paint - and `autoComplete="off"` alone does not stop it on a page
+  // Chrome once classified as a login surface. One forced clear after mount removes it; the
+  // field's own name/off attributes keep it out of future learning.
+  const providerSearchRef = useRef<InputRef>(null);
+  // The filter is read-only until focused: no autofill manager writes into a read-only field,
+  // and the value unlocks the moment the user clicks or tabs to it.
+  const [searchEditable, setSearchEditable] = useState(false);
+  useLayoutEffect(() => {
+    const input = providerSearchRef.current?.input as HTMLInputElement | undefined;
+    if (input !== undefined && input.value !== '') {
+      input.value = '';
+    }
+  }, []);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -190,6 +262,22 @@ export function AiModels(props: {
         .sort((a, b) => a.sortOrder - b.sortOrder || a.displayName.localeCompare(b.displayName)),
     [models, selectedId],
   );
+  // The preset catalogue for the selected provider, minus what is already filed. Empty for custom
+  // providers and for Ollama-style local endpoints, whose models are only known after they run.
+  const configuredNames = useMemo(
+    () => new Set(providerModels.map((model) => model.modelName)),
+    [providerModels],
+  );
+  const candidatePresets = useMemo(() => {
+    if (!props.platformAdmin || selected === null) {
+      return [];
+    }
+    return modelPresets(selected.providerCode).filter(
+      (preset) =>
+        !configuredNames.has(preset.modelName) &&
+        (modelTypeFilter === null || preset.modelType === modelTypeFilter),
+    );
+  }, [props.platformAdmin, selected, configuredNames, modelTypeFilter]);
 
   useEffect(() => {
     setPageNo(1);
@@ -210,13 +298,20 @@ export function AiModels(props: {
   }, [pageNo, pageSize, providerModels]);
 
   const runWrite = useCallback(
-    async (key: string, action: () => Promise<unknown | Failure>) => {
+    async (
+      key: string,
+      action: () => Promise<unknown | Failure>,
+      onFailure?: (failure: Failure) => void,
+    ) => {
       setBusy(key);
       setWriteFailure(null);
-      const answer = await action();
+      // A rejected write call is the same fact as an unanswered fetch: it must surface as a
+      // sentence in the dialog it was started from, never as an unhandled rejection.
+      const answer = await action().catch((error: unknown) => unreachableFailure(error));
       setBusy(null);
       if (isFailure(answer)) {
         setWriteFailure(answer);
+        onFailure?.(answer);
         onWriteFailure(answer);
         return false;
       }
@@ -243,19 +338,22 @@ export function AiModels(props: {
     await runWrite(`provider-order:${provider.id}`, () => sortAiProviders(ids));
   };
 
-  const moveModel = async (model: AiModelView, delta: -1 | 1) => {
-    const index = providerModels.findIndex((item) => item.id === model.id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= providerModels.length) {
-      return;
-    }
-    const ids = providerModels.map((item) => item.id);
-    const a = ids[index] as string;
-    const b = ids[target] as string;
-    ids[index] = b;
-    ids[target] = a;
-    await runWrite(`model-order:${model.id}`, () => sortAiModels(model.providerId, ids));
-  };
+  const moveModel = useCallback(
+    async (model: AiModelView, delta: -1 | 1) => {
+      const index = providerModels.findIndex((item) => item.id === model.id);
+      const target = index + delta;
+      if (index < 0 || target < 0 || target >= providerModels.length) {
+        return;
+      }
+      const ids = providerModels.map((item) => item.id);
+      const a = ids[index] as string;
+      const b = ids[target] as string;
+      ids[index] = b;
+      ids[target] = a;
+      await runWrite(`model-order:${model.id}`, () => sortAiModels(model.providerId, ids));
+    },
+    [providerModels, runWrite],
+  );
 
   const toggleProvider = async (provider: AiProviderView, enabled: boolean) => {
     await runWrite(`provider-enabled:${provider.id}`, () =>
@@ -271,27 +369,30 @@ export function AiModels(props: {
     );
   };
 
-  const togglePlatformModel = async (model: AiModelView, enabled: boolean) => {
-    await runWrite(`model-enabled:${model.id}`, () =>
-      updateAiModel(model.id, {
-        providerId: model.providerId,
-        modelType: model.modelType,
-        modelName: model.modelName,
-        displayName: model.displayName,
-        defaultParams: model.defaultParams,
-        extData: model.extData,
-        sortOrder: model.sortOrder,
-        enabled,
-      }),
-    );
-  };
+  const togglePlatformModel = useCallback(
+    async (model: AiModelView, enabled: boolean) => {
+      await runWrite(`model-enabled:${model.id}`, () =>
+        updateAiModel(model.id, {
+          providerId: model.providerId,
+          modelType: model.modelType,
+          modelName: model.modelName,
+          displayName: model.displayName,
+          defaultParams: model.defaultParams,
+          extData: model.extData,
+          sortOrder: model.sortOrder,
+          enabled,
+        }),
+      );
+    },
+    [runWrite],
+  );
 
-  const changePreference = async (
-    model: AiModelView,
-    patch: { enabled?: boolean; isDefault?: boolean },
-  ) => {
-    await runWrite(`preference:${model.id}`, () => putAiPreference(model.id, patch));
-  };
+  const changePreference = useCallback(
+    async (model: AiModelView, patch: { enabled?: boolean; isDefault?: boolean }) => {
+      await runWrite(`preference:${model.id}`, () => putAiPreference(model.id, patch));
+    },
+    [runWrite],
+  );
 
   const saveCredential = async () => {
     if (selected === null) {
@@ -339,25 +440,24 @@ export function AiModels(props: {
 
   const openProvider = (provider: AiProviderView | null) => {
     setProviderEditor(provider);
-    providerForm.setFieldsValue(
-      provider === null
-        ? {
-            providerCode: '',
-            name: '',
-            logoKey: '',
-            baseUrl: '',
-            capabilities: ['CHAT' as AiModelType],
-            sortOrder: sorted.length,
-            enabled: true,
-          }
-        : {
-            ...provider,
-            capabilities: provider.capabilities.filter(
-              (capability): capability is AiModelType =>
-                capability === 'CHAT' || capability === 'EMBEDDING',
-            ),
-          },
-    );
+    setModalError(null);
+  };
+
+  /** A preset fills the identity fields; everything it filled stays editable before saving. */
+  const applyPreset = (code: string | undefined) => {
+    const preset = code ? providerPreset(code) : null;
+    if (preset === null) {
+      providerForm.setFieldsValue({ presetCode: code ?? '' });
+      return;
+    }
+    const nameKey = providerNameKey(preset.code);
+    providerForm.setFieldsValue({
+      presetCode: preset.code,
+      providerCode: preset.code,
+      name: nameKey === null ? preset.code : t(nameKey),
+      baseUrl: preset.baseUrl,
+      capabilities: preset.capabilities,
+    });
   };
 
   const submitProvider = async () => {
@@ -367,36 +467,21 @@ export function AiModels(props: {
     }
     const body = providerBody(values);
     const editing = providerEditor;
-    const ok = await runWrite('provider-save', () =>
-      editing === null ? createAiProvider(body) : updateAiProvider(editing.id, body),
+    const ok = await runWrite(
+      'provider-save',
+      () => (editing === null ? createAiProvider(body) : updateAiProvider(editing.id, body)),
+      setModalError,
     );
     if (ok) {
       setProviderEditor(undefined);
     }
   };
 
-  const openModel = (model: AiModelView | null) => {
+  const openModel = useCallback((model: AiModelView | null, preset?: ModelPreset) => {
     setModelEditor(model);
-    modelForm.setFieldsValue(
-      model === null
-        ? {
-            providerId: selected?.id,
-            modelType: 'CHAT',
-            modelName: '',
-            displayName: '',
-            sortOrder: providerModels.length,
-            enabled: true,
-          }
-        : {
-            providerId: model.providerId,
-            modelType: model.modelType,
-            modelName: model.modelName,
-            displayName: model.displayName,
-            sortOrder: model.sortOrder,
-            enabled: model.enabled,
-          },
-    );
-  };
+    setModelSeed(preset);
+    setModalError(null);
+  }, []);
 
   const submitModel = async () => {
     if (selected === null) {
@@ -408,142 +493,161 @@ export function AiModels(props: {
     }
     const editing = modelEditor;
     const body = modelBody(values, editing ?? undefined);
-    const ok = await runWrite('model-save', () =>
-      editing === null ? createAiModel(body) : updateAiModel(editing.id, body),
+    const ok = await runWrite(
+      'model-save',
+      () => (editing === null ? createAiModel(body) : updateAiModel(editing.id, body)),
+      setModalError,
     );
     if (ok) {
       setModelEditor(undefined);
     }
   };
 
-  const columns: TableProps<AiModelView>['columns'] = [
-    {
-      title: t('ai.models.displayName'),
-      dataIndex: 'displayName',
-      key: 'displayName',
-      render: (value: string, row) => (
-        <Space size={6} wrap>
-          <span>{value}</span>
-          {row.isDefault ? <Tag color="green">{t('ai.models.default')}</Tag> : null}
-          {!row.usable ? <Tag>{t('ai.models.unusable')}</Tag> : null}
-        </Space>
-      ),
-    },
-    { title: t('ai.models.modelName'), dataIndex: 'modelName', key: 'modelName' },
-    {
-      title: t('ai.models.modelType'),
-      dataIndex: 'modelType',
-      key: 'modelType',
-      render: (value: AiModelType) => t(`ai.models.type.${value}`),
-    },
-    {
-      title: t('ai.models.platformEnabled'),
-      key: 'enabled',
-      render: (_, row) =>
-        props.platformAdmin ? (
-          <Switch
-            aria-label={`${t('ai.models.platformEnabled')}: ${row.displayName}`}
-            checked={row.enabled}
-            loading={busy === `model-enabled:${row.id}`}
-            onChange={(checked) => void togglePlatformModel(row, checked)}
-          />
-        ) : (
-          t(row.enabled ? 'ai.models.enabled' : 'ai.models.disabled')
+  const columns: TableProps<AiModelView>['columns'] = useMemo(
+    () => [
+      {
+        title: t('ai.models.displayName'),
+        dataIndex: 'displayName',
+        key: 'displayName',
+        render: (value: string, row: AiModelView) => (
+          <Space size={6} wrap>
+            <span>{value}</span>
+            {row.isDefault ? <Tag color="green">{t('ai.models.default')}</Tag> : null}
+            {!row.usable ? <Tag>{t('ai.models.unusable')}</Tag> : null}
+          </Space>
         ),
-    },
-    {
-      title: t('ai.models.tenantEnabled'),
-      key: 'tenantEnabled',
-      render: (_, row) =>
-        props.canManageTenantModels ? (
-          <Switch
-            aria-label={`${t('ai.models.tenantEnabled')}: ${row.displayName}`}
-            checked={row.tenantEnabled}
-            loading={busy === `preference:${row.id}`}
-            onChange={(checked) => void changePreference(row, { enabled: checked })}
-          />
-        ) : (
-          t(row.tenantEnabled ? 'ai.models.enabled' : 'ai.models.disabled')
-        ),
-    },
-    {
-      title: t('ai.models.default'),
-      key: 'isDefault',
-      render: (_, row) =>
-        props.canManageTenantModels ? (
-          <Button
-            size="small"
-            disabled={row.isDefault || busy === `preference:${row.id}`}
-            onClick={() => void changePreference(row, { isDefault: true })}
-          >
-            {row.isDefault ? t('ai.models.default') : t('ai.models.setDefault')}
-          </Button>
-        ) : row.isDefault ? (
-          t('ai.models.default')
-        ) : (
-          '—'
-        ),
-    },
-    ...(props.platformAdmin
-      ? [
-          {
-            title: t('common.actions'),
-            key: 'actions',
-            render: (_: unknown, row: AiModelView) => {
-              const index = providerModels.findIndex((item) => item.id === row.id);
-              return (
-                <Space size={2}>
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-label={`${t('ai.models.moveModelUp')}: ${row.displayName}`}
-                    icon={<ArrowUpOutlined />}
-                    disabled={index <= 0 || busy !== null}
-                    onClick={() => void moveModel(row, -1)}
-                  />
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-label={`${t('ai.models.moveModelDown')}: ${row.displayName}`}
-                    icon={<ArrowDownOutlined />}
-                    disabled={index < 0 || index >= providerModels.length - 1 || busy !== null}
-                    onClick={() => void moveModel(row, 1)}
-                  />
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-label={`${t('ai.models.editModel')}: ${row.displayName}`}
-                    icon={<EditOutlined />}
-                    onClick={() => openModel(row)}
-                  />
-                  <Popconfirm
-                    title={t('ai.models.deleteModelTitle', { name: row.displayName })}
-                    description={t('ai.models.deleteModelBody')}
-                    okText={t('ai.models.deleteOk')}
-                    cancelText={t('common.rethink')}
-                    onConfirm={() =>
-                      runWrite(`model-delete:${row.id}`, () => deleteAiModel(row.id)).then((ok) => {
-                        if (ok) {
-                          setNotice(t('ai.models.deleted'));
-                        }
-                      })
-                    }
-                  >
+      },
+      { title: t('ai.models.modelName'), dataIndex: 'modelName', key: 'modelName' },
+      {
+        title: t('ai.models.modelType'),
+        dataIndex: 'modelType',
+        key: 'modelType',
+        render: (value: AiModelType) => t(`ai.models.type.${value}`),
+      },
+      {
+        title: t('ai.models.platformEnabled'),
+        key: 'enabled',
+        render: (_, row: AiModelView) =>
+          props.platformAdmin ? (
+            <Switch
+              aria-label={`${t('ai.models.platformEnabled')}: ${row.displayName}`}
+              checked={row.enabled}
+              loading={busy === `model-enabled:${row.id}`}
+              onChange={(checked) => void togglePlatformModel(row, checked)}
+            />
+          ) : (
+            t(row.enabled ? 'ai.models.enabled' : 'ai.models.disabled')
+          ),
+      },
+      {
+        title: t('ai.models.tenantEnabled'),
+        key: 'tenantEnabled',
+        render: (_, row: AiModelView) =>
+          props.canManageTenantModels ? (
+            <Switch
+              aria-label={`${t('ai.models.tenantEnabled')}: ${row.displayName}`}
+              checked={row.tenantEnabled}
+              loading={busy === `preference:${row.id}`}
+              onChange={(checked) => void changePreference(row, { enabled: checked })}
+            />
+          ) : (
+            t(row.tenantEnabled ? 'ai.models.enabled' : 'ai.models.disabled')
+          ),
+      },
+      {
+        title: t('ai.models.default'),
+        key: 'isDefault',
+        render: (_, row: AiModelView) =>
+          props.canManageTenantModels ? (
+            <Button
+              size="small"
+              disabled={row.isDefault || busy === `preference:${row.id}`}
+              onClick={() => void changePreference(row, { isDefault: true })}
+            >
+              {row.isDefault ? t('ai.models.default') : t('ai.models.setDefault')}
+            </Button>
+          ) : row.isDefault ? (
+            t('ai.models.default')
+          ) : (
+            '—'
+          ),
+      },
+      ...(props.platformAdmin
+        ? [
+            {
+              title: t('common.actions'),
+              key: 'actions',
+              render: (_: unknown, row: AiModelView) => {
+                const index = providerModels.findIndex((item) => item.id === row.id);
+                return (
+                  <Space size={2}>
                     <Button
                       type="text"
                       size="small"
-                      danger
-                      aria-label={`${t('ai.models.deleteModel')}: ${row.displayName}`}
-                      icon={<DeleteOutlined />}
+                      aria-label={`${t('ai.models.moveModelUp')}: ${row.displayName}`}
+                      icon={<ArrowUpOutlined />}
+                      disabled={index <= 0 || busy !== null}
+                      onClick={() => void moveModel(row, -1)}
                     />
-                  </Popconfirm>
-                </Space>
-              );
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label={`${t('ai.models.moveModelDown')}: ${row.displayName}`}
+                      icon={<ArrowDownOutlined />}
+                      disabled={index < 0 || index >= providerModels.length - 1 || busy !== null}
+                      onClick={() => void moveModel(row, 1)}
+                    />
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label={`${t('ai.models.editModel')}: ${row.displayName}`}
+                      icon={<EditOutlined />}
+                      onClick={() => openModel(row)}
+                    />
+                    <Popconfirm
+                      title={t('ai.models.deleteModelTitle', { name: row.displayName })}
+                      description={t('ai.models.deleteModelBody')}
+                      okText={t('ai.models.deleteOk')}
+                      cancelText={t('common.rethink')}
+                      onConfirm={() =>
+                        runWrite(`model-delete:${row.id}`, () => deleteAiModel(row.id)).then(
+                          (ok) => {
+                            if (ok) {
+                              setNotice(t('ai.models.deleted'));
+                            }
+                          },
+                        )
+                      }
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        aria-label={`${t('ai.models.deleteModel')}: ${row.displayName}`}
+                        icon={<DeleteOutlined />}
+                      />
+                    </Popconfirm>
+                  </Space>
+                );
+              },
             },
-          },
-        ]
-      : []),
-  ];
+          ]
+        : []),
+    ],
+    [
+      t,
+      props.platformAdmin,
+      busy,
+      togglePlatformModel,
+      props.canManageTenantModels,
+      changePreference,
+      providerModels,
+      moveModel,
+      openModel,
+      runWrite,
+      setNotice,
+    ],
+  );
 
   return (
     <Flex vertical gap={12}>
@@ -571,7 +675,7 @@ export function AiModels(props: {
                 loading={loading}
                 onClick={() => void reload()}
               />
-              {props.platformAdmin ? (
+              {props.platformAdmin && providers.length > 0 ? (
                 <Button
                   type="primary"
                   size="small"
@@ -584,9 +688,22 @@ export function AiModels(props: {
             </Space>
           }
         >
+          {/* The API Key password box makes Blink treat this page as a login form and fill the
+              nearest text input with the saved site credential. Search semantics plus a
+              read-only-until-focus guard keep that out; see styles.css for the native clear cross. */}
           <Input
+            ref={providerSearchRef}
             allowClear
             prefix={<SearchOutlined />}
+            type="search"
+            name="ai-provider-search"
+            autoComplete="off"
+            role="searchbox"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            readOnly={!searchEditable}
+            onFocus={() => setSearchEditable(true)}
+            onBlur={() => setSearchEditable(false)}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('ai.models.providerSearch')}
@@ -628,7 +745,6 @@ export function AiModels(props: {
             ) : null}
           </Flex>
         </Card>
-
         <Flex vertical gap={12} className="lp-ai-provider-detail">
           {selected === null ? (
             <Card>
@@ -717,7 +833,10 @@ export function AiModels(props: {
                     <Flex vertical gap={8}>
                       <Input.Password
                         name={`ai-key-${selected.id}`}
-                        autoComplete="off"
+                        // Chrome's password manager treats this as the login form's password field
+                        // and then fills the nearest visible text box with the site credential;
+                        // new-password is the one attribute it never back-fills.
+                        autoComplete="new-password"
                         aria-label={t('ai.models.apiKey')}
                         value={credentialKey}
                         onChange={(event) => setCredentialKey(event.target.value)}
@@ -820,6 +939,38 @@ export function AiModels(props: {
                       />
                     }
                   />
+                  {candidatePresets.length > 0 ? (
+                    <Flex vertical gap={8} className="lp-ai-catalogue">
+                      <Typography.Text type="secondary">
+                        {t('ai.models.catalogueHint')}
+                      </Typography.Text>
+                      <Segmented
+                        size="small"
+                        value={modelTypeFilter ?? ''}
+                        onChange={(value) =>
+                          setModelTypeFilter(value === '' ? null : (value as AiModelType))
+                        }
+                        options={[
+                          { label: t('common.all'), value: '' },
+                          ...MODEL_TYPES.map((type) => ({
+                            label: t(`ai.models.type.${type}`),
+                            value: type,
+                          })),
+                        ]}
+                      />
+                      <Space wrap>
+                        {candidatePresets.map((preset) => (
+                          <Space key={preset.modelName} size={6} align="center">
+                            <Tag>{t(`ai.models.type.${preset.modelType}`)}</Tag>
+                            <Typography.Text code>{preset.modelName}</Typography.Text>
+                            <Button size="small" onClick={() => openModel(null, preset)}>
+                              {t('common.add')}
+                            </Button>
+                          </Space>
+                        ))}
+                      </Space>
+                    </Flex>
+                  ) : null}
                 </Card>
               </Flex>
             </Card>
@@ -841,13 +992,56 @@ export function AiModels(props: {
         onCancel={() => setProviderEditor(undefined)}
         destroyOnHidden
       >
-        <Form form={providerForm} layout="vertical" preserve={false}>
+        <InlineFailures failures={[modalError]} onRetry={() => {}} />
+        {/* Keyed by editor state: every open mounts a fresh form carrying initialValues, so the
+            dialog always opens pre-filled (a create defaults to the selected preset row). */}
+        <Form
+          key={
+            providerEditor === null
+              ? 'lp-ai-provider-new'
+              : `lp-ai-provider-${providerEditor?.id ?? ''}`
+          }
+          form={providerForm}
+          layout="vertical"
+          preserve={false}
+          initialValues={
+            providerEditor === null
+              ? newProviderValues(sorted.length)
+              : providerEditor
+                ? providerFormValues(providerEditor)
+                : undefined
+          }
+        >
+          {providerEditor === null ? (
+            <Form.Item name="presetCode" label={t('ai.models.providerPreset')}>
+              <Select
+                showSearch
+                allowClear
+                placeholder={t('ai.models.providerPresetPlaceholder')}
+                optionFilterProp="label"
+                value={presetChoice}
+                onChange={(value) => applyPreset(value)}
+                options={[
+                  ...PROVIDER_PRESETS.map((preset) => ({
+                    value: preset.code,
+                    label: `${t(providerNameKey(preset.code) ?? 'common.name')} · ${preset.code}`,
+                  })),
+                  { value: '__custom', label: t('ai.models.customProvider') },
+                ]}
+              />
+            </Form.Item>
+          ) : null}
           <Form.Item
             name="providerCode"
             label={t('ai.models.code')}
             rules={[{ required: true, message: t('ai.models.required') }]}
           >
-            <Input disabled={providerEditor !== null} />
+            <Input
+              disabled={
+                providerEditor !== null ||
+                (presetChoice !== undefined && presetChoice !== '' && presetChoice !== '__custom')
+              }
+            />
           </Form.Item>
           <Form.Item
             name="name"
@@ -856,7 +1050,11 @@ export function AiModels(props: {
           >
             <Input />
           </Form.Item>
-          <Form.Item name="logoKey" label={t('ai.models.logoKey')}>
+          <Form.Item
+            name="logoKey"
+            label={t('ai.models.logoKey')}
+            extra={t('ai.models.logoKeyHint')}
+          >
             <Input />
           </Form.Item>
           <Form.Item
@@ -905,7 +1103,29 @@ export function AiModels(props: {
         onCancel={() => setModelEditor(undefined)}
         destroyOnHidden
       >
-        <Form form={modelForm} layout="vertical" preserve={false}>
+        <InlineFailures failures={[modalError]} onRetry={() => {}} />
+        {/* Keyed by editor state, so each open mounts the form with initialValues: a create carries
+            the selected provider and any preset candidate; an edit carries the row itself. */}
+        <Form
+          key={modelEditor === null ? 'lp-ai-model-new' : `lp-ai-model-${modelEditor?.id ?? ''}`}
+          form={modelForm}
+          layout="vertical"
+          preserve={false}
+          initialValues={
+            modelEditor === null
+              ? {
+                  providerId: selected?.id,
+                  modelType: modelSeed?.modelType ?? 'CHAT',
+                  modelName: modelSeed?.modelName ?? '',
+                  displayName: modelSeed?.modelName ?? '',
+                  sortOrder: providerModels.length,
+                  enabled: true,
+                }
+              : modelEditor
+                ? modelFormValues(modelEditor)
+                : undefined
+          }
+        >
           <Form.Item
             name="providerId"
             label={t('ai.models.provider')}
@@ -914,6 +1134,7 @@ export function AiModels(props: {
             <Select
               showSearch
               optionFilterProp="label"
+              disabled={modelEditor === null}
               options={sorted.map((provider) => ({
                 value: provider.id,
                 label: `${provider.name} · ${provider.providerCode}`,

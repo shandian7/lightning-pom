@@ -20,9 +20,12 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { FailureAlert, type Reporter } from '../../components/FailureAlert';
 import { escalatedFailure, shouldEscalate } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
+import { TruncationNotice } from '../../components/TruncationNotice';
 import { MarkdownContent } from './MarkdownContent';
 
 const DEFAULT_MODEL = '__default';
+/** The model's context window: only this many most recent messages travel with each request. */
+const CONTEXT_WINDOW = 40;
 type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error';
 type ChatMessage = AiMessage & {
   id: number;
@@ -94,9 +97,17 @@ export function AiChat(props: {
   const logRef = useRef<HTMLDivElement>(null);
   const copiedTimerRef = useRef<number | null>(null);
 
-  const fallback =
-    props.config?.chatAvailable === true &&
-    (props.config?.source === 'LEGACY' || props.config?.source === 'DEPLOYMENT');
+  // "Deployment defaults" no longer exist as a source: the fallback entry only names legacy
+  // tenant variables; anything else has no chat-available config to fall back to.
+  const fallback = props.config?.chatAvailable === true && props.config?.source === 'LEGACY';
+  // Once a conversation outgrows the context window the oldest turns silently stop being sent
+  // (HIG: state known limits up front). Count by the same rule `send` uses, so the notice appears
+  // exactly one turn before the first message would be dropped.
+  const historyCount = messages.reduce(
+    (count, message) => count + (message.content.trim().length > 0 ? 1 : 0),
+    0,
+  );
+  const contextTruncated = historyCount + 1 > CONTEXT_WINDOW;
   const providerConfigured =
     props.config?.source === 'PROVIDER' && props.config.chatAvailable === true;
   const usableModels = useMemo(
@@ -184,11 +195,7 @@ export function AiChat(props: {
 
   const currentModelLabel =
     selectedModel === DEFAULT_MODEL
-      ? t('ai.chat.defaultWithSource', {
-          source: t(
-            props.config?.source === 'LEGACY' ? 'ai.source.LEGACY' : 'ai.source.DEPLOYMENT',
-          ),
-        })
+      ? t('ai.chat.defaultWithSource', { source: t('ai.source.LEGACY') })
       : usableModels.find((model) => model.id === selectedModel)?.displayName;
 
   const explicitNoModel =
@@ -223,7 +230,9 @@ export function AiChat(props: {
     const history: AiMessage[] = messages
       .filter((message) => message.content.trim().length > 0)
       .map(({ role, content }) => ({ role, content }));
-    const requestMessages = [...history, { role: 'user' as const, content: prompt }].slice(-40);
+    const requestMessages = [...history, { role: 'user' as const, content: prompt }].slice(
+      -CONTEXT_WINDOW,
+    );
     const userId = nextIdRef.current++;
     const assistantId = nextIdRef.current++;
     const modelLabel = currentModelLabel;
@@ -353,11 +362,7 @@ export function AiChat(props: {
                     {
                       value: DEFAULT_MODEL,
                       label: t('ai.chat.defaultWithSource', {
-                        source: t(
-                          props.config?.source === 'LEGACY'
-                            ? 'ai.source.LEGACY'
-                            : 'ai.source.DEPLOYMENT',
-                        ),
+                        source: t('ai.source.LEGACY'),
                       }),
                     },
                   ]
@@ -391,12 +396,16 @@ export function AiChat(props: {
         {modelsFailure !== null ? (
           <Typography.Text type="secondary">{t('ai.chat.readFailure')}</Typography.Text>
         ) : null}
+        <TruncationNotice truncated={contextTruncated} message={t('ai.chat.contextWindow')} />
 
+        {/* role="log" already implies a polite announcement, so an explicit aria-live here would
+            re-read the whole transcript on every streaming delta; aria-busy tells the reader to
+            hold until the answer settles. */}
         <div
           ref={logRef}
           className="lp-ai-messages"
           role="log"
-          aria-live="polite"
+          aria-busy={streaming}
           aria-label={t('ai.chat.messages')}
         >
           {messages.length === 0 ? (

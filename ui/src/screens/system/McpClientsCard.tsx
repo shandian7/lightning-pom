@@ -1,7 +1,7 @@
 import { Button, Form, Input, Modal, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { EnumTag } from '../../components/EnumTag';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   isFailure,
@@ -97,60 +97,63 @@ export function McpClientsCard(props: { report: Reporter }) {
     }));
   }, []);
 
-  const columns: TableProps<McpClientView>['columns'] = [
-    { title: t('mcp.column.name'), dataIndex: 'name', ellipsis: true },
-    { title: t('mcp.column.clientId'), dataIndex: 'clientId', ellipsis: true },
-    {
-      title: t('mcp.column.role'),
-      dataIndex: 'role',
-      width: 110,
-      render: (role: string) => <EnumTag domain="mcpRole" value={role} />,
-    },
-    { title: t('mcp.column.tokenPrefix'), dataIndex: 'tokenPrefix', width: 140 },
-    {
-      title: t('mcp.column.lastUsed'),
-      dataIndex: 'lastUsedAt',
-      width: 180,
-      render: (at: string | null) => (at ? when(at) : '—'),
-    },
-    {
-      title: t('mcp.column.state'),
-      dataIndex: 'revokedAt',
-      width: 110,
-      render: (at: string | null) =>
-        at ? (
-          <Tag color="red">{t('mcp.state.revoked')}</Tag>
-        ) : (
-          <Tag color="green">{t('mcp.state.active')}</Tag>
+  const columns: TableProps<McpClientView>['columns'] = useMemo(
+    () => [
+      { title: t('mcp.column.name'), dataIndex: 'name', ellipsis: true },
+      { title: t('mcp.column.clientId'), dataIndex: 'clientId', ellipsis: true },
+      {
+        title: t('mcp.column.role'),
+        dataIndex: 'role',
+        width: 110,
+        render: (role: string) => <EnumTag domain="mcpRole" value={role} />,
+      },
+      { title: t('mcp.column.tokenPrefix'), dataIndex: 'tokenPrefix', width: 140 },
+      {
+        title: t('mcp.column.lastUsed'),
+        dataIndex: 'lastUsedAt',
+        width: 180,
+        render: (at: string | null) => (at ? when(at) : '—'),
+      },
+      {
+        title: t('mcp.column.state'),
+        dataIndex: 'revokedAt',
+        width: 110,
+        render: (at: string | null) =>
+          at ? (
+            <Tag color="red">{t('mcp.state.revoked')}</Tag>
+          ) : (
+            <Tag color="green">{t('mcp.state.active')}</Tag>
+          ),
+      },
+      {
+        title: t('system.column.actions'),
+        key: 'actions',
+        width: 210,
+        render: (_: unknown, row: McpClientView) => (
+          <Space size={4}>
+            <Button size="small" onClick={() => void test(row)}>
+              {t('mcp.action.test')}
+            </Button>
+            {row.revokedAt ? null : (
+              <Popconfirm
+                title={t('mcp.revoke.confirm')}
+                description={t('mcp.revoke.body')}
+                onConfirm={() => void revoke(row)}
+              >
+                <Button size="small" danger disabled={busy}>
+                  {t('mcp.action.revoke')}
+                </Button>
+              </Popconfirm>
+            )}
+            {tested[row.id] ? (
+              <Typography.Text type="secondary">{tested[row.id]}</Typography.Text>
+            ) : null}
+          </Space>
         ),
-    },
-    {
-      title: t('system.column.actions'),
-      key: 'actions',
-      width: 210,
-      render: (_: unknown, row: McpClientView) => (
-        <Space size={4}>
-          <Button size="small" onClick={() => void test(row)}>
-            {t('mcp.action.test')}
-          </Button>
-          {row.revokedAt ? null : (
-            <Popconfirm
-              title={t('mcp.revoke.confirm')}
-              description={t('mcp.revoke.body')}
-              onConfirm={() => void revoke(row)}
-            >
-              <Button size="small" danger disabled={busy}>
-                {t('mcp.action.revoke')}
-              </Button>
-            </Popconfirm>
-          )}
-          {tested[row.id] ? (
-            <Typography.Text type="secondary">{tested[row.id]}</Typography.Text>
-          ) : null}
-        </Space>
-      ),
-    },
-  ];
+      },
+    ],
+    [t, when, test, revoke, busy, tested],
+  );
 
   return (
     <Space orientation="vertical" size={8} style={{ width: '100%' }}>

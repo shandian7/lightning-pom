@@ -11,9 +11,7 @@ const LEGACY_STORAGE_KEY = 'lightningpom-theme';
 /**
  * The console's typefaces, repeated from `styles.css` because antd derives its own type scale from the
  * token rather than from the stylesheet. No web font is fetched: a control plane is read on isolated networks,
- * and a missing font file would push every screen back to the browser's default. The reading face falls
- * through Avenir Next / Segoe UI Variable to the platform humanist UI font and then to PingFang/Microsoft
- * YaHei; the display face in the stylesheet adds SF Pro Display ahead of the same fallbacks.
+ * and a missing font file would push every screen back to the browser's default.
  */
 const FONT_BODY =
   '"SF Pro Text", "Avenir Next", "Segoe UI Variable", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif';
@@ -21,25 +19,68 @@ export const FONT_MONO =
   '"SF Mono", "Cascadia Code", "JetBrains Mono", "IBM Plex Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace';
 
 /**
- * The remembered theme, resolved the same way the hook does, and exported so `main.tsx` can put the mode on
- * `<html>` before the first React render. Without that early attribute the stylesheet would paint one light
- * frame for an operator whose machine is dark.
+ * The typographic single source of truth for every AntD component - including ones that render into
+ * portals (Modal, Drawer, Dropdown, Tooltip), which no page-scoped CSS selector can reach. The scale
+ * is five steps: 12 (small: table heads, tags, labels) / 13 (body) / 14 (card titles, section heads) /
+ * 15 (large: modal & drawer titles) / 20 (page & detail titles, via styles.css). `compactAlgorithm`
+ * keeps the tight control heights but must not shrink these sizes; it is paired with the explicit
+ * base sizes below so nothing drifts.
+ *
+ * Emphasis weight is pinned at 600 everywhere (no 500): Microsoft YaHei ships only 400/700, so a 500
+ * renders as thin 400 while Segoe UI shows a real 500 - and 600 maps to a true bold on both platforms.
  */
-export function initialThemeMode(): ThemeMode {
-  const stored = readStoredValue(STORAGE_KEY, LEGACY_STORAGE_KEY);
-  if (stored === 'light' || stored === 'dark') {
-    return stored;
-  }
-  return typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light';
-}
+export const TYPOGRAPHY_BASE_TOKEN = {
+  fontFamily: FONT_BODY,
+  fontFamilyCode: FONT_MONO,
+  fontSize: 13,
+  fontSizeSM: 12,
+  fontSizeLG: 15,
+  fontWeightStrong: 600,
+  fontSizeHeading1: 24,
+  fontSizeHeading2: 20,
+  fontSizeHeading3: 15,
+  fontSizeHeading4: 14,
+  fontSizeHeading5: 13,
+} as const satisfies NonNullable<ThemeConfig['token']>;
+
+/**
+ * Per-component typography tokens, merged over the colour tokens in {@link buildAntdTheme}. Kept flat
+ * per component on purpose: each entry only carries size/spacing tokens, never colour - colour stays
+ * in the per-mode palette below, so the two concerns cannot drift apart.
+ */
+export const TYPOGRAPHY_COMPONENTS = {
+  Menu: {
+    itemHeight: 36,
+    itemBorderRadius: 6,
+    iconSize: 15,
+    itemMarginInline: 10,
+    itemPaddingInline: 10,
+    fontSize: 13,
+  },
+  Card: { headerFontSize: 14, headerFontSizeSM: 13 },
+  Modal: { titleFontSize: 15 },
+  Drawer: { fontSizeLG: 15 },
+  Form: { labelFontSize: 13 },
+  Table: { fontSize: 13, cellFontSize: 13, cellFontSizeMD: 13, cellFontSizeSM: 12 },
+  Tabs: { titleFontSize: 14, titleFontSizeSM: 13, titleFontSizeLG: 15 },
+  Tag: { fontSizeSM: 12 },
+  Select: { fontSize: 13, fontSizeSM: 12, fontSizeLG: 15 },
+  Input: { fontSize: 13, fontSizeSM: 12, fontSizeLG: 15 },
+  Button: { fontSize: 13, fontSizeSM: 12, fontSizeLG: 15 },
+  Tooltip: { fontSize: 12 },
+  Typography: {
+    fontSizeHeading1: 24,
+    fontSizeHeading2: 20,
+    fontSizeHeading3: 15,
+    fontSizeHeading4: 14,
+    fontSizeHeading5: 13,
+    titleMarginTop: 0,
+  },
+} as const satisfies Partial<NonNullable<ThemeConfig['components']>>;
 
 /**
  * WCAG 2.2 §2.5.8, target size: the controls an operator taps most - the pager's items and the small buttons
- * that ride with every card header - clear 24×24 in both themes. Text inputs keep compact's 12px density:
- * keeping a dense roster readable is §0's ruling, so they remain the audit's accepted exception.
+ * that ride with every card header - clear 24×24 in both themes.
  */
 const TARGET_COMPONENTS = {
   Pagination: { itemSizeSM: 24 },
@@ -49,19 +90,37 @@ const TARGET_COMPONENTS = {
   Button: { controlHeightSM: 24, primaryColor: '#ffffff' },
 };
 
+type ComponentTokenMap = Record<string, Record<string, unknown>>;
+
+/** One-level-deep merge: component names stay whole, keys inside a component combine. */
+function mergeComponentTokens(
+  base: ComponentTokenMap,
+  override: ComponentTokenMap,
+): ComponentTokenMap {
+  const merged: ComponentTokenMap = {};
+  for (const name of Object.keys(base)) {
+    merged[name] = { ...(base[name] as Record<string, unknown>) };
+  }
+  for (const [name, tokens] of Object.entries(override)) {
+    merged[name] = { ...(merged[name] ?? {}), ...(tokens as Record<string, unknown>) };
+  }
+  return merged;
+}
+
 /**
- * WCAG AA overrides for the tokens dense screens lean on. Ant Design's stock seeds were tuned for 14px
- * text; under compact's 12px the primary mint, the status greens and the warning orange all fall below
- * the 4.5:1 floor for small text (2026-11-20 audit: 95 low-contrast nodes, all of them on default token
- * colors). Seeds move one step down their stock ramp - buttons keep white-on-color text at a passing
- * ratio - and the text map tokens are pinned explicitly, because a status tag reads ramp step 7 and must
- * not depend on where the ramp generator lands it for a new seed.
+ * WCAG AA overrides for the tokens dense screens lean on, plus per-mode component colours. Ant Design's
+ * stock seeds were tuned for 14px text; under compact's 12px the primary mint, the status greens and the
+ * warning orange all fall below the 4.5:1 floor for small text (2026-11-20 audit: 95 low-contrast nodes).
+ * Seeds move one step down their stock ramp - buttons keep white-on-color text at a passing ratio - and the
+ * text map tokens are pinned explicitly, because a status tag reads ramp step 7 and must not depend on
+ * where the ramp generator lands it for a new seed.
  */
-const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
+const COLOR_TOKENS: Record<
+  ThemeMode,
+  { token: NonNullable<ThemeConfig['token']>; components: ComponentTokenMap }
+> = {
   light: {
     token: {
-      fontFamily: FONT_BODY,
-      fontFamilyCode: FONT_MONO,
       // Small corners for the flat panels, and a border that still reads as an edge for an input
       // (3:1 against the white container).
       borderRadius: 8,
@@ -107,17 +166,10 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         itemSelectedBg: 'transparent',
         // The section heads are labels, not destinations: smaller and fainter than the items under
         // them (still AA on the panel).
-        groupTitleFontSize: 12,
         groupTitleColor: 'var(--lp-ink-3)',
-        itemHeight: 36,
-        itemBorderRadius: 6,
-        itemMarginInline: 10,
-        itemMarginBlock: 2,
-        iconSize: 15,
       },
       Card: {
         headerBg: 'transparent',
-        headerFontSize: 14,
         headerHeight: 44,
         headerPadding: 20,
         bodyPadding: 16,
@@ -136,7 +188,6 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
       // Compact drops the status tag to 10px; even a passing ratio has no margin that small. 12px is
       // the smallest tag text the audit accepted.
       Tag: {
-        fontSizeSM: 12,
         // Tag text colours are pinned at the component level, on purpose. The status colours
         // (`colorSuccess`, `colorWarning`) cannot simply move down a ramp step at the seed: their
         // step-1 backgrounds (success and warning alerts, tag fills) are derived from the same seed,
@@ -166,8 +217,6 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
   },
   dark: {
     token: {
-      fontFamily: FONT_BODY,
-      fontFamilyCode: FONT_MONO,
       borderRadius: 8,
       borderRadiusLG: 10,
       borderRadiusSM: 6,
@@ -207,17 +256,10 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         itemHoverBg: 'transparent',
         itemSelectedColor: PALETTE.dark.accent,
         itemSelectedBg: 'transparent',
-        groupTitleFontSize: 12,
         groupTitleColor: 'var(--lp-ink-3)',
-        itemHeight: 36,
-        itemBorderRadius: 6,
-        itemMarginInline: 10,
-        itemMarginBlock: 2,
-        iconSize: 15,
       },
       Card: {
         headerBg: 'transparent',
-        headerFontSize: 14,
         headerHeight: 44,
         headerPadding: 20,
         bodyPadding: 16,
@@ -232,7 +274,6 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
         rowHoverBg: 'transparent',
       },
       Tag: {
-        fontSizeSM: 12,
         // Dark keeps the same device as light: status text on its own quiet tint, both pinned from
         // PALETTE because the dark algorithm would derive a muddier pair. Ratios: 8.88 / 9.98 / 10.05 /
         // 6.64.
@@ -270,8 +311,45 @@ const CONTRAST_TOKENS: Record<ThemeMode, ThemeConfig> = {
   },
 };
 
+/**
+ * Assembles the full theme for a mode: compact spacing algorithm + the shared typographic tokens +
+ * this mode's palette. Callers get the whole `ThemeConfig`; nothing here is mode-independent except
+ * the typography and the typefaces.
+ */
+export function buildAntdTheme(mode: ThemeMode, colorTokens: typeof COLOR_TOKENS): ThemeConfig {
+  const algorithms =
+    mode === 'dark'
+      ? [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm]
+      : [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm];
+
+  return {
+    algorithm: algorithms,
+    token: { ...TYPOGRAPHY_BASE_TOKEN, ...colorTokens[mode].token },
+    components: mergeComponentTokens(
+      TYPOGRAPHY_COMPONENTS as ComponentTokenMap,
+      colorTokens[mode].components,
+    ) as NonNullable<ThemeConfig['components']>,
+  };
+}
+
 export function themeTokens(mode: ThemeMode): ThemeConfig {
-  return CONTRAST_TOKENS[mode];
+  return buildAntdTheme(mode, COLOR_TOKENS);
+}
+
+/**
+ * The remembered theme, resolved the same way the hook does, and exported so `main.tsx` can put the mode on
+ * `<html>` before the first React render. Without that early attribute the stylesheet would paint one light
+ * frame for an operator whose machine is dark.
+ */
+export function initialThemeMode(): ThemeMode {
+  const stored = readStoredValue(STORAGE_KEY, LEGACY_STORAGE_KEY);
+  if (stored === 'light' || stored === 'dark') {
+    return stored;
+  }
+  return typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
 }
 
 let currentMode: ThemeMode = initialThemeMode();
@@ -302,7 +380,8 @@ function setMode(next: ThemeMode): void {
  * a click before first reading. One module store keeps the shell and every chart on the same mode.
  *
  * Compact is not a preference here. The screens are dense - machine lists, running commands, audit rows -
- * and Ant Design's compact algorithm is what keeps a page of them inside one viewport.
+ * and Ant Design's compact algorithm is what keeps a page of them inside one viewport; the typographic
+ * tokens above keep its density from shrinking any text.
  */
 export function useUiTheme() {
   const mode = useSyncExternalStore(
@@ -311,17 +390,11 @@ export function useUiTheme() {
     () => currentMode,
   );
 
-  const algorithm = useMemo(
-    () =>
-      mode === 'dark'
-        ? [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm]
-        : [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm],
-    [mode],
-  );
+  const config = useMemo(() => buildAntdTheme(mode, COLOR_TOKENS), [mode]);
 
   const toggle = useCallback(() => {
     setMode(currentMode === 'dark' ? 'light' : 'dark');
   }, []);
 
-  return { mode, algorithm, toggle };
+  return { mode, algorithm: config.algorithm, toggle };
 }

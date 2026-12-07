@@ -14,7 +14,6 @@ import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -41,6 +40,8 @@ class OpenAiCompatibleKbEmbedderTest {
                     tenant -> Map.of(
                             AiProperties.API_KEY_VARIABLE,
                             "sk-test",
+                            AiProperties.BASE_URL_VARIABLE,
+                            base,
                             AiProperties.EMBEDDING_MODEL_VARIABLE,
                             "text-embedding-3-small"),
                     HttpClient.newBuilder().build(),
@@ -85,13 +86,9 @@ class OpenAiCompatibleKbEmbedderTest {
     }
 
     private static AiProperties properties(String baseUrl) {
-        return new AiProperties(
-                List.of(baseUrl),
-                "gpt-4o-mini",
-                30,
-                List.of("gpt-4o-mini", "text-embedding-3-small"),
-                "text-embedding-3-small",
-                List.of());
+        // Only the timeout is deployment config now; the endpoint under test comes from the
+        // tenant variables, so no defaults are passed here.
+        return new AiProperties(30);
     }
 
     private static String response() {

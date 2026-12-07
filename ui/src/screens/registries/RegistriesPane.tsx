@@ -3,7 +3,7 @@ import { ReadableTable } from '../../components/ReadableTable';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Button, Form, Input, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   createRegistry,
@@ -102,45 +102,48 @@ export function RegistriesPane(props: { report: Reporter }) {
     [onWriteFailure, reload],
   );
 
-  const columns: TableProps<RegistryView>['columns'] = [
-    { title: t('docker.registries.host'), dataIndex: 'host', ellipsis: true },
-    { title: t('docker.registries.username'), dataIndex: 'username', ellipsis: true },
-    {
-      title: t('docker.registries.createdBy'),
-      dataIndex: 'createdBy',
-      width: 160,
-      ellipsis: true,
-      render: (value: string, row: RegistryView) => (
-        <IdentifierText id={value} label={row.createdByName} />
-      ),
-    },
-    {
-      title: t('docker.registries.createdAt'),
-      dataIndex: 'createdAtEpochMillis',
-      width: 180,
-      render: (at: string) => when(at),
-    },
-    {
-      title: t('docker.containers.actions'),
-      key: 'actions',
-      width: 90,
-      render: (_: unknown, row: RegistryView) => (
-        <Can button="registries.delete">
-          <Popconfirm
-            title={t('docker.removeConfirmTitle')}
-            description={t('docker.registries.removeConfirmBody')}
-            okText={t('docker.confirmOk')}
-            cancelText={t('common.rethink')}
-            onConfirm={() => void onDelete(row.id)}
-          >
-            <Button size="small" danger disabled={busy}>
-              {t('docker.action.remove')}
-            </Button>
-          </Popconfirm>
-        </Can>
-      ),
-    },
-  ];
+  const columns: TableProps<RegistryView>['columns'] = useMemo(
+    () => [
+      { title: t('docker.registries.host'), dataIndex: 'host', ellipsis: true },
+      { title: t('docker.registries.username'), dataIndex: 'username', ellipsis: true },
+      {
+        title: t('docker.registries.createdBy'),
+        dataIndex: 'createdBy',
+        width: 160,
+        ellipsis: true,
+        render: (value: string, row: RegistryView) => (
+          <IdentifierText id={value} label={row.createdByName} />
+        ),
+      },
+      {
+        title: t('docker.registries.createdAt'),
+        dataIndex: 'createdAtEpochMillis',
+        width: 180,
+        render: (at: string) => when(at),
+      },
+      {
+        title: t('docker.containers.actions'),
+        key: 'actions',
+        width: 90,
+        render: (_: unknown, row: RegistryView) => (
+          <Can button="registries.delete">
+            <Popconfirm
+              title={t('docker.removeConfirmTitle')}
+              description={t('docker.registries.removeConfirmBody')}
+              okText={t('docker.confirmOk')}
+              cancelText={t('common.rethink')}
+              onConfirm={() => void onDelete(row.id)}
+            >
+              <Button size="small" danger disabled={busy}>
+                {t('docker.action.remove')}
+              </Button>
+            </Popconfirm>
+          </Can>
+        ),
+      },
+    ],
+    [t, when, onDelete, busy],
+  );
 
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>

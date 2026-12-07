@@ -67,27 +67,21 @@ public final class OpenAiCompatibleKbEmbedder implements KbEmbedder {
         String model;
         String baseUrl;
         String key;
-        boolean catalogEndpoint = false;
         if (aiService != null) {
             AiService.EffectiveConfig effective = aiService.resolveEmbedding(tenant);
             model = effective.model();
             baseUrl = effective.baseUrl();
             key = effective.apiKey();
-            catalogEndpoint = "PROVIDER".equals(effective.source());
         } else {
+            // Legacy assembly without the service: the tenant's own variables are still the only
+            // source - no deployment default is injected any more.
             Map<String, String> values = variables.values(tenant);
-            model = values.getOrDefault(AiProperties.EMBEDDING_MODEL_VARIABLE, properties.defaultEmbeddingModel());
-            baseUrl = values.getOrDefault(
-                    AiProperties.BASE_URL_VARIABLE, properties.allowedBaseUrls().getFirst());
+            model = values.get(AiProperties.EMBEDDING_MODEL_VARIABLE);
+            baseUrl = values.get(AiProperties.BASE_URL_VARIABLE);
             key = values.get(AiProperties.API_KEY_VARIABLE);
         }
-        boolean endpointAllowed =
-                catalogEndpoint ? properties.allowsCatalogBaseUrl(baseUrl) : properties.allows(baseUrl);
-        if (!endpointAllowed) {
-            throw new IllegalStateException("the configured embedding base URL is not on this deployment's allowlist");
-        }
-        if (!properties.allowsModel(model)) {
-            throw new IllegalStateException("the configured embedding model is not on this deployment's allowlist");
+        if (model == null || model.isBlank() || !properties.isValidBaseUrl(baseUrl)) {
+            throw new IllegalStateException("no embedding model or endpoint is configured for this tenant");
         }
         if (key == null || key.isBlank()) {
             throw new IllegalStateException("no AI API key is configured for this tenant");

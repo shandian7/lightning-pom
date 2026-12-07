@@ -1,7 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReadableTable } from '../../components/ReadableTable';
 import {
   checkUpdates,
@@ -87,20 +87,23 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
       </Tag>
     );
 
-  const columns: TableProps<UpdateCheckView['agents'][number]>['columns'] = [
-    { title: t('common.name'), dataIndex: 'name', key: 'name' },
-    { title: t('upgrades.check.current'), dataIndex: 'currentVersion', key: 'currentVersion' },
-    { title: t('upgrades.check.latest'), dataIndex: 'latestVersion', key: 'latestVersion' },
-    {
-      title: t('common.status'),
-      key: 'behind',
-      render: (_: unknown, row) => (
-        <Tag color={row.behind ? 'orange' : 'green'}>
-          {t(row.behind ? 'upgrades.check.behind' : 'upgrades.check.current')}
-        </Tag>
-      ),
-    },
-  ];
+  const columns: TableProps<UpdateCheckView['agents'][number]>['columns'] = useMemo(
+    () => [
+      { title: t('common.name'), dataIndex: 'name', key: 'name' },
+      { title: t('upgrades.check.current'), dataIndex: 'currentVersion', key: 'currentVersion' },
+      { title: t('upgrades.check.latest'), dataIndex: 'latestVersion', key: 'latestVersion' },
+      {
+        title: t('common.status'),
+        key: 'behind',
+        render: (_: unknown, row: UpdateCheckView['agents'][number]) => (
+          <Tag color={row.behind ? 'orange' : 'green'}>
+            {t(row.behind ? 'upgrades.check.behind' : 'upgrades.check.current')}
+          </Tag>
+        ),
+      },
+    ],
+    [t],
+  );
 
   return (
     <Card

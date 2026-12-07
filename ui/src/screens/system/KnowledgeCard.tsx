@@ -12,7 +12,7 @@ import {
   Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   deleteKbDocument,
@@ -114,29 +114,32 @@ export function KnowledgeCard(props: { report: Reporter }) {
     );
   }, [query, topK]);
 
-  const columns: TableProps<KbDocumentView>['columns'] = [
-    { title: t('kb.column.title'), dataIndex: 'title', ellipsis: true },
-    { title: t('kb.column.source'), dataIndex: 'sourceType', width: 110 },
-    { title: t('kb.column.chunks'), dataIndex: 'chunkCount', width: 90 },
-    {
-      title: t('kb.column.createdAt'),
-      dataIndex: 'createdAt',
-      width: 180,
-      render: (at: string) => when(at),
-    },
-    {
-      title: t('system.column.actions'),
-      key: 'actions',
-      width: 90,
-      render: (_: unknown, row: KbDocumentView) => (
-        <Popconfirm title={t('kb.delete.confirm')} onConfirm={() => void remove(row.id)}>
-          <Button size="small" danger>
-            {t('common.delete')}
-          </Button>
-        </Popconfirm>
-      ),
-    },
-  ];
+  const columns: TableProps<KbDocumentView>['columns'] = useMemo(
+    () => [
+      { title: t('kb.column.title'), dataIndex: 'title', ellipsis: true },
+      { title: t('kb.column.source'), dataIndex: 'sourceType', width: 110 },
+      { title: t('kb.column.chunks'), dataIndex: 'chunkCount', width: 90 },
+      {
+        title: t('kb.column.createdAt'),
+        dataIndex: 'createdAt',
+        width: 180,
+        render: (at: string) => when(at),
+      },
+      {
+        title: t('system.column.actions'),
+        key: 'actions',
+        width: 90,
+        render: (_: unknown, row: KbDocumentView) => (
+          <Popconfirm title={t('kb.delete.confirm')} onConfirm={() => void remove(row.id)}>
+            <Button size="small" danger>
+              {t('common.delete')}
+            </Button>
+          </Popconfirm>
+        ),
+      },
+    ],
+    [t, when, remove],
+  );
 
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -187,6 +190,7 @@ export function KnowledgeCard(props: { report: Reporter }) {
       <Card size="small" title={t('kb.bench.title')}>
         <Space wrap>
           <Input
+            aria-label={t('kb.bench.query')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('kb.bench.query')}
@@ -199,6 +203,7 @@ export function KnowledgeCard(props: { report: Reporter }) {
             value={topK}
             onChange={(value) => setTopK(value ?? 5)}
             addonBefore="topK"
+            aria-label={t('kb.bench.topK')}
           />
           <Button type="primary" loading={searching} onClick={() => void compare()}>
             {t('kb.bench.run')}

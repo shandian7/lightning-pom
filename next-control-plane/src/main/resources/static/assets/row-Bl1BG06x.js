@@ -1,1 +1,0 @@
-import{v as e,y as t}from"./antd-vendor-Bn4FtoZ7.js";var n=t,r=e;export{n,r as t};

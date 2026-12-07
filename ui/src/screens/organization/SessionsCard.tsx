@@ -3,7 +3,7 @@ import { Alert, Button, Card, Flex, Popconfirm, Space, Typography } from 'antd';
 import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   evictSession,
@@ -73,47 +73,50 @@ export function SessionsCard(props: { report: Reporter }) {
     [onWrite, reload],
   );
 
-  const columns: TableProps<OperatorSession>['columns'] = [
-    { title: t('org.members.loginName'), dataIndex: 'loginName', key: 'loginName' },
-    { title: t('org.members.displayName'), dataIndex: 'displayName', key: 'displayName' },
-    {
-      title: t('org.members.id'),
-      dataIndex: 'id',
-      key: 'id',
-      width: 180,
-      render: (value: string) => <IdentifierText id={value} copyable />,
-    },
-    {
-      title: t('org.sessions.createdAt'),
-      dataIndex: 'createdAtEpochMillis',
-      key: 'createdAt',
-      render: when,
-    },
-    {
-      title: t('org.sessions.lastSeenAt'),
-      dataIndex: 'lastSeenAtEpochMillis',
-      key: 'lastSeenAt',
-      render: when,
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      width: 120,
-      render: (_: unknown, row: OperatorSession) => (
-        <Popconfirm
-          title={t('org.sessions.evictConfirmTitle')}
-          description={t('org.sessions.evictConfirmBody')}
-          okText={t('org.sessions.evictOk')}
-          cancelText={t('common.rethink')}
-          onConfirm={() => void onEvict(row)}
-        >
-          <Button size="small" danger loading={evicting === row.id}>
-            {t('org.sessions.evict')}
-          </Button>
-        </Popconfirm>
-      ),
-    },
-  ];
+  const columns: TableProps<OperatorSession>['columns'] = useMemo(
+    () => [
+      { title: t('org.members.loginName'), dataIndex: 'loginName', key: 'loginName' },
+      { title: t('org.members.displayName'), dataIndex: 'displayName', key: 'displayName' },
+      {
+        title: t('org.members.id'),
+        dataIndex: 'id',
+        key: 'id',
+        width: 180,
+        render: (value: string) => <IdentifierText id={value} copyable />,
+      },
+      {
+        title: t('org.sessions.createdAt'),
+        dataIndex: 'createdAtEpochMillis',
+        key: 'createdAt',
+        render: when,
+      },
+      {
+        title: t('org.sessions.lastSeenAt'),
+        dataIndex: 'lastSeenAtEpochMillis',
+        key: 'lastSeenAt',
+        render: when,
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        width: 120,
+        render: (_: unknown, row: OperatorSession) => (
+          <Popconfirm
+            title={t('org.sessions.evictConfirmTitle')}
+            description={t('org.sessions.evictConfirmBody')}
+            okText={t('org.sessions.evictOk')}
+            cancelText={t('common.rethink')}
+            onConfirm={() => void onEvict(row)}
+          >
+            <Button size="small" danger loading={evicting === row.id}>
+              {t('org.sessions.evict')}
+            </Button>
+          </Popconfirm>
+        ),
+      },
+    ],
+    [t, when, onEvict, evicting],
+  );
 
   return (
     <Card

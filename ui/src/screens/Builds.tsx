@@ -22,6 +22,7 @@ import { t } from '../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { BuildConfigDetail, buildConfigSectionOf } from './builds/BuildConfigDetail';
+import { ScreenHead } from '../components/ScreenHead';
 import { PieChart } from '../components/charts/HomeCharts';
 import { ConfigSection, RepositorySection } from './builds/BuildsTables';
 import { configColumns, repositoryColumns } from './builds/columns';
@@ -187,33 +188,37 @@ export function BuildsScreen(props: { report: Reporter }) {
   if (configId !== null) {
     const initialConfig = configs?.find((config) => config.id === configId) ?? null;
     return (
-      <BuildConfigDetail
-        configId={configId}
-        initialConfig={initialConfig}
-        section={buildConfigSectionOf(segments[3])}
-        autoOpenRunId={segments[3] === 'runs' ? (segments[4] ?? null) : null}
-        autoOpenReleaseId={segments[3] === 'release' ? (segments[4] ?? null) : null}
-        repositories={repositories ?? []}
-        onSection={(next) => {
-          navigate(`configs/${configId}/${next}`, true);
-          scrollToTop();
-        }}
-        onBack={() => {
-          setListEpoch((value) => value + 1);
-          navigate('configs');
-          scrollToTop();
-        }}
-        onListChanged={() => {
-          setListEpoch((value) => value + 1);
-          void refresh();
-        }}
-        report={props.report}
-      />
+      <>
+        <ScreenHead code="shell.code.builds" title="nav.builds" />
+        <BuildConfigDetail
+          configId={configId}
+          initialConfig={initialConfig}
+          section={buildConfigSectionOf(segments[3])}
+          autoOpenRunId={segments[3] === 'runs' ? (segments[4] ?? null) : null}
+          autoOpenReleaseId={segments[3] === 'release' ? (segments[4] ?? null) : null}
+          repositories={repositories ?? []}
+          onSection={(next) => {
+            navigate(`configs/${configId}/${next}`, true);
+            scrollToTop();
+          }}
+          onBack={() => {
+            setListEpoch((value) => value + 1);
+            navigate('configs');
+            scrollToTop();
+          }}
+          onListChanged={() => {
+            setListEpoch((value) => value + 1);
+            void refresh();
+          }}
+          report={props.report}
+        />
+      </>
     );
   }
 
   return (
     <>
+      <ScreenHead code="shell.code.builds" title="nav.builds" />
       <InlineFailures
         failures={[readFailures.configs, readFailures.repositories]}
         onRetry={() => void refresh()}

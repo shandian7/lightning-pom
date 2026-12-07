@@ -47,8 +47,12 @@ class AiCatalogResolverTest {
     @Test
     void fallsBackToLegacyWhenCatalogHasNoUsableKey() {
         Fixture f = new Fixture(Map.of(
-                AiProperties.API_KEY_VARIABLE, "sk-legacy-1234",
-                AiProperties.MODEL_VARIABLE, "gpt-4o"));
+                AiProperties.API_KEY_VARIABLE,
+                "sk-legacy-1234",
+                AiProperties.MODEL_VARIABLE,
+                "gpt-4o",
+                AiProperties.BASE_URL_VARIABLE,
+                "https://api.openai.com/v1"));
         f.provider();
         Model model = f.model("gpt-4o-mini", 1);
         f.preference(model, true, true);
@@ -87,13 +91,7 @@ class AiCatalogResolverTest {
                 new java.util.concurrent.atomic.AtomicReference<>();
 
         Fixture(Map<String, String> variables) {
-            AiProperties properties = new AiProperties(
-                    List.of(BASE),
-                    "gpt-4o-mini",
-                    30,
-                    List.of("gpt-4o-mini", "gpt-4o"),
-                    "text-embedding-3-small",
-                    List.of());
+            AiProperties properties = new AiProperties(30);
             AiClient client = new AiClient() {
                 @Override
                 public String complete(

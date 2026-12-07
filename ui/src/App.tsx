@@ -19,6 +19,8 @@ export type { Tab } from './tabs';
 const TAB_TITLE: Record<Tab, MessageKey> = {
   home: 'nav.home',
   ai: 'nav.ai',
+  mcp: 'nav.mcp',
+  kb: 'nav.kb',
   agents: 'nav.agents',
   assets: 'nav.assets',
   scripts: 'nav.scripts',

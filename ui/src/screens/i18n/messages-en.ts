@@ -3,7 +3,6 @@
 
 export const screensEn = {
   'system.title': 'System',
-  'system.tab.mcp': 'MCP clients',
   'mcp.clients.unread': 'MCP clients could not be read',
   'mcp.clients.failed': 'Reading MCP clients failed',
   'mcp.clients.empty': 'No MCP clients',
@@ -26,7 +25,6 @@ export const screensEn = {
   'mcp.test.failed': 'Connection failed',
   'mcp.token.title': 'Token (shown once)',
   'mcp.token.once': 'Shown once; register again if lost.',
-  'system.tab.kb': 'Knowledge base',
   'kb.ingest.title': 'Ingest a document',
   'kb.documents.title': 'Documents',
   'kb.bench.title': 'Retrieval bench',
@@ -41,6 +39,7 @@ export const screensEn = {
   'kb.ingest.placeholder': 'Markdown headings/paragraphs; chunks are at most 800 characters.',
   'kb.delete.confirm': 'Delete this document and all of its chunks?',
   'kb.bench.query': 'Ask a retrieval question',
+  'kb.bench.topK': 'Top K results',
   'kb.bench.run': 'Compare three modes',
   'kb.bench.idle': 'Not run yet',
   'kb.bench.failed': 'Search failed',

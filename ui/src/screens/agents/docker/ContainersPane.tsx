@@ -2,7 +2,7 @@ import { ReadableTable } from '../../../components/ReadableTable';
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   containerAction,
   isFailure,
@@ -86,135 +86,138 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
     [agent.id, onWriteFailure, reload],
   );
 
-  const columns: TableProps<ContainerView>['columns'] = [
-    {
-      title: t('docker.containers.name'),
-      dataIndex: 'name',
-      ellipsis: true,
-      render: (name: string, row: ContainerView) => (
-        <Space size={4}>
-          <Typography.Text strong>{name}</Typography.Text>
-          <Typography.Text
-            code
-            copyable={{ text: row.id }}
-            style={{ fontSize: 'var(--lp-font-xs)' }}
-          >
-            {row.id.slice(0, 12)}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    { title: t('docker.containers.image'), dataIndex: 'image', ellipsis: true },
-    {
-      title: t('docker.containers.state'),
-      dataIndex: 'state',
-      width: 110,
-      render: (state: string, row: ContainerView) => (
-        <EnumTag
-          domain="containerState"
-          value={state}
-          color={state === 'running' ? 'green' : row.state === 'paused' ? 'orange' : 'default'}
-        />
-      ),
-    },
-    // ux-allow UX005: docker container status is a human-readable engine summary, not an enum
-    { title: t('docker.containers.status'), dataIndex: 'status', ellipsis: true },
-    {
-      title: t('docker.containers.actions'),
-      key: 'actions',
-      width: 320,
-      render: (_: unknown, row: ContainerView) => {
-        const running = row.state === 'running';
-        return (
-          <Space size={4} wrap>
-            {running ? (
-              <>
-                <Can action="MANAGE_DOCKER">
-                  <Popconfirm
-                    title={t('docker.stopConfirmTitle')}
-                    description={t('docker.stopConfirmBody')}
-                    okText={t('docker.confirmOk')}
-                    cancelText={t('common.rethink')}
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => void onAction(row.id, 'stop', false)}
-                  >
-                    <Button size="small" disabled={busyId !== null}>
-                      {t('docker.action.stop')}
-                    </Button>
-                  </Popconfirm>
-                </Can>
-                <Can action="MANAGE_DOCKER">
-                  <Popconfirm
-                    title={t('docker.restartConfirmTitle')}
-                    description={t('docker.restartConfirmBody')}
-                    okText={t('docker.confirmOk')}
-                    cancelText={t('common.rethink')}
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => void onAction(row.id, 'restart', false)}
-                  >
-                    <Button size="small" disabled={busyId !== null}>
-                      {t('docker.action.restart')}
-                    </Button>
-                  </Popconfirm>
-                </Can>
-                <Can action="MANAGE_DOCKER">
-                  <Popconfirm
-                    title={t('docker.pauseConfirmTitle')}
-                    description={t('docker.pauseConfirmBody')}
-                    okText={t('docker.confirmOk')}
-                    cancelText={t('common.rethink')}
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => void onAction(row.id, 'pause', false)}
-                  >
-                    <Button size="small" disabled={busyId !== null}>
-                      {t('docker.action.pause')}
-                    </Button>
-                  </Popconfirm>
-                </Can>
-              </>
-            ) : (
-              <>
-                <Can action="MANAGE_DOCKER">
-                  <Button
-                    size="small"
-                    disabled={busyId !== null}
-                    onClick={() => void onAction(row.id, 'start', false)}
-                  >
-                    {t('docker.action.start')}
-                  </Button>
-                </Can>
-                {row.state === 'paused' ? (
+  const columns: TableProps<ContainerView>['columns'] = useMemo(
+    () => [
+      {
+        title: t('docker.containers.name'),
+        dataIndex: 'name',
+        ellipsis: true,
+        render: (name: string, row: ContainerView) => (
+          <Space size={4}>
+            <Typography.Text strong>{name}</Typography.Text>
+            <Typography.Text
+              code
+              copyable={{ text: row.id }}
+              style={{ fontSize: 'var(--lp-font-xs)' }}
+            >
+              {row.id.slice(0, 12)}
+            </Typography.Text>
+          </Space>
+        ),
+      },
+      { title: t('docker.containers.image'), dataIndex: 'image', ellipsis: true },
+      {
+        title: t('docker.containers.state'),
+        dataIndex: 'state',
+        width: 110,
+        render: (state: string, row: ContainerView) => (
+          <EnumTag
+            domain="containerState"
+            value={state}
+            color={state === 'running' ? 'green' : row.state === 'paused' ? 'orange' : 'default'}
+          />
+        ),
+      },
+      // ux-allow UX005: docker container status is a human-readable engine summary, not an enum
+      { title: t('docker.containers.status'), dataIndex: 'status', ellipsis: true },
+      {
+        title: t('docker.containers.actions'),
+        key: 'actions',
+        width: 320,
+        render: (_: unknown, row: ContainerView) => {
+          const running = row.state === 'running';
+          return (
+            <Space size={4} wrap>
+              {running ? (
+                <>
+                  <Can action="MANAGE_DOCKER">
+                    <Popconfirm
+                      title={t('docker.stopConfirmTitle')}
+                      description={t('docker.stopConfirmBody')}
+                      okText={t('docker.confirmOk')}
+                      cancelText={t('common.rethink')}
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void onAction(row.id, 'stop', false)}
+                    >
+                      <Button size="small" disabled={busyId !== null}>
+                        {t('docker.action.stop')}
+                      </Button>
+                    </Popconfirm>
+                  </Can>
+                  <Can action="MANAGE_DOCKER">
+                    <Popconfirm
+                      title={t('docker.restartConfirmTitle')}
+                      description={t('docker.restartConfirmBody')}
+                      okText={t('docker.confirmOk')}
+                      cancelText={t('common.rethink')}
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void onAction(row.id, 'restart', false)}
+                    >
+                      <Button size="small" disabled={busyId !== null}>
+                        {t('docker.action.restart')}
+                      </Button>
+                    </Popconfirm>
+                  </Can>
+                  <Can action="MANAGE_DOCKER">
+                    <Popconfirm
+                      title={t('docker.pauseConfirmTitle')}
+                      description={t('docker.pauseConfirmBody')}
+                      okText={t('docker.confirmOk')}
+                      cancelText={t('common.rethink')}
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void onAction(row.id, 'pause', false)}
+                    >
+                      <Button size="small" disabled={busyId !== null}>
+                        {t('docker.action.pause')}
+                      </Button>
+                    </Popconfirm>
+                  </Can>
+                </>
+              ) : (
+                <>
                   <Can action="MANAGE_DOCKER">
                     <Button
                       size="small"
                       disabled={busyId !== null}
-                      onClick={() => void onAction(row.id, 'unpause', false)}
+                      onClick={() => void onAction(row.id, 'start', false)}
                     >
-                      {t('docker.action.unpause')}
+                      {t('docker.action.start')}
                     </Button>
                   </Can>
-                ) : null}
-              </>
-            )}
-            <Can action="MANAGE_DOCKER">
-              <Popconfirm
-                title={t('docker.removeConfirmTitle')}
-                description={t('docker.removeConfirmBody')}
-                okText={t('docker.confirmOk')}
-                cancelText={t('common.rethink')}
-                okButtonProps={{ danger: true }}
-                onConfirm={() => void onAction(row.id, 'remove', false)}
-              >
-                <Button size="small" danger disabled={busyId !== null}>
-                  {t('docker.action.remove')}
-                </Button>
-              </Popconfirm>
-            </Can>
-          </Space>
-        );
+                  {row.state === 'paused' ? (
+                    <Can action="MANAGE_DOCKER">
+                      <Button
+                        size="small"
+                        disabled={busyId !== null}
+                        onClick={() => void onAction(row.id, 'unpause', false)}
+                      >
+                        {t('docker.action.unpause')}
+                      </Button>
+                    </Can>
+                  ) : null}
+                </>
+              )}
+              <Can action="MANAGE_DOCKER">
+                <Popconfirm
+                  title={t('docker.removeConfirmTitle')}
+                  description={t('docker.removeConfirmBody')}
+                  okText={t('docker.confirmOk')}
+                  cancelText={t('common.rethink')}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void onAction(row.id, 'remove', false)}
+                >
+                  <Button size="small" danger disabled={busyId !== null}>
+                    {t('docker.action.remove')}
+                  </Button>
+                </Popconfirm>
+              </Can>
+            </Space>
+          );
+        },
       },
-    },
-  ];
+    ],
+    [t, onAction, busyId],
+  );
 
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>

@@ -1,5 +1,5 @@
 import { ApartmentOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Button, Card, Flex, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
@@ -38,44 +38,47 @@ export function TenantsCard(props: { report: Reporter }) {
     onFailure: handleFailure,
   });
 
-  const columns: TableProps<TenantOption>['columns'] = [
-    {
-      title: t('common.name'),
-      dataIndex: 'displayName',
-      key: 'displayName',
-      render: (_value: string | null, row) => (
-        <Space size={6} wrap>
-          {tenantDisplayName(row, t)}
-          {row.current ? <Tag color="blue">{t('org.tenant.current')}</Tag> : null}
-          {row.status === 'SUSPENDED' ? <Tag color="red">{t('org.tenant.suspended')}</Tag> : null}
-        </Space>
-      ),
-    },
-    {
-      title: t('org.tenant.id'),
-      dataIndex: 'tenant',
-      key: 'tenant',
-      render: (value: string) => (
-        <Typography.Text code copyable={{ text: value }}>
-          {value}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: t('org.roles'),
-      dataIndex: 'roles',
-      key: 'roles',
-      render: (value: string[]) => (
-        <Space size={4} wrap>
-          {value.map((role) => (
-            <Tag key={role} variant="filled">
-              {role}
-            </Tag>
-          ))}
-        </Space>
-      ),
-    },
-  ];
+  const columns: TableProps<TenantOption>['columns'] = useMemo(
+    () => [
+      {
+        title: t('common.name'),
+        dataIndex: 'displayName',
+        key: 'displayName',
+        render: (_value: string | null, row) => (
+          <Space size={6} wrap>
+            {tenantDisplayName(row, t)}
+            {row.current ? <Tag color="blue">{t('org.tenant.current')}</Tag> : null}
+            {row.status === 'SUSPENDED' ? <Tag color="red">{t('org.tenant.suspended')}</Tag> : null}
+          </Space>
+        ),
+      },
+      {
+        title: t('org.tenant.id'),
+        dataIndex: 'tenant',
+        key: 'tenant',
+        render: (value: string) => (
+          <Typography.Text code copyable={{ text: value }}>
+            {value}
+          </Typography.Text>
+        ),
+      },
+      {
+        title: t('org.roles'),
+        dataIndex: 'roles',
+        key: 'roles',
+        render: (value: string[]) => (
+          <Space size={4} wrap>
+            {value.map((role) => (
+              <Tag key={role} variant="filled">
+                {role}
+              </Tag>
+            ))}
+          </Space>
+        ),
+      },
+    ],
+    [t, tenantDisplayName],
+  );
 
   return (
     <Card

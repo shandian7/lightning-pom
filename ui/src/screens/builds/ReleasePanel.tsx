@@ -373,150 +373,165 @@ export function ReleasePanel(props: {
     },
   ];
 
-  const columns: TableProps<BuildReleaseView>['columns'] = [
-    {
-      title: t('builds.history.requestedAt'),
-      dataIndex: 'requestedAtEpochMillis',
-      key: 'requestedAtEpochMillis',
-      width: 170,
-      render: (millis: number) => when(millis),
-    },
-    {
-      title: t('builds.history.buildNo'),
-      key: 'buildNo',
-      width: 100,
-      render: (_: unknown, batch: BuildReleaseView) => buildNoOf(batch.runId) ?? '—',
-    },
-    {
-      title: t('builds.release.status'),
-      dataIndex: 'status',
-      key: 'status',
-      width: 110,
-      render: (status: BuildReleaseView['status']) => (
-        <EnumTag domain="releaseStatus" value={status} />
-      ),
-    },
-    {
-      title: t('builds.history.counts'),
-      key: 'counts',
-      width: 170,
-      render: (_: unknown, batch: BuildReleaseView) =>
-        t('builds.release.counts', {
-          succeeded: batch.succeededCount,
-          failed: batch.failedCount,
-        }),
-    },
-    {
-      title: t('builds.release.failure'),
-      dataIndex: 'failureReason',
-      key: 'failureReason',
-      width: 150,
-      render: (reason: string | null) => reason ?? '—',
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      width: 420,
-      render: (_: unknown, batch: BuildReleaseView) => {
-        const failed = batch.targets.filter((target) => target.status === 'FAILED');
-        const previous = previousSuccess(batch);
-        return (
-          <Space size={4} wrap>
-            <Button size="small" onClick={() => openSteps(batch)}>
-              {t('builds.history.logs')}
-            </Button>
-            {batch.status !== 'RUNNING' ? (
-              <Can button="builds.rollback">
-                <Button size="small" danger onClick={() => setRollbackFor(batch)}>
-                  {t('builds.history.undo')}
-                </Button>
-              </Can>
-            ) : null}
-            {batch.status === 'RUNNING' ? (
-              <Popconfirm
-                title={t('builds.history.cancelConfirm')}
-                okText={t('builds.history.cancelConfirmOk')}
-                cancelText={t('common.rethink')}
-                onConfirm={() => void stop(batch)}
-              >
-                <Button size="small" danger loading={busy === batch.id}>
-                  {t('builds.history.cancel')}
-                </Button>
-              </Popconfirm>
-            ) : null}
-            {/* A running batch is still writing to its targets; copying it, releasing it again or retrying
+  const columns: TableProps<BuildReleaseView>['columns'] = useMemo(
+    () => [
+      {
+        title: t('builds.history.requestedAt'),
+        dataIndex: 'requestedAtEpochMillis',
+        key: 'requestedAtEpochMillis',
+        width: 170,
+        render: (millis: number) => when(millis),
+      },
+      {
+        title: t('builds.history.buildNo'),
+        key: 'buildNo',
+        width: 100,
+        render: (_: unknown, batch: BuildReleaseView) => buildNoOf(batch.runId) ?? '—',
+      },
+      {
+        title: t('builds.release.status'),
+        dataIndex: 'status',
+        key: 'status',
+        width: 110,
+        render: (status: BuildReleaseView['status']) => (
+          <EnumTag domain="releaseStatus" value={status} />
+        ),
+      },
+      {
+        title: t('builds.history.counts'),
+        key: 'counts',
+        width: 170,
+        render: (_: unknown, batch: BuildReleaseView) =>
+          t('builds.release.counts', {
+            succeeded: batch.succeededCount,
+            failed: batch.failedCount,
+          }),
+      },
+      {
+        title: t('builds.release.failure'),
+        dataIndex: 'failureReason',
+        key: 'failureReason',
+        width: 150,
+        render: (reason: string | null) => reason ?? '—',
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        width: 420,
+        render: (_: unknown, batch: BuildReleaseView) => {
+          const failed = batch.targets.filter((target) => target.status === 'FAILED');
+          const previous = previousSuccess(batch);
+          return (
+            <Space size={4} wrap>
+              <Button size="small" onClick={() => openSteps(batch)}>
+                {t('builds.history.logs')}
+              </Button>
+              {batch.status !== 'RUNNING' ? (
+                <Can button="builds.rollback">
+                  <Button size="small" danger onClick={() => setRollbackFor(batch)}>
+                    {t('builds.history.undo')}
+                  </Button>
+                </Can>
+              ) : null}
+              {batch.status === 'RUNNING' ? (
+                <Popconfirm
+                  title={t('builds.history.cancelConfirm')}
+                  okText={t('builds.history.cancelConfirmOk')}
+                  cancelText={t('common.rethink')}
+                  onConfirm={() => void stop(batch)}
+                >
+                  <Button size="small" danger loading={busy === batch.id}>
+                    {t('builds.history.cancel')}
+                  </Button>
+                </Popconfirm>
+              ) : null}
+              {/* A running batch is still writing to its targets; copying it, releasing it again or retrying
                 its failed machines would race the run in flight, so those doors close while it runs. */}
-            <Button
-              size="small"
-              disabled={batch.status === 'RUNNING'}
-              onClick={() =>
-                setFormFor({
-                  run: { id: batch.runId, buildNo: buildNoOf(batch.runId) },
-                  initial: prefill(batch, t('builds.history.copyNotice')),
-                })
-              }
-            >
-              {t('builds.history.copy')}
-            </Button>
-            <Popconfirm
-              title={t('builds.history.againConfirm', { count: batch.targets.length })}
-              okText={t('builds.history.againConfirmOk')}
-              cancelText={t('common.rethink')}
-              onConfirm={() => void submit(batch, batch.targets)}
-            >
               <Button
                 size="small"
-                loading={busy === batch.id}
                 disabled={batch.status === 'RUNNING'}
+                onClick={() =>
+                  setFormFor({
+                    run: { id: batch.runId, buildNo: buildNoOf(batch.runId) },
+                    initial: prefill(batch, t('builds.history.copyNotice')),
+                  })
+                }
               >
-                {t('builds.history.again')}
+                {t('builds.history.copy')}
               </Button>
-            </Popconfirm>
-            {failed.length === 0 ? null : (
               <Popconfirm
-                title={t('builds.history.retryConfirm', { count: failed.length })}
-                okText={t('builds.history.retryConfirmOk')}
+                title={t('builds.history.againConfirm', { count: batch.targets.length })}
+                okText={t('builds.history.againConfirmOk')}
                 cancelText={t('common.rethink')}
-                onConfirm={() => void submit(batch, failed)}
+                onConfirm={() => void submit(batch, batch.targets)}
               >
                 <Button
                   size="small"
                   loading={busy === batch.id}
                   disabled={batch.status === 'RUNNING'}
                 >
-                  {t('builds.history.retryFailed')}
+                  {t('builds.history.again')}
                 </Button>
               </Popconfirm>
-            )}
-            <Button
-              size="small"
-              disabled={previous === null}
-              title={previous === null ? t('builds.history.rollbackUnavailable') : undefined}
-              onClick={() => {
-                if (previous === null) {
-                  return;
-                }
-                setFormFor({
-                  run: {
-                    id: previous.runId,
-                    buildNo: buildNoOf(previous.runId),
-                  },
-                  initial: prefill(
-                    previous,
-                    t('builds.history.rollbackNotice', {
-                      buildNo: buildNoOf(previous.runId) ?? previous.runId.slice(0, 8),
-                    }),
-                  ),
-                });
-              }}
-            >
-              {t('builds.history.rollback')}
-            </Button>
-          </Space>
-        );
+              {failed.length === 0 ? null : (
+                <Popconfirm
+                  title={t('builds.history.retryConfirm', { count: failed.length })}
+                  okText={t('builds.history.retryConfirmOk')}
+                  cancelText={t('common.rethink')}
+                  onConfirm={() => void submit(batch, failed)}
+                >
+                  <Button
+                    size="small"
+                    loading={busy === batch.id}
+                    disabled={batch.status === 'RUNNING'}
+                  >
+                    {t('builds.history.retryFailed')}
+                  </Button>
+                </Popconfirm>
+              )}
+              <Button
+                size="small"
+                disabled={previous === null}
+                title={previous === null ? t('builds.history.rollbackUnavailable') : undefined}
+                onClick={() => {
+                  if (previous === null) {
+                    return;
+                  }
+                  setFormFor({
+                    run: {
+                      id: previous.runId,
+                      buildNo: buildNoOf(previous.runId),
+                    },
+                    initial: prefill(
+                      previous,
+                      t('builds.history.rollbackNotice', {
+                        buildNo: buildNoOf(previous.runId) ?? previous.runId.slice(0, 8),
+                      }),
+                    ),
+                  });
+                }}
+              >
+                {t('builds.history.rollback')}
+              </Button>
+            </Space>
+          );
+        },
       },
-    },
-  ];
+    ],
+    [
+      t,
+      when,
+      buildNoOf,
+      openSteps,
+      setRollbackFor,
+      stop,
+      busy,
+      setFormFor,
+      prefill,
+      previousSuccess,
+      submit,
+    ],
+  );
 
   const releasable = runs.filter((run) => run.status === 'SUCCEEDED');
   const stepsFor =

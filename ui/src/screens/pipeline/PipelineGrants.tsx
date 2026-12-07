@@ -17,7 +17,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   approvePipelineGrant,
@@ -466,122 +466,128 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
     await reload();
   };
 
-  const act = async (grant: PipelineGrantView, action: 'approve' | 'revoke') => {
-    setBusy(grant.id);
-    const answer =
-      action === 'approve'
-        ? await approvePipelineGrant(grant.id)
-        : await revokePipelineGrant(grant.id);
-    setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    await reload();
-  };
+  const act = useCallback(
+    async (grant: PipelineGrantView, action: 'approve' | 'revoke') => {
+      setBusy(grant.id);
+      const answer =
+        action === 'approve'
+          ? await approvePipelineGrant(grant.id)
+          : await revokePipelineGrant(grant.id);
+      setBusy(null);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      await reload();
+    },
+    [onWriteFailure, reload],
+  );
 
-  const columns = [
-    {
-      title: t('pipelines.grants.direction'),
-      dataIndex: 'direction',
-      key: 'direction',
-      render: (value: PipelineGrantDirection) => <Tag>{t(grantDirectionKey(value))}</Tag>,
-    },
-    {
-      // The name rides beside the id and is only ever read for a pair this grant already names; when the
-      // other side has not approved yet (or the definition is gone) the short id is what remains.
-      title: t('pipelines.grants.counterparty'),
-      dataIndex: 'counterpartyTenantId',
-      key: 'counterpartyTenantId',
-      width: 180,
-      render: (value: string, grant: PipelineGrantView) => (
-        <IdentifierText id={value} label={grant.counterpartyTenantName} />
-      ),
-    },
-    {
-      title: t('pipelines.grants.upstream'),
-      dataIndex: 'upstreamDefinitionId',
-      key: 'upstreamDefinitionId',
-      width: 220,
-      render: (value: string, grant: PipelineGrantView) => (
-        <IdentifierText id={value} label={grant.upstreamDefinitionName} />
-      ),
-    },
-    {
-      title: t('pipelines.grants.downstream'),
-      dataIndex: 'downstreamDefinitionId',
-      key: 'downstreamDefinitionId',
-      width: 220,
-      render: (value: string, grant: PipelineGrantView) => (
-        <IdentifierText id={value} label={grant.downstreamDefinitionName} />
-      ),
-    },
-    {
-      title: t('pipelines.grants.scopes'),
-      dataIndex: 'scopes',
-      key: 'scopes',
-      render: (values: PipelineGrantScope[]) => (
-        <Space wrap size={4}>
-          {values.map((scope) => (
-            <Tag key={scope}>{t(grantScopeKey(scope))}</Tag>
-          ))}
-        </Space>
-      ),
-    },
-    {
-      title: t('common.status'),
-      key: 'state',
-      render: (_: unknown, grant: PipelineGrantView) => {
-        const state = grantStateKey(grant);
-        return (
-          <Tag
-            color={
-              state === 'pipelines.grants.approved'
-                ? 'green'
-                : state === 'pipelines.grants.pending'
-                  ? 'orange'
-                  : 'red'
-            }
-          >
-            {t(state)}
-          </Tag>
-        );
+  const columns = useMemo(
+    () => [
+      {
+        title: t('pipelines.grants.direction'),
+        dataIndex: 'direction',
+        key: 'direction',
+        render: (value: PipelineGrantDirection) => <Tag>{t(grantDirectionKey(value))}</Tag>,
       },
-    },
-    {
-      title: t('pipelines.grants.expires'),
-      dataIndex: 'expiresAtEpochMillis',
-      key: 'expiresAtEpochMillis',
-      render: (value: number | null) => timeText(value),
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_: unknown, grant: PipelineGrantView) => (
-        <Can action="MANAGE_PIPELINE_GRANTS">
-          <Space>
-            {grant.direction === 'INBOUND' && grant.enabled && !grant.approved ? (
-              <Button loading={busy === grant.id} onClick={() => void act(grant, 'approve')}>
-                {t('pipelines.grants.approve')}
-              </Button>
-            ) : null}
-            {grant.enabled ? (
-              <Popconfirm
-                title={t('pipelines.grant.revokeConfirm')}
-                description={t('pipelines.grant.revokeBody')}
-                okText={t('pipelines.grants.revoke')}
-                cancelText={t('common.rethink')}
-                okButtonProps={{ danger: true }}
-                onConfirm={() => void act(grant, 'revoke')}
-              >
-                <Button danger loading={busy === grant.id}>
-                  {t('pipelines.grants.revoke')}
-                </Button>
-              </Popconfirm>
-            ) : null}
+      {
+        // The name rides beside the id and is only ever read for a pair this grant already names; when the
+        // other side has not approved yet (or the definition is gone) the short id is what remains.
+        title: t('pipelines.grants.counterparty'),
+        dataIndex: 'counterpartyTenantId',
+        key: 'counterpartyTenantId',
+        width: 180,
+        render: (value: string, grant: PipelineGrantView) => (
+          <IdentifierText id={value} label={grant.counterpartyTenantName} />
+        ),
+      },
+      {
+        title: t('pipelines.grants.upstream'),
+        dataIndex: 'upstreamDefinitionId',
+        key: 'upstreamDefinitionId',
+        width: 220,
+        render: (value: string, grant: PipelineGrantView) => (
+          <IdentifierText id={value} label={grant.upstreamDefinitionName} />
+        ),
+      },
+      {
+        title: t('pipelines.grants.downstream'),
+        dataIndex: 'downstreamDefinitionId',
+        key: 'downstreamDefinitionId',
+        width: 220,
+        render: (value: string, grant: PipelineGrantView) => (
+          <IdentifierText id={value} label={grant.downstreamDefinitionName} />
+        ),
+      },
+      {
+        title: t('pipelines.grants.scopes'),
+        dataIndex: 'scopes',
+        key: 'scopes',
+        render: (values: PipelineGrantScope[]) => (
+          <Space wrap size={4}>
+            {values.map((scope) => (
+              <Tag key={scope}>{t(grantScopeKey(scope))}</Tag>
+            ))}
           </Space>
-        </Can>
-      ),
-    },
-  ];
+        ),
+      },
+      {
+        title: t('common.status'),
+        key: 'state',
+        render: (_: unknown, grant: PipelineGrantView) => {
+          const state = grantStateKey(grant);
+          return (
+            <Tag
+              color={
+                state === 'pipelines.grants.approved'
+                  ? 'green'
+                  : state === 'pipelines.grants.pending'
+                    ? 'orange'
+                    : 'red'
+              }
+            >
+              {t(state)}
+            </Tag>
+          );
+        },
+      },
+      {
+        title: t('pipelines.grants.expires'),
+        dataIndex: 'expiresAtEpochMillis',
+        key: 'expiresAtEpochMillis',
+        render: (value: number | null) => timeText(value),
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_: unknown, grant: PipelineGrantView) => (
+          <Can action="MANAGE_PIPELINE_GRANTS">
+            <Space>
+              {grant.direction === 'INBOUND' && grant.enabled && !grant.approved ? (
+                <Button loading={busy === grant.id} onClick={() => void act(grant, 'approve')}>
+                  {t('pipelines.grants.approve')}
+                </Button>
+              ) : null}
+              {grant.enabled ? (
+                <Popconfirm
+                  title={t('pipelines.grant.revokeConfirm')}
+                  description={t('pipelines.grant.revokeBody')}
+                  okText={t('pipelines.grants.revoke')}
+                  cancelText={t('common.rethink')}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void act(grant, 'revoke')}
+                >
+                  <Button danger loading={busy === grant.id}>
+                    {t('pipelines.grants.revoke')}
+                  </Button>
+                </Popconfirm>
+              ) : null}
+            </Space>
+          </Can>
+        ),
+      },
+    ],
+    [t, grantDirectionKey, grantScopeKey, grantStateKey, timeText, busy, act],
+  );
 
   return (
     <Card>
@@ -590,7 +596,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
           <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
             {t('pipelines.title')}
           </Button>
-          <Typography.Title level={3}>{t('pipelines.grants.title')}</Typography.Title>
+          <h2 className="lp-detail-title">{t('pipelines.grants.title')}</h2>
           <Can action="MANAGE_PIPELINE_GRANTS">
             <Space wrap>
               {mayPickCounterparty ? (

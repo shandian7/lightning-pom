@@ -1,7 +1,7 @@
 import { ReloadOutlined, TeamOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Form, Space, Typography } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   assignMemberRoles,
@@ -203,15 +203,19 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
     [act, unbindTarget],
   );
 
-  const columns = memberColumns({
-    acting,
-    roleBusy,
-    roleTargetId: roleTarget?.id ?? null,
-    act,
-    onOpenRoles: (row) => void openRoles(row),
-    onResetPassword: setResetTarget,
-    onUnbindOidc: setUnbindTarget,
-  });
+  const columns = useMemo(
+    () =>
+      memberColumns({
+        acting,
+        roleBusy,
+        roleTargetId: roleTarget?.id ?? null,
+        act,
+        onOpenRoles: (row) => void openRoles(row),
+        onResetPassword: setResetTarget,
+        onUnbindOidc: setUnbindTarget,
+      }),
+    [acting, roleBusy, roleTarget?.id, act, openRoles, setResetTarget, setUnbindTarget],
+  );
 
   return (
     <Card

@@ -16,7 +16,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   approvePipelineTemplateShare,
@@ -381,116 +381,122 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
     void refresh();
   }, [refresh]);
 
-  const act = async (share: PipelineTemplateShareView, action: 'approve' | 'revoke') => {
-    setBusy(share.id);
-    const answer =
-      action === 'approve'
-        ? await approvePipelineTemplateShare(share.id)
-        : await revokePipelineTemplateShare(share.id);
-    setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    void refresh();
-  };
+  const act = useCallback(
+    async (share: PipelineTemplateShareView, action: 'approve' | 'revoke') => {
+      setBusy(share.id);
+      const answer =
+        action === 'approve'
+          ? await approvePipelineTemplateShare(share.id)
+          : await revokePipelineTemplateShare(share.id);
+      setBusy(null);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      void refresh();
+    },
+    [onWriteFailure, refresh],
+  );
 
-  const columns = [
-    {
-      title: t('pipelines.shares.template'),
-      dataIndex: 'templateId',
-      key: 'templateId',
-      // The template's name leads; the id stays one hover and one click away for the ticket it gets quoted in.
-      render: (value: string, row: PipelineTemplateShareView) => (
-        <IdentifierText id={value} label={row.templateName} copyable />
-      ),
-    },
-    {
-      title: t('pipelines.shares.counterparty'),
-      key: 'counterparty',
-      render: (_: unknown, row: PipelineTemplateShareView) => {
-        // Whoever the other side is, the name leads when this deployment knows it.
-        const inbound = direction === 'INBOUND';
-        const tenant = inbound ? row.tenantId : row.granteeTenantId;
-        const name = inbound ? row.tenantName : row.granteeTenantName;
-        return <IdentifierText id={tenant} label={name} copyable />;
+  const columns = useMemo(
+    () => [
+      {
+        title: t('pipelines.shares.template'),
+        dataIndex: 'templateId',
+        key: 'templateId',
+        // The template's name leads; the id stays one hover and one click away for the ticket it gets quoted in.
+        render: (value: string, row: PipelineTemplateShareView) => (
+          <IdentifierText id={value} label={row.templateName} copyable />
+        ),
       },
-    },
-    {
-      title: t('pipelines.shares.scopes'),
-      key: 'scopes',
-      render: (_: unknown, row: PipelineTemplateShareView) =>
-        row.scopes.map((scope) => <Tag key={scope}>{t(`pipelines.shares.scope.${scope}`)}</Tag>),
-    },
-    {
-      title: t('pipelines.shares.state'),
-      key: 'state',
-      render: (_: unknown, row: PipelineTemplateShareView) => {
-        const state = stateOf(row);
-        const colour =
-          state === 'APPROVED'
-            ? 'green'
-            : state === 'PENDING'
-              ? 'gold'
-              : state === 'EXPIRED'
-                ? 'orange'
-                : 'red';
-        return <Tag color={colour}>{t(`pipelines.shares.state.${state}`)}</Tag>;
+      {
+        title: t('pipelines.shares.counterparty'),
+        key: 'counterparty',
+        render: (_: unknown, row: PipelineTemplateShareView) => {
+          // Whoever the other side is, the name leads when this deployment knows it.
+          const inbound = direction === 'INBOUND';
+          const tenant = inbound ? row.tenantId : row.granteeTenantId;
+          const name = inbound ? row.tenantName : row.granteeTenantName;
+          return <IdentifierText id={tenant} label={name} copyable />;
+        },
       },
-    },
-    {
-      title: t('pipelines.shares.expires'),
-      key: 'expires',
-      render: (_: unknown, row: PipelineTemplateShareView) =>
-        row.expiresAtEpochMillis == null
-          ? '—'
-          : new Date(row.expiresAtEpochMillis).toLocaleString(),
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_: unknown, row: PipelineTemplateShareView) => {
-        const state = stateOf(row);
-        return (
-          <Can action="MANAGE_PIPELINE_TEMPLATES">
-            <Space wrap>
-              {direction === 'INBOUND' && state === 'PENDING' ? (
-                <Popconfirm
-                  title={t('pipelines.shares.approveConfirm')}
-                  description={t('pipelines.shares.approveConfirmBody')}
-                  okText={t('pipelines.shares.approve')}
-                  cancelText={t('common.rethink')}
-                  onConfirm={() => void act(row, 'approve')}
-                >
-                  <Button type="primary" loading={busy === row.id}>
-                    {t('pipelines.shares.approve')}
-                  </Button>
-                </Popconfirm>
-              ) : null}
-              {state === 'PENDING' || state === 'APPROVED' ? (
-                <Popconfirm
-                  title={t('pipelines.shares.revokeConfirm')}
-                  description={t('pipelines.shares.revokeConfirmBody')}
-                  okText={t('pipelines.shares.revoke')}
-                  cancelText={t('common.rethink')}
-                  okButtonProps={{ danger: true }}
-                  onConfirm={() => void act(row, 'revoke')}
-                >
-                  <Button danger loading={busy === row.id}>
-                    {t('pipelines.shares.revoke')}
-                  </Button>
-                </Popconfirm>
-              ) : null}
-            </Space>
-          </Can>
-        );
+      {
+        title: t('pipelines.shares.scopes'),
+        key: 'scopes',
+        render: (_: unknown, row: PipelineTemplateShareView) =>
+          row.scopes.map((scope) => <Tag key={scope}>{t(`pipelines.shares.scope.${scope}`)}</Tag>),
       },
-    },
-  ];
+      {
+        title: t('pipelines.shares.state'),
+        key: 'state',
+        render: (_: unknown, row: PipelineTemplateShareView) => {
+          const state = stateOf(row);
+          const colour =
+            state === 'APPROVED'
+              ? 'green'
+              : state === 'PENDING'
+                ? 'gold'
+                : state === 'EXPIRED'
+                  ? 'orange'
+                  : 'red';
+          return <Tag color={colour}>{t(`pipelines.shares.state.${state}`)}</Tag>;
+        },
+      },
+      {
+        title: t('pipelines.shares.expires'),
+        key: 'expires',
+        render: (_: unknown, row: PipelineTemplateShareView) =>
+          row.expiresAtEpochMillis == null
+            ? '—'
+            : new Date(row.expiresAtEpochMillis).toLocaleString(),
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_: unknown, row: PipelineTemplateShareView) => {
+          const state = stateOf(row);
+          return (
+            <Can action="MANAGE_PIPELINE_TEMPLATES">
+              <Space wrap>
+                {direction === 'INBOUND' && state === 'PENDING' ? (
+                  <Popconfirm
+                    title={t('pipelines.shares.approveConfirm')}
+                    description={t('pipelines.shares.approveConfirmBody')}
+                    okText={t('pipelines.shares.approve')}
+                    cancelText={t('common.rethink')}
+                    onConfirm={() => void act(row, 'approve')}
+                  >
+                    <Button type="primary" loading={busy === row.id}>
+                      {t('pipelines.shares.approve')}
+                    </Button>
+                  </Popconfirm>
+                ) : null}
+                {state === 'PENDING' || state === 'APPROVED' ? (
+                  <Popconfirm
+                    title={t('pipelines.shares.revokeConfirm')}
+                    description={t('pipelines.shares.revokeConfirmBody')}
+                    okText={t('pipelines.shares.revoke')}
+                    cancelText={t('common.rethink')}
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => void act(row, 'revoke')}
+                  >
+                    <Button danger loading={busy === row.id}>
+                      {t('pipelines.shares.revoke')}
+                    </Button>
+                  </Popconfirm>
+                ) : null}
+              </Space>
+            </Can>
+          );
+        },
+      },
+    ],
+    [t, direction, stateOf, act, busy],
+  );
 
   return (
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Space wrap>
-          <Typography.Title level={4}>{t('pipelines.shares.title')}</Typography.Title>
+          <h2 className="lp-detail-title">{t('pipelines.shares.title')}</h2>
           <Radio.Group
             value={direction}
             onChange={(event) => {

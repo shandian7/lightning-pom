@@ -495,7 +495,7 @@ describe('pipeline screens', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/pipelines/list/1/10/_/pipe-1'));
     await waitFor(() =>
       expect(
-        [...document.querySelectorAll('h3')].some((heading) => heading.textContent === 'release'),
+        [...document.querySelectorAll('h2')].some((heading) => heading.textContent === 'release'),
       ).toBe(true),
     );
 

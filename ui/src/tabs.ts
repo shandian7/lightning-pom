@@ -10,6 +10,8 @@
 export const TABS = [
   'home',
   'ai',
+  'mcp',
+  'kb',
   'agents',
   'assets',
   'scripts',
@@ -30,6 +32,8 @@ export type Tab = (typeof TABS)[number];
 export const TAB_MENUS: Record<Tab, string> = {
   home: 'home',
   ai: 'ai',
+  mcp: 'mcp',
+  kb: 'kb',
   agents: 'agents',
   assets: 'assets',
   scripts: 'scripts',

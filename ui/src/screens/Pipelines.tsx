@@ -29,7 +29,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   copyPipeline,
@@ -71,6 +71,7 @@ import { PipelineRunDetail } from './pipeline/PipelineRunDetail';
 import { PipelineStatusTag } from './pipeline/PipelineStatusTag';
 import { PipelineTemplates } from './pipeline/PipelineTemplates';
 import { PipelineTriggers } from './pipeline/PipelineTriggers';
+import { ScreenHead } from '../components/ScreenHead';
 
 const RETURN_CONTEXT_KEY = 'lp-pipelines-return-context';
 
@@ -165,20 +166,27 @@ export function PipelinesScreen(props: { report: Reporter }) {
     return null;
   }
   const denied = <Result status="403" title={t('permission.denied')} />;
+  const head = <ScreenHead code="shell.code.pipelines" title="nav.pipelines" />;
   if (grantsRoute) {
     return permissions.can('MANAGE_PIPELINE_GRANTS') ? (
-      <PipelineGrants report={props.report} onBack={() => navigate('')} />
+      <>
+        {head}
+        <PipelineGrants report={props.report} onBack={() => navigate('')} />
+      </>
     ) : (
       denied
     );
   }
   if (templateRoute) {
     return permissions.can('READ_PIPELINE_DETAILS') ? (
-      <PipelineTemplates
-        report={props.report}
-        onBack={() => navigate('')}
-        onOpenDefinition={(id) => navigate(listPrefix.length > 0 ? `${listPrefix}/${id}` : id)}
-      />
+      <>
+        {head}
+        <PipelineTemplates
+          report={props.report}
+          onBack={() => navigate('')}
+          onOpenDefinition={(id) => navigate(listPrefix.length > 0 ? `${listPrefix}/${id}` : id)}
+        />
+      </>
     ) : (
       denied
     );
@@ -187,62 +195,74 @@ export function PipelinesScreen(props: { report: Reporter }) {
     const allowed =
       permissions.permissions?.platformAdmin === true || permissions.can('MANAGE_PIPELINE_QUOTA');
     return allowed ? (
-      <PipelineAdmission report={props.report} onBack={() => navigate('')} />
+      <>
+        {head}
+        <PipelineAdmission report={props.report} onBack={() => navigate('')} />
+      </>
     ) : (
       denied
     );
   }
   if (definitionId && runId) {
     return permissions.can('READ_PIPELINE_DETAILS') ? (
-      <PipelineRunDetail
-        runId={runId}
-        definitionId={definitionId}
-        report={props.report}
-        onBack={() =>
-          navigate(listPrefix.length > 0 ? `${listPrefix}/${definitionId}` : definitionId)
-        }
-      />
+      <>
+        {head}
+        <PipelineRunDetail
+          runId={runId}
+          definitionId={definitionId}
+          report={props.report}
+          onBack={() =>
+            navigate(listPrefix.length > 0 ? `${listPrefix}/${definitionId}` : definitionId)
+          }
+        />
+      </>
     ) : (
       denied
     );
   }
   if (definitionId) {
     return permissions.can('READ_PIPELINE_DETAILS') ? (
-      <PipelineDefinitionDetail
-        id={definitionId}
-        report={props.report}
-        onBack={() => navigate(listRoute ? listPrefix : '')}
-        onOpen={(id) => navigate(listRoute ? `${listPrefix}/${id}` : id)}
-        onRun={(id) =>
-          navigate(
-            listPrefix.length > 0
-              ? `${listPrefix}/${definitionId}/${id}`
-              : `runs/${definitionId}/${id}`,
-          )
-        }
-      />
+      <>
+        {head}
+        <PipelineDefinitionDetail
+          id={definitionId}
+          report={props.report}
+          onBack={() => navigate(listRoute ? listPrefix : '')}
+          onOpen={(id) => navigate(listRoute ? `${listPrefix}/${id}` : id)}
+          onRun={(id) =>
+            navigate(
+              listPrefix.length > 0
+                ? `${listPrefix}/${definitionId}/${id}`
+                : `runs/${definitionId}/${id}`,
+            )
+          }
+        />
+      </>
     ) : (
       denied
     );
   }
   return (
-    <PipelineList
-      report={props.report}
-      current={listCurrent}
-      size={listSize}
-      name={listName}
-      listPrefix={listPrefix}
-      listContext={listContext}
-      onPageChange={(next, nextSize) =>
-        navigate(`list/${next}/${nextSize}/${encodeListName(listName)}`, true)
-      }
-      onNameChange={(next) => navigate(`list/1/${listSize}/${encodeListName(next)}`, true)}
-      onOpen={(id) => navigate(`${listContext}/${id}`)}
-      onOpenRun={(definitionId, runId) => navigate(`${listContext}/${definitionId}/${runId}`)}
-      onOpenTemplates={() => navigate('templates')}
-      onOpenGrants={() => navigate('grants')}
-      onOpenAdmission={() => navigate('admission')}
-    />
+    <>
+      {head}
+      <PipelineList
+        report={props.report}
+        current={listCurrent}
+        size={listSize}
+        name={listName}
+        listPrefix={listPrefix}
+        listContext={listContext}
+        onPageChange={(next, nextSize) =>
+          navigate(`list/${next}/${nextSize}/${encodeListName(listName)}`, true)
+        }
+        onNameChange={(next) => navigate(`list/1/${listSize}/${encodeListName(next)}`, true)}
+        onOpen={(id) => navigate(`${listContext}/${id}`)}
+        onOpenRun={(definitionId, runId) => navigate(`${listContext}/${definitionId}/${runId}`)}
+        onOpenTemplates={() => navigate('templates')}
+        onOpenGrants={() => navigate('grants')}
+        onOpenAdmission={() => navigate('admission')}
+      />
+    </>
   );
 }
 
@@ -347,42 +367,55 @@ function PipelineList(props: {
     void refresh();
   }, [refresh, current, size, name]);
 
-  const run = async (id: string) => {
-    setBusy(id);
-    const answer = await startPipeline(id);
-    setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    props.onOpenRun(id, answer.id);
-  };
+  const run = useCallback(
+    async (id: string) => {
+      setBusy(id);
+      const answer = await startPipeline(id);
+      setBusy(null);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      props.onOpenRun(id, answer.id);
+    },
+    [onWriteFailure, props.onOpenRun],
+  );
 
-  const dryRun = async (id: string) => {
-    setBusy(id);
-    const answer = await startPipeline(id, undefined, undefined, 5, true);
-    setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    props.onOpenRun(id, answer.id);
-  };
+  const dryRun = useCallback(
+    async (id: string) => {
+      setBusy(id);
+      const answer = await startPipeline(id, undefined, undefined, 5, true);
+      setBusy(null);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      props.onOpenRun(id, answer.id);
+    },
+    [onWriteFailure, props.onOpenRun],
+  );
 
-  const remove = async (row: PipelineDefinitionSummaryView) => {
-    setBusy(row.id);
-    const answer = await deletePipeline(row.id);
-    setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    message.success(t('pipelines.deleteDone', { name: row.name }));
-    void refresh();
-  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: antd's message.success is a stable static API, not render state
+  const remove = useCallback(
+    async (row: PipelineDefinitionSummaryView) => {
+      setBusy(row.id);
+      const answer = await deletePipeline(row.id);
+      setBusy(null);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      message.success(t('pipelines.deleteDone', { name: row.name }));
+      void refresh();
+    },
+    [onWriteFailure, refresh, t],
+  );
 
-  const toggle = async (row: PipelineDefinitionSummaryView) => {
-    setBusy(row.id);
-    const answer = await setPipelineEnabled(row.id, !row.enabled);
-    setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    void refresh();
-  };
+  const toggle = useCallback(
+    async (row: PipelineDefinitionSummaryView) => {
+      setBusy(row.id);
+      const answer = await setPipelineEnabled(row.id, !row.enabled);
+      setBusy(null);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      void refresh();
+    },
+    [onWriteFailure, refresh],
+  );
 
   const copy = async () => {
     if (!copying) return;
@@ -397,125 +430,143 @@ function PipelineList(props: {
     void refresh();
   };
 
-  const columns = [
-    { title: t('common.name'), dataIndex: 'name', key: 'name' },
-    {
-      title: t('common.status'),
-      key: 'status',
-      render: (_: unknown, row: PipelineDefinitionSummaryView) =>
-        row.lastRunStatus ? <PipelineStatusTag status={row.lastRunStatus} /> : <Tag>—</Tag>,
-    },
-    {
-      title: t('pipelines.enabled'),
-      dataIndex: 'enabled',
-      key: 'enabled',
-      render: (_: unknown, row: PipelineDefinitionSummaryView) => (
-        <Can action="MANAGE_PIPELINES">
-          <Switch
-            checked={row.enabled}
-            disabled={busy === row.id}
-            aria-label={t(row.enabled ? 'pipelines.disableNamed' : 'pipelines.enableNamed', {
-              name: row.name,
-            })}
-            onChange={() => void toggle(row)}
-          />
-        </Can>
-      ),
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_: unknown, row: PipelineDefinitionSummaryView) => {
-        // The two actions an operator reaches for sit in the row; the occasional ones (dry run, edit,
-        // copy) sit behind one menu. Delete stays out of that menu on purpose - a destructive step should
-        // not hide behind the same affordance as a routine one.
-        const moreItems: { key: string; icon: ReactNode; label: string; disabled?: boolean }[] = [];
-        if (permissions.can('RUN_PIPELINES')) {
-          moreItems.push({
-            key: 'dry-run',
-            // The icon is decoration: without aria-hidden its own aria-label ("redo") would be read
-            // out before the item's label.
-            icon: <RedoOutlined aria-hidden="true" />,
-            label: t('pipelines.dryRunAction'),
-            disabled: !row.enabled || busy === row.id,
-          });
-        }
-        if (permissions.can('MANAGE_PIPELINES')) {
-          moreItems.push({
-            key: 'edit',
-            icon: <EditOutlined aria-hidden="true" />,
-            label: t('pipelines.edit'),
-          });
-          moreItems.push({
-            key: 'copy',
-            icon: <CopyOutlined aria-hidden="true" />,
-            label: t('pipelines.copy'),
-          });
-        }
-        return (
-          <Space wrap>
-            <Can action="READ_PIPELINE_DETAILS">
-              <Button
-                data-pipeline-return={row.id}
-                onClick={() => {
-                  rememberReturnContext(props.listPrefix || props.listContext, row.id);
-                  props.onOpen(row.id);
-                }}
-              >
-                {t('common.detail')}
-              </Button>
-            </Can>
-            <Can action="RUN_PIPELINES">
-              <Button
-                type="primary"
-                icon={<PlayCircleOutlined />}
-                loading={busy === row.id}
-                disabled={!row.enabled}
-                onClick={() => void run(row.id)}
-              >
-                {t('pipelines.run')}
-              </Button>
-            </Can>
-            {moreItems.length > 0 ? (
-              <Dropdown
-                trigger={['hover', 'click']}
-                menu={{
-                  items: moreItems,
-                  onClick: ({ key }) => {
-                    if (key === 'dry-run') {
-                      void dryRun(row.id);
-                    } else if (key === 'edit') {
-                      void getPipeline(row.id).then((answer) => {
-                        if (!isFailure(answer)) setEditor(answer);
-                      });
-                    } else if (key === 'copy') {
-                      setCopying(row);
-                      setCopyName(`${row.name}-copy`);
-                    }
-                  },
-                }}
-              >
-                <Button icon={<EllipsisOutlined />} aria-label={t('common.more')} />
-              </Dropdown>
-            ) : null}
-            <Can action="MANAGE_PIPELINES">
-              <Popconfirm
-                title={t('pipelines.deleteNamedConfirm', { name: row.name })}
-                onConfirm={() => void remove(row)}
-              >
-                <Button
-                  danger
-                  icon={<DeleteOutlined />}
-                  aria-label={t('pipelines.delete')}
-                  loading={busy === row.id}
-                />
-              </Popconfirm>
-            </Can>
-          </Space>
-        );
+  const columns = useMemo(
+    () => [
+      { title: t('common.name'), dataIndex: 'name', key: 'name' },
+      {
+        title: t('common.status'),
+        key: 'status',
+        render: (_: unknown, row: PipelineDefinitionSummaryView) =>
+          row.lastRunStatus ? <PipelineStatusTag status={row.lastRunStatus} /> : <Tag>—</Tag>,
       },
-    },
-  ];
+      {
+        title: t('pipelines.enabled'),
+        dataIndex: 'enabled',
+        key: 'enabled',
+        render: (_: unknown, row: PipelineDefinitionSummaryView) => (
+          <Can action="MANAGE_PIPELINES">
+            <Switch
+              checked={row.enabled}
+              disabled={busy === row.id}
+              aria-label={t(row.enabled ? 'pipelines.disableNamed' : 'pipelines.enableNamed', {
+                name: row.name,
+              })}
+              onChange={() => void toggle(row)}
+            />
+          </Can>
+        ),
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_: unknown, row: PipelineDefinitionSummaryView) => {
+          // The two actions an operator reaches for sit in the row; the occasional ones (dry run, edit,
+          // copy) sit behind one menu. Delete stays out of that menu on purpose - a destructive step should
+          // not hide behind the same affordance as a routine one.
+          const moreItems: { key: string; icon: ReactNode; label: string; disabled?: boolean }[] =
+            [];
+          if (permissions.can('RUN_PIPELINES')) {
+            moreItems.push({
+              key: 'dry-run',
+              // The icon is decoration: without aria-hidden its own aria-label ("redo") would be read
+              // out before the item's label.
+              icon: <RedoOutlined aria-hidden="true" />,
+              label: t('pipelines.dryRunAction'),
+              disabled: !row.enabled || busy === row.id,
+            });
+          }
+          if (permissions.can('MANAGE_PIPELINES')) {
+            moreItems.push({
+              key: 'edit',
+              icon: <EditOutlined aria-hidden="true" />,
+              label: t('pipelines.edit'),
+            });
+            moreItems.push({
+              key: 'copy',
+              icon: <CopyOutlined aria-hidden="true" />,
+              label: t('pipelines.copy'),
+            });
+          }
+          return (
+            <Space wrap>
+              <Can action="READ_PIPELINE_DETAILS">
+                <Button
+                  data-pipeline-return={row.id}
+                  onClick={() => {
+                    rememberReturnContext(props.listPrefix || props.listContext, row.id);
+                    props.onOpen(row.id);
+                  }}
+                >
+                  {t('common.detail')}
+                </Button>
+              </Can>
+              <Can action="RUN_PIPELINES">
+                <Button
+                  type="primary"
+                  icon={<PlayCircleOutlined />}
+                  loading={busy === row.id}
+                  disabled={!row.enabled}
+                  onClick={() => void run(row.id)}
+                >
+                  {t('pipelines.run')}
+                </Button>
+              </Can>
+              {moreItems.length > 0 ? (
+                <Dropdown
+                  trigger={['hover', 'click']}
+                  menu={{
+                    items: moreItems,
+                    onClick: ({ key }) => {
+                      if (key === 'dry-run') {
+                        void dryRun(row.id);
+                      } else if (key === 'edit') {
+                        void getPipeline(row.id).then((answer) => {
+                          if (!isFailure(answer)) setEditor(answer);
+                        });
+                      } else if (key === 'copy') {
+                        setCopying(row);
+                        setCopyName(`${row.name}-copy`);
+                      }
+                    },
+                  }}
+                >
+                  <Button icon={<EllipsisOutlined />} aria-label={t('common.more')} />
+                </Dropdown>
+              ) : null}
+              <Can action="MANAGE_PIPELINES">
+                <Popconfirm
+                  title={t('pipelines.deleteNamedConfirm', { name: row.name })}
+                  onConfirm={() => void remove(row)}
+                >
+                  <Button
+                    danger
+                    icon={<DeleteOutlined />}
+                    aria-label={t('pipelines.delete')}
+                    loading={busy === row.id}
+                  />
+                </Popconfirm>
+              </Can>
+            </Space>
+          );
+        },
+      },
+    ],
+    [
+      t,
+      permissions,
+      busy,
+      toggle,
+      run,
+      dryRun,
+      remove,
+      props.onOpen,
+      props.listPrefix,
+      props.listContext,
+      setEditor,
+      setCopying,
+      setCopyName,
+    ],
+  );
 
   return (
     <Card>
@@ -523,7 +574,8 @@ function PipelineList(props: {
         <InlineFailures failures={[readFailure]} onRetry={() => void refresh()} />
         <div className="lp-toolbar">
           <Space wrap>
-            <Typography.Title level={3}>{t('pipelines.title')}</Typography.Title>
+            {/* The page head already names the screen; this group keeps the primary action on the
+                left so the toolbar reads as "do, then browse" rather than repeating the title. */}
             <Can action="MANAGE_PIPELINES">
               <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor('new')}>
                 {t('pipelines.create')}
@@ -767,9 +819,9 @@ function PipelineDefinitionDetail(props: {
           <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
             {t('pipelines.title')}
           </Button>
-          <Typography.Title level={3} tabIndex={-1} ref={titleRef} aria-label={title}>
+          <h2 className="lp-detail-title" tabIndex={-1} ref={titleRef} aria-label={title}>
             {title}
-          </Typography.Title>
+          </h2>
           {/* The header keeps one primary action (run) and the routine edit. Export/import/template are
               occasional, so they live behind one named More menu instead of competing with run. */}
           <Dropdown
@@ -911,7 +963,7 @@ function PipelineDefinitionDetail(props: {
             />
           </Card>
         ))}
-        <Typography.Title level={4}>{t('pipelines.history')}</Typography.Title>
+        <h3 className="lp-section-title">{t('pipelines.history')}</h3>
         <ReadableTable
           tableId="pipeline-history"
           rowKey="runNo"

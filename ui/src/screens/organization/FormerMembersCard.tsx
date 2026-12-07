@@ -1,4 +1,5 @@
 import { Button, Card, Typography } from 'antd';
+import { useMemo } from 'react';
 import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { TableProps } from 'antd';
@@ -16,32 +17,35 @@ export function FormerMembersCard(props: {
   former: FormerMembers | null;
   onFill: (row: FormerMember) => void;
 }) {
-  const columns: TableProps<FormerMember>['columns'] = [
-    { title: t('org.members.loginName'), dataIndex: 'loginName', key: 'loginName' },
-    { title: t('org.members.displayName'), dataIndex: 'displayName', key: 'displayName' },
-    {
-      title: t('org.members.id'),
-      dataIndex: 'id',
-      key: 'id',
-      render: (value: string) => <IdentifierText id={value} copyable />,
-    },
-    {
-      title: t('org.members.formerRemovedAt'),
-      dataIndex: 'removedAtEpochMillis',
-      key: 'removedAt',
-      render: when,
-    },
-    {
-      title: t('common.actions'),
-      key: 'fill',
-      width: 140,
-      render: (_: unknown, row: FormerMember) => (
-        <Button size="small" onClick={() => props.onFill(row)}>
-          {t('org.members.formerFill')}
-        </Button>
-      ),
-    },
-  ];
+  const columns: TableProps<FormerMember>['columns'] = useMemo(
+    () => [
+      { title: t('org.members.loginName'), dataIndex: 'loginName', key: 'loginName' },
+      { title: t('org.members.displayName'), dataIndex: 'displayName', key: 'displayName' },
+      {
+        title: t('org.members.id'),
+        dataIndex: 'id',
+        key: 'id',
+        render: (value: string) => <IdentifierText id={value} copyable />,
+      },
+      {
+        title: t('org.members.formerRemovedAt'),
+        dataIndex: 'removedAtEpochMillis',
+        key: 'removedAt',
+        render: when,
+      },
+      {
+        title: t('common.actions'),
+        key: 'fill',
+        width: 140,
+        render: (_: unknown, row: FormerMember) => (
+          <Button size="small" onClick={() => props.onFill(row)}>
+            {t('org.members.formerFill')}
+          </Button>
+        ),
+      },
+    ],
+    [t, when, props.onFill],
+  );
   return (
     <Card
       size="small"

@@ -11,22 +11,19 @@ export const aiEn = {
   'ai.models.subtitle':
     'Maintain the platform catalogue, this tenant’s keys and model preferences.',
 
-  'ai.source.PROVIDER': 'Platform model catalogue',
+  'ai.presets.provider.openai': 'OpenAI',
+  'ai.presets.provider.deepseek': 'DeepSeek',
+  'ai.presets.provider.aliyun': 'Alibaba Cloud Model Studio (Qwen)',
+  'ai.presets.provider.ark': 'Volcengine Ark (Doubao)',
+  'ai.presets.provider.chatglm': 'Zhipu ChatGLM',
+  'ai.presets.provider.kimi': 'Kimi (Moonshot)',
+  'ai.presets.provider.siliconflow': 'SiliconFlow',
+  'ai.presets.provider.openrouter': 'OpenRouter',
+  'ai.presets.provider.gitee': 'Gitee AI',
+  'ai.presets.provider.meituan': 'Meituan LongCat',
+  'ai.presets.provider.ollama': 'Ollama (local)',
+
   'ai.source.LEGACY': 'Legacy AI_* variables',
-  'ai.source.DEPLOYMENT': 'Deployment defaults',
-  'ai.source.NONE': 'No configuration available',
-  'ai.source.banner': 'Active source: {source}',
-  'ai.source.model': 'Current model: {model}',
-  'ai.source.noModel': 'No usable model has been resolved yet.',
-  'ai.source.providerBody':
-    'The catalogue and tenant preferences select usable models; missing keys or disabled models fall back to legacy variables and then deployment defaults.',
-  'ai.source.legacyPresent':
-    'Legacy AI_* variables are present; the new catalogue takes precedence and the old settings remain a fallback.',
-  'ai.source.legacyOnly':
-    'Legacy AI_* variables are currently in use; they remain as a fallback after the new catalogue is configured.',
-  'ai.source.deployment': 'Deployment model properties are currently in use.',
-  'ai.source.none':
-    'Ask the tenant OWNER to configure a key, or ask a platform administrator to maintain the catalogue.',
 
   'ai.chat.model': 'Chat model',
   'ai.chat.default': 'Default (automatic fallback)',
@@ -48,9 +45,11 @@ export const aiEn = {
   'ai.chat.emptyTitle': 'Start a conversation',
   'ai.chat.emptyBody':
     'Messages stay in memory on this page only. A new chat or refresh clears the context.',
+  'ai.chat.contextWindow':
+    'Only the most recent 40 messages are sent as context; earlier turns are left out.',
   'ai.chat.noModelTitle': 'No chat model is currently available',
   'ai.chat.noModelOwner':
-    'Enable a model and configure this tenant’s key in Model settings. Legacy variables or deployment defaults may still act as a fallback.',
+    'Enable a model and configure this tenant’s key in Model settings. Legacy AI_* variables may still act as a fallback.',
   'ai.chat.noModelMember':
     'Ask the tenant OWNER to enable a model and configure a key, or ask a platform administrator to maintain the catalogue.',
   'ai.chat.goModels': 'Open model settings',
@@ -77,11 +76,19 @@ export const aiEn = {
   'ai.models.code': 'Provider code',
   'ai.models.name': 'Provider name',
   'ai.models.logoKey': 'Logo key',
+  'ai.models.logoKeyHint':
+    'Optional logo resource key or image URL - not an API key. Keys live in the credential card.',
   'ai.models.baseUrl': 'Base URL',
   'ai.models.capabilities': 'Capabilities',
   'ai.models.sortOrder': 'Sort order',
   'ai.models.enabledField': 'Enabled',
   'ai.models.providerModal.createTitle': 'New AI provider',
+  'ai.models.providerPreset': 'Provider (preset)',
+  'ai.models.providerPresetPlaceholder':
+    'Pick a preset to fill name, endpoint and capabilities; edit anything before saving',
+  'ai.models.customProvider': 'Custom provider…',
+  'ai.models.catalogueHint':
+    'From the preset catalogue - Add files one as a catalogue row; it stays editable afterwards.',
   'ai.models.providerModal.editTitle': 'Edit AI provider',
   'ai.models.modelModal.createTitle': 'New AI model',
   'ai.models.modelModal.editTitle': 'Edit AI model',
@@ -112,7 +119,7 @@ export const aiEn = {
   'ai.models.clearKey': 'Clear key',
   'ai.models.clearKeyTitle': 'Clear this tenant’s key?',
   'ai.models.clearKeyBody':
-    'New-catalogue models from this provider may become unavailable; legacy AI_* variables or deployment defaults may still be used as a fallback.',
+    'New-catalogue models from this provider may become unavailable; legacy AI_* variables may still be used as a fallback.',
   'ai.models.test': 'Test connection',
   'ai.models.testing': 'Testing',
   'ai.models.testResult': 'Connection test',

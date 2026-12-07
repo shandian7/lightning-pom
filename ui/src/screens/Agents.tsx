@@ -24,6 +24,7 @@ import { t, localeTag } from '../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../hooks/useLiveRefresh';
 import { Can } from '../permissions/PermissionProvider';
 import { BatchDrawer } from './agents/BatchDrawer';
+import { ScreenHead } from '../components/ScreenHead';
 import { EnrollModal } from './agents/EnrollModal';
 import { FleetByLabelChart, HeartbeatChart } from '../components/charts/HomeCharts';
 import { MachineDetail, machineSectionOf } from './agents/MachineDetail';
@@ -227,20 +228,23 @@ export function AgentsScreen(props: { report: Reporter }) {
   if (detailId !== null) {
     const initialAgent = agents?.records.find((agent) => agent.id === detailId) ?? null;
     return (
-      <MachineDetail
-        agentId={detailId}
-        initialAgent={initialAgent}
-        section={machineSectionOf(segments[2])}
-        onSection={(next) => {
-          navigate(`${detailId}/${next}`, true);
-          scrollToTop();
-        }}
-        onBack={() => {
-          navigate('');
-          scrollToTop();
-        }}
-        report={props.report}
-      />
+      <>
+        <ScreenHead code="shell.code.agents" title="nav.agents" />
+        <MachineDetail
+          agentId={detailId}
+          initialAgent={initialAgent}
+          section={machineSectionOf(segments[2])}
+          onSection={(next) => {
+            navigate(`${detailId}/${next}`, true);
+            scrollToTop();
+          }}
+          onBack={() => {
+            navigate('');
+            scrollToTop();
+          }}
+          report={props.report}
+        />
+      </>
     );
   }
 
@@ -248,6 +252,7 @@ export function AgentsScreen(props: { report: Reporter }) {
 
   return (
     <>
+      <ScreenHead code="shell.code.agents" title="nav.agents" />
       <Card title={t('agents.charts.title')}>
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={12}>

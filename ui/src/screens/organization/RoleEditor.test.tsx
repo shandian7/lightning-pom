@@ -55,7 +55,7 @@ const TEMPLATE: RoleView = {
 
 // The menus dropdown's labels are the sidebar's own words (rolePageLabel) over the code; the actions
 // dropdown's are bare codes. The picks below match these texts, not indices.
-const BUILDS_OPTION = '构建 · builds';
+const BUILDS_OPTION = '构建任务 · builds';
 const SCRIPTS_RUN_OPTION = 'scripts.run → RUN_SCRIPTS';
 
 function role(over: Partial<RoleView> = {}): RoleView {

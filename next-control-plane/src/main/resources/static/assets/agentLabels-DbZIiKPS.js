@@ -1,0 +1,1 @@
+import{c as e,l as t,o as n,s as r,u as i}from"./app-core-BV5HBvkL.js";async function a(){let a=await r(`/api/v1/agent-labels`);if(t(a))return a;if(!a.ok)return e(a,await n(a));let o=await i(a);return t(o),o}export{a as t};

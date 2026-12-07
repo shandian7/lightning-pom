@@ -20,6 +20,7 @@ import { escalatedFailure } from '../components/failurePolicy';
 import { PageBar } from '../components/PageBar';
 import { AssetDrawer, assetWriteRequest, type AssetForm } from './assets/AssetDrawer';
 import { AssetDetail, assetSectionOf } from './assets/AssetDetail';
+import { ScreenHead } from '../components/ScreenHead';
 import { PieChart } from '../components/charts/HomeCharts';
 import { TruncationNotice } from '../components/TruncationNotice';
 import { t } from '../i18n/i18n';
@@ -181,30 +182,34 @@ export function AssetsScreen(props: { report: Reporter }) {
   if (detailId !== null) {
     const initialAsset = assets?.records.find((asset) => asset.id === detailId) ?? null;
     return (
-      <AssetDetail
-        assetId={detailId}
-        initialAsset={initialAsset}
-        section={assetSectionOf(segments[2])}
-        onSection={(next) => {
-          navigate(`${detailId}/${next}`, true);
-          scrollToTop();
-        }}
-        onBack={() => {
-          setListEpoch((value) => value + 1);
-          navigate('');
-          scrollToTop();
-        }}
-        onListChanged={() => {
-          setListEpoch((value) => value + 1);
-          void reload();
-        }}
-        report={props.report}
-      />
+      <>
+        <ScreenHead code="shell.code.assets" title="nav.assets" />
+        <AssetDetail
+          assetId={detailId}
+          initialAsset={initialAsset}
+          section={assetSectionOf(segments[2])}
+          onSection={(next) => {
+            navigate(`${detailId}/${next}`, true);
+            scrollToTop();
+          }}
+          onBack={() => {
+            setListEpoch((value) => value + 1);
+            navigate('');
+            scrollToTop();
+          }}
+          onListChanged={() => {
+            setListEpoch((value) => value + 1);
+            void reload();
+          }}
+          report={props.report}
+        />
+      </>
     );
   }
 
   return (
     <>
+      <ScreenHead code="shell.code.assets" title="nav.assets" />
       <Card title={t('assets.charts.title')}>
         {/* The two pies count the page on screen, not the whole tenant; say so when the page is a slice. */}
         <TruncationNotice

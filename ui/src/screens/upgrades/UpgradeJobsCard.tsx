@@ -1,7 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Progress, Space, Spin, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { isFailure, listUpgradeJobs, type Failure, type UpgradeJobView } from '../../api/api';
 import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -76,44 +76,51 @@ export function UpgradeJobsCard(props: {
     pollMillis: 3_000,
   });
 
-  const columns: TableProps<UpgradeJobView>['columns'] = [
-    {
-      title: t('upgrades.job.stage'),
-      dataIndex: 'stage',
-      key: 'stage',
-      width: 130,
-      render: (stage: string) => (
-        <Tag>{UPGRADE_STAGES.has(stage) ? t(`upgrades.stage.${stage}` as MessageKey) : stage}</Tag>
-      ),
-    },
-    {
-      title: t('upgrades.job.progress'),
-      key: 'progress',
-      width: 180,
-      render: (_: unknown, row) => (
-        <Space size={8}>
-          <Progress
-            percent={row.percent}
-            size="small"
-            status={row.stage === 'FAILED' || row.stage === 'ROLLED_BACK' ? 'exception' : 'normal'}
-          />
-        </Space>
-      ),
-    },
-    {
-      title: t('upgrades.job.version'),
-      key: 'version',
-      render: (_: unknown, row) => `${row.fromVersion} → ${row.toVersion}`,
-    },
-    { title: t('common.name'), dataIndex: 'packageName', key: 'packageName', ellipsis: true },
-    {
-      title: t('chain.occurredAt'),
-      dataIndex: 'updatedAt',
-      key: 'updatedAt',
-      width: 180,
-      render: (v: string) => when(v),
-    },
-  ];
+  const columns: TableProps<UpgradeJobView>['columns'] = useMemo(
+    () => [
+      {
+        title: t('upgrades.job.stage'),
+        dataIndex: 'stage',
+        key: 'stage',
+        width: 130,
+        render: (stage: string) => (
+          <Tag>
+            {UPGRADE_STAGES.has(stage) ? t(`upgrades.stage.${stage}` as MessageKey) : stage}
+          </Tag>
+        ),
+      },
+      {
+        title: t('upgrades.job.progress'),
+        key: 'progress',
+        width: 180,
+        render: (_: unknown, row: UpgradeJobView) => (
+          <Space size={8}>
+            <Progress
+              percent={row.percent}
+              size="small"
+              status={
+                row.stage === 'FAILED' || row.stage === 'ROLLED_BACK' ? 'exception' : 'normal'
+              }
+            />
+          </Space>
+        ),
+      },
+      {
+        title: t('upgrades.job.version'),
+        key: 'version',
+        render: (_: unknown, row: UpgradeJobView) => `${row.fromVersion} → ${row.toVersion}`,
+      },
+      { title: t('common.name'), dataIndex: 'packageName', key: 'packageName', ellipsis: true },
+      {
+        title: t('chain.occurredAt'),
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        width: 180,
+        render: (v: string) => when(v),
+      },
+    ],
+    [t, UPGRADE_STAGES, when],
+  );
 
   return (
     <Card

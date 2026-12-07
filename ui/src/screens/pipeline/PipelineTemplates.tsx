@@ -344,65 +344,74 @@ export function PipelineTemplates(props: {
     void refresh();
   }, [refresh, current, size, name]);
 
-  const remove = async (id: string) => {
-    setBusy(id);
-    const answer = await deletePipelineTemplate(id);
-    setBusy(null);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    void refresh();
-  };
+  const remove = useCallback(
+    async (id: string) => {
+      setBusy(id);
+      const answer = await deletePipelineTemplate(id);
+      setBusy(null);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      void refresh();
+    },
+    [onWriteFailure, refresh],
+  );
 
-  const openTemplate = async (row: PipelineTemplateSummaryView) => {
-    const answer = await getPipelineTemplate(row.id);
-    if (isFailure(answer)) {
-      retryOpenRef.current = () => void openTemplate(row);
-      setReadFailures((current) => ({ ...current, template: answer }));
-      onReadFailure(escalatedFailure([answer]));
-      return;
-    }
-    setReadFailures((current) => {
-      if (current.template === undefined) {
-        return current;
+  const openTemplate = useCallback(
+    async (row: PipelineTemplateSummaryView) => {
+      const answer = await getPipelineTemplate(row.id);
+      if (isFailure(answer)) {
+        retryOpenRef.current = () => void openTemplate(row);
+        setReadFailures((current) => ({ ...current, template: answer }));
+        onReadFailure(escalatedFailure([answer]));
+        return;
       }
-      const next = { ...current };
-      delete next.template;
-      return next;
-    });
-    onReadFailure(null);
-    if (row.shared) setPortable(answer as PipelineTemplatePortableView);
-    else setEditor(answer as PipelineTemplateView);
-  };
+      setReadFailures((current) => {
+        if (current.template === undefined) {
+          return current;
+        }
+        const next = { ...current };
+        delete next.template;
+        return next;
+      });
+      onReadFailure(null);
+      if (row.shared) setPortable(answer as PipelineTemplatePortableView);
+      else setEditor(answer as PipelineTemplateView);
+    },
+    [onReadFailure],
+  );
 
-  const openInstantiate = async (row: PipelineTemplateSummaryView) => {
-    setInstantiating(row);
-    setInstanceName(`${row.name}-instance`);
-    setBindingValues({});
-    setParameterJson('{}');
-    setFormError(null);
-    setInstantiatingPortable(null);
-    if (!row.shared) return;
-    setBusy(row.id);
-    const answer = await getPipelineTemplate(row.id);
-    setBusy(null);
-    if (isFailure(answer)) {
-      setInstantiating(null);
-      retryOpenRef.current = () => void openInstantiate(row);
-      setReadFailures((current) => ({ ...current, template: answer }));
-      onReadFailure(escalatedFailure([answer]));
-      return;
-    }
-    setReadFailures((current) => {
-      if (current.template === undefined) {
-        return current;
+  const openInstantiate = useCallback(
+    async (row: PipelineTemplateSummaryView) => {
+      setInstantiating(row);
+      setInstanceName(`${row.name}-instance`);
+      setBindingValues({});
+      setParameterJson('{}');
+      setFormError(null);
+      setInstantiatingPortable(null);
+      if (!row.shared) return;
+      setBusy(row.id);
+      const answer = await getPipelineTemplate(row.id);
+      setBusy(null);
+      if (isFailure(answer)) {
+        setInstantiating(null);
+        retryOpenRef.current = () => void openInstantiate(row);
+        setReadFailures((current) => ({ ...current, template: answer }));
+        onReadFailure(escalatedFailure([answer]));
+        return;
       }
-      const next = { ...current };
-      delete next.template;
-      return next;
-    });
-    onReadFailure(null);
-    setInstantiatingPortable(answer as PipelineTemplatePortableView);
-  };
+      setReadFailures((current) => {
+        if (current.template === undefined) {
+          return current;
+        }
+        const next = { ...current };
+        delete next.template;
+        return next;
+      });
+      onReadFailure(null);
+      setInstantiatingPortable(answer as PipelineTemplatePortableView);
+    },
+    [onReadFailure],
+  );
 
   const instantiate = async () => {
     if (!instantiating) return;
@@ -443,57 +452,60 @@ export function PipelineTemplates(props: {
     props.onOpenDefinition(answer.id);
   };
 
-  const columns = [
-    { title: t('common.name'), dataIndex: 'name', key: 'name' },
-    { title: t('common.version'), dataIndex: 'templateVersion', key: 'templateVersion' },
-    { title: t('pipelines.description'), dataIndex: 'description', key: 'description' },
-    {
-      title: t('pipelines.templates.origin'),
-      key: 'origin',
-      render: (_: unknown, row: PipelineTemplateSummaryView) =>
-        row.shared ? <Tag color="blue">{t('pipelines.templates.shared')}</Tag> : '—',
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_: unknown, row: PipelineTemplateSummaryView) => (
-        <Space wrap>
-          <Can action="READ_PIPELINE_DETAILS">
-            <Button onClick={() => void openTemplate(row)}>{t('common.detail')}</Button>
-          </Can>
-          <Can action="MANAGE_PIPELINE_TEMPLATES">
-            <Button
-              type="primary"
-              loading={busy === row.id}
-              onClick={() => void openInstantiate(row)}
-            >
-              {t('pipelines.templates.instantiate')}
-            </Button>
-            {!row.shared ? (
-              <>
-                <Button
-                  icon={<ShareAltOutlined />}
-                  aria-label={t('pipelines.shares.share')}
-                  onClick={() => setSharing(row)}
-                />
-                <Popconfirm
-                  title={t('pipelines.deleteNamedConfirm', { name: row.name })}
-                  onConfirm={() => void remove(row.id)}
-                >
+  const columns = useMemo(
+    () => [
+      { title: t('common.name'), dataIndex: 'name', key: 'name' },
+      { title: t('common.version'), dataIndex: 'templateVersion', key: 'templateVersion' },
+      { title: t('pipelines.description'), dataIndex: 'description', key: 'description' },
+      {
+        title: t('pipelines.templates.origin'),
+        key: 'origin',
+        render: (_: unknown, row: PipelineTemplateSummaryView) =>
+          row.shared ? <Tag color="blue">{t('pipelines.templates.shared')}</Tag> : '—',
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_: unknown, row: PipelineTemplateSummaryView) => (
+          <Space wrap>
+            <Can action="READ_PIPELINE_DETAILS">
+              <Button onClick={() => void openTemplate(row)}>{t('common.detail')}</Button>
+            </Can>
+            <Can action="MANAGE_PIPELINE_TEMPLATES">
+              <Button
+                type="primary"
+                loading={busy === row.id}
+                onClick={() => void openInstantiate(row)}
+              >
+                {t('pipelines.templates.instantiate')}
+              </Button>
+              {!row.shared ? (
+                <>
                   <Button
-                    danger
-                    icon={<DeleteOutlined />}
-                    aria-label={t('pipelines.delete')}
-                    loading={busy === row.id}
+                    icon={<ShareAltOutlined />}
+                    aria-label={t('pipelines.shares.share')}
+                    onClick={() => setSharing(row)}
                   />
-                </Popconfirm>
-              </>
-            ) : null}
-          </Can>
-        </Space>
-      ),
-    },
-  ];
+                  <Popconfirm
+                    title={t('pipelines.deleteNamedConfirm', { name: row.name })}
+                    onConfirm={() => void remove(row.id)}
+                  >
+                    <Button
+                      danger
+                      icon={<DeleteOutlined />}
+                      aria-label={t('pipelines.delete')}
+                      loading={busy === row.id}
+                    />
+                  </Popconfirm>
+                </>
+              ) : null}
+            </Can>
+          </Space>
+        ),
+      },
+    ],
+    [t, busy, openTemplate, openInstantiate, setSharing, remove],
+  );
 
   return (
     <Card>
@@ -509,7 +521,7 @@ export function PipelineTemplates(props: {
           <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
             {t('pipelines.title')}
           </Button>
-          <Typography.Title level={3}>{t('pipelines.templates.title')}</Typography.Title>
+          <h2 className="lp-detail-title">{t('pipelines.templates.title')}</h2>
           <Can action="MANAGE_PIPELINE_TEMPLATES">
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor('new')}>
               {t('pipelines.templates.create')}

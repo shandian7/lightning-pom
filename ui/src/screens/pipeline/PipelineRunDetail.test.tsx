@@ -192,7 +192,7 @@ describe('PipelineRunDetail', () => {
     const user = userEvent.setup();
     renderRun(PERMISSIVE.actions, onBack);
 
-    const heading = await screen.findByRole('heading', { name: 'release · #7', level: 3 });
+    const heading = await screen.findByRole('heading', { name: 'release · #7', level: 2 });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(heading.tabIndex).toBe(-1);
     expect(heading.getAttribute('aria-label')).toBe('release · #7');

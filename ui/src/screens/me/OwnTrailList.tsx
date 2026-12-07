@@ -1,5 +1,6 @@
 import { Typography } from 'antd';
 import type { TableProps } from 'antd';
+import { useMemo } from 'react';
 import { isFailure, type Failure, type OwnEvent, type OwnTrail } from '../../api/api';
 import { ReadableTable } from '../../components/ReadableTable';
 import { actionLabel } from '../../components/auditLabels';
@@ -18,6 +19,33 @@ import { t } from '../../i18n/i18n';
  * so if it somehow happens, the truncated note (when there is one) renders alone and silence says the rest.
  */
 export function OwnTrailList(props: { reading: OwnTrail | Failure | null }) {
+  // Hooks first: the component has early returns below, and a hook after one would break the
+  // same-order-every-render rule.
+  const columns: TableProps<OwnEvent>['columns'] = useMemo(
+    () => [
+      {
+        title: t('me.trailAction'),
+        dataIndex: 'action',
+        key: 'action',
+        width: 230,
+        render: (value: string) => actionLabel(value),
+      },
+      {
+        title: t('me.trailAt'),
+        dataIndex: 'occurredAtEpochMillis',
+        key: 'occurredAt',
+        width: 200,
+        render: when,
+      },
+      {
+        title: t('me.trailBy'),
+        key: 'by',
+        width: 220,
+        render: (_: unknown, event: OwnEvent) => event.actorDisplayName ?? event.actor,
+      },
+    ],
+    [t, actionLabel, when],
+  );
   if (props.reading === null) {
     return null;
   }
@@ -39,30 +67,6 @@ export function OwnTrailList(props: { reading: OwnTrail | Failure | null }) {
   if (props.reading.events.length === 0) {
     return truncated;
   }
-  // The read keeps at most fifty own rows (its own bound, T145), so what came back is what this list shows;
-  // a whole chain is the audit screen's question.
-  const columns: TableProps<OwnEvent>['columns'] = [
-    {
-      title: t('me.trailAction'),
-      dataIndex: 'action',
-      key: 'action',
-      width: 230,
-      render: (value: string) => actionLabel(value),
-    },
-    {
-      title: t('me.trailAt'),
-      dataIndex: 'occurredAtEpochMillis',
-      key: 'occurredAt',
-      width: 200,
-      render: when,
-    },
-    {
-      title: t('me.trailBy'),
-      key: 'by',
-      width: 220,
-      render: (_: unknown, event: OwnEvent) => event.actorDisplayName ?? event.actor,
-    },
-  ];
   return (
     <>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 'var(--lp-space-2)' }}>

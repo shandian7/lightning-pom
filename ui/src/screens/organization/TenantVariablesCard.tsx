@@ -15,7 +15,7 @@ import {
 import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   deleteTenantVariable,
@@ -111,63 +111,66 @@ export function TenantVariablesCard(props: { report: Reporter }) {
     [onWrite, reload],
   );
 
-  const columns: TableProps<TenantVariableView>['columns'] = [
-    { title: t('variables.key'), dataIndex: 'key', key: 'key', width: 220 },
-    {
-      title: t('variables.secret'),
-      dataIndex: 'secret',
-      key: 'secret',
-      width: 120,
-      render: (value: boolean) => (
-        <Tag color={value ? 'gold' : undefined}>
-          {t(value ? 'variables.sealed' : 'variables.plain')}
-        </Tag>
-      ),
-    },
-    {
-      title: t('variables.updatedAt'),
-      dataIndex: 'updatedAtEpochMillis',
-      key: 'updatedAt',
-      width: 180,
-      render: when,
-    },
-    {
-      title: t('variables.updatedBy'),
-      dataIndex: 'updatedBy',
-      key: 'updatedBy',
-      width: 180,
-      render: (value: string, row: TenantVariableView) => (
-        <IdentifierText id={value} label={row.updatedByName} />
-      ),
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      width: 100,
-      render: (_: unknown, row: TenantVariableView) => (
-        <Popconfirm
-          title={t('variables.deleteConfirmTitle')}
-          description={
-            <Space orientation="vertical" size={4}>
-              <span>{t('variables.deleteConfirmBody', { key: row.key })}</span>
-              {row.secret ? (
-                <Typography.Text type="secondary">
-                  {t('variables.deleteSealedNote')}
-                </Typography.Text>
-              ) : null}
-            </Space>
-          }
-          okText={t('variables.deleteOk')}
-          cancelText={t('common.rethink')}
-          onConfirm={() => void onDelete(row)}
-        >
-          <Button size="small" danger loading={busy === `delete:${row.key}`}>
-            {t('common.delete')}
-          </Button>
-        </Popconfirm>
-      ),
-    },
-  ];
+  const columns: TableProps<TenantVariableView>['columns'] = useMemo(
+    () => [
+      { title: t('variables.key'), dataIndex: 'key', key: 'key', width: 220 },
+      {
+        title: t('variables.secret'),
+        dataIndex: 'secret',
+        key: 'secret',
+        width: 120,
+        render: (value: boolean) => (
+          <Tag color={value ? 'gold' : undefined}>
+            {t(value ? 'variables.sealed' : 'variables.plain')}
+          </Tag>
+        ),
+      },
+      {
+        title: t('variables.updatedAt'),
+        dataIndex: 'updatedAtEpochMillis',
+        key: 'updatedAt',
+        width: 180,
+        render: when,
+      },
+      {
+        title: t('variables.updatedBy'),
+        dataIndex: 'updatedBy',
+        key: 'updatedBy',
+        width: 180,
+        render: (value: string, row: TenantVariableView) => (
+          <IdentifierText id={value} label={row.updatedByName} />
+        ),
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        width: 100,
+        render: (_: unknown, row: TenantVariableView) => (
+          <Popconfirm
+            title={t('variables.deleteConfirmTitle')}
+            description={
+              <Space orientation="vertical" size={4}>
+                <span>{t('variables.deleteConfirmBody', { key: row.key })}</span>
+                {row.secret ? (
+                  <Typography.Text type="secondary">
+                    {t('variables.deleteSealedNote')}
+                  </Typography.Text>
+                ) : null}
+              </Space>
+            }
+            okText={t('variables.deleteOk')}
+            cancelText={t('common.rethink')}
+            onConfirm={() => void onDelete(row)}
+          >
+            <Button size="small" danger loading={busy === `delete:${row.key}`}>
+              {t('common.delete')}
+            </Button>
+          </Popconfirm>
+        ),
+      },
+    ],
+    [t, when, onDelete, busy],
+  );
 
   return (
     <Card
@@ -262,9 +265,16 @@ export function TenantVariablesCard(props: { report: Reporter }) {
             rules={[{ required: true, message: t('variables.needValue') }]}
           >
             {/* A plaintext variable is a first-class value: masking it would stop the operator from
-                checking what they just typed, and the mistake would only surface at run time. */}
+                checking what they just typed, and the mistake would only surface at run time. The
+                password variant carries new-password so Blink does not treat this dialog as a login
+                form and back-fill the neighbouring fields with a saved credential. */}
             {secret ? (
-              <Input.Password placeholder={t('variables.secretHint')} style={{ width: 240 }} />
+              <Input.Password
+                autoComplete="new-password"
+                spellCheck={false}
+                placeholder={t('variables.secretHint')}
+                style={{ width: 240 }}
+              />
             ) : (
               <Input placeholder="db.internal" style={{ width: 240 }} />
             )}

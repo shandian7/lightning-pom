@@ -8,6 +8,7 @@ import { scrollToTop } from '../utils/scroll';
 import { AgentUpgradeCard } from './upgrades/AgentUpgradeCard';
 import { UpdateCheckCard } from './upgrades/UpdateCheckCard';
 import { UpgradeJobsCard } from './upgrades/UpgradeJobsCard';
+import { ScreenHead } from '../components/ScreenHead';
 
 const UPGRADE_SECTIONS = ['platform', 'agent'] as const;
 type UpgradeSection = (typeof UPGRADE_SECTIONS)[number];
@@ -68,24 +69,27 @@ export function UpgradesScreen(props: { report: Reporter }) {
     ? requested
     : (sections[0]?.key ?? 'platform');
   return (
-    <Card title={t('upgrade.title')}>
-      {/* The read is only useful to a platform administrator: it names the platform's own version. An
+    <>
+      <ScreenHead code="shell.code.upgrades" title="nav.upgrades" />
+      <Card title={t('upgrade.title')}>
+        {/* The read is only useful to a platform administrator: it names the platform's own version. An
           operator who may only revoke machines sees the agent section, which is the half they can act on. */}
-      {permissions.permissions?.platformAdmin === true ? (
-        <div style={{ marginBottom: 'var(--lp-space-4)' }}>
-          <UpdateCheckCard report={props.report} onStarted={onStarted} />
-        </div>
-      ) : null}
-      <Tabs
-        className="lp-page-tabs"
-        activeKey={active}
-        onChange={select}
-        items={sections.map((section) => ({
-          key: section.key,
-          label: section.label,
-          children: section.children,
-        }))}
-      />
-    </Card>
+        {permissions.permissions?.platformAdmin === true ? (
+          <div style={{ marginBottom: 'var(--lp-space-4)' }}>
+            <UpdateCheckCard report={props.report} onStarted={onStarted} />
+          </div>
+        ) : null}
+        <Tabs
+          className="lp-page-tabs"
+          activeKey={active}
+          onChange={select}
+          items={sections.map((section) => ({
+            key: section.key,
+            label: section.label,
+            children: section.children,
+          }))}
+        />
+      </Card>
+    </>
   );
 }

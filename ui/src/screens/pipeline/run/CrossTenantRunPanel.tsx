@@ -17,7 +17,7 @@ export function CrossTenantRunPanel(props: {
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Space wrap>
           <Button onClick={props.onBack}>{t('pipelines.crossTenant.backToPipelines')}</Button>
-          <Typography.Title level={3}>{t('pipelines.crossTenant.title')}</Typography.Title>
+          <h2 className="lp-detail-title">{t('pipelines.crossTenant.title')}</h2>
           <PipelineStatusTag status={props.run.status} />
           <Button icon={<ReloadOutlined />} loading={props.loading} onClick={props.onRefresh} />
         </Space>

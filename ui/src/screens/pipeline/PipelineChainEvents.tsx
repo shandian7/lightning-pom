@@ -16,6 +16,7 @@ import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { when } from '../../utils/time';
+import { useMemo } from 'react';
 import { chainEventStateKey, statusColor } from './i18n/labels';
 
 export function PipelineChainEvents(props: { runId: string; report: Reporter }) {
@@ -46,48 +47,51 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
     void reload();
   }, [reload]);
 
-  const columns = [
-    {
-      title: t('pipelines.chains.events.state'),
-      dataIndex: 'state',
-      key: 'state',
-      render: (state: PipelineChainEventState) => (
-        <Tag color={statusColor(state)}>{t(chainEventStateKey(state))}</Tag>
-      ),
-    },
-    {
-      title: t('pipelines.chains.events.reason'),
-      dataIndex: 'reason',
-      key: 'reason',
-      render: (reason: string | null) => reason ?? '—',
-    },
-    {
-      title: t('pipelines.chains.events.downstream'),
-      dataIndex: 'downstreamRunId',
-      key: 'downstreamRunId',
-      // The link names the downstream pipeline when this tenant owns that definition. A grant-based chain
-      // points at a definition only the authorized projection may read, so there the run id stays as text.
-      render: (runId: string | null, event: PipelineChainEventView) => {
-        if (runId === null) return '—';
-        return (
-          <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
-            {event.downstreamPipelineName ?? <IdentifierText id={runId} />}
-          </Typography.Link>
-        );
+  const columns = useMemo(
+    () => [
+      {
+        title: t('pipelines.chains.events.state'),
+        dataIndex: 'state',
+        key: 'state',
+        render: (state: PipelineChainEventState) => (
+          <Tag color={statusColor(state)}>{t(chainEventStateKey(state))}</Tag>
+        ),
       },
-    },
-    {
-      title: t('pipelines.chains.events.attempts'),
-      dataIndex: 'attempts',
-      key: 'attempts',
-    },
-    {
-      title: t('pipelines.chains.events.created'),
-      dataIndex: 'createdAtEpochMillis',
-      key: 'createdAtEpochMillis',
-      render: (value: number) => when(value),
-    },
-  ];
+      {
+        title: t('pipelines.chains.events.reason'),
+        dataIndex: 'reason',
+        key: 'reason',
+        render: (reason: string | null) => reason ?? '—',
+      },
+      {
+        title: t('pipelines.chains.events.downstream'),
+        dataIndex: 'downstreamRunId',
+        key: 'downstreamRunId',
+        // The link names the downstream pipeline when this tenant owns that definition. A grant-based chain
+        // points at a definition only the authorized projection may read, so there the run id stays as text.
+        render: (runId: string | null, event: PipelineChainEventView) => {
+          if (runId === null) return '—';
+          return (
+            <Typography.Link href={`#/pipelines/runs/${event.downstreamDefinitionId}/${runId}`}>
+              {event.downstreamPipelineName ?? <IdentifierText id={runId} />}
+            </Typography.Link>
+          );
+        },
+      },
+      {
+        title: t('pipelines.chains.events.attempts'),
+        dataIndex: 'attempts',
+        key: 'attempts',
+      },
+      {
+        title: t('pipelines.chains.events.created'),
+        dataIndex: 'createdAtEpochMillis',
+        key: 'createdAtEpochMillis',
+        render: (value: number) => when(value),
+      },
+    ],
+    [t, statusColor, chainEventStateKey, when],
+  );
 
   return (
     <Card

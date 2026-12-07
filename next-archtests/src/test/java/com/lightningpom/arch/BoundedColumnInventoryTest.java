@@ -425,9 +425,11 @@ class BoundedColumnInventoryTest {
         out.put("ai_provider.provider_code", "bound|validated provider code, at most 64 ASCII characters");
         out.put("ai_provider.name", "bound|validated provider display name, at most 128 characters");
         out.put("ai_provider.logo_key", "bound|validated logo key, at most 200 characters");
-        out.put("ai_provider.base_url", "bound|absolute validated HTTPS/loopback URI, at most 500 characters");
+        out.put("ai_provider.base_url", "bound|non-empty absolute URI, at most 500 characters");
         out.put("ai_model.model_type", "enum|AiModelType, checked against the V154 CHECK");
-        out.put("ai_model.model_name", "bound|at most 200 characters and on the deployment model allowlist");
+        out.put(
+                "ai_model.model_name",
+                "bound|at most 200 characters; the catalogue row a platform administrator maintains");
         out.put("ai_model.display_name", "bound|validated model display name, at most 200 characters");
         out.put("ai_tenant_model.default_type", "bound|AiModelType when is_default=1, NULL otherwise; V154 CHECK");
         out.put("tenant_variable.tenant_id", "uuid|the tenant the variable belongs to (M15-5)");

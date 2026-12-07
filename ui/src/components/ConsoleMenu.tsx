@@ -1,17 +1,19 @@
 import {
-  AlertOutlined,
-  ApartmentOutlined,
+  ApiOutlined,
+  AuditOutlined,
+  BellOutlined,
+  BookOutlined,
   BranchesOutlined,
   BuildOutlined,
-  CloudServerOutlined,
-  ClusterOutlined,
+  CloudUploadOutlined,
   CodeOutlined,
-  DatabaseOutlined,
+  ContainerOutlined,
+  HddOutlined,
   HomeOutlined,
-  ProfileOutlined,
-  RobotOutlined,
+  KeyOutlined,
+  MessageOutlined,
   SettingOutlined,
-  ThunderboltOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import { Menu, type MenuProps } from 'antd';
 import { Badge } from 'antd';
@@ -61,9 +63,8 @@ export function ConsoleMenu(props: {
       type: 'group',
       label: groupLabel(t('nav.group.ops')),
       children: [
-        { key: 'ai', label: t('nav.ai'), icon: <RobotOutlined /> },
-        { key: 'agents', label: t('nav.agents'), icon: <ClusterOutlined /> },
-        { key: 'assets', label: t('nav.assets'), icon: <CloudServerOutlined /> },
+        { key: 'agents', label: t('nav.agents'), icon: <HddOutlined /> },
+        { key: 'assets', label: t('nav.assets'), icon: <KeyOutlined /> },
         {
           key: 'alerts',
           // A firing alert shows a dot here and nowhere else in the rail; the count arrives with the
@@ -76,8 +77,17 @@ export function ConsoleMenu(props: {
               <span>{t('nav.alerts')}</span>
             </Badge>
           ),
-          icon: <AlertOutlined />,
+          icon: <BellOutlined />,
         },
+      ],
+    },
+    {
+      type: 'group',
+      label: groupLabel(t('nav.group.ai')),
+      children: [
+        { key: 'ai', label: t('nav.ai'), icon: <MessageOutlined /> },
+        { key: 'mcp', label: t('nav.mcp'), icon: <ApiOutlined /> },
+        { key: 'kb', label: t('nav.kb'), icon: <BookOutlined /> },
       ],
     },
     {
@@ -87,15 +97,15 @@ export function ConsoleMenu(props: {
         { key: 'scripts', label: t('nav.scripts'), icon: <CodeOutlined /> },
         { key: 'builds', label: t('nav.builds'), icon: <BuildOutlined /> },
         { key: 'pipelines', label: t('nav.pipelines'), icon: <BranchesOutlined /> },
-        { key: 'registries', label: t('nav.registries'), icon: <DatabaseOutlined /> },
+        { key: 'registries', label: t('nav.registries'), icon: <ContainerOutlined /> },
       ],
     },
     {
       type: 'group',
       label: groupLabel(t('nav.group.platform')),
       children: [
-        { key: 'audit', label: t('nav.audit'), icon: <ProfileOutlined /> },
-        { key: 'org', label: t('nav.org'), icon: <ApartmentOutlined /> },
+        { key: 'audit', label: t('nav.audit'), icon: <AuditOutlined /> },
+        { key: 'org', label: t('nav.org'), icon: <TeamOutlined /> },
         { key: 'system', label: t('nav.system'), icon: <SettingOutlined /> },
         {
           key: 'upgrades',
@@ -105,7 +115,7 @@ export function ConsoleMenu(props: {
               <span>{t('nav.upgrades')}</span>
             </Badge>
           ),
-          icon: <ThunderboltOutlined />,
+          icon: <CloudUploadOutlined />,
         },
       ],
     },
@@ -144,6 +154,7 @@ export function ConsoleMenu(props: {
         theme="light"
         mode="inline"
         inlineCollapsed={props.inlineCollapsed}
+        inlineIndent={12}
         selectedKeys={[props.selected]}
         onClick={({ key }) => props.onSelect(key as Tab)}
         items={

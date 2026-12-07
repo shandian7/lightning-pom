@@ -427,8 +427,8 @@ class TenantScopeInventoryTest {
                         + " tenant's own preference and credential rows, not by a tenant predicate here");
         out.put(
                 "JdbcAiCatalogStore.LIST_MODELS",
-                "model discovery is installation-wide; the service filters by the tenant's enablement, key and"
-                        + " deployment allowlist before a model is offered to a caller");
+                "model discovery is installation-wide; the service filters by the tenant's enablement and key"
+                        + " before a model is offered to a caller");
         out.put(
                 "JdbcAiCatalogStore.COUNT_PROVIDER_MODELS",
                 "an installation-wide reference count used by the provider-delete guard; it counts catalog rows"

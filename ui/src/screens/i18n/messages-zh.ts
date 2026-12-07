@@ -3,7 +3,6 @@
 
 export const screensZh = {
   'system.title': '系统',
-  'system.tab.mcp': 'MCP 客户端',
   'mcp.clients.unread': 'MCP 客户端未读到',
   'mcp.clients.failed': 'MCP 客户端读取失败',
   'mcp.clients.empty': '暂无 MCP 客户端',
@@ -26,7 +25,6 @@ export const screensZh = {
   'mcp.test.failed': '连通失败',
   'mcp.token.title': '令牌（只显示一次）',
   'mcp.token.once': '只显示一次，关闭后请重新注册。',
-  'system.tab.kb': '知识库',
   'kb.ingest.title': '导入文档',
   'kb.documents.title': '文档',
   'kb.bench.title': '检索测试台',
@@ -41,6 +39,7 @@ export const screensZh = {
   'kb.ingest.placeholder': '支持 Markdown 标题/段落；按段落切成 ≤800 字切片。',
   'kb.delete.confirm': '删除这份文档及其全部切片？',
   'kb.bench.query': '输入检索问题',
+  'kb.bench.topK': 'Top K 数量',
   'kb.bench.run': '三种模式对比',
   'kb.bench.idle': '尚未运行',
   'kb.bench.failed': '检索失败',

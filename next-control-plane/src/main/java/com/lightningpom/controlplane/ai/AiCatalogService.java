@@ -17,7 +17,6 @@ import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.variable.TenantVariableResolver;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -293,8 +292,7 @@ public final class AiCatalogService {
                     && provider.enabled()
                     && tenantEnabled
                     && hasKey
-                    && properties.allowsModel(model.modelName())
-                    && properties.allowsCatalogBaseUrl(provider.baseUrl());
+                    && properties.isValidBaseUrl(provider.baseUrl());
             if (!isPlatformAdmin() && (!provider.enabled() || !model.enabled())) {
                 continue;
             }
@@ -352,8 +350,7 @@ public final class AiCatalogService {
                 && provider.enabled()
                 && tenantEnabled
                 && hasCredential
-                && properties.allowsModel(model.modelName())
-                && properties.allowsCatalogBaseUrl(provider.baseUrl());
+                && properties.isValidBaseUrl(provider.baseUrl());
         return new ModelView(
                 model.id(),
                 provider.id(),
@@ -532,20 +529,8 @@ public final class AiCatalogService {
         if (baseUrl == null || baseUrl.isBlank() || baseUrl.length() > 500) {
             throw new IllegalArgumentException("baseUrl is required and at most 500 characters");
         }
-        try {
-            URI uri = URI.create(baseUrl);
-            boolean loopback = "localhost".equals(uri.getHost()) || "127.0.0.1".equals(uri.getHost());
-            if (!uri.isAbsolute()
-                    || uri.getHost() == null
-                    || uri.getScheme() == null
-                    || (!loopback && !"https".equalsIgnoreCase(uri.getScheme()))) {
-                throw new IllegalArgumentException("baseUrl must be absolute; remote hosts require HTTPS");
-            }
-        } catch (IllegalArgumentException failure) {
-            throw new IllegalArgumentException("baseUrl is not a valid AI endpoint", failure);
-        }
-        if (!properties.allowsCatalogBaseUrl(baseUrl)) {
-            throw new IllegalArgumentException("baseUrl is not allowed by lightningpom.ai deployment policy");
+        if (!properties.isValidBaseUrl(baseUrl)) {
+            throw new IllegalArgumentException("baseUrl must be an absolute URI with a host");
         }
         if (input.capabilities() == null
                 || input.capabilities().isEmpty()
@@ -574,9 +559,6 @@ public final class AiCatalogService {
                 || input.modelName().isBlank()
                 || input.modelName().length() > 200) {
             throw new IllegalArgumentException("modelName is required and at most 200 characters");
-        }
-        if (!properties.allowsModel(input.modelName())) {
-            throw new IllegalArgumentException("modelName is not on the deployment model allowlist");
         }
         if (input.displayName() == null
                 || input.displayName().isBlank()

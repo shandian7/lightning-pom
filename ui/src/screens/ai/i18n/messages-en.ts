@@ -156,11 +156,6 @@ export const aiEn = {
   'ai.check.category.UNREACHABLE': 'Unreachable',
   'ai.check.category.INVALID_REQUEST': 'Invalid request',
 
-  'ai.legacyVariables.title': 'Legacy AI_* variables detected',
-  'ai.legacyVariables.body':
-    'The new AI catalogue takes precedence over these legacy settings, which remain as a fallback. Open AI model settings to inspect the active source.',
-  'ai.legacyVariables.action': 'Open AI model settings',
-
   'ai.stream.empty': 'The model returned no readable event stream.',
   'ai.stream.interrupted':
     'The answer stream was interrupted unexpectedly; output received so far is kept and you can resend.',

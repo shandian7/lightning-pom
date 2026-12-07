@@ -145,11 +145,6 @@ export const aiZh = {
   'ai.check.category.UNREACHABLE': '无法连接',
   'ai.check.category.INVALID_REQUEST': '请求无效',
 
-  'ai.legacyVariables.title': '检测到旧 AI_* 变量',
-  'ai.legacyVariables.body':
-    '新 AI 目录优先使用这些变量之外的租户密钥与模型；旧变量仍保留为回退。可前往 AI 模型配置查看当前来源。',
-  'ai.legacyVariables.action': '前往 AI 模型配置',
-
   'ai.stream.empty': '模型没有返回可读的事件流。',
   'ai.stream.interrupted': '回答流意外中断；已保留收到的内容，可重新发送。',
   'ai.stream.error': '模型调用失败：{code}',

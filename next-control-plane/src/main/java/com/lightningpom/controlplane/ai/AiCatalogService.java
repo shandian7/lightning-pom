@@ -107,7 +107,10 @@ public final class AiCatalogService {
 
     public List<ProviderView> providers(Principal caller) {
         requireRead(caller);
-        boolean manager = isPlatformAdmin() || canManageTenant(caller);
+        // Only the platform administrator maintains the catalogue and therefore needs to see disabled
+        // providers. A tenant manager still reads the catalog through the enabled-only view; otherwise an
+        // OWNER would see a provider the product has already withdrawn from every tenant.
+        boolean platformAdmin = isPlatformAdmin();
         Map<UUID, Boolean> credentials = new HashMap<>();
         for (Credential credential : store.listCredentials(caller.tenant())) {
             credentials.put(credential.providerId(), true);
@@ -126,7 +129,7 @@ public final class AiCatalogService {
             }
         }
         return store.listProviders().stream()
-                .filter(provider -> manager || provider.enabled())
+                .filter(provider -> platformAdmin || provider.enabled())
                 .sorted(Comparator.comparingInt(Provider::sortOrder).thenComparing(Provider::providerCode))
                 .map(provider -> new ProviderView(
                         provider.id(),

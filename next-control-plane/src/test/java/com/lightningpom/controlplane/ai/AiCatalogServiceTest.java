@@ -94,6 +94,39 @@ class AiCatalogServiceTest {
     }
 
     @Test
+    void ownersSeeOnlyEnabledProvidersWhilePlatformAdminsSeeTheWholeCatalogue() {
+        InMemoryAiCatalogStore store = new InMemoryAiCatalogStore();
+        Provider enabled = provider();
+        Provider disabled = new Provider(
+                UUID.randomUUID(),
+                "legacy",
+                "Legacy Cloud",
+                null,
+                "https://legacy.example.com/v1",
+                List.of("CHAT"),
+                1,
+                false,
+                NOW,
+                NOW);
+        store.providers.add(enabled);
+        store.providers.add(disabled);
+        AiCatalogService service = service(store);
+        Principal owner = owner();
+
+        withPermissions(owner, false, RoleBasedAuthorizerGrants.owner(), () -> {
+            var visible = service.providers(owner);
+            assertEquals(1, visible.size());
+            assertEquals(enabled.id(), visible.getFirst().id());
+        });
+
+        withPermissions(
+                owner,
+                true,
+                Set.of(),
+                () -> assertEquals(2, service.providers(owner).size()));
+    }
+
+    @Test
     void catalogCrudAndTenantViewsStayConsistentAcrossWrites() {
         InMemoryAiCatalogStore store = new InMemoryAiCatalogStore();
         AiCatalogService service = service(store, testCipher());

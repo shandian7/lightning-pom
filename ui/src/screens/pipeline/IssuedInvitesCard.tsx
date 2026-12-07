@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Empty, Popconfirm, Space, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -28,7 +28,7 @@ export function IssuedInvitesCard(props: {
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     void listMyCrossTenantInvites(1, 20).then((answer) => {
       if (isFailure(answer)) {
@@ -40,86 +40,92 @@ export function IssuedInvitesCard(props: {
       }
       setLoading(false);
     });
-  };
+  }, []);
 
-  useEffect(load, []);
+  useEffect(load, [load]);
 
-  const revoke = (invite: IssuedInviteView) => {
-    void revokeCrossTenantInvite(invite.id).then((answer) => {
-      if (isFailure(answer)) {
-        setFailure(answer);
-        return;
-      }
-      load();
-      props.onChanged?.();
-    });
-  };
+  const revoke = useCallback(
+    (invite: IssuedInviteView) => {
+      void revokeCrossTenantInvite(invite.id).then((answer) => {
+        if (isFailure(answer)) {
+          setFailure(answer);
+          return;
+        }
+        load();
+        props.onChanged?.();
+      });
+    },
+    [load, props.onChanged],
+  );
 
-  const columns: ColumnsType<IssuedInviteView> = [
-    {
-      title: t('pipelines.grants.invites.type'),
-      key: 'inviteType',
-      width: 140,
-      render: (_: unknown, row: IssuedInviteView) =>
-        t(
-          row.inviteType === 'GRANT'
-            ? 'pipelines.grants.invites.type.GRANT'
-            : 'pipelines.grants.invites.type.TEMPLATE_SHARE',
+  const columns: ColumnsType<IssuedInviteView> = useMemo(
+    () => [
+      {
+        title: t('pipelines.grants.invites.type'),
+        key: 'inviteType',
+        width: 140,
+        render: (_: unknown, row: IssuedInviteView) =>
+          t(
+            row.inviteType === 'GRANT'
+              ? 'pipelines.grants.invites.type.GRANT'
+              : 'pipelines.grants.invites.type.TEMPLATE_SHARE',
+          ),
+      },
+      {
+        title: t('pipelines.grants.invites.side'),
+        key: 'offeredSide',
+        width: 90,
+        render: (_: unknown, row: IssuedInviteView) =>
+          row.offeredSide === null
+            ? '—'
+            : t(
+                row.offeredSide === 'UPSTREAM'
+                  ? 'pipelines.grants.invites.side.upstream'
+                  : 'pipelines.grants.invites.side.downstream',
+              ),
+      },
+      {
+        title: t('pipelines.grants.invites.state'),
+        key: 'state',
+        width: 110,
+        render: (_: unknown, row: IssuedInviteView) => (
+          <Tag color={stateColor(row.state)}>{t(stateKey(row.state))}</Tag>
         ),
-    },
-    {
-      title: t('pipelines.grants.invites.side'),
-      key: 'offeredSide',
-      width: 90,
-      render: (_: unknown, row: IssuedInviteView) =>
-        row.offeredSide === null
-          ? '—'
-          : t(
-              row.offeredSide === 'UPSTREAM'
-                ? 'pipelines.grants.invites.side.upstream'
-                : 'pipelines.grants.invites.side.downstream',
-            ),
-    },
-    {
-      title: t('pipelines.grants.invites.state'),
-      key: 'state',
-      width: 110,
-      render: (_: unknown, row: IssuedInviteView) => (
-        <Tag color={stateColor(row.state)}>{t(stateKey(row.state))}</Tag>
-      ),
-    },
-    {
-      title: t('pipelines.grants.invites.uses'),
-      key: 'uses',
-      width: 110,
-      render: (_: unknown, row: IssuedInviteView) =>
-        t('pipelines.grants.invites.uses', { used: row.usedCount, max: row.maxUses }),
-    },
-    {
-      title: t('pipelines.grants.invites.expires'),
-      key: 'expiresAtEpochMillis',
-      width: 180,
-      render: (_: unknown, row: IssuedInviteView) => when(row.expiresAtEpochMillis),
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      width: 90,
-      render: (_: unknown, row: IssuedInviteView) =>
-        row.state !== 'PENDING' ? null : (
-          <Popconfirm
-            title={t('pipelines.grants.invites.revokeConfirm')}
-            okText={t('pipelines.grants.invites.revokeOk')}
-            cancelText={t('common.cancel')}
-            onConfirm={() => revoke(row)}
-          >
-            <Button size="small" danger>
-              {t('pipelines.grants.invites.revoke')}
-            </Button>
-          </Popconfirm>
-        ),
-    },
-  ];
+      },
+      {
+        title: t('pipelines.grants.invites.uses'),
+        key: 'uses',
+        width: 110,
+        render: (_: unknown, row: IssuedInviteView) =>
+          t('pipelines.grants.invites.uses', { used: row.usedCount, max: row.maxUses }),
+      },
+      {
+        title: t('pipelines.grants.invites.expires'),
+        key: 'expiresAtEpochMillis',
+        width: 180,
+        render: (_: unknown, row: IssuedInviteView) => when(row.expiresAtEpochMillis),
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        width: 90,
+        render: (_: unknown, row: IssuedInviteView) =>
+          row.state !== 'PENDING' ? null : (
+            <Popconfirm
+              title={t('pipelines.grants.invites.revokeConfirm')}
+              okText={t('pipelines.grants.invites.revokeOk')}
+              cancelText={t('common.cancel')}
+              onConfirm={() => revoke(row)}
+            >
+              <Button size="small" danger>
+                {t('pipelines.grants.invites.revoke')}
+              </Button>
+            </Popconfirm>
+          ),
+      },
+    ],
+    [t, stateColor, stateKey, when, revoke],
+  );
 
   return (
     <Card

@@ -1,6 +1,6 @@
 import { Alert, Button, Drawer, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isFailure,
   listBuildReleaseSteps,
@@ -117,53 +117,56 @@ export function ReleaseStepsDrawer(props: {
     return () => clearInterval(timer);
   }, [read, running]);
 
-  const columns: TableProps<BuildReleaseStepView>['columns'] = [
-    {
-      title: t('builds.steps.time'),
-      dataIndex: 'occurredAtEpochMillis',
-      key: 'occurredAtEpochMillis',
-      width: 170,
-      render: (millis: number) => when(millis),
-    },
-    {
-      title: t('builds.steps.target'),
-      dataIndex: 'targetId',
-      key: 'targetId',
-      width: 220,
-      render: (_: string | null, step: BuildReleaseStepView) =>
-        step.agentId === null ? (
-          <Typography.Text type="secondary">{t('builds.steps.shared')}</Typography.Text>
-        ) : (
-          <span>
-            {props.agentName(step.agentId)} · {step.rootId}/{step.targetPath}
-          </span>
+  const columns: TableProps<BuildReleaseStepView>['columns'] = useMemo(
+    () => [
+      {
+        title: t('builds.steps.time'),
+        dataIndex: 'occurredAtEpochMillis',
+        key: 'occurredAtEpochMillis',
+        width: 170,
+        render: (millis: number) => when(millis),
+      },
+      {
+        title: t('builds.steps.target'),
+        dataIndex: 'targetId',
+        key: 'targetId',
+        width: 220,
+        render: (_: string | null, step: BuildReleaseStepView) =>
+          step.agentId === null ? (
+            <Typography.Text type="secondary">{t('builds.steps.shared')}</Typography.Text>
+          ) : (
+            <span>
+              {props.agentName(step.agentId)} · {step.rootId}/{step.targetPath}
+            </span>
+          ),
+      },
+      {
+        title: t('builds.steps.step'),
+        dataIndex: 'step',
+        key: 'step',
+        width: 130,
+        render: (step: BuildReleaseStepView['step']) => t(`builds.steps.kind.${step}`),
+      },
+      {
+        title: t('builds.steps.status'),
+        dataIndex: 'status',
+        key: 'status',
+        width: 110,
+        render: (status: BuildReleaseStepView['status']) => (
+          <Tag color={STEP_STATUS_COLOR[status]}>
+            {t(`builds.stepStatus.${status}` as MessageKey)}
+          </Tag>
         ),
-    },
-    {
-      title: t('builds.steps.step'),
-      dataIndex: 'step',
-      key: 'step',
-      width: 130,
-      render: (step: BuildReleaseStepView['step']) => t(`builds.steps.kind.${step}`),
-    },
-    {
-      title: t('builds.steps.status'),
-      dataIndex: 'status',
-      key: 'status',
-      width: 110,
-      render: (status: BuildReleaseStepView['status']) => (
-        <Tag color={STEP_STATUS_COLOR[status]}>
-          {t(`builds.stepStatus.${status}` as MessageKey)}
-        </Tag>
-      ),
-    },
-    {
-      title: t('builds.steps.detail'),
-      dataIndex: 'detail',
-      key: 'detail',
-      render: (detail: string | null) => detail ?? '—',
-    },
-  ];
+      },
+      {
+        title: t('builds.steps.detail'),
+        dataIndex: 'detail',
+        key: 'detail',
+        render: (detail: string | null) => detail ?? '—',
+      },
+    ],
+    [t, when, props.agentName],
+  );
 
   return (
     <Drawer

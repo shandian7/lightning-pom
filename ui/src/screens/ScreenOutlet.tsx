@@ -17,6 +17,8 @@ const HomeScreen = lazy(() => import('./Home').then((module) => ({ default: modu
 const AiScreen = lazy(() =>
   import('./ai/AiScreen').then((module) => ({ default: module.AiScreen })),
 );
+const McpScreen = lazy(() => import('./Mcp').then((module) => ({ default: module.McpScreen })));
+const KbScreen = lazy(() => import('./Kb').then((module) => ({ default: module.KbScreen })));
 const AgentsScreen = lazy(() =>
   import('./Agents').then((module) => ({ default: module.AgentsScreen })),
 );
@@ -76,6 +78,8 @@ const MeScreen = ({ who, report, onSignOut }: OutletProps) => (
 const SCREENS: Record<Tab, ComponentType<OutletProps>> = {
   home: ({ report }) => <HomeScreen report={report} />,
   ai: ({ report }) => <AiScreen report={report} />,
+  mcp: ({ report }) => <McpScreen report={report} />,
+  kb: ({ report }) => <KbScreen report={report} />,
   agents: ({ report }) => <AgentsScreen report={report} />,
   assets: ({ report }) => <AssetsScreen report={report} />,
   scripts: ({ report }) => <ScriptsScreen report={report} />,

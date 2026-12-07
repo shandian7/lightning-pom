@@ -31,10 +31,10 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 ## Current baselines
 
 - Contract counts: tenant actions 57 / platform actions 5, menu buttons 36, tables **109**, audit verbs **195**.
-- Console tests: 121 test files; the case count is a reading from the run rather than a standing claim (669 on
+- Console tests: 121 test files; the case count is a reading from the run rather than a standing claim (671 on
   the last run, measured on 2026-12-07).
-- Console coverage: 72.24% lines, 68.03% functions, 62.91% branches and 71.05% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-07 with the AI screen and its tests.
-- Console bundle: 3,285,079 bytes across 52 chunks; largest chunk 428,443 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,250,000 to 3,350,000 on 2026-12-07 when the lazy AI chat/model-settings screen and SSE client took the measurement to 3,281,240, and the Markdown renderer later took it to 3,285,079; vendor chunks are unchanged and the largest is still the antd-vendor pair.
+- Console coverage: 72.35% lines, 68.06% functions, 63.09% branches and 71.14% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-07 with the navigation regroup, the shared page head, the single type scale and the AI model presets.
+- Console bundle: 3,303,992 bytes across 57 chunks; largest chunk 397,849 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,250,000 to 3,350,000 on 2026-12-07 when the lazy AI chat/model-settings screen and SSE client took the measurement to 3,281,240, the Markdown renderer later took it to 3,285,079, and the MCP/knowledge screens with the typography pass later took it to 3,303,992; vendor chunks are unchanged and the largest is still the antd-vendor pair.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence

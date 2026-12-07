@@ -1,7 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Empty, Input, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearServiceLogs,
   createService,
@@ -89,20 +89,23 @@ export function ServiceCard(props: {
 
   const services = (page?.records ?? []).filter((service) => service.agentId === props.agent.id);
 
-  const run = async (
-    service: ConstantServiceView,
-    action: () => Promise<true | import('../../api/api').Failure>,
-  ) => {
-    setBusyId(service.id);
-    const answer = await action();
-    setBusyId(null);
-    if (typeof answer !== 'boolean') {
-      onWriteFailure(answer);
-      return;
-    }
-    onWriteFailure(null);
-    await load();
-  };
+  const run = useCallback(
+    async (
+      service: ConstantServiceView,
+      action: () => Promise<true | import('../../api/api').Failure>,
+    ) => {
+      setBusyId(service.id);
+      const answer = await action();
+      setBusyId(null);
+      if (typeof answer !== 'boolean') {
+        onWriteFailure(answer);
+        return;
+      }
+      onWriteFailure(null);
+      await load();
+    },
+    [onWriteFailure, load],
+  );
 
   const save = async (values: ServiceFormValues) => {
     // The drawer cannot submit without a target: it opens either on 'new' or on a row.
@@ -143,96 +146,102 @@ export function ServiceCard(props: {
     return true;
   };
 
-  const openLogs = async (service: ConstantServiceView) => {
-    logsTarget.current = service;
-    setLogsLoading(true);
-    const answer = await readServiceLogs(service.id, 200);
-    setLogsLoading(false);
-    if (isFailure(answer)) {
-      noteReadFailure('logs', answer);
-      return;
-    }
-    noteReadFailure('logs', null);
-    setLogs({ service, view: answer });
-  };
+  const openLogs = useCallback(
+    async (service: ConstantServiceView) => {
+      logsTarget.current = service;
+      setLogsLoading(true);
+      const answer = await readServiceLogs(service.id, 200);
+      setLogsLoading(false);
+      if (isFailure(answer)) {
+        noteReadFailure('logs', answer);
+        return;
+      }
+      noteReadFailure('logs', null);
+      setLogs({ service, view: answer });
+    },
+    [noteReadFailure],
+  );
 
-  const columns: TableProps<ConstantServiceView>['columns'] = [
-    { title: t('services.name'), dataIndex: 'name', key: 'name' },
-    {
-      title: t('services.mode'),
-      dataIndex: 'runMode',
-      key: 'runMode',
-      render: (mode: ServiceRunMode) => <Tag>{mode}</Tag>,
-    },
-    {
-      title: t('services.state'),
-      key: 'state',
-      render: (_, service) => <StateTags service={service} />,
-    },
-    {
-      title: t('services.restartCount'),
-      key: 'restarts',
-      render: (_, service) => service.runtime?.restartCount ?? 0,
-    },
-    {
-      title: t('services.version'),
-      dataIndex: 'version',
-      key: 'version',
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_, service) => (
-        <Space size={4} wrap>
-          <Can action="MANAGE_SERVICES">
-            <Button
-              size="small"
-              loading={busyId === service.id}
-              onClick={() => void run(service, () => startService(service.id))}
-            >
-              {t('services.start')}
-            </Button>
-            <Popconfirm
-              title={t('services.stop')}
-              okText={t('services.stop')}
-              cancelText={t('common.cancel')}
-              okButtonProps={{ danger: true }}
-              onConfirm={() => void run(service, () => stopService(service.id))}
-            >
-              <Button size="small" loading={busyId === service.id}>
-                {t('services.stop')}
+  const columns: TableProps<ConstantServiceView>['columns'] = useMemo(
+    () => [
+      { title: t('services.name'), dataIndex: 'name', key: 'name' },
+      {
+        title: t('services.mode'),
+        dataIndex: 'runMode',
+        key: 'runMode',
+        render: (mode: ServiceRunMode) => <Tag>{mode}</Tag>,
+      },
+      {
+        title: t('services.state'),
+        key: 'state',
+        render: (_, service) => <StateTags service={service} />,
+      },
+      {
+        title: t('services.restartCount'),
+        key: 'restarts',
+        render: (_, service) => service.runtime?.restartCount ?? 0,
+      },
+      {
+        title: t('services.version'),
+        dataIndex: 'version',
+        key: 'version',
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_, service) => (
+          <Space size={4} wrap>
+            <Can action="MANAGE_SERVICES">
+              <Button
+                size="small"
+                loading={busyId === service.id}
+                onClick={() => void run(service, () => startService(service.id))}
+              >
+                {t('services.start')}
               </Button>
-            </Popconfirm>
-            <Popconfirm
-              title={t('services.restart')}
-              okText={t('services.restart')}
-              cancelText={t('common.cancel')}
-              okButtonProps={{ danger: true }}
-              onConfirm={() => void run(service, () => restartService(service.id))}
-            >
-              <Button size="small" loading={busyId === service.id}>
-                {t('services.restart')}
+              <Popconfirm
+                title={t('services.stop')}
+                okText={t('services.stop')}
+                cancelText={t('common.cancel')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void run(service, () => stopService(service.id))}
+              >
+                <Button size="small" loading={busyId === service.id}>
+                  {t('services.stop')}
+                </Button>
+              </Popconfirm>
+              <Popconfirm
+                title={t('services.restart')}
+                okText={t('services.restart')}
+                cancelText={t('common.cancel')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void run(service, () => restartService(service.id))}
+              >
+                <Button size="small" loading={busyId === service.id}>
+                  {t('services.restart')}
+                </Button>
+              </Popconfirm>
+              <Button
+                size="small"
+                disabled={service.hasEnvironment}
+                title={service.hasEnvironment ? t('services.envEditBlocked') : undefined}
+                onClick={() => setEditing(service)}
+              >
+                {t('common.edit')}
               </Button>
-            </Popconfirm>
-            <Button
-              size="small"
-              disabled={service.hasEnvironment}
-              title={service.hasEnvironment ? t('services.envEditBlocked') : undefined}
-              onClick={() => setEditing(service)}
-            >
-              {t('common.edit')}
+              <Button size="small" danger onClick={() => setDeleting(service)}>
+                {t('common.delete')}
+              </Button>
+            </Can>
+            <Button size="small" loading={logsLoading} onClick={() => void openLogs(service)}>
+              {t('services.logs')}
             </Button>
-            <Button size="small" danger onClick={() => setDeleting(service)}>
-              {t('common.delete')}
-            </Button>
-          </Can>
-          <Button size="small" loading={logsLoading} onClick={() => void openLogs(service)}>
-            {t('services.logs')}
-          </Button>
-        </Space>
-      ),
-    },
-  ];
+          </Space>
+        ),
+      },
+    ],
+    [t, StateTags, busyId, run, setEditing, setDeleting, logsLoading, openLogs],
+  );
 
   return (
     <Card

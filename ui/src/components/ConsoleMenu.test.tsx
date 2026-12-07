@@ -11,22 +11,24 @@ describe('the console menu', () => {
 
     for (const label of [
       '首页',
-      'AI',
-      '机器',
-      '资产',
-      '告警',
+      'AI 助手',
+      'MCP 接入',
+      '运维知识库',
+      'Agent 节点',
+      'SSH 资产',
+      '告警中心',
       '脚本库',
-      '构建',
+      '构建任务',
       '流水线',
       '镜像仓库',
       '审计与运维',
       '租户与成员',
-      '系统',
-      '升级',
+      '系统设置',
+      '升级中心',
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
-    for (const group of ['机器与监控', '构建与交付', '平台与管理']) {
+    for (const group of ['节点与监控', 'AI 能力', '构建与发布', '系统管理']) {
       expect(screen.getByText(group)).toBeTruthy();
     }
   });
@@ -34,9 +36,9 @@ describe('the console menu', () => {
   it('drops a group whose screens this session may not open', () => {
     render(<ConsoleMenu selected="home" onSelect={() => {}} visible={(tab) => tab !== 'alerts'} />);
 
-    expect(screen.queryByText('告警')).toBeNull();
-    // The other two groups keep their members, so they keep their titles.
-    expect(screen.getByText('机器与监控')).toBeTruthy();
+    expect(screen.queryByText('告警中心')).toBeNull();
+    // The other groups keep their members, so they keep their titles.
+    expect(screen.getByText('节点与监控')).toBeTruthy();
   });
 
   it('reports the picked screen as its tab, not as its label', async () => {

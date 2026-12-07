@@ -34,8 +34,8 @@ body {
   margin: 0;
   color: var(--shell-ink);
   font-family:
-    "Avenir Next", "Segoe UI Variable", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC",
-    "Microsoft YaHei", sans-serif;
+    "SF Pro Text", "Avenir Next", "Segoe UI Variable", "Segoe UI", "PingFang SC",
+    "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
   background-color: var(--shell-bg);
 }
 

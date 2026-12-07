@@ -26,7 +26,7 @@ function snapshotOf(permissions: PermissionState): VisibilitySnapshot {
  * reachable, never what is authorized on the server.
  */
 function canOpenSnapshot(snapshot: VisibilitySnapshot, tab: Tab): boolean {
-  if (tab === 'system') {
+  if (tab === 'system' || tab === 'mcp' || tab === 'kb') {
     return snapshot.platformAdmin;
   }
   if (tab === 'ai') {

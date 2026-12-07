@@ -1,7 +1,7 @@
 import { PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { Button, Card, Flex, Grid, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   deleteRole,
   isFailure,
@@ -64,97 +64,106 @@ export function RolesCard(props: { report: Reporter }) {
     void reload();
   }, [reload]);
 
-  const remove = async (role: RoleView) => {
-    setDeleting(role.id);
-    const answer = await deleteRole(role.id);
-    setDeleting(null);
-    if (answer !== true) {
-      onWrite(answer);
-      return;
-    }
-    onWrite(null);
-    void reload();
-  };
+  const remove = useCallback(
+    async (role: RoleView) => {
+      setDeleting(role.id);
+      const answer = await deleteRole(role.id);
+      setDeleting(null);
+      if (answer !== true) {
+        onWrite(answer);
+        return;
+      }
+      onWrite(null);
+      void reload();
+    },
+    [onWrite, reload],
+  );
 
-  const desktopColumns: NonNullable<TableProps<RoleView>['columns']> = [
-    {
-      title: t('org.roles.kind'),
-      dataIndex: 'builtin',
-      key: 'builtin',
-      width: 100,
-      render: (builtin: boolean) =>
-        builtin ? (
-          <Tag>{t('org.roles.builtin')}</Tag>
-        ) : (
-          <Tag color="blue">{t('org.roles.custom')}</Tag>
+  const desktopColumns: NonNullable<TableProps<RoleView>['columns']> = useMemo(
+    () => [
+      {
+        title: t('org.roles.kind'),
+        dataIndex: 'builtin',
+        key: 'builtin',
+        width: 100,
+        render: (builtin: boolean) =>
+          builtin ? (
+            <Tag>{t('org.roles.builtin')}</Tag>
+          ) : (
+            <Tag color="blue">{t('org.roles.custom')}</Tag>
+          ),
+      },
+      {
+        title: t('org.roles.menus'),
+        dataIndex: 'menus',
+        key: 'menus',
+        render: (value: string[]) => t('org.roles.count', { count: value.length }),
+      },
+      {
+        title: t('org.roles.actions'),
+        dataIndex: 'actions',
+        key: 'actions',
+        render: (value: string[]) => t('org.roles.count', { count: value.length }),
+      },
+    ],
+    [t],
+  );
+
+  const columns: NonNullable<TableProps<RoleView>['columns']> = useMemo(
+    () => [
+      {
+        title: t('org.roles.slug'),
+        dataIndex: 'slug',
+        key: 'slug',
+        render: (value: string, role: RoleView) => (
+          <Flex vertical gap={2}>
+            <Typography.Text strong>{value}</Typography.Text>
+            {narrow ? (
+              <Space size={6} wrap>
+                {role.builtin ? (
+                  <Tag>{t('org.roles.builtin')}</Tag>
+                ) : (
+                  <Tag color="blue">{t('org.roles.custom')}</Tag>
+                )}
+                <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+                  {t('org.roles.menus')} {role.menus.length} · {t('org.roles.actions')}{' '}
+                  {role.actions.length}
+                </Typography.Text>
+              </Space>
+            ) : null}
+          </Flex>
         ),
-    },
-    {
-      title: t('org.roles.menus'),
-      dataIndex: 'menus',
-      key: 'menus',
-      render: (value: string[]) => t('org.roles.count', { count: value.length }),
-    },
-    {
-      title: t('org.roles.actions'),
-      dataIndex: 'actions',
-      key: 'actions',
-      render: (value: string[]) => t('org.roles.count', { count: value.length }),
-    },
-  ];
-
-  const columns: NonNullable<TableProps<RoleView>['columns']> = [
-    {
-      title: t('org.roles.slug'),
-      dataIndex: 'slug',
-      key: 'slug',
-      render: (value: string, role: RoleView) => (
-        <Flex vertical gap={2}>
-          <Typography.Text strong>{value}</Typography.Text>
-          {narrow ? (
-            <Space size={6} wrap>
-              {role.builtin ? (
-                <Tag>{t('org.roles.builtin')}</Tag>
-              ) : (
-                <Tag color="blue">{t('org.roles.custom')}</Tag>
-              )}
-              <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
-                {t('org.roles.menus')} {role.menus.length} · {t('org.roles.actions')}{' '}
-                {role.actions.length}
-              </Typography.Text>
-            </Space>
-          ) : null}
-        </Flex>
-      ),
-    },
-    ...(narrow ? [] : desktopColumns),
-    {
-      title: t('common.actions'),
-      key: 'write',
-      width: narrow ? 112 : 160,
-      render: (_: unknown, role: RoleView) =>
-        role.builtin || !canWrite ? (
-          <Typography.Text type="secondary">—</Typography.Text>
-        ) : (
-          <Space size={4}>
-            <Button size="small" onClick={() => setEditor({ open: true, role })}>
-              {t('org.roles.edit')}
-            </Button>
-            <Popconfirm
-              title={t('org.roles.deleteTitle', { slug: role.slug })}
-              description={t('org.roles.deleteBody')}
-              okText={t('org.roles.deleteOk')}
-              cancelText={t('common.rethink')}
-              onConfirm={() => void remove(role)}
-            >
-              <Button size="small" danger loading={deleting === role.id}>
-                {t('org.roles.delete')}
+      },
+      ...(narrow ? [] : desktopColumns),
+      {
+        title: t('common.actions'),
+        key: 'write',
+        width: narrow ? 112 : 160,
+        render: (_: unknown, role: RoleView) =>
+          role.builtin || !canWrite ? (
+            <Typography.Text type="secondary">—</Typography.Text>
+          ) : (
+            <Space size={4}>
+              <Button size="small" onClick={() => setEditor({ open: true, role })}>
+                {t('org.roles.edit')}
               </Button>
-            </Popconfirm>
-          </Space>
-        ),
-    },
-  ];
+              <Popconfirm
+                title={t('org.roles.deleteTitle', { slug: role.slug })}
+                description={t('org.roles.deleteBody')}
+                okText={t('org.roles.deleteOk')}
+                cancelText={t('common.rethink')}
+                onConfirm={() => void remove(role)}
+              >
+                <Button size="small" danger loading={deleting === role.id}>
+                  {t('org.roles.delete')}
+                </Button>
+              </Popconfirm>
+            </Space>
+          ),
+      },
+    ],
+    [t, narrow, desktopColumns, canWrite, remove, deleting],
+  );
 
   return (
     <>

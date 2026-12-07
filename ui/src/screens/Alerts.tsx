@@ -36,6 +36,7 @@ import { ChannelEditor } from './alerts/ChannelEditor';
 import { PreviewModal, type RulePreview } from './alerts/PreviewModal';
 import { RuleEditor } from './alerts/RuleEditor';
 import { SilenceDialog } from './alerts/SilenceDialog';
+import { ScreenHead } from '../components/ScreenHead';
 
 const ALERT_SECTIONS = ['rules', 'events', 'channels', 'deliveries'] as const;
 type AlertSection = (typeof ALERT_SECTIONS)[number];
@@ -303,6 +304,7 @@ export function AlertsScreen(props: { report: Reporter }) {
 
   return (
     <>
+      <ScreenHead code="shell.code.alerts" title="nav.alerts" />
       <Card
         title={
           <Space>

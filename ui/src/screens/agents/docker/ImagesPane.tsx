@@ -2,7 +2,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Form, Input, Popconfirm, Progress, Select, Space, Typography } from 'antd';
 import { ReadableTable } from '../../../components/ReadableTable';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isFailure,
   listImages,
@@ -186,59 +186,62 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
     [agent.id, onWriteFailure, reload],
   );
 
-  const columns: TableProps<ImageView>['columns'] = [
-    {
-      title: t('docker.images.tags'),
-      dataIndex: 'repoTags',
-      ellipsis: true,
-      render: (tags: string[], row: ImageView) => (
-        <Space size={4}>
-          <Typography.Text strong>{tags[0] ?? `<${row.id.slice(0, 12)}>`}</Typography.Text>
-          {tags.length > 1 ? (
-            <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
-              +{tags.length - 1}
-            </Typography.Text>
-          ) : null}
-        </Space>
-      ),
-    },
-    {
-      title: t('docker.images.size'),
-      dataIndex: 'sizeBytes',
-      width: 110,
-      render: (bytes: number) => humanSize(bytes),
-    },
-    {
-      title: t('docker.images.created'),
-      dataIndex: 'createdEpochSeconds',
-      width: 130,
-      render: (seconds: number) => whenDate(seconds * 1000),
-    },
-    {
-      title: t('docker.containers.actions'),
-      key: 'actions',
-      width: 100,
-      render: (_: unknown, row: ImageView) => {
-        const name = row.repoTags[0] ?? row.id;
-        return (
-          <Can action="MANAGE_DOCKER">
-            <Popconfirm
-              title={t('docker.removeConfirmTitle')}
-              description={t('docker.images.removeConfirmBody')}
-              okText={t('docker.confirmOk')}
-              cancelText={t('common.rethink')}
-              okButtonProps={{ danger: true }}
-              onConfirm={() => void onRemove(name)}
-            >
-              <Button size="small" danger disabled={busy}>
-                {t('docker.action.remove')}
-              </Button>
-            </Popconfirm>
-          </Can>
-        );
+  const columns: TableProps<ImageView>['columns'] = useMemo(
+    () => [
+      {
+        title: t('docker.images.tags'),
+        dataIndex: 'repoTags',
+        ellipsis: true,
+        render: (tags: string[], row: ImageView) => (
+          <Space size={4}>
+            <Typography.Text strong>{tags[0] ?? `<${row.id.slice(0, 12)}>`}</Typography.Text>
+            {tags.length > 1 ? (
+              <Typography.Text type="secondary" style={{ fontSize: 'var(--lp-font-xs)' }}>
+                +{tags.length - 1}
+              </Typography.Text>
+            ) : null}
+          </Space>
+        ),
       },
-    },
-  ];
+      {
+        title: t('docker.images.size'),
+        dataIndex: 'sizeBytes',
+        width: 110,
+        render: (bytes: number) => humanSize(bytes),
+      },
+      {
+        title: t('docker.images.created'),
+        dataIndex: 'createdEpochSeconds',
+        width: 130,
+        render: (seconds: number) => whenDate(seconds * 1000),
+      },
+      {
+        title: t('docker.containers.actions'),
+        key: 'actions',
+        width: 100,
+        render: (_: unknown, row: ImageView) => {
+          const name = row.repoTags[0] ?? row.id;
+          return (
+            <Can action="MANAGE_DOCKER">
+              <Popconfirm
+                title={t('docker.removeConfirmTitle')}
+                description={t('docker.images.removeConfirmBody')}
+                okText={t('docker.confirmOk')}
+                cancelText={t('common.rethink')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void onRemove(name)}
+              >
+                <Button size="small" danger disabled={busy}>
+                  {t('docker.action.remove')}
+                </Button>
+              </Popconfirm>
+            </Can>
+          );
+        },
+      },
+    ],
+    [t, humanSize, whenDate, onRemove, busy],
+  );
 
   const progress =
     pulling !== null && pulling.total !== null && pulling.total > 0

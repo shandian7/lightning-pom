@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiModelView, AiProviderView, Failure } from '../../api/api';
@@ -42,6 +42,15 @@ const MODEL: AiModelView = {
   paramsOverride: {},
   hasCredential: true,
   usable: true,
+};
+
+const OPENAI_PROVIDER: AiProviderView = {
+  ...PROVIDER,
+  id: 'p-openai',
+  providerCode: 'openai',
+  name: 'OpenAI',
+  baseUrl: 'https://api.openai.com/v1',
+  selectedModelCount: 0,
 };
 
 let calls: Array<{ method: string; url: string; body?: unknown }>;
@@ -178,4 +187,42 @@ describe('AI model settings permissions', () => {
       false,
     );
   });
+
+  it('offers the preset catalogue when a preset provider is selected', async () => {
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/v1/csrf') return answered(200, { token: 't', headerName: 'X-CSRF' });
+      if (url === '/api/v1/ai/providers' && method === 'GET')
+        return answered(200, [OPENAI_PROVIDER]);
+      if (url === '/api/v1/ai/models') return answered(200, []);
+      return answered(200, {});
+    });
+    renderModels(true, false);
+    expect(await screen.findByText('https://api.openai.com/v1')).toBeTruthy();
+    // Presets already filed are not offered again; the rest of the catalogue carries an Add action
+    // and a type filter. (Opening the add dialog is covered by manual/e2e runs - the jsdom Modal
+    // motion does not settle reliably under fake timers.)
+    expect(screen.getByText('gpt-6-astra')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /添\s*加/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/对\s*话/).length).toBeGreaterThan(0);
+  });
+
+  it('echoes the row into the edit dialog (form values are initial values)', async () => {
+    const user = userEvent.setup();
+    renderModels(true, true);
+    expect(await screen.findByText('Chat Large')).toBeTruthy();
+    const editButton = screen.getAllByRole('button', { name: /编\s*辑/ })[0];
+    expect(editButton).toBeTruthy();
+    if (editButton !== undefined) {
+      fireEvent.click(editButton);
+    }
+    expect(await screen.findByText(/编\s*辑\s*AI\s*厂\s*商/)).toBeTruthy();
+    // The dialog opens pre-filled from the row, not from a late store write.
+    expect((document.getElementById('name') as HTMLInputElement).value).toBe('Acme Cloud');
+    expect((document.getElementById('baseUrl') as HTMLInputElement).value).toBe(
+      'https://api.example.com/v1',
+    );
+    await user.keyboard('{Escape}');
+  }, 8000);
 });

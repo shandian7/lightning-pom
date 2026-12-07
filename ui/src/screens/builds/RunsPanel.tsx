@@ -1,7 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Flex, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageBar } from '../../components/PageBar';
 import { ReadableTable } from '../../components/ReadableTable';
 import {
@@ -89,75 +89,80 @@ export function RunsPanel(props: {
     [onCancelFailure, props.config.id, refresh],
   );
 
-  const columns: TableProps<BuildRunSummary>['columns'] = [
-    { title: t('builds.runs.buildNo'), dataIndex: 'buildNo', key: 'buildNo', width: 80 },
-    {
-      title: t('builds.runs.status'),
-      dataIndex: 'status',
-      key: 'status',
-      width: 130,
-      render: (status: BuildRunSummary['status']) => (
-        <Tag color={RUN_STATUS_COLOR[status]}>{t(`builds.runStatus.${status}` as MessageKey)}</Tag>
-      ),
-    },
-    {
-      title: t('builds.runs.commit'),
-      dataIndex: 'commitSha',
-      key: 'commitSha',
-      width: 130,
-      render: (sha: string | null) =>
-        sha === null ? '—' : <Typography.Text code>{sha.slice(0, 10)}</Typography.Text>,
-    },
-    {
-      title: t('builds.runs.revision'),
-      dataIndex: 'sourceRevision',
-      key: 'sourceRevision',
-      width: 110,
-      render: (revision: string | null) =>
-        revision === null ? '—' : <Typography.Text code>{revision}</Typography.Text>,
-    },
-    {
-      title: t('builds.runs.requestedAt'),
-      dataIndex: 'requestedAtEpochMillis',
-      key: 'requestedAtEpochMillis',
-      width: 170,
-      render: (millis: number) => when(millis),
-    },
-    {
-      title: t('builds.runs.failure'),
-      dataIndex: 'failureReason',
-      key: 'failureReason',
-      render: (reason: string | null) => reason ?? '—',
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      width: 200,
-      render: (_: unknown, run: BuildRunSummary) => (
-        <Space size={4}>
-          <Button size="small" onClick={() => setOpenRun(run.id)}>
-            {t('builds.runs.logs')}
-          </Button>
-          {isRunInFlight(run.status) ? (
-            <Can button="builds.cancel">
-              <Popconfirm
-                title={t('builds.runs.cancelConfirm')}
-                description={t('builds.runs.cancelConfirmBody')}
-                okText={t('builds.runs.cancelConfirmOk')}
-                cancelText={t('common.rethink')}
-                okButtonProps={{ danger: true }}
-                onConfirm={() => void onCancel(run)}
-              >
-                <Button size="small" danger loading={cancelling === run.id}>
-                  {t('builds.runs.cancel')}
-                </Button>
-              </Popconfirm>
-            </Can>
-          ) : null}
-        </Space>
-      ),
-    },
-  ];
+  const columns: TableProps<BuildRunSummary>['columns'] = useMemo(
+    () => [
+      { title: t('builds.runs.buildNo'), dataIndex: 'buildNo', key: 'buildNo', width: 80 },
+      {
+        title: t('builds.runs.status'),
+        dataIndex: 'status',
+        key: 'status',
+        width: 130,
+        render: (status: BuildRunSummary['status']) => (
+          <Tag color={RUN_STATUS_COLOR[status]}>
+            {t(`builds.runStatus.${status}` as MessageKey)}
+          </Tag>
+        ),
+      },
+      {
+        title: t('builds.runs.commit'),
+        dataIndex: 'commitSha',
+        key: 'commitSha',
+        width: 130,
+        render: (sha: string | null) =>
+          sha === null ? '—' : <Typography.Text code>{sha.slice(0, 10)}</Typography.Text>,
+      },
+      {
+        title: t('builds.runs.revision'),
+        dataIndex: 'sourceRevision',
+        key: 'sourceRevision',
+        width: 110,
+        render: (revision: string | null) =>
+          revision === null ? '—' : <Typography.Text code>{revision}</Typography.Text>,
+      },
+      {
+        title: t('builds.runs.requestedAt'),
+        dataIndex: 'requestedAtEpochMillis',
+        key: 'requestedAtEpochMillis',
+        width: 170,
+        render: (millis: number) => when(millis),
+      },
+      {
+        title: t('builds.runs.failure'),
+        dataIndex: 'failureReason',
+        key: 'failureReason',
+        render: (reason: string | null) => reason ?? '—',
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        width: 200,
+        render: (_: unknown, run: BuildRunSummary) => (
+          <Space size={4}>
+            <Button size="small" onClick={() => setOpenRun(run.id)}>
+              {t('builds.runs.logs')}
+            </Button>
+            {isRunInFlight(run.status) ? (
+              <Can button="builds.cancel">
+                <Popconfirm
+                  title={t('builds.runs.cancelConfirm')}
+                  description={t('builds.runs.cancelConfirmBody')}
+                  okText={t('builds.runs.cancelConfirmOk')}
+                  cancelText={t('common.rethink')}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void onCancel(run)}
+                >
+                  <Button size="small" danger loading={cancelling === run.id}>
+                    {t('builds.runs.cancel')}
+                  </Button>
+                </Popconfirm>
+              </Can>
+            ) : null}
+          </Space>
+        ),
+      },
+    ],
+    [t, RUN_STATUS_COLOR, isRunInFlight, when, setOpenRun, onCancel, cancelling],
+  );
 
   return (
     <>

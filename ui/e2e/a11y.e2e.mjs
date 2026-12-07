@@ -30,6 +30,9 @@ async function assertNoSeriousViolations(page, label) {
 
 const ROUTES = [
   ['home', '#/home'],
+  ['ai', '#/ai'],
+  ['mcp', '#/mcp'],
+  ['kb', '#/kb'],
   ['agents', '#/agents'],
   ['assets', '#/assets'],
   ['scripts', '#/scripts'],

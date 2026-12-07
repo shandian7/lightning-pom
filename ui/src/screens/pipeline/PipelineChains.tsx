@@ -120,7 +120,8 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
     void reload();
   }, [reload]);
 
-  const open = (chain: PipelineChainView | 'new') => {
+  // The editor opener only drives setState, so it stays stable across renders.
+  const open = useCallback((chain: PipelineChainView | 'new') => {
     setEditing(chain);
     setGrantId(chain === 'new' ? null : chain.grantId);
     setDownstreamDefinitionId(chain === 'new' ? undefined : chain.downstreamDefinitionId);
@@ -130,7 +131,7 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
     setQueueTtlSeconds(chain === 'new' ? 3600 : chain.queueTtlSeconds);
     setEnabled(chain === 'new' ? true : chain.enabled);
     setParameterMapping(chain === 'new' ? '{}' : JSON.stringify(chain.parameterMapping, null, 2));
-  };
+  }, []);
 
   const save = async () => {
     if (!editing || !downstreamDefinitionId) return;
@@ -177,23 +178,29 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
     await reload();
   };
 
-  const remove = async (chain: PipelineChainView) => {
-    setBusy(true);
-    const answer = await deletePipelineChain(chain.id);
-    setBusy(false);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    await reload();
-  };
+  const remove = useCallback(
+    async (chain: PipelineChainView) => {
+      setBusy(true);
+      const answer = await deletePipelineChain(chain.id);
+      setBusy(false);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      await reload();
+    },
+    [onWriteFailure, reload],
+  );
 
-  const toggle = async (chain: PipelineChainView) => {
-    setBusy(true);
-    const answer = await updatePipelineChain(chain.id, { enabled: !chain.enabled });
-    setBusy(false);
-    if (isFailure(answer)) return onWriteFailure(answer);
-    onWriteFailure(null);
-    await reload();
-  };
+  const toggle = useCallback(
+    async (chain: PipelineChainView) => {
+      setBusy(true);
+      const answer = await updatePipelineChain(chain.id, { enabled: !chain.enabled });
+      setBusy(false);
+      if (isFailure(answer)) return onWriteFailure(answer);
+      onWriteFailure(null);
+      await reload();
+    },
+    [onWriteFailure, reload],
+  );
 
   // Both names are resolved per rendered cell; scanning the definition and grant lists there made the
   // table's cost grow with the tenant's catalogue. One Map per read keeps the cell lookups O(1).
@@ -224,101 +231,120 @@ export function PipelineChains(props: { definitionId: string; report: Reporter }
 
   // The colour is derived from the same condition as the sentence, never from comparing the rendered
   // string - a translation change (or a new locale) must not silently recolour the state.
-  const grantState = (grant: PipelineGrantView): { color: string; label: string } => {
-    if (!grant.enabled) return { color: 'red', label: t('pipelines.grants.revoked') };
-    if (grant.expiresAtEpochMillis != null && grant.expiresAtEpochMillis <= Date.now()) {
-      return { color: 'red', label: t('pipelines.grants.expired') };
-    }
-    return grant.approved
-      ? { color: 'green', label: t('pipelines.grants.approved') }
-      : { color: 'orange', label: t('pipelines.grants.pending') };
-  };
+  const grantState = useCallback(
+    (grant: PipelineGrantView): { color: string; label: string } => {
+      if (!grant.enabled) return { color: 'red', label: t('pipelines.grants.revoked') };
+      if (grant.expiresAtEpochMillis != null && grant.expiresAtEpochMillis <= Date.now()) {
+        return { color: 'red', label: t('pipelines.grants.expired') };
+      }
+      return grant.approved
+        ? { color: 'green', label: t('pipelines.grants.approved') }
+        : { color: 'orange', label: t('pipelines.grants.pending') };
+    },
+    [t],
+  );
 
-  const columns = [
-    {
-      title: t('pipelines.chains.downstream'),
-      key: 'downstream',
-      render: (_: unknown, chain: PipelineChainView) =>
-        definitionName(chain.downstreamDefinitionId),
-    },
-    {
-      title: t('pipelines.chains.counterparty'),
-      key: 'counterparty',
-      render: (_: unknown, chain: PipelineChainView) => {
-        if (!chain.grantId) return <Tag>{t('pipelines.chains.sameTenant')}</Tag>;
-        const grant = grantFor(chain);
-        return (
-          <Space wrap size={4}>
-            <Tag color="blue">{t('pipelines.chains.crossTenant')}</Tag>
-            <Typography.Text code>{grant?.counterpartyTenantId ?? chain.grantId}</Typography.Text>
-          </Space>
-        );
+  const columns = useMemo(
+    () => [
+      {
+        title: t('pipelines.chains.downstream'),
+        key: 'downstream',
+        render: (_: unknown, chain: PipelineChainView) =>
+          definitionName(chain.downstreamDefinitionId),
       },
-    },
-    {
-      title: t('pipelines.chains.grantState'),
-      key: 'grantState',
-      render: (_: unknown, chain: PipelineChainView) => {
-        const grant = grantFor(chain);
-        if (!grant) return '—';
-        const state = grantState(grant);
-        return <Tag color={state.color}>{state.label}</Tag>;
+      {
+        title: t('pipelines.chains.counterparty'),
+        key: 'counterparty',
+        render: (_: unknown, chain: PipelineChainView) => {
+          if (!chain.grantId) return <Tag>{t('pipelines.chains.sameTenant')}</Tag>;
+          const grant = grantFor(chain);
+          return (
+            <Space wrap size={4}>
+              <Tag color="blue">{t('pipelines.chains.crossTenant')}</Tag>
+              <Typography.Text code>{grant?.counterpartyTenantId ?? chain.grantId}</Typography.Text>
+            </Space>
+          );
+        },
       },
-    },
-    {
-      title: t('pipelines.chains.onStatus'),
-      dataIndex: 'onStatus',
-      key: 'onStatus',
-      render: (status: PipelineChainOnStatus) => (
-        <Tag color={statusColor(status)}>{t(runStatusKey(status))}</Tag>
-      ),
-    },
-    {
-      title: t('pipelines.chains.onBusy'),
-      dataIndex: 'onBusy',
-      key: 'onBusy',
-      render: (value: PipelineChainOnBusy) => t(onBusyKey(value)),
-    },
-    {
-      title: t('pipelines.chains.ttl'),
-      dataIndex: 'queueTtlSeconds',
-      key: 'queueTtlSeconds',
-      render: (value: number) => formatDurationSeconds(value),
-    },
-    {
-      title: t('pipelines.enabled'),
-      dataIndex: 'enabled',
-      key: 'enabled',
-      render: (_: unknown, chain: PipelineChainView) => (
-        <Can action="MANAGE_PIPELINE_CHAINS">
-          <Switch checked={chain.enabled} disabled={busy} onChange={() => void toggle(chain)} />
-        </Can>
-      ),
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_: unknown, chain: PipelineChainView) => (
-        <Can action="MANAGE_PIPELINE_CHAINS">
-          <Space>
-            <Button
-              icon={<EditOutlined />}
-              aria-label={t('common.edit')}
-              onClick={() => open(chain)}
-            />
-            <Popconfirm
-              title={t('pipelines.deleteNamedConfirm', {
-                name: definitionName(chain.downstreamDefinitionId),
-              })}
-              onConfirm={() => void remove(chain)}
-            >
-              <Button danger icon={<DeleteOutlined />} aria-label={t('common.delete')} />
-            </Popconfirm>
-          </Space>
-        </Can>
-      ),
-    },
-  ];
+      {
+        title: t('pipelines.chains.grantState'),
+        key: 'grantState',
+        render: (_: unknown, chain: PipelineChainView) => {
+          const grant = grantFor(chain);
+          if (!grant) return '—';
+          const state = grantState(grant);
+          return <Tag color={state.color}>{state.label}</Tag>;
+        },
+      },
+      {
+        title: t('pipelines.chains.onStatus'),
+        dataIndex: 'onStatus',
+        key: 'onStatus',
+        render: (status: PipelineChainOnStatus) => (
+          <Tag color={statusColor(status)}>{t(runStatusKey(status))}</Tag>
+        ),
+      },
+      {
+        title: t('pipelines.chains.onBusy'),
+        dataIndex: 'onBusy',
+        key: 'onBusy',
+        render: (value: PipelineChainOnBusy) => t(onBusyKey(value)),
+      },
+      {
+        title: t('pipelines.chains.ttl'),
+        dataIndex: 'queueTtlSeconds',
+        key: 'queueTtlSeconds',
+        render: (value: number) => formatDurationSeconds(value),
+      },
+      {
+        title: t('pipelines.enabled'),
+        dataIndex: 'enabled',
+        key: 'enabled',
+        render: (_: unknown, chain: PipelineChainView) => (
+          <Can action="MANAGE_PIPELINE_CHAINS">
+            <Switch checked={chain.enabled} disabled={busy} onChange={() => void toggle(chain)} />
+          </Can>
+        ),
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_: unknown, chain: PipelineChainView) => (
+          <Can action="MANAGE_PIPELINE_CHAINS">
+            <Space>
+              <Button
+                icon={<EditOutlined />}
+                aria-label={t('common.edit')}
+                onClick={() => open(chain)}
+              />
+              <Popconfirm
+                title={t('pipelines.deleteNamedConfirm', {
+                  name: definitionName(chain.downstreamDefinitionId),
+                })}
+                onConfirm={() => void remove(chain)}
+              >
+                <Button danger icon={<DeleteOutlined />} aria-label={t('common.delete')} />
+              </Popconfirm>
+            </Space>
+          </Can>
+        ),
+      },
+    ],
+    [
+      t,
+      definitionName,
+      grantFor,
+      grantState,
+      statusColor,
+      runStatusKey,
+      onBusyKey,
+      formatDurationSeconds,
+      busy,
+      toggle,
+      open,
+      remove,
+    ],
+  );
 
   return (
     <Card

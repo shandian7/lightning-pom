@@ -19,7 +19,7 @@ export function RepositorySection(props: {
   const repositories = props.page?.records ?? null;
   return (
     <>
-      <Typography.Title level={5}>{t('builds.repositories.title')}</Typography.Title>
+      <h3 className="lp-section-title">{t('builds.repositories.title')}</h3>
       <Typography.Paragraph type="secondary">
         {t('builds.repositories.explainer')}
       </Typography.Paragraph>
@@ -69,9 +69,9 @@ export function ConfigSection(props: {
   const configs = props.page?.records ?? null;
   return (
     <>
-      <Typography.Title level={5} style={{ marginTop: 'var(--lp-space-6)' }}>
+      <h3 className="lp-section-title" style={{ marginTop: 'var(--lp-space-6)' }}>
         {t('builds.configs.title')}
-      </Typography.Title>
+      </h3>
       <Typography.Paragraph type="secondary">{t('builds.configs.explainer')}</Typography.Paragraph>
       <Space style={{ marginBottom: 'var(--lp-space-3)' }}>
         <Can button="builds.create">

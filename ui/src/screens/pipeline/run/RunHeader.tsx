@@ -1,5 +1,5 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Popconfirm, Space, Typography } from 'antd';
+import { Button, Popconfirm, Space } from 'antd';
 import { useEffect, useRef } from 'react';
 import type { PipelineRunView } from '../../../api/api';
 import { t } from '../../../i18n/i18n';
@@ -35,9 +35,9 @@ export function RunHeader(props: {
       <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
         {t('pipelines.title')}
       </Button>
-      <Typography.Title level={3} tabIndex={-1} ref={titleRef} aria-label={title}>
+      <h2 className="lp-detail-title" tabIndex={-1} ref={titleRef} aria-label={title}>
         {title}
-      </Typography.Title>
+      </h2>
       {run ? <PipelineStatusTag status={run.status} /> : null}
       <Button icon={<ReloadOutlined />} loading={props.loading} onClick={props.onRefresh} />
       <ReadStamp lastReadAt={props.lastReadAt} stale={props.stale} />

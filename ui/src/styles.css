@@ -39,9 +39,15 @@
   --lp-radius: 8px;
   --lp-radius-sm: 6px;
 
-  /* Type rungs used by inline text when a Typography component cannot carry the class itself. */
+  /* Type rungs - the stylesheet's single vocabulary, mirrored by theme.ts as component tokens so
+     AntD surfaces (including portals) share one scale:
+     xs 12 small (table heads, tags, labels) / sm 13 body / md 14 card & section titles /
+     lg 15 large titles (modal, drawer) / xl 20 page & detail titles. */
   --lp-font-xs: 12px;
-  --lp-font-lg: 16px;
+  --lp-font-sm: 13px;
+  --lp-font-md: 14px;
+  --lp-font-lg: 15px;
+  --lp-font-xl: 20px;
 
   /* Spacing is a 4px grid. The shell's containers ask for one of these steps instead of inventing a
      number per screen; a new value belongs here only if several screens share it. */
@@ -208,6 +214,12 @@ body {
   margin: 0;
   color: var(--lp-ink);
   font-family: var(--lp-font-body);
+  /* The console scale is 13 body / 12 small, pinned here so bare divs and spans never fall back
+     to the browser default of 16px when no component supplies a size. */
+  font-size: var(--lp-font-sm);
+  line-height: 1.5;
+  /* Metric columns (audit timestamps, counters, agent metrics) line up vertically. */
+  font-variant-numeric: tabular-nums;
   background-color: var(--lp-bg);
 }
 
@@ -312,7 +324,7 @@ body {
   margin: 0;
   color: var(--lp-ink);
   font-family: var(--lp-font-display);
-  font-size: 15px;
+  font-size: var(--lp-font-lg);
   font-weight: 600;
   line-height: 22px;
   letter-spacing: 0;
@@ -320,7 +332,7 @@ body {
 
 .lp-brand-sub.ant-typography {
   color: var(--lp-ink-3);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 16px;
   letter-spacing: 0.01em;
 }
@@ -655,16 +667,17 @@ body.lp-resizing {
   overflow-y: auto;
 }
 
-/* The grouping is the map, the items are the destinations: the head is heavier (600) but one step smaller
-   than the items under it, so weight says "section" while size keeps the items primary. Same size plus
-   bold would read as an item that happens to have no page behind it. */
+/* The grouping is the map, the items are the destinations: the head is one step smaller and
+   weight-neutral - colour and tracking say "section" without out-bolding the destinations.
+   (Microsoft YaHei ships only 400/700: 500 collapses to a thin 400 and 600 jumps to a heavy
+   700, so intermediate weights mixed with Segoe UI render inconsistently across platforms.) */
 .lp-nav-group {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: var(--lp-font-xs);
+  font-weight: 400;
+  letter-spacing: 0.03em;
   color: var(--lp-ink-3);
 }
 
@@ -682,7 +695,7 @@ body.lp-resizing {
 .lp-tenant-label {
   margin-bottom: 6px;
   color: var(--lp-ink-3);
-  font-size: 11px;
+  font-size: var(--lp-font-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -733,9 +746,10 @@ body.lp-resizing {
 .lp-drawer .ant-menu-item {
   height: 36px;
   margin-block: 2px;
+  padding-inline: 10px;
   color: var(--lp-ink-2);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 36px;
   border-radius: 6px;
   transition:
@@ -743,11 +757,24 @@ body.lp-resizing {
     background-color var(--lp-transition);
 }
 
+/* Menu labels are sometimes strings and sometimes JSX (the alerting/upgrade entries wrap their
+   text in a Badge); neither the wrapper nor anything inside it may drift off the 13px item size. */
+.lp-shell .lp-nav .ant-menu-title-content,
+.lp-shell .lp-nav .ant-menu-title-content > *,
+.lp-drawer .ant-menu-title-content,
+.lp-drawer .ant-menu-title-content > * {
+  font-size: inherit !important;
+}
+
 /* The group heads get room of their own: one spacing step above each section keeps "section" and
-   "destination" legible at a glance. */
+   "destination" legible at a glance. Items and group titles land on the same left edge -
+   menu padding 10 + itemMarginInline 10 + item padding 10 = 30px for the icon, matched by the
+   title's 20px + the menu's own 10px - and the selected pill keeps even side margins. */
 .lp-shell .lp-nav .ant-menu-item-group-title,
 .lp-drawer .ant-menu-item-group-title {
   padding-top: var(--lp-space-3);
+  padding-bottom: 4px;
+  padding-inline: 20px 12px;
 }
 
 .lp-shell .lp-nav .ant-menu-item:hover,
@@ -853,20 +880,33 @@ body.lp-resizing {
 
 /* The screen code is a monospace equipment label above the title - the console's one decorative motif,
    kept to a single quiet line. Latin by design, so it reads the same in both locales. */
-.lp-page-code {
+.lp-page-code,
+.lp-tech-code {
   display: block;
   color: var(--lp-ink-3);
   font-family: var(--lp-font-mono);
+  /* The console's only micro size: reserved for Latin-only equipment labels and chart axes. */
   font-size: 11px;
   letter-spacing: 0.08em;
+}
+
+/* Section headings inside a screen: the card-title rung, as plain markup so it can live in
+   panels, drawers and dialogs that never see an antd Title token. */
+.lp-section-title {
+  margin: 0;
+  color: var(--lp-ink);
+  font-size: var(--lp-font-md);
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .lp-page-title.ant-typography {
   margin: 0;
   color: var(--lp-ink);
   font-family: var(--lp-font-display);
-  font-size: 20px;
+  font-size: var(--lp-font-xl);
   font-weight: 600;
+  line-height: 1.35;
   letter-spacing: 0;
 }
 
@@ -1086,8 +1126,9 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   margin: 0;
   color: var(--lp-ink);
   font-family: var(--lp-font-display);
-  font-size: 20px;
+  font-size: var(--lp-font-xl);
   font-weight: 600;
+  line-height: 1.35;
   letter-spacing: 0;
 }
 
@@ -1138,7 +1179,7 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
 
 /* ------------------------------------------------------------------- cards */
 
-.lp-shell .lp-page .ant-card.ant-card {
+.ant-card.ant-card {
   position: relative;
   overflow: hidden;
   background: var(--lp-card);
@@ -1150,33 +1191,20 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
 /* Cards do not recolor on hover: the green edge every card used to pick up read as a stray focus ring
    next to the KPI tiles, which keep their own quiet hover language below. */
 
-.lp-shell .lp-page .ant-card .ant-card-head {
-  min-height: 44px;
-  padding-inline: 20px;
+.ant-card .ant-card-head {
   background: transparent;
   border-bottom: 1px solid var(--lp-line);
 }
 
-.lp-shell .lp-page .ant-card .ant-card-head-title {
+.ant-card .ant-card-head-title {
   color: var(--lp-ink);
   font-family: var(--lp-font-display);
-  font-size: 14px;
-  font-weight: 600;
   letter-spacing: 0;
-}
-
-.lp-shell .lp-page .ant-card .ant-card-extra {
-  color: var(--lp-ink-2);
-  font-size: 12px;
-}
-
-.lp-shell .lp-page .ant-card .ant-card-body {
-  padding: 16px;
 }
 
 /* ------------------------------------------------------------------ tables */
 
-.lp-shell .lp-page .ant-table-wrapper .ant-table {
+.ant-table-wrapper .ant-table {
   color: var(--lp-ink);
   font-variant-numeric: tabular-nums;
   background: transparent;
@@ -1184,44 +1212,44 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
 
 /* The header band is the one secondary surface inside a card (--lp-panel-2); the matching Table.headerBg
    token stays transparent on purpose, the paint lives here (see theme.ts). */
-.lp-shell .lp-page .ant-table-wrapper .ant-table-thead > tr > th {
+.ant-table-wrapper .ant-table-thead > tr > th {
   padding-block: 9px;
   /* ink-3 measured 4.32:1 at 12px on the light panel; ink-2 keeps the secondary look and clears AA. */
   color: var(--lp-ink-2);
   font-family: var(--lp-font-body);
-  font-size: 12px;
+  font-size: var(--lp-font-xs);
   font-weight: 600;
   background: var(--lp-panel-2);
   border-bottom: 1px solid var(--lp-line);
 }
 
-.lp-shell .lp-page .ant-table-wrapper .ant-table-thead > tr > th::before {
+.ant-table-wrapper .ant-table-thead > tr > th::before {
   display: none;
 }
 
-.lp-shell .lp-page .ant-table-wrapper .ant-table-tbody > tr > td {
+.ant-table-wrapper .ant-table-tbody > tr > td {
   padding-block: 11px;
   border-bottom: 1px solid var(--lp-line);
 }
 
-.lp-shell .lp-page .ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td,
-.lp-shell .lp-page .ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell-row-hover {
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td,
+.ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell-row-hover {
   background: var(--lp-accent-soft);
 }
 
-.lp-shell .lp-page .ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+.ant-table-wrapper .ant-table-tbody > tr:last-child > td {
   border-bottom: 0;
 }
 
-.lp-shell .lp-page .ant-table-wrapper .ant-table-placeholder > td {
+.ant-table-wrapper .ant-table-placeholder > td {
   background: transparent;
 }
 
-.lp-shell .lp-page .ant-pagination {
+.ant-pagination {
   font-variant-numeric: tabular-nums;
 }
 
-.lp-shell .lp-page .ant-pagination .ant-pagination-item {
+.ant-pagination .ant-pagination-item {
   border-radius: 6px;
 }
 
@@ -1273,17 +1301,17 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   border-radius: var(--lp-radius-sm);
 }
 
-.lp-shell .ant-tag {
+.ant-tag {
   padding-inline: 8px;
-  font-size: 12px;
-  font-weight: 500;
+  /* Tags carry the small rung; no intermediate weight (see the nav-group note on 500/600). */
+  font-size: var(--lp-font-xs);
   font-variant-numeric: tabular-nums;
   border-radius: 4px;
 }
 
-.lp-shell .ant-descriptions .ant-descriptions-item-label {
-  color: var(--lp-ink-3);
-  font-size: 12px;
+.ant-descriptions .ant-descriptions-item-label {
+  color: var(--lp-ink-2);
+  font-size: var(--lp-font-xs);
 }
 
 .lp-shell .ant-divider {
@@ -2308,38 +2336,38 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
     max-width: 100%;
   }
 
-  .lp-shell .lp-page .ant-card .ant-card-head {
+  .ant-card .ant-card-head {
     padding-inline: 14px;
     padding-block: 0;
   }
 
   /* A card's controls may be wider than the phone. Give the title a floor and let the extra wrap under
      it, instead of squeezing the title to a clipped sliver (the Agents filter row did exactly that). */
-  .lp-shell .lp-page .ant-card .ant-card-head-wrapper {
+  .ant-card .ant-card-head-wrapper {
     flex-wrap: wrap;
     align-items: flex-start;
     padding-block: 10px;
     row-gap: 6px;
   }
 
-  .lp-shell .lp-page .ant-card .ant-card-head-title {
+  .ant-card .ant-card-head-title {
     flex: 1 1 150px;
     min-width: 150px;
     overflow: visible;
     white-space: normal;
   }
 
-  .lp-shell .lp-page .ant-card .ant-card-extra {
+  .ant-card .ant-card-extra {
     max-width: 100%;
   }
 
-  .lp-shell .lp-page .ant-card .ant-card-body {
+  .ant-card .ant-card-body {
     padding: 14px;
   }
 
   /* The fixed-column shadow is a 30px band on a phone-sized table and reads as a stray scrollbar.
      Keep the hint that more columns exist, but as a hairline fade. */
-  .lp-shell .lp-page .ant-table-wrapper .ant-table-container::after {
+  .ant-table-wrapper .ant-table-container::after {
     box-shadow: inset -6px 0 6px -6px var(--lp-line);
     opacity: 0.55;
   }
@@ -2606,17 +2634,34 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   width: min(320px, 52vw);
 }
 
+/* The provider filter declares itself as a search field (type="search") so Blink's form
+   classifier does not mistake it for a username box; its native clear cross is redundant next
+   to antd's allowClear. */
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
 .lp-ai-messages {
   display: flex;
   flex-direction: column;
   gap: var(--lp-space-3);
-  min-height: 280px;
-  max-height: min(62vh, 720px);
+  /* Grow with the viewport instead of stopping at ~62vh: an empty or short conversation keeps a
+     tall reading surface, and a long one scrolls inside this box rather than pushing the composer
+     off screen. 300px ≈ header + page head + tabs + card head + composer. */
+  min-height: max(280px, 32vh);
+  max-height: calc(100dvh - 300px);
   padding: var(--lp-space-4);
   overflow-y: auto;
   background: var(--lp-panel-2);
   border: 1px solid var(--lp-line);
   border-radius: var(--lp-radius);
+}
+
+/* When the surface holds only the empty state, centre it vertically instead of pinning the
+   illustration to the top of a now-tall box. */
+.lp-ai-messages > .ant-empty {
+  margin-top: auto;
+  margin-bottom: auto;
 }
 
 .lp-ai-message {

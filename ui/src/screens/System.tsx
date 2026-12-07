@@ -40,10 +40,9 @@ import {
 import { when } from '../utils/time';
 import { t } from '../i18n/i18n';
 import { useHashRoute } from '../hooks/useHashRoute';
-import { KnowledgeCard } from './system/KnowledgeCard';
-import { McpClientsCard } from './system/McpClientsCard';
+import { ScreenHead } from '../components/ScreenHead';
 
-const SYSTEM_SECTIONS = ['backups', 'certificates', 'mcp', 'kb', 'settings'] as const;
+const SYSTEM_SECTIONS = ['backups', 'certificates', 'settings'] as const;
 type SystemSection = (typeof SYSTEM_SECTIONS)[number];
 type LoadKey = 'info' | 'config' | 'backups' | 'certificates';
 
@@ -71,6 +70,16 @@ export function SystemScreen(props: { report: Reporter }) {
     navigate(systemSectionOf(next), true);
     scrollToTop();
   };
+  // #/system/mcp and #/system/kb were the old addresses of the two screens that now live under the
+  // "AI services" group; a stale bookmark or handover link should land on the new route. replaceState
+  // writes no history entry, and the shell learns of it through the dispatched hashchange.
+  useEffect(() => {
+    const legacy = segments[1] === 'mcp' || segments[1] === 'kb' ? segments[1] : null;
+    if (legacy !== null) {
+      window.history.replaceState(null, '', `#/${legacy}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+  }, [segments]);
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [config, setConfig] = useState<Record<string, string>>({});
   const [backups, setBackups] = useState<SystemBackup[] | null>(null);
@@ -308,6 +317,7 @@ export function SystemScreen(props: { report: Reporter }) {
 
   return (
     <>
+      <ScreenHead code="shell.code.system" title="nav.system" />
       <Card
         title={
           <Space>
@@ -405,16 +415,6 @@ export function SystemScreen(props: { report: Reporter }) {
                   />
                 </Space>
               ),
-            },
-            {
-              key: 'mcp',
-              label: t('system.tab.mcp'),
-              children: <McpClientsCard report={props.report} />,
-            },
-            {
-              key: 'kb',
-              label: t('system.tab.kb'),
-              children: <KnowledgeCard report={props.report} />,
             },
             {
               key: 'settings',

@@ -1,1 +1,0 @@
-import{r as e}from"./antd-vendor-Bn4FtoZ7.js";import{D as t,T as n}from"./app-core-DTFHNfw9.js";import{t as r}from"./react-vendor-C1iE8mnY.js";var i=r();function a(e,r){let i=`enum.${e}.${r}`;return Object.hasOwn(t,i)?n(i):r}function o(t){return(0,i.jsx)(e,{color:t.color,children:a(t.domain,t.value)})}export{o as t};

@@ -270,13 +270,7 @@ class AiCatalogServiceTest {
 
     private static AiCatalogService service(
             InMemoryAiCatalogStore store, com.lightningpom.core.ai.AiProviderKeyCipher cipher) {
-        AiProperties properties = new AiProperties(
-                List.of("https://api.openai.com/v1"),
-                "gpt-4o-mini",
-                30,
-                List.of("gpt-4o-mini", "gpt-4o"),
-                "text-embedding-3-small",
-                List.of());
+        AiProperties properties = new AiProperties(30);
         UnitOfWork unit = new UnitOfWork() {
             @Override
             public <T> T run(java.util.function.Supplier<T> work) {

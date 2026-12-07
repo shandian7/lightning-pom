@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,17 +32,40 @@ class AiServiceTest {
     private static final String BASE = "https://api.openai.com/v1";
 
     @Test
-    void masksTheKeyAndKeepsTheDeploymentBaseUrlAsDefault() {
+    void echoesLegacyVariablesWhenTheyAreComplete() {
         RecordingAudit audit = new RecordingAudit();
-        AiService service = service(Map.of(AiProperties.API_KEY_VARIABLE, "sk-secret-1234"), audit, false);
+        AiService service = service(
+                Map.of(
+                        AiProperties.MODEL_VARIABLE,
+                        "legacy-model",
+                        AiProperties.BASE_URL_VARIABLE,
+                        BASE,
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-secret-1234"),
+                audit,
+                false);
 
         AiService.ConfigView view = service.config(owner());
 
-        assertEquals("gpt-4o-mini", view.model());
+        assertEquals("legacy-model", view.model());
         assertEquals(BASE, view.baseUrl());
         assertEquals("****1234", view.apiKeyMasked());
         assertTrue(view.tenantOverride());
         assertTrue(audit.events.isEmpty(), "a config read is not a model call");
+    }
+
+    @Test
+    void aTenantWithOnlyAKeyHasNoUsableConfig() {
+        AiService service =
+                service(Map.of(AiProperties.API_KEY_VARIABLE, "sk-secret-1234"), new RecordingAudit(), false);
+
+        AiService.ConfigView view = service.config(owner());
+
+        // A key alone is not a configuration: without the model and endpoint variables the source
+        // resolves to NONE rather than to some deployment-side default.
+        assertNull(view.model());
+        assertNull(view.baseUrl());
+        assertFalse(view.tenantOverride());
     }
 
     @Test
@@ -57,7 +81,16 @@ class AiServiceTest {
     @Test
     void streamsDeltasAndAuditsOneSuccessfulCall() {
         RecordingAudit audit = new RecordingAudit();
-        AiService service = service(Map.of(AiProperties.API_KEY_VARIABLE, "sk-secret-1234"), audit, false);
+        AiService service = service(
+                Map.of(
+                        AiProperties.MODEL_VARIABLE,
+                        "legacy-model",
+                        AiProperties.BASE_URL_VARIABLE,
+                        BASE,
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-secret-1234"),
+                audit,
+                false);
         List<String> deltas = new ArrayList<>();
 
         String answer = service.chat(owner(), "hello", false, deltas::add);
@@ -77,7 +110,16 @@ class AiServiceTest {
     @Test
     void auditsAFailedUpstreamCallWithoutLeakingThePrompt() {
         RecordingAudit audit = new RecordingAudit();
-        AiService service = service(Map.of(AiProperties.API_KEY_VARIABLE, "sk-secret-1234"), audit, true);
+        AiService service = service(
+                Map.of(
+                        AiProperties.MODEL_VARIABLE,
+                        "legacy-model",
+                        AiProperties.BASE_URL_VARIABLE,
+                        BASE,
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-secret-1234"),
+                audit,
+                true);
 
         assertThrows(IllegalStateException.class, () -> service.chat(owner(), "a private prompt", true, _ -> {}));
 
@@ -87,25 +129,17 @@ class AiServiceTest {
     }
 
     @Test
-    void refusesATenantModelThatIsNotOnTheDeploymentAllowlist() {
+    void allowsEveryMemberToChatButNotToManageTenantModels() {
         AiService service = service(
                 Map.of(
-                        AiProperties.API_KEY_VARIABLE,
-                        "sk-secret-1234",
                         AiProperties.MODEL_VARIABLE,
-                        "some-other-model"),
+                        "legacy-model",
+                        AiProperties.BASE_URL_VARIABLE,
+                        BASE,
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-secret-1234"),
                 new RecordingAudit(),
                 false);
-
-        IllegalStateException refused =
-                assertThrows(IllegalStateException.class, () -> service.chat(owner(), "hello", false, _ -> {}));
-        assertTrue(refused.getMessage().contains("allowlist"));
-    }
-
-    @Test
-    void allowsEveryMemberToChatButNotToManageTenantModels() {
-        AiService service =
-                service(Map.of(AiProperties.API_KEY_VARIABLE, "sk-secret-1234"), new RecordingAudit(), false);
         Principal observer = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER));
 
         assertEquals("hello back", service.chat(observer, "hello", false, _ -> {}));
@@ -119,8 +153,7 @@ class AiServiceTest {
     }
 
     private static AiService service(Map<String, String> values, RecordingAudit audit, boolean fail) {
-        AiProperties properties = new AiProperties(
-                List.of(BASE), "gpt-4o-mini", 30, List.of("gpt-4o-mini"), "text-embedding-3-small", List.of());
+        AiProperties properties = new AiProperties(30);
         TenantVariableResolver resolver = _ -> values;
         AiClient client = new AiClient() {
             @Override

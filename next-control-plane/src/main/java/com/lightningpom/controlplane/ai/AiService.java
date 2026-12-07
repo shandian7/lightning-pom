@@ -122,8 +122,8 @@ public final class AiService {
         if (key.length() > 2048) {
             throw new IllegalArgumentException("apiKey is at most 2048 characters");
         }
-        if (!properties.allowsCatalogBaseUrl(provider.baseUrl())) {
-            throw new IllegalArgumentException("the provider base URL is not allowed by this deployment");
+        if (!properties.isValidBaseUrl(provider.baseUrl())) {
+            throw new IllegalArgumentException("the provider base URL must be an absolute URI");
         }
         Map<UUID, Preference> preferences = new java.util.HashMap<>();
         for (Preference preference : catalog.listPreferences(caller.tenant())) {
@@ -131,7 +131,6 @@ public final class AiService {
         }
         List<Model> models = catalog.listModels(providerId, null).stream()
                 .filter(Model::enabled)
-                .filter(model -> properties.allowsModel(model.modelName()))
                 .sorted(Comparator.comparing(Model::modelType)
                         .thenComparingInt(Model::sortOrder)
                         .thenComparing(Model::modelName))
@@ -144,7 +143,7 @@ public final class AiService {
                 .findFirst()
                 .orElse(models.isEmpty() ? null : models.getFirst());
         if (selected == null) {
-            throw new IllegalArgumentException("the provider has no enabled model on the deployment allowlist to test");
+            throw new IllegalArgumentException("the provider has no enabled model to test");
         }
         return new EffectiveConfig(
                 selected.modelName(),
@@ -166,9 +165,7 @@ public final class AiService {
     public boolean chatAvailable(Principal caller) {
         try {
             return resolve(caller, true, null, "CHAT")
-                    .map(config -> properties.allowsModel(config.model())
-                            && (properties.allows(config.baseUrl())
-                                    || properties.allowsCatalogBaseUrl(config.baseUrl())))
+                    .map(config -> properties.isValidBaseUrl(config.baseUrl()))
                     .orElse(false);
         } catch (RuntimeException _) {
             // swallow: a configuration that cannot resolve is a capability answer, not a request failure;
@@ -260,10 +257,7 @@ public final class AiService {
     public boolean embeddingAvailable(Principal caller) {
         try {
             return resolve(caller, true, null, "EMBEDDING")
-                    .map(config -> properties.allowsModel(config.model())
-                            && ("PROVIDER".equals(config.source())
-                                    ? properties.allowsCatalogBaseUrl(config.baseUrl())
-                                    : properties.allows(config.baseUrl())))
+                    .map(config -> properties.isValidBaseUrl(config.baseUrl()))
                     .orElse(false);
         } catch (RuntimeException _) {
             // swallow: an embedding configuration that cannot resolve disables only that capability;
@@ -280,14 +274,9 @@ public final class AiService {
             Consumer<String> delta) {
         EffectiveConfig effective = resolve(caller, true, modelId, "CHAT")
                 .orElseThrow(() -> new IllegalStateException("no usable AI model is configured for this tenant"));
-        boolean endpointAllowed = "PROVIDER".equals(effective.source())
-                ? properties.allowsCatalogBaseUrl(effective.baseUrl())
-                : properties.allows(effective.baseUrl());
+        boolean endpointAllowed = properties.isValidBaseUrl(effective.baseUrl());
         if (!endpointAllowed) {
-            throw new IllegalStateException("the configured model base URL is not on this deployment's allowlist");
-        }
-        if (!properties.allowsModel(effective.model())) {
-            throw new IllegalStateException("the configured model is not on this deployment's allowlist");
+            throw new IllegalStateException("the configured model base URL is not an absolute URI");
         }
         long started = System.nanoTime();
         try {
@@ -334,11 +323,13 @@ public final class AiService {
             throw new com.lightningpom.core.ai.AiCatalogException("the selected AI model is unavailable");
         }
 
+        // Only the tenant's own sealed variables feed this branch now; without them (and without a
+        // catalogue row above) there is no model to call - source NONE, and the console points the
+        // operator at Model settings instead of silently using some deployment default.
         String model = "EMBEDDING".equals(type)
-                ? values.getOrDefault(AiProperties.EMBEDDING_MODEL_VARIABLE, properties.defaultEmbeddingModel())
-                : values.getOrDefault(AiProperties.MODEL_VARIABLE, properties.defaultModel());
-        String baseUrl = values.getOrDefault(
-                AiProperties.BASE_URL_VARIABLE, properties.allowedBaseUrls().getFirst());
+                ? values.get(AiProperties.EMBEDDING_MODEL_VARIABLE)
+                : values.get(AiProperties.MODEL_VARIABLE);
+        String baseUrl = values.get(AiProperties.BASE_URL_VARIABLE);
         String key = values.get(AiProperties.API_KEY_VARIABLE);
         if (model == null || model.isBlank() || baseUrl == null || baseUrl.isBlank()) {
             return Optional.empty();
@@ -346,9 +337,7 @@ public final class AiService {
         if (requireKey && (key == null || key.isBlank())) {
             return Optional.empty();
         }
-        boolean override = hasLegacyVariables(values);
-        return Optional.of(new EffectiveConfig(
-                model, baseUrl, key, override, override ? "LEGACY" : "DEPLOYMENT", null, null, null, null, type));
+        return Optional.of(new EffectiveConfig(model, baseUrl, key, true, "LEGACY", null, null, null, null, type));
     }
 
     private record CatalogCandidate(Provider provider, Model model, String key, Preference preference) {
@@ -378,12 +367,10 @@ public final class AiService {
             providers.put(provider.id(), provider);
         }
         return catalog.listModels(null, type).stream()
-                .filter(model -> model.enabled() && properties.allowsModel(model.modelName()))
+                .filter(Model::enabled)
                 .filter(model -> {
                     Provider provider = providers.get(model.providerId());
-                    return provider != null
-                            && provider.enabled()
-                            && properties.allowsCatalogBaseUrl(provider.baseUrl());
+                    return provider != null && provider.enabled() && properties.isValidBaseUrl(provider.baseUrl());
                 })
                 .filter(model -> {
                     Preference preference = preferences.get(model.id());

@@ -277,7 +277,7 @@ export function StagesSection(props: {
 
   return (
     <>
-      <Typography.Title level={4}>{t('pipelines.timeline')}</Typography.Title>
+      <h3 className="lp-section-title">{t('pipelines.timeline')}</h3>
       {timeline.length ? <Timeline items={timeline} /> : <Empty />}
     </>
   );

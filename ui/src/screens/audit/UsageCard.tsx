@@ -1,7 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Descriptions, Empty, Segmented, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isFailure, readUsage, type Failure, type UsageDay, type UsageView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -37,12 +37,15 @@ export function UsageCard(props: { report: Reporter }) {
     void load(days);
   }, [days, load]);
 
-  const columns: TableProps<UsageDay>['columns'] = [
-    { title: t('usage.day'), dataIndex: 'day', key: 'day' },
-    { title: t('usage.builds'), dataIndex: 'builds', key: 'builds', width: 110 },
-    { title: t('usage.transfers'), dataIndex: 'transfers', key: 'transfers', width: 110 },
-    { title: t('usage.alerts'), dataIndex: 'alerts', key: 'alerts', width: 110 },
-  ];
+  const columns: TableProps<UsageDay>['columns'] = useMemo(
+    () => [
+      { title: t('usage.day'), dataIndex: 'day', key: 'day' },
+      { title: t('usage.builds'), dataIndex: 'builds', key: 'builds', width: 110 },
+      { title: t('usage.transfers'), dataIndex: 'transfers', key: 'transfers', width: 110 },
+      { title: t('usage.alerts'), dataIndex: 'alerts', key: 'alerts', width: 110 },
+    ],
+    [t],
+  );
 
   return (
     <Card

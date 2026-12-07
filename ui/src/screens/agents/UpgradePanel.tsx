@@ -1,7 +1,7 @@
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Button, Flex, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   agentUpgradeTarget,
   isFailure,
@@ -95,29 +95,37 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
     await load();
   };
 
-  const columns: TableProps<AgentUpgrade>['columns'] = [
-    { title: t('system.agentUpgrade.from'), dataIndex: 'fromVersion', key: 'fromVersion' },
-    { title: t('system.agentUpgrade.to'), dataIndex: 'toVersion', key: 'toVersion' },
-    {
-      title: t('common.status'),
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: string) => (
-        <EnumTag
-          domain="upgradeStatus"
-          value={status}
-          color={status === 'SUCCEEDED' ? 'green' : status === 'FAILED' ? 'red' : 'blue'}
-        />
-      ),
-    },
-    { title: t('system.agentUpgrade.detail'), dataIndex: 'detail', key: 'detail', ellipsis: true },
-    {
-      title: t('system.agentUpgrade.updated'),
-      dataIndex: 'updatedAtEpochMillis',
-      key: 'updatedAt',
-      render: (at: string) => when(at),
-    },
-  ];
+  const columns: TableProps<AgentUpgrade>['columns'] = useMemo(
+    () => [
+      { title: t('system.agentUpgrade.from'), dataIndex: 'fromVersion', key: 'fromVersion' },
+      { title: t('system.agentUpgrade.to'), dataIndex: 'toVersion', key: 'toVersion' },
+      {
+        title: t('common.status'),
+        dataIndex: 'status',
+        key: 'status',
+        render: (status: string) => (
+          <EnumTag
+            domain="upgradeStatus"
+            value={status}
+            color={status === 'SUCCEEDED' ? 'green' : status === 'FAILED' ? 'red' : 'blue'}
+          />
+        ),
+      },
+      {
+        title: t('system.agentUpgrade.detail'),
+        dataIndex: 'detail',
+        key: 'detail',
+        ellipsis: true,
+      },
+      {
+        title: t('system.agentUpgrade.updated'),
+        dataIndex: 'updatedAtEpochMillis',
+        key: 'updatedAt',
+        render: (at: string) => when(at),
+      },
+    ],
+    [t, when],
+  );
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>

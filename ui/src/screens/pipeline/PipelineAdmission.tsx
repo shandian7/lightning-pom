@@ -14,7 +14,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   admitPipelineQueueItem,
@@ -160,76 +160,79 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
     void refresh();
   }, [refresh, tenantId, state, current, size]);
 
-  const columns = [
-    {
-      // The readable lead - what the entry is about. The queue spans every tenant, so a uuid first tells
-      // the operator nothing they can act on.
-      title: t('pipelines.admission.object'),
-      key: 'object',
-      render: (_: unknown, row: PipelineQueueItemView) => (
-        <Space orientation="vertical" size={4}>
-          <Typography.Text strong>{row.concurrencyKey}</Typography.Text>
-          <Tag color={statusColor(row.state)}>{t(queueStateKey(row.state))}</Tag>
-        </Space>
-      ),
-    },
-    {
-      title: t('pipelines.admission.id'),
-      dataIndex: 'id',
-      key: 'id',
-      width: 130,
-      render: (value: string) => <IdentifierText id={value} copyable />,
-    },
-    {
-      title: t('pipelines.admission.tenant'),
-      dataIndex: 'tenantId',
-      key: 'tenantId',
-      width: 160,
-      render: (value: string, row: PipelineQueueItemView) => (
-        <IdentifierText id={value} label={row.tenantName} copyable />
-      ),
-    },
-    {
-      title: t('pipelines.admission.subject'),
-      key: 'subject',
-      render: (_: unknown, row: PipelineQueueItemView) => (
-        <Space orientation="vertical" size={0}>
-          <span>{row.subjectType}</span>
-          {idCell(row.subjectId)}
-        </Space>
-      ),
-    },
-    {
-      title: t('pipelines.admission.run'),
-      key: 'run',
-      render: (_: unknown, row: PipelineQueueItemView) => idCell(row.runId),
-    },
-    {
-      title: t('pipelines.admission.priority'),
-      dataIndex: 'priority',
-      key: 'priority',
-    },
-    {
-      title: t('pipelines.admission.wait'),
-      key: 'wait',
-      render: (_: unknown, row: PipelineQueueItemView) => formatDuration(row.waitMillis),
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_: unknown, row: PipelineQueueItemView) =>
-        row.state === 'WAITING' || row.state === 'CLAIMED' ? (
-          <Space wrap>
-            <Button type="primary" onClick={() => setAction({ item: row, action: 'admit' })}>
-              {t('pipelines.admission.admit')}
-            </Button>
-            <Button danger onClick={() => setAction({ item: row, action: 'expire' })}>
-              {t('pipelines.admission.expire')}
-            </Button>
+  const columns = useMemo(
+    () => [
+      {
+        // The readable lead - what the entry is about. The queue spans every tenant, so a uuid first tells
+        // the operator nothing they can act on.
+        title: t('pipelines.admission.object'),
+        key: 'object',
+        render: (_: unknown, row: PipelineQueueItemView) => (
+          <Space orientation="vertical" size={4}>
+            <Typography.Text strong>{row.concurrencyKey}</Typography.Text>
+            <Tag color={statusColor(row.state)}>{t(queueStateKey(row.state))}</Tag>
           </Space>
-        ) : null,
-    },
-  ];
+        ),
+      },
+      {
+        title: t('pipelines.admission.id'),
+        dataIndex: 'id',
+        key: 'id',
+        width: 130,
+        render: (value: string) => <IdentifierText id={value} copyable />,
+      },
+      {
+        title: t('pipelines.admission.tenant'),
+        dataIndex: 'tenantId',
+        key: 'tenantId',
+        width: 160,
+        render: (value: string, row: PipelineQueueItemView) => (
+          <IdentifierText id={value} label={row.tenantName} copyable />
+        ),
+      },
+      {
+        title: t('pipelines.admission.subject'),
+        key: 'subject',
+        render: (_: unknown, row: PipelineQueueItemView) => (
+          <Space orientation="vertical" size={0}>
+            <span>{row.subjectType}</span>
+            {idCell(row.subjectId)}
+          </Space>
+        ),
+      },
+      {
+        title: t('pipelines.admission.run'),
+        key: 'run',
+        render: (_: unknown, row: PipelineQueueItemView) => idCell(row.runId),
+      },
+      {
+        title: t('pipelines.admission.priority'),
+        dataIndex: 'priority',
+        key: 'priority',
+      },
+      {
+        title: t('pipelines.admission.wait'),
+        key: 'wait',
+        render: (_: unknown, row: PipelineQueueItemView) => formatDuration(row.waitMillis),
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_: unknown, row: PipelineQueueItemView) =>
+          row.state === 'WAITING' || row.state === 'CLAIMED' ? (
+            <Space wrap>
+              <Button type="primary" onClick={() => setAction({ item: row, action: 'admit' })}>
+                {t('pipelines.admission.admit')}
+              </Button>
+              <Button danger onClick={() => setAction({ item: row, action: 'expire' })}>
+                {t('pipelines.admission.expire')}
+              </Button>
+            </Space>
+          ) : null,
+      },
+    ],
+    [t, statusColor, queueStateKey, idCell, formatDuration, setAction],
+  );
 
   return (
     <Card title={t('pipelines.admission.queueTitle')}>
@@ -414,58 +417,61 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
     void refresh();
   }, [refresh, current, size]);
 
-  const columns = [
-    {
-      title: t('pipelines.admission.scope'),
-      dataIndex: 'scope',
-      key: 'scope',
-      render: (scope: string) => <EnumTag domain="admissionScope" value={scope} />,
-    },
-    {
-      title: t('pipelines.admission.scopeKey'),
-      dataIndex: 'scopeKey',
-      key: 'scopeKey',
-      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
-    },
-    {
-      // A policy may be global, so this tenant is often absent; when it is present the id stands alone as a
-      // handle rather than being wrapped in a name this view does not carry.
-      title: t('pipelines.admission.tenant'),
-      dataIndex: 'tenantId',
-      key: 'tenantId',
-      width: 160,
-      render: (value: string | null) => (
-        <>{value === null ? '—' : <IdentifierText id={value} copyable />}</>
-      ),
-    },
-    {
-      title: t('pipelines.admission.maxActiveRuns'),
-      dataIndex: 'maxActiveRuns',
-      key: 'maxActiveRuns',
-    },
-    {
-      title: t('pipelines.admission.maxActiveStages'),
-      dataIndex: 'maxActiveStages',
-      key: 'maxActiveStages',
-    },
-    {
-      title: t('pipelines.admission.weight'),
-      dataIndex: 'weight',
-      key: 'weight',
-    },
-    {
-      title: t('pipelines.admission.version'),
-      dataIndex: 'version',
-      key: 'version',
-    },
-    {
-      title: t('common.actions'),
-      key: 'actions',
-      render: (_: unknown, row: PipelineConcurrencyPolicyView) => (
-        <Button onClick={() => setEditing(row)}>{t('pipelines.admission.edit')}</Button>
-      ),
-    },
-  ];
+  const columns = useMemo(
+    () => [
+      {
+        title: t('pipelines.admission.scope'),
+        dataIndex: 'scope',
+        key: 'scope',
+        render: (scope: string) => <EnumTag domain="admissionScope" value={scope} />,
+      },
+      {
+        title: t('pipelines.admission.scopeKey'),
+        dataIndex: 'scopeKey',
+        key: 'scopeKey',
+        render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+      },
+      {
+        // A policy may be global, so this tenant is often absent; when it is present the id stands alone as a
+        // handle rather than being wrapped in a name this view does not carry.
+        title: t('pipelines.admission.tenant'),
+        dataIndex: 'tenantId',
+        key: 'tenantId',
+        width: 160,
+        render: (value: string | null) => (
+          <>{value === null ? '—' : <IdentifierText id={value} copyable />}</>
+        ),
+      },
+      {
+        title: t('pipelines.admission.maxActiveRuns'),
+        dataIndex: 'maxActiveRuns',
+        key: 'maxActiveRuns',
+      },
+      {
+        title: t('pipelines.admission.maxActiveStages'),
+        dataIndex: 'maxActiveStages',
+        key: 'maxActiveStages',
+      },
+      {
+        title: t('pipelines.admission.weight'),
+        dataIndex: 'weight',
+        key: 'weight',
+      },
+      {
+        title: t('pipelines.admission.version'),
+        dataIndex: 'version',
+        key: 'version',
+      },
+      {
+        title: t('common.actions'),
+        key: 'actions',
+        render: (_: unknown, row: PipelineConcurrencyPolicyView) => (
+          <Button onClick={() => setEditing(row)}>{t('pipelines.admission.edit')}</Button>
+        ),
+      },
+    ],
+    [t, setEditing],
+  );
 
   return (
     <Card title={t('pipelines.admission.limitsTitle')}>
@@ -527,7 +533,7 @@ export function PipelineAdmission(props: { report: Reporter; onBack: () => void 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
       <Space wrap>
-        <Typography.Title level={3}>{t('pipelines.admission.title')}</Typography.Title>
+        <h2 className="lp-detail-title">{t('pipelines.admission.title')}</h2>
         <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={props.onBack}>
           {t('pipelines.admission.back')}
         </Button>

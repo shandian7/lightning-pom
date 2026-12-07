@@ -1,4 +1,4 @@
-import { Button, Empty, Tag, Typography } from 'antd';
+import { Button, Empty, Tag } from 'antd';
 import type { PipelineArtifactView } from '../../../api/api';
 import { ReadableTable } from '../../../components/ReadableTable';
 import { t } from '../../../i18n/i18n';
@@ -10,9 +10,9 @@ export function ArtifactsSection(props: {
 }) {
   return (
     <>
-      <Typography.Title level={4} id="pipeline-artifacts">
+      <h3 className="lp-section-title" id="pipeline-artifacts">
         {t('pipelines.artifacts')}
-      </Typography.Title>
+      </h3>
       <ReadableTable
         rowKey="id"
         reading={props.artifacts}

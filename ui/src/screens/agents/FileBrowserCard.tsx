@@ -1,7 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Empty, Modal, Select, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   browseAgentFiles,
   isFailure,
@@ -148,83 +148,92 @@ export function FileBrowserCard(props: {
     [noteReadFailure, props.agent.id, rootId],
   );
 
-  const open = async (entry: FileEntry) => {
-    if (rootId === null) {
-      return;
-    }
-    if (entry.directory) {
-      void loadPath(rootId, entry.path);
-      return;
-    }
-    await openText(entry);
-  };
+  const open = useCallback(
+    async (entry: FileEntry) => {
+      if (rootId === null) {
+        return;
+      }
+      if (entry.directory) {
+        void loadPath(rootId, entry.path);
+        return;
+      }
+      await openText(entry);
+    },
+    [rootId, loadPath, openText],
+  );
 
-  const download = async (entry: FileEntry) => {
-    if (rootId === null) {
-      return;
-    }
-    setDownloadingPath(entry.path);
-    const answer = await pullFile(props.agent.id, rootId, entry.path);
-    setDownloadingPath(null);
-    if (isFailure(answer)) {
-      downloadReporter.current(answer);
-      return;
-    }
-    downloadReporter.current(null);
-    const url = URL.createObjectURL(answer.blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = answer.filename;
-    link.click();
-    // Revoke on the next tick: revoking synchronously can cancel the download before the browser has
-    // taken the object URL, which loses the file on some engines.
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
-  };
+  const download = useCallback(
+    async (entry: FileEntry) => {
+      if (rootId === null) {
+        return;
+      }
+      setDownloadingPath(entry.path);
+      const answer = await pullFile(props.agent.id, rootId, entry.path);
+      setDownloadingPath(null);
+      if (isFailure(answer)) {
+        downloadReporter.current(answer);
+        return;
+      }
+      downloadReporter.current(null);
+      const url = URL.createObjectURL(answer.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = answer.filename;
+      link.click();
+      // Revoke on the next tick: revoking synchronously can cancel the download before the browser has
+      // taken the object URL, which loses the file on some engines.
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    },
+    [rootId, props.agent.id],
+  );
 
-  const columns: TableProps<FileEntry>['columns'] = [
-    {
-      title: t('files.name'),
-      key: 'name',
-      render: (_, entry) => (
-        <Button
-          type="link"
-          size="small"
-          loading={openingPath === entry.path}
-          onClick={() => void open(entry)}
-        >
-          {entry.directory ? `${entry.name}/` : entry.name}
-        </Button>
-      ),
-    },
-    {
-      title: t('files.size'),
-      key: 'size',
-      width: 120,
-      render: (_, entry) => (entry.directory ? '—' : humanSize(entry.sizeBytes)),
-    },
-    {
-      title: t('files.modified'),
-      key: 'modified',
-      width: 190,
-      render: (_, entry) => when(entry.modifiedAtEpochMillis),
-    },
-    {
-      title: t('common.actions'),
-      key: 'download',
-      width: 90,
-      render: (_, entry) =>
-        entry.directory ? null : (
+  const columns: TableProps<FileEntry>['columns'] = useMemo(
+    () => [
+      {
+        title: t('files.name'),
+        key: 'name',
+        render: (_, entry) => (
           <Button
+            type="link"
             size="small"
-            loading={downloadingPath === entry.path}
-            disabled={downloadingPath !== null && downloadingPath !== entry.path}
-            onClick={() => void download(entry)}
+            loading={openingPath === entry.path}
+            onClick={() => void open(entry)}
           >
-            {t('files.download')}
+            {entry.directory ? `${entry.name}/` : entry.name}
           </Button>
         ),
-    },
-  ];
+      },
+      {
+        title: t('files.size'),
+        key: 'size',
+        width: 120,
+        render: (_, entry) => (entry.directory ? '—' : humanSize(entry.sizeBytes)),
+      },
+      {
+        title: t('files.modified'),
+        key: 'modified',
+        width: 190,
+        render: (_, entry) => when(entry.modifiedAtEpochMillis),
+      },
+      {
+        title: t('common.actions'),
+        key: 'download',
+        width: 90,
+        render: (_, entry) =>
+          entry.directory ? null : (
+            <Button
+              size="small"
+              loading={downloadingPath === entry.path}
+              disabled={downloadingPath !== null && downloadingPath !== entry.path}
+              onClick={() => void download(entry)}
+            >
+              {t('files.download')}
+            </Button>
+          ),
+      },
+    ],
+    [t, openingPath, open, humanSize, when, downloadingPath, download],
+  );
 
   const segments = path === '' ? [] : path.split('/');
 

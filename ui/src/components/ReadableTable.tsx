@@ -60,6 +60,11 @@ export function ReadableTable<T extends object>(
     loading?: boolean;
     unreadText?: ReactNode;
     emptyText: ReactNode;
+    /**
+     * Must be a stable reference - a module-level constant or a `useMemo`. Every derivation below
+     * (declared/byId/order/visible/effectiveColumns) keys on this identity, so an array rebuilt per
+     * render defeats the whole chain and hands antd a fresh table each poll tick.
+     */
     columns: TableProps<T>['columns'];
     /** Stable id for the persisted preferences; defaults to the declared column ids. */
     tableId?: string;

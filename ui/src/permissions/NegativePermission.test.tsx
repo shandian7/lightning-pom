@@ -215,14 +215,14 @@ describe('the console menu under a narrow snapshot', () => {
 
     expect(screen.getByText('首页')).toBeTruthy();
     expect(screen.getByText('脚本库')).toBeTruthy();
-    expect(screen.getByText('资产')).toBeTruthy();
+    expect(screen.getByText('SSH 资产')).toBeTruthy();
     // The withheld pages are absent, not disabled.
-    expect(screen.queryByText('机器')).toBeNull();
-    expect(screen.queryByText('构建')).toBeNull();
+    expect(screen.queryByText('Agent 节点')).toBeNull();
+    expect(screen.queryByText('构建任务')).toBeNull();
     expect(screen.queryByText('审计与运维')).toBeNull();
     expect(screen.queryByText('租户与成员')).toBeNull();
     // platformAdmin is false, so the system page is absent too.
-    expect(screen.queryByText('系统')).toBeNull();
+    expect(screen.queryByText('系统设置')).toBeNull();
     expect(screen.queryByText('我的账号')).toBeNull();
   });
 
@@ -234,7 +234,7 @@ describe('the console menu under a narrow snapshot', () => {
     });
     render(<ConsoleMenu selected="home" onSelect={() => {}} visible={visible(snapshot)} />);
 
-    expect(screen.getByText('系统')).toBeTruthy();
+    expect(screen.getByText('系统设置')).toBeTruthy();
     expect(screen.getByText('镜像仓库')).toBeTruthy();
     // The account entry no longer lives in the menu - it is pinned to the rail's bottom band.
   });

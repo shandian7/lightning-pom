@@ -28,6 +28,7 @@ import { useHashRoute } from '../hooks/useHashRoute';
 import { ReadStamp, useLiveRefresh } from '../hooks/useLiveRefresh';
 import { BODY_STYLE } from './scripts/constants';
 import { ScriptDetail, scriptSectionOf } from './scripts/ScriptDetail';
+import { ScreenHead } from '../components/ScreenHead';
 import { ScriptForm, type ScriptFormValues } from './scripts/ScriptForm';
 import { PieChart } from '../components/charts/HomeCharts';
 
@@ -194,33 +195,37 @@ export function ScriptsScreen(props: { report: Reporter }) {
   if (detailId !== null) {
     const initialScript = scripts?.records.find((script) => script.id === detailId) ?? null;
     return (
-      <ScriptDetail
-        scriptId={detailId}
-        initialScript={initialScript}
-        section={scriptSectionOf(segments[2])}
-        autoOpenRunId={segments[2] === 'history' ? (segments[3] ?? null) : null}
-        onOpenRun={(runId) => navigate(`${detailId}/history/${runId}`, true)}
-        onCloseRun={() => navigate(`${detailId}/history`, true)}
-        onSection={(next) => {
-          navigate(`${detailId}/${next}`, true);
-          scrollToTop();
-        }}
-        onBack={() => {
-          setListEpoch((value) => value + 1);
-          navigate('');
-          scrollToTop();
-        }}
-        onListChanged={() => {
-          setListEpoch((value) => value + 1);
-          void refresh();
-        }}
-        report={props.report}
-      />
+      <>
+        <ScreenHead code="shell.code.scripts" title="nav.scripts" />
+        <ScriptDetail
+          scriptId={detailId}
+          initialScript={initialScript}
+          section={scriptSectionOf(segments[2])}
+          autoOpenRunId={segments[2] === 'history' ? (segments[3] ?? null) : null}
+          onOpenRun={(runId) => navigate(`${detailId}/history/${runId}`, true)}
+          onCloseRun={() => navigate(`${detailId}/history`, true)}
+          onSection={(next) => {
+            navigate(`${detailId}/${next}`, true);
+            scrollToTop();
+          }}
+          onBack={() => {
+            setListEpoch((value) => value + 1);
+            navigate('');
+            scrollToTop();
+          }}
+          onListChanged={() => {
+            setListEpoch((value) => value + 1);
+            void refresh();
+          }}
+          report={props.report}
+        />
+      </>
     );
   }
 
   return (
     <>
+      <ScreenHead code="shell.code.scripts" title="nav.scripts" />
       <Card title={t('scripts.charts.title')}>
         <PieChart rows={kindRows} ariaLabel={t('scripts.charts.kind')} height={220} />
       </Card>

@@ -24,7 +24,9 @@ export function useRailStatus(): RailStatus {
 
   useEffect(() => {
     let cancelled = false;
-    const read = async () => {
+    // The two probes share no state and both fail quietly, so they run in parallel: a slow event
+    // page no longer delays the upgrade dot by one RTT on every pass.
+    const readEvents = async () => {
       try {
         const events = await listAlertEvents(null, 1, EVENT_PROBE_SIZE);
         if (!cancelled && !isFailure(events)) {
@@ -38,6 +40,8 @@ export function useRailStatus(): RailStatus {
       } catch {
         // Quiet by design; the next pass tries again.
       }
+    };
+    const readUpgrades = async () => {
       try {
         const upgrades = await listOpsUpgrades();
         if (!cancelled && !isFailure(upgrades)) {
@@ -49,6 +53,9 @@ export function useRailStatus(): RailStatus {
       } catch {
         // Same bargain as the event probe.
       }
+    };
+    const read = async () => {
+      await Promise.all([readEvents(), readUpgrades()]);
     };
     // The dots are ambient awareness, not first paint: let the screen's own reads go first, then probe,
     // then keep the slow clock.

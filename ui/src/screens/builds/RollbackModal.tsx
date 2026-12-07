@@ -1,6 +1,6 @@
 import { Alert, Button, Checkbox, Input, Modal, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isFailure,
   listBuildReleaseRollbacks,
@@ -108,39 +108,42 @@ export function RollbackModal(props: {
     props.onDone();
   }, [echo, loadHistory, onWriteFailure, props, ready, selected]);
 
-  const columns: TableProps<BuildReleaseRollbackView>['columns'] = [
-    {
-      title: t('builds.rollback.requestedAt'),
-      dataIndex: 'requestedAtEpochMillis',
-      key: 'requestedAt',
-      render: (value: string) => when(value),
-    },
-    {
-      title: t('builds.rollback.status'),
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: BuildReleaseRollbackView['status']) => (
-        <Tag color={ROLLBACK_STATUS_COLOR[status]}>
-          {t(`builds.releaseStatus.${status}` as MessageKey)}
-        </Tag>
-      ),
-    },
-    {
-      title: t('builds.rollback.counts'),
-      key: 'counts',
-      render: (_: unknown, row: BuildReleaseRollbackView) =>
-        t('builds.rollback.countsValue', {
-          succeeded: row.succeededCount,
-          failed: row.failedCount,
-        }),
-    },
-    {
-      title: t('builds.rollback.finishedAt'),
-      dataIndex: 'finishedAtEpochMillis',
-      key: 'finishedAt',
-      render: (value: string | null) => (value === null ? '—' : when(value)),
-    },
-  ];
+  const columns: TableProps<BuildReleaseRollbackView>['columns'] = useMemo(
+    () => [
+      {
+        title: t('builds.rollback.requestedAt'),
+        dataIndex: 'requestedAtEpochMillis',
+        key: 'requestedAt',
+        render: (value: string) => when(value),
+      },
+      {
+        title: t('builds.rollback.status'),
+        dataIndex: 'status',
+        key: 'status',
+        render: (status: BuildReleaseRollbackView['status']) => (
+          <Tag color={ROLLBACK_STATUS_COLOR[status]}>
+            {t(`builds.releaseStatus.${status}` as MessageKey)}
+          </Tag>
+        ),
+      },
+      {
+        title: t('builds.rollback.counts'),
+        key: 'counts',
+        render: (_: unknown, row: BuildReleaseRollbackView) =>
+          t('builds.rollback.countsValue', {
+            succeeded: row.succeededCount,
+            failed: row.failedCount,
+          }),
+      },
+      {
+        title: t('builds.rollback.finishedAt'),
+        dataIndex: 'finishedAtEpochMillis',
+        key: 'finishedAt',
+        render: (value: string | null) => (value === null ? '—' : when(value)),
+      },
+    ],
+    [t, when, ROLLBACK_STATUS_COLOR],
+  );
 
   return (
     <Modal

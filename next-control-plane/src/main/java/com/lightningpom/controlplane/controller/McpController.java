@@ -7,6 +7,7 @@ import com.lightningpom.controlplane.mcp.McpTokenFilter;
 import com.lightningpom.controlplane.mcp.McpToolRegistry;
 import com.lightningpom.controlplane.mcp.McpWriteToolRegistry;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.system.InstalledVersion;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -34,6 +36,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/mcp")
 public class McpController {
+
+    /** The jar this delivery is packaged as (the repackage appends {@code -exec}). */
+    private static final Pattern VERSIONED_JAR = Pattern.compile("next-control-plane-(.+?)(?:-exec)?\\.jar");
+
+    private static final String VERSION_FALLBACK = "dev";
 
     private final McpToolRegistry tools;
     private final McpWriteToolRegistry writes;
@@ -151,7 +158,13 @@ public class McpController {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("protocolVersion", "2025-06-18");
         result.put("capabilities", Map.of("tools", Map.of("listChanged", false)));
-        result.put("serverInfo", Map.of("name", "lightningpom", "version", "0.2.2"));
+        result.put(
+                "serverInfo",
+                Map.of(
+                        "name",
+                        "lightningpom",
+                        "version",
+                        InstalledVersion.current(McpController.class, VERSIONED_JAR, VERSION_FALLBACK)));
         return result;
     }
 }

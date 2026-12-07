@@ -19,6 +19,7 @@ const PRINCIPAL = {
   mfaEnrolled: false,
   mfaEnrollmentRequired: false,
   mfaVerifyRequired: false,
+  displayName: 'Lightning 操作员',
 };
 
 const OWED: Failure = {

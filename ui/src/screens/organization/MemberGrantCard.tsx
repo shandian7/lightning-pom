@@ -1,5 +1,7 @@
 import { Button, Card, Form, Input, Segmented, Select } from 'antd';
-import { TENANT_ROLES } from '../../api/api';
+import { useMemo } from 'react';
+import { TENANT_ROLES, type FormerMembers } from '../../api/api';
+import { MemberSelect } from '../../components/selectors/domainSelectors';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 
@@ -17,9 +19,19 @@ export type MemberGrantValues = {
 export function MemberGrantCard(props: {
   form: ReturnType<typeof Form.useForm<MemberGrantValues>>[0];
   acting: string | null;
+  former?: FormerMembers | null;
   onGrant: (values: MemberGrantValues) => void;
 }) {
   const grantMode = Form.useWatch('mode', props.form) ?? 'userId';
+  const formerOptions = useMemo(
+    () =>
+      (props.former?.members ?? []).map((member) => ({
+        value: member.id,
+        label: member.displayName?.trim() || member.loginName,
+        secondary: member.loginName,
+      })),
+    [props.former],
+  );
   return (
     <Card
       size="small"
@@ -55,7 +67,11 @@ export function MemberGrantCard(props: {
             label={t('org.members.id')}
             rules={[{ required: true, message: t('org.members.needUserId') }]}
           >
-            <Input placeholder={t('org.members.idFromRoster')} />
+            <MemberSelect
+              ariaLabel={t('org.members.id')}
+              placeholder={t('org.members.idFromRoster')}
+              initialOptions={formerOptions}
+            />
           </Form.Item>
         )}
         <Form.Item

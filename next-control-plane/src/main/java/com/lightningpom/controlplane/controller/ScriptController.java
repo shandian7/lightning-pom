@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.Uuids;
+import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.script.Script;
@@ -21,6 +22,7 @@ import com.lightningpom.core.usecase.UpdateScriptUseCase;
 import com.lightningpom.core.usecase.ViewCommandRunUseCase;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -64,6 +66,7 @@ public class ScriptController {
     private final RevokeScriptTriggerUseCase closeTrigger;
 
     private final Clock clock;
+    private final UserDirectory users;
 
     public ScriptController(
             CreateScriptUseCase create,
@@ -76,7 +79,8 @@ public class ScriptController {
             CreateScriptTriggerUseCase newTrigger,
             ListScriptTriggersUseCase triggerList,
             RevokeScriptTriggerUseCase closeTrigger,
-            Clock clock) {
+            Clock clock,
+            UserDirectory users) {
         this.create = create;
         this.read = read;
         this.update = update;
@@ -88,32 +92,42 @@ public class ScriptController {
         this.triggerList = triggerList;
         this.closeTrigger = closeTrigger;
         this.clock = clock;
+        this.users = users;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ScriptView create(@AuthenticationPrincipal Principal caller, @RequestBody ScriptRequest body) {
-        return ScriptView.of(create.create(
-                caller,
-                body.name(),
-                body.description(),
-                body.body(),
-                body.kind(),
-                body.defaultArgs(),
-                clock.instant()));
+        Script script = create.create(
+                caller, body.name(), body.description(), body.body(), body.kind(), body.defaultArgs(), clock.instant());
+        return ScriptView.of(script, namesOf(script));
     }
 
     @GetMapping
     public PageResult<ScriptView> list(
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "current", required = false) Integer current,
-            @RequestParam(name = "size", required = false) Integer size) {
-        return read.page(caller, PageRequest.of(current, size)).map(ScriptView::of);
+            @RequestParam(name = "size", required = false) Integer size,
+            @RequestParam(name = "q", required = false) String query) {
+        PageResult<Script> page = read.page(caller, query, PageRequest.of(current, size));
+        Map<String, String> names = users.namesOf(page.records().stream()
+                .<String>mapMulti((script, target) -> {
+                    target.accept(script.createdBy());
+                    target.accept(script.updatedBy());
+                })
+                .toList());
+        return page.map(script -> ScriptView.of(script, names));
     }
 
     @GetMapping("/{id}")
     public ScriptView find(@AuthenticationPrincipal Principal caller, @PathVariable UUID id) {
-        return ScriptView.of(read.find(caller, id));
+        Script script = read.find(caller, id);
+        return ScriptView.of(script, namesOf(script));
+    }
+
+    /** The readable names behind this script's two actor ids, in one read. */
+    private Map<String, String> namesOf(Script script) {
+        return users.namesOf(List.of(script.createdBy(), script.updatedBy()));
     }
 
     /**
@@ -124,7 +138,7 @@ public class ScriptController {
     @PutMapping("/{id}")
     public ScriptView update(
             @AuthenticationPrincipal Principal caller, @PathVariable UUID id, @RequestBody ScriptUpdateRequest body) {
-        return ScriptView.of(update.update(
+        Script script = update.update(
                 caller,
                 id,
                 body.name(),
@@ -133,7 +147,8 @@ public class ScriptController {
                 body.kind(),
                 body.defaultArgs(),
                 Instant.ofEpochMilli(body.expectedUpdatedAtEpochMillis()),
-                clock.instant()));
+                clock.instant());
+        return ScriptView.of(script, namesOf(script));
     }
 
     @DeleteMapping("/{id}")
@@ -254,6 +269,7 @@ public class ScriptController {
             String defaultArgs,
             long expectedUpdatedAtEpochMillis) {}
 
+    /** The readable names ride beside their ids; one is absent when no account answers, and the console keeps the id. */
     public record ScriptView(
             String id,
             String name,
@@ -263,10 +279,12 @@ public class ScriptController {
             String defaultArgs,
             long createdAtEpochMillis,
             String createdBy,
+            String createdByName,
             long updatedAtEpochMillis,
-            String updatedBy) {
+            String updatedBy,
+            String updatedByName) {
 
-        static ScriptView of(Script script) {
+        static ScriptView of(Script script, Map<String, String> names) {
             return new ScriptView(
                     script.id().toString(),
                     script.name(),
@@ -276,8 +294,10 @@ public class ScriptController {
                     script.defaultArgs(),
                     script.createdAt().toEpochMilli(),
                     script.createdBy(),
+                    names.get(script.createdBy()),
                     script.updatedAt().toEpochMilli(),
-                    script.updatedBy());
+                    script.updatedBy(),
+                    names.get(script.updatedBy()));
         }
     }
 

@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.controlplane.security.OperatorAuthenticationProvider;
+import com.lightningpom.controlplane.security.TenantSelfServePolicy;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
@@ -62,12 +63,14 @@ public class TenantController {
     private final ListFormerTenantMembersUseCase listFormerMembers;
     private final SecurityContextRepository securityContextRepository;
     private final SessionRegistry sessions;
+    private final TenantSelfServePolicy selfServe;
 
     private final Clock clock;
 
     public TenantController(
             CreateTenantUseCase createTenant,
             ListOwnTenantsUseCase listOwnTenants,
+            TenantSelfServePolicy selfServe,
             SelectTenantUseCase selectTenant,
             GrantMembershipUseCase grantMembership,
             RevokeMembershipUseCase revokeMembership,
@@ -78,6 +81,7 @@ public class TenantController {
             Clock clock) {
         this.createTenant = createTenant;
         this.listOwnTenants = listOwnTenants;
+        this.selfServe = selfServe;
         this.selectTenant = selectTenant;
         this.grantMembership = grantMembership;
         this.revokeMembership = revokeMembership;
@@ -101,9 +105,10 @@ public class TenantController {
     public PageResult<TenantOption> list(
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "current", required = false) Integer current,
-            @RequestParam(name = "size", required = false) Integer size) {
+            @RequestParam(name = "size", required = false) Integer size,
+            @RequestParam(name = "q", required = false) String query) {
         return listOwnTenants
-                .page(caller, PageRequest.of(current, size))
+                .page(caller, PageRequest.of(current, size), query == null ? "" : query.trim())
                 .map(listing -> TenantOption.of(listing, caller.tenant()));
     }
 
@@ -148,9 +153,21 @@ public class TenantController {
      */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public TenantView create(@AuthenticationPrincipal Principal caller, @RequestBody CreateTenantRequest body) {
+        // The self-service door checks its switch and ceiling before the use case runs; the platform channel
+        // ({@code /api/v1/platform/tenants}) founds tenants without either limit.
+        selfServe.assertAllowed(caller);
         TenantId created = createTenant.create(caller, body.displayName(), clock.instant());
         return new TenantView(created.toString(), List.of(Role.OWNER.name()), false);
     }
+
+    /** Whether the rail may offer tenant creation at all: switch on, ceiling unmet. */
+    @GetMapping(path = "/self-serve")
+    public TenantSelfServeView selfServe(@AuthenticationPrincipal Principal caller) {
+        TenantSelfServePolicy.SelfServeView view = selfServe.view(caller);
+        return new TenantSelfServeView(view.enabled(), view.maxCount(), view.tenantCount(), view.blocked());
+    }
+
+    public record TenantSelfServeView(boolean enabled, long maxCount, int tenantCount, boolean blocked) {}
 
     public record CreateTenantRequest(String displayName) {}
 

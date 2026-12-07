@@ -33,6 +33,7 @@
         "$.records:array",
         "$.records[].id:string",
         "$.records[].tenantId:string",
+        "$.records[].tenantName:null",
         "$.records[].subjectType:string",
         "$.records[].subjectId:string",
         "$.records[].runId:string",

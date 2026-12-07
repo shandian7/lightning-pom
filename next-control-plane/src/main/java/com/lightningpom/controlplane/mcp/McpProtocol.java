@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.mcp;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Map;
 
@@ -12,6 +13,11 @@ public final class McpProtocol {
 
     public record Error(int code, String message) {}
 
+    /**
+     * A JSON-RPC 2.0 response carries exactly one of {@code result} or {@code error}; the absent half is
+     * omitted rather than written as {@code null}.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Response(String jsonrpc, Object id, Object result, Error error) {
         public static Response ok(Object id, Object result) {
             return new Response("2.0", id, result, null);

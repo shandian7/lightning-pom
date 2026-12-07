@@ -22,9 +22,12 @@ public interface BuildConfigStore {
      * caller created ({@code created_by}); CUSTOM ids are configuration ids. The default slices
      * {@link #list} for adapters without a database.
      */
-    default PageResult<BuildConfig> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+    default PageResult<BuildConfig> page(
+            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
+        String needle = query == null ? null : query.toLowerCase();
         List<BuildConfig> visible = list(tenant).stream()
                 .filter(config -> scope.allows(config.id(), config.createdBy(), callerId))
+                .filter(config -> needle == null || config.name().toLowerCase().contains(needle))
                 .toList();
         int from = (int) Math.min(request.offset(), visible.size());
         int to = Math.min(from + request.size(), visible.size());

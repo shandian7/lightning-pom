@@ -40,4 +40,12 @@ public interface RoleWriteStore {
 
     /** Current members of one role, read before a change so their sessions can be evicted after it. */
     List<UUID> memberIds(TenantId tenant, UUID roleId);
+
+    /**
+     * Bumps the (tenant,user) permission-snapshot version after a role assignment changed what that person may
+     * do. Called inside the same unit of work as the change; stores without the version column are silent.
+     */
+    default void bumpPermissionVersion(TenantId tenant, UUID userId) {
+        // no storage for the version here
+    }
 }

@@ -1,6 +1,7 @@
 import { Button, Descriptions, Empty, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import type { BuildReleaseTargetView, BuildReleaseView } from '../../api/api';
+import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import { RELEASE_STATUS_COLOR } from './constants';
 import { t, type MessageKey } from '../../i18n/i18n';
@@ -18,6 +19,7 @@ export function releaseTargetColumns(
     {
       title: t('builds.release.root'),
       dataIndex: 'rootId',
+      render: (rootId: string) => <IdentifierText id={rootId} copyable />,
     },
     {
       title: t('builds.release.path'),

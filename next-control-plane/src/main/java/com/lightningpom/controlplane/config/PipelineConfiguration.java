@@ -13,6 +13,7 @@ import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.invite.CrossTenantInviteStore;
 import com.lightningpom.core.pipeline.PipelineAdmissionStore;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineChainEnqueuer;
@@ -36,6 +37,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
+import com.lightningpom.core.usecase.ManageCrossTenantInvitesUseCase;
 import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
 import com.lightningpom.core.usecase.ManagePipelineGrantsUseCase;
 import com.lightningpom.core.usecase.ManagePipelineQuotaUseCase;
@@ -50,6 +52,7 @@ import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.SimulatePipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
+import com.lightningpom.infra.jdbc.invite.JdbcCrossTenantInviteStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineAdmissionStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineApprovalStore;
 import com.lightningpom.infra.jdbc.pipeline.JdbcPipelineChainStore;
@@ -119,6 +122,25 @@ public class PipelineConfiguration {
     @Bean
     PipelineTemplateShareStore pipelineTemplateShareStore(JdbcTemplate jdbc) {
         return new JdbcPipelineTemplateShareStore(jdbc);
+    }
+
+    @Bean
+    CrossTenantInviteStore crossTenantInviteStore(JdbcTemplate jdbc) {
+        return new JdbcCrossTenantInviteStore(jdbc);
+    }
+
+    @Bean
+    ManageCrossTenantInvitesUseCase manageCrossTenantInvitesUseCase(
+            CrossTenantInviteStore invites,
+            ManagePipelineGrantsUseCase grants,
+            PipelineStore definitions,
+            PipelineTemplateShareStore shares,
+            PipelineTemplateStore templates,
+            PipelineFeatures features,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork) {
+        return new ManageCrossTenantInvitesUseCase(
+                invites, grants, definitions, shares, templates, features, audit, unitOfWork);
     }
 
     @Bean

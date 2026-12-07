@@ -62,8 +62,17 @@ class BundleSizeInventoryTest {
      * the per-screen empty/failure states became their own modules, each a lazy chunk. The growth sits in
      * those screen chunks; the vendor chunks are unchanged and the largest chunk is still the antd-vendor
      * pair, at 425,197 bytes.
+     *
+     * <p>3,200,000 -> 3,250,000 on 2026-12-06: measured 3,209,210 after the UX anti-pattern batch - the entity
+     * selectors and their per-domain wrappers became lazy chunks, the enum vocabulary joined both
+     * catalogues, and the created-by/updated-by columns render through IdentifierText. The vendor chunks are
+     * unchanged and the largest chunk is still the antd-vendor pair, at 428,443 bytes.
+     *
+     * <p>3,250,000 -> 3,350,000 on 2026-12-07: measured 3,281,240 after the lazy AI chat/model-settings screen
+     * and its SSE client. The growth sits in AiScreen and shared API/i18n data; vendor chunks are unchanged
+     * and the largest chunk remains the 428,443-byte antd-vendor pair.
      */
-    private static final long JS_CEILING = 3_200_000L;
+    private static final long JS_CEILING = 3_350_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before
@@ -87,8 +96,22 @@ class BundleSizeInventoryTest {
      * (605c990) tightened contrast, focus-visible rings and severity marks across the console's screens. The
      * split is three files - the 27,935-byte index sheet, the 3,939-byte terminal panel sheet and the 1,892-byte
      * shell sheet - still one-time downloads with the shell rather than per-screen chunks.
+     *
+     * <p>34,000 -> 45,500 on 2026-12-06: measured 44,783 in total - the 38,952-byte index sheet plus the
+     * 3,939-byte terminal panel and the 1,892-byte shell - after the gate rework landed: the split-screen
+     * panel, the orbital backdrop layers, the tenant line and its indicator chips, the switcher's search
+     * states and the self-serve door dimming all ride that same one-time download, and the hand-drawn
+     * isometric scene added no asset of its own. Still three sheets; no new CSS chunk appeared.
+     *
+     * <p>45,500 -> 48,000 on 2026-12-07: measured 47,688 bytes after the lazy AI chat/model-settings screen
+     * and its provider/model table joined the same one-time shell download. The split is still three sheets
+     * (index, terminal panel, shell); no new CSS chunk appeared.
+     *
+     * <p>48,000 -> 50,000 on 2026-12-07: measured 48,815 bytes after the chat answer gained Markdown
+     * headings, lists, blockquotes, tables and inline code. Still the same three sheets; the renderer itself
+     * is JavaScript in the lazy AiScreen chunk, not a new CSS chunk.
      */
-    private static final long CSS_CEILING = 34_000L;
+    private static final long CSS_CEILING = 50_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

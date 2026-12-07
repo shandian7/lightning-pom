@@ -653,6 +653,8 @@ export interface PipelineChainEventView {
   upstreamRunId: string;
   upstreamDefinitionId: string;
   downstreamDefinitionId: string;
+  /** Readable name when this tenant owns the downstream definition; null for a grant-based chain. */
+  downstreamPipelineName?: string | null;
   upstreamStatus: PipelineRunStatus;
   onStatus: PipelineChainOnStatus;
   state: PipelineChainEventState;
@@ -1281,8 +1283,14 @@ export type PipelineTemplateShareState = 'PENDING' | 'APPROVED' | 'REVOKED' | 'E
 export interface PipelineTemplateShareView {
   id: string;
   tenantId: string;
+  /** The owning tenant's registry name; null when no row answers. */
+  tenantName?: string | null;
   templateId: string;
+  /** Readable name of the shared template; null when the owner has no row this store can read. */
+  templateName?: string | null;
   granteeTenantId: string;
+  /** The recipient tenant's registry name; null when no row answers, and the id stays readable. */
+  granteeTenantName?: string | null;
   scopes: PipelineTemplateShareScope[];
   enabled: boolean;
   approved: boolean;
@@ -1367,8 +1375,12 @@ export interface PipelineGrantView {
   tenantId: string;
   direction: PipelineGrantDirection;
   counterpartyTenantId: string;
+  /** The counterparty's registry name, read for this existing grant; null when no row answers. */
+  counterpartyTenantName?: string | null;
   upstreamDefinitionId: string;
+  upstreamDefinitionName?: string | null;
   downstreamDefinitionId: string;
+  downstreamDefinitionName?: string | null;
   scopes: PipelineGrantScope[];
   enabled: boolean;
   approved: boolean;
@@ -1595,6 +1607,8 @@ export type PipelineConcurrencyScope = 'TENANT' | 'DEFINITION' | 'GLOBAL';
 export interface PipelineQueueItemView {
   id: string;
   tenantId: string;
+  /** The registry's name for `tenantId`; null when no row answers, so the id stays readable. */
+  tenantName?: string | null;
   subjectType: PipelineQueueSubjectType;
   subjectId: string;
   runId: string;

@@ -29,6 +29,9 @@ function canOpenSnapshot(snapshot: VisibilitySnapshot, tab: Tab): boolean {
   if (tab === 'system') {
     return snapshot.platformAdmin;
   }
+  if (tab === 'ai') {
+    return snapshot.platformAdmin || snapshot.menus?.includes(TAB_MENUS[tab]) === true;
+  }
   if (tab === 'pipelines') {
     return snapshot.platformAdmin || snapshot.menus?.includes(TAB_MENUS[tab]) === true;
   }

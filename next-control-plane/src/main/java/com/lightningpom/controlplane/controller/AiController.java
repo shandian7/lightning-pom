@@ -1,38 +1,176 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.controlplane.ai.AiCatalogService;
+import com.lightningpom.controlplane.ai.AiChatMessage;
 import com.lightningpom.controlplane.ai.AiService;
+import com.lightningpom.core.ai.AiCatalogStore.Model;
+import com.lightningpom.core.ai.AiCatalogStore.Provider;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-/**
- * The minimal model surface: one masked configuration read and one server-sent completion stream.
- *
- * <p>The request never carries a base URL or a model name. Those come from the tenant's own variables layered
- * over the deployment defaults, so a caller cannot turn this route into a general outbound HTTP proxy.
- */
+/** AI catalog administration, tenant credentials/preferences and the chat SSE boundary. */
 @RestController
 @RequestMapping("/api/v1/ai")
 public class AiController {
 
     static final int MAX_PROMPT_CHARS = 8_000;
+    static final int MAX_MESSAGES = 40;
+    static final int MAX_TOTAL_CHARS = 32_000;
 
     private final AiService service;
+    private final AiCatalogService catalog;
 
-    public AiController(AiService service) {
+    public AiController(AiService service, AiCatalogService catalog) {
         this.service = service;
+        this.catalog = catalog;
     }
 
+    public record AiConfigView(
+            String source,
+            UUID modelId,
+            UUID providerId,
+            String providerName,
+            String model,
+            String displayName,
+            String baseUrl,
+            String apiKeyMasked,
+            boolean tenantOverride,
+            boolean legacyVariablesPresent,
+            boolean chatAvailable,
+            boolean embeddingAvailable) {}
+
     @GetMapping("/config")
-    public AiService.ConfigView config(@AuthenticationPrincipal Principal caller) {
-        return service.config(caller);
+    public AiConfigView config(@AuthenticationPrincipal Principal caller) {
+        AiService.EffectiveConfig effective = service.effective(caller, null);
+        boolean legacy = service.legacyVariablesPresent(caller);
+        return new AiConfigView(
+                effective == null ? "NONE" : effective.source(),
+                effective == null ? null : effective.modelId(),
+                effective == null ? null : effective.providerId(),
+                effective == null ? null : effective.providerName(),
+                effective == null ? null : effective.model(),
+                effective == null ? null : effective.displayName(),
+                effective == null ? null : effective.baseUrl(),
+                effective == null ? "****" : mask(effective.apiKey()),
+                effective != null && effective.tenantOverride(),
+                legacy,
+                service.chatAvailable(caller),
+                service.embeddingAvailable(caller));
+    }
+
+    @GetMapping("/providers")
+    public List<AiCatalogService.ProviderView> providers(@AuthenticationPrincipal Principal caller) {
+        return catalog.providers(caller);
+    }
+
+    @PostMapping("/providers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AiCatalogService.ProviderView providerCreate(
+            @AuthenticationPrincipal Principal caller, @RequestBody AiProviderBody body) {
+        return catalog.providerView(caller, catalog.createProvider(caller, provider(body, null)));
+    }
+
+    @PutMapping("/providers/{id}")
+    public AiCatalogService.ProviderView providerUpdate(
+            @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody AiProviderBody body) {
+        return catalog.providerView(caller, catalog.updateProvider(caller, uuid(id), provider(body, uuid(id))));
+    }
+
+    @DeleteMapping("/providers/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void providerDelete(@AuthenticationPrincipal Principal caller, @PathVariable String id) {
+        catalog.deleteProvider(caller, uuid(id));
+    }
+
+    @PutMapping("/providers/sort")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void providerSort(@AuthenticationPrincipal Principal caller, @RequestBody AiSortBody body) {
+        catalog.sortProviders(caller, ids(body));
+    }
+
+    @PutMapping("/providers/{id}/credential")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void credentialPut(
+            @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody AiCredentialBody body) {
+        catalog.putCredential(caller, uuid(id), body == null ? null : body.apiKey());
+    }
+
+    @DeleteMapping("/providers/{id}/credential")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void credentialDelete(@AuthenticationPrincipal Principal caller, @PathVariable String id) {
+        catalog.deleteCredential(caller, uuid(id));
+    }
+
+    @PostMapping("/providers/{id}/check")
+    public AiService.CheckResult providerCheck(
+            @AuthenticationPrincipal Principal caller,
+            @PathVariable String id,
+            @RequestBody(required = false) AiCredentialBody body) {
+        return service.check(caller, uuid(id), body == null ? null : body.apiKey());
+    }
+
+    @GetMapping("/models")
+    public List<AiCatalogService.ModelView> models(
+            @AuthenticationPrincipal Principal caller,
+            @RequestParam(name = "providerId", required = false) String providerId,
+            @RequestParam(name = "type", required = false) String type) {
+        return catalog.models(caller, providerId == null || providerId.isBlank() ? null : uuid(providerId), type);
+    }
+
+    @PostMapping("/models")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AiCatalogService.ModelView modelCreate(
+            @AuthenticationPrincipal Principal caller, @RequestBody AiModelBody body) {
+        return catalog.modelView(caller, catalog.createModel(caller, model(body)));
+    }
+
+    @PutMapping("/models/{id}")
+    public AiCatalogService.ModelView modelUpdate(
+            @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody AiModelBody body) {
+        return catalog.modelView(caller, catalog.updateModel(caller, uuid(id), model(body)));
+    }
+
+    @DeleteMapping("/models/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void modelDelete(@AuthenticationPrincipal Principal caller, @PathVariable String id) {
+        catalog.deleteModel(caller, uuid(id));
+    }
+
+    @PutMapping("/models/sort")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void modelSort(@AuthenticationPrincipal Principal caller, @RequestBody AiSortBody body) {
+        if (body == null || body.providerId() == null || body.providerId().isBlank()) {
+            throw new IllegalArgumentException("providerId is required when sorting models");
+        }
+        catalog.sortModels(caller, ids(body), uuid(body.providerId()));
+    }
+
+    @PutMapping("/models/{id}/preference")
+    public AiCatalogService.ModelView preference(
+            @AuthenticationPrincipal Principal caller, @PathVariable String id, @RequestBody AiPreferenceBody body) {
+        if (body == null) {
+            throw new IllegalArgumentException("a preference body is required");
+        }
+        return catalog.preference(caller, uuid(id), body.enabled(), body.isDefault(), body.paramsOverride());
     }
 
     @PostMapping(
@@ -41,36 +179,213 @@ public class AiController {
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@AuthenticationPrincipal Principal caller, @RequestBody AiChatRequest body) {
         SseEmitter emitter = new SseEmitter(-1L);
-        String prompt = body == null ? null : body.prompt();
+        List<AiChatMessage> messages = messages(body);
+        String modelId = body == null ? null : body.modelId();
         boolean structured = body != null && Boolean.TRUE.equals(body.structured());
-        Thread.ofVirtual().start(() -> {
+        // Scoped values are not inherited by a new virtual thread. Carry the request's RBAC snapshot explicitly;
+        // otherwise a platform administrator loses the platform bypass and custom roles fall back to static grants.
+        var permissions = com.lightningpom.core.security.PermissionContext.current();
+        Runnable stream = () -> {
             try {
-                if (prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
-                    throw new IllegalArgumentException("a prompt is required and must be at most 8000 characters");
-                }
                 StringBuilder answer = new StringBuilder();
-                service.chat(caller, prompt, structured, fragment -> {
+                service.chat(caller, messages, modelId, structured, fragment -> {
                     answer.append(fragment);
                     send(emitter, "delta", fragment);
                 });
                 send(emitter, "done", structured ? answer.toString() : "OK");
                 emitter.complete();
-            } catch (IllegalArgumentException | IllegalStateException | AuthorizationException failure) {
-                send(emitter, "error", failure.getClass().getSimpleName());
+            } catch (StreamDisconnected _) {
+                // The browser stopped reading. The delta consumer has already closed the upstream line stream;
+                // there is nobody left to receive an error event, so completion is only local cleanup.
                 emitter.complete();
+            } catch (IllegalArgumentException
+                    | IllegalStateException
+                    | AuthorizationException
+                    | com.lightningpom.core.ai.AiCatalogException failure) {
+                sendTerminal(emitter, "error", category(failure));
+                emitter.complete();
+            } catch (RuntimeException failure) {
+                sendTerminal(emitter, "error", "UPSTREAM");
+                emitter.complete();
+            }
+        };
+        Thread.ofVirtual().start(() -> {
+            if (permissions == null) {
+                stream.run();
+            } else {
+                com.lightningpom.core.security.PermissionContext.runWith(permissions, stream);
             }
         });
         return emitter;
     }
 
-    private static void send(SseEmitter emitter, String name, String data) {
+    private static String category(RuntimeException failure) {
+        if (failure instanceof AuthorizationException) {
+            return "FORBIDDEN";
+        }
+        if (failure instanceof com.lightningpom.core.ai.AiCatalogException
+                || failure.getMessage() != null && failure.getMessage().contains("no usable AI model")) {
+            return "NO_MODEL";
+        }
+        String message =
+                failure.getMessage() == null ? "" : failure.getMessage().toLowerCase(java.util.Locale.ROOT);
+        if (message.contains("401") || message.contains("403")) {
+            return "AUTH";
+        }
+        if (message.contains("429") || message.contains("quota")) {
+            return "RATE_LIMIT";
+        }
+        if (message.contains("timeout") || message.contains("interrupted")) {
+            return "TIMEOUT";
+        }
+        return "INVALID_REQUEST";
+    }
+
+    private static List<AiChatMessage> messages(AiChatRequest body) {
+        if (body == null) {
+            throw new IllegalArgumentException("a chat request is required");
+        }
+        List<AiChatMessage> out = new ArrayList<>();
+        if (body.messages() != null) {
+            if (body.messages().size() > MAX_MESSAGES) {
+                throw new IllegalArgumentException("at most 40 messages are allowed");
+            }
+            int total = 0;
+            for (AiMessageInput message : body.messages()) {
+                if (message == null
+                        || message.role() == null
+                        || message.content() == null
+                        || !List.of("user", "assistant", "system").contains(message.role())) {
+                    throw new IllegalArgumentException("each message needs role user/assistant/system and content");
+                }
+                if (message.content().length() > MAX_PROMPT_CHARS) {
+                    throw new IllegalArgumentException("each message is at most 8000 characters");
+                }
+                total += message.content().length();
+                if (total > MAX_TOTAL_CHARS) {
+                    throw new IllegalArgumentException("messages total at most 32000 characters");
+                }
+                out.add(new AiChatMessage(message.role(), message.content()));
+            }
+        }
+        if (body.prompt() != null && !body.prompt().isBlank()) {
+            if (body.prompt().length() > MAX_PROMPT_CHARS) {
+                throw new IllegalArgumentException("a prompt is at most 8000 characters");
+            }
+            out.add(new AiChatMessage("user", body.prompt()));
+        }
+        if (out.isEmpty() || out.stream().noneMatch(message -> "user".equals(message.role()))) {
+            throw new IllegalArgumentException("at least one user message is required");
+        }
+        return List.copyOf(out);
+    }
+
+    private static Provider provider(AiProviderBody body, UUID id) {
+        if (body == null) {
+            throw new IllegalArgumentException("a provider body is required");
+        }
+        return new Provider(
+                id,
+                body.providerCode(),
+                body.name(),
+                body.logoKey(),
+                body.baseUrl(),
+                body.capabilities(),
+                body.sortOrder() == null ? 0 : body.sortOrder(),
+                body.enabled() == null || body.enabled(),
+                Instant.EPOCH,
+                Instant.EPOCH);
+    }
+
+    private static Model model(AiModelBody body) {
+        if (body == null) {
+            throw new IllegalArgumentException("a model body is required");
+        }
+        if (body.providerId() == null || body.providerId().isBlank()) {
+            throw new IllegalArgumentException("providerId is required");
+        }
+        return new Model(
+                null,
+                uuid(body.providerId()),
+                body.modelType(),
+                body.modelName(),
+                body.displayName(),
+                Map.of(),
+                Map.of(),
+                body.sortOrder() == null ? 0 : body.sortOrder(),
+                body.enabled() == null || body.enabled(),
+                Instant.EPOCH,
+                Instant.EPOCH);
+    }
+
+    private static List<UUID> ids(AiSortBody body) {
+        if (body == null || body.ids() == null) {
+            throw new IllegalArgumentException("ids are required");
+        }
+        return body.ids().stream().map(AiController::uuid).toList();
+    }
+
+    private static UUID uuid(String value) {
         try {
-            emitter.send(SseEmitter.event().name(name).data(data));
-        } catch (java.io.IOException _) {
-            // The client went away; the stream's own lifecycle ends here either way.
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("invalid UUID: " + value, failure);
         }
     }
 
-    /** The only caller-controlled part of a completion: the text, and whether to demand strict JSON. */
-    public record AiChatRequest(String prompt, Boolean structured) {}
+    private static String mask(String key) {
+        return key == null || key.length() <= 4 ? "****" : "****" + key.substring(key.length() - 4);
+    }
+
+    /** Signals a disconnected browser so the upstream model call can stop instead of continuing to bill tokens. */
+    private static final class StreamDisconnected extends RuntimeException {
+        StreamDisconnected() {
+            super("the AI event stream is no longer writable", null, false, false);
+        }
+    }
+
+    private static void send(SseEmitter emitter, String name, String data) {
+        try {
+            emitter.send(SseEmitter.event().name(name).data(data));
+        } catch (java.io.IOException | IllegalStateException _) {
+            throw new StreamDisconnected();
+        }
+    }
+
+    private static void sendTerminal(SseEmitter emitter, String name, String data) {
+        try {
+            send(emitter, name, data);
+        } catch (StreamDisconnected _) {
+            // The terminal event has no recipient after a disconnect.
+        }
+    }
+
+    public record AiProviderBody(
+            String providerCode,
+            String name,
+            String logoKey,
+            String baseUrl,
+            List<String> capabilities,
+            Integer sortOrder,
+            Boolean enabled) {}
+
+    public record AiModelBody(
+            String providerId,
+            String modelType,
+            String modelName,
+            String displayName,
+            Map<String, Object> defaultParams,
+            Map<String, Object> extData,
+            Integer sortOrder,
+            Boolean enabled) {}
+
+    public record AiCredentialBody(String apiKey) {}
+
+    public record AiPreferenceBody(Boolean enabled, Boolean isDefault, Map<String, Object> paramsOverride) {}
+
+    public record AiSortBody(List<String> ids, String providerId) {}
+
+    public record AiMessageInput(String role, String content) {}
+
+    public record AiChatRequest(String prompt, List<AiMessageInput> messages, String modelId, Boolean structured) {}
 }

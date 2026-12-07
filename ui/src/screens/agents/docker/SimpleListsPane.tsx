@@ -1,6 +1,6 @@
 import { ReadableTable } from '../../../components/ReadableTable';
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Space, Typography } from 'antd';
+import { Button, Space } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -12,7 +12,9 @@ import {
   type NetworkView,
   type VolumeView,
 } from '../../../api/api';
+import { EnumTag } from '../../../components/EnumTag';
 import type { Reporter } from '../../../components/FailureAlert';
+import { IdentifierText } from '../../../components/IdentifierText';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
@@ -77,16 +79,17 @@ export function SimpleListsPane(props: {
   const networkColumns: TableProps<NetworkView>['columns'] = [
     { title: t('docker.networks.name'), dataIndex: 'name', ellipsis: true },
     { title: t('docker.networks.driver'), dataIndex: 'driver', width: 140 },
-    { title: t('docker.networks.scope'), dataIndex: 'scope', width: 120 },
+    {
+      title: t('docker.networks.scope'),
+      dataIndex: 'scope',
+      width: 120,
+      render: (scope: string) => <EnumTag domain="networkScope" value={scope} />,
+    },
     {
       title: t('common.id'),
       dataIndex: 'id',
       ellipsis: true,
-      render: (id: string) => (
-        <Typography.Text code copyable={{ text: id }} style={{ fontSize: 'var(--lp-font-xs)' }}>
-          {id.slice(0, 12)}
-        </Typography.Text>
-      ),
+      render: (id: string) => <IdentifierText id={id} copyable />,
     },
   ];
 

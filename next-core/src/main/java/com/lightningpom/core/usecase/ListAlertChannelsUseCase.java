@@ -20,8 +20,9 @@ public final class ListAlertChannelsUseCase {
         this.channels = channels;
     }
 
-    public PageResult<AlertChannel> page(Principal caller, TenantId tenant, PageRequest request) {
+    public PageResult<AlertChannel> page(Principal caller, TenantId tenant, String query, PageRequest request) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
-        return channels.page(tenant, request);
+        String needle = query == null || query.isBlank() ? null : query.trim();
+        return channels.page(tenant, needle, request);
     }
 }

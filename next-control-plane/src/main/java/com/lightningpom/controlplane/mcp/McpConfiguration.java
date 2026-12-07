@@ -69,6 +69,11 @@ public class McpConfiguration {
     }
 
     @Bean
+    McpSessionStore mcpSessionStore() {
+        return new McpSessionStore();
+    }
+
+    @Bean
     McpWriteToolRegistry mcpWriteToolRegistry(
             DispatchCommandUseCase dispatch,
             WriteAgentFileUseCase files,

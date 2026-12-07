@@ -41,7 +41,7 @@ class JdbcAlertChannelStoreTest {
             assertEquals(1, read.config().keyVersion());
             assertTrue(read.enabled());
             assertEquals(AT, read.updatedAt());
-            assertEquals(1, store.page(TENANT, PageRequest.of(1, 20)).total());
+            assertEquals(1, store.page(TENANT, null, PageRequest.of(1, 20)).total());
             assertTrue(store.find(new TenantId(UUID.randomUUID()), channel.id()).isEmpty());
         }
     }
@@ -58,8 +58,8 @@ class JdbcAlertChannelStoreTest {
 
             TenantId other = new TenantId(UUID.randomUUID());
             store.create(channel(other, "ops-webhook", "sealed-3"));
-            assertEquals(1, store.page(TENANT, PageRequest.of(1, 20)).total());
-            assertEquals(1, store.page(other, PageRequest.of(1, 20)).total());
+            assertEquals(1, store.page(TENANT, null, PageRequest.of(1, 20)).total());
+            assertEquals(1, store.page(other, null, PageRequest.of(1, 20)).total());
         }
     }
 
@@ -105,13 +105,13 @@ class JdbcAlertChannelStoreTest {
             store.create(channel(TENANT, "a-channel", "sealed-a"));
             store.create(channel(TENANT, "c-channel", "sealed-c"));
 
-            var first = store.page(TENANT, PageRequest.of(1, 2));
+            var first = store.page(TENANT, null, PageRequest.of(1, 2));
             assertEquals(3, first.total());
             assertEquals(2, first.pages());
             assertEquals(
                     List.of("a-channel", "b-channel"),
                     first.records().stream().map(AlertChannel::name).toList());
-            var second = store.page(TENANT, PageRequest.of(2, 2));
+            var second = store.page(TENANT, null, PageRequest.of(2, 2));
             assertEquals(1, second.records().size());
             assertEquals("c-channel", second.records().getFirst().name());
         }

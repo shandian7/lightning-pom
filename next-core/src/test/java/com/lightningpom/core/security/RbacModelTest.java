@@ -57,12 +57,12 @@ class RbacModelTest {
     @Test
     void theCatalogOffersEveryPageAndOnlyTheButtonsTheActionsAllow() {
         assertEquals(
-                11,
+                12,
                 MenuCatalog.all().stream()
                         .filter(m -> m.kind() == MenuKind.PAGE)
                         .count());
         assertEquals(
-                34,
+                36,
                 MenuCatalog.all().stream()
                         .filter(m -> m.kind() == MenuKind.BUTTON)
                         .count());
@@ -76,6 +76,9 @@ class RbacModelTest {
         assertTrue(owner.contains("pipelines.chains"));
         assertTrue(owner.contains("pipelines.grants"));
         assertTrue(owner.contains("pipelines.templates"));
+        assertTrue(owner.contains("ai"));
+        assertTrue(owner.contains("ai.tenant_model.write"));
+        assertFalse(owner.contains("ai.provider.write"));
         // Quota stays platform-only, so no tenant role ever sees its button.
         assertFalse(owner.contains("pipelines.quota"));
         // The console's object split retired the two pages that had no object to hang on.
@@ -86,6 +89,8 @@ class RbacModelTest {
         assertTrue(observer.contains("audit"));
         assertTrue(observer.contains("alerts"));
         assertFalse(observer.contains("alerts.rule.write"));
+        assertTrue(observer.contains("ai"));
+        assertFalse(observer.contains("ai.tenant_model.write"));
     }
 
     @Test
@@ -109,7 +114,7 @@ class RbacModelTest {
         assertEquals(1, store.initialized);
         assertEquals(3, store.last.size());
         assertEquals("owner", store.last.getFirst().slug());
-        assertEquals(55, store.last.getFirst().actions().size());
+        assertEquals(57, store.last.getFirst().actions().size());
         assertEquals(14, store.last.getFirst().tenantScopedResources().size());
         assertEquals("observer", store.last.get(2).slug());
     }

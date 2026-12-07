@@ -16,7 +16,7 @@ import com.lightningpom.core.identity.TenantDisplayNameTakenException;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.kb.KbChunk;
 import com.lightningpom.core.kb.KbDocument;
-import com.lightningpom.core.kb.KbEmbedding;
+import com.lightningpom.core.kb.KbHashingEmbedder;
 import com.lightningpom.core.kb.KbSourceType;
 import com.lightningpom.core.kb.KbStore;
 import com.lightningpom.core.security.Role;
@@ -111,9 +111,9 @@ class PostgresDialectTest {
         List<String> applied = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank", String.class);
         assertEquals(
-                List.of("1", "2"),
+                List.of("1", "2", "3", "4"),
                 applied,
-                "the postgresql dialect runs the released baseline and its first increment");
+                "the postgresql dialect runs the released baseline and its increments");
         assertEquals("PostgreSQL", dataSource.getConnection().getMetaData().getDatabaseProductName());
         assertEquals(DatabaseVendor.POSTGRESQL, DatabaseVendor.of(dataSource));
 
@@ -309,7 +309,7 @@ class PostgresDialectTest {
                 0,
                 "Backup",
                 content,
-                KbEmbedding.embed(content),
+                new KbHashingEmbedder().embed(tenant, content),
                 6,
                 now);
         store.createDocument(
@@ -317,7 +317,7 @@ class PostgresDialectTest {
                 List.of(chunk));
         try {
             List<com.lightningpom.core.kb.KbHit> vector =
-                    store.searchVector(tenant, KbEmbedding.embed("backup disk"), 3);
+                    store.searchVector(tenant, new KbHashingEmbedder().embed(tenant, "backup disk"), 3);
             assertFalse(vector.isEmpty(), "pgvector returned no candidate for an exact-token query");
             assertTrue(vector.getFirst().score() > 0, "cosine score should be positive");
             List<com.lightningpom.core.kb.KbHit> text = store.searchText(tenant, "backup disk", 3);

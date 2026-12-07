@@ -2,6 +2,7 @@ import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { Alert, Button, Form, Input, Select, Space, Switch, Typography } from 'antd';
 import type { FormInstance } from 'antd';
 import type { Agent, ScriptView } from '../../api/api';
+import { FileRootSelect } from '../../components/selectors/domainSelectors';
 import { t } from '../../i18n/i18n';
 
 export type ReleaseTargetForm = {
@@ -98,15 +99,37 @@ export function ReleaseFormBody(props: {
                   />
                 </Form.Item>
                 <Form.Item
-                  {...rest}
-                  name={[name, 'rootId']}
-                  rules={[{ required: true, message: t('builds.release.needRoot') }]}
+                  noStyle
+                  shouldUpdate={(prev, cur) =>
+                    prev?.targets?.[name]?.targetAgentId !== cur?.targets?.[name]?.targetAgentId ||
+                    prev?.targets?.[name]?.rootId !== cur?.targets?.[name]?.rootId
+                  }
                 >
-                  <Input
-                    style={{ width: 130 }}
-                    aria-label={t('builds.release.root')}
-                    placeholder="files"
-                  />
+                  {({ getFieldValue }) => {
+                    const targetAgentId = String(
+                      getFieldValue(['targets', name, 'targetAgentId']) ?? '',
+                    );
+                    const currentRoot = String(getFieldValue(['targets', name, 'rootId']) ?? '');
+                    return (
+                      <Form.Item
+                        {...rest}
+                        name={[name, 'rootId']}
+                        rules={[{ required: true, message: t('builds.release.needRoot') }]}
+                      >
+                        <FileRootSelect
+                          agentId={targetAgentId}
+                          style={{ width: 150 }}
+                          ariaLabel={t('builds.release.root')}
+                          placeholder={t('builds.release.root')}
+                          initialOptions={
+                            currentRoot !== ''
+                              ? [{ value: currentRoot, label: currentRoot }]
+                              : undefined
+                          }
+                        />
+                      </Form.Item>
+                    );
+                  }}
                 </Form.Item>
                 <Form.Item
                   {...rest}

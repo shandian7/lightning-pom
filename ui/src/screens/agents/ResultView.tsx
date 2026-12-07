@@ -1,5 +1,6 @@
 import { Card, Descriptions, Space, Tag, Typography } from 'antd';
 import type { CommandRun } from '../../api/api';
+import { IdentifierText } from '../../components/IdentifierText';
 import { t } from '../../i18n/i18n';
 
 export function ResultView(props: { result: CommandRun }) {
@@ -8,9 +9,7 @@ export function ResultView(props: { result: CommandRun }) {
     <Card size="small" title={t('result.title')} style={{ marginTop: 'var(--lp-space-2)' }}>
       <Descriptions column={1} size="small">
         <Descriptions.Item label={t('common.commandId')}>
-          <Typography.Text code copyable>
-            {result.commandId}
-          </Typography.Text>
+          <IdentifierText id={result.commandId} copyable />
         </Descriptions.Item>
         <Descriptions.Item label={t('result.status')}>
           <Tag color={result.status === 'FAILED' ? 'red' : undefined}>{result.status}</Tag>

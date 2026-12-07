@@ -1,23 +1,22 @@
 import {
   AlertOutlined,
   ApartmentOutlined,
+  BranchesOutlined,
   BuildOutlined,
   CloudServerOutlined,
   ClusterOutlined,
   CodeOutlined,
-  ControlOutlined,
-  DashboardOutlined,
   DatabaseOutlined,
-  DeploymentUnitOutlined,
   HomeOutlined,
   ProfileOutlined,
-  NodeIndexOutlined,
+  RobotOutlined,
   SettingOutlined,
   ThunderboltOutlined,
-  UserOutlined,
 } from '@ant-design/icons';
 import { Menu, type MenuProps } from 'antd';
+import { Badge } from 'antd';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { RailStatus } from '../hooks/useRailStatus';
 import { localeTag, t } from '../i18n/i18n';
 import type { Tab } from '../tabs';
 
@@ -33,6 +32,8 @@ export function ConsoleMenu(props: {
   visible?: (tab: Tab) => boolean;
   /** The compact rail tier asks the menu to drop its labels until the rail is opened. */
   inlineCollapsed?: boolean;
+  /** Ambient status dots beside the two screens that carry live state. */
+  status?: RailStatus;
 }) {
   const visible = props.visible ?? (() => true);
   const navRef = useRef<HTMLElement>(null);
@@ -47,47 +48,65 @@ export function ConsoleMenu(props: {
   // what runs the platform itself. Home stands alone above the three - it is the landing screen, not a
   // peer of any group - and every screen including upgrades is reachable here, so no feature lives only
   // in the header.
-  type NavLeaf = { key: Tab; label: string; icon: ReactNode };
+  type NavLeaf = { key: Tab; label: ReactNode; icon: ReactNode; title?: string };
   type NavEntry = NavLeaf | { type: 'group'; label: ReactNode; children: NavLeaf[] };
 
-  /** Each grouping carries its own mark: the group heads are scanned before the items under them. */
-  const groupLabel = (text: string, icon: ReactNode) => (
-    <span className="lp-nav-group">
-      {icon}
-      {text}
-    </span>
-  );
+  /** The section heads carry no icon and no weight of a destination: they are labels for the scan, the
+   *  items under them are the doors. */
+  const groupLabel = (text: string) => <span className="lp-nav-group">{text}</span>;
 
   const items: NavEntry[] = [
     { key: 'home', label: t('nav.home'), icon: <HomeOutlined /> },
     {
       type: 'group',
-      label: groupLabel(t('nav.group.ops'), <DashboardOutlined aria-hidden="true" />),
+      label: groupLabel(t('nav.group.ops')),
       children: [
+        { key: 'ai', label: t('nav.ai'), icon: <RobotOutlined /> },
         { key: 'agents', label: t('nav.agents'), icon: <ClusterOutlined /> },
         { key: 'assets', label: t('nav.assets'), icon: <CloudServerOutlined /> },
-        { key: 'alerts', label: t('nav.alerts'), icon: <AlertOutlined /> },
+        {
+          key: 'alerts',
+          // A firing alert shows a dot here and nowhere else in the rail; the count arrives with the
+          // backend's activeFiring field later. The plain-string title is what the collapsed rail's
+          // hover tooltip reads - the label itself is JSX (the Badge), and an explicit title keeps
+          // the tooltip to one clean line of text.
+          title: t('nav.alerts'),
+          label: (
+            <Badge dot={props.status?.alertActive} title={t('nav.alerts')}>
+              <span>{t('nav.alerts')}</span>
+            </Badge>
+          ),
+          icon: <AlertOutlined />,
+        },
       ],
     },
     {
       type: 'group',
-      label: groupLabel(t('nav.group.delivery'), <DeploymentUnitOutlined aria-hidden="true" />),
+      label: groupLabel(t('nav.group.delivery')),
       children: [
         { key: 'scripts', label: t('nav.scripts'), icon: <CodeOutlined /> },
         { key: 'builds', label: t('nav.builds'), icon: <BuildOutlined /> },
-        { key: 'pipelines', label: t('nav.pipelines'), icon: <NodeIndexOutlined /> },
+        { key: 'pipelines', label: t('nav.pipelines'), icon: <BranchesOutlined /> },
         { key: 'registries', label: t('nav.registries'), icon: <DatabaseOutlined /> },
       ],
     },
     {
       type: 'group',
-      label: groupLabel(t('nav.group.platform'), <ControlOutlined aria-hidden="true" />),
+      label: groupLabel(t('nav.group.platform')),
       children: [
         { key: 'audit', label: t('nav.audit'), icon: <ProfileOutlined /> },
         { key: 'org', label: t('nav.org'), icon: <ApartmentOutlined /> },
         { key: 'system', label: t('nav.system'), icon: <SettingOutlined /> },
-        { key: 'upgrades', label: t('nav.upgrades'), icon: <ThunderboltOutlined /> },
-        { key: 'me', label: t('nav.me'), icon: <UserOutlined /> },
+        {
+          key: 'upgrades',
+          title: t('nav.upgrades'),
+          label: (
+            <Badge dot={props.status?.upgradeAvailable} title={t('nav.upgrades')}>
+              <span>{t('nav.upgrades')}</span>
+            </Badge>
+          ),
+          icon: <ThunderboltOutlined />,
+        },
       ],
     },
   ];

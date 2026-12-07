@@ -36,12 +36,17 @@ public class JdbcAssetStore implements AssetStore {
     private static final String SELECT_ALL = "SELECT " + COLUMNS + " FROM asset WHERE tenant_id = ? ORDER BY name";
 
     @Override
-    public PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+    public PageResult<Asset> page(
+            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
         ScopeSql scoped = ScopeSql.of(scope, callerId, "id", null);
         String predicate = " FROM asset WHERE tenant_id = ? AND " + scoped.sql();
         List<Object> args = new ArrayList<>();
         args.add(tenant.toString());
         args.addAll(scoped.args());
+        if (query != null && !query.isBlank()) {
+            predicate += " AND name LIKE ?";
+            args.add("%" + query.trim() + "%");
+        }
         return PagedQuery.fetch(
                 jdbc,
                 "SELECT COUNT(*)" + predicate,

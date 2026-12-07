@@ -6,8 +6,12 @@ export const meZh = {
 
   signIn: '登录',
   'signIn.tenant': '租户',
+  'signIn.tenantStandalone': '独立部署（STANDALONE）',
   'signIn.loginName': '登录名',
   'signIn.password': '口令',
+  'signIn.capsLock': '大写锁定已开启，口令会按大写输入',
+  'signIn.submit': '进入控制台',
+  'signIn.forgotHint': '忘记口令？联系本部署的管理员重置。',
   'signIn.needLoginName': '请填写登录名',
   'signIn.needPassword': '请填写口令',
   'signIn.codeTitle': '输入验证码',

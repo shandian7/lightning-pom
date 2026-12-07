@@ -1,4 +1,5 @@
 import { PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { EnumTag } from '../components/EnumTag';
 import { scrollToTop } from '../utils/scroll';
 import {
   Button,
@@ -230,7 +231,13 @@ export function SystemScreen(props: { report: Reporter }) {
     {
       title: t('system.column.status'),
       dataIndex: 'status',
-      render: (v: string) => <Tag color={v === 'READY' ? 'green' : 'orange'}>{v}</Tag>,
+      render: (v: string) => (
+        <EnumTag
+          domain="systemComponentStatus"
+          value={v}
+          color={v === 'READY' ? 'green' : 'orange'}
+        />
+      ),
     },
     {
       title: t('system.column.actions'),

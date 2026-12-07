@@ -15,12 +15,11 @@ import {
   Modal,
   Pagination,
   Popconfirm,
-  Select,
   Space,
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PAGE_SIZE,
   deletePipelineTemplate,
@@ -52,6 +51,12 @@ import {
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
+import {
+  EntitySelect,
+  type EntityFetcher,
+  type EntityOption,
+} from '../../components/selectors/EntitySelect';
+import { shortId } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
@@ -59,7 +64,7 @@ import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { Can } from '../../permissions/PermissionProvider';
 import { PipelineTemplateEditorDialog } from './PipelineTemplateStages';
 import { PipelineTemplateShares, ShareTemplateModal } from './PipelineTemplateShares';
-import { bindingResourceTypeKey } from './i18n/labels';
+import { bindingPickKey, bindingResourceTypeKey } from './i18n/labels';
 
 type BindingSlot = { placeholder: string; resourceType: PipelineTemplateResourceType };
 
@@ -90,25 +95,122 @@ const EMPTY_CATALOG: BindingCatalog = {
   pipelines: [],
 };
 
-function optionsFor(
-  catalog: BindingCatalog,
+/** The readable line for one catalogue row; an asset names its host because two hosts can share a name. */
+function optionLabel(
   resourceType: PipelineTemplateResourceType,
-): Array<{ value: string; label: string }> {
-  switch (resourceType) {
-    case 'BUILD_CONFIG':
-      return catalog.builds.map((build) => ({ value: build.id, label: build.name }));
-    case 'SCRIPT':
-      return catalog.scripts.map((script) => ({ value: script.id, label: script.name }));
-    case 'AGENT':
-      return catalog.agents.map((agent) => ({ value: agent.id, label: agent.name }));
-    case 'CHANNEL':
-      return catalog.channels.map((channel) => ({ value: channel.id, label: channel.name }));
-    default:
-      return catalog.assets.map((asset) => ({
-        value: asset.id,
-        label: `${asset.name} (${asset.host})`,
-      }));
+  record: { id: string; name: string; host?: string },
+): string {
+  if (resourceType === 'SECRET') {
+    return `${record.name}${record.host ? ` (${record.host})` : ''}`;
   }
+  return record.name;
+}
+
+/**
+ * One slot's page of options, read from the same endpoint the picker searches. A catalogue longer than one
+ * page used to lose its tail silently - the picker showed what fit and never said so - so the options come
+ * from the tenant's own list route with the query pushed down rather than from a fixed first page.
+ */
+async function fetchBindingPage(
+  resourceType: PipelineTemplateResourceType,
+  query: string,
+  current: number,
+  size: number,
+): Promise<Page<EntityOption> | Failure> {
+  switch (resourceType) {
+    case 'BUILD_CONFIG': {
+      const answer = await listBuildConfigs(current, size, query);
+      return isFailure(answer)
+        ? answer
+        : { ...answer, records: answer.records.map((row) => ({ value: row.id, label: row.name })) };
+    }
+    case 'SCRIPT': {
+      const answer = await listScripts(current, size, query);
+      return isFailure(answer)
+        ? answer
+        : { ...answer, records: answer.records.map((row) => ({ value: row.id, label: row.name })) };
+    }
+    case 'AGENT': {
+      const answer = await listAgents(current, size, query);
+      return isFailure(answer)
+        ? answer
+        : { ...answer, records: answer.records.map((row) => ({ value: row.id, label: row.name })) };
+    }
+    case 'CHANNEL': {
+      const answer = await listAlertChannels(current, size, query);
+      return isFailure(answer)
+        ? answer
+        : {
+            ...answer,
+            records: answer.records.map((row) => ({
+              value: row.id,
+              label: row.name,
+              secondary: row.kind,
+            })),
+          };
+    }
+    default: {
+      const answer = await listAssets(current, size, query);
+      return isFailure(answer)
+        ? answer
+        : {
+            ...answer,
+            records: answer.records.map((row) => ({
+              value: row.id,
+              label: optionLabel(resourceType, row),
+            })),
+          };
+    }
+  }
+}
+
+/** The row already bound in an edit, so the picker can name it before the catalogue page arrives. */
+function boundOption(catalog: BindingCatalog, slot: BindingSlot, value: string): EntityOption {
+  const rows: Array<{ id: string; name: string; host?: string }> =
+    slot.resourceType === 'BUILD_CONFIG'
+      ? catalog.builds
+      : slot.resourceType === 'SCRIPT'
+        ? catalog.scripts
+        : slot.resourceType === 'AGENT'
+          ? catalog.agents
+          : slot.resourceType === 'CHANNEL'
+            ? catalog.channels
+            : catalog.assets;
+  const found = rows.find((row) => row.id === value);
+  return {
+    value,
+    label: found === undefined ? shortId(value) : optionLabel(slot.resourceType, found),
+  };
+}
+
+function BindingSlotSelect(props: {
+  slot: BindingSlot;
+  catalog: BindingCatalog;
+  value?: string;
+  onChange: (value: string) => void;
+}): ReactNode {
+  const resourceType = props.slot.resourceType;
+  const fetch: EntityFetcher = useCallback(
+    (query, current, size) => fetchBindingPage(resourceType, query, current, size),
+    [resourceType],
+  );
+  const initialOptions = useMemo(
+    () => (props.value ? [boundOption(props.catalog, props.slot, props.value)] : []),
+    [props.catalog, props.slot, props.value],
+  );
+
+  return (
+    <EntitySelect
+      value={props.value}
+      onChange={(next) => props.onChange(next as string)}
+      fetch={fetch}
+      initialOptions={initialOptions}
+      placeholder={t(bindingPickKey(resourceType))}
+      ariaLabel={props.slot.placeholder}
+      allowClear
+      style={{ width: '100%' }}
+    />
+  );
 }
 
 function resourceTypeOf(placeholder: string): PipelineTemplateResourceType {
@@ -520,9 +622,11 @@ export function PipelineTemplates(props: {
                         <Typography.Text code>{slot.placeholder}</Typography.Text>
                         <Tag>{t(bindingResourceTypeKey(slot.resourceType))}</Tag>
                       </Space>
-                      {/* A slot binds to one of this tenant's own resources, so it offers a picker by name
-                          instead of asking for an id to be copied from somewhere else. */}
-                      <Select
+                      {/* A slot binds to one of this tenant's own resources, so it offers a server-searched
+                          picker by name instead of asking for an id to be copied from somewhere else. */}
+                      <BindingSlotSelect
+                        slot={slot}
+                        catalog={bindingCatalog}
                         value={bindingValues[slot.placeholder] || undefined}
                         onChange={(value) =>
                           setBindingValues((values) => ({
@@ -530,12 +634,6 @@ export function PipelineTemplates(props: {
                             [slot.placeholder]: value,
                           }))
                         }
-                        options={optionsFor(bindingCatalog, slot.resourceType)}
-                        placeholder={t('pipelines.binding.uuidHint')}
-                        aria-label={slot.placeholder}
-                        showSearch
-                        popupMatchSelectWidth={false}
-                        style={{ width: '100%' }}
                       />
                     </Space>
                   ))}

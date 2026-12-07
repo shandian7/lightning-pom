@@ -12,9 +12,11 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * A self-attesting MCP client credential: tenant, client id, expiry and a nonce, signed with the deployment's
- * active credential key. There is no registration row to look up on the hot path; rotating the keyring or
- * letting the token expire revokes it. A client id is at most 32 characters so the derived audit actor fits.
+ * A self-attesting MCP client credential: tenant, client id, role, expiry and a nonce, signed with the
+ * deployment's active credential key. The signature proves the token was minted by this deployment; the
+ * request-time check in {@link McpTokenFilter} also matches the active {@code mcp_client} row and its stored
+ * SHA-256, so revoking the row takes effect on the next request. Rotating the keyring or letting the token expire
+ * revokes it as well. A client id is at most 32 characters so the derived audit actor fits.
  */
 public final class McpToken {
 

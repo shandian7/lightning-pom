@@ -7,6 +7,7 @@ import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStatusUnavailableException;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.identity.TenantVisibility;
 import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.time.Instant;
 import java.util.List;
@@ -24,15 +25,18 @@ public class JdbcTenantStore implements TenantStore {
             "INSERT INTO tenant (id, display_name, created_at_epoch_millis) VALUES (?, ?, ?)";
 
     private static final String SELECT_NAME = "SELECT display_name FROM tenant WHERE id = ?";
-    private static final String SELECT_ALL =
-            "SELECT t.id, t.display_name, COALESCE(s.status, 'ACTIVE') AS status, t.created_at_epoch_millis"
-                    + " FROM tenant t LEFT JOIN tenant_status s ON s.tenant_id = t.id ORDER BY t.display_name, t.id";
+    private static final String SELECT_ALL = "SELECT t.id, t.display_name, COALESCE(s.status, 'ACTIVE') AS status,"
+            + " COALESCE(t.visibility, 'PUBLIC') AS visibility, t.created_at_epoch_millis"
+            + " FROM tenant t LEFT JOIN tenant_status s ON s.tenant_id = t.id"
+            + " ORDER BY t.display_name, t.id";
     private static final String SELECT_STATUS =
             "SELECT COALESCE((SELECT status FROM tenant_status WHERE tenant_id = ?), 'ACTIVE')";
+    private static final String SELECT_VISIBILITY = "SELECT COALESCE(visibility, 'PUBLIC') FROM tenant WHERE id = ?";
     private static final String INSERT_STATUS = "INSERT INTO tenant_status (tenant_id, status, changed_at_epoch_millis)"
             + " SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM tenant_status WHERE tenant_id = ?)";
     private static final String UPDATE_STATUS =
             "UPDATE tenant_status SET status = ?, changed_at_epoch_millis = ? WHERE tenant_id = ?";
+    private static final String UPDATE_VISIBILITY = "UPDATE tenant SET visibility = ? WHERE id = ?";
 
     private final JdbcTemplate jdbc;
 
@@ -69,6 +73,7 @@ public class JdbcTenantStore implements TenantStore {
                         TenantId.parse(row.getString("id")),
                         row.getString("display_name"),
                         TenantStatus.valueOf(row.getString("status")),
+                        TenantVisibility.valueOf(row.getString("visibility")),
                         Instant.ofEpochMilli(row.getLong("created_at_epoch_millis"))));
     }
 
@@ -86,6 +91,13 @@ public class JdbcTenantStore implements TenantStore {
     }
 
     @Override
+    public Optional<TenantVisibility> visibilityOf(TenantId tenant) {
+        List<TenantVisibility> found = jdbc.query(
+                SELECT_VISIBILITY, (row, number) -> TenantVisibility.valueOf(row.getString(1)), tenant.toString());
+        return found.stream().findFirst();
+    }
+
+    @Override
     public void setStatus(TenantId tenant, TenantStatus status) {
         if (displayNameOf(tenant).isEmpty()) {
             throw new IllegalArgumentException("no tenant " + tenant + " is registered");
@@ -93,5 +105,13 @@ public class JdbcTenantStore implements TenantStore {
         long now = Instant.now().toEpochMilli();
         jdbc.update(INSERT_STATUS, tenant.toString(), status.name(), now, tenant.toString());
         jdbc.update(UPDATE_STATUS, status.name(), now, tenant.toString());
+    }
+
+    @Override
+    public void setVisibility(TenantId tenant, TenantVisibility visibility) {
+        if (displayNameOf(tenant).isEmpty()) {
+            throw new IllegalArgumentException("no tenant " + tenant + " is registered");
+        }
+        jdbc.update(UPDATE_VISIBILITY, visibility.name(), tenant.toString());
     }
 }

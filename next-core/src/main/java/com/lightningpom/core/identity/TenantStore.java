@@ -46,4 +46,18 @@ public interface TenantStore {
     default void setStatus(TenantId tenant, TenantStatus status) {
         throw new UnsupportedOperationException("this tenant store cannot change tenant status");
     }
+
+    /**
+     * The listing switch. The default keeps stores and test doubles that predate the column working; an
+     * empty read means "not recorded", which every reader treats as {@code PUBLIC} - the historical answer.
+     */
+    default Optional<TenantVisibility> visibilityOf(TenantId tenant) {
+        return Optional.empty();
+    }
+
+    /** Stores carry the column; anything predating it (or a small test double) simply has nowhere to put
+     *  the value, and founding must not fail because of a listing preference. */
+    default void setVisibility(TenantId tenant, TenantVisibility visibility) {
+        // no-op: no storage for the listing switch here
+    }
 }

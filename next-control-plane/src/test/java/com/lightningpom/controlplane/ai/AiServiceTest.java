@@ -9,8 +9,10 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.variable.TenantVariableResolver;
 import java.time.Clock;
 import java.time.Instant;
@@ -85,12 +87,31 @@ class AiServiceTest {
     }
 
     @Test
-    void refusesAOperatorWithoutTheOwnerVariableGrant() {
+    void refusesATenantModelThatIsNotOnTheDeploymentAllowlist() {
+        AiService service = service(
+                Map.of(
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-secret-1234",
+                        AiProperties.MODEL_VARIABLE,
+                        "some-other-model"),
+                new RecordingAudit(),
+                false);
+
+        IllegalStateException refused =
+                assertThrows(IllegalStateException.class, () -> service.chat(owner(), "hello", false, _ -> {}));
+        assertTrue(refused.getMessage().contains("allowlist"));
+    }
+
+    @Test
+    void allowsEveryMemberToChatButNotToManageTenantModels() {
         AiService service =
                 service(Map.of(AiProperties.API_KEY_VARIABLE, "sk-secret-1234"), new RecordingAudit(), false);
         Principal observer = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER));
 
-        assertThrows(RuntimeException.class, () -> service.chat(observer, "hello", false, _ -> {}));
+        assertEquals("hello back", service.chat(observer, "hello", false, _ -> {}));
+        assertThrows(
+                RuntimeException.class,
+                () -> RoleBasedAuthorizer.require(observer, Action.MANAGE_TENANT_AI_MODELS, TENANT));
     }
 
     private static Principal owner() {
@@ -98,7 +119,8 @@ class AiServiceTest {
     }
 
     private static AiService service(Map<String, String> values, RecordingAudit audit, boolean fail) {
-        AiProperties properties = new AiProperties(List.of(BASE), "gpt-4o-mini", 30);
+        AiProperties properties = new AiProperties(
+                List.of(BASE), "gpt-4o-mini", 30, List.of("gpt-4o-mini"), "text-embedding-3-small", List.of());
         TenantVariableResolver resolver = _ -> values;
         AiClient client = new AiClient() {
             @Override
@@ -106,7 +128,7 @@ class AiServiceTest {
                     String baseUrl,
                     String apiKey,
                     String model,
-                    String prompt,
+                    List<AiChatMessage> messages,
                     boolean structured,
                     Consumer<String> delta) {
                 if (fail) throw new IllegalStateException("upstream failed");

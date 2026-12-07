@@ -1,0 +1,10 @@
+{
+  "flow" : "read-tenant-self-serve",
+  "domain" : "identity",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/tenants/self-serve",
+    "status" : 200,
+    "shape" : [ "$.blocked:boolean", "$.enabled:boolean", "$.maxCount:number", "$.tenantCount:number" ]
+  } ]
+}

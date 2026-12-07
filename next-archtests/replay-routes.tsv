@@ -8,6 +8,8 @@
 #
 # route	path	domain	status	detail
 GET	/api/v1/ai/config	ai	fixture	ai.json
+GET	/api/v1/ai/providers	ai	fixture	ai_providers.json
+GET	/api/v1/ai/models	ai	fixture	ai_models.json
 GET	/api/v1/mcp-clients	mcp	fixture	mcp_clients.json
 GET	/api/v1/kb/documents	kb	fixture	kb_documents.json
 GET	/api/v1/agent-labels	agents	fixture	agents_labels.json
@@ -119,12 +121,14 @@ GET	/api/v1/system/info	system	fixture	system.json
 GET	/api/v1/tenant-variables	identity	fixture	identity_tenant_variable.json
 GET	/api/v1/tenants	identity	fixture	tenants.json
 GET	/api/v1/tenants/members	identity	fixture	identity_member.json
+GET	/api/v1/tenants/self-serve	identity	fixture	tenants_self_serve.json
 GET	/api/v1/tenants/members/former	identity	fixture	identity_member.json
 GET	/api/v1/updates/check	updates	fixture	updates.json
 GET	/api/v1/updates/jobs	updates	fixture	updates.json
 GET	/api/v1/updates/jobs/{id}	updates	fixture	updates.json
 GET	/api/v1/build-configs/{configId}/triggers	build	fixture	build.json
 GET	/api/v1/pipeline-grants	pipelines	fixture	pipeline_phase2.json
+GET	/api/v1/cross-tenant-invites/mine	pipelines	fixture	pipeline_invites.json
 GET	/api/v1/pipeline-chains/{chainId}/events	pipelines	fixture	pipelines.json
 GET	/api/v1/pipeline-template-shares	pipelines	fixture	pipeline_phase2.json
 GET	/api/v1/pipeline-admin/limits	pipelines	fixture	pipeline_admin.json

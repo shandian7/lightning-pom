@@ -85,7 +85,7 @@ class ScriptUseCaseTest {
 
         assertEquals(
                 1,
-                read.page(principal(Role.OBSERVER), PageRequest.of(1, 20))
+                read.page(principal(Role.OBSERVER), null, PageRequest.of(1, 20))
                         .records()
                         .size());
         assertEquals(
@@ -110,7 +110,7 @@ class ScriptUseCaseTest {
             ListScriptsUseCase read = new ListScriptsUseCase(store);
             assertEquals(
                     1,
-                    read.page(principal(Role.OPERATOR), PageRequest.of(1, 20))
+                    read.page(principal(Role.OPERATOR), null, PageRequest.of(1, 20))
                             .records()
                             .size());
             assertEquals(
@@ -136,7 +136,7 @@ class ScriptUseCaseTest {
                 () -> read.find(new Principal("operator-1", TENANT, Set.of(Role.OWNER)), theirs.id()));
         assertEquals(
                 1,
-                read.page(new Principal("operator-1", TENANT, Set.of(Role.OWNER)), PageRequest.of(1, 20))
+                read.page(new Principal("operator-1", TENANT, Set.of(Role.OWNER)), null, PageRequest.of(1, 20))
                         .records()
                         .size());
     }
@@ -257,7 +257,8 @@ class ScriptUseCaseTest {
         private final Map<UUID, Script> rows = new LinkedHashMap<>();
 
         @Override
-        public PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        public PageResult<Script> page(
+                TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageSlices.of(list(tenant), s -> scope.allows(s.id(), s.createdBy(), callerId), request);
         }
 

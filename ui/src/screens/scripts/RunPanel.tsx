@@ -25,7 +25,13 @@ import {
 import { isTerminal } from '../../api/runs';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
+import {
+  SecretRefRows,
+  secretRowsToRecord,
+  type SecretRefRow,
+} from '../../components/SecretRefRows';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
@@ -33,7 +39,7 @@ import { BODY_STYLE, COMMAND_RUN_STATUS_COLOR } from './constants';
 
 type RunForm = {
   variables?: string;
-  secretRefs?: string;
+  secretRefs?: SecretRefRow[];
   timeoutMillis: number;
 };
 
@@ -180,10 +186,7 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         localFailure('scripts.runNeedsAgent');
         return;
       }
-      form.setFields([
-        { name: 'variables', errors: [] },
-        { name: 'secretRefs', errors: [] },
-      ]);
+      form.setFields([{ name: 'variables', errors: [] }]);
       const variables = parsePairs(values.variables);
       if ('badLine' in variables) {
         // The bad pair is marked where it was typed: a global banner above the form leaves the operator
@@ -196,21 +199,12 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         ]);
         return;
       }
-      const secretRefs = parsePairs(values.secretRefs);
-      if ('badLine' in secretRefs) {
-        form.setFields([
-          {
-            name: 'secretRefs',
-            errors: [`${t('scripts.badLine')}：${secretRefs.badLine}`],
-          },
-        ]);
-        return;
-      }
+      const secretRefs = secretRowsToRecord(values.secretRefs ?? []);
       setExecuting(true);
       const answer = await runScript(props.script.id, {
         agentId,
         variables: Object.keys(variables.values).length > 0 ? variables.values : undefined,
-        secretRefs: Object.keys(secretRefs.values).length > 0 ? secretRefs.values : undefined,
+        secretRefs: Object.keys(secretRefs).length > 0 ? secretRefs : undefined,
         timeoutMillis: values.timeoutMillis,
       });
       setExecuting(false);
@@ -281,10 +275,14 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
           {t('scripts.variablesHint')}
         </Typography.Paragraph>
         <Form.Item name="secretRefs" label={t('scripts.secretRefs')}>
-          <Input.TextArea
-            rows={3}
-            spellCheck={false}
-            placeholder={t('scripts.secretRefsExample')}
+          <SecretRefRows
+            disabled={executing}
+            labels={{
+              name: t('scripts.secretName'),
+              asset: t('scripts.secretAsset'),
+              add: t('scripts.addSecret'),
+              remove: t('common.delete'),
+            }}
           />
         </Form.Item>
         <Typography.Paragraph type="secondary" style={{ marginTop: -12 }}>
@@ -335,14 +333,10 @@ export function RunPanel(props: { script: ScriptView; report: Reporter; onRan: (
         >
           <Descriptions column={1} size="small">
             <Descriptions.Item label={t('scripts.result.runId')}>
-              <Typography.Text code copyable={{ text: result.runId }}>
-                {result.runId}
-              </Typography.Text>
+              <IdentifierText id={result.runId} copyable />
             </Descriptions.Item>
             <Descriptions.Item label={t('common.commandId')}>
-              <Typography.Text code copyable={{ text: result.commandId }}>
-                {result.commandId}
-              </Typography.Text>
+              <IdentifierText id={result.commandId} copyable />
             </Descriptions.Item>
             <Descriptions.Item label={t('result.exitCode')}>
               {result.exitCode === null ? t('result.exitNull') : result.exitCode}

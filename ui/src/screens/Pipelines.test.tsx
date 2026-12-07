@@ -147,6 +147,30 @@ beforeEach(() => {
     if (url.includes('/tenants/members?') || url.includes('/assets?'))
       return json({ records: [], total: 0, size: 200, current: 1, pages: 0 });
     if (url.endsWith('/platform/tenants')) return json([]);
+    if (url.startsWith('/api/v1/agents?'))
+      return json({
+        records: [
+          {
+            id: 'agent-1',
+            name: 'edge-1',
+            publicKeyFingerprint: 'SHA-256:abc',
+            agentVersion: 'test',
+            enrolledAtEpochMillis: 1,
+            lastSeenAtEpochMillis: 2,
+            revokedAtEpochMillis: null,
+            versionMatches: true,
+          },
+        ],
+        total: 1,
+        size: 200,
+        current: 1,
+        pages: 1,
+      });
+    // A root with no secondary path keeps the option label exactly the root name.
+    if (url.includes('/files/roots'))
+      return json([
+        { name: 'root-1', path: '', directory: true, sizeBytes: 0, modifiedAtEpochMillis: 0 },
+      ]);
     if (url.includes('/chain-events?'))
       return json({ records: [], total: 0, size: 10, current: 1, pages: 0 });
     if (url.startsWith('/api/v1/pipelines?'))
@@ -669,8 +693,10 @@ describe('pipeline screens', () => {
               defaultArgs: '',
               createdAtEpochMillis: 1,
               createdBy: 'owner',
+              createdByName: 'Owner',
               updatedAtEpochMillis: 1,
               updatedBy: 'owner',
+              updatedByName: 'Owner',
             },
           ],
           total: 1,
@@ -750,7 +776,11 @@ describe('pipeline screens', () => {
     );
     await pick(screen.getByRole('combobox', { name: '上游构建阶段' }), 'build-app');
     await user.click(screen.getByRole('button', { name: /发布目标/ }));
-    await user.type(screen.getByPlaceholderText('文件根'), 'root-1');
+    // The script stage above and the release target both answer to 机器; the target row is the last one.
+    const targetAgent = screen.getAllByRole('combobox', { name: '机器' }).at(-1);
+    await pick(targetAgent as HTMLElement, 'node-1');
+    // The root is a selector over the machine's file roots now, so the value arrives as an option.
+    await pick(await screen.findByRole('combobox', { name: '文件根' }), 'root-1');
     await user.type(screen.getByPlaceholderText('目标路径'), '/srv/app');
     await user.click(screen.getByRole('button', { name: /添加阶段/ }));
     await waitFor(() => expect(screen.getAllByRole('combobox', { name: '类型' })).toHaveLength(4));

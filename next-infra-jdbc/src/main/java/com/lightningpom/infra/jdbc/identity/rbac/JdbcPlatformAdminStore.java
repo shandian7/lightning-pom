@@ -26,6 +26,9 @@ public class JdbcPlatformAdminStore implements PlatformAdminStore {
             "INSERT INTO platform_admin (user_id, created_at_epoch_millis, created_by) VALUES (?, ?, ?)";
     private static final String DELETE = "DELETE FROM platform_admin WHERE user_id = ?";
     private static final String LOCK_GUARD = "UPDATE platform_admin_guard SET version = version + 1 WHERE id = 1";
+    /** The admin flag is global to the person, so every (tenant,user) row they stand in moves together. */
+    private static final String BUMP_VERSIONS_FOR_USER =
+            "UPDATE tenant_member_rbac SET version = version + 1 WHERE user_id = ?";
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -95,6 +98,11 @@ public class JdbcPlatformAdminStore implements PlatformAdminStore {
             }
             jdbc.update(DELETE, userId.toString());
         });
+    }
+
+    @Override
+    public void bumpPermissionVersion(UUID userId) {
+        transaction.executeWithoutResult(status -> jdbc.update(BUMP_VERSIONS_FOR_USER, userId.toString()));
     }
 
     private void lock() {

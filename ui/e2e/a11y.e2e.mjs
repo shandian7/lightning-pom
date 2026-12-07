@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AxeBuilder } from '@axe-core/playwright';
 import { BASE, freshContext, openBrowser, requireEnv } from './support.mjs';
 
-const LOGIN = /登\s*录/;
+const LOGIN = /进入控制台/;
 
 // WCAG 2.0 A/AA plus the 2.1 additions this console leans on (reflow, target size,
 // non-text contrast). The older pair alone let 2.1-only failures land silently.

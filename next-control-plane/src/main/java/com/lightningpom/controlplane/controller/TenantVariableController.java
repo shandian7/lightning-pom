@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Principal;
@@ -8,6 +9,8 @@ import com.lightningpom.core.usecase.ListTenantVariablesUseCase;
 import com.lightningpom.core.usecase.SetTenantVariableUseCase;
 import com.lightningpom.core.variable.TenantVariable;
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,16 +41,19 @@ public class TenantVariableController {
     private final DeleteTenantVariableUseCase delete;
 
     private final Clock clock;
+    private final UserDirectory users;
 
     public TenantVariableController(
             ListTenantVariablesUseCase list,
             SetTenantVariableUseCase set,
             DeleteTenantVariableUseCase delete,
-            Clock clock) {
+            Clock clock,
+            UserDirectory users) {
         this.list = list;
         this.set = set;
         this.delete = delete;
         this.clock = clock;
+        this.users = users;
     }
 
     @GetMapping
@@ -55,7 +61,11 @@ public class TenantVariableController {
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
-        return list.page(caller, PageRequest.of(current, size)).map(TenantVariableView::of);
+        PageResult<TenantVariable> page = list.page(caller, PageRequest.of(current, size));
+        Map<String, String> names = users.namesOf(page.records().stream()
+                .<String>mapMulti((variable, target) -> target.accept(variable.updatedBy()))
+                .toList());
+        return page.map(variable -> TenantVariableView.of(variable, names));
     }
 
     @PutMapping("/{key}")
@@ -63,8 +73,9 @@ public class TenantVariableController {
             @AuthenticationPrincipal Principal caller,
             @PathVariable String key,
             @RequestBody TenantVariableWrite body) {
-        return TenantVariableView.of(
-                set.set(caller, key, body.value(), Boolean.TRUE.equals(body.secret()), clock.instant()));
+        TenantVariable variable =
+                set.set(caller, key, body.value(), Boolean.TRUE.equals(body.secret()), clock.instant());
+        return TenantVariableView.of(variable, users.namesOf(List.of(variable.updatedBy())));
     }
 
     @DeleteMapping("/{key}")
@@ -72,12 +83,20 @@ public class TenantVariableController {
         return new TenantVariableDeleted(key, delete.delete(caller, key, clock.instant()));
     }
 
-    /** What the read面 may show: the name, whether it is sealed, and who touched it last. Never a value. */
-    public record TenantVariableView(String key, boolean secret, long updatedAtEpochMillis, String updatedBy) {
+    /**
+     * What the read面 may show: the name, whether it is sealed, and who touched it last. Never a value. The
+     * readable name rides beside the id; it is absent when no account answers, and the console keeps the id.
+     */
+    public record TenantVariableView(
+            String key, boolean secret, long updatedAtEpochMillis, String updatedBy, String updatedByName) {
 
-        static TenantVariableView of(TenantVariable variable) {
+        static TenantVariableView of(TenantVariable variable, Map<String, String> names) {
             return new TenantVariableView(
-                    variable.key(), variable.isSecret(), variable.updatedAt().toEpochMilli(), variable.updatedBy());
+                    variable.key(),
+                    variable.isSecret(),
+                    variable.updatedAt().toEpochMilli(),
+                    variable.updatedBy(),
+                    names.get(variable.updatedBy()));
         }
     }
 

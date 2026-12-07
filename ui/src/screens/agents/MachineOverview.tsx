@@ -1,5 +1,6 @@
 import { Card, Descriptions, Space, Tag, Typography } from 'antd';
 import type { Agent } from '../../api/api';
+import { IdentifierText } from '../../components/IdentifierText';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 
@@ -37,9 +38,7 @@ export function MachineOverview(props: { agent: Agent }) {
           {when(agent.enrolledAtEpochMillis)}
         </Descriptions.Item>
         <Descriptions.Item label={t('common.id')}>
-          <Typography.Text code copyable={{ text: agent.id }}>
-            {agent.id}
-          </Typography.Text>
+          <IdentifierText id={agent.id} copyable />
         </Descriptions.Item>
         <Descriptions.Item label={t('agents.publicKeyFingerprint')}>
           <Typography.Text code copyable={{ text: agent.publicKeyFingerprint }}>

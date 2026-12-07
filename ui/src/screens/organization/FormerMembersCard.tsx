@@ -1,4 +1,5 @@
 import { Button, Card, Typography } from 'antd';
+import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { TableProps } from 'antd';
 import { when } from '../../utils/time';
@@ -22,11 +23,7 @@ export function FormerMembersCard(props: {
       title: t('org.members.id'),
       dataIndex: 'id',
       key: 'id',
-      render: (value: string) => (
-        <Typography.Text code copyable={{ text: value }}>
-          {value}
-        </Typography.Text>
-      ),
+      render: (value: string) => <IdentifierText id={value} copyable />,
     },
     {
       title: t('org.members.formerRemovedAt'),

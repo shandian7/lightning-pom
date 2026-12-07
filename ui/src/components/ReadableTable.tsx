@@ -46,6 +46,14 @@ function columnTitle(column: Column, index: number): string {
   return columnId(column, index);
 }
 
+/** The settings popover's column list, shared so a card can host the same door in its own header. */
+export function tableColumnOptions(columns: readonly Column[]): ColumnOption[] {
+  return columns.map((column, index) => ({
+    id: columnId(column, index),
+    title: columnTitle(column, index),
+  }));
+}
+
 export function ReadableTable<T extends object>(
   props: {
     reading: readonly T[] | null;
@@ -57,6 +65,12 @@ export function ReadableTable<T extends object>(
     tableId?: string;
     /** Set false for a small table inside a dialog or drawer that needs no toolbar. */
     tableUi?: boolean;
+    /**
+     * Whether the card view is part of this table's display preferences. Defaults to {@link tableUi}: a
+     * toolbar offers the switch, a table without one stays a table. A card that parks the same settings
+     * door in its own header passes `true` here while keeping `tableUi={false}` for the body.
+     */
+    cardView?: boolean;
     /** Right-hand slot in the toolbar, normally the pager: controls left, paging right, one row. */
     toolbarExtra?: ReactNode;
     /** Catalogue key naming the list for a screen reader; rendered as a visually hidden caption. */
@@ -71,6 +85,7 @@ export function ReadableTable<T extends object>(
     columns,
     tableId,
     tableUi = true,
+    cardView = tableUi,
     toolbarExtra,
     tableLabelKey,
     ...rest
@@ -85,9 +100,12 @@ export function ReadableTable<T extends object>(
   const scope = usePreferenceScope();
   const screens = Grid.useBreakpoint();
   // A first-time phone reader gets cards instead of a wide table; once the operator explicitly chooses,
-  // that saved choice wins on every viewport.
+  // that saved choice wins on every viewport. The automatic switch belongs to the toolbar: a table whose
+  // settings are parked elsewhere keeps the operator's own view so that door and the body agree.
   const view =
-    screens.sm === false && !hasStoredTablePreferences(derivedId, scope) ? 'cards' : prefs.view;
+    tableUi && screens.sm === false && !hasStoredTablePreferences(derivedId, scope)
+      ? 'cards'
+      : prefs.view;
 
   // A caller's `size` used to win because rest was spread last; the density preference now wins instead, while
   // every other caller prop still passes through untouched.
@@ -113,14 +131,7 @@ export function ReadableTable<T extends object>(
     [effectiveIds, byId],
   );
 
-  const options = useMemo<ColumnOption[]>(
-    () =>
-      declared.map((column, index) => ({
-        id: ids[index] ?? columnId(column, index),
-        title: columnTitle(column, index),
-      })),
-    [declared, ids],
-  );
+  const options = useMemo<ColumnOption[]>(() => tableColumnOptions(declared), [declared]);
 
   // A first read in flight is neither an empty answer nor a spinner floating over one: the rows are on
   // their way. Six placeholder lines borrow the height of a real page so the arriving table does not jump
@@ -128,7 +139,7 @@ export function ReadableTable<T extends object>(
   const firstReadPending = reading === null && loading;
 
   const body =
-    tableUi && view === 'cards' ? (
+    cardView && view === 'cards' ? (
       <TableViewCards<T>
         reading={reading}
         loading={loading}

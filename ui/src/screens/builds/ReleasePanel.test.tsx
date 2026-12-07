@@ -108,8 +108,10 @@ const SCRIPT = {
   defaultArgs: '',
   createdAtEpochMillis: Date.parse('2026-11-11T08:00:00Z'),
   createdBy: 'u-1',
+  createdByName: 'Ann Admin',
   updatedAtEpochMillis: Date.parse('2026-11-11T09:00:00Z'),
   updatedBy: 'u-1',
+  updatedByName: 'Ann Admin',
 };
 
 const TARGET_ONE = {
@@ -258,7 +260,7 @@ describe('the release panel', () => {
 
     render(<ReleasePanel config={CONFIG} report={report} />);
 
-    await screen.findByText('PARTIAL');
+    await screen.findByText('部分成功');
     expect(screen.getByText('成功 1 台 / 失败 1 台')).toBeTruthy();
     await user.click(firstButton(/步骤日志/));
     await screen.findByText('manifest.txt (9 bytes)');
@@ -300,7 +302,7 @@ describe('the release panel', () => {
     expect(slots.get('build-release-history')?.mock.calls.at(-1)?.[0]).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
-    expect(await screen.findByText('PARTIAL')).toBeTruthy();
+    expect(await screen.findByText('部分成功')).toBeTruthy();
   });
 
   it('offers cancel only while running and posts the flat stop route', async () => {
@@ -320,7 +322,7 @@ describe('the release panel', () => {
 
     render(<ReleasePanel config={CONFIG} report={report} />);
 
-    await screen.findByText('RUNNING');
+    await screen.findByText('发布中');
     const cancel = screen.getByRole('button', { name: /取消这次发布/ });
     await user.click(cancel);
     await user.click(await screen.findByRole('button', { name: /停.*止.*发.*布/ }));
@@ -341,7 +343,7 @@ describe('the release panel', () => {
     const user = userEvent.setup();
 
     render(<ReleasePanel config={CONFIG} report={report} />);
-    await screen.findByText('PARTIAL');
+    await screen.findByText('部分成功');
 
     const retry = screen.getByRole('button', { name: /仅重试失败机器/ });
     await user.click(retry);
@@ -365,7 +367,7 @@ describe('the release panel', () => {
     const user = userEvent.setup();
 
     render(<ReleasePanel config={CONFIG} report={report} />);
-    await screen.findByText('PARTIAL');
+    await screen.findByText('部分成功');
 
     await user.click(firstButton(/复制此次发布/));
     await screen.findByText('已带入这次发布的目标与脚本；检查后开始发布。');
@@ -390,7 +392,7 @@ describe('the release panel', () => {
     const user = userEvent.setup();
 
     render(<ReleasePanel config={CONFIG} report={report} />);
-    await screen.findByText('PARTIAL');
+    await screen.findByText('部分成功');
 
     await user.click(firstButton(/回滚到上一个成功版本/));
     await screen.findByText(/这是更早的成功版本（构建 #7）/);
@@ -433,7 +435,7 @@ describe('the release panel', () => {
     render(<ReleasePanel config={CONFIG} report={report} />);
 
     try {
-      await screen.findByText('PARTIAL');
+      await screen.findByText('部分成功');
       await waitFor(() => expect(requested).toHaveLength(2));
     } finally {
       releaseSecond();
@@ -529,7 +531,7 @@ describe('the release panel', () => {
     const { report } = reporter();
 
     render(<ReleasePanel config={CONFIG} report={report} />);
-    await screen.findByText('SUCCEEDED');
+    await screen.findByText('已发布');
 
     const rollbacks = screen.getAllByRole('button', { name: /回滚到上一个成功版本/ });
     expect(rollbacks.length).toBe(1);

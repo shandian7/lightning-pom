@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.build.GitRepository;
+import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Principal;
@@ -9,6 +10,8 @@ import com.lightningpom.core.usecase.CreateGitRepositoryUseCase;
 import com.lightningpom.core.usecase.DeleteGitRepositoryUseCase;
 import com.lightningpom.core.usecase.ListGitRepositoriesUseCase;
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,22 +40,25 @@ public class GitRepositoryController {
     private final ListGitRepositoriesUseCase list;
     private final DeleteGitRepositoryUseCase delete;
     private final Clock clock;
+    private final UserDirectory users;
 
     public GitRepositoryController(
             CreateGitRepositoryUseCase create,
             ListGitRepositoriesUseCase list,
             DeleteGitRepositoryUseCase delete,
-            Clock clock) {
+            Clock clock,
+            UserDirectory users) {
         this.create = create;
         this.list = list;
         this.delete = delete;
         this.clock = clock;
+        this.users = users;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RepositoryView create(@AuthenticationPrincipal Principal caller, @RequestBody CreateRepository body) {
-        return view(create.create(
+        GitRepository repository = create.create(
                 caller,
                 caller.tenant(),
                 body.kind(),
@@ -64,7 +70,8 @@ public class GitRepositoryController {
                 body.svnUsername(),
                 body.svnTrustAnchor(),
                 body.svnDepth(),
-                clock.instant()));
+                clock.instant());
+        return view(repository, users.namesOf(List.of(repository.createdBy())));
     }
 
     @GetMapping
@@ -72,7 +79,11 @@ public class GitRepositoryController {
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
-        return list.page(caller, caller.tenant(), PageRequest.of(current, size)).map(GitRepositoryController::view);
+        PageResult<GitRepository> page = list.page(caller, caller.tenant(), PageRequest.of(current, size));
+        Map<String, String> names = users.namesOf(page.records().stream()
+                .<String>mapMulti((repository, target) -> target.accept(repository.createdBy()))
+                .toList());
+        return page.map(repository -> view(repository, names));
     }
 
     @DeleteMapping("/{id}")
@@ -81,7 +92,7 @@ public class GitRepositoryController {
         delete.delete(caller, caller.tenant(), Uuids.repository(id), clock.instant());
     }
 
-    private static RepositoryView view(GitRepository repository) {
+    private static RepositoryView view(GitRepository repository, Map<String, String> names) {
         return new RepositoryView(
                 repository.id(),
                 repository.kind().name(),
@@ -92,6 +103,7 @@ public class GitRepositoryController {
                 repository.svnTrustAnchor(),
                 repository.svnDepth(),
                 repository.createdBy(),
+                names.get(repository.createdBy()),
                 repository.createdAt().toEpochMilli());
     }
 
@@ -111,6 +123,7 @@ public class GitRepositoryController {
             String svnTrustAnchor,
             String svnDepth) {}
 
+    /** The readable name rides beside the id; it is absent when no account answers, and the console keeps the id. */
     public record RepositoryView(
             UUID id,
             String kind,
@@ -121,5 +134,6 @@ public class GitRepositoryController {
             String svnTrustAnchor,
             String svnDepth,
             String createdBy,
+            String createdByName,
             long createdAtEpochMillis) {}
 }

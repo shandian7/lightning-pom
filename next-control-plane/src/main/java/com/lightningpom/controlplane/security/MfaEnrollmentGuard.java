@@ -47,6 +47,9 @@ public final class MfaEnrollmentGuard implements HandlerInterceptor {
             "/api/v1/me/events",
             "/api/v1/agent/enrollment",
             "/api/v1/agent/session",
+            // B2: an MCP client authenticates with a bearer token and has no account to enrol a second
+            // factor for. The client row already names the role the token may exercise.
+            "/api/v1/mcp",
             "/actuator/health");
 
     private final MfaStatusUseCase status;

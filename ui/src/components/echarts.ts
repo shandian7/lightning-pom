@@ -37,9 +37,14 @@ export { echarts };
 /** The option shape the wrapper takes; ECharts calls it {@code EChartsCoreOption} in v6. */
 export type ChartOption = echarts.EChartsCoreOption;
 
-/** The palette and ink the charts use, resolved from the same tokens as the rest of the console. */
+/**
+ * The palette and ink the charts use, resolved from the same tokens as the rest of the console.
+ * Series colour is split on purpose: `seriesPalette` physically cannot serve a status hue (a plain
+ * chart cannot eat red/yellow/green by index), and `semantic` names the four status slots so a
+ * status chart pins a meaning instead of counting indices.
+ */
 export function chartTheme(mode: ThemeMode): {
-  palette: string[];
+  seriesPalette: string[];
   semantic: Record<'success' | 'warning' | 'error' | 'info', string>;
   ink: string;
   subtleInk: string;
@@ -50,20 +55,14 @@ export function chartTheme(mode: ThemeMode): {
   const dark = mode === 'dark';
   const step = PALETTE[mode as PaletteMode];
   return {
-    // Slot map, on purpose: 1-3 are a single-hue mint ramp for non-semantic series (at most three,
-    // extras fold into "other"); 4-6 are reserved for semantic series (success / warning / error)
-    // and may only appear in a status chart; 7 is the zinc "other" bucket. A chart that cannot say
-    // which slot a series belongs to must not eat the palette by index.
-    palette: [
+    // One-hue mint ramp for ordinary series (at most three, extras fold into "other"), then the
+    // zinc bucket. Status hues deliberately live only in `semantic` below.
+    seriesPalette: [
       step.accent,
       withAlpha(step.accent, 0.65),
       withAlpha(step.accent, 0.4),
-      step.success,
-      step.warning,
-      step.error,
       step.muted,
     ],
-    // The semantic slots as names, so a status chart pins a slice instead of counting palette indices.
     semantic: {
       success: step.success,
       warning: step.warning,
@@ -73,6 +72,7 @@ export function chartTheme(mode: ThemeMode): {
     ink: dark ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.88)',
     subtleInk: tokens?.colorTextTertiary ?? (dark ? 'rgba(255,255,255,0.62)' : 'rgba(0,0,0,0.62)'),
     splitLine: dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-    tooltipBg: tokens?.colorBgElevated ?? (dark ? '#1A1A1E' : '#ffffff'),
+    tooltipBg:
+      tokens?.colorBgElevated ?? (dark ? PALETTE.dark.surface.panel2 : PALETTE.light.surface.panel),
   };
 }

@@ -19,6 +19,7 @@ import com.lightningpom.core.enroll.RegisterAgentUseCase;
 import com.lightningpom.core.enroll.RegisterRunnerUseCase;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.ExpiredInstructionCounter;
+import com.lightningpom.core.port.AgentSessionCloser;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
@@ -372,6 +373,12 @@ public class AgentSessionConfiguration {
     @Bean
     DeleteAgentLabelUseCase deleteAgentLabelUseCase(AgentStore agents, AgentLabelStore labels) {
         return new DeleteAgentLabelUseCase(agents, labels);
+    }
+
+    /** Ends the live agent command sockets of a suspended tenant; see {@link SetTenantStatusUseCase}. */
+    @Bean
+    AgentSessionCloser agentSessionCloser(AgentSessionHandler handler) {
+        return handler::closeTenant;
     }
 
     @Bean

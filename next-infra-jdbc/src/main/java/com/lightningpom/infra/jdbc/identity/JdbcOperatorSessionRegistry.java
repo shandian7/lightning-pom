@@ -60,6 +60,7 @@ public class JdbcOperatorSessionRegistry implements SessionRegistry {
 
     private static final String DELETE_FOR_USER_IN_TENANT =
             "DELETE FROM operator_session WHERE user_id = ? AND tenant_id = ?";
+    private static final String DELETE_FOR_TENANT = "DELETE FROM operator_session WHERE tenant_id = ?";
 
     private static final String SELECT_IN_TENANT = "SELECT s.id, s.user_id, u.login_name, u.display_name,"
             + " s.created_at_epoch_millis, s.last_seen_at_epoch_millis"
@@ -126,6 +127,11 @@ public class JdbcOperatorSessionRegistry implements SessionRegistry {
     @Override
     public int revokeInTenant(UUID userId, TenantId tenant) {
         return jdbc.update(DELETE_FOR_USER_IN_TENANT, userId.toString(), tenant.toString());
+    }
+
+    @Override
+    public int revokeTenant(TenantId tenant) {
+        return jdbc.update(DELETE_FOR_TENANT, tenant.toString());
     }
 
     @Override

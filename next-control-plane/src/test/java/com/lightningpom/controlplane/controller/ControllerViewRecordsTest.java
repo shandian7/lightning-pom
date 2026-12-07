@@ -76,7 +76,18 @@ class ControllerViewRecordsTest {
     @Test
     void theScriptViewKeepsItsSerializedFields() {
         ScriptController.ScriptView view = new ScriptController.ScriptView(
-                "s-1", "name", "description", "echo", ScriptKind.SHELL, "--flag", AT, "owner", AT, "editor");
+                "s-1",
+                "name",
+                "description",
+                "echo",
+                ScriptKind.SHELL,
+                "--flag",
+                AT,
+                "owner",
+                "Owner Name",
+                AT,
+                "editor",
+                "Editor Name");
         assertEquals("s-1", view.id());
         assertEquals("name", view.name());
         assertEquals("description", view.description());
@@ -85,8 +96,10 @@ class ControllerViewRecordsTest {
         assertEquals("--flag", view.defaultArgs());
         assertEquals(AT, view.createdAtEpochMillis());
         assertEquals("owner", view.createdBy());
+        assertEquals("Owner Name", view.createdByName());
         assertEquals(AT, view.updatedAtEpochMillis());
         assertEquals("editor", view.updatedBy());
+        assertEquals("Editor Name", view.updatedByName());
     }
 
     @Test

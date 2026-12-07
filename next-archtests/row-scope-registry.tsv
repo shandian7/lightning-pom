@@ -63,3 +63,6 @@ McpClientStore	page	CONFIG	the tenant-wide MCP client registry is OWNER configur
 KbStore	pageDocuments	CONFIG	the tenant-wide knowledge base document list is OWNER configuration; no per-row owner scope
 KbStore	searchVector	CONFIG	retrieval reads the tenant corpus as one searchable index; row scope is the tenant boundary by design
 KbStore	searchText	CONFIG	full-text retrieval reads the tenant corpus as one searchable index; row scope is the tenant boundary by design
+AiCatalogStore	listCredentials	CONFIG	tenant_id is bound in the statement; provider keys are tenant configuration owned by MANAGE_TENANT_AI_MODELS, with no per-row owner column
+AiCatalogStore	listPreferences	CONFIG	tenant_id is bound in the statement; model enablement/defaults are tenant configuration with no per-row owner column
+AiCatalogStore	listProviders	PLATFORM	installation-wide catalog behind requirePlatformAdmin for writes; non-admins see only enabled rows, so there is no tenant row scope to carry

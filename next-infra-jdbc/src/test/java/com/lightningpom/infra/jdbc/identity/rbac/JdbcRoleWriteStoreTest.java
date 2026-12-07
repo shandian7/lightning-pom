@@ -223,6 +223,44 @@ class JdbcRoleWriteStoreTest {
         }
     }
 
+    @Test
+    void aRoleWriteBumpsThePairVersion(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("role-version.db"))) {
+            TenantId tenant = TenantId.parse(UUID.randomUUID().toString());
+            seed(fixture, tenant);
+            UUID member = UUID.fromString("00000000-0000-0000-0000-0000000000aa");
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO tenant_member_rbac (tenant_id, user_id, marked_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?)",
+                            tenant.toString(),
+                            member.toString(),
+                            AT.toEpochMilli());
+            JdbcRoleWriteStore store =
+                    new JdbcRoleWriteStore(fixture.jdbc(), new DataSourceTransactionManager(fixture.dataSource()));
+
+            store.bumpPermissionVersion(tenant, member);
+            assertEquals(
+                    1L,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT version FROM tenant_member_rbac WHERE tenant_id = ? AND user_id = ?",
+                                    Long.class,
+                                    tenant.toString(),
+                                    member.toString()));
+            // A pair with no marker row is nothing to invalidate; the write is a no-op, not an error.
+            store.bumpPermissionVersion(tenant, UUID.randomUUID());
+            assertEquals(
+                    1L,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT version FROM tenant_member_rbac WHERE tenant_id = ? AND user_id = ?",
+                                    Long.class,
+                                    tenant.toString(),
+                                    member.toString()));
+        }
+    }
+
     private static void seed(SqliteFixture fixture, TenantId tenant) {
         fixture.jdbc()
                 .update(

@@ -3,6 +3,7 @@ import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space, Switch 
 import { useEffect, useMemo, useState } from 'react';
 import type { ConstantServiceView, Failure } from '../../api/api';
 import { LocalWriteFailure } from '../../components/LocalWriteFailure';
+import { ScriptSelect } from '../../components/selectors/domainSelectors';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
@@ -117,7 +118,7 @@ export function ServiceFormDrawer(props: {
         ) : null}
         {mode === 'SCRIPT' ? (
           <Form.Item name="scriptId" label={t('services.scriptId')} rules={[{ required: true }]}>
-            <Input />
+            <ScriptSelect ariaLabel={t('services.scriptId')} placeholder={t('services.scriptId')} />
           </Form.Item>
         ) : null}
         <Form.Item name="restartPolicy" label={t('services.restartPolicy')}>

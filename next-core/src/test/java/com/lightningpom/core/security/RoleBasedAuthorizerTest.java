@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -93,6 +94,24 @@ class RoleBasedAuthorizerTest {
                 () -> RoleBasedAuthorizer.require(with(tenant, Role.OWNER), Action.DISPATCH_COMMAND, elsewhere));
 
         assertTrue(failure.getMessage().contains("outside tenant"), failure.getMessage());
+    }
+
+    @Test
+    void platformActionsAreAuthorizedByThePlatformAdministratorFlagAlone() {
+        Principal owner = with(tenant, Role.OWNER);
+        PermissionSnapshot admin = new PermissionSnapshot(Set.of(), Set.of(), Set.of(), Map.of(), true, List.of());
+        PermissionSnapshot tenantGrant = new PermissionSnapshot(
+                Set.of(Action.MANAGE_AI_PROVIDERS), Set.of(), Set.of(), Map.of(), false, List.of());
+
+        PermissionContext.runWith(
+                admin,
+                () -> assertDoesNotThrow(
+                        () -> RoleBasedAuthorizer.require(owner, Action.MANAGE_AI_PROVIDERS, elsewhere)));
+        PermissionContext.runWith(
+                tenantGrant,
+                () -> assertThrows(
+                        AuthorizationException.class,
+                        () -> RoleBasedAuthorizer.require(owner, Action.MANAGE_AI_PROVIDERS, tenant)));
     }
 
     @Test
@@ -186,6 +205,8 @@ class RoleBasedAuthorizerTest {
             Map.entry(Action.MANAGE_RELEASE_ROLLBACK, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.MANAGE_SERVICES, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.MANAGE_TENANT_VARIABLES, Set.of(Role.OWNER)),
+            Map.entry(Action.USE_AI_CHAT, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER)),
+            Map.entry(Action.MANAGE_TENANT_AI_MODELS, Set.of(Role.OWNER)),
             Map.entry(Action.READ_ALERTS, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER)),
             Map.entry(Action.MANAGE_ALERTS, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.MANAGE_ALERT_CHANNELS, Set.of(Role.OWNER)),

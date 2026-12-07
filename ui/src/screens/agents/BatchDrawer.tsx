@@ -34,6 +34,9 @@ import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
 import { ReadableTable } from '../../components/ReadableTable';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { EnumTag } from '../../components/EnumTag';
+import { IdentifierText } from '../../components/IdentifierText';
+import { AssetSelect } from '../../components/selectors/domainSelectors';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
@@ -303,16 +306,18 @@ export function BatchDrawer(props: {
       dataIndex: 'agentId',
       key: 'agentId',
       render: (id: string) => (
-        <Typography.Text code copyable={{ text: id }}>
-          {id.slice(0, 8)}…
-        </Typography.Text>
+        <IdentifierText
+          id={id}
+          label={props.agents.find((agent) => agent.id === id)?.name}
+          copyable
+        />
       ),
     },
     {
       title: t('batch.targetState'),
       dataIndex: 'state',
       key: 'state',
-      render: (state: string) => <Tag>{state}</Tag>,
+      render: (state: string) => <EnumTag domain="batchTargetState" value={state} />,
     },
     {
       title: t('batch.targetError'),
@@ -327,17 +332,13 @@ export function BatchDrawer(props: {
       title: t('batch.column.id'),
       dataIndex: 'id',
       key: 'id',
-      render: (id: string) => (
-        <Typography.Text code copyable={{ text: id }}>
-          {id.slice(0, 8)}…
-        </Typography.Text>
-      ),
+      render: (id: string) => <IdentifierText id={id} copyable />,
     },
     {
       title: t('batch.column.status'),
       dataIndex: 'status',
       key: 'status',
-      render: (status: string) => <Tag>{status}</Tag>,
+      render: (status: string) => <EnumTag domain="batchStatus" value={status} />,
     },
     {
       title: t('batch.column.targets'),
@@ -487,7 +488,11 @@ export function BatchDrawer(props: {
                         rules={[{ required: true }]}
                         style={{ marginBottom: 'var(--lp-space-0)' }}
                       >
-                        <Input placeholder={t('batch.assetId')} style={{ width: 260 }} />
+                        <AssetSelect
+                          ariaLabel={t('batch.assetId')}
+                          placeholder={t('batch.assetId')}
+                          style={{ width: 260 }}
+                        />
                       </Form.Item>
                       <Button size="small" onClick={() => remove(field.name)}>
                         {t('batch.remove')}

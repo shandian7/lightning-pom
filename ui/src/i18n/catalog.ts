@@ -2,6 +2,8 @@ import { commonEn } from './common/messages-en';
 import { commonZh } from './common/messages-zh';
 import { screensEn } from '../screens/i18n/messages-en';
 import { screensZh } from '../screens/i18n/messages-zh';
+import { aiEn } from '../screens/ai/i18n/messages-en';
+import { aiZh } from '../screens/ai/i18n/messages-zh';
 import { agentsEn } from '../screens/agents/i18n/messages-en';
 import { agentsZh } from '../screens/agents/i18n/messages-zh';
 import { dockerEn } from '../screens/agents/docker/i18n/messages-en';
@@ -40,6 +42,7 @@ import { registriesZh } from '../screens/registries/i18n/messages-zh';
 export const zh = {
   ...commonZh,
   ...screensZh,
+  ...aiZh,
   ...agentsZh,
   ...dockerZh,
   ...assetsZh,
@@ -58,6 +61,7 @@ export const zh = {
 export const en: Record<keyof typeof zh, string> = {
   ...commonEn,
   ...screensEn,
+  ...aiEn,
   ...agentsEn,
   ...dockerEn,
   ...assetsEn,

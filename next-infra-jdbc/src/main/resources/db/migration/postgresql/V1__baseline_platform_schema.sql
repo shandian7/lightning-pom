@@ -2172,3 +2172,116 @@ ALTER TABLE tenant_role_menu ADD CONSTRAINT fk_tenant_role_menu FOREIGN KEY (ten
 ALTER TABLE tenant_role_menu ADD CONSTRAINT fk_tenant_role_menu_item FOREIGN KEY (menu_code) REFERENCES menu_item (code) ON DELETE RESTRICT;
 ALTER TABLE tenant_role_scope ADD CONSTRAINT fk_tenant_role_scope FOREIGN KEY (tenant_id, role_id) REFERENCES tenant_role (tenant_id, id) ON DELETE CASCADE;
 ALTER TABLE tenant_role_scope_resource ADD CONSTRAINT fk_tenant_role_scope_resource FOREIGN KEY (tenant_id, role_id, resource_type) REFERENCES tenant_role_scope (tenant_id, role_id, resource_type) ON DELETE CASCADE;
+
+-- V153: cross-tenant invite codes. The plaintext code is never stored: token_hash is the SHA-256 hex of
+-- it, unique so a presented code resolves to at most one row and an accidental second issue of the same
+-- 256-bit value is impossible in practice.
+
+CREATE TABLE cross_tenant_invite (
+    id VARCHAR(36) NOT NULL,
+    token_hash VARCHAR(64) NOT NULL,
+    invite_type VARCHAR(16) NOT NULL,
+    issuer_tenant_id VARCHAR(36) NOT NULL,
+    issuer_user_id VARCHAR(64) NOT NULL,
+    resource_id VARCHAR(36) NOT NULL,
+    offered_side VARCHAR(16) NULL,
+    max_uses INTEGER NOT NULL DEFAULT 1,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    expires_at_epoch_millis BIGINT NOT NULL,
+    revoked_at_epoch_millis BIGINT NULL,
+    created_at_epoch_millis BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uq_cross_tenant_invite_token UNIQUE (token_hash),
+    CONSTRAINT ck_cross_tenant_invite_type CHECK (invite_type IN ('GRANT','TEMPLATE_SHARE')),
+    CONSTRAINT ck_cross_tenant_invite_side
+        CHECK (offered_side IS NULL OR offered_side IN ('UPSTREAM','DOWNSTREAM')),
+    CONSTRAINT ck_cross_tenant_invite_uses
+        CHECK (max_uses >= 1 AND used_count >= 0 AND used_count <= max_uses)
+);
+
+CREATE INDEX idx_cross_tenant_invite_issuer ON cross_tenant_invite (issuer_tenant_id);
+
+-- V154: platform-curated AI catalogs and tenant-owned keys/preferences.
+DROP TABLE IF EXISTS ai_tenant_model CASCADE;
+DROP TABLE IF EXISTS ai_provider_credential CASCADE;
+DROP TABLE IF EXISTS ai_model CASCADE;
+DROP TABLE IF EXISTS ai_provider CASCADE;
+CREATE TABLE ai_provider (
+  id varchar(36) NOT NULL,
+  provider_code varchar(64) NOT NULL,
+  name varchar(128) NOT NULL,
+  logo_key varchar(200) DEFAULT NULL,
+  base_url varchar(500) NOT NULL,
+  capabilities text NOT NULL,
+  sort_order integer NOT NULL DEFAULT 0,
+  enabled boolean NOT NULL DEFAULT TRUE,
+  created_at_epoch_millis bigint NOT NULL,
+  updated_at_epoch_millis bigint NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_ai_provider_code UNIQUE (provider_code)
+);
+CREATE INDEX idx_ai_provider_enabled_sort ON ai_provider (enabled,sort_order);
+CREATE TABLE ai_model (
+  id varchar(36) NOT NULL,
+  provider_id varchar(36) NOT NULL,
+  model_type varchar(16) NOT NULL,
+  model_name varchar(200) NOT NULL,
+  display_name varchar(200) NOT NULL,
+  default_params text NOT NULL,
+  ext_data text NOT NULL,
+  sort_order integer NOT NULL DEFAULT 0,
+  enabled boolean NOT NULL DEFAULT TRUE,
+  created_at_epoch_millis bigint NOT NULL,
+  updated_at_epoch_millis bigint NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_ai_model_name UNIQUE (provider_id,model_type,model_name),
+  CONSTRAINT ck_ai_model_type CHECK (model_type IN ('CHAT','EMBEDDING')),
+  CONSTRAINT fk_ai_model_provider FOREIGN KEY (provider_id) REFERENCES ai_provider (id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_ai_model_provider ON ai_model (provider_id,sort_order);
+CREATE INDEX idx_ai_model_type_enabled ON ai_model (model_type,enabled);
+CREATE TABLE ai_provider_credential (
+  tenant_id varchar(36) NOT NULL,
+  provider_id varchar(36) NOT NULL,
+  sealed_value text NOT NULL,
+  key_version integer NOT NULL,
+  created_at_epoch_millis bigint NOT NULL,
+  updated_at_epoch_millis bigint NOT NULL,
+  PRIMARY KEY (tenant_id,provider_id),
+  CONSTRAINT fk_ai_credential_provider FOREIGN KEY (provider_id) REFERENCES ai_provider (id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_ai_credential_provider ON ai_provider_credential (provider_id);
+CREATE TABLE ai_tenant_model (
+  tenant_id varchar(36) NOT NULL,
+  model_id varchar(36) NOT NULL,
+  enabled boolean NOT NULL DEFAULT FALSE,
+  is_default boolean NOT NULL DEFAULT FALSE,
+  default_type varchar(16) DEFAULT NULL,
+  params_override text NOT NULL,
+  created_at_epoch_millis bigint NOT NULL,
+  updated_at_epoch_millis bigint NOT NULL,
+  PRIMARY KEY (tenant_id,model_id),
+  CONSTRAINT uq_ai_tenant_default_type UNIQUE (tenant_id,default_type),
+  CONSTRAINT ck_ai_tenant_default CHECK ((is_default = FALSE AND default_type IS NULL) OR (is_default = TRUE AND default_type IN ('CHAT','EMBEDDING'))),
+  CONSTRAINT fk_ai_tenant_model FOREIGN KEY (model_id) REFERENCES ai_model (id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_ai_tenant_model_model ON ai_tenant_model (model_id);
+CREATE INDEX idx_ai_tenant_model_enabled ON ai_tenant_model (tenant_id,enabled);
+
+INSERT INTO audit_action (code) VALUES ('ai.provider.create'), ('ai.provider.update'), ('ai.provider.delete'), ('ai.model.create'), ('ai.model.update'), ('ai.model.delete'), ('ai.credential.put'), ('ai.credential.delete'), ('ai.provider.check'), ('ai.model.preference');
+INSERT INTO menu_item (code, kind, parent_code, route, title_key, action_code, order_no) VALUES ('ai', 'PAGE', NULL, '#/ai', 'menu.ai', NULL, 12);
+INSERT INTO menu_item (code, kind, parent_code, route, title_key, action_code, order_no) VALUES ('ai.provider.write', 'BUTTON', 'ai', NULL, 'menu.ai.provider.write', 'MANAGE_AI_PROVIDERS', 44);
+INSERT INTO menu_item (code, kind, parent_code, route, title_key, action_code, order_no) VALUES ('ai.tenant_model.write', 'BUTTON', 'ai', NULL, 'menu.ai.tenantModel.write', 'MANAGE_TENANT_AI_MODELS', 45);
+INSERT INTO platform_role_template_action (template_id, action) VALUES
+  ('00000000-0000-0000-0000-000000000001', 'USE_AI_CHAT'),
+  ('00000000-0000-0000-0000-000000000001', 'MANAGE_TENANT_AI_MODELS'),
+  ('00000000-0000-0000-0000-000000000002', 'USE_AI_CHAT'),
+  ('00000000-0000-0000-0000-000000000003', 'USE_AI_CHAT');
+INSERT INTO tenant_role_action (tenant_id, role_id, action)
+SELECT tenant_id,id,'USE_AI_CHAT' FROM tenant_role WHERE slug IN ('owner','operator','observer');
+INSERT INTO tenant_role_action (tenant_id, role_id, action)
+SELECT tenant_id,id,'MANAGE_TENANT_AI_MODELS' FROM tenant_role WHERE slug = 'owner';
+INSERT INTO tenant_role_menu (tenant_id, role_id, menu_code)
+SELECT tenant_id,id,'ai' FROM tenant_role;
+INSERT INTO tenant_role_menu (tenant_id, role_id, menu_code)
+SELECT tenant_id,id,'ai.tenant_model.write' FROM tenant_role WHERE slug = 'owner';

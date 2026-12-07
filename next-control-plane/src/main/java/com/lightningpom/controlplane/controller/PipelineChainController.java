@@ -6,6 +6,8 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineChainEvent;
 import com.lightningpom.core.pipeline.PipelineChainInvalidException;
 import com.lightningpom.core.pipeline.PipelineChainTrigger;
+import com.lightningpom.core.pipeline.PipelineDefinition;
+import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ManagePipelineChainsUseCase;
 import java.net.URI;
@@ -35,10 +37,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class PipelineChainController {
 
     private final ManagePipelineChainsUseCase chains;
+    private final PipelineStore definitions;
     private final Clock clock;
 
-    public PipelineChainController(ManagePipelineChainsUseCase chains, Clock clock) {
+    public PipelineChainController(ManagePipelineChainsUseCase chains, PipelineStore definitions, Clock clock) {
         this.chains = chains;
+        this.definitions = definitions;
         this.clock = clock;
     }
 
@@ -90,7 +94,7 @@ public class PipelineChainController {
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
         return chains.events(caller, caller.tenant(), Uuids.repository(runId), PageRequest.of(current, size))
-                .map(PipelineChainController::eventView);
+                .map(event -> eventView(event, event.tenantId()));
     }
 
     @GetMapping("/pipeline-chains/{chainId}/events")
@@ -100,7 +104,7 @@ public class PipelineChainController {
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
         return chains.chainEvents(caller, caller.tenant(), Uuids.repository(chainId), PageRequest.of(current, size))
-                .map(PipelineChainController::eventView);
+                .map(event -> eventView(event, event.tenantId()));
     }
 
     private static ManagePipelineChainsUseCase.ChainRequest request(SaveChain body) {
@@ -144,13 +148,26 @@ public class PipelineChainController {
                 chain.updatedAt().toEpochMilli());
     }
 
-    private static ChainEventView eventView(PipelineChainEvent event) {
+    /**
+     * The downstream definition's name when this tenant can read it - an intra-tenant chain. A grant-based
+     * chain points at another tenant's definition, which this store must not read; that name arrives with the
+     * authorized projection rather than from a lookup here.
+     */
+    private String downstreamPipelineName(UUID reader, PipelineChainEvent event) {
+        return definitions
+                .findDefinition(reader, event.downstreamDefinitionId())
+                .map(PipelineDefinition::name)
+                .orElse(null);
+    }
+
+    private ChainEventView eventView(PipelineChainEvent event, UUID reader) {
         return new ChainEventView(
                 event.id(),
                 event.chainTriggerId(),
                 event.upstreamRunId(),
                 event.upstreamDefinitionId(),
                 event.downstreamDefinitionId(),
+                downstreamPipelineName(reader, event),
                 event.upstreamStatus(),
                 event.onStatus(),
                 event.state(),
@@ -194,6 +211,8 @@ public class PipelineChainController {
             UUID upstreamRunId,
             UUID upstreamDefinitionId,
             UUID downstreamDefinitionId,
+            /** Readable name when this tenant owns the downstream definition; null for a grant-based chain. */
+            String downstreamPipelineName,
             com.lightningpom.core.pipeline.PipelineRunStatus upstreamStatus,
             PipelineChainTrigger.OnStatus onStatus,
             PipelineChainEvent.State state,

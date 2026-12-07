@@ -97,13 +97,22 @@ async function confirmPopconfirm(): Promise<void> {
   fireEvent.click(within(pop).getByRole('button', { name: /确\s*认/ }));
 }
 
-/** The docker panes and the machine panel both render a container-id field; index it by the pane that owns it. */
-function containerInput(index: number): HTMLElement {
-  const field = screen.getAllByPlaceholderText('容器 id（从容器的列表里复制）')[index];
-  if (field === undefined) {
-    throw new Error('the container id field is not rendered');
+/** Pick the mocked `web` container in the `ContainerSelect` owned by the pane at `index`. */
+async function pickContainer(index = 0): Promise<void> {
+  const picker = screen.getAllByRole('combobox', { name: '容器' })[index];
+  if (picker === undefined) {
+    throw new Error('the container selector is not rendered');
   }
-  return field;
+  fireEvent.mouseDown(picker.closest('.ant-select-selector') ?? picker);
+  const dropdown = await waitFor(() => {
+    const items = document.querySelectorAll(
+      '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
+    );
+    const last = items[items.length - 1];
+    expect(last).toBeDefined();
+    return last as HTMLElement;
+  });
+  fireEvent.click(await within(dropdown).findByText('web'));
 }
 
 async function advance(ms: number): Promise<void> {
@@ -193,7 +202,7 @@ describe('the containers tab', () => {
 describe('the log stream', () => {
   function routeLogs(lines: object[]): void {
     handler = (url) => {
-      if (url.includes('/docker/containers/c-snap/logs')) {
+      if (url.includes('/logs')) {
         return Promise.resolve(ndjson(lines));
       }
       if (url.includes('/docker/containers')) {
@@ -212,9 +221,7 @@ describe('the log stream', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: '日志' }));
     await flush();
-    fireEvent.change(screen.getByPlaceholderText('容器 id（从容器的列表里复制）'), {
-      target: { value: 'c-snap' },
-    });
+    await pickContainer(0);
     fireEvent.click(screen.getByRole('button', { name: '读日志' }));
     await screen.findByText(/line one/);
     await screen.findByText('流已结束：COMPLETED');
@@ -230,9 +237,7 @@ describe('the log stream', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: '日志' }));
     await flush();
-    fireEvent.change(screen.getByPlaceholderText('容器 id（从容器的列表里复制）'), {
-      target: { value: 'c-snap' },
-    });
+    await pickContainer(0);
     fireEvent.click(screen.getByRole('button', { name: '读日志' }));
     await screen.findByText('流以失败结束：SLOW_CONSUMER');
   });
@@ -273,7 +278,7 @@ describe('the exec terminal', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
-    fireEvent.change(containerInput(0), { target: { value: 'c-exec' } });
+    await pickContainer(0);
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
     await screen.findByText(/e-1/);
     await advance(800);
@@ -293,7 +298,7 @@ describe('the exec terminal', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
-    fireEvent.change(containerInput(0), { target: { value: 'c-exec' } });
+    await pickContainer(0);
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
     await screen.findByText(/e-1/);
     fireEvent.change(screen.getByPlaceholderText('写到进程 stdin 的文本'), {
@@ -345,7 +350,7 @@ describe('the exec terminal', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
-    fireEvent.change(containerInput(0), { target: { value: 'c-slow' } });
+    await pickContainer(0);
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
     await screen.findByText(/e-slow/);
     // Two cadence ticks pass while the first answer is still being held by the server.
@@ -379,7 +384,7 @@ describe('the exec terminal', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: '命令会话' }));
     await flush();
-    fireEvent.change(containerInput(0), { target: { value: 'c-exec' } });
+    await pickContainer(0);
     fireEvent.click(screen.getByRole('button', { name: '打开会话' }));
     await screen.findByText(/e-1/);
     first.unmount();

@@ -113,7 +113,8 @@ class DeleteAssetWithTerminalsUseCaseTest {
         }
 
         @Override
-        public PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        public PageResult<Asset> page(
+                TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageResult.of(List.of(), 0, request);
         }
 

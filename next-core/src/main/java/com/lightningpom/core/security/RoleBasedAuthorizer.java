@@ -116,6 +116,10 @@ public final class RoleBasedAuthorizer {
         // about what the tenant's automation executes rather than a daily operational toggle. The same company
         // as the asset registry's credentials, and the same role: OWNER.
         GRANTS.put(Action.MANAGE_TENANT_VARIABLES, Set.of(Role.OWNER));
+        // Chat is available to every member; provider keys and model choices remain an OWNER decision.
+        GRANTS.put(Action.USE_AI_CHAT, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER));
+        GRANTS.put(Action.MANAGE_TENANT_AI_MODELS, Set.of(Role.OWNER));
+        // MANAGE_AI_PROVIDERS is a platform action with no tenant-role grant.
         // Asset metadata is an inventory, and the secret is not in the read面: an observer may see which
         // hosts exist and which username a connection uses, the same reach READ_AGENTS gives. Managing an
         // asset is a credential decision and belongs with the powers that change who can do what.
@@ -251,6 +255,16 @@ public final class RoleBasedAuthorizer {
      */
     public static void require(Principal caller, Action action, TenantId resourceTenant) {
         PermissionSnapshot effective = PermissionContext.current();
+        if (Action.platformOnly().contains(action)) {
+            // Platform actions are installation-wide and are never granted to a tenant role. The account's
+            // platform-administrator flag is the whole authorization; a tenant grant for one of these actions
+            // must not become a second, accidental way in. Returning before the tenant check is deliberate:
+            // the action does not belong to any tenant.
+            if (effective == null || !effective.platformAdmin()) {
+                throw new AuthorizationException("principal " + caller.id() + " may not " + action);
+            }
+            return;
+        }
         if (effective != null) {
             if (!effective.allows(action)) {
                 throw new AuthorizationException("principal " + caller.id() + " may not " + action);

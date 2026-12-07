@@ -2,6 +2,7 @@ import { Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { isFailure, type Failure, type OwnEvent, type OwnTrail } from '../../api/api';
 import { ReadableTable } from '../../components/ReadableTable';
+import { actionLabel } from '../../components/auditLabels';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 
@@ -46,7 +47,7 @@ export function OwnTrailList(props: { reading: OwnTrail | Failure | null }) {
       dataIndex: 'action',
       key: 'action',
       width: 230,
-      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+      render: (value: string) => actionLabel(value),
     },
     {
       title: t('me.trailAt'),

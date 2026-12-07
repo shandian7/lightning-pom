@@ -7,6 +7,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.identity.AccountPolicy;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.identity.TenantVisibility;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
@@ -62,6 +63,12 @@ public final class CreateTenantUseCase {
     }
 
     public TenantId create(Principal caller, String displayName, Instant now) {
+        return create(caller, displayName, TenantVisibility.PUBLIC, now);
+    }
+
+    /** The same founding with a listing decision: {@code PUBLIC} puts the tenant on the pre-sign-in directory,
+     *  {@code HIDDEN} keeps it off while sign-in by id (or the {@code ?tenant=} link) still works. */
+    public TenantId create(Principal caller, String displayName, TenantVisibility visibility, Instant now) {
         RoleBasedAuthorizer.require(caller, Action.CREATE_TENANT, caller.tenant());
         if (displayName == null || displayName.isBlank()) {
             throw new IllegalArgumentException("a tenant needs a display name; it is the only thing a person "
@@ -79,6 +86,7 @@ public final class CreateTenantUseCase {
         TenantId tenant = new TenantId(UUID.randomUUID());
         unitOfWork.run(() -> {
             tenants.create(tenant, displayName.trim(), now);
+            tenants.setVisibility(tenant, visibility);
             if (rbacBootstrap != null) {
                 rbacBootstrap.initializeTenant(tenant, now);
             }
@@ -88,7 +96,15 @@ public final class CreateTenantUseCase {
                     caller.id(),
                     ACTION,
                     AuditTargets.TENANT,
-                    AuditDetails.of("name", displayName.trim(), "founder", caller.id(), "roles", "[OWNER]"),
+                    AuditDetails.of(
+                            "name",
+                            displayName.trim(),
+                            "founder",
+                            caller.id(),
+                            "roles",
+                            "[OWNER]",
+                            "visibility",
+                            visibility.name()),
                     now));
             return null;
         });

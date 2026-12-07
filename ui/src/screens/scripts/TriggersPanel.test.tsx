@@ -53,8 +53,10 @@ const SCRIPT = {
   defaultArgs: '',
   createdAtEpochMillis: Date.parse('2026-11-18T08:00:00Z'),
   createdBy: 'u-1',
+  createdByName: 'Ann Admin',
   updatedAtEpochMillis: Date.parse('2026-11-18T09:00:00Z'),
   updatedBy: 'u-1',
+  updatedByName: 'Ann Admin',
 };
 
 const TRIGGER = {

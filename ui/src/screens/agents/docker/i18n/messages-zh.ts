@@ -48,6 +48,7 @@ export const dockerZh = {
   'docker.swarm.removeServiceBody': '输入服务名 {name} 以确认；删除后不能在引擎上恢复。',
   'docker.swarm.editNode': '编辑节点',
   'docker.swarm.removeNode': '移除节点',
+  // ux-allow UX001: destructive confirmation echo
   'docker.swarm.removeNodeBody': '输入节点 id {id} 以确认。',
   'docker.swarm.logsFor': '{name} 的日志',
   'docker.swarm.cluster.init': '初始化集群',
@@ -94,7 +95,7 @@ export const dockerZh = {
   'docker.pull.succeeded': '拉取完成',
   'docker.pull.failed': '拉取失败',
   'docker.logs.container': '容器',
-  'docker.logs.containerPlaceholder': '容器 id（从容器的列表里复制）',
+  'docker.logs.containerPlaceholder': '选择容器',
   'docker.logs.tail': '尾部行数',
   'docker.logs.follow': '跟随',
   'docker.logs.start': '读日志',

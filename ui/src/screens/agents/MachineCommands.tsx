@@ -34,7 +34,9 @@ import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { Reporter } from '../../components/FailureAlert';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
+import { FileRootSelect } from '../../components/selectors/domainSelectors';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { Can } from '../../permissions/PermissionProvider';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -275,11 +277,7 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
       title: t('common.commandId'),
       dataIndex: 'commandId',
       key: 'commandId',
-      render: (id: string) => (
-        <Typography.Text code copyable={{ text: id }}>
-          {id.slice(0, 8)}…
-        </Typography.Text>
-      ),
+      render: (id: string) => <IdentifierText id={id} copyable />,
     },
     {
       title: t('agents.running.firstReported'),
@@ -438,7 +436,12 @@ export function MachineCommands(props: { agent: Agent; report: Reporter }) {
             label={t('agents.dispatch.rootId')}
             extra={t('agents.dispatch.rootIdExtra')}
           >
-            <Input placeholder={t('agents.dispatch.rootIdPlaceholder')} />
+            <FileRootSelect
+              agentId={agent.id}
+              ariaLabel={t('agents.dispatch.rootId')}
+              placeholder={t('agents.dispatch.rootIdPlaceholder')}
+              allowClear
+            />
           </Form.Item>
           <Form.Item
             name="relativePath"

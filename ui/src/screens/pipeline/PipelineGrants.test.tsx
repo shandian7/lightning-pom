@@ -6,7 +6,7 @@ import type { PermissionView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { PERMISSIVE } from '../../test/permissions';
-import { PipelineGrants } from './PipelineGrants';
+import { AcceptGrantInviteModal, CreateGrantInviteModal, PipelineGrants } from './PipelineGrants';
 
 const GRANT = {
   id: 'grant-1',
@@ -47,6 +47,41 @@ beforeEach(() => {
       if (text === '/api/v1/csrf') return json({ token: 'csrf', headerName: 'X-CSRF' });
       if (text.startsWith('/api/v1/pipeline-grants?') && (init?.method ?? 'GET') === 'GET') {
         return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
+      }
+      if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+        return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
+      }
+      if (text === '/api/v1/cross-tenant-invites' && init?.method === 'POST') {
+        const body = JSON.parse((init?.body as string) ?? '{}') as { inviteType?: string };
+        return json(
+          {
+            id: 'invite-1',
+            token: body.inviteType === 'GRANT' ? 'pgi_demo' : 'tsi_demo',
+            expiresAtEpochMillis: 4102444800000,
+          },
+          201,
+        );
+      }
+      if (text === '/api/v1/cross-tenant-invites/preview' && init?.method === 'POST') {
+        return json({
+          inviteType: 'GRANT',
+          issuerTenantName: 'Beta Corp',
+          remoteResourceName: 'pipe-b',
+          remoteSide: 'UPSTREAM',
+          expiresAtEpochMillis: 4102444800000,
+        });
+      }
+      if (text === '/api/v1/cross-tenant-invites/redeem' && init?.method === 'POST') {
+        return json({
+          kind: 'GRANT',
+          grantId: 'grant-9',
+          shareId: null,
+          counterpartyTenantId: 'tenant-x',
+          counterpartyTenantName: 'Beta Corp',
+        });
+      }
+      if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+        return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
       }
       if (text === '/api/v1/platform/tenants') {
         const tenants = [
@@ -103,8 +138,12 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-function renderWithPermissions(node: ReactNode, actions = PERMISSIVE.actions) {
-  const permissions: PermissionView = { ...PERMISSIVE, actions };
+function renderWithPermissions(
+  node: ReactNode,
+  actions = PERMISSIVE.actions,
+  platformAdmin = true,
+) {
+  const permissions: PermissionView = { ...PERMISSIVE, actions, platformAdmin };
   return render(
     <PermissionProvider tenant="t-1" loader={async () => permissions}>
       {node}
@@ -174,6 +213,9 @@ describe('pipeline grants', () => {
         if (text.startsWith('/api/v1/pipeline-grants?')) {
           return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
         }
+        if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+          return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
+        }
         if (text === '/api/v1/platform/tenants') {
           return json([{ tenantId: 'tenant-b', displayName: 'Tenant B', status: 'ACTIVE' }]);
         }
@@ -242,6 +284,63 @@ describe('pipeline grants', () => {
     expect(dialog.textContent).toContain('Tenant B');
   });
 
+  it('mints a grant invite for a normal owner', async () => {
+    renderWithPermissions(
+      <CreateGrantInviteModal onClose={vi.fn()} onDone={vi.fn()} report={report} />,
+      PERMISSIVE.actions,
+      false,
+    );
+    const dialog = await screen.findByRole('dialog');
+    const picker = within(dialog).getByRole('combobox', { name: '本租户定义' });
+    fireEvent.mouseDown(picker.closest('.ant-select-selector') ?? picker);
+    fireEvent.click(await screen.findByText(/pipe-a/));
+    const ok = dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
+    await waitFor(() => expect(ok.disabled).toBe(false));
+    fireEvent.click(ok);
+
+    await waitFor(() => {
+      const post = calls.find(
+        (call) => call.url === '/api/v1/cross-tenant-invites' && call.method === 'POST',
+      );
+      expect(post?.body).toContain('"inviteType":"GRANT"');
+      expect(post?.body).toContain('"resourceId":"pipe-a"');
+      expect(post?.body).toContain('"offeredSide":"UPSTREAM"');
+    });
+    expect(await screen.findByText('pgi_demo')).toBeTruthy();
+    expect(screen.getAllByText('邀请码只显示一次').length).toBeGreaterThan(0);
+  });
+
+  it("accepts a grant invite with this tenant's matching definition", async () => {
+    renderWithPermissions(
+      <AcceptGrantInviteModal onClose={vi.fn()} onDone={vi.fn()} report={report} />,
+      PERMISSIVE.actions,
+      false,
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('#grant-invite-token') as HTMLInputElement, {
+      target: { value: 'pgi_demo' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /预\s*览/ }));
+    expect(await within(dialog).findByText(/Beta Corp/)).toBeTruthy();
+
+    // The issuer offered UPSTREAM, so ours is the downstream side.
+    const local = await within(dialog).findByRole('combobox', { name: '本租户下游定义' });
+    fireEvent.mouseDown(local.closest('.ant-select-selector') ?? local);
+    fireEvent.click(await screen.findByText(/pipe-a/));
+    const ok = dialog.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
+    await waitFor(() => expect(ok.disabled).toBe(false));
+    fireEvent.click(ok);
+
+    await waitFor(() => {
+      const post = calls.find(
+        (call) => call.url === '/api/v1/cross-tenant-invites/redeem' && call.method === 'POST',
+      );
+      expect(post?.body).toContain('"token":"pgi_demo"');
+      expect(post?.body).toContain('"localDefinitionId":"pipe-a"');
+    });
+    expect(await within(dialog).findByText('已接收授权，等待对端批准。')).toBeTruthy();
+  });
+
   it('hides the create and decision controls without the grant action', async () => {
     renderWithPermissions(<PipelineGrants report={report} onBack={vi.fn()} />, []);
 
@@ -265,6 +364,9 @@ describe('pipeline grants', () => {
             return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
           }
           return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
+        }
+        if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+          return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
         }
         if (text === '/api/v1/platform/tenants') return json([]);
         if (text.startsWith('/api/v1/pipelines?'))

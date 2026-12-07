@@ -12,6 +12,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
+import { IdentifierText } from '../../components/IdentifierText';
 import { ReadableTable } from '../../components/ReadableTable';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
@@ -130,7 +131,15 @@ export function TenantVariablesCard(props: { report: Reporter }) {
       width: 180,
       render: when,
     },
-    { title: t('variables.updatedBy'), dataIndex: 'updatedBy', key: 'updatedBy', width: 180 },
+    {
+      title: t('variables.updatedBy'),
+      dataIndex: 'updatedBy',
+      key: 'updatedBy',
+      width: 180,
+      render: (value: string, row: TenantVariableView) => (
+        <IdentifierText id={value} label={row.updatedByName} />
+      ),
+    },
     {
       title: t('common.actions'),
       key: 'actions',
@@ -189,6 +198,25 @@ export function TenantVariablesCard(props: { report: Reporter }) {
 
         {notice !== null ? (
           <Alert type="success" showIcon closable title={notice} onClose={() => setNotice(null)} />
+        ) : null}
+
+        {rows?.records.some((row) => row.key.startsWith('AI_')) === true ? (
+          <Alert
+            type="info"
+            showIcon
+            title={t('variables.aiLegacyTitle')}
+            description={t('variables.aiLegacyBody')}
+            action={
+              <Button
+                size="small"
+                onClick={() => {
+                  window.location.hash = '/ai/models';
+                }}
+              >
+                {t('variables.aiLegacyAction')}
+              </Button>
+            }
+          />
         ) : null}
 
         <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />

@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Descriptions, Drawer, Flex, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Descriptions, Drawer, Flex, Space, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -16,6 +16,8 @@ import {
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
+import { ActorName } from '../../components/ActorName';
+import { IdentifierText } from '../../components/IdentifierText';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
@@ -92,6 +94,7 @@ export function ScriptHistory(props: {
       dataIndex: 'actor',
       key: 'actor',
       width: 180,
+      render: (value: string) => <ActorName actor={value} />,
     },
     {
       title: t('scripts.history.startedAt'),
@@ -104,11 +107,7 @@ export function ScriptHistory(props: {
       title: t('common.commandId'),
       dataIndex: 'commandId',
       key: 'commandId',
-      render: (value: string) => (
-        <Typography.Text code copyable={{ text: value }}>
-          {value}
-        </Typography.Text>
-      ),
+      render: (value: string) => <IdentifierText id={value} copyable />,
     },
     {
       title: t('common.actions'),
@@ -237,9 +236,13 @@ function ScriptRunDrawer(props: {
             {
               key: 'command',
               label: t('common.commandId'),
-              children: <Typography.Text code>{run.commandId}</Typography.Text>,
+              children: <IdentifierText id={run.commandId} copyable />,
             },
-            { key: 'agent', label: t('pipelines.agent'), children: run.agentId },
+            {
+              key: 'agent',
+              label: t('pipelines.agent'),
+              children: <IdentifierText id={run.agentId} copyable />,
+            },
             { key: 'stdout', label: t('scripts.history.stdoutBytes'), children: run.stdoutBytes },
             { key: 'stderr', label: t('scripts.history.stderrBytes'), children: run.stderrBytes },
             {

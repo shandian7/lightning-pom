@@ -156,14 +156,19 @@ class DeliverAlertsUseCaseTest {
 
         @Override
         public Summary summary(TenantId tenant) {
-            List<AlertDelivery> visible = rows.stream()
-                    .filter(row -> row.tenant().equals(tenant))
-                    .toList();
+            List<AlertDelivery> visible =
+                    rows.stream().filter(row -> row.tenant().equals(tenant)).toList();
             return new Summary(
                     visible.size(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.PENDING).count(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.SENT).count(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.DEAD).count());
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.PENDING)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.SENT)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.DEAD)
+                            .count());
         }
     }
 
@@ -172,7 +177,7 @@ class DeliverAlertsUseCaseTest {
         private boolean exists = true;
 
         @Override
-        public PageResult<AlertChannel> page(TenantId tenant, PageRequest request) {
+        public PageResult<AlertChannel> page(TenantId tenant, String query, PageRequest request) {
             return PageResult.of(List.of(), 0, request);
         }
 

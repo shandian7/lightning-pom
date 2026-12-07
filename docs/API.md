@@ -29,7 +29,7 @@
 
 **语义仍然全在 HTTP 状态码上**，`code` 不是第三条语义，也不是翻译钩子：它由那个决定状态码的 handler 一起给出，所以它不会与身边那句话互相矛盾。`error` 那句话**保持英文并且不随语言变**——一句话可能同时容纳两种原因（例如登录失败那句不区分名字、口令还是成员关系），而界面要分支的东西已经有地方待着了。前端**不解析文本**；按 `code` 选自己要显示的那句话是这条字段铺好的路，**`T120`（用户 2026-11-08 拍）开始界面就走这条路**：状态码退成"回答里根本没有 `code`"时的那一层（实测见 API 契约历史）。
 
-`code` 的取值（`T118`，用户 2026-11-08 拍的是"加机器可读码、散文不动"）：安全链给 `NOT_SIGNED_IN` / `CSRF_REQUIRED` / `FORBIDDEN`，改口令守卫（`PasswordRotationGuard`，一个 MVC 拦截器）给 `PASSWORD_CHANGE_REQUIRED`，MFA 登记守卫（`MfaEnrollmentGuard`）给 `MFA_ENROLLMENT_REQUIRED`；advice 给 `CREDENTIALS`、`NAME_TAKEN`、`ENROLLMENT_CODE_REJECTED`、`WRONG_PASSWORD`、`FORBIDDEN`、`AGENT_UNREACHABLE`、`TENANT_EXISTS`、`UPLOAD_TOO_LARGE`、`INVALID_REQUEST`、`WRONG_METHOD`、`WRONG_CONTENT_TYPE`、`MISSING_PARAMETER`、`MISSING_PART`、`MALFORMED_PARAMETER`、`UNREADABLE_BODY`、`UNKNOWN_PATH`、`ASSET_UNREACHABLE`、`SSH_AUTH_FAILED`、`HOST_KEY_CHANGED`、`HOST_KEY_UNPINNED`、`TERMINAL_LIMIT`、`CONFLICT`、`NOT_FOUND`、`PARTIAL_OPERATION`、`MFA_REQUIRED`、`MFA_INVALID`、`MFA_REPLAYED`、`MFA_UNAVAILABLE`、`MFA_ALREADY_ENROLLED`、`MFA_NOT_ENROLLED`、`MFA_NOT_PENDING`、`MFA_THROTTLED`、`SSO_UNAVAILABLE`（OIDC 声明状态码的机器可读版：503/502/504 上游不可达）、`OIDC_UNAVAILABLE`（advice 另一条 OIDC 不可用回答）；OIDC 受限会话守卫（`OidcMfaGuard`）给 `MFA_VERIFICATION_REQUIRED`；Docker 面给 `DOCKER_NOT_SUPPORTED`、`DOCKER_FAILED`、`DOCKER_TIMEOUT`、`DOCKER_SESSION_GONE`、`EXEC_LIMIT`；Swarm 面给 `SWARM_UNAVAILABLE`（这台机器答不出集群：不是 manager、没加入 Swarm 或引擎不可达）、`SWARM_REJECTED`（引擎明确拒绝了这个问题）；资产文件面给 `FILE_MANAGER_BUSY`；构建面给 `BUILD_CONFIG_IN_USE`、`BUILD_RUNNER_NO_RUNNER`、`BUILD_RUNNER_AMBIGUOUS`、`BUILD_RUNNER_OFFLINE`、`BUILD_RUNNER_UNKNOWN`、`BUILD_RELEASE_NOT_SUCCEEDED`、`BUILD_RELEASE_ALREADY_RUNNING`、`BUILD_RELEASE_NOT_FOUND`、`BUILD_RELEASE_STILL_RUNNING`、`BUILD_ROLLBACK_UNKNOWN_TARGET`、`BUILD_ROLLBACK_CONFIRM_MISMATCH`、`BUILD_ROLLBACK_ALREADY_RUNNING`、`BUILD_ROLLBACK_BACKUP_EXPIRED`、`BUILD_ROLLBACK_NOTHING_TO_DO`、`NOT_DISPATCHABLE`；邀请制给 `INVITATION_INVALID`；平台内部失败给 `INTERNAL_ERROR`；机器自己拒绝的两条（中止被拒、传输被拒）**直接用协议里那个 `ErrorCode` 名**（`NOT_SUPPORTED`、`TOO_LARGE`、`NO_SUCH_FILE`、`CANCELLED`……），不再另起一个本地标签——那正是 `T11m` 量过的那种被扁平化丢掉的区分。
+`code` 的取值（`T118`，用户 2026-11-08 拍的是"加机器可读码、散文不动"）：安全链给 `NOT_SIGNED_IN` / `CSRF_REQUIRED` / `FORBIDDEN`，租户停用时的请求拦截（恢复路由之外）给 `TENANT_SUSPENDED`，改口令守卫（`PasswordRotationGuard`，一个 MVC 拦截器）给 `PASSWORD_CHANGE_REQUIRED`，MFA 登记守卫（`MfaEnrollmentGuard`）给 `MFA_ENROLLMENT_REQUIRED`；advice 给 `CREDENTIALS`、`NAME_TAKEN`、`ENROLLMENT_CODE_REJECTED`、`WRONG_PASSWORD`、`FORBIDDEN`、`AGENT_UNREACHABLE`、`TENANT_EXISTS`、`UPLOAD_TOO_LARGE`、`INVALID_REQUEST`、`WRONG_METHOD`、`WRONG_CONTENT_TYPE`、`MISSING_PARAMETER`、`MISSING_PART`、`MALFORMED_PARAMETER`、`UNREADABLE_BODY`、`UNKNOWN_PATH`、`ASSET_UNREACHABLE`、`SSH_AUTH_FAILED`、`HOST_KEY_CHANGED`、`HOST_KEY_UNPINNED`、`TERMINAL_LIMIT`、`CONFLICT`、`NOT_FOUND`、`PARTIAL_OPERATION`、`MFA_REQUIRED`、`MFA_INVALID`、`MFA_REPLAYED`、`MFA_UNAVAILABLE`、`MFA_ALREADY_ENROLLED`、`MFA_NOT_ENROLLED`、`MFA_NOT_PENDING`、`MFA_THROTTLED`、`SSO_UNAVAILABLE`（OIDC 声明状态码的机器可读版：503/502/504 上游不可达）、`OIDC_UNAVAILABLE`（advice 另一条 OIDC 不可用回答）；OIDC 受限会话守卫（`OidcMfaGuard`）给 `MFA_VERIFICATION_REQUIRED`；Docker 面给 `DOCKER_NOT_SUPPORTED`、`DOCKER_FAILED`、`DOCKER_TIMEOUT`、`DOCKER_SESSION_GONE`、`EXEC_LIMIT`；Swarm 面给 `SWARM_UNAVAILABLE`（这台机器答不出集群：不是 manager、没加入 Swarm 或引擎不可达）、`SWARM_REJECTED`（引擎明确拒绝了这个问题）；资产文件面给 `FILE_MANAGER_BUSY`；构建面给 `BUILD_CONFIG_IN_USE`、`BUILD_RUNNER_NO_RUNNER`、`BUILD_RUNNER_AMBIGUOUS`、`BUILD_RUNNER_OFFLINE`、`BUILD_RUNNER_UNKNOWN`、`BUILD_RELEASE_NOT_SUCCEEDED`、`BUILD_RELEASE_ALREADY_RUNNING`、`BUILD_RELEASE_NOT_FOUND`、`BUILD_RELEASE_STILL_RUNNING`、`BUILD_ROLLBACK_UNKNOWN_TARGET`、`BUILD_ROLLBACK_CONFIRM_MISMATCH`、`BUILD_ROLLBACK_ALREADY_RUNNING`、`BUILD_ROLLBACK_BACKUP_EXPIRED`、`BUILD_ROLLBACK_NOTHING_TO_DO`、`NOT_DISPATCHABLE`；邀请制给 `INVITATION_INVALID`；平台内部失败给 `INTERNAL_ERROR`；机器自己拒绝的两条（中止被拒、传输被拒）**直接用协议里那个 `ErrorCode` 名**（`NOT_SUPPORTED`、`TOO_LARGE`、`NO_SUCH_FILE`、`CANCELLED`……），不再另起一个本地标签——那正是 `T11m` 量过的那种被扁平化丢掉的区分。
 
 **两件事要说清**：①这句话**保持英文**，而界面已经有中文与英文两种读法（API 契约历史）——界面按契约原样显示它、只在下面另起一行写自己那句，所以操作员看到的仍是混排，而这一次是**拍过的混排**：国际化那三件先量成数（API 契约历史）、后由用户 2026-11-08 定下（API 契约历史：加机器可读码、散文不翻译），上面那句"`error` 保持英文并且不随语言变"就是那条决定的落点，所以它不再是"要不要处理"，也不再是"怎么处理还没量"。**同一格里还有一句按现状写的**：其中一种码界还不止换句子——收到 `PASSWORD_CHANGE_REQUIRED` 它把操作员带到唯一那条不会被拒的路（改口令那一屏），拒绝的那句话跟着过去（API 契约历史）；`FORBIDDEN` 与 `CSRF_REQUIRED` 这类**不许移动**任何人。界面给操作员那句仍**按 `code` 选**（`T120`，用户 2026-11-08 拍），所以一个状态码在屏上可以有几种说法——403 的四种（`FORBIDDEN`、`WRONG_PASSWORD`、`PASSWORD_CHANGE_REQUIRED`、`CSRF_REQUIRED`）实测是四句不同的话，而**没有 `code` 的回答**（真容器里那份 Boot 默认体就是这个形状）退到按状态码那一句。契约这边一个字没动：`code` 仍然不是第三条语义，只是界面自己选话的把手。②这一节管的是**控制面答了**的情况；连不上、端口没人监听时 `fetch` 直接 reject，那一刻没有状态码也没有体，那是界面自己的一类回答（`ui/src/api/api.ts` 里的 `unreachable`），不是契约里的某个状态码。
 
@@ -57,20 +57,20 @@
 
 ## 路由目录
 
-以下 312 条是控制器上的全部入口，加上面那条登出。
+以下 332 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
 | `POST /api/v1/login` | `{"loginName","password","tenant"?,"code"?}` | `OperatorView`，或 401 `MFA_REQUIRED` | `tenant` 可省；口令是 `char[]`，服务端用完就洗；**这一条也要 CSRF 头**（见上面会话那一表与错误契约那一节的界），第一次进场还没有会话与 token，所以顺序是 `GET /api/v1/csrf` → `POST /api/v1/login`。**已登记 MFA 的账号**第一次不带 `code` 会拿到 401 `MFA_REQUIRED`（不建会话），浏览器带同一份凭据与六位码重提；码错 `MFA_INVALID`，同一个码用了两次 `MFA_REPLAYED` |
-| `GET /api/v1/login/tenants` | — | `{tenants:[{tenant,displayName}]}` | 公开；只返回 `lightningpom.login.tenants` 配置且状态为 `ACTIVE` 的租户，不返回账号成员关系。登录页用它和本标签页最近使用的租户组成只选下拉框 |
+| `GET /api/v1/login/tenants` | — | `{tenants:[{tenant,displayName,standalone}]}` | 公开；固定第一条是本部署自己的保留租户（`00000000-0000-0000-0000-000000000001`，`standalone:true`，`displayName` 为空——名字由客户端按当前语言渲染），其余为 `lightningpom.login.tenants` 配置中状态 `ACTIVE` 且 `visibility` 不为 `HIDDEN` 的租户；不返回账号成员关系。登录页直接用它组成只选下拉框（本标签页上次使用的租户仅作预选，不再是选项）。标了 `HIDDEN` 的租户不在这个目录里，但凭 id 仍可登录：`/api/v1/login` 的 `tenant` 传其 UUID 即可，也可以从带 `?tenant=<uuid>` 的链接直达（该参数只做预选，准入仍由登录时的成员校验决定） |
 | `GET /api/v1/session` | — | `OperatorView = {id, tenant, roles[], passwordChangeRequired, mfaEnrolled, mfaEnrollmentRequired, mfaVerifyRequired}` | 前端用它判断"我是谁、在哪个租户、能不能进"；`mfaEnrollmentRequired=true` 时会话存在但只能走登记路由；`mfaVerifyRequired=true` 是 OIDC 已认证但还欠一次六位码，只能走验证路由 |
 | `GET /api/v1/oidc/status` | — | `{enabled, displayName}` | 公开；登录卡据此决定是否画「使用企业登录」按钮 |
 | `GET /api/v1/oidc/authorize` | — | 302 到 IdP | 公开；生成并保存 state/nonce/PKCE（S256），disabled 时 404 |
 | `GET /api/v1/oidc/callback` | `?code&state` | 302 `/`、`/?oidc=mfa` 或 `/?oidc=bound` | 公开；失败统一 302 `/?oidc=failed`，不透露账号是否存在。已登记 MFA 的账号进入受限会话，`OperatorView.mfaVerifyRequired=true`。**登录与绑定共用这一条回调**：会话里带绑定标记时走绑定半程，成功 302 `/?oidc=bound`；标记与当前登录账号不是同一人（中途换号/登出）什么都不写 |
 | `POST /api/v1/me/oidc-bind` | — | `{redirectUrl}` | 把外部身份绑到**当前会话的账号**——特权账号（OWNER/OPERATOR）唯一的绑定门，自动匹配只绑非特权。要 CSRF；未登录 401，未配置 404，IdP 不可达 503。浏览器随后导航到 `redirectUrl`，回调写 `identity.oidc.bind`（detail 带 `via=explicit`）；同一 subject 已绑在本账号是幂等成功，绑在别人账号上回调拒（302 `/?oidc=failed`） |
 | `POST /api/v1/session/mfa/verify` | `{code}` | 204 | OIDC 会话的第二步；无 pending 409 `MFA_NOT_PENDING`，错码 401 `MFA_INVALID`，重放 401 `MFA_REPLAYED`，同源失败过多 429 `MFA_THROTTLED`。通过后 `/session` 的 `mfaVerifyRequired` 变回 `false` |
-| `POST /api/v1/session/password` | `{"current","newPassword"}` | 204 | `passwordChangeRequired=true` 时**豁免名单之外的工作路由都是 403**；名单是 `session`、`session/password`、`session/mfa/verify`、`csrf`、`login`、`logout`、`me/events`、`me/permissions`、`actuator/health` 与机器那两条（`PasswordRotationGuard.EXEMPT`，共 11 条）。`T209` 起同一事务里结束该账号在**其他所有租户**的会话，发起这次修改的浏览器保留 |
+| `POST /api/v1/session/password` | `{"current","newPassword"}` | 204 | `passwordChangeRequired=true` 时**豁免名单之外的工作路由都是 403**；名单是 `session`、`session/password`、`session/mfa/verify`、`csrf`、`login`、`logout`、`me/events`、`me/permissions`、`actuator/health` 与机器那三条（agent 登记、agent 会话、MCP；`PasswordRotationGuard.EXEMPT`，共 12 条）。`T209` 起同一事务里结束该账号在**其他所有租户**的会话，发起这次修改的浏览器保留 |
 | `GET /api/v1/session/mfa` | — | `{enrolled, pending, required}` | 读调用者自己的登记状态；`pending` 是"生成了密钥但还没确认码" |
 | `POST /api/v1/session/mfa/enroll` | — | `{secret, otpauthUri}` | 生成/替换 pending 密钥；明文只在这条回答里出现一次。已确认登记回 409 `MFA_ALREADY_ENROLLED` |
 | `POST /api/v1/session/mfa/activate` | `{code}` | 204 | 确认六位码后登记生效，写 `identity.mfa.enroll`；其他会话结束，当前会话保留。登记被并发替换时 409 `MFA_ENROLLMENT_SUPERSEDED`；错码过多 429 `MFA_THROTTLED` |
@@ -89,9 +89,10 @@
 ### 租户与成员
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `GET /api/v1/tenants` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{tenant, displayName, roles[], current, status}], total, size, current, pages}` | 没有显示名的租户 `displayName` 是 `null`（引导租户就是这样）；`status` 为 `ACTIVE` 或 `SUSPENDED` |
+| `GET /api/v1/tenants` | `?current=1&size=20&q=`（1 基；`size` 默认 20、上限 200；`q` 是按租户显示名的大小写不敏感模糊过滤，分页与 total 都按过滤后计；留空即不过滤） | `{records:[{tenant, displayName, roles[], current, status}], total, size, current, pages}` | 没有显示名的租户 `displayName` 是 `null`（引导租户就是这样）；`status` 为 `ACTIVE` 或 `SUSPENDED`。左栏切换器在输入时用 `q` 走服务端检索，超过一页的成员也能切到 |
 | `POST /api/v1/tenants` | `{displayName}` | `TenantView = {tenant, roles[], current}` | 同名冲突 409 `NAME_TAKEN`；名称按 trim 后精确匹配且大小写敏感；**建租户不移动当前会话**（回 `current=false`） |
-| `POST /api/v1/tenants/select` | `{tenant}` | `TenantView` | 切换当前租户，**换 session id 并重读角色**；只允许进入 `ACTIVE` 租户。当前租户被停用后，`session`、`csrf`、租户列表、切换与登出仍可用于原地恢复，其他请求回 403 `TENANT_SUSPENDED` |
+| `POST /api/v1/tenants/select` | `{tenant}` | `TenantView` | 切换当前租户，**换 session id 并重读角色**；只允许进入 `ACTIVE` 租户。当前租户被停用后，`session`、`csrf`、租户列表、切换与登出仍可用于原地恢复，其他请求回 403 `TENANT_SUSPENDED`；停用的同一动作会结束该租户的终端 WebSocket、agent 指令连接与全部操作员会话（见 `SetTenantStatusUseCase`） |
+| `GET /api/v1/tenants/self-serve` | — | `{enabled,maxCount,tenantCount,blocked}` | 自助建租户的门面状态：开关关或达上限时 `blocked=true`，左栏据此禁用“新建”入口而不是提交后才拒。仅 `/api/v1/tenants`（自助路径）受开关与上限约束；平台通道 `/api/v1/platform/tenants` 不受限 |
 | `GET /api/v1/tenants/members` | `?current=1&size=20`（1 基；`size` 默认 20、上限 200） | `{records:[{id, loginName, displayName, roles[], status, passwordChangeRequired}], total, size, current, pages}` | 只看当前租户 |
 | `GET /api/v1/platform/admins` | — | `[{userId}]` | 平台管理员名单；调用者必须是平台管理员，且不是租户 OWNER 的替代。 |
 | `POST /api/v1/platform/admins` | `{userId}` | 204 | 授予平台管理员；未知账号 404，已存在 409 `PLATFORM_ADMIN_ALREADY_EXISTS`。审计 `platform.admin.grant`。 |
@@ -430,6 +431,11 @@ run 状态为 `QUEUED/RUNNING/PAUSED/SUCCEEDED/FAILED/CANCELLED/PARTIAL/ABNORMAL
 | `POST` | `/api/v1/pipeline-grants` | `MANAGE_PIPELINE_GRANTS` | `GrantCreate` → 201 `GrantView` | INBOUND 申请或 OUTBOUND 授权；scope 固定 6 枚举 |
 | `POST` | `/api/v1/pipeline-grants/{grantId}/approve` | `MANAGE_PIPELINE_GRANTS` | `{comment?}` → 200 `GrantView` | 对方租户批准并生成镜像；双方各写审计；重复批准幂等 |
 | `POST` | `/api/v1/pipeline-grants/{grantId}/revoke` | `MANAGE_PIPELINE_GRANTS` | `{reason}` → 200 `GrantView` | 双边停用镜像，阻止未来触发；已创建 run 不受影响 |
+| `GET` | `/api/v1/cross-tenant-invites/mine` | `MANAGE_PIPELINE_GRANTS` | `current`, `size` → 200 `IssuedInviteView` 分页 | 本租户发出的邀请名册；只有类型/状态/次数/时间，不含明文与对端标识 |
+| `POST` | `/api/v1/cross-tenant-invites` | `MANAGE_PIPELINE_GRANTS` | `{inviteType, resourceId, offeredSide?, maxUses?, expiresAtEpochMillis?}` → 201 `{id, token, expiresAtEpochMillis}` | 发起方生成邀请码；明文只出现一次，库里只存 SHA-256 hex |
+| `POST` | `/api/v1/cross-tenant-invites/preview` | `MANAGE_PIPELINE_GRANTS` | `{token}` → `{inviteType, issuerTenantName, remoteResourceName, remoteSide?, expiresAtEpochMillis}` | 脱敏预览：不返回对端租户/资源 id；每用户+租户限流 |
+| `POST` | `/api/v1/cross-tenant-invites/redeem` | `MANAGE_PIPELINE_GRANTS` | `{token, localDefinitionId?}` → `{kind, grantId?, shareId?, counterpartyTenantId, counterpartyTenantName}` | 条件更新原子核销并创建 grant/share；拒绝同租户自领；双边审计 |
+| `POST` | `/api/v1/cross-tenant-invites/{id}/revoke` | `MANAGE_PIPELINE_GRANTS` | — → 204 | 仅发起方可撤销；幂等 |
 | GET/POST | `/api/v1/pipeline-templates` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | 分页 / `TemplateDefinition` → 200/201 | 含已批准共享 |
 | GET/PUT/DELETE | `/api/v1/pipeline-templates/{id}` | `READ_PIPELINE_DETAILS` / `MANAGE_PIPELINE_TEMPLATES` | — / `{expectedVersion,...}` → 200/204 | 跨租户只返回可移植视图 |
 | POST | `/api/v1/pipeline-templates/{id}/shares` | `MANAGE_PIPELINE_TEMPLATES` | `{granteeTenantId,scopes,expiresAtEpochMillis?}` → 201 | 默认关闭 |
@@ -505,16 +511,33 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `DELETE /api/v1/tenant-variables/{key}` | — | `{key, removed}` | 第二次调用 `removed=false`。授到 `OWNER`；审计 `identity.tenant.variable.delete`，detail 记名字与是否真的删掉 |
 
 
-### 最小 AI 闭环（C1）
+### AI 目录、租户模型与聊天（C1 / 路线 B）
+
+平台维护全局 `ai_provider` / `ai_model` 白名单目录；租户只保存自己的 provider key 与模型偏好。`MANAGE_AI_PROVIDERS` 是平台管理员动作，`MANAGE_TENANT_AI_MODELS` 仅授给 OWNER，`USE_AI_CHAT` 授给三个内置角色。所有响应都不返回明文或密文 key。
+
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `GET /api/v1/ai/config` | — | `{model, baseUrl, apiKeyMasked, tenantOverride}` | 当前租户生效的模型配置：部署默认 + 租户变量（`AI_MODEL` / `AI_BASE_URL` / 封存的 `AI_API_KEY`）两层。密钥只回末四位掩码，永不回明文；授到 `MANAGE_TENANT_VARIABLES`（OWNER） |
-| `POST /api/v1/ai/chat` | `{prompt, structured?}` | `text/event-stream`：`event: delta` 若干预期分片，`event: done` 带完整答案（`structured` 时为严格 JSON），`event: error` 带异常类名 | SSE。请求体**不接受** baseUrl 或 model：两者只能来自上面的两层配置，且必须命中部署白名单，避免把本端点变成出站代理。`prompt` 必填且 ≤8000 字符。`structured=true` 发送 OpenAI 兼容的 `response_format: json_schema`（strict、必填键齐备、`additionalProperties=false`）。每次调用（成功或上游失败）追加 `ai.invoke` 审计：detail 记模型、主机、状态、字符数与耗时，绝不记提示词或密钥。授到 `MANAGE_TENANT_VARIABLES`（OWNER） |
+| `GET /api/v1/ai/config` | — | `AiConfigView`：`source, modelId, providerId, providerName, model, displayName, baseUrl, apiKeyMasked, tenantOverride, legacyVariablesPresent, chatAvailable, embeddingAvailable`，并兼容旧 `model/baseUrl/apiKeyMasked/tenantOverride` | 解析顺序：本租户启用且有 key 的新表模型（默认优先，其次同类型可用项）→ 旧 `AI_MODEL` / `AI_BASE_URL` / `AI_API_KEY` → 部署默认。`source` 为 `PROVIDER` / `LEGACY` / `DEPLOYMENT` / `NONE`；配置读取不要求 OWNER，也不产生模型调用审计 |
+| `GET /api/v1/ai/providers` | — | `AiProviderView[]`，含 `hasCredential` 与 `selectedModelCount` | 目录与当前租户凭据状态；不回 key。平台管理员或 `USE_AI_CHAT` 可读 |
+| `POST /api/v1/ai/providers` | `AiProviderBody` | 201 + `AiProviderView` | 平台管理员。`providerCode` 全局唯一；`baseUrl` 必须为绝对 URI，远端 HTTPS，仅 `localhost` / `127.0.0.1` 允许 HTTP 回环，并受部署 host 闸门限制 |
+| `PUT /api/v1/ai/providers/{id}` | `AiProviderBody` | `AiProviderView` | 平台管理员；可启停。禁用厂商立即从普通成员可用集合移除 |
+| `DELETE /api/v1/ai/providers/{id}` | — | 204 | 平台管理员。只要存在任意租户凭据或模型引用即 409，要求改为 `enabled=false`；未引用行可物理删除 |
+| `PUT /api/v1/ai/providers/sort` | `{ids[]}` | 204 | 平台管理员；按完整 id 顺序保存 `sortOrder` |
+| `PUT /api/v1/ai/providers/{id}/credential` | `{apiKey}` | 204 或不含 key 的凭据状态 | OWNER；AES-GCM 密封保存，读取永不回值。审计 `ai.credential.put` 只记 provider/id 与结果 |
+| `DELETE /api/v1/ai/providers/{id}/credential` | — | 204 | OWNER；删除本租户 key，旧 `AI_API_KEY` 不被删除 |
+| `POST /api/v1/ai/providers/{id}/check` | 可选 `{apiKey?}` | `{ok, category, detail, model}` | OWNER。传 `apiKey` 时仅用于本次探测、不落库；不传则解密已保存 key。模型优先取本租户启用模型，否则目录取首个启用模型；`category` 区分 `AUTH` / `MODEL` / `RATE_LIMIT` / `TIMEOUT` / `UNREACHABLE` / `INVALID_REQUEST`。审计不记 key |
+| `GET /api/v1/ai/models` | `?providerId=&type=` | `AiModelView[]`，合并 `tenantEnabled/isDefault/paramsOverride/hasCredential/usable` | OWNER/平台管理员看到完整目录；普通成员只看到可用于 CHAT 的启用项 |
+| `POST /api/v1/ai/models` | `AiModelBody` | 201 + `AiModelView` | 平台管理员；`modelType` 仅 `CHAT` / `EMBEDDING`，`modelName` 必须命中部署模型白名单。P0 不保存推理参数 |
+| `PUT /api/v1/ai/models/{id}` | `AiModelBody` | `AiModelView` | 平台管理员；可改元信息、排序与启停 |
+| `DELETE /api/v1/ai/models/{id}` | — | 204 | 平台管理员。被任意 `ai_tenant_model` 引用时 409，只允许停用 |
+| `PUT /api/v1/ai/models/sort` | `{ids[]}` | 204 | 平台管理员；P0 按同 provider 内完整顺序排序 |
+| `PUT /api/v1/ai/models/{id}/preference` | `{enabled?, isDefault?, paramsOverride?}` | `AiModelView` | OWNER。设默认时事务内清除同租户同 `modelType` 旧默认并启用该行；`paramsOverride` P0 必须为空对象或 null |
+| `POST /api/v1/ai/chat` | `{prompt?, messages[], modelId?, structured?}` | `text/event-stream`：`delta` 若干片段、`done` 完整答案、`error` 稳定类别 | `USE_AI_CHAT`。`messages[]` 支持 user/assistant/system，最多 40 条、单条 8000、总计 32000 字符；旧 `prompt` 等价于一条 user 消息。不传 `modelId` 走默认与三层回退；请求不能指定 baseUrl/key。`structured=true` 使用严格 `{answer:string, additionalProperties:false}` schema。成功或上游失败均记 `ai.invoke`，不记 prompt/messages/key |
 
 ### MCP 服务端（B1/B2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `POST /api/v1/mcp` | `Authorization: Bearer lpmcp.<payload>.<sig>` + JSON-RPC 2.0：`initialize` / `ping` / `tools/list` / `tools/call` | 200 + JSON-RPC `result` 或 `error` | Streamable HTTP。**请求体不接受会话**；令牌自证租户、客户端 id、角色（OBSERVER/OPERATOR/OWNER）、`mcp:<clientId>` actor 与过期时间，HMAC 用 `CredentialKeyring` 活动密钥签名，CSRF 豁免。校验失败 401 `MCP_TOKEN_REFUSED`。令牌可由部署侧用 `McpToken.issue(...)` 签发，过期或轮换密钥即撤销（最小实现尚无单行注册/即时撤销表）。 |
+| `POST /api/v1/mcp` | `Authorization: Bearer lpmcp.<payload>.<sig>` + JSON-RPC 2.0：`initialize` / `ping` / `tools/list` / `tools/call` | 200 + JSON-RPC `result` 或 `error`；`Accept: text/event-stream` 时以 SSE `event: message` 返回同一文档 | Streamable HTTP。令牌自证租户、客户端 id、角色（OBSERVER/OPERATOR/OWNER）、`mcp:<clientId>` actor 与过期时间，HMAC 用 `CredentialKeyring` 活动密钥签名，CSRF 豁免；过滤器按 `mcp_client` 行比对 SHA-256 与角色，撤销下一请求即 401。`initialize` 返回 `Mcp-Session-Id`（30 分钟，绑定租户+客户端），后续请求必须携带；本端点不提供 GET 服务端推送流。校验失败 401 `MCP_TOKEN_REFUSED`。令牌由 `POST /api/v1/mcp-clients` 注册签发，过期、轮换密钥或撤销行都会失效。 |
 | `initialize` 结果 | — | `{protocolVersion:"2025-06-18", capabilities:{tools:{listChanged:false}}, serverInfo:{name:"lightningpom",version:"0.2.2"}}` | 客户端据此只调用本服务器声明的工具能力。 |
 | `tools/list` 结果 | — | `{tools:[{name, description, inputSchema}]}` | 共 20 个工具。**只读 12 个**：`list_assets` / `get_asset_detail` / `list_scripts` / `get_script` / `list_pipelines` / `get_pipeline_run` / `tail_stage_log` / `tail_service_log` / `list_services` / `docker_list` / `node_metrics` / `query_audit`。**受控写 5 个**：`dispatch_command` / `write_file` / `run_pipeline` / `cancel_pipeline` / `start_build`。**破坏性 3 个**：`docker_exec` / `service_action` / `release_publish`。每个 schema 都是 strict（`required` 齐备、`additionalProperties=false`）。 |
 | `tools/call` 结果 | `{name, arguments}` | `{content:[{type:"text",text:"<JSON>"}], isError:false}` | 每次调用委托既有 use case，沿用其授权与行范围。只读工具直接执行；写/破坏性工具必须两步：先以 `confirm=false` 调用拿 `confirmationToken`（2 分钟、绑定工具+参数+客户端），再以 `confirm=true` + token 执行。`dispatch_command` 经 `CommandSpecFactory` → `DispatchCommandUseCase`，shadow/enforce 原样生效；`write_file` 只接受注册 root 下的相对路径。每次调用（含预览）写审计 `mcp.call`，detail 记工具名、状态、类别（read/write/destructive）与耗时；不记文件内容、环境变量值或密钥。 |
@@ -531,11 +554,11 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
 | `GET /api/v1/kb/documents` | `?current=1&size=20` | `{records:[{id,title,sourceType,sourceRef,chunkCount,createdBy,createdAt,updatedAt}],total,...}` | 租户文档列表；OWNER（`MANAGE_TENANT_VARIABLES`）。 |
-| `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content}` | 201 + 文档行 | `sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维离线哈希向量。审计 `kb.document.create`，只记标题/类型/切片数，不记正文。 |
+| `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content}` | 201 + 文档行 | `sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维向量。向量默认由 `OpenAiCompatibleKbEmbedder` 调 OpenAI 兼容 `/embeddings` 生成（租户变量 `AI_EMBEDDING_MODEL`，默认 `text-embedding-3-small`，`dimensions=256`；复用 `AI_BASE_URL` 与封存的 `AI_API_KEY`，baseUrl/model 均须命中部署白名单）。`KbHashingEmbedder` 只保留给离线单测与基准。审计 `kb.document.create`，只记标题/类型/切片数，不记正文。 |
 | `DELETE /api/v1/kb/documents/{id}` | — | 204 | 删除文档及其切片；审计 `kb.document.delete`。 |
 | `POST /api/v1/kb/search` | `{query,mode,topK}` | `{mode,tookMillis,hitCount,hits:[{rank,documentId,title,sourceType,heading,content,score,ordinal}]}` | `mode` 为 `VECTOR`/`FULLTEXT`/`HYBRID`；`topK` 1–50。PG 用 pgvector HNSW 余弦 + `to_tsvector`/`ts_rank_cd`；MySQL/SQLite 在适配器内做余弦/词法排序。HYBRID 取两路候选后 `0.65*向量 + 0.35*归一化词法` 重排。每次检索审计 `kb.query`（mode/hitCount/millis）。 |
 | 存储 | — | — | `kb_document` + `kb_chunk`；PG `embedding vector(256)` + HNSW + GIN 全文索引，MySQL/SQLite `embedding` 存 JSON 数组。三方言列名一致，`SchemaParityTest` 兜底。 |
-| 基准 | — | — | `KbEmbeddingBenchmarkTest`：1k 切片 2 ms / 10k 切片 12 ms（本机、进程内线性扫描，topK=10）；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
+| 基准 | — | — | `KbEmbeddingBenchmarkTest`：1k 切片 2 ms / 10k 切片 12 ms（本机、进程内线性扫描，topK=10；测的是离线哈希 fallback 的排序开销，不是托管 embedding 的网络延迟）；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
 
 ### 常驻服务（M14，`T288`）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -615,6 +638,9 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 
 `next-archtests/contract-baseline.tsv` 是七面契约清单的机器读数（路由 / 帧 / 动作 / 菜单 / 迁移 / 表 / 审计动词），摘要与它同名放 `.sha256`。`ContractBaselineInventoryTest` 每次构建重算这份清单：少了或多了都红，并提示先跑 `tools/contract-baseline.sh`，再在**本节末尾追加**一行——新摘要必须出现在本节，`docs/API.en.md` 的同名节也要同一行。本节只追加，不改写旧行：旧摘要描述的是它那一天的真实表面。
 
+- 2026-12-07 · AI 多厂商目录、租户凭据/偏好与多轮聊天（**路由 318 → 332、迁移 153 → 154、表 105 → 109、动作 59 → 62（57 租户 + 5 平台）、菜单新增 1 页 + 2 按钮、审计动词 185 → 195**；帧不变）· `sha256:3b6bc45a08ee2fccb32bb3d1cb7111a1096f512fa5cf8f93c5d58f86ac5fc9ba` · V154 新增 `ai_provider` / `ai_model` / `ai_provider_credential` / `ai_tenant_model`；新增平台目录 CRUD/排序、租户密钥/偏好/连接测试与模型合并视图，`GET /ai/config` 扩展来源与可用性字段，`POST /ai/chat` 接受 `messages[]`/`modelId` 并向全部内置角色开放。旧 `AI_*` 变量与部署默认仍为回退；密钥和 prompt/messages 不进入响应或审计。
+- 2026-12-07 · 邀请「我的列表」（不占 T 格；**路由 317 → 318**；迁移/表/帧/动作/菜单/审计动词不变）· `sha256:bbc88f7c166c1be7dc2c40f823b8c020a31c2c8241bebb52dac408ecca562dfd` · `GET /api/v1/cross-tenant-invites/mine` 分页列出本租户发出的邀请（类型、提供侧、状态 PENDING/REDEEMED/EXPIRED/REVOKED、次数与过期时间）；不含明文，也不回对端标识。
+- 2026-12-06 · 跨租户邀请码（不占 T 格；**路由 313 → 317、迁移 152 → 153、表 104 → 105**；帧/动作/菜单/审计动词不变）· `sha256:7afb3e45dbbddd763aa071d45c77608e5505233feb5f979c2c781a2c70c252cb` · `V153`（mysql / postgresql / sqlite）新增 `cross_tenant_invite`：邀请码明文只出现一次，行内存 SHA-256 hex。四条写路由 `/api/v1/cross-tenant-invites`（创建）、`/preview`、`/redeem`、`/{id}/revoke`，均要求 `Role.OWNER` 与 `features.crossTenant()`；核销走单条条件 UPDATE（未撤销/未过期/次数未满）原子完成并创建 grant/share，拒绝同租户自领、双边审计、按用户+租户限流；预览只回脱敏名称，不含对端租户或资源 id。
 - 2026-11-19 · `T314` · 基线建立 · `sha256:e7b29ecf33c7a8461d592a2f50b150ab77b1b107857b05b1a25cbf71b457f7bd` · 路由 221 / 帧 82 / 动作 47（44 租户 + 3 平台）/ 菜单 28 / 迁移 103 / 表 70 / 审计动词 131。
 - 2026-11-20 · 审计修复批（不占 T 格）· **响应时间字段统一为 epoch millis** · `sha256:e7b29ecf33c7a8461d592a2f50b150ab77b1b107857b05b1a25cbf71b457f7bd`（七面机器基线不变）· 凡 ISO 字符串/Instant 的视图时间字段一律改名 `*EpochMillis` 并为毫秒数（可空者为 number|null）：identity/alert/asset/agent/command/script/service/transfer/invitation/session/backup/rollback 等域；请求体时间字段（silence 的 `silentUntilEpochMillis`、脚本乐观锁 `expectedUpdatedAtEpochMillis`、触发器 `expiresAtEpochMillis`）同步。旧 ISO 客户端不兼容。回放夹具与生成契约模块已重录。
 - 2026-11-21 · 控制台对象切分（不占 T 格）· **菜单 28 → 29（9 页 + 20 按钮）、迁移 103 → 104** · `sha256:73434a1a1f9f19960a7e46ec5420c8729ccf25ce47503dd67748df55cc358768` · `V104`（sqlite + mysql）下架 `enroll`、`transfers` 两个 PAGE（纳管/撤销回到机器对象、传输账本成为机器页 tab），把 `transfers.cancel` 的父级从 `transfers` 改到 `agents`，并新增 `registries` PAGE 与 `registries.create`/`registries.delete` 两个 BUTTON（`MANAGE_DOCKER_REGISTRY`，OWNER）。`MenuCatalog` 同步；`ContractBaselineInventoryTest` 的 `menuSeeds` 改为按文档顺序解析 `INSERT`/`DELETE`，让后续迁移可以下架菜单。路由 / 帧 / 动作 / 表 / 审计动词不变。
@@ -662,3 +688,4 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 
 **STDIO 桥**：`com.lightningpom.controlplane.mcp.McpStdioBridge` 逐行读 stdin 的 JSON-RPC，带 `Authorization: Bearer <token>` POST 到 `LIGHTNINGPOM_MCP_URL`（默认 `http://127.0.0.1:8080/api/v1/mcp`），把响应逐行写 stdout。它不自带工具、不落盘、不打印 token；token 从 `LIGHTNINGPOM_MCP_TOKEN` 环境变量读。
 - 2026-12-05 · RAG 知识库（C2；不占 T 格；**路由 +4、迁移 149 → 150、表 102 → 104、审计动词 182 → 185**；帧/动作/菜单不变）· `sha256:2b0e90259890682c9e094f555e63641277098354f4ae3293f879be2e208d52ed` · 新增 `kb_document` / `kb_chunk` 三方言表（PG `vector(256)` + HNSW + GIN，MySQL/SQLite JSON 向量），`GET/POST /api/v1/kb/documents`、`DELETE /api/v1/kb/documents/{id}`、`POST /api/v1/kb/search`；检索测试台并排比较 VECTOR/FULLTEXT/HYBRID 的 topK、命中与延迟。
+- 2026-12-06 · 租户目录与权限缓存批次（不占 T 格；**路由 312 → 313、迁移 151/152（PG 为 V3/V4）、表不变、动作/菜单不变**）· `sha256:37d6861e26127f4ca5b4b94e093ec59c0cb55c1eea28bc99766332272967cfa8` · 新增 `GET /api/v1/tenants/self-serve`（自助建租户的门面状态：开关+上限+blocked）；迁移给 `tenant.visibility`（PUBLIC/HIDDEN，存量默认 PUBLIC）与 `tenant_member_rbac.version`（权限快照版本）；登录目录固定首条为本部署保留租户（`standalone:true`，`displayName` 为空由客户端本地化），其余为配置目录 ACTIVE 且非 HIDDEN；`GET /api/v1/tenants` 支持 `q` 名称过滤与超过一页的服务端检索；`OperatorView` 增加 `displayName`。

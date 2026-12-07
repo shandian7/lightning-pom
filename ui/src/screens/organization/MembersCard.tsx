@@ -272,7 +272,7 @@ export function MembersCard(props: { report: Reporter; epoch: number }) {
         }
       />
 
-      <MemberGrantCard form={grantForm} acting={acting} onGrant={onGrant} />
+      <MemberGrantCard form={grantForm} acting={acting} former={former} onGrant={onGrant} />
 
       <InlineFailures failures={[readFailures.former]} onRetry={() => void reload()} />
       <FormerMembersCard

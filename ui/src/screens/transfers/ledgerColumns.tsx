@@ -1,5 +1,6 @@
 import { Button, Popconfirm, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
+import { EnumTag } from '../../components/EnumTag';
 import { when } from '../../utils/time';
 import type { TransferRow } from '../../api/api';
 import { t } from '../../i18n/i18n';
@@ -35,7 +36,9 @@ export function ledgerColumns(
       dataIndex: 'state',
       key: 'state',
       width: 110,
-      render: (value: TransferRow['state']) => <Tag color={STATE_COLOR[value]}>{value}</Tag>,
+      render: (value: TransferRow['state']) => (
+        <EnumTag domain="transferState" value={value} color={STATE_COLOR[value]} />
+      ),
     },
     {
       title: t('common.bytes'),

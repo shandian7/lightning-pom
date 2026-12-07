@@ -19,9 +19,20 @@ public final class ListPlatformTenantsUseCase {
         this.admins = admins;
     }
 
-    public List<TenantRecord> list(Principal caller) {
+    /**
+     * The registry behind the platform screens. The fragment matches a tenant's display name or its id, so a
+     * platform administrator can narrow a long list without knowing the uuid; the read itself stays
+     * platform-only, which is what keeps this from being a cross-tenant enumeration door.
+     */
+    public List<TenantRecord> list(Principal caller, String query) {
         requirePlatformAdmin(caller, admins);
-        return tenants.listAll();
+        String needle = query == null || query.isBlank() ? null : query.trim().toLowerCase();
+        return tenants.listAll().stream()
+                .filter(tenant -> needle == null
+                        || (tenant.displayName() != null
+                                && tenant.displayName().toLowerCase().contains(needle))
+                        || tenant.id().toString().toLowerCase().contains(needle))
+                .toList();
     }
 
     static void requirePlatformAdmin(Principal caller, PlatformAdminStore admins) {

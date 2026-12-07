@@ -22,7 +22,7 @@
     "capture" : {
       "batchScriptId" : "$.id"
     },
-    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
+    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.createdByName:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.updatedByName:string" ]
   }, {
     "method" : "POST",
     "path" : "/api/v1/command-batches",

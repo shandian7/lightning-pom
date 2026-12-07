@@ -20,6 +20,7 @@ import {
   write,
   type Failure,
   type Page,
+  withQuery,
 } from './core';
 import type { ApiCallPath } from './routes';
 import type { CommandRun, CommandRunAccepted } from './runs';
@@ -35,8 +36,11 @@ export interface ScriptView {
   defaultArgs: string;
   createdAtEpochMillis: number;
   createdBy: string;
+  /** The readable name behind `createdBy`; null when no account answers, so the id stays the handle. */
+  createdByName?: string | null;
   updatedAtEpochMillis: number;
   updatedBy: string;
+  updatedByName?: string | null;
 }
 
 /**
@@ -90,8 +94,9 @@ export interface ScriptDeleteAnswer {
 export async function listScripts(
   current = 1,
   size = DEFAULT_PAGE_SIZE,
+  query?: string,
 ): Promise<Page<ScriptView> | Failure> {
-  const response = await call(pageUrl('/api/v1/scripts', current, size));
+  const response = await call(withQuery(pageUrl('/api/v1/scripts', current, size), query));
   if (isScriptFailure(response)) {
     return response;
   }

@@ -1,12 +1,16 @@
 package com.lightningpom.controlplane.controller;
 
+import com.lightningpom.core.TenantId;
 import com.lightningpom.core.Uuids;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTemplateShare;
 import com.lightningpom.core.pipeline.PipelineTemplateShare.Scope;
 import com.lightningpom.core.pipeline.PipelineTemplateShareStore.Direction;
 import com.lightningpom.core.pipeline.PipelineTemplateShareStore.State;
+import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ManagePipelineTemplateSharesUseCase;
 import java.net.URI;
@@ -35,10 +39,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class PipelineTemplateShareController {
 
     private final ManagePipelineTemplateSharesUseCase shares;
+    private final PipelineTemplateStore templates;
+    private final TenantStore tenants;
     private final Clock clock;
 
-    public PipelineTemplateShareController(ManagePipelineTemplateSharesUseCase shares, Clock clock) {
+    public PipelineTemplateShareController(
+            ManagePipelineTemplateSharesUseCase shares,
+            PipelineTemplateStore templates,
+            TenantStore tenants,
+            Clock clock) {
         this.shares = shares;
+        this.templates = templates;
+        this.tenants = tenants;
         this.clock = clock;
     }
 
@@ -67,25 +79,53 @@ public class PipelineTemplateShareController {
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
         return shares.list(caller, caller.tenant(), direction, state, PageRequest.of(current, size), clock.instant())
-                .map(PipelineTemplateShareController::view);
+                .map(this::view);
     }
 
     @PostMapping("/pipeline-template-shares/{shareId}/approve")
     public TemplateShareView approve(@AuthenticationPrincipal Principal caller, @PathVariable String shareId) {
-        return view(shares.approve(caller, caller.tenant(), Uuids.repository(shareId), clock.instant()));
+        PipelineTemplateShare approved =
+                shares.approve(caller, caller.tenant(), Uuids.repository(shareId), clock.instant());
+        return view(approved);
     }
 
     @PostMapping("/pipeline-template-shares/{shareId}/revoke")
     public TemplateShareView revoke(@AuthenticationPrincipal Principal caller, @PathVariable String shareId) {
-        return view(shares.revoke(caller, caller.tenant(), Uuids.repository(shareId), clock.instant()));
+        PipelineTemplateShare revoked =
+                shares.revoke(caller, caller.tenant(), Uuids.repository(shareId), clock.instant());
+        return view(revoked);
     }
 
-    private static TemplateShareView view(PipelineTemplateShare share) {
+    /** The shared template's own name, read from the owning tenant; null when no row answers. */
+    private String templateName(PipelineTemplateShare share) {
+        return templates
+                .find(share.tenantId(), share.templateId())
+                .map(PipelineTemplate::name)
+                .orElse(null);
+    }
+
+    /** The owning tenant's registry name, for a share this tenant received. */
+    private String tenantName(PipelineTemplateShare share) {
+        return tenants.displayNameOf(new TenantId(share.tenantId())).orElse(null);
+    }
+
+    /** The recipient tenant's registry name; the grantee id stays on the row either way. */
+    private String granteeTenantName(PipelineTemplateShare share) {
+        if (share.granteeTenantId() == null) {
+            return null;
+        }
+        return tenants.displayNameOf(new TenantId(share.granteeTenantId())).orElse(null);
+    }
+
+    private TemplateShareView view(PipelineTemplateShare share) {
         return new TemplateShareView(
                 share.id(),
                 share.tenantId(),
+                tenantName(share),
                 share.templateId(),
+                templateName(share),
                 share.granteeTenantId(),
+                granteeTenantName(share),
                 share.scopes(),
                 share.enabled(),
                 share.approved(),
@@ -99,8 +139,14 @@ public class PipelineTemplateShareController {
     public record TemplateShareView(
             UUID id,
             UUID tenantId,
+            /** The owning tenant's registry name; null when no row answers. */
+            String tenantName,
             UUID templateId,
+            /** Readable name of the shared template; null when the owner has no row this store can read. */
+            String templateName,
             UUID granteeTenantId,
+            /** The recipient tenant's registry name; null when no row answers, and the id stays readable. */
+            String granteeTenantName,
             Set<Scope> scopes,
             boolean enabled,
             boolean approved,

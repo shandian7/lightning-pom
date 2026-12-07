@@ -21,6 +21,7 @@ import {
   write,
   type Failure,
   type Page,
+  withQuery,
 } from './core';
 
 export type RepositoryKind = 'GIT' | 'SVN';
@@ -38,6 +39,8 @@ export interface BuildRepositoryView {
   svnTrustAnchor: string | null;
   svnDepth: SvnDepth | null;
   createdBy: string;
+  /** The readable name behind `createdBy`; null when no account answers, so the id stays the handle. */
+  createdByName?: string | null;
   createdAtEpochMillis: number;
 }
 
@@ -267,8 +270,9 @@ export async function deleteBuildRepository(id: string): Promise<{ id: string } 
 export async function listBuildConfigs(
   current = 1,
   size = DEFAULT_PAGE_SIZE,
+  query?: string,
 ): Promise<Page<BuildConfigView> | Failure> {
-  const response = await call(pageUrl('/api/v1/build-configs', current, size));
+  const response = await call(withQuery(pageUrl('/api/v1/build-configs', current, size), query));
   if (isFailure(response)) {
     return response;
   }

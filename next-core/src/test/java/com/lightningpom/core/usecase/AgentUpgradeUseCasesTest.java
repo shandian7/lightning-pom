@@ -23,6 +23,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
+import com.lightningpom.core.identity.TenantVisibility;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.AgentUpgradeGateway;
 import com.lightningpom.core.port.AgentUpgradePackageSource;
@@ -827,7 +828,7 @@ class AgentUpgradeUseCasesTest {
 
         FixedTenants(TenantId... ids) {
             this.tenants = Arrays.stream(ids)
-                    .map(id -> new TenantRecord(id, "tenant", TenantStatus.ACTIVE, now()))
+                    .map(id -> new TenantRecord(id, "tenant", TenantStatus.ACTIVE, TenantVisibility.PUBLIC, now()))
                     .toList();
         }
 

@@ -1,0 +1,11 @@
+{
+  "flow" : "pipeline-invites",
+  "domain" : "pipelines",
+  "steps" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/cross-tenant-invites/mine",
+    "status" : 200,
+    "capture" : { },
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.size:number", "$.total:number" ]
+  } ]
+}

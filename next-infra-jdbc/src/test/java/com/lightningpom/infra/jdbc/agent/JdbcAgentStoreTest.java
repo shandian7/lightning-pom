@@ -272,7 +272,7 @@ class JdbcAgentStoreTest {
             }
 
             PageResult<AgentRecord> first =
-                    store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", new PageRequest(1, 2));
+                    store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", null, new PageRequest(1, 2));
             assertEquals(5, first.total(), "the total counts the tenant, not the page");
             assertEquals(2, first.records().size());
             assertEquals(3, first.pages());
@@ -281,7 +281,7 @@ class JdbcAgentStoreTest {
                     first.records().stream().map(AgentRecord::name).toList());
 
             PageResult<AgentRecord> last =
-                    store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", new PageRequest(3, 2));
+                    store.page(TenantId.STANDALONE, ResolvedScope.all(), "caller", null, new PageRequest(3, 2));
             assertEquals(5, last.total());
             assertEquals(
                     List.of("web-05"),
@@ -298,14 +298,15 @@ class JdbcAgentStoreTest {
             store.save(record(new AgentId(UUID.randomUUID()), TenantId.STANDALONE, "web-02", "302a0a20", enrolled));
 
             ResolvedScope scope = ResolvedScope.empty().withIds(Set.of(named.value()));
-            PageResult<AgentRecord> page = store.page(TenantId.STANDALONE, scope, "caller", new PageRequest(1, 20));
+            PageResult<AgentRecord> page =
+                    store.page(TenantId.STANDALONE, scope, "caller", null, new PageRequest(1, 20));
             assertEquals(1, page.total(), "a row outside the scope is not counted");
             assertEquals(
                     List.of("web-01"),
                     page.records().stream().map(AgentRecord::name).toList());
 
             PageResult<AgentRecord> none =
-                    store.page(TenantId.STANDALONE, ResolvedScope.empty(), "caller", new PageRequest(1, 20));
+                    store.page(TenantId.STANDALONE, ResolvedScope.empty(), "caller", null, new PageRequest(1, 20));
             assertEquals(0, none.total());
             assertTrue(none.records().isEmpty());
         }

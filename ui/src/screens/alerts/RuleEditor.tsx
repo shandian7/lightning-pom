@@ -4,6 +4,7 @@ import { createAlertRule, isFailure, unreachableFailure, updateAlertRule } from 
 import type { AlertChannelView, AlertRuleView } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalWriteFailure';
+import { MemberSelect } from '../../components/selectors/domainSelectors';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
 
@@ -36,7 +37,7 @@ type RuleValues = {
   memoryPercent?: number;
   diskPercent?: number;
   load1?: number;
-  ownerUserIds: string;
+  ownerUserIds: string[];
   channelIds: string[];
 };
 
@@ -57,7 +58,7 @@ function defaultValues(): RuleValues {
     memoryPercent: 85,
     diskPercent: 90,
     load1: 4,
-    ownerUserIds: '',
+    ownerUserIds: [],
     channelIds: [],
   };
 }
@@ -80,7 +81,7 @@ function storedValues(rule: AlertRuleView): RuleValues {
     memoryPercent: rule.params.memoryPercent,
     diskPercent: rule.params.diskPercent,
     load1: rule.params.load1,
-    ownerUserIds: rule.ownerUserIds.join(','),
+    ownerUserIds: rule.ownerUserIds,
     channelIds: rule.channelIds,
   };
 }
@@ -192,10 +193,7 @@ export function RuleEditor(props: {
       repeatMinutes: values.repeatMinutes,
       resolveAfterClean: values.resolveAfterClean,
       notifyOnResolve: values.notifyOnResolve,
-      ownerUserIds: String(values.ownerUserIds ?? '')
-        .split(',')
-        .map((id: string) => id.trim())
-        .filter((id: string) => id.length > 0),
+      ownerUserIds: values.ownerUserIds ?? [],
       channelIds: values.channelIds,
     };
     setBusy(true);
@@ -319,7 +317,11 @@ export function RuleEditor(props: {
           label={t('alerts.field.owners')}
           rules={[{ required: true }]}
         >
-          <Input placeholder={t('alerts.field.ownersHint')} />
+          <MemberSelect
+            mode="multiple"
+            ariaLabel={t('alerts.field.owners')}
+            placeholder={t('alerts.field.ownersHint')}
+          />
         </Form.Item>
         <Form.Item
           name="channelIds"

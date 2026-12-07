@@ -8,6 +8,7 @@
  */
 
 import { checkRecord, requestBody } from './contract';
+import type { ApiCallPath } from './routes';
 import {
   DEFAULT_PAGE_SIZE,
   answered,
@@ -126,8 +127,15 @@ export interface CreatedUser {
 export async function listOwnTenants(
   current = 1,
   size = DEFAULT_PAGE_SIZE,
+  query = '',
 ): Promise<Page<TenantOption> | Failure> {
-  const response = await call(pageUrl('/api/v1/tenants', current, size));
+  const base: string = pageUrl('/api/v1/tenants', current, size);
+  // The query rides the same URL shape; `pageUrl` omits the query entirely for the default first page,
+  // so the separator depends on what it actually returned rather than on the arguments.
+  const url = (
+    query ? `${base}${base.includes('?') ? '&' : '?'}q=${encodeURIComponent(query)}` : base
+  ) as ApiCallPath;
+  const response = await call(url);
   if (isFailure(response)) {
     return response;
   }
@@ -143,6 +151,30 @@ export async function listOwnTenants(
     ...page,
     records: page.records.map((item) => checkRecord<TenantOption>('TenantOption', item)),
   };
+}
+
+/** Self-service tenant creation state: the switch, the ceiling and whether either currently blocks the
+ *  "create" door. Disabled up front rather than refused after a name was typed. */
+export interface TenantSelfServeView {
+  enabled: boolean;
+  maxCount: number;
+  tenantCount: number;
+  blocked: boolean;
+}
+
+export async function readTenantSelfServe(): Promise<TenantSelfServeView | Failure> {
+  const response = await call('/api/v1/tenants/self-serve');
+  if (isFailure(response)) {
+    return response;
+  }
+  if (!response.ok) {
+    return classify(response, await answered(response));
+  }
+  const body = await jsonOrFail(response);
+  if (isFailure(body)) {
+    return body;
+  }
+  return checkRecord<TenantSelfServeView>('TenantSelfServeView', body);
 }
 
 /** The directory behind cross-tenant cooperation. Only a platform administrator can read it - the whole

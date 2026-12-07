@@ -21,7 +21,8 @@ public interface AssetStore {
      * {@link com.lightningpom.core.page.PageSlices#of}. ASSET has no owner column, so SELF contributes
      * nothing.
      */
-    PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request);
+    /** @param query a name fragment to match, or null for the unfiltered page */
+    PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request);
 
     Optional<Asset> find(TenantId tenant, UUID id);
 

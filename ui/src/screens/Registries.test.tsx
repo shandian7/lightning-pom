@@ -43,6 +43,7 @@ describe('the registries page', () => {
               host: 'registry.example.com',
               username: 'ops',
               createdBy: 'admin',
+              createdByName: 'Ann Admin',
               createdAtEpochMillis: Date.parse('2026-11-13T00:00:00.000Z'),
             },
           ],
@@ -87,6 +88,7 @@ describe('the registries page', () => {
               host: 'registry.example.com',
               username: 'ops',
               createdBy: 'admin',
+              createdByName: 'Ann Admin',
               createdAtEpochMillis: Date.parse('2026-11-13T00:00:00.000Z'),
             },
             ...created,
@@ -103,6 +105,7 @@ describe('the registries page', () => {
           host: 'harbor.internal',
           username: 'ci',
           createdBy: 'admin',
+          createdByName: 'Ann Admin',
           createdAtEpochMillis: Date.parse('2026-11-13T00:00:00.000Z'),
         });
         return json(
@@ -111,6 +114,7 @@ describe('the registries page', () => {
             host: 'harbor.internal',
             username: 'ci',
             createdBy: 'admin',
+            createdByName: 'Ann Admin',
             createdAtEpochMillis: Date.parse('2026-11-13T00:00:00.000Z'),
           },
           201,

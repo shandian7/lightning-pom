@@ -47,7 +47,7 @@ export const organizationZh = {
   'org.tenant.currentName': '当前租户：{name}',
   'org.tenant.explainer':
     '这里只列这个账号自己能站的租户，不是全平台的租户目录。切换会换掉会话 id，并按新租户重读角色；新建租户不会把当前会话带过去。',
-  'org.tenant.id': '租户 id',
+  'org.tenant.id': '租户标识',
   'org.tenant.unnamed': '未命名（引导租户）',
   'org.roles': '角色',
   'org.roles.need': '至少选一个角色',
@@ -62,6 +62,8 @@ export const organizationZh = {
   'org.tenant.displayName': '例如 交付一组',
   'org.tenant.needDisplayName': '要给一个显示名',
   'org.tenant.create': '新建',
+  'org.tenant.selfServeBlocked':
+    '此部署已关闭自助建租户，或已达租户数上限；如需开户请联系平台管理员。',
   'org.tenant.created': '已建出租户 {tenant}',
   'org.tenant.createdBody': '会话仍留在原租户；要过去，用左侧的租户切换器切换。',
   'org.tenant.noTenants': '这个账号还没有别的租户',
@@ -74,11 +76,11 @@ export const organizationZh = {
     '成员与账号管理只授给 OWNER。其他角色仍能看见这一屏，读到的是 403 和它的机器码——界面不替控制面把权限藏起来。',
   'org.members.loginName': '登录名',
   'org.members.displayName': '显示名',
-  'org.members.id': '账号 id',
-  'org.members.idFromRoster': '从名册或「曾在这里的人」里复制',
-  'org.members.needUserId': '要填一个账号 id',
+  'org.members.id': '成员',
+  'org.members.idFromRoster': '选择本租户成员或曾在这里的成员',
+  'org.members.needUserId': '请选择一个成员',
   'org.members.grantBy': '按什么认人',
-  'org.members.byId': '账号 id',
+  'org.members.byId': '按成员选择',
   'org.members.byLoginName': '登录名',
   'org.members.needLoginName': '要填一个登录名',
   'org.members.loginNameHint':
@@ -217,4 +219,7 @@ export const organizationZh = {
   'variables.keyHint': '变量名是字母、数字与下划线，且以字母或下划线开头',
   'variables.empty': '这个租户还没有环境变量——新增一个，脚本与阶段才能拿到配置',
   'variables.unread': '没读到变量列表',
+  'variables.aiLegacyTitle': '检测到旧 AI_* 变量',
+  'variables.aiLegacyBody': '这些变量仍作为回退保留；新 AI 模型配置优先使用平台目录与本租户密钥。',
+  'variables.aiLegacyAction': '前往 AI 模型配置',
 };

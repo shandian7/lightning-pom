@@ -115,6 +115,7 @@ public final class RevokeMembershipUseCase {
                 throw new IllegalArgumentException(
                         "this is the tenant's last owner; removing it would leave " + "nobody who can add one back");
             }
+            users.bumpPermissionVersion(tenant, person);
             int ended = sessions.revokeInTenant(person, tenant);
             audit.append(AuditEvent.of(
                     tenant,

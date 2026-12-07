@@ -30,7 +30,6 @@ export function RotateCard(props: {
     <Card
       title={t('rotate.title')}
       extra={<Tag color="orange">{t('account.owingPasswordChange')}</Tag>}
-      style={{ maxWidth: 420 }}
     >
       <Typography.Paragraph type="secondary">
         {props.why === 'refused' ? t('rotate.explainerRefused') : t('rotate.explainer')}

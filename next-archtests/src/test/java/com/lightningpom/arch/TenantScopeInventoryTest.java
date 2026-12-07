@@ -56,6 +56,8 @@ class TenantScopeInventoryTest {
             "script_trigger",
             "build_trigger",
             "tenant_variable",
+            "ai_provider_credential",
+            "ai_tenant_model",
             "terminal_ticket",
             "tenant_status",
             "pipeline_definition",
@@ -112,6 +114,41 @@ class TenantScopeInventoryTest {
 
     private static Map<String, String> unscopedWrites() {
         Map<String, String> out = new LinkedHashMap<>();
+        // V154 AI catalog: provider and model rows are installation-wide, so every catalog write names a
+        // catalog id rather than a tenant. AiCatalogService requires a platform administrator before any of
+        // them runs; tenant-owned state lives in ai_provider_credential / ai_tenant_model and is bound by
+        // tenant_id in the same adapter.
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_PROVIDER",
+                "the catalog is shared by every tenant and only a platform administrator may edit it; the"
+                        + " provider id is the scope, and no tenant row may retarget another tenant's provider");
+        out.put(
+                "JdbcAiCatalogStore.DELETE_PROVIDER",
+                "an unreferenced catalog provider is deleted globally by a platform administrator; the delete"
+                        + " predicates on provider_id and the reference counts decide whether it is permitted");
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_PROVIDER_SORT",
+                "provider order is an installation-wide presentation property set by a platform administrator,"
+                        + " not tenant state");
+        out.put(
+                "JdbcAiCatalogStore.CLEAR_PROVIDER_DEFAULTS",
+                "disabling a shared provider must clear every tenant's default and enablement for its models;"
+                        + " the rows changed are tenant-owned preferences, but the trigger is a platform decision");
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_MODEL",
+                "model rows belong to the shared catalog and are edited only by a platform administrator; the"
+                        + " model id is the scope and provider_id/modelType are immutable after creation");
+        out.put(
+                "JdbcAiCatalogStore.DELETE_MODEL",
+                "an unreferenced catalog model is deleted globally by a platform administrator after the tenant"
+                        + " preference count is checked");
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_MODEL_SORT",
+                "model order is an installation-wide presentation property set by a platform administrator");
+        out.put(
+                "JdbcAiCatalogStore.CLEAR_MODEL_DEFAULT",
+                "disabling a shared model clears every tenant's default and enablement for that model; the"
+                        + " trigger is a platform decision, not a tenant's own request");
         out.put(
                 "JdbcPipelineStore.DELETE_EXPIRED_LOG_CHUNKS",
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
@@ -171,6 +208,16 @@ class TenantScopeInventoryTest {
                 "JdbcPlatformAdminStore.LOCK_GUARD",
                 "the single platform_admin_guard row is installation-wide and serialises the last-admin check"
                         + " with every grant/revoke; it carries no tenant dimension by design");
+        out.put(
+                "JdbcPlatformAdminStore.BUMP_VERSIONS_FOR_USER",
+                "the version lives on tenant_member_rbac rows of one account across every tenant they stand"
+                        + " in: the platform-admin flag is part of each of those snapshots, so a change must move"
+                        + " all of them at once - there is no single tenant this statement could be scoped to");
+        out.put(
+                "JdbcTenantStore.UPDATE_VISIBILITY",
+                "the tenant row's own listing switch; the write only ever names the id it was handed, and the"
+                        + " right to flip it is checked before the statement runs (self-service ceiling or"
+                        + " platform governance), so it cannot retarget another tenant's row");
         out.put(
                 "JdbcTransferLedger.COLLECT",
                 "the expired-row collector is deliberately fleet-wide: a row"
@@ -293,6 +340,11 @@ class TenantScopeInventoryTest {
                         + " credential row; the tenant boundary is the use case's OWNER authorization and roster"
                         + " check (BindOidcIdentityUseCase.unbind), not a predicate on this delete");
         out.put(
+                "JdbcCrossTenantInviteStore.REDEEM",
+                "the claim is guarded by the row's own state (not revoked, not expired, uses remaining) and by"
+                        + " the same-tenant refusal in ManageCrossTenantInvitesUseCase: the hash names the code, the"
+                        + " code names both tenants, so the update cannot retarget another tenant's row");
+        out.put(
                 "JdbcAccountInvitationStore.REDEEM",
                 "the accepting caller is not signed in and cannot name a tenant: the"
                         + " digest names the row, the row names the tenant, and the condition is unaccepted, unrevoked,"
@@ -357,6 +409,38 @@ class TenantScopeInventoryTest {
 
     private static Map<String, String> unscopedReads() {
         Map<String, String> out = new LinkedHashMap<>();
+        // V154 AI catalog: provider/model rows are installation-wide catalog data. The service refuses
+        // catalog reads/writes to non-admins except for the tenant-filtered views, so these global reads
+        // cannot retarget another tenant's row - the tenant boundary lives in the credential/preference
+        // tables, whose statements bind tenant_id.
+        out.put(
+                "JdbcAiCatalogStore.FIND_PROVIDER",
+                "a provider id addresses the installation-wide catalog; the service's read path requires either a"
+                        + " platform administrator or the USE_AI_CHAT action, and tenant ownership is in the key row");
+        out.put(
+                "JdbcAiCatalogStore.LIST_PROVIDERS",
+                "the catalog is shared by design; non-admins see only enabled providers and tenant state is read"
+                        + " separately through the tenant-bound credential/preference statements");
+        out.put(
+                "JdbcAiCatalogStore.FIND_MODEL",
+                "a model id addresses the shared catalog; visibility is decided by the service against the"
+                        + " tenant's own preference and credential rows, not by a tenant predicate here");
+        out.put(
+                "JdbcAiCatalogStore.LIST_MODELS",
+                "model discovery is installation-wide; the service filters by the tenant's enablement, key and"
+                        + " deployment allowlist before a model is offered to a caller");
+        out.put(
+                "JdbcAiCatalogStore.COUNT_PROVIDER_MODELS",
+                "an installation-wide reference count used by the provider-delete guard; it counts catalog rows"
+                        + " and is never a tenant-facing list");
+        out.put(
+                "JdbcAiCatalogStore.COUNT_PROVIDER_CREDENTIALS",
+                "the other installation-wide reference count for provider deletion; a key from any tenant can"
+                        + " block the delete, which is why the count deliberately has no tenant predicate");
+        out.put(
+                "JdbcAiCatalogStore.COUNT_MODEL_PREFERENCES",
+                "an installation-wide reference count used by the model-delete guard; the tenant rows it counts"
+                        + " carry their own tenant_id and are never returned by this read");
         out.put(
                 "JdbcBuildTriggerStore.SELECT_BY_HASH",
                 "the public token door has no session and therefore no tenant to search within; the digest is the"
@@ -469,6 +553,20 @@ class TenantScopeInventoryTest {
                         + " membership rows, so binding a tenant would be binding the answer; the page is cut on"
                         + " distinct tenants and each returned row carries its own tenant");
         out.put(
+                "JdbcUserStore.SELECT_MEMBERSHIP_TENANTS_BY_NAME",
+                "the name-filtered half of that chooser: the tenant comes from the caller's own membership"
+                        + " rows (EXISTS against app_membership) and the display name only narrows which of them"
+                        + " are listed - the account id is still the sole outer predicate, so the filter cannot"
+                        + " reach a tenant the caller did not join");
+        out.put(
+                "JdbcUserStore.COUNT_MEMBERSHIPS_OF_BY_NAME",
+                "the total for that same filtered chooser; same EXISTS shape, same argument");
+        out.put(
+                "JdbcTenantStore.SELECT_VISIBILITY",
+                "a listing switch looked up by the tenant's own id - the login directory filters hidden"
+                        + " tenants before offering them, and the platform list carries the value; the id is the"
+                        + " key being read, so there is no second copy of it to bind");
+        out.put(
                 "JdbcUserStore.COUNT_MEMBERSHIPS_OF",
                 "the exact total of that same chooser list; keyed by the account id alone because the tenants"
                         + " are the answer, not the filter");
@@ -555,6 +653,11 @@ class TenantScopeInventoryTest {
                         + " UpgradeJobService.list after requirePlatformAdmin(). A tenant caller gets"
                         + " BY_TARGET_TENANT instead, so this constant is the platform-administrator path and"
                         + " nothing else.");
+        out.put(
+                "JdbcCrossTenantInviteStore.SELECT_BY_TOKEN_HASH",
+                "a lookup whose key is the secret itself: only whoever holds the code can name it, the row then"
+                        + " carries both tenant ids, and the conditional claim is what decides whether that holder"
+                        + " may act - the same shape as the enrollment digest above");
         out.put(
                 "JdbcAccountInvitationStore.SELECT_BY_DIGEST",
                 "the accepting caller is anonymous and cannot name a tenant, so the"

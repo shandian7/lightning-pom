@@ -204,7 +204,12 @@ export function KnowledgeCard(props: { report: Reporter }) {
             {t('kb.bench.run')}
           </Button>
         </Space>
-        <Space align="start" size={12} style={{ width: '100%', marginTop: 12 }} wrap>
+        <Space
+          align="start"
+          size={12}
+          style={{ width: '100%', marginTop: 'var(--lp-space-3)' }}
+          wrap
+        >
           {MODES.map((mode) => {
             const result = results[mode];
             return (

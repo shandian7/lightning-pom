@@ -100,7 +100,7 @@ export const dockerEn = {
   'docker.pull.succeeded': 'Pull succeeded',
   'docker.pull.failed': 'Pull failed',
   'docker.logs.container': 'Container',
-  'docker.logs.containerPlaceholder': 'container id (copy it from the containers tab)',
+  'docker.logs.containerPlaceholder': 'Select a container',
   'docker.logs.tail': 'Tail lines',
   'docker.logs.follow': 'Follow',
   'docker.logs.start': 'Read log',

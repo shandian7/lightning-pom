@@ -13,12 +13,12 @@
     "capture" : {
       "registryId" : "$.id"
     },
-    "shape" : [ "$.createdAtEpochMillis:number", "$.createdBy:string", "$.host:string", "$.id:string", "$.username:string" ]
+    "shape" : [ "$.createdAtEpochMillis:number", "$.createdBy:string", "$.createdByName:string", "$.host:string", "$.id:string", "$.username:string" ]
   }, {
     "method" : "GET",
     "path" : "/api/v1/docker-registries",
     "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].host:string", "$.records[].id:string", "$.records[].username:string", "$.size:number", "$.total:number" ]
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].createdByName:string", "$.records[].host:string", "$.records[].id:string", "$.records[].username:string", "$.size:number", "$.total:number" ]
   }, {
     "method" : "DELETE",
     "path" : "/api/v1/docker-registries/{{registryId}}",

@@ -95,7 +95,7 @@ class AlertChannelUseCasesTest {
         AlertChannel created = create().create(OWNER, TENANT, "ops", webhook("hooks.example.com"), true, AT);
 
         PageResult<AlertChannel> page =
-                new ListAlertChannelsUseCase(channels).page(OWNER, TENANT, PageRequest.of(1, 20));
+                new ListAlertChannelsUseCase(channels).page(OWNER, TENANT, null, PageRequest.of(1, 20));
         assertEquals(1, page.total());
         assertEquals(created.id(), page.records().getFirst().id());
 
@@ -157,7 +157,7 @@ class AlertChannelUseCasesTest {
         private final Map<UUID, AlertChannel> rows = new LinkedHashMap<>();
 
         @Override
-        public PageResult<AlertChannel> page(TenantId tenant, PageRequest request) {
+        public PageResult<AlertChannel> page(TenantId tenant, String query, PageRequest request) {
             List<AlertChannel> visible = rows.values().stream()
                     .filter(channel -> channel.tenant().equals(tenant))
                     .toList();

@@ -68,6 +68,8 @@ export interface RegistryView {
   host: string;
   username: string;
   createdBy: string;
+  /** The readable name behind `createdBy`; null when no account answers, so the id stays the handle. */
+  createdByName?: string | null;
   createdAtEpochMillis: number;
 }
 

@@ -22,17 +22,17 @@
     "capture" : {
       "scriptId" : "$.id"
     },
-    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
+    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.createdByName:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.updatedByName:string" ]
   }, {
     "method" : "GET",
     "path" : "/api/v1/scripts",
     "status" : 200,
-    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].body:string", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].defaultArgs:string", "$.records[].description:string", "$.records[].id:string", "$.records[].kind:string", "$.records[].name:string", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.size:number", "$.total:number" ]
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].body:string", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].createdByName:string", "$.records[].defaultArgs:string", "$.records[].description:string", "$.records[].id:string", "$.records[].kind:string", "$.records[].name:string", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.records[].updatedByName:string", "$.size:number", "$.total:number" ]
   }, {
     "method" : "GET",
     "path" : "/api/v1/scripts/{{scriptId}}",
     "status" : 200,
-    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string" ]
+    "shape" : [ "$.body:string", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.createdByName:string", "$.defaultArgs:string", "$.description:string", "$.id:string", "$.kind:string", "$.name:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.updatedByName:string" ]
   }, {
     "method" : "POST",
     "path" : "/api/v1/scripts/{{scriptId}}/run",

@@ -689,7 +689,8 @@ class StartBuildReleaseUseCaseTest {
         }
 
         @Override
-        public PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, PageRequest request) {
+        public PageResult<Script> page(
+                TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageSlices.of(
                     list(tenant), script -> scope.allows(script.id(), script.createdBy(), callerId), request);
         }

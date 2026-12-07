@@ -32,8 +32,10 @@ const SCRIPT: ScriptView = {
   defaultArgs: '',
   createdAtEpochMillis: Date.parse('2026-11-12T00:00:00.000Z'),
   createdBy: 'admin',
+  createdByName: 'Ann Admin',
   updatedAtEpochMillis: Date.parse('2026-11-13T00:00:00.000Z'),
   updatedBy: 'admin',
+  updatedByName: 'Ann Admin',
 };
 
 const ASSET: AssetView = {
@@ -234,7 +236,7 @@ describe('the console menu under a narrow snapshot', () => {
 
     expect(screen.getByText('系统')).toBeTruthy();
     expect(screen.getByText('镜像仓库')).toBeTruthy();
-    expect(screen.getByText('我的账号')).toBeTruthy();
+    // The account entry no longer lives in the menu - it is pinned to the rail's bottom band.
   });
 });
 

@@ -131,7 +131,7 @@ describe('home first read', () => {
     expect(listAgents).not.toHaveBeenCalled();
     expect(listAlertRules).not.toHaveBeenCalled();
     expect(listAlertDeliveries).not.toHaveBeenCalled();
-    expect(screen.getByText('无需处理')).toBeTruthy();
+    expect(screen.getByText(/系统运行正常/)).toBeTruthy();
   });
 });
 
@@ -219,7 +219,7 @@ describe('home attention list', () => {
     renderHome();
 
     expect(await screen.findByText(/状态不完整/)).toBeTruthy();
-    expect(screen.queryByText('无需处理')).toBeNull();
+    expect(screen.queryByText(/系统运行正常/)).toBeNull();
   });
 });
 

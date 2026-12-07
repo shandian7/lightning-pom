@@ -13,6 +13,8 @@ import {
 } from 'antd';
 import type { UploadFile } from 'antd';
 import type { PushAnswer } from '../../api/api';
+import { IdentifierText } from '../../components/IdentifierText';
+import { FileRootSelect } from '../../components/selectors/domainSelectors';
 import { t } from '../../i18n/i18n';
 
 /**
@@ -20,6 +22,7 @@ import { t } from '../../i18n/i18n';
  * the busy/answer flags stay with the screen, which owns the transfer reads the two forms refresh.
  */
 export function PushCard(props: {
+  agentId: string;
   fileList: UploadFile[];
   onFileListChange: (files: UploadFile[]) => void;
   pushed: PushAnswer | null;
@@ -47,7 +50,12 @@ export function PushCard(props: {
           label={t('push.rootId')}
           rules={[{ required: true, message: t('push.needRootId') }]}
         >
-          <Input placeholder={t('push.rootExample')} style={{ width: 240 }} />
+          <FileRootSelect
+            agentId={props.agentId}
+            ariaLabel={t('push.rootId')}
+            placeholder={t('push.rootExample')}
+            style={{ width: 240 }}
+          />
         </Form.Item>
         <Form.Item
           name="path"
@@ -68,9 +76,7 @@ export function PushCard(props: {
       {props.pushed !== null ? (
         <Descriptions column={1} size="small">
           <Descriptions.Item label={t('ledger.transferId')}>
-            <Typography.Text code copyable>
-              {props.pushed.transferId}
-            </Typography.Text>
+            <IdentifierText id={props.pushed.transferId} copyable />
           </Descriptions.Item>
           <Descriptions.Item label={t('common.bytes')}>{props.pushed.sizeBytes}</Descriptions.Item>
           <Descriptions.Item label={t('common.digest')}>
@@ -85,6 +91,7 @@ export function PushCard(props: {
 }
 
 export function PullCard(props: {
+  agentId: string;
   pulled: { filename: string; bytes: number; sha256: string } | null;
   pulling: boolean;
   onPull: (values: { rootId: string; path: string }) => void;
@@ -100,7 +107,12 @@ export function PullCard(props: {
           label={t('push.rootId')}
           rules={[{ required: true, message: t('pull.needRootId') }]}
         >
-          <Input placeholder={t('push.rootExample')} style={{ width: 240 }} />
+          <FileRootSelect
+            agentId={props.agentId}
+            ariaLabel={t('push.rootId')}
+            placeholder={t('push.rootExample')}
+            style={{ width: 240 }}
+          />
         </Form.Item>
         <Form.Item
           name="path"

@@ -20,15 +20,17 @@ import type { TableDensity, TablePreferences, TableView } from '../hooks/useTabl
  */
 export type ColumnOption = { id: string; title: string };
 
-export function TableToolbar(props: {
+/**
+ * The "显示设置" door on its own: the same density / view / column popover the toolbar carries, so a card
+ * can park it in its header (and drop the grey toolbar row) without giving up any of the preferences.
+ */
+export function TableSettingsButton(props: {
   columns: ColumnOption[];
   prefs: TablePreferences;
   update: (patch: Partial<TablePreferences>) => void;
   reset: () => void;
-  /** Right-hand slot, normally the pager: display controls on the left, paging on the right, one row. */
-  extra?: ReactNode;
 }) {
-  const { columns, prefs, update, reset, extra } = props;
+  const { columns, prefs, update, reset } = props;
   const setDensity = (value: string | number) => update({ density: value as TableDensity });
   const setView = (value: string | number) => update({ view: value as TableView });
 
@@ -114,8 +116,6 @@ export function TableToolbar(props: {
     </Space>
   );
 
-  // One door instead of three controls: density, view and columns were a segmented pair plus a popover
-  // sitting above every table, which stacked a third control band between the card header and the pager.
   const display = (
     <Space orientation="vertical" size={12} className="lp-table-display-settings">
       <Space orientation="vertical" size={4}>
@@ -155,30 +155,38 @@ export function TableToolbar(props: {
   );
 
   return (
-    <div
-      className="lp-table-toolbar"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 'var(--lp-space-2)',
-        marginBottom: 'var(--lp-space-2)',
-      }}
-    >
-      <Space size={8} wrap>
-        <Popover content={display} title={t('common.table.display')} trigger="click">
-          <Button
-            type="text"
-            size="small"
-            icon={<SettingOutlined />}
-            aria-label={t('common.table.display')}
-          >
-            {t('common.table.display')}
-          </Button>
-        </Popover>
-      </Space>
-      {extra === undefined ? null : <div style={{ flexShrink: 0 }}>{extra}</div>}
+    <Popover content={display} title={t('common.table.display')} trigger="click">
+      <Button
+        type="text"
+        size="small"
+        icon={<SettingOutlined />}
+        aria-label={t('common.table.display')}
+      >
+        {t('common.table.display')}
+      </Button>
+    </Popover>
+  );
+}
+
+export function TableToolbar(props: {
+  columns: ColumnOption[];
+  prefs: TablePreferences;
+  update: (patch: Partial<TablePreferences>) => void;
+  reset: () => void;
+  /** Right-hand slot, normally the pager: display controls on the left, paging on the right, one row. */
+  extra?: ReactNode;
+}) {
+  return (
+    <div className="lp-table-toolbar">
+      <TableSettingsButton
+        columns={props.columns}
+        prefs={props.prefs}
+        update={props.update}
+        reset={props.reset}
+      />
+      {props.extra === undefined ? null : (
+        <div className="lp-table-toolbar-extra">{props.extra}</div>
+      )}
     </div>
   );
 }

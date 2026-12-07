@@ -117,6 +117,13 @@ public class JdbcUserStore implements UserStore {
     private static final String COUNT_MEMBERSHIPS_OF =
             "SELECT COUNT(DISTINCT tenant_id) FROM app_membership WHERE user_id = ?";
 
+    /** The same count/page with a name filter: the roster is membership rows, the name lives on the tenant,
+     *  so the filter exists in the platform_tenant row instead of shipping the whole roster. */
+    private static final String COUNT_MEMBERSHIPS_OF_BY_NAME =
+            "SELECT COUNT(DISTINCT m.tenant_id) FROM app_membership m"
+                    + " WHERE m.user_id = ? AND EXISTS (SELECT 1 FROM tenant t"
+                    + " WHERE t.id = m.tenant_id AND LOWER(t.display_name) LIKE LOWER(?) ESCAPE '\\')";
+
     private static final String COUNT_MEMBERSHIPS_IN_TENANT =
             "SELECT COUNT(*) FROM app_membership WHERE user_id = ? AND tenant_id = ?";
 
@@ -125,6 +132,12 @@ public class JdbcUserStore implements UserStore {
 
     private static final String SELECT_MEMBERSHIP_TENANTS =
             "SELECT DISTINCT tenant_id FROM app_membership WHERE user_id = ? ORDER BY tenant_id LIMIT ? OFFSET ?";
+
+    private static final String SELECT_MEMBERSHIP_TENANTS_BY_NAME = "SELECT DISTINCT m.tenant_id FROM app_membership m"
+            + " WHERE m.user_id = ? AND EXISTS (SELECT 1 FROM tenant t"
+            + " WHERE t.id = m.tenant_id AND LOWER(t.display_name) LIKE LOWER(?) ESCAPE '\\')"
+            + " ORDER BY (SELECT t2.display_name FROM tenant t2 WHERE t2.id = m.tenant_id)"
+            + " LIMIT ? OFFSET ?";
 
     private static final String SELECT_MEMBERSHIP_ROLES =
             "SELECT tenant_id, role FROM app_membership WHERE user_id = ? AND tenant_id IN (";
@@ -562,14 +575,19 @@ public class JdbcUserStore implements UserStore {
     }
 
     @Override
-    public PageResult<Membership> pageMembershipsOf(UUID userId, PageRequest request) {
-        Integer total = jdbc.queryForObject(COUNT_MEMBERSHIPS_OF, Integer.class, userId.toString());
+    public PageResult<Membership> pageMembershipsOf(UUID userId, PageRequest request, String query) {
+        String q = query == null ? "" : query.trim();
+        boolean filtered = !q.isEmpty();
+        Object[] countArgs =
+                filtered ? new Object[] {userId.toString(), likeFragment(q)} : new Object[] {userId.toString()};
+        Integer total = jdbc.queryForObject(
+                filtered ? COUNT_MEMBERSHIPS_OF_BY_NAME : COUNT_MEMBERSHIPS_OF, Integer.class, countArgs);
         List<String> tenantIds = jdbc.query(
-                SELECT_MEMBERSHIP_TENANTS,
+                filtered ? SELECT_MEMBERSHIP_TENANTS_BY_NAME : SELECT_MEMBERSHIP_TENANTS,
                 (rs, _) -> rs.getString(1),
-                userId.toString(),
-                request.size(),
-                request.offset());
+                filtered
+                        ? new Object[] {userId.toString(), likeFragment(q), request.size(), request.offset()}
+                        : new Object[] {userId.toString(), request.size(), request.offset()});
         if (tenantIds.isEmpty()) {
             return PageResult.of(List.of(), total == null ? 0 : total, request);
         }
@@ -595,10 +613,25 @@ public class JdbcUserStore implements UserStore {
         return PageResult.of(page, total == null ? 0 : total, request);
     }
 
+    /** Escapes LIKE wildcards so a search for the literal text "%off" is a name match, not a wildcard; the
+     *  ESCAPE clause in both statements names the backslash. */
+    private static String likeFragment(String raw) {
+        String escaped = raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return "%" + escaped + "%";
+    }
+
     @Override
     public boolean hasAnyUser() {
         Integer counted = jdbc.queryForObject(COUNT_USERS, Integer.class);
         return counted != null && counted > 0;
+    }
+
+    private static final String BUMP_PERMISSION_VERSION =
+            "UPDATE tenant_member_rbac SET version = version + 1 WHERE tenant_id = ? AND user_id = ?";
+
+    @Override
+    public void bumpPermissionVersion(TenantId tenant, UUID userId) {
+        jdbc.update(BUMP_PERMISSION_VERSION, tenant.toString(), userId.toString());
     }
 
     private static final RowMapper<UserAccount> MAPPER = (rs, _) -> {

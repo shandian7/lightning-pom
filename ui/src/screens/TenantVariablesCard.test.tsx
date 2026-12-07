@@ -59,12 +59,14 @@ const ROWS = [
     secret: true,
     updatedAtEpochMillis: Date.parse('2026-11-18T13:00:00Z'),
     updatedBy: 'u-1',
+    updatedByName: 'Ann Admin',
   },
   {
     key: 'DB_HOST',
     secret: false,
     updatedAtEpochMillis: Date.parse('2026-11-18T12:00:00Z'),
     updatedBy: 'u-1',
+    updatedByName: 'Ann Admin',
   },
 ];
 
@@ -96,6 +98,7 @@ describe('the tenant variable card', () => {
           secret: false,
           updatedAtEpochMillis: Date.parse('2026-11-18T13:00:00Z'),
           updatedBy: 'u-1',
+          updatedByName: 'Ann Admin',
         });
       }
       return answered(200, page([]));

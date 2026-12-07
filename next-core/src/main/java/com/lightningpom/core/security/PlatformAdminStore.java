@@ -15,4 +15,9 @@ public interface PlatformAdminStore {
 
     /** Atomically refuses to remove the last administrator. */
     void revokeUnlessLast(UUID userId);
+
+    /** The platform-admin flag is part of the permission snapshot; changing it bumps the pair's version. */
+    default void bumpPermissionVersion(UUID userId) {
+        // no storage for the version here
+    }
 }

@@ -1,6 +1,6 @@
 import { ReadableTable } from '../../../components/ReadableTable';
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Popconfirm, Space, Tag, Typography } from 'antd';
+import { Button, Popconfirm, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -12,6 +12,7 @@ import {
   type ContainerView,
   type Failure,
 } from '../../../api/api';
+import { EnumTag } from '../../../components/EnumTag';
 import type { Reporter } from '../../../components/FailureAlert';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
@@ -109,11 +110,14 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
       dataIndex: 'state',
       width: 110,
       render: (state: string, row: ContainerView) => (
-        <Tag color={state === 'running' ? 'green' : row.state === 'paused' ? 'orange' : 'default'}>
-          {state}
-        </Tag>
+        <EnumTag
+          domain="containerState"
+          value={state}
+          color={state === 'running' ? 'green' : row.state === 'paused' ? 'orange' : 'default'}
+        />
       ),
     },
+    // ux-allow UX005: docker container status is a human-readable engine summary, not an enum
     { title: t('docker.containers.status'), dataIndex: 'status', ellipsis: true },
     {
       title: t('docker.containers.actions'),

@@ -1,6 +1,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Descriptions, Space, Typography } from 'antd';
 import type { CrossTenantRunView } from '../../../api/api';
+import { IdentifierText } from '../../../components/IdentifierText';
 import { t } from '../../../i18n/i18n';
 import { when } from '../../../utils/time';
 import { PipelineStatusTag } from '../PipelineStatusTag';
@@ -24,11 +25,15 @@ export function CrossTenantRunPanel(props: {
           column={1}
           size="small"
           items={[
-            { key: 'id', label: t('pipelines.field.runId'), children: props.run.id },
+            {
+              key: 'id',
+              label: t('pipelines.field.runId'),
+              children: <IdentifierText id={props.run.id} copyable />,
+            },
             {
               key: 'definition',
               label: t('pipelines.field.definitionId'),
-              children: props.run.definitionId,
+              children: <IdentifierText id={props.run.definitionId} copyable />,
             },
             {
               key: 'error',

@@ -7,6 +7,7 @@ import {
   type PipelineArtifactView,
   type PipelineManifestEntry,
 } from '../../../api/api';
+import { EnumTag } from '../../../components/EnumTag';
 import type { Reporter } from '../../../components/FailureAlert';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { ReadableTable } from '../../../components/ReadableTable';
@@ -86,7 +87,11 @@ export function ManifestModal(props: {
         emptyText={<Empty description={t('pipelines.manifest.empty')} />}
         columns={[
           { title: t('common.name'), dataIndex: 'name' },
-          { title: t('pipelines.field.kindLabel'), dataIndex: 'kind' },
+          {
+            title: t('pipelines.field.kindLabel'),
+            dataIndex: 'kind',
+            render: (kind: string) => <EnumTag domain="artifactKind" value={kind} />,
+          },
           { title: t('common.bytes'), dataIndex: 'sizeBytes' },
           {
             title: t('common.actions'),

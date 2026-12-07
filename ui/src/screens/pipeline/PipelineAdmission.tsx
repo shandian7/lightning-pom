@@ -22,13 +22,17 @@ import {
   isFailure,
   listPipelineConcurrencyPolicies,
   listPipelineQueue,
+  listPlatformTenants,
   updatePipelineConcurrencyPolicy,
   type Failure,
   type Page,
   type PipelineConcurrencyPolicyView,
   type PipelineQueueItemState,
   type PipelineQueueItemView,
+  type PlatformTenantView,
 } from '../../api/api';
+import { EnumTag } from '../../components/EnumTag';
+import { IdentifierText } from '../../components/IdentifierText';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { ReadableTable } from '../../components/ReadableTable';
@@ -114,6 +118,7 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
   const [tenantId, setTenantId] = useState('');
+  const [platformTenants, setPlatformTenants] = useState<PlatformTenantView[]>([]);
   const [state, setState] = useState<PipelineQueueItemState | undefined>();
   const [action, setAction] = useState<{
     item: PipelineQueueItemView;
@@ -135,6 +140,18 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
     return !isFailure(answer);
   }, [tenantId, state, current, size, onReadFailure]);
 
+  // The queue spans every tenant, so the filter offers the registry rather than asking for an id: this
+  // directory is platform-only, which is what keeps a normal member from enumerating tenants.
+  useEffect(() => {
+    let alive = true;
+    void listPlatformTenants().then((answer) => {
+      if (alive && !isFailure(answer) && Array.isArray(answer)) setPlatformTenants(answer);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const [loading, setLoading] = useState(true);
   const { refresh } = useLiveRefresh(reload);
   // refresh's identity is stable, so the filters and page have to be named here: they change the request,
@@ -145,16 +162,32 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
 
   const columns = [
     {
+      // The readable lead - what the entry is about. The queue spans every tenant, so a uuid first tells
+      // the operator nothing they can act on.
+      title: t('pipelines.admission.object'),
+      key: 'object',
+      render: (_: unknown, row: PipelineQueueItemView) => (
+        <Space orientation="vertical" size={4}>
+          <Typography.Text strong>{row.concurrencyKey}</Typography.Text>
+          <Tag color={statusColor(row.state)}>{t(queueStateKey(row.state))}</Tag>
+        </Space>
+      ),
+    },
+    {
       title: t('pipelines.admission.id'),
       dataIndex: 'id',
       key: 'id',
-      render: (value: string) => idCell(value),
+      width: 130,
+      render: (value: string) => <IdentifierText id={value} copyable />,
     },
     {
       title: t('pipelines.admission.tenant'),
       dataIndex: 'tenantId',
       key: 'tenantId',
-      render: (value: string) => idCell(value),
+      width: 160,
+      render: (value: string, row: PipelineQueueItemView) => (
+        <IdentifierText id={value} label={row.tenantName} copyable />
+      ),
     },
     {
       title: t('pipelines.admission.subject'),
@@ -172,21 +205,9 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
       render: (_: unknown, row: PipelineQueueItemView) => idCell(row.runId),
     },
     {
-      title: t('pipelines.admission.key'),
-      dataIndex: 'concurrencyKey',
-      key: 'concurrencyKey',
-    },
-    {
       title: t('pipelines.admission.priority'),
       dataIndex: 'priority',
       key: 'priority',
-    },
-    {
-      title: t('pipelines.admission.state'),
-      key: 'state',
-      render: (_: unknown, row: PipelineQueueItemView) => (
-        <Tag color={statusColor(row.state)}>{t(queueStateKey(row.state))}</Tag>
-      ),
     },
     {
       title: t('pipelines.admission.wait'),
@@ -214,14 +235,23 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
     <Card title={t('pipelines.admission.queueTitle')}>
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <Space wrap>
-          <Input.Search
+          <Select
             allowClear
-            value={tenantId}
-            onChange={(event) => {
-              setTenantId(event.target.value);
+            showSearch
+            value={tenantId || undefined}
+            options={platformTenants.map((tenant) => ({
+              value: tenant.tenantId,
+              label: tenant.displayName,
+            }))}
+            onChange={(value) => {
+              setTenantId(value ?? '');
               setCurrent(1);
             }}
-            onSearch={() => void refresh()}
+            filterOption={(input, option) =>
+              String(option?.label ?? '')
+                .toLowerCase()
+                .includes(input.trim().toLowerCase())
+            }
             placeholder={t('pipelines.admission.tenantFilter')}
             aria-label={t('pipelines.admission.tenantFilter')}
             style={{ width: 280 }}
@@ -389,6 +419,7 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
       title: t('pipelines.admission.scope'),
       dataIndex: 'scope',
       key: 'scope',
+      render: (scope: string) => <EnumTag domain="admissionScope" value={scope} />,
     },
     {
       title: t('pipelines.admission.scopeKey'),
@@ -397,10 +428,15 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
       render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
     },
     {
+      // A policy may be global, so this tenant is often absent; when it is present the id stands alone as a
+      // handle rather than being wrapped in a name this view does not carry.
       title: t('pipelines.admission.tenant'),
       dataIndex: 'tenantId',
       key: 'tenantId',
-      render: (value: string) => idCell(value),
+      width: 160,
+      render: (value: string | null) => (
+        <>{value === null ? '—' : <IdentifierText id={value} copyable />}</>
+      ),
     },
     {
       title: t('pipelines.admission.maxActiveRuns'),

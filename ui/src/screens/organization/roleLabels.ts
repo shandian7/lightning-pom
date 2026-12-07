@@ -3,6 +3,7 @@ import { t, type MessageKey } from '../../i18n/i18n';
 /** The page codes the sidebar owns; a page's label is the same word the navigation uses. */
 const PAGE_LABELS: Record<string, MessageKey> = {
   home: 'nav.home',
+  ai: 'nav.ai',
   agents: 'nav.agents',
   assets: 'nav.assets',
   scripts: 'nav.scripts',

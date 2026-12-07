@@ -244,10 +244,10 @@ class JdbcBuildConfigStoreTest {
             configs.create(config(repositoryId, "widget-main"));
             configs.create(config(repositoryId, "widget-release"));
 
-            var page = configs.page(TENANT, ResolvedScope.all(), "owner-1", PageRequest.of(1, 20));
+            var page = configs.page(TENANT, ResolvedScope.all(), "owner-1", null, PageRequest.of(1, 20));
             assertEquals(2, page.records().size());
             assertEquals(2, page.total());
-            assertTrue(configs.page(TENANT, ResolvedScope.empty(), "owner-1", PageRequest.of(1, 20))
+            assertTrue(configs.page(TENANT, ResolvedScope.empty(), "owner-1", null, PageRequest.of(1, 20))
                     .records()
                     .isEmpty());
         }

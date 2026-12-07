@@ -11,6 +11,7 @@ describe('the console menu', () => {
 
     for (const label of [
       '首页',
+      'AI',
       '机器',
       '资产',
       '告警',
@@ -22,7 +23,6 @@ describe('the console menu', () => {
       '租户与成员',
       '系统',
       '升级',
-      '我的账号',
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }

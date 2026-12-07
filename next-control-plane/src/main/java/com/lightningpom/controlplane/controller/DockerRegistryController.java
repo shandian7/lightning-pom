@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.Uuids;
 import com.lightningpom.core.docker.DockerRegistry;
+import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Principal;
@@ -9,6 +10,8 @@ import com.lightningpom.core.usecase.CreateDockerRegistryUseCase;
 import com.lightningpom.core.usecase.DeleteDockerRegistryUseCase;
 import com.lightningpom.core.usecase.ListDockerRegistriesUseCase;
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,23 +40,27 @@ public class DockerRegistryController {
     private final ListDockerRegistriesUseCase list;
     private final DeleteDockerRegistryUseCase delete;
     private final Clock clock;
+    private final UserDirectory users;
 
     public DockerRegistryController(
             CreateDockerRegistryUseCase create,
             ListDockerRegistriesUseCase list,
             DeleteDockerRegistryUseCase delete,
-            Clock clock) {
+            Clock clock,
+            UserDirectory users) {
         this.create = create;
         this.list = list;
         this.delete = delete;
         this.clock = clock;
+        this.users = users;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RegistryView create(@AuthenticationPrincipal Principal caller, @RequestBody CreateRegistry body) {
-        return view(
-                create.create(caller, caller.tenant(), body.host(), body.username(), body.secret(), clock.instant()));
+        DockerRegistry registry =
+                create.create(caller, caller.tenant(), body.host(), body.username(), body.secret(), clock.instant());
+        return view(registry, users.namesOf(List.of(registry.createdBy())));
     }
 
     @GetMapping
@@ -61,7 +68,11 @@ public class DockerRegistryController {
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
-        return list.page(caller, caller.tenant(), PageRequest.of(current, size)).map(DockerRegistryController::view);
+        PageResult<DockerRegistry> page = list.page(caller, caller.tenant(), PageRequest.of(current, size));
+        Map<String, String> names = users.namesOf(page.records().stream()
+                .<String>mapMulti((registry, target) -> target.accept(registry.createdBy()))
+                .toList());
+        return page.map(registry -> view(registry, names));
     }
 
     @DeleteMapping("/{id}")
@@ -70,16 +81,19 @@ public class DockerRegistryController {
         delete.delete(caller, caller.tenant(), Uuids.registry(id), clock.instant());
     }
 
-    private static RegistryView view(DockerRegistry registry) {
+    private static RegistryView view(DockerRegistry registry, Map<String, String> names) {
         return new RegistryView(
                 registry.id(),
                 registry.host(),
                 registry.username(),
                 registry.createdBy(),
+                names.get(registry.createdBy()),
                 registry.createdAt().toEpochMilli());
     }
 
     public record CreateRegistry(String host, String username, String secret) {}
 
-    public record RegistryView(UUID id, String host, String username, String createdBy, long createdAtEpochMillis) {}
+    /** The readable name rides beside the id; it is absent when no account answers, and the console keeps the id. */
+    public record RegistryView(
+            UUID id, String host, String username, String createdBy, String createdByName, long createdAtEpochMillis) {}
 }

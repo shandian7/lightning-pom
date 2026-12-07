@@ -9,10 +9,14 @@ Measured 2026-12-05 on the development machine (`KbEmbeddingBenchmarkTest`, JDK 
 
 ## What this measures
 
-The test builds deterministic 24-word chunks, embeds each with the 256-dimensional hashed bag-of-words
-embedder, and ranks every chunk against one query vector. This is the path MySQL and SQLite use because they
-have no vector operator; it is also the fallback path if a PostgreSQL deployment has not created the pgvector
-extension yet.
+The test builds deterministic 24-word chunks, embeds each with the 256-dimensional offline
+`KbHashingEmbedder`, and ranks every chunk against one query vector. This is the ranker MySQL and SQLite use
+because they have no vector operator; it is also the fallback path if a PostgreSQL deployment has not created
+the pgvector extension yet.
+
+Production ingestion and queries use `OpenAiCompatibleKbEmbedder` (an OpenAI-compatible `/embeddings` call with
+`dimensions=256`), so this benchmark deliberately excludes model network latency. It answers the ranking
+question only: whether the in-process cosine scan still fits the linear-scan budget.
 
 ## What it does not measure
 

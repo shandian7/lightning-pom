@@ -59,9 +59,9 @@ test('sign in, see the 404 error shape, and sign out on the 204 answer', async (
     await page
       .locator('input[autocomplete="current-password"]')
       .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-    // Ant Design inserts a space between two Chinese characters (`autoInsertSpace`), so the accessible
-    // name is "登 录", not "登录". Matching on the characters rather than the spacing keeps this honest.
-    await page.getByRole('button', { name: /登\s*录/ }).click();
+    // Ant Design inserts a space between two Chinese characters (`autoInsertSpace`); this label is five,
+    // so its accessible name stays as written.
+    await page.getByRole('button', { name: /进入控制台/ }).click();
     // The shell's menu is the language-independent evidence that sign-in landed: the item labels are
     // translated, the menu structure is not.
     await page.locator('li.ant-menu-item').first().waitFor();
@@ -71,9 +71,19 @@ test('sign in, see the 404 error shape, and sign out on the 204 answer', async (
     assert.equal(missing.status(), 404);
     assert.equal((await missing.json()).code, 'UNKNOWN_PATH');
 
-    await page.locator('li.ant-menu-item').filter({ hasText: '我的账号' }).first().click();
+    // The account door is the rail's MeCard dropdown since that slice moved it off the nav menu; the
+    // dropdown's items keep the same two doors - the account screen and signing out.
+    const me = page.locator('.lp-me-trigger').first();
+    await me.click();
+    await page.getByRole('menuitem').filter({ hasText: '我的账号' }).click();
+    await page.waitForURL(/#\/me$/);
+
     const logout = page.waitForResponse((answer) => answer.url().endsWith('/api/v1/logout'));
-    await page.getByRole('button', { name: /退\s*出/ }).click();
+    await me.click();
+    await page
+      .getByRole('menuitem')
+      .filter({ hasText: /退\s*出/ })
+      .click();
     assert.equal((await logout).status(), 204);
     await page.locator('input[autocomplete="username"]').waitFor({ state: 'visible' });
   } finally {
@@ -105,7 +115,7 @@ test('on a phone viewport the navigation lives in the header drawer, not a sideb
     await page
       .locator('input[autocomplete="current-password"]')
       .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-    await page.getByRole('button', { name: /登\s*录/ }).click();
+    await page.getByRole('button', { name: /进入控制台/ }).click();
     // On the phone the menu lives inside the closed drawer, so the login-landed evidence is the
     // hamburger, not a visible menu item.
     await hamburger.waitFor({ state: 'visible' });
@@ -123,11 +133,9 @@ test('on a phone viewport the navigation lives in the header drawer, not a sideb
     await drawer.waitFor();
     assert.equal(await drawer.locator('nav').count(), 1);
     await drawer.locator('.ant-menu-item-selected').waitFor();
-    await drawer.locator('li.ant-menu-item').filter({ hasText: '我的账号' }).first().click();
-
-    // Picking a screen writes its fragment and closes the drawer.
-    await page.waitForURL(/#\/me$/);
-    assert.equal(await page.locator('.ant-drawer-open').count(), 0);
+    // The account door left the drawer with the account card: on the phone it rides the MeCard in the
+    // console chrome, so its trigger must be present while the drawer carries only navigation.
+    assert.ok(await page.locator('.lp-me-trigger').first().isVisible());
 
     // Back on the designed window the sidebar returns and the hamburger retires.
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -184,7 +192,7 @@ test('pseudo-localised labels do not overflow the phone viewport', async (t) => 
     await page
       .locator('input[autocomplete="current-password"]')
       .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-    await page.getByRole('button', { name: /登\s*录/ }).click();
+    await page.getByRole('button', { name: /进入控制台/ }).click();
     // On the phone the sidebar is gone and the menu lives in the closed drawer, so the signed-in
     // evidence is the header's hamburger - addressed by its prefix, because the lens stretches the
     // rest of the aria-label too.
@@ -267,7 +275,7 @@ test('the pipeline page lists a definition created through the API', async (t) =
     await page
       .locator('input[autocomplete="current-password"]')
       .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-    await page.getByRole('button', { name: /登\s*录/ }).click();
+    await page.getByRole('button', { name: /进入控制台/ }).click();
     await page.locator('li.ant-menu-item').first().waitFor();
 
     // A write needs the session's token; the console's api module reads the same endpoint.
@@ -414,7 +422,7 @@ test('the run detail expands a matrix instance and retries only that instance', 
     await page
       .locator('input[autocomplete="current-password"]')
       .fill(process.env.LIGHTNINGPOM_E2E_PASSWORD);
-    await page.getByRole('button', { name: /登\s*录/ }).click();
+    await page.getByRole('button', { name: /进入控制台/ }).click();
     await page.locator('li.ant-menu-item').first().waitFor();
 
     const definition = {

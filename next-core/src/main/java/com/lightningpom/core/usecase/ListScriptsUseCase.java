@@ -26,9 +26,10 @@ public final class ListScriptsUseCase {
     }
 
     /** One page with the scope pushed down; SELF means scripts the caller created. */
-    public PageResult<Script> page(Principal caller, PageRequest request) {
+    public PageResult<Script> page(Principal caller, String query, PageRequest request) {
         ResolvedScope scope = RoleBasedAuthorizer.requireRows(caller, Action.READ_SCRIPTS, ResourceType.SCRIPT);
-        return scripts.page(caller.tenant(), scope, caller.id(), request);
+        String needle = query == null || query.isBlank() ? null : query.trim();
+        return scripts.page(caller.tenant(), scope, caller.id(), needle, request);
     }
 
     public Script find(Principal caller, UUID id) {

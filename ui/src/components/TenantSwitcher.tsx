@@ -1,15 +1,18 @@
-import { ApartmentOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { App as AntApp, Button, Form, Input, Modal, Popover, Select, Space, Tooltip } from 'antd';
+import { ApartmentOutlined, PlusOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Form, Input, Modal, Popover, Select, Tooltip } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   createTenant,
   isFailure,
   listOwnTenants,
+  readTenantSelfServe,
   selectTenant,
   unreachableFailure,
   type TenantOption,
+  type TenantSelfServeView,
 } from '../api/api';
 import { t } from '../i18n/i18n';
+import { tenantDisplayName } from './tenantName';
 import type { Reporter } from './FailureAlert';
 
 /** The caller's own memberships are a short list; one wide page keeps a pager out of the rail. */
@@ -31,44 +34,65 @@ export function TenantSwitcher(props: {
   const onRead = props.report('tenant-switcher');
   const onWrite = props.report('tenant-switcher-write');
   const [tenants, setTenants] = useState<TenantOption[] | null>(null);
+  const [selfServe, setSelfServe] = useState<TenantSelfServeView | null>(null);
   const [loading, setLoading] = useState(true);
   const [switching, setSwitching] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form] = Form.useForm<{ displayName: string }>();
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    let answer: Awaited<ReturnType<typeof listOwnTenants>>;
-    try {
-      answer = await listOwnTenants(1, TENANT_PAGE_SIZE);
-    } catch (error) {
-      onRead(unreachableFailure(error));
-      return;
-    } finally {
-      setLoading(false);
-    }
-    if (isFailure(answer)) {
-      onRead(answer);
-      return;
-    }
-    onRead(null);
-    setTenants(answer.records);
-  }, [onRead]);
+  /** Silent refreshes (the popup opening) swap the list without putting a spinner on the select. */
+  const reload = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (options?.silent !== true) {
+        setLoading(true);
+      }
+      let answer: Awaited<ReturnType<typeof listOwnTenants>>;
+      try {
+        answer = await listOwnTenants(1, TENANT_PAGE_SIZE);
+      } catch (error) {
+        onRead(unreachableFailure(error));
+        return;
+      } finally {
+        setLoading(false);
+      }
+      if (isFailure(answer)) {
+        onRead(answer);
+        return;
+      }
+      onRead(null);
+      setTenants(answer.records);
+      void readTenantSelfServe()
+        .then((state) => {
+          if (!isFailure(state)) {
+            setSelfServe(state);
+          }
+        })
+        .catch(() => {});
+    },
+    [onRead],
+  );
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
   const current = tenants?.find((option) => option.tenant === props.tenant);
-  const currentLabel = current?.displayName ?? t('org.tenant.unnamed');
-  const options = (tenants ?? []).map((option) => ({
-    value: option.tenant,
-    label: option.displayName ?? t('org.tenant.unnamed'),
-    disabled: option.status === 'SUSPENDED',
-  }));
+  const currentLabel = current ? tenantDisplayName(current, t) : t('org.tenant.unnamed');
+  const toOptionViews = (list: TenantOption[]) =>
+    list.map((option) => ({
+      value: option.tenant,
+      label: tenantDisplayName(option, t),
+      disabled: option.status === 'SUSPENDED',
+    }));
+
+  const options = toOptionViews(tenants ?? []);
   if (!options.some((option) => option.value === props.tenant)) {
-    options.unshift({ value: props.tenant, label: props.tenant, disabled: false });
+    options.unshift({
+      value: props.tenant,
+      label: tenantDisplayName({ tenant: props.tenant, displayName: null }, t),
+      disabled: false,
+    });
   }
 
   const requestSwitch = (nextTenant: string) => {
@@ -128,6 +152,27 @@ export function TenantSwitcher(props: {
     });
   };
 
+  // Typing in the picker searches the server rather than this page: a person holding roles in more
+  // tenants than one page cannot switch to the hundred-and-first by scrolling. The list is short-circuited while
+  // typing, then the search runs once per pause.
+  const [search, setSearch] = useState('');
+  const [hits, setHits] = useState<TenantOption[] | null>(null);
+  useEffect(() => {
+    const term = search.trim();
+    if (!term) {
+      setHits(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void listOwnTenants(1, 50, term).then((page) => {
+        if (!isFailure(page)) {
+          setHits(page.records);
+        }
+      });
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const picker = (
     <div className="lp-tenant-picker">
       <Select
@@ -136,31 +181,30 @@ export function TenantSwitcher(props: {
         aria-label={t('org.tenant.title')}
         value={props.tenant}
         loading={loading || switching}
+        showSearch
+        filterOption={false}
+        onSearch={setSearch}
         onChange={requestSwitch}
-        options={options}
+        onOpenChange={(open) => {
+          // The tenant list changes rarely; refreshing while the popup opens keeps a stale list from
+          // ever being seen, without a permanent refresh button competing in the rail.
+          if (open) void reload({ silent: true });
+        }}
+        options={hits ? toOptionViews(hits) : options}
         popupMatchSelectWidth={false}
       />
-      <Space size={0}>
-        <Tooltip title={t('common.refresh')}>
-          <Button
-            size="small"
-            type="text"
-            aria-label={t('common.refresh')}
-            icon={<ReloadOutlined />}
-            loading={loading}
-            onClick={() => void reload()}
-          />
-        </Tooltip>
-        <Tooltip title={t('org.tenant.create')}>
-          <Button
-            size="small"
-            type="text"
-            aria-label={t('org.tenant.create')}
-            icon={<PlusOutlined />}
-            onClick={() => setCreateOpen(true)}
-          />
-        </Tooltip>
-      </Space>
+      <Tooltip
+        title={selfServe?.blocked ? t('org.tenant.selfServeBlocked') : t('org.tenant.create')}
+      >
+        <Button
+          size="small"
+          type="text"
+          aria-label={t('org.tenant.create')}
+          icon={<PlusOutlined />}
+          disabled={selfServe?.blocked ?? false}
+          onClick={() => setCreateOpen(true)}
+        />
+      </Tooltip>
     </div>
   );
 

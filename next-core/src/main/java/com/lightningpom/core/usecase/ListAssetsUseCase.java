@@ -20,8 +20,9 @@ public final class ListAssetsUseCase {
     }
 
     /** One page, with the scope pushed into the store so the total counts only rows the caller may see. */
-    public PageResult<Asset> page(Principal caller, PageRequest request) {
+    public PageResult<Asset> page(Principal caller, String query, PageRequest request) {
         ResolvedScope scope = RoleBasedAuthorizer.requireRows(caller, Action.READ_ASSETS, ResourceType.ASSET);
-        return assets.page(caller.tenant(), scope, caller.id(), request);
+        String needle = query == null || query.isBlank() ? null : query.trim();
+        return assets.page(caller.tenant(), scope, caller.id(), needle, request);
     }
 }

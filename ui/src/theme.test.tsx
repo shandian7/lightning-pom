@@ -1,7 +1,9 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { Alert, ConfigProvider, Typography, theme as antdTheme } from 'antd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { initialThemeMode, themeTokens, useUiTheme, type ThemeMode } from './theme';
+import { PALETTE } from './palette';
 
 /** The theme is one shared preference: every hook sees the same mode and one versioned key. */
 afterEach(() => {
@@ -159,6 +161,70 @@ describe('the contrast overrides', () => {
     });
     expect(token.colorSuccessBg).toBe('#f6ffed');
     expect(token.colorWarningBg).toBe('#fffbe6');
+  });
+});
+
+/**
+ * The stylesheet repeats the palette in its `:root` blocks (CSS cannot import TS), so the copies can
+ * drift apart. This pins the three semantic steps that both worlds must agree on; a change to either
+ * side without the other fails here instead of on screen.
+ */
+describe('the stylesheet and the palette', () => {
+  // vitest runs with the UI project as its cwd, so the stylesheet sits beside this test.
+  const css = readFileSync(`${process.cwd()}/src/styles.css`, 'utf8');
+
+  /** Every definition of a variable, in file order: the first is the light block, the second dark. */
+  const steps = (name: string): string[] =>
+    [...css.matchAll(new RegExp(`--lp-${name}:\\s*(#[0-9a-fA-F]{6})`, 'g'))].map((match) =>
+      (match[1] as string).toLowerCase(),
+    );
+
+  it.each(['accent', 'warning', 'danger'] as const)(
+    'keeps --lp-%s equal to PALETTE in both themes',
+    (name) => {
+      // The stylesheet names the step --lp-danger; the palette calls the same value error.
+      const key = name === 'danger' ? ('error' as const) : name;
+      expect(steps(name)).toEqual([PALETTE.light[key], PALETTE.dark[key]]);
+    },
+  );
+});
+
+/**
+ * Hex literals are sanctioned in exactly the files that define or legitimately bypass the system:
+ * the palette, the two token/theme modules, the stylesheet, the test fixtures, the first-paint shell,
+ * and the terminal emulator. Anywhere else - a screen, a component, another stylesheet - a stray #rrggbb
+ * is a second source of truth waiting to drift.
+ */
+describe('the hex whitelist', () => {
+  const SANCTIONED = new Set([
+    'palette.ts',
+    'theme.ts',
+    'theme.test.tsx',
+    'styles.css',
+    'shell.css',
+    'TerminalPanel.tsx',
+  ]);
+
+  function sources(dir: string): string[] {
+    const found: string[] = [];
+    for (const entry of readdirSync(dir)) {
+      const path = `${dir}/${entry}`;
+      if (statSync(path).isDirectory()) {
+        found.push(...sources(path));
+      } else if (/\.(ts|tsx|css)$/.test(entry)) {
+        found.push(path);
+      }
+    }
+    return found;
+  }
+
+  it('finds no colour literal outside the sanctioned files', () => {
+    const roots = [`${process.cwd()}/src`, `${process.cwd()}/public/assets`];
+    const offenders = roots
+      .flatMap((root) => sources(root))
+      .filter((path) => !SANCTIONED.has(path.split('/').pop() as string))
+      .filter((path) => /#[0-9a-fA-F]{3,8}\b/.test(readFileSync(path, 'utf8')));
+    expect(offenders).toEqual([]);
   });
 });
 

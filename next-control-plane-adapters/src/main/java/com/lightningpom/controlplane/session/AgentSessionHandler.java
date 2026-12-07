@@ -947,6 +947,25 @@ public class AgentSessionHandler extends TextWebSocketHandler {
         metrics.sessionClosed(status.getCode(), authenticated);
     }
 
+    /**
+     * Closes every live and pending session standing in {@code tenant}, with the reason carried on the close
+     * frame. Used when the tenant is suspended: the command sockets must stop with it, not drift until their
+     * own heartbeat gap. Closing the transport drives the usual {@link #afterConnectionClosed} cleanup, so
+     * the slot maps shrink here rather than by a second bookkeeping path.
+     */
+    public void closeTenant(TenantId tenant, String reason) {
+        byAgent.forEach((_id, session) -> {
+            if (session.agent().tenant().equals(tenant)) {
+                session.closeForPolicyReason(reason);
+            }
+        });
+        pendingByAgent.forEach((_id, sessions) -> sessions.forEach(session -> {
+            if (session.agent().tenant().equals(tenant)) {
+                session.closeForPolicyReason(reason);
+            }
+        }));
+    }
+
     void reject(WebSocketSession transport, ErrorCode code, String reason) {
         try {
             transport.sendMessage(new TextMessage(codec.encode(

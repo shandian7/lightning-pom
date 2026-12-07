@@ -55,10 +55,10 @@ class PostgresBaselineInventoryTest {
 
     /** Counts measured from the migrated MySQL schema on 2026-12-05; the baseline ships the same rows. */
     private static final Map<String, Integer> EXPECTED_SEEDS = Map.of(
-            "audit_action", 185,
-            "menu_item", 45,
+            "audit_action", 186,
+            "menu_item", 48,
             "platform_role_template", 3,
-            "platform_role_template_action", 67,
+            "platform_role_template_action", 68,
             "pipeline_concurrency_policy", 1,
             "platform_admin_guard", 1);
 

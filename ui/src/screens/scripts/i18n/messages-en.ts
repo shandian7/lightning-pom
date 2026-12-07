@@ -15,7 +15,7 @@ export const scriptsEn = {
   'scripts.charts.title': 'Script kinds',
   'scripts.charts.kind': 'Scripts by kind',
   'scripts.explainer':
-    'The body is stored exactly as written. SHELL is handed to sh -c; ARGV is one argument per line and is dispatched as a vector without a shell. ${name} placeholders are expanded only at run time and the text itself is never rewritten. A secret is "placeholder=asset id" pointing at a password credential; the plaintext exists only in that one dispatch. Command results carry digests and byte counts, never the output itself.',
+    'The body is stored exactly as written. SHELL is handed to sh -c; ARGV is one argument per line and is dispatched as a vector without a shell. ${name} placeholders are expanded only at run time and the text itself is never rewritten. A secret binds a placeholder name to a password credential asset; the plaintext exists only in that one dispatch. Command results carry digests and byte counts, never the output itself.',
   'scripts.kind': 'Kind',
   'scripts.kind.shell': 'Shell body',
   'scripts.kind.argv': 'ARGV vector',
@@ -59,10 +59,12 @@ export const scriptsEn = {
   'scripts.variablesHint':
     'Write ${name} in the body and it is expanded from here at run time; every value is shell-single-quoted, and a placeholder with no value is refused by name.',
   'scripts.variablesExample': 'for example target=api-1',
-  'scripts.secretRefs': 'Secrets (placeholder=asset id per line, optional)',
+  'scripts.secretRefs': 'Secrets (optional)',
   'scripts.secretRefsHint':
     'Password assets only: the control plane decrypts within this tenant, and the plaintext exists only in this dispatch - never stored, never chained. A private-key asset is refused by name, as is one name supplied twice.',
-  'scripts.secretRefsExample': 'for example token=3f2a… (asset id)',
+  'scripts.secretName': 'Placeholder name',
+  'scripts.secretAsset': 'Select password asset',
+  'scripts.addSecret': 'Add secret reference',
   'scripts.timeout': 'Timeout (milliseconds, at most 600000)',
   'scripts.needTimeout': 'Give a timeout',
   'scripts.timeoutRange': 'The timeout must be between 1 and 600000 milliseconds',

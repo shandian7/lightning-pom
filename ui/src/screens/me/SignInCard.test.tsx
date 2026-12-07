@@ -24,8 +24,8 @@ describe('the sign-in card tenant chooser', () => {
           ? new Response(
               JSON.stringify({
                 tenants: [
-                  { tenant: 'tenant-a', displayName: 'Tenant A' },
-                  { tenant: 'tenant-b', displayName: 'Tenant B' },
+                  { tenant: 'tenant-a', displayName: 'Tenant A', standalone: false },
+                  { tenant: 'tenant-b', displayName: 'Tenant B', standalone: false },
                 ],
               }),
               { status: 200 },
@@ -61,10 +61,10 @@ describe('the sign-in card when the account has a second factor', () => {
     if (!(loginName instanceof HTMLInputElement) || !(password instanceof HTMLInputElement)) {
       expect.fail('the credentials form did not render its inputs');
     }
-    expect(screen.getByText('tenant-a')).toBeTruthy();
+    expect(screen.getByDisplayValue(/独立部署/)).toBeTruthy();
     await user.type(loginName, 'alice');
     await user.type(password, 'secret-enough');
-    await user.click(screen.getByRole('button', { name: /登\s*录/ }));
+    await user.click(screen.getByRole('button', { name: /进入控制台/ }));
 
     await screen.findByText('输入验证码');
     const code = document.querySelector('#code');
@@ -75,15 +75,17 @@ describe('the sign-in card when the account has a second factor', () => {
     await user.click(screen.getByRole('button', { name: '验证并登录' }));
 
     await waitFor(() => expect(onSignIn).toHaveBeenCalledTimes(2));
+    // No directory answered in this test, so the card submits the deployment's own tenant (empty value);
+    // a stale remembered id must never be sent.
     expect(onSignIn.mock.calls[0]?.[0]).toMatchObject({
       loginName: 'alice',
       password: 'secret-enough',
-      tenant: 'tenant-a',
+      tenant: '',
     });
     expect(onSignIn.mock.calls[1]?.[0]).toMatchObject({
       loginName: 'alice',
       password: 'secret-enough',
-      tenant: 'tenant-a',
+      tenant: '',
     });
     expect(onSignIn.mock.calls[1]?.[1]).toBe('123456');
   });
@@ -103,7 +105,7 @@ describe('the sign-in card when the account has a second factor', () => {
     }
     await user.type(loginName, 'alice');
     await user.type(password, 'secret-enough');
-    await user.click(screen.getByRole('button', { name: /登\s*录/ }));
+    await user.click(screen.getByRole('button', { name: /进入控制台/ }));
     await screen.findByText('输入验证码');
 
     const code = document.querySelector('#code');
@@ -115,6 +117,36 @@ describe('the sign-in card when the account has a second factor', () => {
 
     await waitFor(() => expect(onSignIn).toHaveBeenCalledTimes(2));
     expect(screen.getByText('输入验证码')).toBeTruthy();
+  });
+
+  it('signs into the tenant a well-formed ?tenant link names, even off the directory', async () => {
+    const target = '00000000-0000-0000-0000-0000000000ff';
+    window.history.replaceState({}, '', `/?tenant=${target}`);
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string) => new Response('{}', { status: 404 })),
+      );
+      const onSignIn = vi
+        .fn<(...args: unknown[]) => Promise<SignInOutcome>>()
+        .mockResolvedValueOnce('signedIn');
+      render(<SignInCard busy={false} initialTenant={null} onSignIn={onSignIn} />);
+
+      const user = userEvent.setup();
+      const loginName = document.querySelector('#loginName');
+      const password = document.querySelector('#password');
+      if (!(loginName instanceof HTMLInputElement) || !(password instanceof HTMLInputElement)) {
+        expect.fail('the credentials form did not render its inputs');
+      }
+      await user.type(loginName, 'alice');
+      await user.type(password, 'secret-enough');
+      await user.click(screen.getByRole('button', { name: /进入控制台/ }));
+
+      await waitFor(() => expect(onSignIn).toHaveBeenCalledTimes(1));
+      expect(onSignIn.mock.calls[0]?.[0]).toMatchObject({ tenant: target });
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
   });
 });
 
@@ -154,7 +186,7 @@ describe('the sign-in card when the deployment has an external issuer', () => {
     );
     render(<SignInCard busy={false} onSignIn={vi.fn()} />);
 
-    await screen.findByRole('button', { name: /登\s*录/ });
+    await screen.findByRole('button', { name: /进入控制台/ });
     expect(screen.queryByRole('link')).toBeNull();
   });
 });

@@ -40,10 +40,7 @@ public class PipelineGrantController {
     private final Clock clock;
 
     public PipelineGrantController(
-            ManagePipelineGrantsUseCase grants,
-            PipelineStore definitions,
-            TenantStore tenants,
-            Clock clock) {
+            ManagePipelineGrantsUseCase grants, PipelineStore definitions, TenantStore tenants, Clock clock) {
         this.grants = grants;
         this.definitions = definitions;
         this.tenants = tenants;
@@ -106,7 +103,8 @@ public class PipelineGrantController {
         boolean inbound = grant.direction() == PipelineGrant.Direction.INBOUND;
         UUID ownId = inbound ? grant.downstreamDefinitionId() : grant.upstreamDefinitionId();
         UUID remoteId = inbound ? grant.upstreamDefinitionId() : grant.downstreamDefinitionId();
-        String own = definitions.findDefinition(grant.tenantId(), ownId)
+        String own = definitions
+                .findDefinition(grant.tenantId(), ownId)
                 .map(PipelineDefinition::name)
                 .orElse(null);
         String remote = definitions

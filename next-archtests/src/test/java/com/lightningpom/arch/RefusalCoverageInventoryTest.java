@@ -154,6 +154,12 @@ class RefusalCoverageInventoryTest {
                         + " TenantStore.isSuspendedSafely catches it inside the already-open WebSocket session,"
                         + " reports it through the caller's warning callback and keeps that session alive; no HTTP"
                         + " request is in flight for an exception handler to answer.");
+        NEVER_HTTP.put(
+                "AiController$StreamDisconnected",
+                "the SSE writer's own 'the browser stopped reading' marker. AiController.chat catches it in the"
+                        + " virtual thread that streams the answer and completes the emitter locally; the HTTP"
+                        + " response is already committed as an event stream, so there is no status left to"
+                        + " change and no handler that could name the type.");
     }
 
     /** Floors for the measuring instrument. */

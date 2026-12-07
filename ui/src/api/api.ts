@@ -609,3 +609,40 @@ export type { McpClientRegistration, McpClientTest, McpClientView } from './mcp'
 
 export { deleteKbDocument, ingestKbDocument, listKbDocuments, searchKb } from './kb';
 export type { KbDocumentView, KbHitView, KbSearchView } from './kb';
+
+export {
+  checkAiProvider,
+  createAiModel,
+  createAiProvider,
+  deleteAiCredential,
+  deleteAiModel,
+  deleteAiProvider,
+  listAiModels,
+  listAiProviders,
+  parseSseBuffer,
+  putAiCredential,
+  putAiPreference,
+  readAiConfig,
+  sortAiModels,
+  sortAiProviders,
+  streamAiChat,
+  updateAiModel,
+  updateAiProvider,
+} from './ai';
+export type {
+  AiChatBody,
+  AiCheckCategory,
+  AiCheckView,
+  AiConfigSource,
+  AiConfigView,
+  AiMessage,
+  AiModelBody,
+  AiModelType,
+  AiModelView,
+  AiPreferenceBody,
+  AiProviderBody,
+  AiProviderView,
+  AiSseEvent,
+  AiChatStreamOptions,
+  ParsedSseBuffer,
+} from './ai';

@@ -79,8 +79,7 @@ public class AlertChannelController {
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size,
             @RequestParam(name = "q", required = false) String query) {
-        return list
-                .page(caller, caller.tenant(), query, PageRequest.of(current, size))
+        return list.page(caller, caller.tenant(), query, PageRequest.of(current, size))
                 .map(AlertChannelController::view);
     }
 

@@ -122,6 +122,22 @@ class PortMethodWiringInventoryTest {
                                 + " call sits in the adapter itself, and this scan counts only calls made from another"
                                 + " class, so it cannot see it. The sqlite claim tests call it directly to hold the"
                                 + " token and attempts semantics."));
+        // V154 AI catalog: the counts guard deletes inside JdbcAiCatalogStore itself, so they are not separate
+        // port calls from a use case. They stay on the port for store tests and for the catalog views, which
+        // read the same totals through the adapter's own statements.
+        out.put(
+                "AiCatalogStore.countProviderModels",
+                "the provider-delete guard lives inside JdbcAiCatalogStore.deleteProvider in the same statement"
+                        + " family; a use-case pre-check would be read-then-decide across tenants. Store tests call"
+                        + " the count directly to pin the guard.");
+        out.put(
+                "AiCatalogStore.countProviderCredentials",
+                "the other half of that provider-delete guard, enforced in the same adapter method; the count is"
+                        + " installation-wide by design because any tenant's key can block a catalog deletion.");
+        out.put(
+                "AiCatalogStore.countModelPreferences",
+                "the model-delete guard lives inside JdbcAiCatalogStore.deleteModel; tenant preferences are the"
+                        + " children that keep a catalog row alive, and the service clears them before deleting.");
         return Map.copyOf(out);
     }
 

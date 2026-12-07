@@ -11,6 +11,7 @@ describe('the console menu', () => {
 
     for (const label of [
       '首页',
+      'AI',
       '机器',
       '资产',
       '告警',

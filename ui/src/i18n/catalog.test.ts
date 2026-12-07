@@ -4,6 +4,8 @@ import { commonZh } from './common/messages-zh';
 import { commonEn } from './common/messages-en';
 import { screensZh } from '../screens/i18n/messages-zh';
 import { screensEn } from '../screens/i18n/messages-en';
+import { aiZh } from '../screens/ai/i18n/messages-zh';
+import { aiEn } from '../screens/ai/i18n/messages-en';
 import { agentsZh } from '../screens/agents/i18n/messages-zh';
 import { agentsEn } from '../screens/agents/i18n/messages-en';
 import { dockerZh } from '../screens/agents/docker/i18n/messages-zh';
@@ -54,6 +56,7 @@ const SHARD_NAMESPACES: Record<string, readonly string[]> = {
     'enum',
   ],
   screensZh: ['home', 'system', 'mcp', 'kb'],
+  aiZh: ['ai', 'menu'],
   agentsZh: ['agents', 'services', 'batch', 'enroll', 'revoke'],
   dockerZh: ['docker'],
   assetsZh: ['assets', 'files', 'terminal'],
@@ -72,6 +75,7 @@ const SHARD_NAMESPACES: Record<string, readonly string[]> = {
 const ZH_BY_NAME: Record<string, Record<string, unknown>> = {
   commonZh,
   screensZh,
+  aiZh,
   agentsZh,
   dockerZh,
   assetsZh,
@@ -90,6 +94,7 @@ const ZH_BY_NAME: Record<string, Record<string, unknown>> = {
 const ZH_SHARDS = [
   commonZh,
   screensZh,
+  aiZh,
   agentsZh,
   dockerZh,
   assetsZh,
@@ -108,6 +113,7 @@ const ZH_SHARDS = [
 const EN_SHARDS = [
   commonEn,
   screensEn,
+  aiEn,
   agentsEn,
   dockerEn,
   assetsEn,

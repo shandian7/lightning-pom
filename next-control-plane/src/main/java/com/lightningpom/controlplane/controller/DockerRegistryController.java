@@ -95,10 +95,5 @@ public class DockerRegistryController {
 
     /** The readable name rides beside the id; it is absent when no account answers, and the console keeps the id. */
     public record RegistryView(
-            UUID id,
-            String host,
-            String username,
-            String createdBy,
-            String createdByName,
-            long createdAtEpochMillis) {}
+            UUID id, String host, String username, String createdBy, String createdByName, long createdAtEpochMillis) {}
 }

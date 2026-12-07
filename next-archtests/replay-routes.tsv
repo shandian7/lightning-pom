@@ -8,6 +8,8 @@
 #
 # route	path	domain	status	detail
 GET	/api/v1/ai/config	ai	fixture	ai.json
+GET	/api/v1/ai/providers	ai	fixture	ai_providers.json
+GET	/api/v1/ai/models	ai	fixture	ai_models.json
 GET	/api/v1/mcp-clients	mcp	fixture	mcp_clients.json
 GET	/api/v1/kb/documents	kb	fixture	kb_documents.json
 GET	/api/v1/agent-labels	agents	fixture	agents_labels.json

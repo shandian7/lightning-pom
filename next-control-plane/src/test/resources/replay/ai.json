@@ -10,7 +10,15 @@
         "$.apiKeyMasked:string",
         "$.baseUrl:string",
         "$.model:string",
-        "$.tenantOverride:boolean"
+        "$.tenantOverride:boolean",
+        "$.source:string",
+        "$.legacyVariablesPresent:boolean",
+        "$.chatAvailable:boolean",
+        "$.embeddingAvailable:boolean",
+        "$.displayName:null",
+        "$.modelId:null",
+        "$.providerId:null",
+        "$.providerName:null"
       ]
     }
   ]

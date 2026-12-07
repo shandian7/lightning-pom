@@ -1,0 +1,12 @@
+{
+  "flow": "read-ai-models",
+  "domain": "ai",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/models",
+      "status": 200,
+      "shape": ["$:array"]
+    }
+  ]
+}

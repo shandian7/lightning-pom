@@ -90,7 +90,8 @@ class OpenAiCompatibleKbEmbedderTest {
                 "gpt-4o-mini",
                 30,
                 List.of("gpt-4o-mini", "text-embedding-3-small"),
-                "text-embedding-3-small");
+                "text-embedding-3-small",
+                List.of());
     }
 
     private static String response() {

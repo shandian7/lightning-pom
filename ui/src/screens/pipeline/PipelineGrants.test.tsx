@@ -48,6 +48,9 @@ beforeEach(() => {
       if (text.startsWith('/api/v1/pipeline-grants?') && (init?.method ?? 'GET') === 'GET') {
         return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
       }
+      if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+        return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
+      }
       if (text === '/api/v1/cross-tenant-invites' && init?.method === 'POST') {
         const body = JSON.parse((init?.body as string) ?? '{}') as { inviteType?: string };
         return json(
@@ -76,6 +79,9 @@ beforeEach(() => {
           counterpartyTenantId: 'tenant-x',
           counterpartyTenantName: 'Beta Corp',
         });
+      }
+      if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+        return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
       }
       if (text === '/api/v1/platform/tenants') {
         const tenants = [
@@ -206,6 +212,9 @@ describe('pipeline grants', () => {
         }
         if (text.startsWith('/api/v1/pipeline-grants?')) {
           return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
+        }
+        if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+          return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
         }
         if (text === '/api/v1/platform/tenants') {
           return json([{ tenantId: 'tenant-b', displayName: 'Tenant B', status: 'ACTIVE' }]);
@@ -355,6 +364,9 @@ describe('pipeline grants', () => {
             return json({ error: 'control plane down', code: 'INTERNAL_ERROR' }, 500);
           }
           return json({ records: [GRANT], total: 1, current: 1, size: 10, pages: 1 });
+        }
+        if (text.startsWith('/api/v1/cross-tenant-invites/mine?')) {
+          return json({ records: [], total: 0, current: 1, size: 20, pages: 0 });
         }
         if (text === '/api/v1/platform/tenants') return json([]);
         if (text.startsWith('/api/v1/pipelines?'))

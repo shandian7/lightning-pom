@@ -56,6 +56,8 @@ class TenantScopeInventoryTest {
             "script_trigger",
             "build_trigger",
             "tenant_variable",
+            "ai_provider_credential",
+            "ai_tenant_model",
             "terminal_ticket",
             "tenant_status",
             "pipeline_definition",
@@ -112,6 +114,41 @@ class TenantScopeInventoryTest {
 
     private static Map<String, String> unscopedWrites() {
         Map<String, String> out = new LinkedHashMap<>();
+        // V154 AI catalog: provider and model rows are installation-wide, so every catalog write names a
+        // catalog id rather than a tenant. AiCatalogService requires a platform administrator before any of
+        // them runs; tenant-owned state lives in ai_provider_credential / ai_tenant_model and is bound by
+        // tenant_id in the same adapter.
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_PROVIDER",
+                "the catalog is shared by every tenant and only a platform administrator may edit it; the"
+                        + " provider id is the scope, and no tenant row may retarget another tenant's provider");
+        out.put(
+                "JdbcAiCatalogStore.DELETE_PROVIDER",
+                "an unreferenced catalog provider is deleted globally by a platform administrator; the delete"
+                        + " predicates on provider_id and the reference counts decide whether it is permitted");
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_PROVIDER_SORT",
+                "provider order is an installation-wide presentation property set by a platform administrator,"
+                        + " not tenant state");
+        out.put(
+                "JdbcAiCatalogStore.CLEAR_PROVIDER_DEFAULTS",
+                "disabling a shared provider must clear every tenant's default and enablement for its models;"
+                        + " the rows changed are tenant-owned preferences, but the trigger is a platform decision");
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_MODEL",
+                "model rows belong to the shared catalog and are edited only by a platform administrator; the"
+                        + " model id is the scope and provider_id/modelType are immutable after creation");
+        out.put(
+                "JdbcAiCatalogStore.DELETE_MODEL",
+                "an unreferenced catalog model is deleted globally by a platform administrator after the tenant"
+                        + " preference count is checked");
+        out.put(
+                "JdbcAiCatalogStore.UPDATE_MODEL_SORT",
+                "model order is an installation-wide presentation property set by a platform administrator");
+        out.put(
+                "JdbcAiCatalogStore.CLEAR_MODEL_DEFAULT",
+                "disabling a shared model clears every tenant's default and enablement for that model; the"
+                        + " trigger is a platform decision, not a tenant's own request");
         out.put(
                 "JdbcPipelineStore.DELETE_EXPIRED_LOG_CHUNKS",
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
@@ -372,6 +409,38 @@ class TenantScopeInventoryTest {
 
     private static Map<String, String> unscopedReads() {
         Map<String, String> out = new LinkedHashMap<>();
+        // V154 AI catalog: provider/model rows are installation-wide catalog data. The service refuses
+        // catalog reads/writes to non-admins except for the tenant-filtered views, so these global reads
+        // cannot retarget another tenant's row - the tenant boundary lives in the credential/preference
+        // tables, whose statements bind tenant_id.
+        out.put(
+                "JdbcAiCatalogStore.FIND_PROVIDER",
+                "a provider id addresses the installation-wide catalog; the service's read path requires either a"
+                        + " platform administrator or the USE_AI_CHAT action, and tenant ownership is in the key row");
+        out.put(
+                "JdbcAiCatalogStore.LIST_PROVIDERS",
+                "the catalog is shared by design; non-admins see only enabled providers and tenant state is read"
+                        + " separately through the tenant-bound credential/preference statements");
+        out.put(
+                "JdbcAiCatalogStore.FIND_MODEL",
+                "a model id addresses the shared catalog; visibility is decided by the service against the"
+                        + " tenant's own preference and credential rows, not by a tenant predicate here");
+        out.put(
+                "JdbcAiCatalogStore.LIST_MODELS",
+                "model discovery is installation-wide; the service filters by the tenant's enablement, key and"
+                        + " deployment allowlist before a model is offered to a caller");
+        out.put(
+                "JdbcAiCatalogStore.COUNT_PROVIDER_MODELS",
+                "an installation-wide reference count used by the provider-delete guard; it counts catalog rows"
+                        + " and is never a tenant-facing list");
+        out.put(
+                "JdbcAiCatalogStore.COUNT_PROVIDER_CREDENTIALS",
+                "the other installation-wide reference count for provider deletion; a key from any tenant can"
+                        + " block the delete, which is why the count deliberately has no tenant predicate");
+        out.put(
+                "JdbcAiCatalogStore.COUNT_MODEL_PREFERENCES",
+                "an installation-wide reference count used by the model-delete guard; the tenant rows it counts"
+                        + " carry their own tenant_id and are never returned by this read");
         out.put(
                 "JdbcBuildTriggerStore.SELECT_BY_HASH",
                 "the public token door has no session and therefore no tenant to search within; the digest is the"

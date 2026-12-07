@@ -233,4 +233,8 @@ export const organizationEn = {
   'variables.empty':
     'This tenant has no environment variables yet - add one to give scripts and stages their settings',
   'variables.unread': 'The variable list could not be read',
+  'variables.aiLegacyTitle': 'Legacy AI_* variables detected',
+  'variables.aiLegacyBody':
+    'These variables remain as a fallback; AI model settings prefer the platform catalogue and this tenant’s keys.',
+  'variables.aiLegacyAction': 'Open AI model settings',
 };

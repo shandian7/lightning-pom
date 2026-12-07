@@ -20,7 +20,8 @@ public record AiProperties(
         String defaultModel,
         int timeoutSeconds,
         List<String> allowedModels,
-        String defaultEmbeddingModel) {
+        String defaultEmbeddingModel,
+        List<String> allowedProviderHosts) {
 
     public static final String MODEL_VARIABLE = "AI_MODEL";
     public static final String BASE_URL_VARIABLE = "AI_BASE_URL";
@@ -56,6 +57,13 @@ public record AiProperties(
             models.add(defaultEmbeddingModel);
         }
         allowedModels = List.copyOf(models);
+        allowedProviderHosts = allowedProviderHosts == null
+                ? List.of()
+                : allowedProviderHosts.stream()
+                        .filter(host -> host != null && !host.isBlank())
+                        .map(String::trim)
+                        .map(String::toLowerCase)
+                        .toList();
     }
 
     public boolean allows(String baseUrl) {
@@ -64,5 +72,32 @@ public record AiProperties(
 
     public boolean allowsModel(String model) {
         return model != null && allowedModels.contains(model);
+    }
+
+    /** Catalog URLs may name an explicitly widened deployment host; exact legacy URLs remain allowed. */
+    public boolean allowsCatalogBaseUrl(String baseUrl) {
+        if (baseUrl == null) {
+            return false;
+        }
+        if (allows(baseUrl)) {
+            return true;
+        }
+        if (allowedProviderHosts.isEmpty()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(baseUrl);
+            String host = uri.getHost();
+            if (host == null || uri.getScheme() == null) {
+                return false;
+            }
+            boolean loopback = "localhost".equals(host) || "127.0.0.1".equals(host);
+            if (!loopback && !"https".equalsIgnoreCase(uri.getScheme())) {
+                return false;
+            }
+            return allowedProviderHosts.contains(host.toLowerCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException _) {
+            return false;
+        }
     }
 }

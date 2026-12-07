@@ -184,6 +184,15 @@ public enum Action {
      */
     MANAGE_TENANT_VARIABLES,
 
+    /** Use an enabled chat model; granted to every built-in tenant role. */
+    USE_AI_CHAT,
+
+    /** Manage this tenant's provider keys and model preferences. OWNER only. */
+    MANAGE_TENANT_AI_MODELS,
+
+    /** Platform-side only: maintain the global provider/model catalog. */
+    MANAGE_AI_PROVIDERS,
+
     /** Platform-side only: list tenant metadata; never a tenant role action. */
     READ_TENANTS,
 
@@ -194,7 +203,7 @@ public enum Action {
     MANAGE_PLATFORM_ADMINS;
 
     public static Set<Action> platformOnly() {
-        return Set.of(READ_TENANTS, MANAGE_TENANTS, MANAGE_PLATFORM_ADMINS, MANAGE_PIPELINE_QUOTA);
+        return Set.of(READ_TENANTS, MANAGE_TENANTS, MANAGE_PLATFORM_ADMINS, MANAGE_PIPELINE_QUOTA, MANAGE_AI_PROVIDERS);
     }
 
     public static Set<Action> tenantOnly() {

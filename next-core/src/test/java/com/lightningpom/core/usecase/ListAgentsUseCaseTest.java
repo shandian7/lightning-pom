@@ -54,8 +54,8 @@ class ListAgentsUseCaseTest {
         store.add(home, "edge-home");
         Principal foreign = new Principal("elsewhere-owner", new TenantId(UUID.randomUUID()), Set.of(Role.OWNER));
 
-        AuthorizationException failure =
-                assertThrows(AuthorizationException.class, () -> useCase.page(foreign, home, null, PageRequest.of(1, 20)));
+        AuthorizationException failure = assertThrows(
+                AuthorizationException.class, () -> useCase.page(foreign, home, null, PageRequest.of(1, 20)));
 
         assertTrue(failure.getMessage().contains("outside tenant"), failure.getMessage());
         assertEquals(0, store.lookups, "a refusal that still read the tenant's fleet is a leak with a 403 on it");

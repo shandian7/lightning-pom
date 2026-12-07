@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.kb;
 
 import com.lightningpom.controlplane.ai.AiProperties;
+import com.lightningpom.controlplane.ai.AiService;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.kb.KbEmbedder;
 import com.lightningpom.core.kb.KbStore;
@@ -16,13 +17,13 @@ import org.springframework.context.annotation.Configuration;
 public class KbConfiguration {
 
     @Bean
-    KbEmbedder kbEmbedder(AiProperties properties, TenantVariableResolver variables) {
+    KbEmbedder kbEmbedder(AiProperties properties, TenantVariableResolver variables, AiService aiService) {
         HttpClient http = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .connectTimeout(Duration.ofSeconds(properties.timeoutSeconds()))
                 .build();
         return new OpenAiCompatibleKbEmbedder(
-                properties, variables, http, Duration.ofSeconds(properties.timeoutSeconds()));
+                properties, variables, http, Duration.ofSeconds(properties.timeoutSeconds()), aiService);
     }
 
     @Bean

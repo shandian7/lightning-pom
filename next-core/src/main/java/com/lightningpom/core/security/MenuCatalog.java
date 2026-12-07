@@ -19,7 +19,8 @@ public final class MenuCatalog {
             new MenuItem("org", MenuKind.PAGE, null, "#/org", "menu.org", null, 8),
             new MenuItem("me", MenuKind.PAGE, null, "#/me", "menu.me", null, 9),
             new MenuItem("alerts", MenuKind.PAGE, null, "#/alerts", "menu.alerts", null, 10),
-            new MenuItem("registries", MenuKind.PAGE, null, "#/registries", "menu.registries", null, 11));
+            new MenuItem("registries", MenuKind.PAGE, null, "#/registries", "menu.registries", null, 11),
+            new MenuItem("ai", MenuKind.PAGE, null, "#/ai", "menu.ai", null, 12));
 
     private static final List<MenuItem> BUTTONS = List.of(
             new MenuItem(
@@ -229,7 +230,23 @@ public final class MenuCatalog {
                     null,
                     "menu.pipelines.quota",
                     Action.MANAGE_PIPELINE_QUOTA,
-                    43));
+                    43),
+            new MenuItem(
+                    "ai.provider.write",
+                    MenuKind.BUTTON,
+                    "ai",
+                    null,
+                    "menu.ai.provider.write",
+                    Action.MANAGE_AI_PROVIDERS,
+                    44),
+            new MenuItem(
+                    "ai.tenant_model.write",
+                    MenuKind.BUTTON,
+                    "ai",
+                    null,
+                    "menu.ai.tenantModel.write",
+                    Action.MANAGE_TENANT_AI_MODELS,
+                    45));
 
     private MenuCatalog() {}
 

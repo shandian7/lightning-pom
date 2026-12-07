@@ -2,9 +2,9 @@ package com.lightningpom.controlplane.controller;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.Uuids;
+import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
-import com.lightningpom.core.identity.UserDirectory;
 import com.lightningpom.core.script.Script;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptRun;
@@ -99,13 +99,7 @@ public class ScriptController {
     @ResponseStatus(HttpStatus.CREATED)
     public ScriptView create(@AuthenticationPrincipal Principal caller, @RequestBody ScriptRequest body) {
         Script script = create.create(
-                caller,
-                body.name(),
-                body.description(),
-                body.body(),
-                body.kind(),
-                body.defaultArgs(),
-                clock.instant());
+                caller, body.name(), body.description(), body.body(), body.kind(), body.defaultArgs(), clock.instant());
         return ScriptView.of(script, namesOf(script));
     }
 

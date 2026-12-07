@@ -22,8 +22,7 @@ public interface AssetStore {
      * nothing.
      */
     /** @param query a name fragment to match, or null for the unfiltered page */
-    PageResult<Asset> page(
-            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request);
+    PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request);
 
     Optional<Asset> find(TenantId tenant, UUID id);
 

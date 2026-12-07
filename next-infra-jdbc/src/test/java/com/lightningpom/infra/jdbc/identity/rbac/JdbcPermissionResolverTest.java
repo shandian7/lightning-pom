@@ -42,9 +42,8 @@ class JdbcPermissionResolverTest {
 
             PermissionSnapshot snapshot = resolver(fixture).resolve(tenant, "owner-1");
             assertTrue(snapshot.allows(Action.MANAGE_MEMBERSHIP));
-            // 54 actions and 44 menus: V141 added the chain, grant and template buttons for an owner.
-            assertEquals(55, snapshot.actions().size());
-            assertEquals(44, snapshot.menus().size() + snapshot.buttons().size());
+            assertEquals(57, snapshot.actions().size());
+            assertEquals(46, snapshot.menus().size() + snapshot.buttons().size());
             assertEquals(14, snapshot.scopes().size());
             assertEquals(1, snapshot.roles().size());
             assertEquals("owner", snapshot.roles().getFirst().slug());

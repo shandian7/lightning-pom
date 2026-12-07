@@ -37,6 +37,12 @@ describe('canOpenTab', () => {
     expect(canOpenTab(state({ menus: ['system'] }), 'system')).toBe(false);
   });
 
+  it('gives AI to a platform administrator even without the menu grant, otherwise by ai menu', () => {
+    expect(canOpenTab(state({ platformAdmin: true }), 'ai')).toBe(true);
+    expect(canOpenTab(state({ menus: ['ai'] }), 'ai')).toBe(true);
+    expect(canOpenTab(state({}), 'ai')).toBe(false);
+  });
+
   it('gives pipelines to a platform administrator for global admission management', () => {
     expect(canOpenTab(state({ platformAdmin: true }), 'pipelines')).toBe(true);
     expect(canOpenTab(state({ menus: ['pipelines'] }), 'pipelines')).toBe(true);

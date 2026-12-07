@@ -1,0 +1,12 @@
+{
+  "flow": "read-ai-providers",
+  "domain": "ai",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/providers",
+      "status": 200,
+      "shape": ["$:array"]
+    }
+  ]
+}

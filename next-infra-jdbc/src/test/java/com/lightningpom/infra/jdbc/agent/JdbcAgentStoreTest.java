@@ -298,7 +298,8 @@ class JdbcAgentStoreTest {
             store.save(record(new AgentId(UUID.randomUUID()), TenantId.STANDALONE, "web-02", "302a0a20", enrolled));
 
             ResolvedScope scope = ResolvedScope.empty().withIds(Set.of(named.value()));
-            PageResult<AgentRecord> page = store.page(TenantId.STANDALONE, scope, "caller", null, new PageRequest(1, 20));
+            PageResult<AgentRecord> page =
+                    store.page(TenantId.STANDALONE, scope, "caller", null, new PageRequest(1, 20));
             assertEquals(1, page.total(), "a row outside the scope is not counted");
             assertEquals(
                     List.of("web-01"),

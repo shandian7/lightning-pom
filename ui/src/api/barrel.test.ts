@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as agents from './agents';
+import * as ai from './ai';
 import * as api from './api';
 import * as assets from './assets';
 import * as audit from './audit';
@@ -22,6 +23,7 @@ import * as transfers from './transfers';
  */
 
 const DOMAINS = {
+  ai,
   agents,
   assets,
   audit,

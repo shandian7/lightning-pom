@@ -36,8 +36,7 @@ public class CrossTenantInviteController {
     private final TenantStore tenants;
     private final Clock clock;
 
-    public CrossTenantInviteController(
-            ManageCrossTenantInvitesUseCase invites, TenantStore tenants, Clock clock) {
+    public CrossTenantInviteController(ManageCrossTenantInvitesUseCase invites, TenantStore tenants, Clock clock) {
         this.invites = invites;
         this.tenants = tenants;
         this.clock = clock;
@@ -97,14 +96,12 @@ public class CrossTenantInviteController {
             @AuthenticationPrincipal Principal caller,
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
-        return invites
-                .mine(caller, caller.tenant(), PageRequest.of(current, size), clock.instant())
+        return invites.mine(caller, caller.tenant(), PageRequest.of(current, size), clock.instant())
                 .map(CrossTenantInviteController::view);
     }
 
     @PostMapping("/{id}/revoke")
-    public ResponseEntity<Void> revoke(
-            @AuthenticationPrincipal Principal caller, @PathVariable String id) {
+    public ResponseEntity<Void> revoke(@AuthenticationPrincipal Principal caller, @PathVariable String id) {
         invites.revoke(caller, caller.tenant(), uuid(id, "id"), clock.instant());
         return ResponseEntity.noContent().build();
     }
@@ -167,11 +164,7 @@ public class CrossTenantInviteController {
     }
 
     public record SaveInvite(
-            String inviteType,
-            String resourceId,
-            String offeredSide,
-            Integer maxUses,
-            Long expiresAtEpochMillis) {}
+            String inviteType, String resourceId, String offeredSide, Integer maxUses, Long expiresAtEpochMillis) {}
 
     public record PreviewRequest(String token) {}
 
@@ -206,9 +199,5 @@ public class CrossTenantInviteController {
             long expiresAtEpochMillis) {}
 
     public record RedeemedInviteView(
-            InviteType kind,
-            UUID grantId,
-            UUID shareId,
-            UUID counterpartyTenantId,
-            String counterpartyTenantName) {}
+            InviteType kind, UUID grantId, UUID shareId, UUID counterpartyTenantId, String counterpartyTenantName) {}
 }

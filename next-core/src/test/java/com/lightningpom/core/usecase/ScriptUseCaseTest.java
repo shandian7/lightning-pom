@@ -257,7 +257,8 @@ class ScriptUseCaseTest {
         private final Map<UUID, Script> rows = new LinkedHashMap<>();
 
         @Override
-        public PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
+        public PageResult<Script> page(
+                TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageSlices.of(list(tenant), s -> scope.allows(s.id(), s.createdBy(), callerId), request);
         }
 

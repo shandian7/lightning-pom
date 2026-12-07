@@ -2590,3 +2590,184 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
 .pipeline-editor-drag-handle:active {
   cursor: grabbing;
 }
+
+/* ----------------------------------------------------------------------- AI */
+
+.lp-ai-source-loading {
+  padding: var(--lp-space-6);
+}
+
+.lp-ai-source .ant-alert-description {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lp-ai-model-select {
+  width: min(320px, 52vw);
+}
+
+.lp-ai-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-3);
+  min-height: 280px;
+  max-height: min(62vh, 720px);
+  padding: var(--lp-space-4);
+  overflow-y: auto;
+  background: var(--lp-panel-2);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius);
+}
+
+.lp-ai-message {
+  width: min(88%, 900px);
+  min-width: 0;
+  padding: var(--lp-space-3) var(--lp-space-4);
+  background: var(--lp-panel);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius);
+}
+
+.lp-ai-message--user {
+  align-self: flex-end;
+  background: var(--lp-accent-soft);
+  border-color: var(--lp-card-hover-line);
+}
+
+.lp-ai-message--assistant {
+  align-self: flex-start;
+}
+
+.lp-ai-message-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-2);
+  margin-bottom: var(--lp-space-2);
+}
+
+.lp-ai-message-meta .ant-btn {
+  margin-left: auto;
+}
+
+.lp-ai-message-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.lp-ai-text {
+  white-space: pre-wrap;
+}
+
+.lp-ai-code {
+  max-width: 100%;
+  margin: var(--lp-space-2) 0 0;
+  padding: var(--lp-space-3);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--lp-field);
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius-sm);
+  font-family: var(--lp-font-mono);
+  font-size: var(--lp-font-xs);
+}
+
+.lp-ai-json-note {
+  display: block;
+  margin-bottom: var(--lp-space-2);
+}
+
+.lp-ai-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-2);
+}
+
+.lp-ai-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lp-space-2);
+}
+
+.lp-ai-config-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: var(--lp-space-4);
+  align-items: start;
+}
+
+.lp-ai-provider-list {
+  margin-top: var(--lp-space-3);
+}
+
+.lp-ai-provider-row {
+  display: flex;
+  align-items: center;
+  gap: var(--lp-space-1);
+  min-width: 0;
+}
+
+.lp-ai-provider-select.ant-btn {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  height: auto;
+  padding: var(--lp-space-2);
+  text-align: left;
+  white-space: normal;
+}
+
+.lp-ai-provider-name,
+.lp-ai-provider-code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.lp-ai-provider-code {
+  font-family: var(--lp-font-mono);
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.lp-ai-provider-detail {
+  min-width: 0;
+}
+
+.lp-ai-check-result {
+  margin-top: var(--lp-space-3);
+}
+
+.lp-ai-full-width {
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .lp-ai-config-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-ai-provider-list {
+    max-height: 260px;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .lp-ai-model-select {
+    width: min(240px, 46vw);
+  }
+
+  .lp-ai-messages {
+    padding: var(--lp-space-3);
+  }
+
+  .lp-ai-message {
+    width: 100%;
+  }
+}

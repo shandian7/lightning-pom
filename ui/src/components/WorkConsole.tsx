@@ -20,6 +20,7 @@ import { TenantSwitcher } from './TenantSwitcher';
 
 const WIDE_TAB_LIST = [
   'home',
+  'ai',
   'agents',
   'assets',
   'scripts',

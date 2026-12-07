@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.kb;
 
 import com.lightningpom.controlplane.ai.AiProperties;
+import com.lightningpom.controlplane.ai.AiService;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.kb.KbEmbedder;
 import com.lightningpom.core.kb.KbEmbedding;
@@ -33,13 +34,24 @@ public final class OpenAiCompatibleKbEmbedder implements KbEmbedder {
     private final TenantVariableResolver variables;
     private final HttpClient http;
     private final Duration timeout;
+    private final AiService aiService;
 
     public OpenAiCompatibleKbEmbedder(
             AiProperties properties, TenantVariableResolver variables, HttpClient http, Duration timeout) {
+        this(properties, variables, http, timeout, null);
+    }
+
+    public OpenAiCompatibleKbEmbedder(
+            AiProperties properties,
+            TenantVariableResolver variables,
+            HttpClient http,
+            Duration timeout,
+            AiService aiService) {
         this.properties = properties;
         this.variables = variables;
         this.http = http;
         this.timeout = timeout;
+        this.aiService = aiService;
     }
 
     @Override
@@ -52,12 +64,26 @@ public final class OpenAiCompatibleKbEmbedder implements KbEmbedder {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("cannot embed blank text");
         }
-        Map<String, String> values = variables.values(tenant);
-        String model = values.getOrDefault(AiProperties.EMBEDDING_MODEL_VARIABLE, properties.defaultEmbeddingModel());
-        String baseUrl = values.getOrDefault(
-                AiProperties.BASE_URL_VARIABLE, properties.allowedBaseUrls().get(0));
-        String key = values.get(AiProperties.API_KEY_VARIABLE);
-        if (!properties.allows(baseUrl)) {
+        String model;
+        String baseUrl;
+        String key;
+        boolean catalogEndpoint = false;
+        if (aiService != null) {
+            AiService.EffectiveConfig effective = aiService.resolveEmbedding(tenant);
+            model = effective.model();
+            baseUrl = effective.baseUrl();
+            key = effective.apiKey();
+            catalogEndpoint = "PROVIDER".equals(effective.source());
+        } else {
+            Map<String, String> values = variables.values(tenant);
+            model = values.getOrDefault(AiProperties.EMBEDDING_MODEL_VARIABLE, properties.defaultEmbeddingModel());
+            baseUrl = values.getOrDefault(
+                    AiProperties.BASE_URL_VARIABLE, properties.allowedBaseUrls().getFirst());
+            key = values.get(AiProperties.API_KEY_VARIABLE);
+        }
+        boolean endpointAllowed =
+                catalogEndpoint ? properties.allowsCatalogBaseUrl(baseUrl) : properties.allows(baseUrl);
+        if (!endpointAllowed) {
             throw new IllegalStateException("the configured embedding base URL is not on this deployment's allowlist");
         }
         if (!properties.allowsModel(model)) {

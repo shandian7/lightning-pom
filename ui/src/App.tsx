@@ -18,6 +18,7 @@ export type { Tab } from './tabs';
 /** Each screen's own name for the document title. */
 const TAB_TITLE: Record<Tab, MessageKey> = {
   home: 'nav.home',
+  ai: 'nav.ai',
   agents: 'nav.agents',
   assets: 'nav.assets',
   scripts: 'nav.scripts',

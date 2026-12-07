@@ -1528,11 +1528,7 @@ class BuildRunControllerTest {
 
         @Override
         public PageResult<Script> page(
-                    TenantId tenant,
-                    ResolvedScope scope,
-                    String callerId,
-                    String query,
-                    PageRequest request) {
+                TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageSlices.of(List.of(), script -> scope.allows(script.id(), script.createdBy(), callerId), request);
         }
 

@@ -114,6 +114,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.kb_document TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.kb_chunk TO 'lightningpom_app'@'%';
+-- AI provider/model catalogs are platform-managed; credentials and preferences are tenant row DML.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.ai_provider TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.ai_model TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.ai_provider_credential TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.ai_tenant_model TO 'lightningpom_app'@'%';
 -- A notification channel is created, edited, disabled and deleted through ordinary row DML; the sealed
 -- config is written by the app and read back only to send. All four privileges.
 GRANT SELECT, INSERT, UPDATE, DELETE

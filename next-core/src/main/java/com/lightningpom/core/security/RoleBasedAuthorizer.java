@@ -116,6 +116,10 @@ public final class RoleBasedAuthorizer {
         // about what the tenant's automation executes rather than a daily operational toggle. The same company
         // as the asset registry's credentials, and the same role: OWNER.
         GRANTS.put(Action.MANAGE_TENANT_VARIABLES, Set.of(Role.OWNER));
+        // Chat is available to every member; provider keys and model choices remain an OWNER decision.
+        GRANTS.put(Action.USE_AI_CHAT, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER));
+        GRANTS.put(Action.MANAGE_TENANT_AI_MODELS, Set.of(Role.OWNER));
+        // MANAGE_AI_PROVIDERS is a platform action with no tenant-role grant.
         // Asset metadata is an inventory, and the secret is not in the read面: an observer may see which
         // hosts exist and which username a connection uses, the same reach READ_AGENTS gives. Managing an
         // asset is a credential decision and belongs with the powers that change who can do what.

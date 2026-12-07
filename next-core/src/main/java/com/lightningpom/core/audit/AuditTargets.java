@@ -53,6 +53,15 @@ public final class AuditTargets {
     /** One private registry, followed by its host; the host is the handle the tenant knows it by. */
     public static final String REGISTRY = "registry/";
 
+    /** One platform AI provider catalog row. */
+    public static final String AI_PROVIDER = "ai-provider/";
+
+    /** One platform AI model catalog row. */
+    public static final String AI_MODEL = "ai-model/";
+
+    /** A tenant's credential for one provider; the provider id follows the prefix. */
+    public static final String AI_CREDENTIAL = "ai-credential/";
+
     /** One notification channel, followed by its id; a name can be edited, the id cannot. */
     public static final String ALERT_CHANNEL = "alert-channel/";
 

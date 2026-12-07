@@ -34,7 +34,7 @@ const PERMISSIONS = {
   platformAdmin: true,
   roles: ['OWNER'],
   actions: ['READ_PIPELINES', 'READ_PIPELINE_DETAILS', 'MANAGE_PIPELINES'],
-  menus: ['agents', 'assets', 'scripts', 'builds', 'pipelines', 'audit', 'org', 'me'],
+  menus: ['home', 'agents', 'assets', 'scripts', 'builds', 'pipelines', 'audit', 'org', 'me'],
   buttons: [],
   scopes: {},
 };
@@ -162,16 +162,16 @@ describe('the tab fragment', () => {
     await waitForTitle('流水线运行');
   });
 
-  it('falls back to the machines screen for a fragment no screen owns', async () => {
+  it('falls back to the home screen for a fragment no screen owns', async () => {
     window.history.replaceState({}, '', '/#/not-a-screen');
     handler = consoleSession;
 
     render(<App />);
 
-    // The menu marks the screen it is showing; an unknown fragment must leave the historical default
+    // The menu marks the screen it is showing; an unknown fragment must leave the current default
     // selected instead of rendering nothing.
     const selected = await screen.findAllByRole('menuitem');
     const current = selected.find((item) => item.className.includes('ant-menu-item-selected'));
-    expect(current?.textContent).toContain('机器');
+    expect(current?.textContent).toContain('首页');
   });
 });

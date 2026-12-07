@@ -156,14 +156,19 @@ class DeliverAlertsUseCaseTest {
 
         @Override
         public Summary summary(TenantId tenant) {
-            List<AlertDelivery> visible = rows.stream()
-                    .filter(row -> row.tenant().equals(tenant))
-                    .toList();
+            List<AlertDelivery> visible =
+                    rows.stream().filter(row -> row.tenant().equals(tenant)).toList();
             return new Summary(
                     visible.size(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.PENDING).count(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.SENT).count(),
-                    (int) visible.stream().filter(row -> row.status() == AlertDeliveryStatus.DEAD).count());
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.PENDING)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.SENT)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(row -> row.status() == AlertDeliveryStatus.DEAD)
+                            .count());
         }
     }
 

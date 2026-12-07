@@ -219,4 +219,7 @@ export const organizationZh = {
   'variables.keyHint': '变量名是字母、数字与下划线，且以字母或下划线开头',
   'variables.empty': '这个租户还没有环境变量——新增一个，脚本与阶段才能拿到配置',
   'variables.unread': '没读到变量列表',
+  'variables.aiLegacyTitle': '检测到旧 AI_* 变量',
+  'variables.aiLegacyBody': '这些变量仍作为回退保留；新 AI 模型配置优先使用平台目录与本租户密钥。',
+  'variables.aiLegacyAction': '前往 AI 模型配置',
 };

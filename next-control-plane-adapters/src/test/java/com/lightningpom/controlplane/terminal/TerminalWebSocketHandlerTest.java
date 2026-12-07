@@ -388,11 +388,7 @@ class TerminalWebSocketHandlerTest {
         return new AssetStore() {
             @Override
             public PageResult<Asset> page(
-                    TenantId tenant,
-                    ResolvedScope scope,
-                    String callerId,
-                    String query,
-                    PageRequest request) {
+                    TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
                 String needle = query == null ? null : query.toLowerCase();
                 return PageSlices.of(
                         list(tenant),

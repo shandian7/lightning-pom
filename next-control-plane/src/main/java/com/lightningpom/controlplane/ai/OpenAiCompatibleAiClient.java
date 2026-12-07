@@ -32,14 +32,19 @@ public final class OpenAiCompatibleAiClient implements AiClient {
 
     @Override
     public String complete(
-            String baseUrl, String apiKey, String model, String prompt, boolean structured, Consumer<String> delta) {
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<AiChatMessage> chatMessages,
+            boolean structured,
+            Consumer<String> delta) {
         URI endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/chat/completions");
         if (!endpoint.getScheme().equalsIgnoreCase("https")
                 && !endpoint.getHost().equals("localhost")
                 && !endpoint.getHost().equals("127.0.0.1")) {
             throw new IllegalStateException("the model endpoint must be https or loopback");
         }
-        String body = JSON.writeValueAsString(request(model, prompt, structured));
+        String body = JSON.writeValueAsString(request(model, chatMessages, structured));
         HttpRequest request = HttpRequest.newBuilder(endpoint)
                 .timeout(timeout)
                 .header("Authorization", "Bearer " + apiKey)
@@ -60,39 +65,70 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             throw new IllegalStateException("the model endpoint answered " + response.statusCode());
         }
         StringBuilder answer = new StringBuilder();
-        response.body().forEach(line -> {
-            String data = line.startsWith("data:") ? line.substring(5).trim() : "";
-            if (data.isEmpty() || data.equals("[DONE]")) {
-                return;
-            }
-            Map<?, ?> event = JSON.readValue(data, Map.class);
-            List<?> choices = (List<?>) event.get("choices");
-            if (choices == null || choices.isEmpty()) {
-                return;
-            }
-            Object first = choices.get(0);
-            if (!(first instanceof Map<?, ?> choice)) {
-                return;
-            }
-            Object fragment = choice.get("delta");
-            if (!(fragment instanceof Map<?, ?> deltaMap)) {
-                return;
-            }
-            Object content = deltaMap.get("content");
-            if (content instanceof String text && !text.isEmpty()) {
-                answer.append(text);
-                delta.accept(text);
-            }
-        });
+        // Closing the line stream also closes the upstream HTTP response. A browser disconnect makes the delta
+        // consumer throw, so this try-with-resources stops reading and billing the remaining model completion.
+        try (Stream<String> lines = response.body()) {
+            lines.forEach(line -> {
+                String data = line.startsWith("data:") ? line.substring(5).trim() : "";
+                if (data.isEmpty() || data.equals("[DONE]")) {
+                    return;
+                }
+                Map<?, ?> event = JSON.readValue(data, Map.class);
+                List<?> choices = (List<?>) event.get("choices");
+                if (choices == null || choices.isEmpty()) {
+                    return;
+                }
+                Object first = choices.get(0);
+                if (!(first instanceof Map<?, ?> choice)) {
+                    return;
+                }
+                Object fragment = choice.get("delta");
+                if (!(fragment instanceof Map<?, ?> deltaMap)) {
+                    return;
+                }
+                Object content = deltaMap.get("content");
+                if (content instanceof String text && !text.isEmpty()) {
+                    answer.append(text);
+                    delta.accept(text);
+                }
+            });
+        }
         return answer.toString();
     }
 
-    private static Map<String, Object> request(String model, String prompt, boolean structured) {
+    @Override
+    public void probeEmbedding(String baseUrl, String apiKey, String model) {
+        URI endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/embeddings");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("input", "ping");
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(timeout)
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                .build();
+        try {
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("the embedding endpoint answered " + response.statusCode());
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("the embedding probe was interrupted", interrupted);
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException("the embedding endpoint could not be reached", failure);
+        }
+    }
+
+    private static Map<String, Object> request(String model, List<AiChatMessage> chatMessages, boolean structured) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("stream", true);
         List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "user", "content", prompt));
+        for (AiChatMessage message : chatMessages) {
+            messages.add(Map.of("role", message.role(), "content", message.content()));
+        }
         body.put("messages", messages);
         if (structured) {
             body.put("response_format", Map.of("type", "json_schema", "json_schema", strictSchema()));

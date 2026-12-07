@@ -1,6 +1,9 @@
 package com.lightningpom.controlplane.ai;
 
+import com.lightningpom.core.ai.AiCatalogStore;
+import com.lightningpom.core.ai.AiProviderKeyCipher;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.variable.TenantVariableResolver;
 import java.net.http.HttpClient;
 import java.time.Clock;
@@ -27,7 +30,36 @@ public class AiConfiguration {
             TenantVariableResolver variables,
             AiClient client,
             AuditRecorder audit,
+            Clock clock,
+            AiCatalogStore catalog,
+            AiProviderKeyCipher cipher) {
+        return new AiService(properties, variables, client, audit, clock, catalog, cipher);
+    }
+
+    @Bean
+    AiProviderKeyCipher aiProviderKeyCipher(com.lightningpom.core.variable.TenantVariableCipher tenantCipher) {
+        return new AiProviderKeyCipher() {
+            @Override
+            public com.lightningpom.core.asset.SealedSecret seal(String apiKey) {
+                return tenantCipher.seal(apiKey);
+            }
+
+            @Override
+            public String open(com.lightningpom.core.asset.SealedSecret sealed) {
+                return tenantCipher.open(sealed);
+            }
+        };
+    }
+
+    @Bean
+    AiCatalogService aiCatalogService(
+            AiCatalogStore catalog,
+            AiProviderKeyCipher cipher,
+            AiProperties properties,
+            TenantVariableResolver variables,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
             Clock clock) {
-        return new AiService(properties, variables, client, audit, clock);
+        return new AiCatalogService(catalog, cipher, properties, variables, audit, unitOfWork, clock);
     }
 }

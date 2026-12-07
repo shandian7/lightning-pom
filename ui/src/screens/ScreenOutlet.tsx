@@ -14,6 +14,9 @@ import { WhoCard } from './me/WhoCard';
 // M1 (2026-11-12): the screens are code-split. The terminal's xterm dependency used to sit in the main
 // bundle because Assets imported it statically; with this split it travels in the assets chunk instead.
 const HomeScreen = lazy(() => import('./Home').then((module) => ({ default: module.HomeScreen })));
+const AiScreen = lazy(() =>
+  import('./ai/AiScreen').then((module) => ({ default: module.AiScreen })),
+);
 const AgentsScreen = lazy(() =>
   import('./Agents').then((module) => ({ default: module.AgentsScreen })),
 );
@@ -72,6 +75,7 @@ const MeScreen = ({ who, report, onSignOut }: OutletProps) => (
  */
 const SCREENS: Record<Tab, ComponentType<OutletProps>> = {
   home: ({ report }) => <HomeScreen report={report} />,
+  ai: ({ report }) => <AiScreen report={report} />,
   agents: ({ report }) => <AgentsScreen report={report} />,
   assets: ({ report }) => <AssetsScreen report={report} />,
   scripts: ({ report }) => <ScriptsScreen report={report} />,

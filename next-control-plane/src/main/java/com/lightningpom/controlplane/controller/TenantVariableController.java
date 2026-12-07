@@ -88,11 +88,7 @@ public class TenantVariableController {
      * readable name rides beside the id; it is absent when no account answers, and the console keeps the id.
      */
     public record TenantVariableView(
-            String key,
-            boolean secret,
-            long updatedAtEpochMillis,
-            String updatedBy,
-            String updatedByName) {
+            String key, boolean secret, long updatedAtEpochMillis, String updatedBy, String updatedByName) {
 
         static TenantVariableView of(TenantVariable variable, Map<String, String> names) {
             return new TenantVariableView(

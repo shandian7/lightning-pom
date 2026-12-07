@@ -6,6 +6,8 @@ import com.lightningpom.controlplane.error.ErrorView;
 import com.lightningpom.controlplane.transfer.UploadTooLargeException;
 import com.lightningpom.core.agent.AgentAlreadyEnrolledException;
 import com.lightningpom.core.agent.AgentNameAlreadyTakenException;
+import com.lightningpom.core.ai.AiCatalogConflictException;
+import com.lightningpom.core.ai.AiCatalogException;
 import com.lightningpom.core.alert.AlertChannelNotFoundException;
 import com.lightningpom.core.alert.AlertChannelTakenException;
 import com.lightningpom.core.alert.AlertDeliveryNotFoundException;
@@ -275,7 +277,8 @@ public class ApiExceptionHandler {
         RoleNotFoundException.class,
         RowScopeDeniedException.class,
         PlatformAdminUserNotFoundException.class,
-        ServiceNotFoundException.class
+        ServiceNotFoundException.class,
+        AiCatalogException.class
     })
     ResponseEntity<ErrorView> registryNotFound(RuntimeException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorView(e.getMessage(), "NOT_FOUND"));
@@ -289,7 +292,8 @@ public class ApiExceptionHandler {
         GitRepositoryTakenException.class,
         BuildConfigNameTakenException.class,
         BuildRepositoryInUseException.class,
-        ServiceNameTakenException.class
+        ServiceNameTakenException.class,
+        AiCatalogConflictException.class
     })
     ResponseEntity<ErrorView> registryTaken(RuntimeException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(e.getMessage(), "NAME_TAKEN"));

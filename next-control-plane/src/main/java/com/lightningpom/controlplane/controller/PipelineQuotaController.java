@@ -62,10 +62,7 @@ public class PipelineQuotaController {
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size) {
         PageResult<PipelineQueueItem> page = quotas.queue(
-                caller,
-                tenantId == null ? null : Uuids.repository(tenantId),
-                state,
-                PageRequest.of(current, size));
+                caller, tenantId == null ? null : Uuids.repository(tenantId), state, PageRequest.of(current, size));
         // One name read per distinct tenant on the page: the queue is a platform view across every tenant, so
         // the column has to say which tenant it means rather than printing a uuid nobody can act on.
         Map<UUID, String> tenantNames = new HashMap<>();

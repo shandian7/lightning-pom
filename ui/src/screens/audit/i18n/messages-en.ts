@@ -83,6 +83,7 @@ export const auditEn = {
   'chain.actor': 'Actor',
   'chain.actor.fallback': 'Operator',
   'chain.action': 'Action',
+  'chain.action.domain.ai': 'AI',
   'chain.action.domain.identity': 'Identity',
   'chain.action.domain.session': 'Session',
   'chain.action.domain.tenant': 'Tenant',

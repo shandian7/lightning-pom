@@ -9,6 +9,7 @@ import { t, type MessageKey } from '../i18n/i18n';
  * all render the same audit rows; keeping a copy per screen is how one of them drifts back to the key.
  */
 const DOMAIN_KEYS = new Set([
+  'ai',
   'identity',
   'session',
   'tenant',

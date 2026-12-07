@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.config;
 
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.ai.AiCatalogStore;
 import com.lightningpom.core.alert.AlertChannelStore;
 import com.lightningpom.core.alert.AlertDeliveryStore;
 import com.lightningpom.core.alert.AlertLeaseStore;
@@ -64,6 +65,7 @@ import com.lightningpom.infra.jdbc.FlywayMigrator;
 import com.lightningpom.infra.jdbc.abort.JdbcCommandAbortStore;
 import com.lightningpom.infra.jdbc.abort.JdbcRunningCommandStore;
 import com.lightningpom.infra.jdbc.agent.JdbcAgentStore;
+import com.lightningpom.infra.jdbc.ai.JdbcAiCatalogStore;
 import com.lightningpom.infra.jdbc.alert.JdbcAlertChannelStore;
 import com.lightningpom.infra.jdbc.alert.JdbcAlertDeliveryStore;
 import com.lightningpom.infra.jdbc.alert.JdbcAlertLeaseStore;
@@ -320,6 +322,11 @@ public class PersistenceConfiguration {
     @Bean
     KbStore kbStore(JdbcTemplate jdbc, TransactionTemplate transactions, DatabaseVendor vendor) {
         return new JdbcKbStore(jdbc, transactions, vendor);
+    }
+
+    @Bean
+    AiCatalogStore aiCatalogStore(JdbcTemplate jdbc) {
+        return new JdbcAiCatalogStore(jdbc);
     }
 
     @Bean

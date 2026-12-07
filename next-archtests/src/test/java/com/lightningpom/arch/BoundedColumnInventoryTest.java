@@ -177,6 +177,13 @@ class BoundedColumnInventoryTest {
                 "kb_document.tenant_id",
                 "kb_document.id",
                 "kb_document.created_by",
+                "ai_provider.id",
+                "ai_model.id",
+                "ai_model.provider_id",
+                "ai_provider_credential.tenant_id",
+                "ai_provider_credential.provider_id",
+                "ai_tenant_model.tenant_id",
+                "ai_tenant_model.model_id",
                 "kb_chunk.tenant_id",
                 "kb_chunk.id",
                 "kb_chunk.document_id",
@@ -415,6 +422,14 @@ class BoundedColumnInventoryTest {
                 "bound|ScriptTriggerVariables, at most 32 entries of at most 2048 characters each, refused before"
                         + " the write; TEXT because the map's total is bounded by those two counts rather than by a"
                         + " second column width");
+        out.put("ai_provider.provider_code", "bound|validated provider code, at most 64 ASCII characters");
+        out.put("ai_provider.name", "bound|validated provider display name, at most 128 characters");
+        out.put("ai_provider.logo_key", "bound|validated logo key, at most 200 characters");
+        out.put("ai_provider.base_url", "bound|absolute validated HTTPS/loopback URI, at most 500 characters");
+        out.put("ai_model.model_type", "enum|AiModelType, checked against the V154 CHECK");
+        out.put("ai_model.model_name", "bound|at most 200 characters and on the deployment model allowlist");
+        out.put("ai_model.display_name", "bound|validated model display name, at most 200 characters");
+        out.put("ai_tenant_model.default_type", "bound|AiModelType when is_default=1, NULL otherwise; V154 CHECK");
         out.put("tenant_variable.tenant_id", "uuid|the tenant the variable belongs to (M15-5)");
         out.put(
                 "tenant_variable.var_key",
@@ -1498,6 +1513,22 @@ class BoundedColumnInventoryTest {
         out.put("command_abort.run_id", "uuid|the build run this abort belongs to");
         out.put("command_abort.stage_run_id", "uuid|the pipeline stage run this abort belongs to");
         compositionColumns(out);
+        // V154: the AI catalog's JSON columns. Three of them are written from fixed empty maps/lists by
+        // AiController and AiCatalogService, so the TEXT declarations carry no caller-controlled payload; the
+        // credential envelope is sealed only after the api key is bounded to 2048 characters.
+        out.put(
+                "ai_provider.capabilities",
+                "bound|the non-empty unique subset of CHAT/EMBEDDING validated by AiCatalogService, never free text");
+        out.put(
+                "ai_model.default_params",
+                "text|AiController.model writes the fixed empty map; request params are deliberately ignored in P0");
+        out.put("ai_model.ext_data", "text|AiController.model writes the fixed empty map; no request reaches it");
+        out.put(
+                "ai_provider_credential.sealed_value",
+                "bound|AES-GCM envelope sealed only after AiCatalogService refuses api keys longer than 2048 chars");
+        out.put(
+                "ai_tenant_model.params_override",
+                "text|AiCatalogService refuses non-empty overrides in P0 and writes the fixed empty map");
         return out;
     }
 
@@ -1610,12 +1641,8 @@ class BoundedColumnInventoryTest {
         out.put(
                 "cross_tenant_invite.invite_type",
                 "enum|GRANT/TEMPLATE_SHARE, checked against the column and its CHECK");
-        out.put(
-                "cross_tenant_invite.issuer_tenant_id",
-                "uuid|the issuing tenant, again a canonical 36-character key");
-        out.put(
-                "cross_tenant_invite.issuer_user_id",
-                "length|an app_user id, which is itself a uuid rendered as text");
+        out.put("cross_tenant_invite.issuer_tenant_id", "uuid|the issuing tenant, again a canonical 36-character key");
+        out.put("cross_tenant_invite.issuer_user_id", "length|an app_user id, which is itself a uuid rendered as text");
         out.put(
                 "cross_tenant_invite.offered_side",
                 "length|UPSTREAM or DOWNSTREAM depending on the offered side; null for a template share, "
@@ -1623,9 +1650,7 @@ class BoundedColumnInventoryTest {
         out.put(
                 "cross_tenant_invite.resource_id",
                 "uuid|a definition or template key the code carries, canonical 36 characters");
-        out.put(
-                "cross_tenant_invite.token_hash",
-                "length|sha256 hex, fixed at 64 characters and never longer");
+        out.put("cross_tenant_invite.token_hash", "length|sha256 hex, fixed at 64 characters and never longer");
 
         out.put(
                 "pipeline_queue_item.state",
@@ -1758,6 +1783,7 @@ class BoundedColumnInventoryTest {
         enums.put("app_membership.role", names(Role.values()));
         enums.put("mcp_client.role", names(Role.values()));
         enums.put("kb_document.source_type", names(KbSourceType.values()));
+        enums.put("ai_model.model_type", Set.of("CHAT", "EMBEDDING"));
         enums.put("file_transfer.direction", names(FileDirection.values()));
         enums.put("file_transfer.state", names(TransferLedger.State.values()));
         enums.put("asset.auth_type", names(AssetAuthType.values()));
@@ -1882,6 +1908,7 @@ class BoundedColumnInventoryTest {
         expected.put("agent.kind", names(SubjectKind.values()));
         expected.put("mcp_client.role", names(Role.values()));
         expected.put("kb_document.source_type", names(KbSourceType.values()));
+        expected.put("ai_model.model_type", Set.of("CHAT", "EMBEDDING"));
         expected.put("agent.active_session_state", names(AgentSessionRegistry.SessionState.values()));
         expected.put("agent_session_task.task_type", names(AgentSessionTaskStore.Type.values()));
         expected.put("agent_session_task.state", names(AgentSessionTaskStore.State.values()));

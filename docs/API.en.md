@@ -60,7 +60,7 @@ Refusals from `AgentSessionHandler` (protocol code `UNAUTHORIZED` and friends) a
 
 ## Route directory
 
-The 318 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
+The 332 controller entries below, plus the logout route above. Every prefix is `/api/v1`.
 
 ### Session and accounts
 | Method Path | Session body / params | Response | Notes |
@@ -515,11 +515,28 @@ Input, stdin close and cancel write no audit event; only the open writes `docker
 | `DELETE /api/v1/tenant-variables/{key}` | - | `{key, removed}` | A second call answers `removed=false`. Granted to `OWNER`; audited as `identity.tenant.variable.delete` with the name and whether this call removed the row |
 
 
-### Minimal AI loop (C1)
+### AI catalog, tenant models and chat (C1 / route B)
+
+The platform maintains the global `ai_provider` / `ai_model` allowlist; a tenant stores only its provider keys and model preferences. `MANAGE_AI_PROVIDERS` is a platform-administrator action, `MANAGE_TENANT_AI_MODELS` is granted to OWNER only, and `USE_AI_CHAT` is granted to all three built-in roles. No response ever returns a plaintext or sealed key.
+
 | Method Path | Parameters/Body | Response | Notes |
 |---|---|---|---|
-| `GET /api/v1/ai/config` | - | `{model, baseUrl, apiKeyMasked, tenantOverride}` | Effective model configuration for this tenant: deployment defaults layered with tenant variables (`AI_MODEL`, `AI_BASE_URL`, sealed `AI_API_KEY`). The key is returned as a four-character mask only, never in plaintext. Granted to `MANAGE_TENANT_VARIABLES` (OWNER) |
-| `POST /api/v1/ai/chat` | `{prompt, structured?}` | `text/event-stream`: `event: delta` fragments, then `event: done` with the full answer (strict JSON when `structured`), or `event: error` with the exception class | SSE. The body **never** carries a base URL or model: both come from the two configuration levels above and must be on the deployment allowlist, so this route cannot become an outbound proxy. `prompt` is required and at most 8000 characters. `structured=true` sends an OpenAI-compatible strict `response_format` JSON schema. Every call, successful or failed upstream, appends `ai.invoke` to the audit chain with model, host, status, character count and duration - never the prompt or the key. Granted to `MANAGE_TENANT_VARIABLES` (OWNER) |
+| `GET /api/v1/ai/config` | - | `AiConfigView`: `source, modelId, providerId, providerName, model, displayName, baseUrl, apiKeyMasked, tenantOverride, legacyVariablesPresent, chatAvailable, embeddingAvailable`, plus the legacy `model/baseUrl/apiKeyMasked/tenantOverride` fields | Resolution: an enabled catalog model with a tenant key (default first, then another usable model of the type) → legacy `AI_MODEL` / `AI_BASE_URL` / `AI_API_KEY` → deployment defaults. `source` is `PROVIDER` / `LEGACY` / `DEPLOYMENT` / `NONE`. Reading config does not require OWNER and does not append a model-call audit event |
+| `GET /api/v1/ai/providers` | - | `AiProviderView[]` with `hasCredential` and `selectedModelCount` | Catalog plus this tenant's credential state, without key material. Platform admin or `USE_AI_CHAT` |
+| `POST /api/v1/ai/providers` | `AiProviderBody` | 201 + `AiProviderView` | Platform admin. `providerCode` is globally unique; `baseUrl` must be absolute, remote hosts require HTTPS, only `localhost` / `127.0.0.1` may use loopback HTTP, and the deployment host gate still applies |
+| `PUT /api/v1/ai/providers/{id}` | `AiProviderBody` | `AiProviderView` | Platform admin; edits metadata and enabled state. Disabling a provider immediately removes its models from the ordinary member's usable set |
+| `DELETE /api/v1/ai/providers/{id}` | - | 204 | Platform admin. Any tenant credential or model reference produces 409; disable it instead. An unreferenced row may be physically deleted |
+| `PUT /api/v1/ai/providers/sort` | `{ids[]}` | 204 | Platform admin; persists `sortOrder` for the complete id sequence |
+| `PUT /api/v1/ai/providers/{id}/credential` | `{apiKey}` | 204 or key-free credential state | OWNER. Sealed with AES-GCM and never returned. `ai.credential.put` names only the provider/id and outcome |
+| `DELETE /api/v1/ai/providers/{id}/credential` | - | 204 | OWNER; removes only this catalog credential, not the legacy `AI_API_KEY` variable |
+| `POST /api/v1/ai/providers/{id}/check` | optional `{apiKey?}` | `{ok, category, detail, model}` | OWNER. A supplied `apiKey` is used only for this probe and is not saved; otherwise the stored key is opened. Prefers an enabled tenant model, then the first enabled catalog model. `category` distinguishes `AUTH` / `MODEL` / `RATE_LIMIT` / `TIMEOUT` / `UNREACHABLE` / `INVALID_REQUEST`. Audit never contains the key |
+| `GET /api/v1/ai/models` | `?providerId=&type=` | `AiModelView[]` merged with `tenantEnabled/isDefault/paramsOverride/hasCredential/usable` | OWNER/platform admins see the full catalog; ordinary members see only enabled CHAT models they can use |
+| `POST /api/v1/ai/models` | `AiModelBody` | 201 + `AiModelView` | Platform admin. `modelType` is `CHAT` / `EMBEDDING`; `modelName` must be on the deployment model allowlist. P0 persists no inference parameters |
+| `PUT /api/v1/ai/models/{id}` | `AiModelBody` | `AiModelView` | Platform admin; edits metadata, ordering and enabled state |
+| `DELETE /api/v1/ai/models/{id}` | - | 204 | Platform admin. Any `ai_tenant_model` reference produces 409; disable it instead |
+| `PUT /api/v1/ai/models/sort` | `{ids[]}` | 204 | Platform admin; P0 ordering covers the complete set within one provider |
+| `PUT /api/v1/ai/models/{id}/preference` | `{enabled?, isDefault?, paramsOverride?}` | `AiModelView` | OWNER. Setting a default clears the old default of the same tenant/type in one transaction and enables the target; P0 `paramsOverride` must be empty or null |
+| `POST /api/v1/ai/chat` | `{prompt?, messages[], modelId?, structured?}` | `text/event-stream`: `delta` fragments, `done` with the full answer, `error` with a stable category | `USE_AI_CHAT`. `messages[]` accepts user/assistant/system, at most 40 messages, 8000 chars each and 32000 total; legacy `prompt` is one user message. Omitting `modelId` uses the default and three-level fallback; the request cannot name a base URL or key. `structured=true` uses the strict `{answer:string, additionalProperties:false}` schema. Every call appends `ai.invoke` without prompt/messages/key |
 
 ### MCP server (B1/B2)
 | Method Path | Parameters/Body | Response | Notes |
@@ -623,6 +640,7 @@ Input, stdin close and cancel write no audit event; only the open writes `docker
 
 `next-archtests/contract-baseline.tsv` is the machine reading of the seven faces of the contract (routes / frames / actions / menus / migrations / tables / audit verbs), with its digest in the file of the same name ending in `.sha256`. `ContractBaselineInventoryTest` recomputes it on every build: a missing or an extra entry reds, points at `tools/contract-baseline.sh`, and requires a line carrying the new digest to be **appended** here and in `docs/API.md`. This section only grows; old lines describe the surface of their day.
 
+- 2026-12-07 · AI provider catalogue, tenant credentials/preferences and multi-turn chat (**routes 318 → 332, migrations 153 → 154, tables 105 → 109, actions 59 → 62 (57 tenant + 5 platform), menus +1 page and +2 buttons, audit verbs 185 → 195**; frames unchanged) · `sha256:3b6bc45a08ee2fccb32bb3d1cb7111a1096f512fa5cf8f93c5d58f86ac5fc9ba` · V154 adds `ai_provider` / `ai_model` / `ai_provider_credential` / `ai_tenant_model`; platform catalogue CRUD/ordering, tenant keys/preferences/connection checks and merged model views arrive, `GET /ai/config` gains source and availability fields, and `POST /ai/chat` accepts `messages[]`/`modelId` for every built-in role. Legacy `AI_*` variables and deployment defaults remain fallbacks; keys and prompt/messages never enter responses or audit details.
 - 2026-12-07 · Invite roster (no T slot; **routes 317 → 318**; migrations/tables/frames/actions unchanged) · `sha256:bbc88f7c166c1be7dc2c40f823b8c020a31c2c8241bebb52dac408ecca562dfd` · `GET /api/v1/cross-tenant-invites/mine` pages through the codes this tenant minted (type, offered side, state PENDING/REDEEMED/EXPIRED/REVOKED, uses, expiry); no plaintext, no counterparty ids.
 - 2026-12-06 · Cross-tenant invite codes (no T slot; **routes 313 → 317, migrations 152 → 153, tables 104 → 105**; frames/actions/menus/audit verbs unchanged) · `sha256:7afb3e45dbbddd763aa071d45c77608e5505233feb5f979c2c781a2c70c252cb` · `V153` (mysql / postgresql / sqlite) adds `cross_tenant_invite`; the plaintext code appears once, the row keeps its SHA-256 hex. Four routes under `/api/v1/cross-tenant-invites` (create, preview, redeem, revoke), all behind `Role.OWNER` and `features.crossTenant()`. Redemption is one conditional update (not revoked, not expired, uses remaining) that files the grant/share atomically, refuses same-tenant redemption, audits both tenants and rate limits per user and tenant; the preview returns masked names only, never the counterparty ids.
 - 2026-11-19 · `T314` · baseline established · `sha256:e7b29ecf33c7a8461d592a2f50b150ab77b1b107857b05b1a25cbf71b457f7bd` · routes 221 / frames 82 / actions 47 (44 tenant + 3 platform) / menus 28 / migrations 103 / tables 70 / audit verbs 131.

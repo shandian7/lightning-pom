@@ -186,6 +186,8 @@ class RoleBasedAuthorizerTest {
             Map.entry(Action.MANAGE_RELEASE_ROLLBACK, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.MANAGE_SERVICES, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.MANAGE_TENANT_VARIABLES, Set.of(Role.OWNER)),
+            Map.entry(Action.USE_AI_CHAT, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER)),
+            Map.entry(Action.MANAGE_TENANT_AI_MODELS, Set.of(Role.OWNER)),
             Map.entry(Action.READ_ALERTS, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER)),
             Map.entry(Action.MANAGE_ALERTS, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.MANAGE_ALERT_CHANNELS, Set.of(Role.OWNER)),

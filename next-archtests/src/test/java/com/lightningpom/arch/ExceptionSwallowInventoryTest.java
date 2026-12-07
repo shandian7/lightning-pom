@@ -74,7 +74,11 @@ class ExceptionSwallowInventoryTest {
             // 69 -> 71 on 2026-11-30: cross-tenant synchronous mapping and ASYNC link replay are two more
             // adapter boundaries. A malformed child snapshot or a store failure must become SUBPIPELINE_OUTPUT_INVALID
             // or a leased retry/FAILED link, never escape the sweep and starve every later run.
-            "next-control-plane", 71,
+            // 71 -> 77 on 2026-12-07: the AI surface adds six deliberate guard clauses. Two availability probes
+            // answer false on any resolution failure, two audited model calls record FAILED before rethrowing,
+            // one legacy fallback still records its outcome, and the SSE boundary turns an upstream failure into a
+            // terminal error event; none may escape into an HTTP 500 or leave the audit row unwritten.
+            "next-control-plane", 77,
             // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
             // air-gapped `file:` branch (the ceiling moves only with the reason written here).
             // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline

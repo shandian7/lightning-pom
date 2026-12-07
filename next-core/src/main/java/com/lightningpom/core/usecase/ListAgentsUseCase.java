@@ -31,8 +31,7 @@ public final class ListAgentsUseCase {
      * a page of twenty rows filtered down to three is not a page of three, and the total would count
      * machines the caller cannot see.
      */
-    public PageResult<AgentRecord> page(
-            Principal caller, TenantId tenant, String query, PageRequest request) {
+    public PageResult<AgentRecord> page(Principal caller, TenantId tenant, String query, PageRequest request) {
         ResolvedScope scope = RoleBasedAuthorizer.requireRows(caller, Action.READ_AGENTS, ResourceType.AGENT, tenant);
         return agents.page(tenant, scope, caller.id(), trimToNull(query), request);
     }

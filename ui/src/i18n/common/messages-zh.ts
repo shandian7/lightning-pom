@@ -32,6 +32,7 @@ export const commonZh = {
   'nav.group.ops': '机器与监控',
   'nav.group.delivery': '构建与交付',
   'nav.group.platform': '平台与管理',
+  'nav.ai': 'AI',
   'nav.agents': '机器',
   'nav.assets': '资产',
   'nav.scripts': '脚本库',
@@ -44,6 +45,7 @@ export const commonZh = {
   'shell.code.audit': 'AUDIT',
   'shell.code.registries': 'REGISTRIES',
   'shell.code.org': 'ORG',
+  'shell.code.ai': 'AI',
 
   'common.refresh': '刷新',
   'common.actions': '操作',

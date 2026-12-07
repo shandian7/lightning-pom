@@ -5,18 +5,27 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.audit.AuditChainEntry;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.invite.CrossTenantInvite;
 import com.lightningpom.core.invite.CrossTenantInvite.InviteType;
 import com.lightningpom.core.invite.CrossTenantInvite.OfferedSide;
 import com.lightningpom.core.invite.CrossTenantInviteStore;
-import com.lightningpom.core.audit.AuditChainEntry;
-import com.lightningpom.core.audit.AuditEvent;
-import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.page.PageRequest;
+import com.lightningpom.core.pipeline.PipelineConflictException;
+import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineHookRateLimitException;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.pipeline.PipelineTemplate;
+import com.lightningpom.core.pipeline.PipelineTemplateShare;
+import com.lightningpom.core.pipeline.PipelineTemplateShareStore;
+import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import java.lang.reflect.Proxy;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,16 +52,14 @@ class ManageCrossTenantInvitesUseCaseTest {
     private static final TenantId HOME = TenantId.STANDALONE;
     private static final UUID DEFINITION = UUID.randomUUID();
 
+    private static final TenantId RECEIVER = new TenantId(UUID.randomUUID());
+
     private final RecordingInvites invites = new RecordingInvites();
+    private final RecordingTemplates templates = new RecordingTemplates();
+    private final RecordingShares shares = new RecordingShares();
+    private final RecordingAudit audit = new RecordingAudit();
     private final ManageCrossTenantInvitesUseCase useCase = new ManageCrossTenantInvitesUseCase(
-            invites,
-            null,
-            null,
-            null,
-            null,
-            crossTenantOn(),
-            new RecordingAudit(),
-            UnitOfWork.direct());
+            invites, null, definitionStore(), shares, templates, crossTenantOn(), audit, UnitOfWork.direct());
 
     private static PipelineFeatures crossTenantOn() {
         return new PipelineFeatures(false, false, false, false, false, false, false, false, true, true, false);
@@ -65,8 +72,7 @@ class ManageCrossTenantInvitesUseCaseTest {
     @Test
     void anUnknownCodeIsRefusedBeforeAnythingElseIsConsulted() {
         IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class,
-                () -> useCase.redeem(owner(HOME), HOME, "pgi_nope", null, T0));
+                IllegalArgumentException.class, () -> useCase.redeem(owner(HOME), HOME, "pgi_nope", null, T0));
 
         assertTrue(failure.getMessage().contains("unknown"), failure.getMessage());
         assertEquals(0, invites.redeems);
@@ -81,8 +87,7 @@ class ManageCrossTenantInvitesUseCaseTest {
         CrossTenantInvite base = inviteUsed();
         invites.put(base.tokenHash(), base);
         assertTrue(assertThrows(
-                        IllegalArgumentException.class,
-                        () -> useCase.redeem(owner(HOME), HOME, "code-used", null, T0))
+                        IllegalArgumentException.class, () -> useCase.redeem(owner(HOME), HOME, "code-used", null, T0))
                 .getMessage()
                 .contains("no uses left"));
 
@@ -110,8 +115,7 @@ class ManageCrossTenantInvitesUseCaseTest {
         invites.put(invite.tokenHash(), invite);
 
         IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class,
-                () -> useCase.redeem(owner(HOME), HOME, "code-self", null, T0));
+                IllegalArgumentException.class, () -> useCase.redeem(owner(HOME), HOME, "code-self", null, T0));
 
         assertTrue(failure.getMessage().contains("inside the issuing tenant"), failure.getMessage());
         assertEquals(0, invites.redeems);
@@ -135,8 +139,110 @@ class ManageCrossTenantInvitesUseCaseTest {
                 () -> useCase.redeem(caller, HOME, "pgi_missing-again", null, T0));
     }
 
-    private static CrossTenantInvite invite(int maxUses, Instant expiresAt, Instant revokedAt) {
-        return inviteWithCode("code-" + UUID.randomUUID(), maxUses, 0, expiresAt, revokedAt);
+    @Test
+    void createsPreviewsAndListsAGrantInviteWithoutReturningItsHash() {
+        Principal owner = owner(HOME);
+
+        ManageCrossTenantInvitesUseCase.CreatedInvite created = useCase.create(
+                owner,
+                HOME,
+                new ManageCrossTenantInvitesUseCase.CreateRequest(
+                        InviteType.GRANT, DEFINITION, OfferedSide.UPSTREAM, 2, null),
+                T0);
+
+        assertTrue(created.token().startsWith("pgi_"));
+        assertEquals(T0.plus(ManageCrossTenantInvitesUseCase.DEFAULT_TTL), created.expiresAt());
+        CrossTenantInvite stored =
+                invites.findByTokenHash(sha256Hex(created.token())).orElseThrow();
+        assertEquals(2, stored.maxUses());
+
+        ManageCrossTenantInvitesUseCase.InvitePreview preview = useCase.preview(owner(RECEIVER), created.token(), T0);
+        assertEquals(InviteType.GRANT, preview.inviteType());
+        assertEquals("release", preview.remoteResourceName());
+        assertEquals(OfferedSide.UPSTREAM, preview.remoteSide());
+
+        invites.listRows.add(stored);
+        var mine = useCase.mine(owner, HOME, new PageRequest(1, 20), T0);
+        assertEquals(1, mine.total());
+        assertEquals("PENDING", mine.records().getFirst().state());
+        assertEquals(2, mine.records().getFirst().maxUses());
+        useCase.revoke(owner, HOME, stored.id(), T0);
+        assertEquals(stored.id(), invites.revokedId);
+    }
+
+    @Test
+    void redeemsATemplateShareAndAuditsBothTenants() {
+        PipelineTemplate template = template(DEFINITION, HOME.value());
+        templates.rows.put(DEFINITION, template);
+        CrossTenantInvite invite = new CrossTenantInvite(
+                UUID.randomUUID(),
+                sha256Hex("tsi-code"),
+                InviteType.TEMPLATE_SHARE,
+                HOME.value(),
+                "owner-1",
+                DEFINITION,
+                null,
+                1,
+                0,
+                T0.plusSeconds(3600),
+                null,
+                T0);
+        invites.put(invite.tokenHash(), invite);
+        Principal receiver = owner(RECEIVER);
+
+        var redeemed = useCase.redeem(receiver, RECEIVER, "tsi-code", null, T0);
+
+        assertEquals(InviteType.TEMPLATE_SHARE, redeemed.kind());
+        assertEquals(1, shares.rows.size());
+        PipelineTemplateShare share = shares.rows.getFirst();
+        assertEquals(HOME.value(), share.tenantId());
+        assertEquals(RECEIVER.value(), share.granteeTenantId());
+        assertEquals(2, audit.events.size());
+        assertEquals(RECEIVER, audit.events.get(0).tenant());
+        assertEquals(HOME, audit.events.get(1).tenant());
+    }
+
+    @Test
+    void aLostConditionalRedemptionIsAConflictBeforeAnyShareIsWritten() {
+        CrossTenantInvite invite = inviteWithCode("race-code", 1, 0, T0.plusSeconds(60), null);
+        invites.put(invite.tokenHash(), invite);
+        invites.redeemResult = 0;
+
+        assertThrows(
+                PipelineConflictException.class,
+                () -> useCase.redeem(owner(RECEIVER), RECEIVER, "race-code", DEFINITION, T0));
+        assertEquals(0, shares.rows.size());
+    }
+
+    private PipelineStore definitionStore() {
+        return proxy(PipelineStore.class, (proxy, method, args) -> switch (method.getName()) {
+            case "findDefinition" -> Optional.of(definition());
+            case "toString" -> "PipelineStore proxy";
+            default -> defaultValue(method.getReturnType());
+        });
+    }
+
+    private PipelineDefinition definition() {
+        return new PipelineDefinition(
+                DEFINITION, HOME.value(), "release", "", true, 1, 1, "owner-1", T0, "owner-1", T0, null, List.of());
+    }
+
+    private static PipelineTemplate template(UUID id, UUID tenantId) {
+        return new PipelineTemplate(
+                id, tenantId, "release template", "", 1, List.of(), "owner-1", "owner-1", T0, T0, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T proxy(Class<T> type, java.lang.reflect.InvocationHandler handler) {
+        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler);
+    }
+
+    private static Object defaultValue(Class<?> type) {
+        if (!type.isPrimitive()) return null;
+        if (type == boolean.class) return false;
+        if (type == int.class) return 0;
+        if (type == long.class) return 0L;
+        return null;
     }
 
     /** Built the way the service stores one: the row keys on the SHA-256 hex, never on the plaintext. */
@@ -164,8 +270,8 @@ class ManageCrossTenantInvitesUseCaseTest {
 
     private static String sha256Hex(String text) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] digest =
+                    MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest).toLowerCase(java.util.Locale.ROOT);
         } catch (java.security.NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
@@ -176,7 +282,10 @@ class ManageCrossTenantInvitesUseCaseTest {
     private static final class RecordingInvites implements CrossTenantInviteStore {
 
         private final Map<String, CrossTenantInvite> rows = new ConcurrentHashMap<>();
+        private final List<CrossTenantInvite> listRows = new ArrayList<>();
         private int redeems;
+        private int redeemResult = 1;
+        private UUID revokedId;
 
         void put(String hash, CrossTenantInvite invite) {
             rows.put(hash, invite);
@@ -195,30 +304,131 @@ class ManageCrossTenantInvitesUseCaseTest {
         @Override
         public int redeem(UUID id, UUID redeemerTenantId, String redeemerUserId, Instant now) {
             redeems += 1;
-            return 1;
+            return redeemResult;
         }
 
         @Override
         public int revoke(UUID id, UUID tenantId, Instant now) {
-            return 0;
+            revokedId = id;
+            return 1;
         }
 
         @Override
         public List<CrossTenantInvite> listByIssuer(UUID tenantId, int limit, long offset) {
-            return List.of();
+            return List.copyOf(listRows);
         }
 
         @Override
         public int countByIssuer(UUID tenantId) {
-            return 0;
+            return listRows.size();
+        }
+    }
+
+    private static final class RecordingTemplates implements PipelineTemplateStore {
+        private final Map<UUID, PipelineTemplate> rows = new ConcurrentHashMap<>();
+
+        @Override
+        public Optional<PipelineTemplate> find(UUID tenantId, UUID templateId) {
+            return Optional.ofNullable(rows.get(templateId));
+        }
+
+        @Override
+        public Optional<PipelineTemplate> findByName(UUID tenantId, String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<PipelineTemplate> templates(UUID tenantId, String name, int limit, long offset) {
+            return List.copyOf(rows.values());
+        }
+
+        @Override
+        public int countTemplates(UUID tenantId, String name) {
+            return rows.size();
+        }
+
+        @Override
+        public void create(PipelineTemplate template) {
+            rows.put(template.id(), template);
+        }
+
+        @Override
+        public boolean update(PipelineTemplate template, long expectedVersion) {
+            rows.put(template.id(), template);
+            return true;
+        }
+
+        @Override
+        public boolean softDelete(UUID tenantId, UUID templateId, Instant at) {
+            return rows.remove(templateId) != null;
+        }
+    }
+
+    private static final class RecordingShares implements PipelineTemplateShareStore {
+        private final List<PipelineTemplateShare> rows = new ArrayList<>();
+
+        @Override
+        public PipelineTemplateShare create(PipelineTemplateShare share) {
+            rows.add(share);
+            return share;
+        }
+
+        @Override
+        public Optional<PipelineTemplateShare> findAcrossSides(UUID tenantId, UUID shareId) {
+            return rows.stream().filter(row -> row.id().equals(shareId)).findFirst();
+        }
+
+        @Override
+        public Optional<PipelineTemplateShare> findReceived(UUID granteeTenantId, UUID shareId) {
+            return findAcrossSides(granteeTenantId, shareId);
+        }
+
+        @Override
+        public Optional<PipelineTemplateShare> findByPair(UUID tenantId, UUID templateId, UUID granteeTenantId) {
+            return rows.stream()
+                    .filter(row -> row.tenantId().equals(tenantId)
+                            && row.templateId().equals(templateId)
+                            && row.granteeTenantId().equals(granteeTenantId))
+                    .findFirst();
+        }
+
+        @Override
+        public Optional<PipelineTemplateShare> findVisibleForGrantee(
+                UUID granteeTenantId, UUID templateId, Instant now) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<PipelineTemplateShare> shares(UUID tenantId, Direction direction) {
+            return List.copyOf(rows);
+        }
+
+        @Override
+        public int countForTemplate(UUID tenantId, UUID templateId) {
+            return (int) rows.stream()
+                    .filter(row -> row.templateId().equals(templateId))
+                    .count();
+        }
+
+        @Override
+        public boolean approve(UUID granteeTenantId, UUID shareId, String approver, Instant now) {
+            return true;
+        }
+
+        @Override
+        public boolean revoke(UUID tenantId, UUID shareId, Instant now) {
+            return true;
         }
     }
 
     /** Records nothing but must exist: the use case appends through it on every write. */
     private static final class RecordingAudit implements AuditRecorder {
+        private final List<AuditEvent> events = new ArrayList<>();
 
         @Override
-        public void append(AuditEvent event) {}
+        public void append(AuditEvent event) {
+            events.add(event);
+        }
 
         @Override
         public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {

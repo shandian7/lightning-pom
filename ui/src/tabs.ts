@@ -9,6 +9,7 @@
  */
 export const TABS = [
   'home',
+  'ai',
   'agents',
   'assets',
   'scripts',
@@ -28,6 +29,7 @@ export type Tab = (typeof TABS)[number];
 /** The catalog code a tab binds for menu visibility; `me` is always visible. */
 export const TAB_MENUS: Record<Tab, string> = {
   home: 'home',
+  ai: 'ai',
   agents: 'agents',
   assets: 'assets',
   scripts: 'scripts',

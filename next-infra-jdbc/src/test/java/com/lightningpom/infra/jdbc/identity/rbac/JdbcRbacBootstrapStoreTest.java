@@ -31,9 +31,8 @@ class JdbcRbacBootstrapStoreTest {
             bootstrap.run(AT);
 
             assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
-            // 49 actions for the owner, including V135's cross-tenant grant action.
             assertEquals(
-                    55,
+                    57,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
@@ -41,7 +40,7 @@ class JdbcRbacBootstrapStoreTest {
                                     + " WHERE a.tenant_id = ? AND r.slug = 'owner'",
                             tenant));
             assertEquals(
-                    8,
+                    9,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
@@ -53,16 +52,15 @@ class JdbcRbacBootstrapStoreTest {
                     count(fixture, "SELECT COUNT(*) FROM tenant_role_scope WHERE tenant_id = ?", tenant.toString()));
             assertEquals(2, count(fixture, "SELECT COUNT(*) FROM member_role WHERE tenant_id = ?", tenant.toString()));
             assertEquals(
-                    11,
+                    12,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"
                                     + " (SELECT id FROM tenant_role WHERE tenant_id = ? AND slug = 'observer')",
                             tenant.toString(),
                             tenant.toString()));
-            // 44 menus for the owner: V141 added the chain, grant and template buttons.
             assertEquals(
-                    44,
+                    46,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"

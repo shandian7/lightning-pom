@@ -26,8 +26,8 @@ public class JdbcCrossTenantInviteStore implements CrossTenantInviteStore {
             "id, token_hash, invite_type, issuer_tenant_id, issuer_user_id, resource_id, offered_side, max_uses,"
                     + " used_count, expires_at_epoch_millis, revoked_at_epoch_millis, created_at_epoch_millis";
 
-    private static final String INSERT = "INSERT INTO cross_tenant_invite (" + COLUMNS + ")"
-            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT =
+            "INSERT INTO cross_tenant_invite (" + COLUMNS + ")" + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SELECT_BY_TOKEN_HASH =
             "SELECT " + COLUMNS + " FROM cross_tenant_invite WHERE token_hash = ?";
@@ -48,8 +48,7 @@ public class JdbcCrossTenantInviteStore implements CrossTenantInviteStore {
             + " FROM cross_tenant_invite WHERE issuer_tenant_id = ?"
             + " ORDER BY created_at_epoch_millis DESC, id LIMIT ? OFFSET ?";
 
-    private static final String COUNT_BY_ISSUER =
-            "SELECT COUNT(*) FROM cross_tenant_invite WHERE issuer_tenant_id = ?";
+    private static final String COUNT_BY_ISSUER = "SELECT COUNT(*) FROM cross_tenant_invite WHERE issuer_tenant_id = ?";
 
     private static final RowMapper<CrossTenantInvite> MAPPER = (row, _) -> map(row);
 
@@ -122,9 +121,7 @@ public class JdbcCrossTenantInviteStore implements CrossTenantInviteStore {
                 UUID.fromString(row.getString("issuer_tenant_id")),
                 row.getString("issuer_user_id"),
                 UUID.fromString(row.getString("resource_id")),
-                row.getString("offered_side") == null
-                        ? null
-                        : OfferedSide.valueOf(row.getString("offered_side")),
+                row.getString("offered_side") == null ? null : OfferedSide.valueOf(row.getString("offered_side")),
                 row.getInt("max_uses"),
                 row.getInt("used_count"),
                 Instant.ofEpochMilli(row.getLong("expires_at_epoch_millis")),

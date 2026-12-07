@@ -30,11 +30,11 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 
 ## Current baselines
 
-- Contract counts: tenant actions 55 / platform actions 4, menu buttons 34, tables **105**, audit verbs **185**.
-- Console tests: 117 test files; the case count is a reading from the run rather than a standing claim (646 on
-  the last run, measured on 2026-12-06).
-- Console coverage: 73.16% lines, 69.69% functions, 64.26% branches and 71.95% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-06 after the UX anti-pattern batch.
-- Console bundle: 3,230,741 bytes across 50 chunks; largest chunk 428,443 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,200,000 to 3,250,000 on 2026-12-06 when the UX anti-pattern batch (entity selectors and their per-domain wrappers, the enum vocabulary in both catalogues, the created-by/updated-by columns reading through `IdentifierText`) took the measurement to 3,230,741; vendor chunks are unchanged and the largest is still the antd-vendor pair.
+- Contract counts: tenant actions 57 / platform actions 5, menu buttons 36, tables **109**, audit verbs **195**.
+- Console tests: 120 test files; the case count is a reading from the run rather than a standing claim (666 on
+  the last run, measured on 2026-12-07).
+- Console coverage: 72.03% lines, 67.83% functions, 62.85% branches and 70.83% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-07 with the AI screen and its tests.
+- Console bundle: 3,281,240 bytes across 52 chunks; largest chunk 428,443 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,250,000 to 3,350,000 on 2026-12-07 when the lazy AI chat/model-settings screen and SSE client took the measurement to 3,281,240; vendor chunks are unchanged and the largest is still the antd-vendor pair.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence

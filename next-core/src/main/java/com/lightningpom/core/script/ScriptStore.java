@@ -21,8 +21,7 @@ public interface ScriptStore {
      * SQL; an adapter without a database uses {@link com.lightningpom.core.page.PageSlices#of}.
      */
     /** @param query a name fragment to match, or null for the unfiltered page */
-    PageResult<Script> page(
-            TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request);
+    PageResult<Script> page(TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request);
 
     Optional<Script> find(TenantId tenant, UUID id);
 

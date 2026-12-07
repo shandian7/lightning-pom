@@ -12,6 +12,7 @@ action	CREATE_TENANT	tenant
 action	DISPATCH_COMMAND	tenant
 action	EVICT_SESSION	tenant
 action	MANAGE_AGENT_LABELS	tenant
+action	MANAGE_AI_PROVIDERS	platform
 action	MANAGE_ALERTS	tenant
 action	MANAGE_ALERT_CHANNELS	tenant
 action	MANAGE_ASSETS	tenant
@@ -36,6 +37,7 @@ action	MANAGE_RELEASE_ROLLBACK	tenant
 action	MANAGE_SCRIPTS	tenant
 action	MANAGE_SERVICES	tenant
 action	MANAGE_TENANTS	platform
+action	MANAGE_TENANT_AI_MODELS	tenant
 action	MANAGE_TENANT_VARIABLES	tenant
 action	MANAGE_USER_STATUS	tenant
 action	OPEN_TERMINAL	tenant
@@ -61,6 +63,7 @@ action	RESET_MEMBER_MFA	tenant
 action	RESET_MEMBER_PASSWORD	tenant
 action	REVOKE_AGENT	tenant
 action	RUN_PIPELINES	tenant
+action	USE_AI_CHAT	tenant
 frame	AGENT_UPGRADE_APPLY	85
 frame	AGENT_UPGRADE_APPLY_ACK	86
 frame	AGENT_UPGRADE_OFFER	82
@@ -154,6 +157,9 @@ menu	agents.abort	BUTTON
 menu	agents.dispatch	BUTTON
 menu	agents.enroll	BUTTON
 menu	agents.revoke	BUTTON
+menu	ai	PAGE
+menu	ai.provider.write	BUTTON
+menu	ai.tenant_model.write	BUTTON
 menu	alerts	PAGE
 menu	alerts.channel.write	BUTTON
 menu	alerts.delivery.resend	BUTTON
@@ -255,6 +261,7 @@ migration	V150	knowledge_base
 migration	V151	tenant_visibility
 migration	V152	permission_version
 migration	V153	cross_tenant_invite
+migration	V154	ai_provider_model
 migration	V16	audit_action_check
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
@@ -352,6 +359,9 @@ route	DELETE /api/v1/agents/{agentId}/docker/containers/{containerId}/exec/{exec
 route	DELETE /api/v1/agents/{agentId}/files	
 route	DELETE /api/v1/agents/{agentId}/labels/{key}	
 route	DELETE /api/v1/agents/{agentId}/transfers/{transferId}	
+route	DELETE /api/v1/ai/models/{id}	
+route	DELETE /api/v1/ai/providers/{id}	
+route	DELETE /api/v1/ai/providers/{id}/credential	
 route	DELETE /api/v1/alert-channels/{channelId}	
 route	DELETE /api/v1/alert-rules/{ruleId}	
 route	DELETE /api/v1/assets/{assetId}/files	
@@ -408,6 +418,8 @@ route	GET /api/v1/agents/{agentId}/transfers
 route	GET /api/v1/agents/{agentId}/upgrade/target	
 route	GET /api/v1/agents/{agentId}/upgrades	
 route	GET /api/v1/ai/config	
+route	GET /api/v1/ai/models	
+route	GET /api/v1/ai/providers	
 route	GET /api/v1/alert-channels	
 route	GET /api/v1/alert-deliveries	
 route	GET /api/v1/alert-events	
@@ -536,6 +548,9 @@ route	POST /api/v1/agents/{agentId}/files/rename
 route	POST /api/v1/agents/{agentId}/upgrade	
 route	POST /api/v1/agents/{agentId}/upgrade/precheck	
 route	POST /api/v1/ai/chat	
+route	POST /api/v1/ai/models	
+route	POST /api/v1/ai/providers	
+route	POST /api/v1/ai/providers/{id}/check	
 route	POST /api/v1/alert-channels	
 route	POST /api/v1/alert-channels/{channelId}/test	
 route	POST /api/v1/alert-deliveries/{deliveryId}/resend	
@@ -647,6 +662,12 @@ route	PUT /api/v1/agents/{agentId}/docker/swarm/nodes/{nodeId}
 route	PUT /api/v1/agents/{agentId}/docker/swarm/services/{serviceId}	
 route	PUT /api/v1/agents/{agentId}/files/text	
 route	PUT /api/v1/agents/{agentId}/labels/{key}	
+route	PUT /api/v1/ai/models/sort	
+route	PUT /api/v1/ai/models/{id}	
+route	PUT /api/v1/ai/models/{id}/preference	
+route	PUT /api/v1/ai/providers/sort	
+route	PUT /api/v1/ai/providers/{id}	
+route	PUT /api/v1/ai/providers/{id}/credential	
 route	PUT /api/v1/alert-channels/{channelId}	
 route	PUT /api/v1/alert-rules/{ruleId}	
 route	PUT /api/v1/assets/{assetId}/files/text	
@@ -675,6 +696,10 @@ table	agent_metric_rollup
 table	agent_metric_sample	
 table	agent_session_task	
 table	agent_upgrade	
+table	ai_model	
+table	ai_provider	
+table	ai_provider_credential	
+table	ai_tenant_model	
 table	alert_channel	
 table	alert_delivery	
 table	alert_eval_lease	
@@ -779,7 +804,17 @@ verb	agent.revoke
 verb	agent.upgrade.observe	
 verb	agent.upgrade.precheck	
 verb	agent.upgrade.start	
+verb	ai.credential.delete	
+verb	ai.credential.put	
 verb	ai.invoke	
+verb	ai.model.create	
+verb	ai.model.delete	
+verb	ai.model.preference	
+verb	ai.model.update	
+verb	ai.provider.check	
+verb	ai.provider.create	
+verb	ai.provider.delete	
+verb	ai.provider.update	
 verb	alert.channel.create	
 verb	alert.channel.delete	
 verb	alert.channel.test	

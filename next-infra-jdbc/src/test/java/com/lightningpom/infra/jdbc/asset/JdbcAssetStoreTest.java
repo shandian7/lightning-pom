@@ -45,10 +45,14 @@ class JdbcAssetStoreTest {
                     store.page(TENANT, ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
                             .records()
                             .size());
-            assertTrue(
-                    store.page(new TenantId(UUID.randomUUID()), ResolvedScope.all(), "caller", null, PageRequest.of(1, 200))
-                            .records()
-                            .isEmpty());
+            assertTrue(store.page(
+                            new TenantId(UUID.randomUUID()),
+                            ResolvedScope.all(),
+                            "caller",
+                            null,
+                            PageRequest.of(1, 200))
+                    .records()
+                    .isEmpty());
             assertTrue(store.find(new TenantId(UUID.randomUUID()), asset.id()).isEmpty());
         }
     }

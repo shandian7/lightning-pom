@@ -138,7 +138,8 @@ public final class ManageCrossTenantInvitesUseCase {
             }
             PipelineDefinition own = definitions
                     .findDefinition(tenant.value(), body.resourceId())
-                    .orElseThrow(() -> new IllegalArgumentException("the offered definition does not belong to this tenant"));
+                    .orElseThrow(() ->
+                            new IllegalArgumentException("the offered definition does not belong to this tenant"));
             if (!own.enabled()) {
                 throw new IllegalArgumentException("the offered definition is disabled");
             }
@@ -148,7 +149,8 @@ public final class ManageCrossTenantInvitesUseCase {
             }
             PipelineTemplate template = templates
                     .find(tenant.value(), body.resourceId())
-                    .orElseThrow(() -> new IllegalArgumentException("the offered template does not belong to this tenant"));
+                    .orElseThrow(
+                            () -> new IllegalArgumentException("the offered template does not belong to this tenant"));
             PipelineTemplatePortability.requirePortable(template.stages());
             requireWithinSize(template);
         }
@@ -178,8 +180,10 @@ public final class ManageCrossTenantInvitesUseCase {
                     AuditDetails.of(
                             body.inviteType() == InviteType.GRANT ? "definitionId" : "templateId",
                             invite.resourceId().toString(),
-                            "issuerUserId", caller.id(),
-                            "expiresAtEpochMillis", expiresAt.toEpochMilli()),
+                            "issuerUserId",
+                            caller.id(),
+                            "expiresAtEpochMillis",
+                            expiresAt.toEpochMilli()),
                     now));
             return null;
         });
@@ -218,8 +222,7 @@ public final class ManageCrossTenantInvitesUseCase {
     }
 
     /** Consumes one use atomically, then files the received grant or share. */
-    public RedeemedInvite redeem(
-            Principal caller, TenantId tenant, String token, UUID localDefinitionId, Instant now) {
+    public RedeemedInvite redeem(Principal caller, TenantId tenant, String token, UUID localDefinitionId, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         requireCrossTenant();
         allow(redeemTries, caller, "redeem");
@@ -303,22 +306,21 @@ public final class ManageCrossTenantInvitesUseCase {
         });
     }
 
-    private RedeemedInvite redeemShare(
-            Principal caller, TenantId tenant, CrossTenantInvite invite, Instant now) {
+    private RedeemedInvite redeemShare(Principal caller, TenantId tenant, CrossTenantInvite invite, Instant now) {
         return unitOfWork.run(() -> {
             claim(invite, tenant, caller, now);
             PipelineTemplate template = templates
                     .find(invite.issuerTenantId(), invite.resourceId())
                     .orElseThrow(() -> new PipelineNotFoundException("the shared template no longer exists"));
             PipelineTemplatePortability.requirePortable(template.stages());
-            if (shares.findByPair(invite.issuerTenantId(), template.id(), tenant.value()).isPresent()) {
+            if (shares.findByPair(invite.issuerTenantId(), template.id(), tenant.value())
+                    .isPresent()) {
                 throw new PipelineConflictException("this template is already shared with that tenant", null);
             }
             if (shares.countForTemplate(invite.issuerTenantId(), template.id())
                     >= ManagePipelineTemplateSharesUseCase.MAX_SHARES_PER_TEMPLATE) {
-                throw new PipelineLimitExceededException(
-                        "a template can be shared with at most "
-                                + ManagePipelineTemplateSharesUseCase.MAX_SHARES_PER_TEMPLATE + " tenants");
+                throw new PipelineLimitExceededException("a template can be shared with at most "
+                        + ManagePipelineTemplateSharesUseCase.MAX_SHARES_PER_TEMPLATE + " tenants");
             }
             // The row lives in the issuer's tenant exactly as a directly filed share would; the recipient
             // approves it through the ordinary share approval route. Receiving a template means being able
@@ -380,16 +382,14 @@ public final class ManageCrossTenantInvitesUseCase {
                 "outcome",
                 "redeem");
         audit.append(AuditEvent.of(redeemer, caller.id(), action, target, detail, now));
-        audit.append(
-                AuditEvent.of(new TenantId(invite.issuerTenantId()), caller.id(), action, target, detail, now));
+        audit.append(AuditEvent.of(new TenantId(invite.issuerTenantId()), caller.id(), action, target, detail, now));
     }
 
     private CrossTenantInvite requireUsable(String token, Instant now) {
         if (token == null || token.isBlank()) {
             throw new IllegalArgumentException("an invite code is required");
         }
-        CrossTenantInvite invite = invites
-                .findByTokenHash(sha256Hex(token.trim()))
+        CrossTenantInvite invite = invites.findByTokenHash(sha256Hex(token.trim()))
                 .orElseThrow(() -> new IllegalArgumentException("this invite code is unknown"));
         if (invite.revokedAt() != null) {
             throw new IllegalArgumentException("this invite code has been revoked");
@@ -455,7 +455,8 @@ public final class ManageCrossTenantInvitesUseCase {
             }
             if (window.count >= MAX_ATTEMPTS_PER_MINUTE) {
                 // The one reused rate-limit refusal: 429 without adding an error code to the contract.
-                throw new PipelineHookRateLimitException("too many invite-code " + what + " attempts; try again in a minute");
+                throw new PipelineHookRateLimitException(
+                        "too many invite-code " + what + " attempts; try again in a minute");
             }
             window.count++;
         }
@@ -517,6 +518,5 @@ public final class ManageCrossTenantInvitesUseCase {
             OfferedSide remoteSide,
             long expiresAtEpochMillis) {}
 
-    public record RedeemedInvite(
-            InviteType kind, UUID grantId, UUID shareId, UUID counterpartyTenantId) {}
+    public record RedeemedInvite(InviteType kind, UUID grantId, UUID shareId, UUID counterpartyTenantId) {}
 }

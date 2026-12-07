@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.ai;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /** The outbound model hop. Every implementation must stream deltas before returning the full answer. */
@@ -11,5 +12,21 @@ public interface AiClient {
      * @param delta receives each text fragment as it arrives, in order; never the key or any metadata
      */
     String complete(
-            String baseUrl, String apiKey, String model, String prompt, boolean structured, Consumer<String> delta);
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<AiChatMessage> messages,
+            boolean structured,
+            Consumer<String> delta);
+
+    /** One minimal embedding request for a provider connectivity check. */
+    default void probeEmbedding(String baseUrl, String apiKey, String model) {
+        throw new UnsupportedOperationException("embedding probe is not supported");
+    }
+
+    /** Source-compatible single-prompt helper for existing callers and tests. */
+    default String complete(
+            String baseUrl, String apiKey, String model, String prompt, boolean structured, Consumer<String> delta) {
+        return complete(baseUrl, apiKey, model, List.of(new AiChatMessage("user", prompt)), structured, delta);
+    }
 }

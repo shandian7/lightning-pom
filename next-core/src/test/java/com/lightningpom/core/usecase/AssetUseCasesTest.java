@@ -291,7 +291,8 @@ class AssetUseCasesTest {
     void anObserverMayListButMayNotManage() {
         create.create(OWNER, "edge-1", "10.0.0.1", 22, "ops", AssetCredentials.password("hunter2"), null, NOW);
 
-        assertEquals(1, list.page(OBSERVER, null, PageRequest.of(1, 20)).records().size());
+        assertEquals(
+                1, list.page(OBSERVER, null, PageRequest.of(1, 20)).records().size());
         AuthorizationException refusal = assertThrows(
                 AuthorizationException.class,
                 () -> create.create(
@@ -559,7 +560,8 @@ class AssetUseCasesTest {
         private final Map<String, Asset> rows = new LinkedHashMap<>();
 
         @Override
-        public PageResult<Asset> page(TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
+        public PageResult<Asset> page(
+                TenantId tenant, ResolvedScope scope, String callerId, String query, PageRequest request) {
             return PageSlices.of(list(tenant), asset -> scope.allows(asset.id(), null, callerId), request);
         }
 

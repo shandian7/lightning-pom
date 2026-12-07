@@ -8,9 +8,9 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.pipeline.PipelineTemplate;
 import com.lightningpom.core.pipeline.PipelineTemplateShare;
 import com.lightningpom.core.pipeline.PipelineTemplateShare.Scope;
-import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.pipeline.PipelineTemplateShareStore.Direction;
 import com.lightningpom.core.pipeline.PipelineTemplateShareStore.State;
+import com.lightningpom.core.pipeline.PipelineTemplateStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.ManagePipelineTemplateSharesUseCase;
 import java.net.URI;
@@ -98,7 +98,10 @@ public class PipelineTemplateShareController {
 
     /** The shared template's own name, read from the owning tenant; null when no row answers. */
     private String templateName(PipelineTemplateShare share) {
-        return templates.find(share.tenantId(), share.templateId()).map(PipelineTemplate::name).orElse(null);
+        return templates
+                .find(share.tenantId(), share.templateId())
+                .map(PipelineTemplate::name)
+                .orElse(null);
     }
 
     /** The owning tenant's registry name, for a share this tenant received. */

@@ -269,9 +269,15 @@ class AlertRuleUseCasesTest {
             return new Summary(
                     visible.size(),
                     (int) visible.stream().filter(AlertRule::enabled).count(),
-                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.CRITICAL).count(),
-                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.WARNING).count(),
-                    (int) visible.stream().filter(rule -> rule.severity() == AlertSeverity.INFO).count());
+                    (int) visible.stream()
+                            .filter(rule -> rule.severity() == AlertSeverity.CRITICAL)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(rule -> rule.severity() == AlertSeverity.WARNING)
+                            .count(),
+                    (int) visible.stream()
+                            .filter(rule -> rule.severity() == AlertSeverity.INFO)
+                            .count());
         }
 
         @Override

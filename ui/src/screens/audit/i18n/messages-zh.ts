@@ -81,6 +81,7 @@ export const auditZh = {
   'chain.actor.fallback': '操作员',
   'chain.action': '动作',
   // Action labels: split on '.', translate each known segment, keep unknowns verbatim.
+  'chain.action.domain.ai': 'AI',
   'chain.action.domain.identity': '身份',
   'chain.action.domain.session': '会话',
   'chain.action.domain.tenant': '租户',

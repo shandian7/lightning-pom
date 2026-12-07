@@ -9,6 +9,7 @@ import {
   DatabaseOutlined,
   HomeOutlined,
   ProfileOutlined,
+  RobotOutlined,
   SettingOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
@@ -60,6 +61,7 @@ export function ConsoleMenu(props: {
       type: 'group',
       label: groupLabel(t('nav.group.ops')),
       children: [
+        { key: 'ai', label: t('nav.ai'), icon: <RobotOutlined /> },
         { key: 'agents', label: t('nav.agents'), icon: <ClusterOutlined /> },
         { key: 'assets', label: t('nav.assets'), icon: <CloudServerOutlined /> },
         {

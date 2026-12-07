@@ -33,6 +33,7 @@ export const commonEn = {
   'nav.group.ops': 'Machines & monitoring',
   'nav.group.delivery': 'Build & delivery',
   'nav.group.platform': 'Platform & admin',
+  'nav.ai': 'AI',
   'nav.agents': 'Machines',
   'nav.assets': 'Assets',
   'nav.scripts': 'Scripts',
@@ -44,6 +45,7 @@ export const commonEn = {
   'shell.code.audit': 'AUDIT',
   'shell.code.registries': 'REGISTRIES',
   'shell.code.org': 'ORG',
+  'shell.code.ai': 'AI',
 
   'common.refresh': 'Refresh',
   'common.actions': 'Actions',

@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 318 条是控制器上的全部入口，加上面那条登出。
+以下 332 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -511,11 +511,28 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `DELETE /api/v1/tenant-variables/{key}` | — | `{key, removed}` | 第二次调用 `removed=false`。授到 `OWNER`；审计 `identity.tenant.variable.delete`，detail 记名字与是否真的删掉 |
 
 
-### 最小 AI 闭环（C1）
+### AI 目录、租户模型与聊天（C1 / 路线 B）
+
+平台维护全局 `ai_provider` / `ai_model` 白名单目录；租户只保存自己的 provider key 与模型偏好。`MANAGE_AI_PROVIDERS` 是平台管理员动作，`MANAGE_TENANT_AI_MODELS` 仅授给 OWNER，`USE_AI_CHAT` 授给三个内置角色。所有响应都不返回明文或密文 key。
+
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `GET /api/v1/ai/config` | — | `{model, baseUrl, apiKeyMasked, tenantOverride}` | 当前租户生效的模型配置：部署默认 + 租户变量（`AI_MODEL` / `AI_BASE_URL` / 封存的 `AI_API_KEY`）两层。密钥只回末四位掩码，永不回明文；授到 `MANAGE_TENANT_VARIABLES`（OWNER） |
-| `POST /api/v1/ai/chat` | `{prompt, structured?}` | `text/event-stream`：`event: delta` 若干预期分片，`event: done` 带完整答案（`structured` 时为严格 JSON），`event: error` 带异常类名 | SSE。请求体**不接受** baseUrl 或 model：两者只能来自上面的两层配置，且必须命中部署白名单，避免把本端点变成出站代理。`prompt` 必填且 ≤8000 字符。`structured=true` 发送 OpenAI 兼容的 `response_format: json_schema`（strict、必填键齐备、`additionalProperties=false`）。每次调用（成功或上游失败）追加 `ai.invoke` 审计：detail 记模型、主机、状态、字符数与耗时，绝不记提示词或密钥。授到 `MANAGE_TENANT_VARIABLES`（OWNER） |
+| `GET /api/v1/ai/config` | — | `AiConfigView`：`source, modelId, providerId, providerName, model, displayName, baseUrl, apiKeyMasked, tenantOverride, legacyVariablesPresent, chatAvailable, embeddingAvailable`，并兼容旧 `model/baseUrl/apiKeyMasked/tenantOverride` | 解析顺序：本租户启用且有 key 的新表模型（默认优先，其次同类型可用项）→ 旧 `AI_MODEL` / `AI_BASE_URL` / `AI_API_KEY` → 部署默认。`source` 为 `PROVIDER` / `LEGACY` / `DEPLOYMENT` / `NONE`；配置读取不要求 OWNER，也不产生模型调用审计 |
+| `GET /api/v1/ai/providers` | — | `AiProviderView[]`，含 `hasCredential` 与 `selectedModelCount` | 目录与当前租户凭据状态；不回 key。平台管理员或 `USE_AI_CHAT` 可读 |
+| `POST /api/v1/ai/providers` | `AiProviderBody` | 201 + `AiProviderView` | 平台管理员。`providerCode` 全局唯一；`baseUrl` 必须为绝对 URI，远端 HTTPS，仅 `localhost` / `127.0.0.1` 允许 HTTP 回环，并受部署 host 闸门限制 |
+| `PUT /api/v1/ai/providers/{id}` | `AiProviderBody` | `AiProviderView` | 平台管理员；可启停。禁用厂商立即从普通成员可用集合移除 |
+| `DELETE /api/v1/ai/providers/{id}` | — | 204 | 平台管理员。只要存在任意租户凭据或模型引用即 409，要求改为 `enabled=false`；未引用行可物理删除 |
+| `PUT /api/v1/ai/providers/sort` | `{ids[]}` | 204 | 平台管理员；按完整 id 顺序保存 `sortOrder` |
+| `PUT /api/v1/ai/providers/{id}/credential` | `{apiKey}` | 204 或不含 key 的凭据状态 | OWNER；AES-GCM 密封保存，读取永不回值。审计 `ai.credential.put` 只记 provider/id 与结果 |
+| `DELETE /api/v1/ai/providers/{id}/credential` | — | 204 | OWNER；删除本租户 key，旧 `AI_API_KEY` 不被删除 |
+| `POST /api/v1/ai/providers/{id}/check` | 可选 `{apiKey?}` | `{ok, category, detail, model}` | OWNER。传 `apiKey` 时仅用于本次探测、不落库；不传则解密已保存 key。模型优先取本租户启用模型，否则目录取首个启用模型；`category` 区分 `AUTH` / `MODEL` / `RATE_LIMIT` / `TIMEOUT` / `UNREACHABLE` / `INVALID_REQUEST`。审计不记 key |
+| `GET /api/v1/ai/models` | `?providerId=&type=` | `AiModelView[]`，合并 `tenantEnabled/isDefault/paramsOverride/hasCredential/usable` | OWNER/平台管理员看到完整目录；普通成员只看到可用于 CHAT 的启用项 |
+| `POST /api/v1/ai/models` | `AiModelBody` | 201 + `AiModelView` | 平台管理员；`modelType` 仅 `CHAT` / `EMBEDDING`，`modelName` 必须命中部署模型白名单。P0 不保存推理参数 |
+| `PUT /api/v1/ai/models/{id}` | `AiModelBody` | `AiModelView` | 平台管理员；可改元信息、排序与启停 |
+| `DELETE /api/v1/ai/models/{id}` | — | 204 | 平台管理员。被任意 `ai_tenant_model` 引用时 409，只允许停用 |
+| `PUT /api/v1/ai/models/sort` | `{ids[]}` | 204 | 平台管理员；P0 按同 provider 内完整顺序排序 |
+| `PUT /api/v1/ai/models/{id}/preference` | `{enabled?, isDefault?, paramsOverride?}` | `AiModelView` | OWNER。设默认时事务内清除同租户同 `modelType` 旧默认并启用该行；`paramsOverride` P0 必须为空对象或 null |
+| `POST /api/v1/ai/chat` | `{prompt?, messages[], modelId?, structured?}` | `text/event-stream`：`delta` 若干片段、`done` 完整答案、`error` 稳定类别 | `USE_AI_CHAT`。`messages[]` 支持 user/assistant/system，最多 40 条、单条 8000、总计 32000 字符；旧 `prompt` 等价于一条 user 消息。不传 `modelId` 走默认与三层回退；请求不能指定 baseUrl/key。`structured=true` 使用严格 `{answer:string, additionalProperties:false}` schema。成功或上游失败均记 `ai.invoke`，不记 prompt/messages/key |
 
 ### MCP 服务端（B1/B2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -621,6 +638,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 
 `next-archtests/contract-baseline.tsv` 是七面契约清单的机器读数（路由 / 帧 / 动作 / 菜单 / 迁移 / 表 / 审计动词），摘要与它同名放 `.sha256`。`ContractBaselineInventoryTest` 每次构建重算这份清单：少了或多了都红，并提示先跑 `tools/contract-baseline.sh`，再在**本节末尾追加**一行——新摘要必须出现在本节，`docs/API.en.md` 的同名节也要同一行。本节只追加，不改写旧行：旧摘要描述的是它那一天的真实表面。
 
+- 2026-12-07 · AI 多厂商目录、租户凭据/偏好与多轮聊天（**路由 318 → 332、迁移 153 → 154、表 105 → 109、动作 59 → 62（57 租户 + 5 平台）、菜单新增 1 页 + 2 按钮、审计动词 185 → 195**；帧不变）· `sha256:3b6bc45a08ee2fccb32bb3d1cb7111a1096f512fa5cf8f93c5d58f86ac5fc9ba` · V154 新增 `ai_provider` / `ai_model` / `ai_provider_credential` / `ai_tenant_model`；新增平台目录 CRUD/排序、租户密钥/偏好/连接测试与模型合并视图，`GET /ai/config` 扩展来源与可用性字段，`POST /ai/chat` 接受 `messages[]`/`modelId` 并向全部内置角色开放。旧 `AI_*` 变量与部署默认仍为回退；密钥和 prompt/messages 不进入响应或审计。
 - 2026-12-07 · 邀请「我的列表」（不占 T 格；**路由 317 → 318**；迁移/表/帧/动作/菜单/审计动词不变）· `sha256:bbc88f7c166c1be7dc2c40f823b8c020a31c2c8241bebb52dac408ecca562dfd` · `GET /api/v1/cross-tenant-invites/mine` 分页列出本租户发出的邀请（类型、提供侧、状态 PENDING/REDEEMED/EXPIRED/REVOKED、次数与过期时间）；不含明文，也不回对端标识。
 - 2026-12-06 · 跨租户邀请码（不占 T 格；**路由 313 → 317、迁移 152 → 153、表 104 → 105**；帧/动作/菜单/审计动词不变）· `sha256:7afb3e45dbbddd763aa071d45c77608e5505233feb5f979c2c781a2c70c252cb` · `V153`（mysql / postgresql / sqlite）新增 `cross_tenant_invite`：邀请码明文只出现一次，行内存 SHA-256 hex。四条写路由 `/api/v1/cross-tenant-invites`（创建）、`/preview`、`/redeem`、`/{id}/revoke`，均要求 `Role.OWNER` 与 `features.crossTenant()`；核销走单条条件 UPDATE（未撤销/未过期/次数未满）原子完成并创建 grant/share，拒绝同租户自领、双边审计、按用户+租户限流；预览只回脱敏名称，不含对端租户或资源 id。
 - 2026-11-19 · `T314` · 基线建立 · `sha256:e7b29ecf33c7a8461d592a2f50b150ab77b1b107857b05b1a25cbf71b457f7bd` · 路由 221 / 帧 82 / 动作 47（44 租户 + 3 平台）/ 菜单 28 / 迁移 103 / 表 70 / 审计动词 131。

@@ -59,6 +59,7 @@ beforeEach(() => {
         return json({ records: [QUEUE_ITEM], total: 1, size: 10, current: 1, pages: 1 });
       if (text.startsWith('/api/v1/pipeline-admin/limits?'))
         return json({ records: [POLICY], total: 1, size: 10, current: 1, pages: 1 });
+      if (text === '/api/v1/platform/tenants') return json([]);
       if (text.includes('/pipeline-admin/queue/queue-1/admit'))
         return json({ ...QUEUE_ITEM, state: 'ADMITTED' });
       if (text === '/api/v1/pipeline-admin/limits')
@@ -166,6 +167,7 @@ describe('pipeline admission administration', () => {
         if (text.startsWith('/api/v1/pipeline-admin/limits?')) {
           return json({ records: [POLICY], total: 1, size: 10, current: 1, pages: 1 });
         }
+        if (text === '/api/v1/platform/tenants') return json([]);
         return json(QUEUE_ITEM);
       }),
     );

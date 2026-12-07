@@ -200,6 +200,25 @@ export function TenantVariablesCard(props: { report: Reporter }) {
           <Alert type="success" showIcon closable title={notice} onClose={() => setNotice(null)} />
         ) : null}
 
+        {rows?.records.some((row) => row.key.startsWith('AI_')) === true ? (
+          <Alert
+            type="info"
+            showIcon
+            title={t('variables.aiLegacyTitle')}
+            description={t('variables.aiLegacyBody')}
+            action={
+              <Button
+                size="small"
+                onClick={() => {
+                  window.location.hash = '/ai/models';
+                }}
+              >
+                {t('variables.aiLegacyAction')}
+              </Button>
+            }
+          />
+        ) : null}
+
         <InlineFailures failures={[readFailure]} onRetry={() => void reload()} />
 
         <ReadableTable

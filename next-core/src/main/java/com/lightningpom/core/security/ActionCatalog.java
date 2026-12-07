@@ -194,6 +194,11 @@ public final class ActionCatalog {
             Map.entry(Action.MANAGE_ALERT_CHANNELS, Entry.actionLevel("alert_channel")),
             Map.entry(Action.MANAGE_SERVICES, Entry.actionLevel("service_definition", "service_runtime")),
             Map.entry(Action.MANAGE_TENANT_VARIABLES, Entry.actionLevel("tenant_variable")),
+            Map.entry(
+                    Action.USE_AI_CHAT,
+                    Entry.actionLevel("ai_provider", "ai_model", "ai_provider_credential", "ai_tenant_model")),
+            Map.entry(Action.MANAGE_TENANT_AI_MODELS, Entry.actionLevel("ai_provider_credential", "ai_tenant_model")),
+            Map.entry(Action.MANAGE_AI_PROVIDERS, Entry.platform("ai_provider", "ai_model")),
             Map.entry(Action.READ_TENANTS, Entry.platform("tenant")),
             Map.entry(Action.MANAGE_TENANTS, Entry.platform("tenant", "tenant_status")),
             Map.entry(Action.MANAGE_PLATFORM_ADMINS, Entry.platform("platform_admin"))));

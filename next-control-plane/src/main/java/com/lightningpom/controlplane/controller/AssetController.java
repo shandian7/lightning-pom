@@ -81,9 +81,7 @@ public class AssetController {
             @RequestParam(name = "current", required = false) Integer current,
             @RequestParam(name = "size", required = false) Integer size,
             @RequestParam(name = "q", required = false) String query) {
-        return listAssets
-                .page(caller, query, PageRequest.of(current, size))
-                .map(AssetView::of);
+        return listAssets.page(caller, query, PageRequest.of(current, size)).map(AssetView::of);
     }
 
     @GetMapping(path = "/{id}")

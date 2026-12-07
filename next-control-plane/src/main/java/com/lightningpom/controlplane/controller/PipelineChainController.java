@@ -40,8 +40,7 @@ public class PipelineChainController {
     private final PipelineStore definitions;
     private final Clock clock;
 
-    public PipelineChainController(
-            ManagePipelineChainsUseCase chains, PipelineStore definitions, Clock clock) {
+    public PipelineChainController(ManagePipelineChainsUseCase chains, PipelineStore definitions, Clock clock) {
         this.chains = chains;
         this.definitions = definitions;
         this.clock = clock;
@@ -155,7 +154,8 @@ public class PipelineChainController {
      * authorized projection rather than from a lookup here.
      */
     private String downstreamPipelineName(UUID reader, PipelineChainEvent event) {
-        return definitions.findDefinition(reader, event.downstreamDefinitionId())
+        return definitions
+                .findDefinition(reader, event.downstreamDefinitionId())
                 .map(PipelineDefinition::name)
                 .orElse(null);
     }

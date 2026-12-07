@@ -67,8 +67,12 @@ class BundleSizeInventoryTest {
      * selectors and their per-domain wrappers became lazy chunks, the enum vocabulary joined both
      * catalogues, and the created-by/updated-by columns render through IdentifierText. The vendor chunks are
      * unchanged and the largest chunk is still the antd-vendor pair, at 428,443 bytes.
+     *
+     * <p>3,250,000 -> 3,350,000 on 2026-12-07: measured 3,281,240 after the lazy AI chat/model-settings screen
+     * and its SSE client. The growth sits in AiScreen and shared API/i18n data; vendor chunks are unchanged
+     * and the largest chunk remains the 428,443-byte antd-vendor pair.
      */
-    private static final long JS_CEILING = 3_250_000L;
+    private static final long JS_CEILING = 3_350_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before
@@ -98,8 +102,12 @@ class BundleSizeInventoryTest {
      * panel, the orbital backdrop layers, the tenant line and its indicator chips, the switcher's search
      * states and the self-serve door dimming all ride that same one-time download, and the hand-drawn
      * isometric scene added no asset of its own. Still three sheets; no new CSS chunk appeared.
+     *
+     * <p>45,500 -> 48,000 on 2026-12-07: measured 47,688 bytes after the lazy AI chat/model-settings screen
+     * and its provider/model table joined the same one-time shell download. The split is still three sheets
+     * (index, terminal panel, shell); no new CSS chunk appeared.
      */
-    private static final long CSS_CEILING = 45_500L;
+    private static final long CSS_CEILING = 48_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

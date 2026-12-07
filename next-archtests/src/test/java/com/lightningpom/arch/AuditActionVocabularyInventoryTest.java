@@ -93,6 +93,22 @@ class AuditActionVocabularyInventoryTest {
                 "ai.invoke",
                 "AiService - one model completion was charged to the tenant; the detail names the model, host,"
                         + " status, character count and duration, never the prompt or the key");
+        String aiAdministration =
+                "AiCatalogService - AI catalog administration; details name provider/model ids and outcome only,"
+                        + " never an API key, temporary test key, prompt or message body";
+        VOCABULARY.put("ai.provider.create", aiAdministration);
+        VOCABULARY.put("ai.provider.update", aiAdministration);
+        VOCABULARY.put("ai.provider.delete", aiAdministration);
+        VOCABULARY.put("ai.model.create", aiAdministration);
+        VOCABULARY.put("ai.model.update", aiAdministration);
+        VOCABULARY.put("ai.model.delete", aiAdministration);
+        VOCABULARY.put("ai.credential.put", aiAdministration);
+        VOCABULARY.put("ai.credential.delete", aiAdministration);
+        VOCABULARY.put(
+                "ai.provider.check",
+                "AiService - one temporary provider credential was checked before a tenant saved it; the detail"
+                        + " names the provider and the outcome, never the key");
+        VOCABULARY.put("ai.model.preference", aiAdministration);
         VOCABULARY.put(
                 "mcp.call",
                 "McpToolRegistry - one read-only MCP tool was called; the actor names the client and the detail"

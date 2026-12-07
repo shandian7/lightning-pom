@@ -255,6 +255,16 @@ public final class RoleBasedAuthorizer {
      */
     public static void require(Principal caller, Action action, TenantId resourceTenant) {
         PermissionSnapshot effective = PermissionContext.current();
+        if (Action.platformOnly().contains(action)) {
+            // Platform actions are installation-wide and are never granted to a tenant role. The account's
+            // platform-administrator flag is the whole authorization; a tenant grant for one of these actions
+            // must not become a second, accidental way in. Returning before the tenant check is deliberate:
+            // the action does not belong to any tenant.
+            if (effective == null || !effective.platformAdmin()) {
+                throw new AuthorizationException("principal " + caller.id() + " may not " + action);
+            }
+            return;
+        }
         if (effective != null) {
             if (!effective.allows(action)) {
                 throw new AuthorizationException("principal " + caller.id() + " may not " + action);

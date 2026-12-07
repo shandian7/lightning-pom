@@ -109,6 +109,7 @@ describe('AI model settings permissions', () => {
   it('keeps a regular member read-only and never renders a key value', async () => {
     renderModels(false, false);
     expect(await screen.findByText('Chat Large')).toBeTruthy();
+    expect(screen.getByText('https://api.example.com/v1')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '新增厂商' })).toBeNull();
     expect(screen.queryByRole('button', { name: '新增模型' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'API Key' })).toBeNull();

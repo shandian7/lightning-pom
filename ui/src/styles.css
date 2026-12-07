@@ -2656,8 +2656,82 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   line-height: 1.65;
 }
 
-.lp-ai-text {
-  white-space: pre-wrap;
+.lp-ai-markdown {
+  min-width: 0;
+}
+
+.lp-ai-markdown > :first-child {
+  margin-top: 0;
+}
+
+.lp-ai-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.lp-ai-markdown-paragraph {
+  margin: 0 0 var(--lp-space-2);
+}
+
+.lp-ai-markdown-heading {
+  margin: var(--lp-space-3) 0 var(--lp-space-2);
+  font-size: var(--lp-font-lg);
+  line-height: 1.4;
+}
+
+.lp-ai-markdown-heading:first-child {
+  margin-top: 0;
+}
+
+.lp-ai-markdown-list {
+  margin: 0 0 var(--lp-space-2);
+  padding-left: 1.4em;
+}
+
+.lp-ai-markdown-list li {
+  margin: 0.15em 0;
+}
+
+.lp-ai-markdown-quote {
+  margin: 0 0 var(--lp-space-2);
+  padding-left: var(--lp-space-3);
+  border-left: 3px solid var(--lp-line);
+  color: var(--lp-ink-2);
+}
+
+.lp-ai-markdown-table {
+  width: 100%;
+  margin: 0 0 var(--lp-space-2);
+  border-collapse: collapse;
+}
+
+.lp-ai-markdown-table th,
+.lp-ai-markdown-table td {
+  padding: var(--lp-space-1) var(--lp-space-2);
+  border: 1px solid var(--lp-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.lp-ai-markdown-table th {
+  background: var(--lp-field);
+}
+
+.lp-ai-markdown-rule {
+  margin: var(--lp-space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--lp-line);
+}
+
+.lp-ai-markdown a {
+  color: var(--lp-accent);
+}
+
+.lp-ai-inline-code {
+  padding: 0.1em 0.3em;
+  background: var(--lp-field);
+  border-radius: var(--lp-radius-sm);
+  font-family: var(--lp-font-mono);
+  font-size: 0.92em;
 }
 
 .lp-ai-code {

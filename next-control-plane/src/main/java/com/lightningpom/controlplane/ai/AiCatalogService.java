@@ -13,7 +13,6 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
-import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -180,7 +179,7 @@ public final class AiCatalogService {
     }
 
     public Provider createProvider(Principal caller, Provider input) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         validateProvider(input, true);
         Instant now = clock.instant();
         Provider provider = new Provider(
@@ -204,7 +203,7 @@ public final class AiCatalogService {
     }
 
     public Provider updateProvider(Principal caller, UUID id, Provider input) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         Provider previous = store.findProvider(id).orElseThrow(() -> new AiCatalogException("no such AI provider"));
         validateProvider(input, false);
         for (String capability : previous.capabilities()) {
@@ -240,7 +239,7 @@ public final class AiCatalogService {
     }
 
     public void deleteProvider(Principal caller, UUID id) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         if (!store.deleteProvider(id)) {
             throw new AiCatalogException("no such AI provider");
         }
@@ -252,7 +251,7 @@ public final class AiCatalogService {
     }
 
     public void sortProviders(Principal caller, List<UUID> ids) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         List<Provider> all = store.listProviders();
         validateIds(ids, all.stream().map(Provider::id).toList(), "provider");
         store.updateProviderSort(ids);
@@ -376,7 +375,7 @@ public final class AiCatalogService {
     }
 
     public Model createModel(Principal caller, Model input) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         validateModel(input);
         Instant now = clock.instant();
         Model model = new Model(
@@ -401,7 +400,7 @@ public final class AiCatalogService {
     }
 
     public Model updateModel(Principal caller, UUID id, Model input) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         Model previous = store.findModel(id).orElseThrow(() -> new AiCatalogException("no such AI model"));
         validateModel(input);
         if (!previous.providerId().equals(input.providerId())
@@ -435,7 +434,7 @@ public final class AiCatalogService {
     }
 
     public void deleteModel(Principal caller, UUID id) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         if (!store.deleteModel(id)) {
             throw new AiCatalogException("no such AI model");
         }
@@ -443,7 +442,7 @@ public final class AiCatalogService {
     }
 
     public void sortModels(Principal caller, List<UUID> ids, UUID providerId) {
-        requirePlatformAdmin();
+        requirePlatformAdmin(caller);
         if (providerId == null) {
             throw new IllegalArgumentException("providerId is required when sorting models");
         }
@@ -621,10 +620,8 @@ public final class AiCatalogService {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_TENANT_AI_MODELS, caller.tenant());
     }
 
-    private void requirePlatformAdmin() {
-        if (!isPlatformAdmin()) {
-            throw new AuthorizationException("only a platform administrator may manage the AI catalog");
-        }
+    private void requirePlatformAdmin(Principal caller) {
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_AI_PROVIDERS, caller.tenant());
     }
 
     private static boolean isPlatformAdmin() {

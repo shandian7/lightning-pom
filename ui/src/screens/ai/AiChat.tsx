@@ -20,6 +20,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { FailureAlert, type Reporter } from '../../components/FailureAlert';
 import { escalatedFailure, shouldEscalate } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
+import { MarkdownContent } from './MarkdownContent';
 
 const DEFAULT_MODEL = '__default';
 type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error';
@@ -36,22 +37,6 @@ function shouldEscalateChat(failure: Failure): boolean {
 
 function newFailure(key: 'ai.stream.interrupted' | 'ai.stream.empty'): Failure {
   return { kind: 'unknown', code: null, message: { key } };
-}
-
-function plainTextWithCodeBlocks(content: string) {
-  const parts = content.split(/```(?:[^\n`]*)\n?([\s\S]*?)```/g);
-  return parts.map((part, index) => {
-    const key = `${index}-${part.slice(0, 24)}`;
-    return index % 2 === 1 ? (
-      <pre key={key} className="lp-ai-code">
-        <code>{part.replace(/\n$/, '')}</code>
-      </pre>
-    ) : (
-      <span key={key} className="lp-ai-text">
-        {part}
-      </span>
-    );
-  });
 }
 
 function StructuredAnswer(props: { content: string }) {
@@ -480,7 +465,7 @@ export function AiChat(props: {
                     message.status === 'done' ? (
                     <StructuredAnswer content={message.content} />
                   ) : (
-                    plainTextWithCodeBlocks(message.content)
+                    <MarkdownContent content={message.content} />
                   )}
                 </div>
               </article>

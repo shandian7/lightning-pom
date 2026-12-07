@@ -704,6 +704,12 @@ export function AiModels(props: {
                       {t('ai.models.credentialOwnerOnly')}
                     </Typography.Paragraph>
                   ) : null}
+                  <Flex vertical gap={4}>
+                    <Typography.Text type="secondary">{t('ai.models.baseUrl')}</Typography.Text>
+                    <Typography.Text code aria-label={t('ai.models.baseUrl')}>
+                      {selected.baseUrl}
+                    </Typography.Text>
+                  </Flex>
                   <Typography.Paragraph type="secondary">
                     {selected.hasCredential ? t('ai.models.hasKeyShort') : t('ai.models.noKey')}
                   </Typography.Paragraph>

@@ -21,6 +21,7 @@ body:
       options:
         - standalone (SQLite)
         - cluster (MySQL)
+        - cluster (PostgreSQL + pgvector)
         - other / not sure
     validations:
       required: true

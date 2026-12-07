@@ -1,7 +1,7 @@
 # 操作员 API 契约（前端进场用的那一份）
 > English rendering: `docs/API.en.md`. 两份写的是同一份契约；路由与错误码以代码为准，任何一边落后都以控制面的路由走查与 `UiContractFreshnessTest` 为准。
 
-**这份文件是什么**：把控制面对操作员暴露的每一个 HTTP 入口的形状一次写全，让前端不必读 Java 就能开工，也不必靠对话猜。**每一条都是当场从代码里读出来的**（`next-control-plane/src/main/java/com/lightningpom/controlplane/controller` 下共 64 个 `@RestController`：58 个操作员控制器 + 6 个机器/公开门（agent 注册、runner 注册、构建 WebHook 接收、构建令牌触发、脚本触发器接收、流水线 WebHook 接收）；同目录另有 `ApiExceptionHandler`、`DockerLogStreamPump` 两个非控制器类。机器那四条的路由也列在下面，再加上 Spring Security 注册的那条登出），不是设计意图的复述。**它没有新的守手**：路由集合由 `next-control-plane` 测试册里那条路由走查管着（改一条路由不改那份名单，构建会红），这份文件本身是给人读的，所以它会漂——漂的第一信号是那条走查红没红。
+**这份文件是什么**：把控制面对操作员暴露的每一个 HTTP 入口的形状一次写全，让前端不必读 Java 就能开工，也不必靠对话猜。**每一条都是当场从代码里读出来的**（`next-control-plane/src/main/java/com/lightningpom/controlplane/controller` 下共 69 个 `@RestController`：63 个操作员控制器 + 6 个机器/公开门（agent 注册、runner 注册、构建 WebHook 接收、构建令牌触发、脚本触发器接收、流水线 WebHook 接收）；同目录另有 12 个 `@RestControllerAdvice`（如 `ApiExceptionHandler`）与 6 个支持/记录类（如 `DockerLogStreamPump`、`CommandRunView`）。机器那六条门的路由也列在下面，再加上 Spring Security 注册的那条登出），不是设计意图的复述。**它没有新的守手**：路由集合由 `next-control-plane` 测试册里那条路由走查管着（改一条路由不改那份名单，构建会红），这份文件本身是给人读的，所以它会漂——漂的第一信号是那条走查红没红。
 
 **它不管什么**：Agent 的 WebSocket 机器协议、内部实现细节和监控采集链路；这些由协议测试、架构门禁和代码负责。
 
@@ -538,7 +538,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
 | `POST /api/v1/mcp` | `Authorization: Bearer lpmcp.<payload>.<sig>` + JSON-RPC 2.0：`initialize` / `ping` / `tools/list` / `tools/call` | 200 + JSON-RPC `result` 或 `error`；`Accept: text/event-stream` 时以 SSE `event: message` 返回同一文档 | Streamable HTTP。令牌自证租户、客户端 id、角色（OBSERVER/OPERATOR/OWNER）、`mcp:<clientId>` actor 与过期时间，HMAC 用 `CredentialKeyring` 活动密钥签名，CSRF 豁免；过滤器按 `mcp_client` 行比对 SHA-256 与角色，撤销下一请求即 401。`initialize` 返回 `Mcp-Session-Id`（30 分钟，绑定租户+客户端），后续请求必须携带；本端点不提供 GET 服务端推送流。校验失败 401 `MCP_TOKEN_REFUSED`。令牌由 `POST /api/v1/mcp-clients` 注册签发，过期、轮换密钥或撤销行都会失效。 |
-| `initialize` 结果 | — | `{protocolVersion:"2025-06-18", capabilities:{tools:{listChanged:false}}, serverInfo:{name:"lightningpom",version:"0.2.2"}}` | 客户端据此只调用本服务器声明的工具能力。 |
+| `initialize` 结果 | — | `{protocolVersion:"2025-06-18", capabilities:{tools:{listChanged:false}}, serverInfo:{name:"lightningpom",version:"0.3.0"}}` | 客户端据此只调用本服务器声明的工具能力。`version` 由 `InstalledVersion` 从运行中的安装解析；`0.3.0` 是当前发布值。 |
 | `tools/list` 结果 | — | `{tools:[{name, description, inputSchema}]}` | 共 20 个工具。**只读 12 个**：`list_assets` / `get_asset_detail` / `list_scripts` / `get_script` / `list_pipelines` / `get_pipeline_run` / `tail_stage_log` / `tail_service_log` / `list_services` / `docker_list` / `node_metrics` / `query_audit`。**受控写 5 个**：`dispatch_command` / `write_file` / `run_pipeline` / `cancel_pipeline` / `start_build`。**破坏性 3 个**：`docker_exec` / `service_action` / `release_publish`。每个 schema 都是 strict（`required` 齐备、`additionalProperties=false`）。 |
 | `tools/call` 结果 | `{name, arguments}` | `{content:[{type:"text",text:"<JSON>"}], isError:false}` | 每次调用委托既有 use case，沿用其授权与行范围。只读工具直接执行；写/破坏性工具必须两步：先以 `confirm=false` 调用拿 `confirmationToken`（2 分钟、绑定工具+参数+客户端），再以 `confirm=true` + token 执行。`dispatch_command` 经 `CommandSpecFactory` → `DispatchCommandUseCase`，shadow/enforce 原样生效；`write_file` 只接受注册 root 下的相对路径。每次调用（含预览）写审计 `mcp.call`，detail 记工具名、状态、类别（read/write/destructive）与耗时；不记文件内容、环境变量值或密钥。 |
 

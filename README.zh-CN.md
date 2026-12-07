@@ -20,6 +20,9 @@ React + Ant Design 前端。
 - **runner** — 独立构建执行面，有自己的身份，复用 agent 会话协议做 Git/SVN 拉码与容器构建。
 - **控制台** — React + Ant Design，同源部署，构建产物随可执行 jar 出厂。
 - **账号与访问** — MFA、OIDC、邀请制、角色与租户范围。
+- **AI、MCP 与知识库** — 平台 AI provider 目录与租户凭据/选用、OpenAI 兼容的流式
+  聊天与 embeddings、出站模型白名单；MCP 服务端提供只读/受控写/破坏性工具与客户端
+  注册撤销；pgvector 支撑的向量、全文与混合检索知识库。
 - **运维** — 脚本与命令模板、在线文件管理、Docker/Swarm、在线构建、agent 签名自升级、
   分发发布与回滚、告警、监控与历史、备份、证书与升级预检。
 
@@ -58,7 +61,7 @@ CDN 图片导出不可用时，仍可离线导出静态 SVG。
 ## 环境要求
 
 - **JDK 25**：根 `pom.xml` 的 enforcer 把 JDK 钉在 `[25,26)`，编译器用 `release=25`。
-- **Maven 3.9+**：用仓库自带 wrapper（`./mvnw`，Maven 3.9.11）。wrapper 不选 JDK，
+- **Maven 3.9+**：用仓库自带 wrapper（`./mvnw`，Maven 3.9.16）。wrapper 不选 JDK，
   `JAVA_HOME` 仍需指向 JDK 25。
 - **Node 22** 与 **pnpm 12.21.0**：控制台构建（`ui/package.json` 的 `engines.node` 为
   `>=20.19`，两份 CI 钉 pnpm 12.21.0）。
@@ -81,7 +84,8 @@ LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的随机口令' 
   java -jar next-control-plane/target/next-control-plane-0.3.0-exec.jar --server.port=18081
 ```
 
-本地开发可用 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=false` 免掉二次验证。数据库默认
+本地开发默认不需要二次验证：只有账号主动登记并确认验证器后，登录才要求六位码；只有
+部署策略要求时才显式设置 `LIGHTNINGPOM_MFA_ENFORCE_REQUIRED_ROLES=true`。数据库默认
 落在仓库根 `lightningpom.db`（可用 `LIGHTNINGPOM_DB` 覆盖）；standalone 首次启动会在库旁
 生成 `asset-credential.key`（0600）。
 
@@ -109,7 +113,8 @@ docker compose up -d --build
 spool），替换容器不会丢数据。
 
 `LIGHTNINGPOM_ADMIN_PASSWORD` 只在用户表为空时生效。想一开始就用自己选的口令，在第一次
-`up` 之前改好 `.env`，并把 `LIGHTNINGPOM_REQUIRE_PASSWORD_CHANGE` 设为 `false`。Docker
+`up` 之前改好 `.env`，并把
+`LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE` 设为 `false`。Docker
 不会重新构建控制台：改过 `ui/` 源码后，先执行 `pnpm build`，再 `docker compose up --build`。
 
 ## 构建与测试
@@ -124,10 +129,12 @@ spool），替换容器不会丢数据。
 # 控制台四件套
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# 真引擎门（MySQL 26 / PostgreSQL 17+pgvector / 无头 Chrome / 运维提供的 Nacos）
+# 真引擎门（MySQL 26 / PostgreSQL 17+pgvector / 无头 Chrome / 真实 Docker 与 SVN / 运维提供的 Nacos）
 bash tools/real-engines.sh mysql
 bash tools/real-engines.sh postgres
 bash tools/real-engines.sh browser
+bash tools/real-engines.sh docker
+bash tools/real-engines.sh svn
 bash tools/real-engines.sh nacos
 ```
 

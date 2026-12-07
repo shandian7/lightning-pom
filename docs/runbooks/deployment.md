@@ -10,7 +10,7 @@
 
 | 组件 | 监听端口 | 出站连接 | 进程模型 |
 | --- | --- | --- | --- |
-| 控制面 `next-control-plane` | `18081`（`SERVER_PORT`） | 无（仅 Nacos 配置导入） | 单进程，多实例共享 MySQL |
+| 控制面 `next-control-plane` | `18081`（`SERVER_PORT`） | 可选：OIDC / SMTP / Webhook / S3 / AI provider / Nacos（仅配置导入） | 单进程，多实例共享 MySQL 或 PostgreSQL |
 | runner `next-runner` | **无** | `wss://<控制面>/api/v1/agent/session` | 单进程，**同时只跑一个构建** |
 | agent `next-agent` | 视配置 | 同上 | 单进程 |
 
@@ -142,7 +142,17 @@ docker compose ps             # healthcheck 走 /actuator/health
 `Dockerfile` 运行期把可写路径固定为 `/data/{logs,backups,spool}`，`/app` 只读。若用 bind mount 而非命名卷，
 把宿主机目录 `chown 10001:10001`（镜像内固定 uid/gid）。
 
-集群形态可以用镜像滚动替代目录切换，但升级执行器的契约不变（见[升级与回滚](upgrade-rollback.md) §6）。
+本机试用 PostgreSQL 时可带 `pg` profile 起一个带 pgvector 的库，再把控制面指过去：
+
+```bash
+docker compose --profile pg up -d postgres
+# 控制面环境里设置：
+#   LIGHTNINGPOM_DB=jdbc:postgresql://127.0.0.1:5432/lightningpom
+#   LIGHTNINGPOM_DB_DRIVER=org.postgresql.Driver
+```
+
+该 profile 默认不启动，普通 `docker compose up` 仍是 standalone/SQLite。集群形态可以用镜像滚动替代目录切换，
+但升级执行器的契约不变（见[升级与回滚](upgrade-rollback.md) §6）。
 
 ## 4. 形态 C：反向代理与 TLS
 
@@ -205,6 +215,9 @@ console.example.com {
 | `run/` | pid、`upgrade-result.json` | 无需 |
 | `releases/` + `current` | 版本目录与文本指针 | 无需（回滚依赖它，别清） |
 
+cluster 形态没有本地 `lightningpom.db`：状态在 MySQL 或 PostgreSQL 里，备份走
+[MySQL / PostgreSQL 备份](mysql-backup.md)；`releases/`、`current` 与 `run/` 的恢复责任不变。
+
 密钥类环境变量（32 字节 Base64，`openssl rand -base64 32`）：`LIGHTNINGPOM_ASSET_CREDENTIAL_KEY`
 （standalone 可留空，首启在库旁生成）、`LIGHTNINGPOM_MFA_KEY`、`LIGHTNINGPOM_SYSTEM_BACKUP_KEY`、
 `LIGHTNINGPOM_SYSTEM_CERTIFICATE_KEY`。cluster 形态**必须**显式设置 asset key（各实例要能解开同一批行）。
@@ -237,5 +250,7 @@ curl -fsS https://console.example.com/actuator/prometheus \
 - 平台不做热恢复：恢复接口只解到 staging，必须停机替换库文件（见[备份与恢复](backup-restore.md)）。
 - 备份没有定时/保留/对象存储之外的下载上传 UI；S3 镜像是可选增强。
 - SQLite 形态只有一条 Hikari 连接（审计链要求单写者），**不要**把它当多写集群用；要多实例请切 cluster
-  （MySQL）。
+  （MySQL 或 PostgreSQL）。
+- cluster 的数据库由 `LIGHTNINGPOM_DB` 选择：`jdbc:mysql://…` 或 `jdbc:postgresql://…`；后者还要把
+  `LIGHTNINGPOM_DB_DRIVER` 设为 `org.postgresql.Driver`，并安装 pgvector 扩展（知识库检索用）。
 - runner 的 `attemptTimeout` 默认 15s，超时构建以 `TIMED_OUT` 结束并可按 stage 的 retry 策略重试。

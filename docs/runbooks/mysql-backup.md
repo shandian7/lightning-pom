@@ -1,6 +1,6 @@
-# Runbook：MySQL 备份（集群形态的升级前置）
+# Runbook：MySQL / PostgreSQL 备份（集群形态的升级前置）
 
-**适用**：集群形态（MySQL）的运维，**升级前**必须做的那份备份。
+**适用**：集群形态（MySQL 或 PostgreSQL）的运维，**升级前**必须做的那份备份。
 **不适用**：单机 SQLite（那由平台自己的备份表负责，见 `docs/runbooks/backup-restore.md`）。
 
 ## 1. 为什么需要它
@@ -100,3 +100,32 @@ gunzip -c /var/backups/lightningpom/mysql-20261121T041500Z.sql.gz | mysql --defa
 - schema dump 去除 MySQL 自动省略的继承字符集声明后逐字相同；原始文本 checksum 不应直接比较，因为目标库会省略与库默认字符集相同的 `CHARACTER SET utf8mb4`。
 
 该记录证明备份/恢复链路可用，不替代生产维护窗口中的真实恢复演练。
+
+## 8. PostgreSQL 集群形态
+
+PostgreSQL 的升级前置备份走同一个 `lightningpom.upgrade.backup-command` 契约，只是把 dump 命令换成
+`pg_dump`。凭据放在 `PGPASSFILE`（权限 `0600`）里，不要写进命令行：
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+OUT="${PG_BACKUP_DIR:-/var/backups/lightningpom}/postgres-${STAMP}.dump"
+mkdir -p "$(dirname "$OUT")"
+
+PGPASSFILE=/etc/lightningpom/pgpass pg_dump \
+  --format=custom \
+  --no-owner --no-privileges \
+  --dbname="postgresql://lightningpom_backup@127.0.0.1:5432/lightningpom_cluster" \
+  --file="$OUT"
+
+test -s "$OUT"
+echo "$OUT"
+```
+
+- `--format=custom` 让 `pg_restore` 可以选择性恢复，也保留压缩；脚本最后一行仍必须打印产物路径。
+- 恢复是 `pg_restore --clean --if-exists --dbname=… "$OUT"`，同样必须先停平台。
+- 目标库要先有 pgvector 扩展（`CREATE EXTENSION IF NOT EXISTS vector`）；`pg_dump` 带的是扩展声明，
+  不会替你安装系统包。
+- 与 MySQL 一样，这份 dump 只含数据库；`releases/`、`current` 指针与 `run/upgrade-result.json` 要按
+  [升级与回滚](upgrade-rollback.md)单独恢复。

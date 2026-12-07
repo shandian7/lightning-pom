@@ -2098,7 +2098,7 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   border-bottom: 1px solid var(--lp-line);
 }
 
-/* This head is the gate's page title, not one card title among thirteen screens, so it sits one step
+/* This head is the gate's page title, not one card title among fourteen screens, so it sits one step
    above the 14px card title and keeps the display face. */
 .lp-gate .ant-card .ant-card-head-title {
   color: var(--lp-ink);

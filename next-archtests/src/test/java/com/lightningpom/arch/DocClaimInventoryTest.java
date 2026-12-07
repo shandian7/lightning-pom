@@ -54,6 +54,7 @@ class DocClaimInventoryTest {
         out.put("Builds and repositories", List.of("/api/v1/build-configs", "/api/v1/git-repositories"));
         out.put("Release and distribution", List.of("/api/v1/build-releases"));
         out.put("Pipelines", List.of("/api/v1/pipelines"));
+        out.put("AI, MCP and knowledge base", List.of("/api/v1/ai", "/api/v1/mcp", "/api/v1/kb"));
         out.put("Services and monitoring", List.of("/api/v1/services", "/api/v1/alert-rules"));
         out.put("System operations", List.of("/api/v1/system", "/api/v1/updates"));
         return out;

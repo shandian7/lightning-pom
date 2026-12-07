@@ -1,6 +1,6 @@
 <svg viewBox="0 0 1200 680" role="img" aria-labelledby="overview-title overview-desc" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono, SFMono-Regular, Consolas, monospace">
   <title id="overview-title">LightningPom 高层架构</title>
-  <desc id="overview-desc">操作员通过同源控制台访问控制面；控制面通过 WSS 会话连接 Agent 和独立 Runner，并访问 SQLite 或 MySQL；底部是共享协议与核心模块。</desc>
+  <desc id="overview-desc">操作员通过同源控制台访问控制面；控制面通过 WSS 会话连接 Agent 和独立 Runner，并提供 AI、MCP 与知识库，访问 SQLite、MySQL 或 PostgreSQL；底部是共享协议与核心模块。</desc>
   <defs>
     <marker id="arrow-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee"/></marker>
     <marker id="arrow-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#34d399"/></marker>
@@ -51,7 +51,7 @@
   <rect x="495" y="215" width="370" height="95" rx="7" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
   <text x="680" y="244" fill="white" font-size="20" font-weight="600" text-anchor="middle">Application &amp; session hub</text>
   <text x="680" y="271" fill="#94a3b8" font-size="16" text-anchor="middle">HTTP API · WebSocket · scheduling</text>
-  <text x="680" y="295" fill="#94a3b8" font-size="16" text-anchor="middle">audit · alerts · orchestration</text>
+  <text x="680" y="295" fill="#94a3b8" font-size="16" text-anchor="middle">audit · alerts · AI / MCP / KB</text>
 
   <rect x="495" y="335" width="370" height="55" rx="7" fill="#0f172a"/>
   <rect x="495" y="335" width="370" height="55" rx="7" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
@@ -62,8 +62,8 @@
   <rect x="940" y="90" width="230" height="150" rx="8" fill="#0f172a"/>
   <rect x="940" y="90" width="230" height="150" rx="8" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
   <text x="1055" y="121" fill="white" font-size="20" font-weight="600" text-anchor="middle">Persistence</text>
-  <text x="1055" y="151" fill="white" font-size="18" font-weight="600" text-anchor="middle">SQLite / MySQL</text>
-  <text x="1055" y="180" fill="#94a3b8" font-size="16" text-anchor="middle">standalone / cluster</text>
+  <text x="1055" y="151" fill="white" font-size="13" font-weight="600" text-anchor="middle">SQLite / MySQL / PostgreSQL</text>
+  <text x="1055" y="180" fill="#94a3b8" font-size="12" text-anchor="middle">standalone / cluster · pgvector</text>
   <text x="1055" y="207" fill="#94a3b8" font-size="15" text-anchor="middle">spool · releases · backups</text>
   <text x="1055" y="229" fill="#94a3b8" font-size="15" text-anchor="middle">keys · local state</text>
 

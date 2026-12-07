@@ -110,13 +110,13 @@
           <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="导出架构图" aria-label="导出架构图">⋯</button>
         </div>
       </div>
-      <p class="subtitle">自托管运维平台 · 控制面、节点 agent、独立构建 runner 与同源控制台的真实运行拓扑</p>
+      <p class="subtitle">自托管运维平台 · 控制面、节点 agent、独立构建 runner、同源控制台与 AI/MCP 能力面的真实运行拓扑</p>
     </div>
 
     <div class="diagram-container">
       <svg viewBox="0 0 1440 1220" role="img" aria-labelledby="architecture-title architecture-desc" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono, SFMono-Regular, Consolas, monospace">
         <title id="architecture-title">LightningPom 系统架构</title>
-        <desc id="architecture-desc">操作员通过同源 React 控制台访问 Spring Boot 控制面；控制面通过 WSS 会话连接节点 agent 和独立 runner；数据层支持 SQLite 或 MySQL；底部展示模块依赖方向。</desc>
+        <desc id="architecture-desc">操作员通过同源 React 控制台访问 Spring Boot 控制面；控制面通过 WSS 会话连接节点 agent 和独立 runner；控制面还提供 AI provider、MCP 工具面与知识库；数据层支持 SQLite、MySQL 或 PostgreSQL；底部展示模块依赖方向。</desc>
         <defs>
           <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
             <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
@@ -211,8 +211,8 @@
         <rect x="455" y="220" width="275" height="135" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
         <text x="592" y="246" fill="white" font-size="12" font-weight="600" text-anchor="middle">HTTP API + application</text>
         <text x="592" y="267" fill="#34d399" font-size="8" text-anchor="middle">next-control-plane</text>
-        <text x="592" y="287" fill="#94a3b8" font-size="9" text-anchor="middle">controllers · use-case orchestration</text>
-        <text x="592" y="305" fill="#94a3b8" font-size="9" text-anchor="middle">scheduling · audit · alerting</text>
+        <text x="592" y="287" fill="#94a3b8" font-size="9" text-anchor="middle">controllers · use-case orchestration · MCP</text>
+        <text x="592" y="305" fill="#94a3b8" font-size="9" text-anchor="middle">scheduling · audit · alerting · AI</text>
         <text x="592" y="326" fill="#94a3b8" font-size="8" text-anchor="middle">REST · terminal WebSocket · actuator</text>
         <text x="592" y="342" fill="#94a3b8" font-size="8" text-anchor="middle">console static shell</text>
 
@@ -244,8 +244,8 @@
         <text x="1270" y="130" fill="white" font-size="12" font-weight="600" text-anchor="middle">Persistence / 持久化</text>
         <text x="1270" y="155" fill="white" font-size="10" font-weight="600" text-anchor="middle">SQLite · standalone</text>
         <text x="1270" y="173" fill="#94a3b8" font-size="8" text-anchor="middle">WAL · single writer · no middleware</text>
-        <text x="1270" y="200" fill="white" font-size="10" font-weight="600" text-anchor="middle">MySQL · cluster</text>
-        <text x="1270" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">shared rows + JDBC session</text>
+        <text x="1270" y="200" fill="white" font-size="10" font-weight="600" text-anchor="middle">MySQL / PostgreSQL · cluster</text>
+        <text x="1270" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">shared rows + JDBC session · pgvector KB</text>
         <text x="1270" y="245" fill="white" font-size="10" font-weight="600" text-anchor="middle">Local disk</text>
         <text x="1270" y="263" fill="#94a3b8" font-size="8" text-anchor="middle">spool · releases · backups · key</text>
 
@@ -368,7 +368,7 @@
         <div class="card-header"><div class="card-dot violet"></div><h3>交付形态</h3></div>
         <ul>
           <li>standalone：SQLite，无外部中间件。</li>
-          <li>cluster：MySQL、共享 JDBC Session、可选 Nacos。</li>
+          <li>cluster：MySQL 或 PostgreSQL（pgvector）、共享 JDBC Session、可选 Nacos。</li>
           <li>next-dist 输出控制面 / Agent / Runner 归档。</li>
           <li>源码真相：<a href="../pom.xml">pom.xml</a> 与 <a href="../next-control-plane/src/main/resources/application-cluster.yml">cluster 配置</a>。</li>
         </ul>
@@ -380,6 +380,15 @@
           <li>角色与租户双重收口，用例层默认拒绝。</li>
           <li>append-only 哈希链审计与签名升级。</li>
           <li>边界由 <a href="../next-archtests/src/test/java/com/lightningpom/arch/ArchitectureTest.java">ArchitectureTest</a> 持续校验。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-dot emerald"></div><h3>AI 与知识库</h3></div>
+        <ul>
+          <li>平台 AI provider 目录、租户凭据与模型选用。</li>
+          <li>OpenAI 兼容流式聊天与 embeddings，出站模型白名单。</li>
+          <li>MCP 工具面与客户端注册、令牌撤销。</li>
+          <li>pgvector 向量 / 全文 / 混合检索。</li>
         </ul>
       </div>
     </div>

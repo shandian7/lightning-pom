@@ -87,5 +87,5 @@ WHERE tenant_id = ? AND rollback_id = ? ORDER BY target_id;
 
 - 不做目录整体快照、不做整机回滚、不做自动回滚/自动重试。
 - 不撤回已执行的命令；取消不 abort 当前传输；回滚不删除已成功发布的其他目标文件。
-- 不替运维做 MySQL 备份；spool 的容量与共享存储由部署负责。
+- 不替运维做 MySQL / PostgreSQL 备份；spool 的容量与共享存储由部署负责。
 - 批量不做 ad-hoc argv、不做批次级“全部成功才提交”、不把密钥明文存进批次行。

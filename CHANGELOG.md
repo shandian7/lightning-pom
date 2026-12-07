@@ -6,6 +6,35 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+### Added
+
+- An AI capability set: a platform provider catalogue with per-tenant credentials and selection, OpenAI-compatible streaming chat and embeddings, console screens for providers/credentials/preferences, an outbound model allowlist, and audit accounting.
+- The MCP tool surface: read/write tools behind a client registry with revocation, a management page, a stdio bridge, and a tenant+client-bound `Mcp-Session-Id` (30 minutes) with SSE responses.
+- A RAG knowledge base on pgvector: vector, full-text and hybrid retrieval with a benchmark.
+- PostgreSQL as a first-class third dialect beside SQLite and MySQL: terminal schema baseline (102 tables, 282 indexes, 75 foreign keys), vendor-branched stores, a compose `pg` profile on pgvector, and dialect gates.
+- Cross-tenant invite codes for grants and template shares: one side mints an opaque code, the other pastes it, previews what accepting means, and confirms; only a SHA-256 of the code is stored and it is shown once.
+- Tenant lifecycle hardening: a server-owned login directory (reserved STANDALONE entry plus ACTIVE non-HIDDEN tenants), self-serve switch and ceiling, PUBLIC/HIDDEN visibility, session termination when a tenant is suspended, and a tenant name search.
+- Console UX programme phases one to four: entity selectors replace raw-id inputs on the eight P0 forms, readable names in list views, enum vocabularies, a UserDirectory read that resolves actor ids in one page, and a `q` search across agents, scripts, build configs, channels, assets and platform tenants.
+
+### Changed
+
+- Metric history retention windows are judged by the window's end (`to`) rather than its start, so a window exactly one retention period old no longer drifts into rejection while in flight.
+- Toolchain plugins bumped (Spotless, maven-assembly, dependency-check, Pitest).
+
+### Fixed
+
+- Disabled AI providers are hidden from tenant owners; the full catalogue including disabled rows remains a platform-administrator view.
+- Two pre-existing architecture-test baseline mismatches repaired (console CSS ceiling, quality-baseline bundle figures).
+- Nine Biome formatting violations that failed `pnpm check`.
+
+### Security
+
+- The MCP endpoint joins the password-rotation and MFA-enrolment guard exemptions: an MCP client is a bearer-token machine principal with no password or factor.
+- Invite redemption is a single conditional update that files the grant or share atomically; same-tenant redemption is refused, both tenants are audited, preview and redeem are rate limited per user and tenant, and no route enumerates another tenant's names from an arbitrary id.
+- The permission snapshot cache is keyed on `tenant_member_rbac.version`, bumped in-transaction by membership, role and platform-admin writes.
+
 ## [0.2.2] - 2026-12-04
 
 ### Fixed

@@ -26,6 +26,10 @@ from the control plane itself.
 - **Console** — React + Ant Design, served same-origin from the control plane; the built
   assets ship inside the executable jar.
 - **Accounts & access** — MFA, OIDC, invite-only enrollment, role and tenant scoping.
+- **AI, MCP and knowledge base** — a platform AI provider catalogue with per-tenant
+  credentials and model selection, OpenAI-compatible streaming chat and embeddings, and
+  an outbound model allowlist; an MCP server with read/write/destructive tools plus client
+  registration and revocation; pgvector-backed vector, full-text and hybrid retrieval.
 - **Operations** — scripts and command templates, online file management, Docker/Swarm,
   online builds, signed agent self-upgrade, distribution release and rollback, alerting,
   monitoring and history, backups, certificates and upgrade pre-flight checks.
@@ -65,7 +69,7 @@ SVG/PNG/PDF. The static SVG export remains available when the CDN-backed image e
 ## Requirements
 
 - **JDK 25** — the root POM's enforcer pins `[25,26)`; the compiler uses `release=25`.
-- **Maven 3.9+** — use the bundled wrapper (`./mvnw`, Maven 3.9.11). The wrapper does not
+- **Maven 3.9+** — use the bundled wrapper (`./mvnw`, Maven 3.9.16). The wrapper does not
   select a JDK, so `JAVA_HOME` must point at JDK 25.
 - **Node 22** and **pnpm 12.21.0** for the console (`ui/package.json` declares
   `engines.node >= 20.19`; the CI pipelines pin pnpm 12.21.0).
@@ -120,7 +124,7 @@ spool), so replacing the container does not lose it.
 
 `LIGHTNINGPOM_ADMIN_PASSWORD` is read only while the user table is empty. To start with a
 secret of your own instead, set it in `.env` before the first `up` and set
-`LIGHTNINGPOM_REQUIRE_PASSWORD_CHANGE=false`. Docker does not rebuild the console: run
+`LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE=false`. Docker does not rebuild the console: run
 `pnpm build` in `ui/` before `docker compose up --build` when its sources changed.
 
 ## Build and test
@@ -135,10 +139,12 @@ secret of your own instead, set it in `.env` before the first `up` and set
 # Console gates
 cd ui && pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build
 
-# Real-engine gates (MySQL 26 / PostgreSQL 17+pgvector / headless Chrome / operator-owned Nacos)
+# Real-engine gates (MySQL 26 / PostgreSQL 17+pgvector / headless Chrome / live Docker and SVN / operator-owned Nacos)
 bash tools/real-engines.sh mysql
 bash tools/real-engines.sh postgres
 bash tools/real-engines.sh browser
+bash tools/real-engines.sh docker
+bash tools/real-engines.sh svn
 bash tools/real-engines.sh nacos
 ```
 

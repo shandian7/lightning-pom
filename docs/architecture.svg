@@ -1,6 +1,6 @@
 <svg viewBox="0 0 1440 1220" role="img" aria-labelledby="architecture-title architecture-desc" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono, SFMono-Regular, Consolas, monospace">
   <title id="architecture-title">LightningPom 系统架构</title>
-  <desc id="architecture-desc">操作员通过同源 React 控制台访问 Spring Boot 控制面；控制面通过 WSS 会话连接节点 agent 和独立 runner；数据层支持 SQLite 或 MySQL；底部展示模块依赖方向。</desc>
+  <desc id="architecture-desc">操作员通过同源 React 控制台访问 Spring Boot 控制面；控制面通过 WSS 会话连接节点 agent 和独立 runner；控制面还提供 AI provider、MCP 工具面与知识库；数据层支持 SQLite、MySQL 或 PostgreSQL；底部展示模块依赖方向。</desc>
   <defs>
     <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/></marker>
     <marker id="arrowhead-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee"/></marker>
@@ -70,8 +70,8 @@
   <rect x="455" y="220" width="275" height="135" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
   <text x="592" y="246" fill="white" font-size="12" font-weight="600" text-anchor="middle">HTTP API + application</text>
   <text x="592" y="267" fill="#34d399" font-size="8" text-anchor="middle">next-control-plane</text>
-  <text x="592" y="287" fill="#94a3b8" font-size="9" text-anchor="middle">controllers · use-case orchestration</text>
-  <text x="592" y="305" fill="#94a3b8" font-size="9" text-anchor="middle">scheduling · audit · alerting</text>
+  <text x="592" y="287" fill="#94a3b8" font-size="9" text-anchor="middle">controllers · use-case orchestration · MCP</text>
+  <text x="592" y="305" fill="#94a3b8" font-size="9" text-anchor="middle">scheduling · audit · alerting · AI</text>
   <text x="592" y="326" fill="#94a3b8" font-size="8" text-anchor="middle">REST · terminal WebSocket · actuator</text>
   <text x="592" y="342" fill="#94a3b8" font-size="8" text-anchor="middle">console static shell</text>
   <rect x="770" y="220" width="295" height="135" rx="6" fill="#0f172a"/>
@@ -100,8 +100,8 @@
   <text x="1270" y="130" fill="white" font-size="12" font-weight="600" text-anchor="middle">Persistence / 持久化</text>
   <text x="1270" y="155" fill="white" font-size="10" font-weight="600" text-anchor="middle">SQLite · standalone</text>
   <text x="1270" y="173" fill="#94a3b8" font-size="8" text-anchor="middle">WAL · single writer · no middleware</text>
-  <text x="1270" y="200" fill="white" font-size="10" font-weight="600" text-anchor="middle">MySQL · cluster</text>
-  <text x="1270" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">shared rows + JDBC session</text>
+  <text x="1270" y="200" fill="white" font-size="10" font-weight="600" text-anchor="middle">MySQL / PostgreSQL · cluster</text>
+  <text x="1270" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">shared rows + JDBC session · pgvector KB</text>
   <text x="1270" y="245" fill="white" font-size="10" font-weight="600" text-anchor="middle">Local disk</text>
   <text x="1270" y="263" fill="#94a3b8" font-size="8" text-anchor="middle">spool · releases · backups · key</text>
   <rect x="1155" y="330" width="230" height="140" rx="6" fill="#0f172a"/>

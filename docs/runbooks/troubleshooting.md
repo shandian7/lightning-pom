@@ -67,7 +67,7 @@
 
 | 症状 | 排查 | 处置 |
 | --- | --- | --- |
-| 写入报 `SQLITE_BUSY` | `busy_timeout`（默认 5000ms）内未拿到锁 | 降低并发大事务；持续发生说明该切 MySQL（单写者是设计约束） |
+| 写入报 `SQLITE_BUSY` | `busy_timeout`（默认 5000ms）内未拿到锁 | 降低并发大事务；持续发生说明该切 MySQL 或 PostgreSQL（单写者是设计约束） |
 | 磁盘水位高 | `/data` 下 `artifacts/`、`backups/`、`spool/`、WAL 谁最大 | 制品受构建 `retentionDays`（1–365 天）约束；**备份没有自动清理**，按[容量规划](capacity-planning.md) §3 单独处理 |
 | 备份失败 | 备份目录可写性、`LIGHTNINGPOM_SYSTEM_BACKUP_KEY` | 见[备份与恢复](backup-restore.md) |
 

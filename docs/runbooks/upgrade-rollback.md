@@ -77,7 +77,7 @@ result 文件记录的 `previous` 版本、删除刚解包的 release 目录、�
 ## 6. Agent 会话与 cluster 迁移（V114–V116）
 
 - V114 把 agent 名称/公钥唯一性改为仅对活跃行生效，并规范化历史公钥。升级前必须停旧实例、备份数据库；存在活跃大小写重复 key 时迁移会失败，需人工确认身份后再继续。
-- V115 增加会话路由与 revocation epoch，V116 增加加密任务队列。所有 cluster 节点必须共享同一 MySQL 和 `CredentialKeyring`；keyring 不一致时任务解密失败并拒绝执行。
+- V115 增加会话路由与 revocation epoch，V116 增加加密任务队列。所有 cluster 节点必须共享同一 MySQL 或 PostgreSQL 和 `CredentialKeyring`；keyring 不一致时任务解密失败并拒绝执行。
 - 部署顺序：停旧节点 → 备份 → 执行 V114–V116 → 启动全部新节点 → 确认 `agent_session_task` 可读写 → 恢复 Agent 连接。不要与旧二进制混跑。
 - 回滚：若已用同 name/key 重新纳管，恢复 V114 前的唯一索引可能失败，必须使用升级前备份；V115/V116 的表可保留，但回退二进制前先排空 `PENDING/LEASED` 任务。
 - `lightningpom.agent.cluster.instance-id` 建议设置为部署内稳定且唯一的值；留空时使用进程级 UUID，重启后旧路由会等待租约过期。

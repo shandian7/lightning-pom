@@ -1,6 +1,6 @@
 # Runbook：备份与恢复
 
-**适用**：平台管理员；M11-1 的备份表与 staging 恢复。**不适用**：MySQL 一致性快照（当前明确不支持，见文末）。
+**适用**：平台管理员；M11-1 的备份表与 staging 恢复。**不适用**：MySQL/PostgreSQL 一致性快照（当前明确不支持，见文末）。
 
 ## 1. 前置
 
@@ -27,11 +27,14 @@ GET /api/v1/system/backups
 
 ## 4. 恢复（停机）
 
+> 本节的接口恢复只覆盖 SQLite/standalone。cluster（MySQL 或 PostgreSQL）没有平台侧快照，按
+> [MySQL / PostgreSQL 备份](mysql-backup.md) 取 dump，并在同一停机窗口里导入。
+
 1. 先对**当前**库再做一次备份；
 2. `POST /api/v1/system/backups/{id}/restore`；
 3. 平台解密、校验 SHA-256、解到 `backups/restore/<id>/`，写 `RESTORE-REQUIRED.txt`，返回 `restartRequired=true`；
 4. **停平台**；
-5. 用 staging 里的数据库文件替换实例库（SQLite 是文件；MySQL 用对应 dump 由运维导入）；
+5. 用 staging 里的 SQLite 文件替换实例库（cluster 则导入运维自己的 `mysqldump` / `pg_dump` 产物）；
 6. 启动平台，确认 schema/健康/审计链自检；
 7. 验证关键读面后，再删除 staging。
 
@@ -43,6 +46,6 @@ GET /api/v1/system/backups
 
 ## 6. 当前边界
 
-- MySQL 快照返回 409（`SYSTEM_BACKUP_UNSUPPORTED`）：请用运维的 `mysqldump`/一致性快照，并自行加密保存；平台不代跑。
+- MySQL 或 PostgreSQL 快照返回 409（`SYSTEM_BACKUP_UNSUPPORTED`）：请用运维的 `mysqldump` / `pg_dump` 或一致性快照，并自行加密保存；平台不代跑。
 - 没有定时备份、保留策略、下载/上传、对象存储 UI。
 - 恢复演练必须在维护窗口执行；自动化只覆盖“创建→解密→staging”round-trip。

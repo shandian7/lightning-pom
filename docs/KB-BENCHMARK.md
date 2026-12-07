@@ -21,7 +21,7 @@ question only: whether the in-process cosine scan still fits the linear-scan bud
 ## What it does not measure
 
 PostgreSQL deployments use pgvector's `<=>` cosine operator with an HNSW index (`idx_kb_chunk_embedding`).
-That path is exercised by the real-engine suite (`tools/real-engines.sh postgres_gate`), not by this in-process
+That path is exercised by the real-engine suite (`tools/real-engines.sh postgres`), not by this in-process
 test: a JDBC round trip and an index build are properties of the engine and the host, not of the ranker.
 
 The ceiling in the test is deliberately generous (2 s for 10k). It exists to catch a regression that turns the

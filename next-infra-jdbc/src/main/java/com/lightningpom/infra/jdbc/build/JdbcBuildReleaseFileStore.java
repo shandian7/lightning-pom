@@ -66,6 +66,16 @@ public class JdbcBuildReleaseFileStore implements BuildReleaseFileStore {
 
     private static final String DELETE_BATCH = "DELETE FROM build_release_file WHERE tenant_id = ? AND batch_id = ?";
 
+    /**
+     * The target rows name the rollback they belong to with {@code ON DELETE RESTRICT}, so they must go
+     * first. Deleting the rollback row while a target still references it fails the whole clear, which is
+     * the retention sweep's failure mode: one rolled-back release would keep its batch alive for ever and
+     * make every later publish of that tenant report INTERNAL.
+     */
+    private static final String DELETE_ROLLBACK_TARGETS =
+            "DELETE FROM build_release_rollback_target WHERE tenant_id = ? AND rollback_id IN"
+                    + " (SELECT id FROM build_release_rollback WHERE tenant_id = ? AND batch_id = ?)";
+
     private static final String DELETE_ROLLBACKS =
             "DELETE FROM build_release_rollback WHERE tenant_id = ? AND batch_id = ?";
 
@@ -159,6 +169,8 @@ public class JdbcBuildReleaseFileStore implements BuildReleaseFileStore {
     public int clear(TenantId tenant, UUID batchId, Instant now) {
         Integer removed = transactions.execute(status -> {
             int files = jdbc.update(DELETE_BATCH, tenant.toString(), batchId.toString());
+            jdbc.update(
+                    DELETE_ROLLBACK_TARGETS, tenant.toString(), tenant.toString(), batchId.toString());
             jdbc.update(DELETE_ROLLBACKS, tenant.toString(), batchId.toString());
             return files;
         });

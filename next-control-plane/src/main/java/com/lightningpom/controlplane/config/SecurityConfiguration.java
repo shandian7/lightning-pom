@@ -141,7 +141,7 @@ public class SecurityConfiguration {
         http.addFilterBefore(new RequestIdFilter(), SecurityContextHolderFilter.class)
                 .addFilterBefore(new MetricsScrapeTokenFilter(metricsToken), AuthorizationFilter.class)
                 .addFilterBefore(sessionFilter, AuthorizationFilter.class)
-                .addFilterBefore(new McpTokenFilter(mcpClients, keyring, clock), AuthorizationFilter.class)
+                .addFilterBefore(new McpTokenFilter(mcpClients, keyring, clock, permissions), AuthorizationFilter.class)
                 .addFilterAfter(permissionContextFilter, OperatorSessionFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

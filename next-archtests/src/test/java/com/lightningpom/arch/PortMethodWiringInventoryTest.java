@@ -138,6 +138,18 @@ class PortMethodWiringInventoryTest {
                 "AiCatalogStore.countModelPreferences",
                 "the model-delete guard lives inside JdbcAiCatalogStore.deleteModel; tenant preferences are the"
                         + " children that keep a catalog row alive, and the service clears them before deleting.");
+        // Optimistic concurrency moved both writers onto the conditional forms below. The unconditional
+        // methods stay as adapter compatibility/test observation surfaces only; no production path may call
+        // them, because they would overwrite a concurrently edited rule and lose its updatedAt.
+        out.putAll(Map.of(
+                "AlertRuleStore.update",
+                "the production edit path is UpdateAlertRuleUseCase.updateIfUnchanged, which carries the"
+                        + " caller's snapshot stamp and refuses a lost update. This unconditional shape remains for"
+                        + " in-memory adapters and store tests only.",
+                "AlertRuleStore.silence",
+                "the production silence path is SilenceAlertRuleUseCase.silenceIfUnchanged, which carries the"
+                        + " caller's snapshot stamp and refuses a lost update. This unconditional shape remains for"
+                        + " in-memory adapters and store tests only."));
         return Map.copyOf(out);
     }
 

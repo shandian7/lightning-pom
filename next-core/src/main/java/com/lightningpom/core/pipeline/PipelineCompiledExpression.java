@@ -1,5 +1,6 @@
 package com.lightningpom.core.pipeline;
 
+import java.util.List;
 import java.util.Set;
 
 /** A validated expression tree retained for the v2 executor's bounded evaluator. */
@@ -37,13 +38,13 @@ public final class PipelineCompiledExpression {
 
     record Literal(Object value, PipelineExpressionType type) implements Node {}
 
-    record Variable(java.util.List<String> path) implements Node {}
+    record Variable(List<String> path) implements Node {}
 
-    record Function(String name, java.util.List<Node> arguments) implements Node {}
+    record Function(String name, List<Node> arguments) implements Node {}
 
     record Unary(String operator, Node argument) implements Node {}
 
     record Binary(String operator, Node left, Node right) implements Node {}
 
-    record ListValue(java.util.List<Node> items) implements Node {}
+    record ListValue(List<Node> items) implements Node {}
 }

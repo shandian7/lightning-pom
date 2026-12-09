@@ -13,6 +13,8 @@ import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PasswordHasher;
+import com.lightningpom.core.security.PlatformAdminGuard;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -74,18 +76,21 @@ public final class ResetMemberPasswordUseCase {
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final SessionRegistry sessions;
+    private final PlatformAdminStore admins;
 
     public ResetMemberPasswordUseCase(
             UserStore users,
             PasswordHasher hasher,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
-            SessionRegistry sessions) {
+            SessionRegistry sessions,
+            PlatformAdminStore admins) {
         this.users = Objects.requireNonNull(users, "users");
         this.hasher = Objects.requireNonNull(hasher, "hasher");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.unitOfWork = Objects.requireNonNull(unitOfWork, "unitOfWork");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.admins = Objects.requireNonNull(admins, "admins");
     }
 
     /**
@@ -113,6 +118,7 @@ public final class ResetMemberPasswordUseCase {
         if (users.rolesOf(person, tenant).isEmpty()) {
             throw new IllegalArgumentException(UserStore.NOT_IN_THIS_TENANT);
         }
+        PlatformAdminGuard.requireTenantReach(person, caller, admins);
         UserAccount account =
                 users.findById(person).orElseThrow(() -> new IllegalArgumentException(UserStore.NOT_IN_THIS_TENANT));
         if (!account.hasLocalSecret()) {

@@ -81,6 +81,51 @@ class SchemaParityTest {
                 "a migration exists in one dialect only - the two engines would then diverge at first boot");
     }
 
+    /**
+     * V131 is the one place the two dialects' size checks differ on purpose: MySQL counts bytes with
+     * {@code octet_length} while SQLite counts characters with {@code length}. The authoritative byte budget
+     * is enforced in core (PipelineGraphValidator / PipelineParameterResolver measure UTF-8 bytes); the CHECK
+     * is a storage-level backstop, and SQLite's character count is the looser one - it can never admit more
+     * than the core already allowed. Rewriting a published V131 to close this gap would change its Flyway
+     * checksum and break every deployment that has already applied it, so the difference is accepted and
+     * pinned here. This test fails if the difference spreads to another constraint or flips direction.
+     */
+    @Test
+    void theOnlyAcceptedLengthDifferenceIsV131JsonChecksAndStaysLooseOnSqlite() throws IOException {
+        String sqliteV131 = sqlOf(SQLITE + "/V131__pipeline_revisions_simulation.sql");
+        String mysqlV131 = sqlOf(MYSQL + "/V131__pipeline_revisions_simulation.sql");
+
+        assertEquals(
+                3,
+                countOccurrences(mysqlV131, "octet_length("),
+                "V131 MySQL should name exactly the three JSON byte-size checks");
+        assertEquals(
+                3,
+                countOccurrences(sqliteV131, "CHECK (length("),
+                "V131 SQLite should name exactly the three matching character-size checks");
+        for (String column : new String[] {"definition_json", "request_json", "result_json"}) {
+            assertTrue(
+                    mysqlV131.contains("octet_length(" + column + ")"),
+                    "MySQL V131 lost the byte check on " + column);
+            assertTrue(
+                    sqliteV131.contains("length(" + column + ")"),
+                    "SQLite V131 lost the character check on " + column);
+        }
+        assertTrue(
+                !sqliteV131.contains("octet_length("),
+                "SQLite has no octet_length; a runtime CHECK would fail to create the table");
+    }
+
+    private static int countOccurrences(String text, String needle) {
+        int count = 0;
+        int from = 0;
+        while ((from = text.indexOf(needle, from)) >= 0) {
+            count++;
+            from += needle.length();
+        }
+        return count;
+    }
+
     @Test
     void everyMigrationFileDeclaresTheSameTablesAndColumnsInBothDialects() throws IOException {
         for (String migration : migrations(SQLITE)) {
@@ -225,6 +270,7 @@ class SchemaParityTest {
                         "script_trigger",
                         "tenant_variable",
                         "build_hook",
+                        "build_hook_request",
                         "build_trigger",
                         "build_schedule",
                         "audit_action",
@@ -241,6 +287,8 @@ class SchemaParityTest {
                         "member_role",
                         "platform_admin",
                         "platform_admin_guard",
+                        "credential_rotation_guard",
+                        "mcp_confirmation",
                         "tenant_member_rbac",
                         "tenant_status",
                         "tenant_rbac_lock",

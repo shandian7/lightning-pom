@@ -12,6 +12,9 @@ public final class DockerRegistryHosts {
 
     public static final int MAX_CHARS = 255;
 
+    /** A TCP port is 16 bits; the pattern's five digits alone would still admit values up to 99999. */
+    private static final int MAX_PORT = 65535;
+
     private static final Pattern HOST = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?");
 
     private DockerRegistryHosts() {}
@@ -27,6 +30,16 @@ public final class DockerRegistryHosts {
         if (!HOST.matcher(normalized).matches()) {
             throw new IllegalArgumentException(
                     "a registry host is a host name or address with an optional" + " port, without a scheme or a path");
+        }
+        // The pattern admits up to five digits, but a port is a 16-bit number. Without this a host like
+        // "registry.example.com:99999" is stored as a key and later handed to the HTTP client, which
+        // rejects it far from the operator's input with an opaque URI error.
+        int colon = normalized.lastIndexOf(':');
+        if (colon >= 0) {
+            int port = Integer.parseInt(normalized.substring(colon + 1));
+            if (port < 1 || port > MAX_PORT) {
+                throw new IllegalArgumentException("a registry host port is between 1 and " + MAX_PORT);
+            }
         }
         return normalized;
     }

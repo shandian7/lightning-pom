@@ -15,6 +15,7 @@ import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RolePolicy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -22,6 +23,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -63,6 +65,10 @@ public final class McpClientService {
         if (role == null) {
             throw new IllegalArgumentException("a client role is required");
         }
+        // The management action is not the same grant as the role being minted: a custom role can carry
+        // MANAGE_TENANT_VARIABLES without holding everything OWNER does. Without this check such a member could
+        // mint an OWNER token and use the MCP door to reach actions the console refuses them.
+        RolePolicy.requireLegacyRolesSubset(caller, Set.of(role));
         Instant now = clock.instant();
         Instant expiresAt = now.plus(TOKEN_LIFETIME);
         String token = McpToken.issue(keyring, caller.tenant(), clientId, role, expiresAt, UUID.randomUUID());

@@ -1,7 +1,9 @@
 package com.lightningpom.core.terminal;
 
+import com.lightningpom.core.TenantId;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The one-time ticket a terminal WebSocket presents.
@@ -15,4 +17,11 @@ public interface TerminalTicketStore {
     void create(TerminalTicket ticket);
 
     Optional<TerminalTicket> consume(String tokenDigest, Instant now);
+
+    /**
+     * Drops every unconsumed ticket for one asset. The WebSocket handshake re-checks that the asset still
+     * exists before opening a shell, so an orphan ticket cannot become a session, but leaving the rows behind
+     * keeps a deleted asset's digests live until their own expiry. The asset's delete clears them with the row.
+     */
+    default void deleteForAsset(TenantId tenant, UUID assetId) {}
 }

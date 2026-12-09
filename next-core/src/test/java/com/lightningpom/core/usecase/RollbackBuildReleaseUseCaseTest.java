@@ -9,6 +9,8 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildRelease;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
@@ -25,13 +27,19 @@ import com.lightningpom.core.build.BuildReleaseStore;
 import com.lightningpom.core.port.ReleaseBackupStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
+import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +71,41 @@ class RollbackBuildReleaseUseCaseTest {
     private static final UUID RUN = UUID.randomUUID();
     private static final AgentId TARGET = AgentId.random();
     private static final AgentId TARGET_TWO = AgentId.random();
+
+    /**
+     * The action grant says the caller may roll releases back; it does not say which configurations. A custom
+     * role limited to other configuration ids must be refused by the same BUILD_CONFIG row check the build-run
+     * cancellation path uses.
+     */
+    @Test
+    void aCallerOutsideTheConfigurationsRowScopeCannotTakeTheReleaseBack() {
+        World world = new World();
+        world.release(terminalBatch());
+        world.target(targetRow(TARGET));
+        world.captured(replaced(TARGET, "apps/widget/artifact-0-app.jar"));
+
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        scopes.put(ResourceType.BUILD_CONFIG, new ResolvedScope(false, false, Set.of(UUID.randomUUID())));
+        PermissionContext.set(new PermissionSnapshot(
+                RoleBasedAuthorizer.grantsOf(Role.OPERATOR), Set.of(), Set.of(), scopes, false, List.of()));
+        try {
+            assertThrows(
+                    com.lightningpom.core.security.RowScopeDeniedException.class,
+                    () -> world.useCase()
+                            .rollback(
+                                    OPERATOR,
+                                    TENANT,
+                                    BATCH,
+                                    new RollbackBuildReleaseUseCase.RollbackRequest(
+                                            List.of(TARGET.value()), TARGET.value().toString()),
+                                    NOW));
+        } finally {
+            PermissionContext.clear();
+        }
+    }
 
     @Test
     void aRollbackIsFiledWithTheTargetsItNamesAndAuditedOnce() {
@@ -393,6 +436,7 @@ class RollbackBuildReleaseUseCaseTest {
         private final Captured files = new Captured();
         private final Rollbacks rollbacks = new Rollbacks();
         private final Backups backups = new Backups();
+        private final Configs configs = new Configs();
 
         private World() {
             backups.root =
@@ -401,7 +445,8 @@ class RollbackBuildReleaseUseCaseTest {
         }
 
         private RollbackBuildReleaseUseCase useCase() {
-            return new RollbackBuildReleaseUseCase(releases, files, rollbacks, backups, recorder, DIRECT);
+            return new RollbackBuildReleaseUseCase(
+                    releases, files, rollbacks, backups, configs, recorder, DIRECT);
         }
 
         private void release(BuildReleaseBatch batch) {
@@ -652,6 +697,73 @@ class RollbackBuildReleaseUseCaseTest {
         @Override
         public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
             return List.of();
+        }
+    }
+
+    /** One configuration per batch, owned by the operator, so the row check has something to read. */
+    private static final class Configs implements BuildConfigStore {
+
+        @Override
+        public java.util.Optional<BuildConfig> find(TenantId tenant, UUID id) {
+            return CONFIG.equals(id)
+                    ? java.util.Optional.of(config())
+                    : java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<BuildConfig> findById(UUID id) {
+            return find(TENANT, id);
+        }
+
+        @Override
+        public java.util.Optional<BuildConfig> findByName(TenantId tenant, String name) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public void create(BuildConfig config) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean update(BuildConfig config, Instant expectedUpdatedAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean delete(TenantId tenant, UUID id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<BuildConfig> list(TenantId tenant) {
+            return List.of();
+        }
+
+        @Override
+        public List<BuildConfig> listByRepository(TenantId tenant, UUID repositoryId) {
+            return List.of();
+        }
+
+        private static BuildConfig config() {
+            return new BuildConfig(
+                    CONFIG,
+                    TENANT,
+                    "release-app",
+                    UUID.randomUUID(),
+                    "main",
+                    "./build.sh",
+                    com.lightningpom.core.build.BuildType.SHELL,
+                    null,
+                    null,
+                    List.of("dist/app.jar"),
+                    7,
+                    NOW,
+                    "operator-1",
+                    NOW,
+                    "operator-1",
+                    null,
+                    false);
         }
     }
 }

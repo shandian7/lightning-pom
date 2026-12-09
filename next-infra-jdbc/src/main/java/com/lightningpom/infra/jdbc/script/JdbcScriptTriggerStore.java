@@ -60,6 +60,12 @@ public class JdbcScriptTriggerStore implements ScriptTriggerStore {
     private static final String REVOKE = "UPDATE script_trigger SET revoked_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND script_id = ? AND id = ? AND revoked_at_epoch_millis IS NULL";
 
+    // Script deletion closes every door the script still has in one statement; the conditional revoked_at
+    // keeps it from stamping a trigger twice, so the returned count is the number of doors it actually closed.
+    private static final String REVOKE_ALL =
+            "UPDATE script_trigger SET revoked_at_epoch_millis = ? WHERE tenant_id = ? AND script_id = ?"
+                    + " AND revoked_at_epoch_millis IS NULL";
+
     /**
      * One statement decides all three refusals: revoked, expired, and the row's own minimum interval. The
      * interval is added to the stored timestamp rather than subtracted from the argument so every comparison
@@ -137,6 +143,11 @@ public class JdbcScriptTriggerStore implements ScriptTriggerStore {
     @Override
     public boolean revoke(TenantId tenant, UUID scriptId, UUID triggerId, Instant at) {
         return jdbc.update(REVOKE, at.toEpochMilli(), tenant.toString(), scriptId.toString(), triggerId.toString()) > 0;
+    }
+
+    @Override
+    public int revokeAllForScript(TenantId tenant, UUID scriptId, Instant at) {
+        return jdbc.update(REVOKE_ALL, at.toEpochMilli(), tenant.toString(), scriptId.toString());
     }
 
     @Override

@@ -10,6 +10,7 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.util.Comparator;
 import java.util.List;
@@ -32,6 +33,7 @@ public final class ListAgentUpgradesUseCase {
 
     public List<AgentUpgradeRecord> forAgent(Principal caller, TenantId tenant, AgentId agentId, int limit) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, tenant, agentId.value(), null);
         return upgrades.listForAgent(tenant, agentId, Math.max(1, Math.min(limit, 100)));
     }
 

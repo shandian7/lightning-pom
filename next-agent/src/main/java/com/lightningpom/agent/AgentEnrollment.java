@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.CompletionException;
 
 /**
  * Trades the one-time enrollment code for an agent row, over HTTP, before the first WebSocket handshake.
@@ -26,7 +27,7 @@ import java.time.Duration;
  * to, because the code can be spent once and re-presenting it on the next restart would be refused for a reason
  * that looks like an attack. And the agent does not read the returned id at all: its identity is the key pair,
  * which is what the handshake signs with, so the number the row is filed under is the control plane's business.
- * The agent package is also not allowed to touch {@code java.nio.file.Files} — a gate that exists to keep
+ * The agent package is also not allowed to touch {@code Files} — a gate that exists to keep
  * peer-supplied paths behind {@code FileRoots} — and disk state about the machine's own identity belongs in the
  * credential module regardless.
  */
@@ -215,7 +216,7 @@ public class AgentEnrollment {
                     () -> "this key is not an active enrolled identity for " + machineName + ": "
                             + rejected.getMessage());
             return Outcome.FATAL;
-        } catch (IllegalStateException | java.util.concurrent.CompletionException unreachable) {
+        } catch (IllegalStateException | CompletionException unreachable) {
             LOG.log(
                     System.Logger.Level.WARNING,
                     () -> "cannot reconcile enrollment for " + machineName + " yet: " + unreachable.getMessage());

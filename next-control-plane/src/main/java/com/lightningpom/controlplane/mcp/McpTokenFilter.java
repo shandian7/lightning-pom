@@ -1,7 +1,14 @@
 package com.lightningpom.controlplane.mcp;
 
 import com.lightningpom.core.credential.CredentialKeyring;
+import com.lightningpom.core.mcp.McpClient;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionResolver;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RolePolicy;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +16,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -22,6 +30,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * The MCP door. A valid self-attesting token is matched against its active {@code mcp_client} row and becomes a
  * principal carrying that row's role in its own tenant; an invalid, revoked or mismatched token ends the request
  * here with the project's JSON error shape instead of reaching any tool.
+ *
+ * <p>The token names a role, not a permission snapshot. Binding the role alone would leave
+ * {@code PermissionContext} empty and the authorizer would fall back to the legacy tenant-wide table, so the
+ * filter resolves the creator's current snapshot instead and narrows it by the token's role. A client therefore
+ * never reaches further than the person who minted it, and a role revoked from that person takes effect on the
+ * next MCP request.
  */
 public final class McpTokenFilter extends OncePerRequestFilter {
 
@@ -31,11 +45,14 @@ public final class McpTokenFilter extends OncePerRequestFilter {
     private final McpClientService clients;
     private final CredentialKeyring keyring;
     private final Clock clock;
+    private final PermissionResolver permissions;
 
-    public McpTokenFilter(McpClientService clients, CredentialKeyring keyring, Clock clock) {
+    public McpTokenFilter(
+            McpClientService clients, CredentialKeyring keyring, Clock clock, PermissionResolver permissions) {
         this.clients = clients;
         this.keyring = keyring;
         this.clock = clock;
+        this.permissions = permissions;
     }
 
     @Override
@@ -60,6 +77,7 @@ public final class McpTokenFilter extends OncePerRequestFilter {
             refuse(response);
             return;
         }
+        PermissionSnapshot snapshot = snapshotFor(client.get());
         UUID principalId = UUID.nameUUIDFromBytes(
                 ("mcp:" + identity.tenant() + ":" + identity.clientId()).getBytes(StandardCharsets.UTF_8));
         Principal principal = new Principal(
@@ -72,10 +90,37 @@ public final class McpTokenFilter extends OncePerRequestFilter {
                                 "ROLE_" + client.get().role().name()))));
         request.setAttribute(CLIENT_ATTRIBUTE, identity.clientId());
         try {
-            chain.doFilter(request, response);
+            // The binding ends when the chain returns or throws; no finally block and nothing to restore.
+            PermissionContext.callChecked(snapshot, () -> {
+                chain.doFilter(request, response);
+                return null;
+            });
+        } catch (ServletException | IOException documented) {
+            throw documented;
+        } catch (Exception unexpected) {
+            throw new IllegalStateException("the MCP filter chain failed unexpectedly", unexpected);
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    /**
+     * The creator's effective permissions narrowed to what the token's role grants. A managed creator with no
+     * roles left gets an empty snapshot - never {@code null}, because {@code null} is the authorizer's signal to
+     * fall back to the static tenant-wide table. An unmanaged membership is the same upgrade window
+     * {@code PermissionContextFilter} keeps: the token role is the only legacy grant this door can reconstruct,
+     * and registration refused one the creator could not hold at minting time.
+     */
+    private PermissionSnapshot snapshotFor(McpClient client) {
+        PermissionSnapshot creator = permissions.resolve(client.tenant(), client.createdBy());
+        if (creator.roles().isEmpty() && !permissions.isManaged(client.tenant(), client.createdBy())) {
+            return RolePolicy.legacySnapshot(
+                    new Principal(client.createdBy(), client.tenant(), Set.of(client.role())), false);
+        }
+        Set<Action> actions = new LinkedHashSet<>(creator.actions());
+        actions.retainAll(RoleBasedAuthorizer.grantsOf(client.role()));
+        return new PermissionSnapshot(
+                actions, creator.menus(), creator.buttons(), creator.scopes(), false, creator.roles());
     }
 
     private static void refuse(HttpServletResponse response) throws IOException {

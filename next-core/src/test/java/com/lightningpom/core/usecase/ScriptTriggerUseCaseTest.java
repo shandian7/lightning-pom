@@ -443,10 +443,11 @@ class ScriptTriggerUseCaseTest {
     }
 
     /** The same three conditions the SQL claim states, in Java: revoked, expired, interval. */
-    private static final class FakeTriggers implements ScriptTriggerStore {
+    static final class FakeTriggers implements ScriptTriggerStore {
 
         final Map<UUID, ScriptTrigger> rows = new LinkedHashMap<>();
         final Map<String, ScriptTrigger> byHash = new LinkedHashMap<>();
+        final List<UUID> closedForScript = new ArrayList<>();
 
         @Override
         public void create(ScriptTrigger trigger) {
@@ -501,6 +502,37 @@ class ScriptTriggerUseCaseTest {
             rows.put(triggerId, revoked);
             byHash.put(row.tokenHash(), revoked);
             return true;
+        }
+
+        @Override
+        public int revokeAllForScript(TenantId tenant, UUID scriptId, Instant at) {
+            int closed = 0;
+            for (var entry : rows.entrySet()) {
+                ScriptTrigger row = entry.getValue();
+                if (!row.tenant().equals(tenant) || !row.scriptId().equals(scriptId) || row.revokedAt() != null) {
+                    continue;
+                }
+                ScriptTrigger revoked = new ScriptTrigger(
+                        row.id(),
+                        row.tenant(),
+                        row.scriptId(),
+                        row.name(),
+                        row.tokenHash(),
+                        row.tokenPrefix(),
+                        row.agentId(),
+                        row.variables(),
+                        row.minIntervalSeconds(),
+                        row.expiresAt(),
+                        at,
+                        row.lastUsedAt(),
+                        row.createdAt(),
+                        row.createdBy());
+                rows.put(entry.getKey(), revoked);
+                byHash.put(revoked.tokenHash(), revoked);
+                closed++;
+            }
+            closedForScript.add(scriptId);
+            return closed;
         }
 
         @Override

@@ -166,6 +166,27 @@ class ConfigureBuildHookUseCaseTest {
             boolean removed = rows.removeIf(row -> row.configId().equals(configId));
             return removed;
         }
+
+        @Override
+        public boolean reserveRequest(
+                TenantId tenant,
+                UUID configId,
+                String idempotencyKey,
+                long timestampSeconds,
+                String bodySha256,
+                java.time.Instant now) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void releaseRequest(TenantId tenant, UUID configId, String idempotencyKey) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int cleanupRequests(java.time.Instant before) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private static final class Cipher implements BuildHookCipher {

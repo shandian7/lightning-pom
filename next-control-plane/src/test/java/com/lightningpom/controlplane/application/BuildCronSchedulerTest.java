@@ -16,6 +16,8 @@ import com.lightningpom.core.agent.SubjectKind;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
+import com.lightningpom.core.build.BuildRun;
+import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.build.BuildScheduleStore;
 import com.lightningpom.core.build.BuildType;
@@ -50,7 +52,27 @@ class BuildCronSchedulerTest {
     private final BuildRunStore runs = mock(BuildRunStore.class);
     private final BuildGateway gateway = mock(BuildGateway.class);
     private final BuildCronScheduler scheduler =
-            new BuildCronScheduler(configs, schedules, starts, repositories, cipher, runs, gateway, Clock.systemUTC());
+            new BuildCronScheduler(
+                    configs,
+                    schedules,
+                    starts,
+                    repositories,
+                    cipher,
+                    runs,
+                    gateway,
+                    new com.lightningpom.core.identity.TenantStore() {
+                        @Override
+                        public void create(com.lightningpom.core.TenantId tenant, String displayName, Instant at) {
+                            throw new UnsupportedOperationException();
+                        }
+
+                        @Override
+                        public Optional<String> displayNameOf(com.lightningpom.core.TenantId tenant) {
+                            return Optional.empty();
+                        }
+                    },
+                    mock(com.lightningpom.core.build.BuildHookStore.class),
+                    Clock.systemUTC());
 
     @Test
     void aClaimedRowStartsOnceAndMovesToTheNextOccurrence() {
@@ -60,7 +82,36 @@ class BuildCronSchedulerTest {
 
         scheduler.tick(NOW);
 
-        verify(starts).startFromCron(TENANT, configId, NOW);
+        verify(starts).startFromCron(TENANT, configId, NOW.minusSeconds(30), NOW);
+        verify(schedules).advance(TENANT, configId, Instant.parse("2026-11-14T10:05:00Z"));
+    }
+
+    @Test
+    void aRunWrittenBeforeTheDriverDiedStopsTheLeaseReplay() {
+        UUID configId = UUID.randomUUID();
+        due(configId, config(configId, "*/5 * * * *"));
+        String actor = StartBuildRunUseCase.CRON_ACTOR_PREFIX + configId + ":"
+                + NOW.minusSeconds(30).toEpochMilli();
+        when(runs.recent(TENANT, configId, 20))
+                .thenReturn(List.of(new BuildRun(
+                        UUID.randomUUID(),
+                        TENANT,
+                        configId,
+                        1,
+                        BuildRunStatus.QUEUED,
+                        RUNNER.id(),
+                        actor,
+                        NOW,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null)));
+
+        scheduler.tick(NOW);
+
+        verify(starts, never()).startFromCron(any(), any(), any(), any());
         verify(schedules).advance(TENANT, configId, Instant.parse("2026-11-14T10:05:00Z"));
     }
 
@@ -73,7 +124,7 @@ class BuildCronSchedulerTest {
 
         scheduler.tick(NOW);
 
-        verify(starts, never()).startFromCron(any(), any(), any());
+        verify(starts, never()).startFromCron(any(), any(), any(), any());
         verify(schedules, never()).advance(any(), any(), any());
     }
 
@@ -82,7 +133,9 @@ class BuildCronSchedulerTest {
         UUID configId = UUID.randomUUID();
         BuildConfig config = config(configId, "*/5 * * * *");
         due(configId, config);
-        doThrow(new IllegalStateException("runner gone")).when(starts).startFromCron(TENANT, configId, NOW);
+        doThrow(new IllegalStateException("runner gone"))
+                .when(starts)
+                .startFromCron(TENANT, configId, NOW.minusSeconds(30), NOW);
 
         scheduler.tick(NOW);
 
@@ -97,7 +150,7 @@ class BuildCronSchedulerTest {
         scheduler.tick(NOW);
 
         verify(schedules).delete(TENANT, configId);
-        verify(starts, never()).startFromCron(any(), any(), any());
+        verify(starts, never()).startFromCron(any(), any(), any(), any());
     }
 
     @Test
@@ -112,7 +165,7 @@ class BuildCronSchedulerTest {
 
         scheduler.tick(NOW);
 
-        verify(starts, never()).startFromCron(any(), any(), any());
+        verify(starts, never()).startFromCron(any(), any(), any(), any());
         verify(schedules).advance(TENANT, configId, Instant.parse("2026-11-14T10:05:00Z"));
     }
 
@@ -128,7 +181,7 @@ class BuildCronSchedulerTest {
 
         scheduler.tick(NOW);
 
-        verify(starts).startFromCron(TENANT, configId, NOW);
+        verify(starts).startFromCron(TENANT, configId, NOW.minusSeconds(30), NOW);
         verify(schedules).advance(TENANT, configId, Instant.parse("2026-11-14T10:05:00Z"));
     }
 
@@ -141,7 +194,7 @@ class BuildCronSchedulerTest {
 
         scheduler.tick(NOW);
 
-        verify(starts).startFromCron(TENANT, configId, NOW);
+        verify(starts).startFromCron(TENANT, configId, NOW.minusSeconds(30), NOW);
         verify(gateway, never()).readSvnRevision(any(), any());
     }
 
@@ -157,7 +210,7 @@ class BuildCronSchedulerTest {
 
         scheduler.tick(NOW);
 
-        verify(starts, never()).startFromCron(any(), any(), any());
+        verify(starts, never()).startFromCron(any(), any(), any(), any());
         verify(schedules).advance(TENANT, configId, Instant.parse("2026-11-14T10:05:00Z"));
     }
 

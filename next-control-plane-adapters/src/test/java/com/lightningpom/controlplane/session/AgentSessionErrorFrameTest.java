@@ -103,6 +103,114 @@ class AgentSessionErrorFrameTest {
         verify(transport).close(any(CloseStatus.class));
     }
 
+    /**
+     * Codes are append-only, so a frame from a newer peer is skipped rather than misread. The machine's other
+     * work must not stop because one frame names a message this build has no branch for.
+     */
+    @Test
+    void anUnknownTypeCodeIsSkippedAndTheAuthenticatedSessionKeepsBeating() throws Exception {
+        KeyPair pair = Ed25519.generate();
+        AgentRecord record = record(pair, "newer-peer");
+        List<String> sent = new ArrayList<>();
+        WebSocketSession transport = sendingTransport(sent);
+        AgentSessionHandler handler = handler(record);
+
+        handshake(handler, transport, sent, pair, record);
+        int before = sent.size();
+
+        pumpRaw(
+                handler,
+                transport,
+                "{\"major\":1,\"minor\":0,\"type\":999,\"seq\":7,\"issuedAt\":"
+                        + Instant.now().getEpochSecond() + ",\"body\":{}}");
+
+        assertEquals(before, sent.size(), "an unknown code is not answered; there is no request behind it");
+        verify(transport, never()).close(any(CloseStatus.class));
+        verify(transport, never()).close();
+        assertTrue(
+                handler.sessionFor(record.id()).orElseThrow().isAuthenticated(),
+                "a newer peer's frame closed the session");
+
+        pump(
+                handler,
+                transport,
+                MsgType.HEARTBEAT,
+                new Heartbeat(1_000L, ProtocolVersion.CURRENT, List.of(), List.of()));
+        assertEquals(MsgType.HEARTBEAT, CODEC.decode(sent.getLast()).type(), "the session no longer beats");
+    }
+
+    /**
+     * A reply body that cannot become its record is one frame's problem. Dropping the socket would abort every
+     * other command, build, transfer and terminal conversation that machine holds, which is far more damage
+     * than the one unreadable answer.
+     */
+    @Test
+    void aMalformedReplyBodyIsDroppedWithoutClosingTheSession() throws Exception {
+        KeyPair pair = Ed25519.generate();
+        AgentRecord record = record(pair, "bad-result");
+        List<String> sent = new ArrayList<>();
+        WebSocketSession transport = sendingTransport(sent);
+        AgentSessionHandler handler = handler(record);
+
+        handshake(handler, transport, sent, pair, record);
+        int before = sent.size();
+
+        pump(handler, transport, MsgType.COMMAND_RESULT, List.of("not a command result"));
+
+        assertEquals(before, sent.size(), "a body that cannot be read is not answered");
+        verify(transport, never()).close(any(CloseStatus.class));
+        verify(transport, never()).close();
+        assertTrue(
+                handler.sessionFor(record.id()).orElseThrow().isAuthenticated(),
+                "one malformed reply closed the whole session");
+
+        pump(
+                handler,
+                transport,
+                MsgType.HEARTBEAT,
+                new Heartbeat(1_001L, ProtocolVersion.CURRENT, List.of(), List.of()));
+        assertEquals(MsgType.HEARTBEAT, CODEC.decode(sent.getLast()).type());
+    }
+
+    /**
+     * A malformed envelope is still a protocol violation: there is no type to skip and no request to answer,
+     * so the endpoint refuses it the way it always has.
+     */
+    @Test
+    void aMalformedEnvelopeIsStillRefusedWithAnErrorAndAClose() throws Exception {
+        KeyPair pair = Ed25519.generate();
+        AgentRecord record = record(pair, "bad-envelope");
+        List<String> sent = new ArrayList<>();
+        WebSocketSession transport = sendingTransport(sent);
+        AgentSessionHandler handler = handler(record);
+
+        pumpRaw(handler, transport, "{\"major\":1,\"type\":1}");
+
+        assertEquals(MsgType.ERROR, CODEC.decode(sent.getLast()).type());
+        verify(transport).close(any(CloseStatus.class));
+    }
+
+    /**
+     * The one code 2.0 removed is not skipped: accepting it would leave a command dispatched nowhere.
+     */
+    @Test
+    void theTypeCodeRemovedByProtocolTwoStillClosesTheSession() throws Exception {
+        KeyPair pair = Ed25519.generate();
+        AgentRecord record = record(pair, "old-protocol");
+        List<String> sent = new ArrayList<>();
+        WebSocketSession transport = sendingTransport(sent);
+        AgentSessionHandler handler = handler(record);
+
+        pumpRaw(
+                handler,
+                transport,
+                "{\"major\":1,\"minor\":0,\"type\":6,\"seq\":1,\"issuedAt\":"
+                        + Instant.now().getEpochSecond() + ",\"body\":{}}");
+
+        assertEquals(MsgType.ERROR, CODEC.decode(sent.getLast()).type());
+        verify(transport).close(any(CloseStatus.class));
+    }
+
     private static void handshake(
             AgentSessionHandler handler,
             WebSocketSession transport,
@@ -173,6 +281,10 @@ class AgentSessionErrorFrameTest {
     private static void pump(AgentSessionHandler handler, WebSocketSession transport, MsgType type, Object body) {
         handler.handleTextMessage(
                 transport, new TextMessage(CODEC.encode(ProtocolVersion.CURRENT, type, 1, Instant.now(), body)));
+    }
+
+    private static void pumpRaw(AgentSessionHandler handler, WebSocketSession transport, String payload) {
+        handler.handleTextMessage(transport, new TextMessage(payload));
     }
 
     private static AgentStore storeFor(AgentRecord record) {

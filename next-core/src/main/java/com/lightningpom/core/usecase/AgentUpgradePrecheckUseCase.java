@@ -22,6 +22,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.system.PackageCompatibility;
 import com.lightningpom.protocol.ProtocolVersion;
@@ -81,6 +82,7 @@ public final class AgentUpgradePrecheckUseCase {
         TenantId agentTenant = agent.tenant();
         if (agentTenant.equals(tenant)) {
             RoleBasedAuthorizer.require(caller, ACTION, agentTenant);
+            RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, agentTenant, agentId.value(), null);
         }
         String from = agent.agentVersion();
         if (from == null || from.isBlank()) {

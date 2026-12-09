@@ -1,6 +1,8 @@
 package com.lightningpom.protocol;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -61,7 +63,7 @@ public record SwarmServiceSpec(
         }
         args = copyStrings("args", args);
         command = copyStrings("command", command);
-        env = copyStrings("env", env);
+        env = checkedEnv(env);
         volumes = volumes == null ? List.of() : List.copyOf(volumes);
         if (volumes.size() > Volume.MAX_VOLUMES) {
             throw new IllegalArgumentException("volumes has at most " + Volume.MAX_VOLUMES + " entries");
@@ -74,6 +76,31 @@ public record SwarmServiceSpec(
             throw new IllegalArgumentException("service name is not a Swarm service name: " + name);
         }
         return name;
+    }
+
+    /**
+     * The env list answers to {@link EnvironmentPolicy}, the same rulebook the service definition and the
+     * command dispatch use. Each entry is {@code NAME=VALUE}, or a bare {@code NAME} that the engine fills
+     * from its own environment; the list is parsed into one map, checked, and handed back unchanged, because
+     * the policy judges names, sizes and platform ownership rather than the spelling a caller chose. Without
+     * this the Swarm frame was the one environment-carrying request that reached a container unchecked.
+     */
+    private static List<String> checkedEnv(List<String> values) {
+        if (values == null) {
+            return List.of();
+        }
+        if (values.size() > MAX_LIST_SIZE) {
+            throw new IllegalArgumentException("env has at most " + MAX_LIST_SIZE + " entries");
+        }
+        Map<String, String> environment = new LinkedHashMap<>();
+        for (String entry : values) {
+            bounded("env", Objects.requireNonNull(entry, "env entry"), MAX_TEXT_CHARS);
+            int equals = entry.indexOf('=');
+            environment.put(
+                    equals < 0 ? entry : entry.substring(0, equals), equals < 0 ? "" : entry.substring(equals + 1));
+        }
+        EnvironmentPolicy.checked(environment);
+        return List.copyOf(values);
     }
 
     private static List<String> copyStrings(String field, List<String> values) {
@@ -109,6 +136,17 @@ public record SwarmServiceSpec(
             bounded("volume source", Objects.requireNonNull(source), MAX_PATH_CHARS);
             bounded("volume target", Objects.requireNonNull(target), MAX_PATH_CHARS);
             Objects.requireNonNull(type, "volume type");
+            // A bind is a host path, and a relative one is resolved against the daemon's working directory -
+            // a different directory on every host, so the operator's intent and the container's view quietly
+            // diverge. Both spellings of an absolute host path are accepted; anything else is refused here,
+            // where the request enters, rather than at the engine where it becomes a mount.
+            if (type == MountType.BIND && !absoluteHostPath(source)) {
+                throw new IllegalArgumentException("a bind source is an absolute host path: " + source);
+            }
+        }
+
+        private static boolean absoluteHostPath(String path) {
+            return path.startsWith("/") || path.startsWith("\\\\") || path.matches("^[A-Za-z]:[\\\\/].*");
         }
 
         public enum MountType {

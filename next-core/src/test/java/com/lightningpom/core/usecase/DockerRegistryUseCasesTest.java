@@ -77,6 +77,28 @@ class DockerRegistryUseCasesTest {
     }
 
     @Test
+    void aPortOutsideTheSixteenBitRangeIsRefusedAndAValidOneNormalizes() {
+        Registries registries = new Registries();
+        CreateDockerRegistryUseCase useCase = new CreateDockerRegistryUseCase(
+                registries, new FakeCipher(), new RecordingAudit(), new DirectUnitOfWork());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> useCase.create(OWNER, TENANT, "registry.example.com:65536", "ops", "hunter2", NOW));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> useCase.create(OWNER, TENANT, "registry.example.com:99999", "ops", "hunter2", NOW));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> useCase.create(OWNER, TENANT, "registry.example.com:0", "ops", "hunter2", NOW));
+        assertEquals(0, registries.rows.size());
+
+        DockerRegistry valid =
+                useCase.create(OWNER, TENANT, "registry.example.com:5000", "ops", "hunter2", NOW);
+        assertEquals("registry.example.com:5000", valid.host());
+    }
+
+    @Test
     void anOperatorListsButOnlyAnOwnerMayRecordOrForget() {
         Registries registries = new Registries();
         ListDockerRegistriesUseCase list = new ListDockerRegistriesUseCase(registries);

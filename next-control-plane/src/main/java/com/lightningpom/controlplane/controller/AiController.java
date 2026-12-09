@@ -7,9 +7,11 @@ import com.lightningpom.core.ai.AiCatalogStore.Model;
 import com.lightningpom.core.ai.AiCatalogStore.Provider;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -35,6 +37,13 @@ public class AiController {
     static final int MAX_PROMPT_CHARS = 8_000;
     static final int MAX_MESSAGES = 40;
     static final int MAX_TOTAL_CHARS = 32_000;
+
+    /**
+     * The chat stream's ceiling. An unbounded emitter was the bug: a client that vanished without the agent
+     * noticing left the emitter and its upstream model call alive for as long as the model felt like talking,
+     * and the console had no way to tell an open stream from a leaked one.
+     */
+    static final long SSE_TIMEOUT_MILLIS = 15 * 60_000L;
 
     private final AiService service;
     private final AiCatalogService catalog;
@@ -178,8 +187,14 @@ public class AiController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@AuthenticationPrincipal Principal caller, @RequestBody AiChatRequest body) {
-        SseEmitter emitter = new SseEmitter(-1L);
         List<AiChatMessage> messages = messages(body);
+        // Authorized before the emitter exists. An SSE response has committed its 200 by the time the stream
+        // runs, so a refusal raised inside it could only be an error event on a 200 - the one shape a browser
+        // cannot tell apart from a working chat that said no. Checking here gives the same 403 the rest of
+        // the API gives.
+        service.requireChat(caller);
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);
+        emitter.onTimeout(emitter::complete);
         String modelId = body == null ? null : body.modelId();
         boolean structured = body != null && Boolean.TRUE.equals(body.structured());
         // Scoped values are not inherited by a new virtual thread. Carry the request's RBAC snapshot explicitly;
@@ -228,7 +243,7 @@ public class AiController {
             return "NO_MODEL";
         }
         String message =
-                failure.getMessage() == null ? "" : failure.getMessage().toLowerCase(java.util.Locale.ROOT);
+                failure.getMessage() == null ? "" : failure.getMessage().toLowerCase(Locale.ROOT);
         if (message.contains("401") || message.contains("403")) {
             return "AUTH";
         }
@@ -347,7 +362,7 @@ public class AiController {
     private static void send(SseEmitter emitter, String name, String data) {
         try {
             emitter.send(SseEmitter.event().name(name).data(data));
-        } catch (java.io.IOException | IllegalStateException _) {
+        } catch (IOException | IllegalStateException _) {
             throw new StreamDisconnected();
         }
     }

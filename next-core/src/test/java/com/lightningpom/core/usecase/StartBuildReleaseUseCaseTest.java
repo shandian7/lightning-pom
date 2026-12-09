@@ -37,11 +37,17 @@ import com.lightningpom.core.script.Script;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptNotFoundException;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RowScopeDeniedException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -141,6 +147,36 @@ class StartBuildReleaseUseCaseTest {
                         .map(BuildRelease::targetAgentId)
                         .collect(Collectors.toSet()));
         assertEquals(2, fixture.driver.targets.getFirst().size());
+    }
+
+    @Test
+    void aReleaseTargetOutsideTheCallersAgentScopeIsRefused() {
+        Fixture fixture = new Fixture();
+        BuildRun run = fixture.succeededRun();
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        scopes.put(ResourceType.AGENT, new ResolvedScope(false, false, Set.of(UUID.randomUUID())));
+        PermissionContext.set(new PermissionSnapshot(
+                RoleBasedAuthorizer.grantsOf(Role.OPERATOR), Set.of(), Set.of(), scopes, false, List.of()));
+
+        try {
+            assertThrows(
+                    RowScopeDeniedException.class,
+                    () -> fixture.start(
+                            OPERATOR,
+                            CONFIG,
+                            run.id(),
+                            new StartBuildReleaseUseCase.Request(
+                                    List.of(new StartBuildReleaseUseCase.Target(
+                                            TARGET.value(), "artifacts", "apps/widget", true)),
+                                    null,
+                                    null)));
+            assertTrue(fixture.releases.targets.isEmpty(), "a target outside the scope must not create a row");
+        } finally {
+            PermissionContext.clear();
+        }
     }
 
     @Test

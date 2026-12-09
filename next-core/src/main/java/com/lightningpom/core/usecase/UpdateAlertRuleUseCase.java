@@ -72,11 +72,16 @@ public final class UpdateAlertRuleUseCase {
                 now);
         String detail =
                 AuditDetails.of("name", normalized, "kind", updated.type().name(), "result", "updated");
-        unitOfWork.run(() -> {
-            rules.update(updated);
+        boolean moved = unitOfWork.run(() -> {
+            if (!rules.updateIfUnchanged(updated, existing.updatedAt())) {
+                return false;
+            }
             audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_RULE + updated.id(), detail, now));
-            return null;
+            return true;
         });
+        if (!moved) {
+            throw new IllegalStateException("this alert rule changed while the edit was being saved");
+        }
         return updated;
     }
 }

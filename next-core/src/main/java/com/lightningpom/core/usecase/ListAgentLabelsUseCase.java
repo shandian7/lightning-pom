@@ -33,6 +33,7 @@ public final class ListAgentLabelsUseCase {
 
     public List<AgentLabel> of(Principal caller, TenantId tenant, AgentId agentId) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, tenant, agentId.value(), null);
         agents.findById(tenant, agentId).orElseThrow(() -> new AgentNotFoundException("no such agent in this tenant"));
         return labels.list(tenant, agentId);
     }

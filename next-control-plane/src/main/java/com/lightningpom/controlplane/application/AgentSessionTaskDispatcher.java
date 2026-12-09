@@ -23,7 +23,10 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import tools.jackson.core.JacksonException;
@@ -49,6 +52,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
     private final long retentionMillis;
     private final Semaphore permits;
     private final ExecutorService workers;
+    private final ScheduledExecutorService heartbeats;
     private Instant lastMaintenance;
 
     public AgentSessionTaskDispatcher(
@@ -82,6 +86,11 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         this.retentionMillis = retentionMillis;
         this.permits = new Semaphore(maxWorkers);
         this.workers = Executors.newVirtualThreadPerTaskExecutor();
+        this.heartbeats = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "agent-task-lease-heartbeat");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.agent.cluster.task-scan-millis:100}")
@@ -111,9 +120,16 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
                     continue;
                 }
                 workers.execute(() -> {
+                    ScheduledFuture<?> heartbeat = heartbeats.scheduleAtFixedRate(
+                            () -> tasks.renewLease(
+                                    task.id(), instanceId, clock.instant().plusMillis(prepared.leaseMillis)),
+                            1,
+                            1,
+                            TimeUnit.SECONDS);
                     try {
                         process(task, prepared);
                     } finally {
+                        heartbeat.cancel(false);
                         permits.release();
                     }
                 });
@@ -184,6 +200,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
     @Override
     public void close() {
         workers.shutdownNow();
+        heartbeats.shutdownNow();
     }
 
     private record Prepared(long leaseMillis, CommandExecutionSpec spec, String reason, RuntimeException failure) {}

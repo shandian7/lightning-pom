@@ -13,6 +13,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.service.ServiceDefinitionStore;
 import com.lightningpom.core.service.ServiceEnvironmentCipher;
 import com.lightningpom.core.service.ServiceRuntimeStore;
+import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.usecase.ClearServiceLogsUseCase;
 import com.lightningpom.core.usecase.CreateServiceUseCase;
 import com.lightningpom.core.usecase.DeleteServiceUseCase;
@@ -58,8 +59,9 @@ public class ServiceConfiguration {
             AgentStore agents,
             ServiceGateway gateway,
             AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new CreateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork);
+            UnitOfWork unitOfWork,
+            ScriptStore scripts) {
+        return new CreateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork, scripts);
     }
 
     @Bean
@@ -93,8 +95,9 @@ public class ServiceConfiguration {
             AgentStore agents,
             ServiceGateway gateway,
             AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new UpdateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork);
+            UnitOfWork unitOfWork,
+            ScriptStore scripts) {
+        return new UpdateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork, scripts);
     }
 
     @Bean

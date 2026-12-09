@@ -140,6 +140,159 @@ class JdbcCredentialRotationStoreTest {
         }
     }
 
+    /** An SVN row carries its envelope in different columns; its GIT sibling in the same table must be untouched. */
+    @Test
+    void anSvnRepositoryRowRotatesThroughItsOwnColumns(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rotation.db"))) {
+            JdbcCredentialRotationStore store = new JdbcCredentialRotationStore(fixture.jdbc());
+            UUID git = UUID.randomUUID();
+            UUID svn = UUID.randomUUID();
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO git_repository (tenant_id, id, kind, url, username, secret_ciphertext,"
+                                    + " key_version, created_by, created_at_epoch_millis)"
+                                    + " VALUES (?, ?, 'GIT', ?, ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            git.toString(),
+                            "https://git.example/repo",
+                            "user",
+                            "git-v1",
+                            1,
+                            "operator",
+                            NOW.toEpochMilli());
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO git_repository (tenant_id, id, kind, svn_url, svn_username,"
+                                    + " svn_secret_ciphertext, svn_key_version, created_by, created_at_epoch_millis)"
+                                    + " VALUES (?, ?, 'SVN', ?, ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            svn.toString(),
+                            "svn://svn.example/repo",
+                            "user",
+                            "svn-v1",
+                            1,
+                            "operator",
+                            NOW.toEpochMilli());
+
+            assertEquals(
+                    new VersionCounts(0, 0, 2, 0, 0, 0, 0),
+                    store.countsByVersion().get(1),
+                    "both shapes live in git_repository and both name version 1");
+            List<CredentialRotationStore.SecretRow> rows = store.secretRows();
+            assertTrue(rows.stream()
+                    .anyMatch(row -> row.table().equals(CredentialRotationStore.GIT_REPOSITORY)
+                            && row.handle().equals(git.toString())
+                            && row.ciphertext().equals("git-v1")));
+            assertTrue(rows.stream()
+                    .anyMatch(row -> row.table().equals(CredentialRotationStore.GIT_REPOSITORY_SVN)
+                            && row.handle().equals(svn.toString())
+                            && row.ciphertext().equals("svn-v1")
+                            && row.keyVersion() == 1));
+
+            store.replace(CredentialRotationStore.GIT_REPOSITORY_SVN, TENANT, svn.toString(), "svn-v2", 2);
+
+            assertEquals(
+                    "svn-v2",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT svn_secret_ciphertext FROM git_repository WHERE id = ?",
+                                    String.class,
+                                    svn.toString()));
+            assertEquals(
+                    2,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT svn_key_version FROM git_repository WHERE id = ?",
+                                    Integer.class,
+                                    svn.toString()));
+            assertEquals(
+                    "git-v1",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT secret_ciphertext FROM git_repository WHERE id = ?",
+                                    String.class,
+                                    git.toString()));
+            assertEquals(
+                    new VersionCounts(0, 0, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(1));
+            assertEquals(
+                    new VersionCounts(0, 0, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(2));
+        }
+    }
+
+    /** The trigger's version column is VARCHAR, and CRON triggers have no envelope at all. */
+    @Test
+    void aHookTriggerVersionIsReadAsANumberAndOnlySealedRowsAreSelected(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rotation.db"))) {
+            JdbcCredentialRotationStore store = new JdbcCredentialRotationStore(fixture.jdbc());
+            UUID definition = UUID.randomUUID();
+            UUID hook = UUID.randomUUID();
+            UUID cron = UUID.randomUUID();
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO pipeline_definition (tenant_id, id, name, created_by,"
+                                    + " created_at_epoch_millis, updated_by, updated_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            definition.toString(),
+                            "rotation",
+                            "operator",
+                            NOW.toEpochMilli(),
+                            "operator",
+                            NOW.toEpochMilli());
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO pipeline_trigger (tenant_id, id, definition_id, kind, secret_ciphertext,"
+                                    + " secret_key_version, created_at_epoch_millis, updated_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?, 'HOOK', ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            hook.toString(),
+                            definition.toString(),
+                            "hook-v1",
+                            "1",
+                            NOW.toEpochMilli(),
+                            NOW.toEpochMilli());
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO pipeline_trigger (tenant_id, id, definition_id, kind, cron_expression,"
+                                    + " timezone, next_fire_at_epoch_millis, created_at_epoch_millis,"
+                                    + " updated_at_epoch_millis) VALUES (?, ?, ?, 'CRON', ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            cron.toString(),
+                            definition.toString(),
+                            "0 0 * * *",
+                            "UTC",
+                            NOW.toEpochMilli(),
+                            NOW.toEpochMilli(),
+                            NOW.toEpochMilli());
+
+            assertEquals(
+                    new VersionCounts(0, 0, 0, 0, 0, 0, 1),
+                    store.countsByVersion().get(1),
+                    "the VARCHAR version is counted as version 1, and the CRON trigger has no version");
+            assertTrue(store.secretRows().stream()
+                    .anyMatch(row -> row.table().equals(CredentialRotationStore.PIPELINE_TRIGGER)
+                            && row.handle().equals(hook.toString())
+                            && row.ciphertext().equals("hook-v1")
+                            && row.keyVersion() == 1));
+            assertFalse(store.secretRows().stream().anyMatch(row -> row.handle().equals(cron.toString())));
+
+            store.replace(CredentialRotationStore.PIPELINE_TRIGGER, TENANT, hook.toString(), "hook-v2", 2);
+
+            assertEquals(
+                    "2",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT secret_key_version FROM pipeline_trigger WHERE id = ?",
+                                    String.class,
+                                    hook.toString()));
+            assertEquals(
+                    new VersionCounts(0, 0, 0, 0, 0, 0, 1),
+                    store.countsByVersion().get(2));
+        }
+    }
+
     /**
      * The sixth table is addressed by name, and only its sealed rows are in scope: a plaintext variable has no
      * ciphertext to re-seal, so a rotation that picked it up would rewrite a row into a shape the CHECK forbids.

@@ -7,6 +7,7 @@ import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RolePolicy;
 import com.lightningpom.core.security.ScopeKind;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -79,7 +80,7 @@ public final class FullRoleInvariant {
             throw new LastFullRoleException("this write would leave the tenant without a full role");
         }
 
-        String placeholders = String.join(",", java.util.Collections.nCopies(fullRoleIds.size(), "?"));
+        String placeholders = String.join(",", Collections.nCopies(fullRoleIds.size(), "?"));
         List<Object> args = new ArrayList<>();
         args.add(tenantId);
         args.addAll(fullRoleIds);

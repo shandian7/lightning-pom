@@ -39,6 +39,24 @@ class JdbcTerminalTicketStoreTest {
     }
 
     @Test
+    void deletingAnAssetDropsOnlyItsUnconsumedTickets(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("tickets.db"))) {
+            JdbcTerminalTicketStore store = new JdbcTerminalTicketStore(fixture.jdbc());
+            UUID gone = UUID.randomUUID();
+            UUID kept = UUID.randomUUID();
+            store.create(ticket("gone-1", gone, NOW.plusSeconds(30), NOW));
+            store.create(ticket("gone-2", gone, NOW.plusSeconds(30), NOW));
+            store.create(ticket("kept-1", kept, NOW.plusSeconds(30), NOW));
+
+            store.deleteForAsset(TenantId.STANDALONE, gone);
+
+            assertTrue(store.consume("gone-1", NOW).isEmpty(), "a deleted asset's ticket is gone");
+            assertTrue(store.consume("gone-2", NOW).isEmpty());
+            assertTrue(store.consume("kept-1", NOW).isPresent(), "another asset's ticket is untouched");
+        }
+    }
+
+    @Test
     void anExpiredTicketIsNotConsumed(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("tickets.db"))) {
             JdbcTerminalTicketStore store = new JdbcTerminalTicketStore(fixture.jdbc());

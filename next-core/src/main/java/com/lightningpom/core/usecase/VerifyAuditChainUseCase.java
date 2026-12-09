@@ -4,7 +4,9 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChain;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.util.OptionalLong;
 
@@ -35,7 +37,14 @@ public final class VerifyAuditChainUseCase {
     }
 
     public AuditHealth verify(Principal caller, TenantId tenant) {
-        RoleBasedAuthorizer.require(caller, Action.READ_AUDIT, tenant);
+        // READ_AUDIT is declared row-scoped in the action catalog. Verifying a chain is stricter than reading
+        // a page of it: the hashes link every row, so a caller restricted to SELF or to a few row ids would be
+        // asked to believe a "chain intact" verdict about rows they cannot see. Require the tenant-wide
+        // reading the whole walk actually needs, rather than the action-level grant the catalog alone gives.
+        var scope = RoleBasedAuthorizer.requireRows(caller, Action.READ_AUDIT, ResourceType.AUDIT_EVENT, tenant);
+        if (!scope.tenantWide()) {
+            throw new AuthorizationException("verifying the audit chain needs tenant-wide READ_AUDIT");
+        }
 
         String[] previous = {AuditChain.GENESIS};
         Long[] brokenAtSeq = {null};

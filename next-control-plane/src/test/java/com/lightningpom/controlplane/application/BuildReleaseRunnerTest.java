@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 
+import com.lightningpom.controlplane.session.PipelineProgressEvent;
 import com.lightningpom.controlplane.transfer.SpoolReleaseBackupStore;
 import com.lightningpom.controlplane.transfer.TransferSpool;
 import com.lightningpom.core.AgentId;
@@ -59,9 +59,12 @@ import com.lightningpom.core.script.ScriptRun;
 import com.lightningpom.core.script.ScriptRunStore;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.security.Digests;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RolePolicy;
 import com.lightningpom.core.transfer.PullSpoolReconciler;
 import com.lightningpom.core.transfer.SpoolLeftoverSource;
 import com.lightningpom.core.transfer.SpoolLeftovers;
@@ -99,10 +102,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -669,6 +674,27 @@ class BuildReleaseRunnerTest {
         assertTrue(batch.failureDetail().contains("shutting down"), batch.failureDetail());
     }
 
+    @Test
+    void aDispatchedReleaseCarriesTheRequestSnapshotOntoTheWorker(@TempDir Path dir) {
+        World world = new World(dir);
+        world.files.put("manifest.txt", "v2\nfile artifact-0-app.jar 3\n".getBytes(StandardCharsets.UTF_8));
+        world.files.put("artifact-0-app.jar", "jar".getBytes(StandardCharsets.UTF_8));
+        ReleaseCase release = world.runningRelease(null, null, TARGET);
+        PermissionSnapshot snapshot = RolePolicy.legacySnapshot(OPERATOR, false);
+
+        try {
+            PermissionContext.runWith(
+                    snapshot, () -> world.runner.dispatch(release.batch(), release.targets(), OPERATOR));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (world.seenSnapshot.get() == null && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertEquals(snapshot, world.seenSnapshot.get(), "the worker had to inherit the request's snapshot");
+        } finally {
+            world.runner.close();
+        }
+    }
+
     /** One batch and its target rows, created in the fake store the way the start use case creates them. */
     private record ReleaseCase(BuildReleaseBatch batch, List<BuildRelease> targets) {}
 
@@ -698,6 +724,7 @@ class BuildReleaseRunnerTest {
         final PushFileUseCase pushFile;
         final FinishBuildReleaseUseCase finish;
         final BuildReleaseRunner runner;
+        final AtomicReference<PermissionSnapshot> seenSnapshot = new AtomicReference<>();
 
         World(Path dir) {
             agents.put(new AgentRecord(RUNNER, TENANT, "builder-1", "00", "1.0", NOW, NOW, null, SubjectKind.RUNNER));
@@ -745,7 +772,23 @@ class BuildReleaseRunnerTest {
                     finish,
                     spool,
                     Clock.systemUTC(),
-                    mock(ApplicationEventPublisher.class));
+                    new ApplicationEventPublisher() {
+                        @Override
+                        public void publishEvent(ApplicationEvent event) {
+                            capture(event);
+                        }
+
+                        @Override
+                        public void publishEvent(Object event) {
+                            capture(event);
+                        }
+
+                        private void capture(Object event) {
+                            if (event instanceof PipelineProgressEvent) {
+                                seenSnapshot.set(PermissionContext.current());
+                            }
+                        }
+                    });
         }
 
         /** True when nothing was left in the spool's published-download directory. */

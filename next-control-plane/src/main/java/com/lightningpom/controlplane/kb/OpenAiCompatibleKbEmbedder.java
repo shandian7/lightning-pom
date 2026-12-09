@@ -6,6 +6,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.kb.KbEmbedder;
 import com.lightningpom.core.kb.KbEmbedding;
 import com.lightningpom.core.variable.TenantVariableResolver;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -88,6 +89,11 @@ public final class OpenAiCompatibleKbEmbedder implements KbEmbedder {
         }
 
         URI endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/embeddings");
+        if (!endpoint.getScheme().equalsIgnoreCase("https")
+                && !endpoint.getHost().equals("localhost")
+                && !endpoint.getHost().equals("127.0.0.1")) {
+            throw new IllegalStateException("the embedding endpoint must be https or loopback");
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("input", text);
@@ -105,7 +111,7 @@ public final class OpenAiCompatibleKbEmbedder implements KbEmbedder {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("the embedding call was interrupted", interrupted);
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new IllegalStateException("the embedding endpoint could not be reached", failure);
         }
         if (response.statusCode() != 200) {

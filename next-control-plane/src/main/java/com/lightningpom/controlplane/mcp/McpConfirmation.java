@@ -3,10 +3,13 @@ package com.lightningpom.controlplane.mcp;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.credential.CredentialKeyring;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -22,20 +25,36 @@ public final class McpConfirmation {
 
     private McpConfirmation() {}
 
-    public static String issue(
+    /**
+     * An issued token and the random id inside it.
+     *
+     * <p>The id travels with the token so the caller can hand it to the single-use store
+     * ({@code McpConfirmationStore}) without parsing the signed payload itself: the signature is the only
+     * thing that makes the id trustworthy, and the caller verifies first.
+     */
+    public record Issued(String token, String tokenId) {}
+
+    public static Issued issue(
             CredentialKeyring keyring,
             TenantId tenant,
             String clientId,
             String tool,
             Map<String, Object> args,
             Instant expiresAt) {
+        String tokenId = UUID.randomUUID().toString();
         String payload = tenant.value() + "|" + clientId + "|" + tool + "|" + digest(args) + "|"
-                + expiresAt.toEpochMilli() + "|" + UUID.randomUUID();
+                + expiresAt.toEpochMilli() + "|" + tokenId;
         String encoded = encode(payload.getBytes(StandardCharsets.UTF_8));
-        return PREFIX + encoded + "." + sign(keyring, encoded);
+        return new Issued(PREFIX + encoded + "." + sign(keyring, encoded), tokenId);
     }
 
-    public static void verify(
+    /**
+     * Verifies the token's signature, binding and expiry, and hands back the token id it carries.
+     *
+     * <p>The caller spends that id through {@code McpConfirmationStore.consume} before executing anything:
+     * a token whose signature is valid twice is still only good once.
+     */
+    public static String verify(
             CredentialKeyring keyring,
             String token,
             TenantId tenant,
@@ -73,17 +92,18 @@ public final class McpConfirmation {
         if (Instant.ofEpochMilli(Long.parseLong(fields[4])).isBefore(now)) {
             throw new IllegalArgumentException("a confirmation token has expired");
         }
+        return fields[5];
     }
 
     private static String digest(Map<String, Object> args) {
         try {
-            Map<String, Object> canonical = new java.util.TreeMap<>(args == null ? Map.of() : args);
+            Map<String, Object> canonical = new TreeMap<>(args == null ? Map.of() : args);
             canonical.remove("confirm");
             canonical.remove("confirmationToken");
             byte[] hash = MessageDigest.getInstance("SHA-256")
                     .digest(McpJson.write(canonical).getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
-        } catch (java.security.NoSuchAlgorithmException failure) {
+        } catch (NoSuchAlgorithmException failure) {
             throw new IllegalStateException("SHA-256 is not available", failure);
         }
     }
@@ -97,7 +117,7 @@ public final class McpConfirmation {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(keyring.active(), "HmacSHA256"));
             return encode(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.GeneralSecurityException failure) {
+        } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("HmacSHA256 is not available", failure);
         }
     }

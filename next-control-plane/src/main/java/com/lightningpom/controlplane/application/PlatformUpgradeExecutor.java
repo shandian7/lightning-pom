@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.application;
 
 import com.lightningpom.controlplane.application.UpgradeJobService.JobView;
+import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.system.BackupHook;
 import com.lightningpom.core.system.InstalledVersion;
@@ -106,6 +107,13 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
      */
     public JobView start(Principal caller) {
         ReleaseInfo release = newest();
+        String current = currentVersion();
+        if (AgentVersions.isValid(current)
+                && AgentVersions.isValid(release.version())
+                && AgentVersions.compare(release.version(), current) < 0) {
+            throw new IllegalStateException(
+                    "the channel's newest release " + release.version() + " is older than the running " + current);
+        }
         if (!inFlight.compareAndSet(false, true)) {
             throw new IllegalStateException("a platform upgrade is already running");
         }

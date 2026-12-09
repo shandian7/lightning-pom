@@ -167,6 +167,11 @@ class TenantScopeInventoryTest {
                 "webhook replay rows age out after the signed timestamp window across every tenant; deleting by"
                         + " age cannot retarget a live trigger decision");
         out.put(
+                "JdbcBuildHookStore.CLEANUP_REQUESTS",
+                "the build hook's delivery claims age out the same way and for the same reason: past the"
+                        + " signature window the row defends nothing, and deleting by age cannot retarget a live"
+                        + " hook");
+        out.put(
                 "JdbcRunningCommandStore.COLLECT",
                 "the same fleet-wide aging as the other two collectors: a row whose machine stopped beating has"
                         + " stopped being evidence for its own tenant too, and pruning per tenant would need a tenant"
@@ -208,6 +213,22 @@ class TenantScopeInventoryTest {
                 "JdbcPlatformAdminStore.LOCK_GUARD",
                 "the single platform_admin_guard row is installation-wide and serialises the last-admin check"
                         + " with every grant/revoke; it carries no tenant dimension by design");
+        out.put(
+                "JdbcCredentialRotationStore.LOCK_GUARD",
+                "the single credential_rotation_guard row is installation-wide and serialises credential"
+                        + " rotations, so two concurrent rotate calls cannot both pass the expected-version check"
+                        + " and re-seal every row twice; a rotation moves rows of every tenant in one transaction,"
+                        + " so there is no single tenant this statement could be scoped to");
+        out.put(
+                "JdbcMcpConfirmationStore.CONSUME",
+                "the confirmation table is keyed by the token's own random jti, whose signed payload already"
+                        + " binds tenant, client, tool and arguments; spending one token is a conditional delete"
+                        + " by that globally unique id, so there is no tenant column to add to the predicate");
+        out.put(
+                "JdbcMcpConfirmationStore.SWEEP",
+                "expired confirmation tokens are swept across the whole table on every remember; the rows carry"
+                        + " no tenant column and the TTL is the only predicate, so cleanup is deliberately"
+                        + " installation-wide rather than per tenant");
         out.put(
                 "JdbcPlatformAdminStore.BUMP_VERSIONS_FOR_USER",
                 "the version lives on tenant_member_rbac rows of one account across every tenant they stand"
@@ -388,6 +409,7 @@ class TenantScopeInventoryTest {
                 "JdbcAgentSessionTaskStore.CANCEL",
                 "JdbcAgentSessionTaskStore.CLAIM",
                 "JdbcAgentSessionTaskStore.FAIL",
+                "JdbcAgentSessionTaskStore.RENEW_LEASE",
                 "JdbcAgentSessionTaskStore.SUCCEED")) {
             out.put(
                     keyed,
@@ -663,11 +685,22 @@ class TenantScopeInventoryTest {
                 "the accepting caller is anonymous and cannot name a tenant, so the"
                         + " secret has to answer which tenant invited them - the same carve-out as the enrollment"
                         + " code's SELECT, and the reason REDEEM above is also tenant-free");
-        out.put(
-                "JdbcCredentialRotationStore.ROWS",
-                "key rotation is a platform-wide operation: the platform administrator re-seals every tenant's"
-                        + " rows in one transaction, so the read is deliberately cross-tenant and the use case is"
-                        + " the only caller");
+        for (String rows : List.of(
+                "JdbcCredentialRotationStore.ASSET_ROWS",
+                "JdbcCredentialRotationStore.REGISTRY_ROWS",
+                "JdbcCredentialRotationStore.GIT_ROWS",
+                "JdbcCredentialRotationStore.SVN_ROWS",
+                "JdbcCredentialRotationStore.HOOK_ROWS",
+                "JdbcCredentialRotationStore.CHANNEL_ROWS",
+                "JdbcCredentialRotationStore.VARIABLE_ROWS",
+                "JdbcCredentialRotationStore.PIPELINE_TRIGGER_ROWS")) {
+            out.put(
+                    rows,
+                    "key rotation is a platform-wide operation: the platform administrator re-seals every"
+                            + " tenant's rows in one transaction, so each table read is deliberately cross-tenant"
+                            + " and the use case is the only caller; the statements are per table rather than a"
+                            + " UNION because the trigger's version is VARCHAR and the others are integers");
+        }
         out.put(
                 "JdbcCommandBatchStore.SELECT_BATCH",
                 "the shared batch column list: find and page append the caller's tenant_id = ? predicate to it,"
@@ -708,7 +741,8 @@ class TenantScopeInventoryTest {
         for (String counts : List.of(
                 "JdbcCredentialRotationStore.ASSET_COUNTS",
                 "JdbcCredentialRotationStore.REGISTRY_COUNTS",
-                "JdbcCredentialRotationStore.REPOSITORY_COUNTS",
+                "JdbcCredentialRotationStore.GIT_COUNTS",
+                "JdbcCredentialRotationStore.SVN_COUNTS",
                 "JdbcCredentialRotationStore.HOOK_COUNTS",
                 "JdbcCredentialRotationStore.CHANNEL_COUNTS",
                 "JdbcCredentialRotationStore.PIPELINE_TRIGGER_COUNTS",

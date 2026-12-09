@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -87,5 +88,63 @@ class PermissionContextTest {
         assertThrows(
                 AuthorizationException.class,
                 () -> RoleBasedAuthorizer.require(caller, Action.READ_AGENTS, new TenantId(UUID.randomUUID())));
+    }
+
+    @Test
+    void aCapturedSnapshotTravelsToTheThreadThatRunsTheWork() throws Exception {
+        Principal observer = new Principal("user-1", TENANT, Set.of(Role.OWNER));
+        PermissionContext.set(
+                new PermissionSnapshot(Set.of(Action.READ_AGENTS), Set.of(), Set.of(), Map.of(), false, List.of()));
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Runnable captured = PermissionContext.capture(() -> {
+            try {
+                assertDoesNotThrow(() -> RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT));
+                assertThrows(
+                        AuthorizationException.class,
+                        () -> RoleBasedAuthorizer.require(observer, Action.MANAGE_MEMBERSHIP, TENANT));
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        });
+
+        runOnAnotherThread(captured);
+
+        if (failure.get() != null) {
+            throw new AssertionError("the worker did not see the captured snapshot", failure.get());
+        }
+    }
+
+    @Test
+    void aCapturedLegacyFallbackDoesNotInheritTheWorkersFixture() throws Exception {
+        PermissionContext.clear();
+        Principal observer = new Principal("user-1", TENANT, Set.of(Role.OBSERVER));
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Runnable captured = PermissionContext.capture(() -> {
+            // A fixture on the worker must not change the decision captured at submission time.
+            PermissionContext.set(new PermissionSnapshot(
+                    Set.of(Action.MANAGE_MEMBERSHIP), Set.of(), Set.of(), Map.of(), false, List.of()));
+            try {
+                assertDoesNotThrow(() -> RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT));
+                assertThrows(
+                        AuthorizationException.class,
+                        () -> RoleBasedAuthorizer.require(observer, Action.MANAGE_MEMBERSHIP, TENANT));
+            } catch (Throwable t) {
+                failure.set(t);
+            } finally {
+                PermissionContext.clear();
+            }
+        });
+
+        runOnAnotherThread(captured);
+
+        if (failure.get() != null) {
+            throw new AssertionError("the worker inherited a snapshot instead of the legacy fallback", failure.get());
+        }
+    }
+
+    private static void runOnAnotherThread(Runnable work) throws InterruptedException {
+        Thread worker = Thread.ofPlatform().name("permission-capture-test").unstarted(work);
+        worker.start();
+        worker.join();
     }
 }

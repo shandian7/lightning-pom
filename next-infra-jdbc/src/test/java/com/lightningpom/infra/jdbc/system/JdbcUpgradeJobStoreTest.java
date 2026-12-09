@@ -36,6 +36,24 @@ class JdbcUpgradeJobStoreTest {
     }
 
     @Test
+    void recordingTheSameIdAgainMovesTheStageInsteadOfCreatingASecondRow(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("jobs.db"))) {
+            JdbcUpgradeJobStore store = new JdbcUpgradeJobStore(fixture.jdbc());
+            UUID id = UUID.randomUUID();
+            store.record(job(id, UpgradeTarget.PLATFORM, null, null, UpgradeStage.PENDING));
+            store.record(job(id, UpgradeTarget.PLATFORM, null, null, UpgradeStage.DOWNLOADING));
+
+            assertEquals(UpgradeStage.DOWNLOADING, store.find(id).stage());
+            assertEquals(
+                    List.of(id),
+                    store.list("PLATFORM", null, 20).stream()
+                            .map(UpgradeJobStore.UpgradeJob::id)
+                            .toList(),
+                    "progress is one row, rewritten in place");
+        }
+    }
+
+    @Test
     void anAgentJobIsScopedToItsTenant(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("jobs.db"))) {
             JdbcUpgradeJobStore store = new JdbcUpgradeJobStore(fixture.jdbc());

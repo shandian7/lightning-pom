@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
 
 /** Cron occurrence idempotency, lease ownership and one-shot misfire behavior. */
 class PipelineCronSchedulerTest {
@@ -77,6 +78,25 @@ class PipelineCronSchedulerTest {
 
         verify(runs, never()).startAutomatic(any(), any(), any(), any(), any(), any());
         verify(audit).append(any());
+    }
+
+    @Test
+    void aTransientStoreFailureDoesNotAdvanceTheOccurrence() {
+        PipelineTriggerStore triggers = mock(PipelineTriggerStore.class);
+        RunPipelineUseCase runs = mock(RunPipelineUseCase.class);
+        TenantStore tenants = mock(TenantStore.class);
+        AuditRecorder audit = mock(AuditRecorder.class);
+        PipelineTrigger trigger = trigger(NOW);
+        when(triggers.dueCron(NOW, 64)).thenReturn(List.of(trigger));
+        when(triggers.claimCron(eq(trigger.tenantId()), eq(trigger.id()), eq(NOW), eq(NOW), any(), any()))
+                .thenReturn(true);
+        when(runs.startAutomatic(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new QueryTimeoutException("database did not answer"));
+
+        scheduler(triggers, runs, tenants, audit).tick(NOW);
+
+        verify(triggers, never()).completeCron(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(audit, never()).append(any());
     }
 
     private static PipelineCronScheduler scheduler(

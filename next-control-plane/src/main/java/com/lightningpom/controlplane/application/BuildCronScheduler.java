@@ -12,6 +12,8 @@ import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.build.GitRepositoryCipher;
 import com.lightningpom.core.build.GitRepositoryStore;
 import com.lightningpom.core.build.RepositoryKind;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
 import com.lightningpom.protocol.BuildAuth;
@@ -55,6 +57,8 @@ public final class BuildCronScheduler {
     private final GitRepositoryCipher cipher;
     private final BuildRunStore runs;
     private final BuildGateway gateway;
+    private final TenantStore tenants;
+    private final com.lightningpom.core.build.BuildHookStore hooks;
     private final String owner = UUID.randomUUID().toString();
     private final ZoneId zone = ZoneId.systemDefault();
     private final Clock clock;
@@ -67,6 +71,8 @@ public final class BuildCronScheduler {
             GitRepositoryCipher cipher,
             BuildRunStore runs,
             BuildGateway gateway,
+            TenantStore tenants,
+            com.lightningpom.core.build.BuildHookStore hooks,
             Clock clock) {
         this.configs = configs;
         this.schedules = schedules;
@@ -75,6 +81,8 @@ public final class BuildCronScheduler {
         this.cipher = cipher;
         this.runs = runs;
         this.gateway = gateway;
+        this.tenants = tenants;
+        this.hooks = hooks;
         this.clock = clock;
     }
 
@@ -85,6 +93,10 @@ public final class BuildCronScheduler {
 
     /** A testable single pass: claim each due row, start at most once, then move its timer forward. */
     public void tick(Instant now) {
+        // The replay ledger only has to outlive the signature window; past it the same delivery fails the
+        // timestamp check anyway. Ten minutes leaves margin and keeps the table proportional to one window
+        // of hook traffic rather than to all of it.
+        hooks.cleanupRequests(now.minus(Duration.ofMinutes(10)));
         for (BuildScheduleStore.DueSchedule due : schedules.due(now, SCAN_LIMIT)) {
             if (!schedules.claim(due.tenant(), due.configId(), now, now.plus(LEASE), owner)) {
                 continue;
@@ -95,9 +107,14 @@ public final class BuildCronScheduler {
                 continue;
             }
             BuildConfig config = found.get();
+            // A paused tenant's timers stop firing: the schedule row is left in place, so resuming the
+            // tenant resumes its builds rather than silently losing them.
+            if (tenants.statusOf(due.tenant()) == TenantStatus.SUSPENDED) {
+                continue;
+            }
             try {
-                if (shouldStart(due.tenant(), config)) {
-                    starts.startFromCron(due.tenant(), due.configId(), now);
+                if (shouldStart(due.tenant(), config) && !alreadyStarted(due)) {
+                    starts.startFromCron(due.tenant(), due.configId(), due.nextFireAt(), now);
                 }
             } catch (RuntimeException failed) {
                 LOG.log(
@@ -143,6 +160,17 @@ public final class BuildCronScheduler {
             throw new IllegalStateException("svn poll failed: " + answer.failed());
         }
         return !answer.revision().equals(last.get());
+    }
+
+    /**
+     * Whether this exact occurrence already has a run. The claim is only a one-minute lease; a driver that
+     * wrote the run and died before advancing the timer would otherwise start the same occurrence again
+     * when that lease expired. The actor string carries the fire time, so the run is its own durable key.
+     */
+    private boolean alreadyStarted(BuildScheduleStore.DueSchedule due) {
+        String actor = StartBuildRunUseCase.CRON_ACTOR_PREFIX + due.configId() + ":"
+                + due.nextFireAt().toEpochMilli();
+        return runs.recent(due.tenant(), due.configId(), 20).stream().anyMatch(run -> actor.equals(run.requestedBy()));
     }
 
     /** The revision a run would check out, from the configuration's ref: HEAD or a pinned number (M13b-2). */

@@ -32,6 +32,7 @@ import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.kb.KbStore;
 import com.lightningpom.core.mcp.McpClientStore;
+import com.lightningpom.core.mcp.McpConfirmationStore;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.MetricHistoryStore;
 import com.lightningpom.core.port.OidcIdentityStore;
@@ -103,6 +104,7 @@ import com.lightningpom.infra.jdbc.identity.rbac.JdbcRoleStore;
 import com.lightningpom.infra.jdbc.identity.rbac.JdbcRoleWriteStore;
 import com.lightningpom.infra.jdbc.kb.JdbcKbStore;
 import com.lightningpom.infra.jdbc.mcp.JdbcMcpClientStore;
+import com.lightningpom.infra.jdbc.mcp.JdbcMcpConfirmationStore;
 import com.lightningpom.infra.jdbc.observation.JdbcMetricHistoryStore;
 import com.lightningpom.infra.jdbc.script.JdbcScriptRunStore;
 import com.lightningpom.infra.jdbc.script.JdbcScriptStore;
@@ -493,6 +495,11 @@ public class PersistenceConfiguration {
     @Bean
     CredentialRotationStore credentialRotationStore(JdbcTemplate jdbc) {
         return new JdbcCredentialRotationStore(jdbc);
+    }
+
+    @Bean
+    McpConfirmationStore mcpConfirmationStore(JdbcTemplate jdbc) {
+        return new JdbcMcpConfirmationStore(jdbc);
     }
 
     @Bean

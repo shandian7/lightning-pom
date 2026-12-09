@@ -31,7 +31,9 @@ public final class AlertEvaluationScheduler {
 
     /** One testable pass. */
     public int tick(Instant now) {
-        int tenants = evaluator.evaluateDue(now, owner);
+        // A tenant that fails its evaluation is reported here and left for the next pass; it must not end
+        // the sweep for every tenant behind it. The tag matches the shared scheduler error handler's shape.
+        int tenants = evaluator.evaluateDue(now, owner, failure -> metrics.schedulerFailed(failure.getClass().getSimpleName()));
         metrics.alertScan(tenants);
         return tenants;
     }

@@ -483,7 +483,7 @@ public final class ManagePipelinesUseCase {
                             tenant.value(),
                             currentDefinitionId == null ? UUID.randomUUID() : currentDefinitionId,
                             draft.stages(),
-                            java.time.Instant.EPOCH));
+                            Instant.EPOCH));
         }
     }
 

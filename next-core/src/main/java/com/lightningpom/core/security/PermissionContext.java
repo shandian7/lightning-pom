@@ -32,10 +32,19 @@ public final class PermissionContext {
             new PermissionSnapshot(Set.of(), Set.of(), Set.of(), Map.of(), false, List.of());
 
     /**
+     * The captured value for work submitted while no snapshot is bound. A non-null sentinel is required
+     * because {@link ScopedValue#where} refuses null, and an empty snapshot would be the wrong answer: it
+     * would turn the legacy fallback into a blanket deny on every async worker.
+     */
+    private static final PermissionSnapshot LEGACY =
+            new PermissionSnapshot(Set.of(), Set.of(), Set.of(), Map.of(), false, List.of());
+
+    /**
      * A test-only fallback for fixtures that set a snapshot in {@code @BeforeEach} and clear it in
      * {@code @AfterEach}: JUnit callbacks cannot wrap a test body in a scoped binding, because a scope must
      * stay on the call stack that opened it. No production code writes this - the four binding sites use
-     * {@link #callWith}/{@link #runWith}/{@link #callChecked}, and a grep gate keeps it that way.
+     * {@link #callWith}/{@link #runWith}/{@link #callChecked} (or {@link #capture} for another thread), and a grep gate
+     * keeps it that way.
      */
     private static final ThreadLocal<PermissionSnapshot> TEST_FIXTURE = new ThreadLocal<>();
 
@@ -72,9 +81,31 @@ public final class PermissionContext {
         ScopedValue.where(CURRENT, snapshot).run(work);
     }
 
+    /**
+     * Captures the current authorization state for work that will run on another thread.
+     *
+     * <p>A {@link ScopedValue} does not cross a thread boundary and a thread-local would leak, so an async
+     * worker has to carry the snapshot explicitly. The returned runnable binds the captured value for its
+     * own dynamic extent; when there was no snapshot at capture time it binds the legacy sentinel so the
+     * worker cannot accidentally inherit a snapshot belonging to the thread it lands on.
+     */
+    public static Runnable capture(Runnable work) {
+        PermissionSnapshot snapshot = current();
+        return () -> {
+            if (snapshot == null) {
+                ScopedValue.where(CURRENT, LEGACY).run(work);
+            } else {
+                runWith(snapshot, work);
+            }
+        };
+    }
+
     public static PermissionSnapshot current() {
         PermissionSnapshot bound = CURRENT.orElse(UNBOUND);
-        return bound != UNBOUND ? bound : TEST_FIXTURE.get();
+        if (bound == UNBOUND) {
+            return TEST_FIXTURE.get();
+        }
+        return bound == LEGACY ? null : bound;
     }
 
     /** A supplier that may throw a checked exception; the type parameter keeps each caller's exception precise. */

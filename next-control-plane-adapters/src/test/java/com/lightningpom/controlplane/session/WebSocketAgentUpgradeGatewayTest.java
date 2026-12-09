@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
@@ -34,7 +35,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import com.lightningpom.protocol.FileAck;
+import com.lightningpom.protocol.TransferFrame;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -106,6 +111,40 @@ class WebSocketAgentUpgradeGatewayTest {
         verify(recording.session).send(eq(MsgType.AGENT_UPGRADE_APPLY), any(AgentUpgradeApply.class));
     }
 
+    /**
+     * The window, not the loop, is what keeps a large package inside the session's send budget. With one
+     * acknowledgement and then a session that ends, a ten-chunk package must stop after the window closes -
+     * eight chunks shipped - rather than pushing all ten and losing the socket to its own backlog.
+     */
+    @Test
+    void aPackageStopsWhenTheAcknowledgementWindowCloses() {
+        AgentSessionHandler handler = mock(AgentSessionHandler.class);
+        AgentSession session = mock(AgentSession.class);
+        when(session.isAuthenticated()).thenReturn(true);
+        when(session.supportsUpgrade()).thenReturn(true);
+        when(handler.sessionFor(AGENT)).thenReturn(Optional.of(session));
+        doNothing().when(session).send(any(MsgType.class), any());
+        when(session.stageUpgradeReport(UP_ID)).thenReturn(new CompletableFuture<>());
+
+        BlockingQueue<TransferFrame> replies = new LinkedBlockingQueue<>();
+        replies.add(new FileAck("upgrade-transfer", 0, 0));
+        replies.add(new AgentSession.SessionGone("upgrade-transfer"));
+        when(session.transfersFor(anyString())).thenReturn(replies);
+        WebSocketAgentUpgradeGateway gateway = new WebSocketAgentUpgradeGateway(
+                handler, Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(5));
+
+        // Ten full chunks: the sender may ship the first window, then must wait for an ack it never gets.
+        byte[] packageBytes = new byte[FileOpen.MAX_CHUNK_BYTES * 10];
+        assertThrows(AgentUnreachableException.class, () -> gateway.push(RECORD, offer(), packageBytes));
+
+        ArgumentCaptor<Object> bodies = ArgumentCaptor.forClass(Object.class);
+        verify(session, org.mockito.Mockito.atMost(9)).send(any(MsgType.class), bodies.capture());
+        long chunks = bodies.getAllValues().stream()
+                .filter(FileChunk.class::isInstance)
+                .count();
+        assertTrue(chunks <= 8, "the sender must not ship past a closed window, shipped " + chunks);
+    }
+
     @Test
     void noLiveUpgradeSessionRefusesBeforeAnythingIsSent() {
         AgentSessionHandler handler = mock(AgentSessionHandler.class);
@@ -159,6 +198,12 @@ class WebSocketAgentUpgradeGatewayTest {
             when(session.supportsUpgrade()).thenReturn(true);
             when(handler.sessionFor(AGENT)).thenReturn(Optional.of(session));
             doNothing().when(session).send(any(MsgType.class), any());
+            // The package push waits for FILE_ACK to advance its window; this double answers every poll.
+            BlockingQueue<TransferFrame> replies = new LinkedBlockingQueue<>();
+            for (int index = 0; index < 4_096; index++) {
+                replies.add(new FileAck("upgrade-transfer", index, 0));
+            }
+            when(session.transfersFor(anyString())).thenReturn(replies);
             gateway = new WebSocketAgentUpgradeGateway(handler, offer, push, apply);
         }
     }

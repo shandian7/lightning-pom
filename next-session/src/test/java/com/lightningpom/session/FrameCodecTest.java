@@ -213,6 +213,33 @@ class FrameCodecTest {
         assertTrue(failure.getMessage().contains("seq"), failure.getMessage());
     }
 
+    /**
+     * Codes are append-only. A newer peer's frame is not a malformed frame: the caller has to be able to tell
+     * the two apart so it can skip the one it does not know and keep the connection.
+     */
+    @Test
+    void anUnknownTypeCodeIsAnIgnoreRatherThanAMalformedEnvelope() {
+        String onTheWire = "{\"major\":1,\"minor\":0,\"seq\":1,\"issuedAt\":1,\"type\":999}";
+
+        UnknownFrameTypeException skipped =
+                assertThrows(UnknownFrameTypeException.class, () -> codec.decode(onTheWire));
+
+        assertEquals(999, skipped.code());
+    }
+
+    /**
+     * The one code 2.0 removed is the deliberate exception to append-only: skipping it would accept a command
+     * dispatch this build can no longer honour, so it stays a protocol violation.
+     */
+    @Test
+    void theTypeCodeRemovedByProtocolTwoIsStillARefusal() {
+        String onTheWire = "{\"major\":1,\"minor\":0,\"seq\":1,\"issuedAt\":1,\"type\":6}";
+
+        InvalidFrameException refusal = assertThrows(InvalidFrameException.class, () -> codec.decode(onTheWire));
+
+        assertEquals(InvalidFrameException.class, refusal.getClass(), "code 6 must not take the ignore path");
+    }
+
     @Test
     void oversizedFrameIsRefusedBeforeParsing() {
         String huge = "{\"major\":1,\"minor\":0,\"type\":5,\"seq\":1,\"issuedAt\":1,\"body\":\""

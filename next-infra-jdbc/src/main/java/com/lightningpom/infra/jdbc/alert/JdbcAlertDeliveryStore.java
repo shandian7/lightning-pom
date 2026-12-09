@@ -29,6 +29,10 @@ public class JdbcAlertDeliveryStore implements AlertDeliveryStore {
             + " next_attempt_at_epoch_millis = ?, last_attempt_at_epoch_millis = ?, last_error = ?"
             + " WHERE tenant_id = ? AND id = ?";
 
+    private static final String RESEND = "UPDATE alert_delivery SET status = 'PENDING', attempts = 0, resend_count = ?,"
+            + " next_attempt_at_epoch_millis = ?, last_error = ?"
+            + " WHERE tenant_id = ? AND id = ? AND status = 'DEAD'";
+
     private static final String SELECT_ONE =
             "SELECT " + COLUMNS + " FROM alert_delivery WHERE tenant_id = ? AND id = ?";
 
@@ -78,11 +82,8 @@ public class JdbcAlertDeliveryStore implements AlertDeliveryStore {
     public Summary summary(TenantId tenant) {
         return jdbc.queryForObject(
                 SUMMARY,
-                (row, _) -> new Summary(
-                        row.getInt("total"),
-                        row.getInt("pending"),
-                        row.getInt("sent"),
-                        row.getInt("dead")),
+                (row, _) ->
+                        new Summary(row.getInt("total"), row.getInt("pending"), row.getInt("sent"), row.getInt("dead")),
                 tenant.toString());
     }
 
@@ -106,6 +107,18 @@ public class JdbcAlertDeliveryStore implements AlertDeliveryStore {
                 delivery.lastError(),
                 delivery.tenant().toString(),
                 delivery.id().toString());
+    }
+
+    @Override
+    public boolean resend(AlertDelivery delivery) {
+        return jdbc.update(
+                        RESEND,
+                        delivery.resendCount(),
+                        delivery.nextAttemptAt().toEpochMilli(),
+                        delivery.lastError(),
+                        delivery.tenant().toString(),
+                        delivery.id().toString())
+                == 1;
     }
 
     @Override

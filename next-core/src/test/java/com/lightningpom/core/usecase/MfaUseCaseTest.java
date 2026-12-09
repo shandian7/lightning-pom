@@ -17,6 +17,7 @@ import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.MfaSecretCipher;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.Totp;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -224,6 +226,36 @@ class MfaUseCaseTest {
                 () -> verifyBroken.verify(OWNER, Totp.code(secret, Totp.stepAt(NOW)), NOW));
     }
 
+    @Test
+    void aTenantOwnerCannotClearAPlatformAdministratorsFactor() {
+        Fixture fixture = new Fixture();
+        UUID target = UUID.randomUUID();
+        fixture.users.put(target, "platform.person", Role.OBSERVER);
+        fixture.store.savePending(
+                target, "v1:" + Base64.getEncoder().encodeToString(new byte[] {1}), Optional.empty(), NOW);
+        fixture.admins.grant(target);
+
+        assertThrows(AuthorizationException.class, () -> fixture.reset.reset(OWNER, target.toString(), NOW));
+
+        assertTrue(fixture.store.find(target).isPresent(), "the cross-boundary attempt removed the factor");
+        assertTrue(fixture.audit.actions().isEmpty(), "or recorded a reset that did not happen");
+    }
+
+    @Test
+    void aPlatformAdministratorMayClearAPlatformAdministratorsFactor() {
+        Fixture fixture = new Fixture();
+        UUID target = UUID.randomUUID();
+        fixture.users.put(target, "platform.person", Role.OBSERVER);
+        fixture.store.savePending(
+                target, "v1:" + Base64.getEncoder().encodeToString(new byte[] {1}), Optional.empty(), NOW);
+        fixture.admins.grant(OWNER_ID);
+        fixture.admins.grant(target);
+
+        fixture.reset.reset(OWNER, target.toString(), NOW);
+
+        assertTrue(fixture.store.find(target).isEmpty());
+    }
+
     private static byte[] confirmed(Fixture fixture) {
         byte[] secret = Totp.newSecret();
         fixture.store.savePending(OWNER_ID, "v1:" + Base64.getEncoder().encodeToString(secret), Optional.empty(), NOW);
@@ -237,6 +269,7 @@ class MfaUseCaseTest {
         final RecordingAudit audit = new RecordingAudit();
         final RecordingSessionRegistry sessions = new RecordingSessionRegistry();
         final FakeUsers users = new FakeUsers();
+        final FakeAdmins admins = new FakeAdmins();
         final MfaSecretCipher cipher = new Base64Cipher();
         final NoTransactionUnitOfWork unitOfWork = NoTransactionUnitOfWork.INSTANCE;
         final MfaStatusUseCase status = new MfaStatusUseCase(store, true);
@@ -245,8 +278,38 @@ class MfaUseCaseTest {
                 new ConfirmMfaEnrollmentUseCase(store, cipher, audit, unitOfWork, sessions);
         final DisableMfaUseCase disable =
                 new DisableMfaUseCase(store, cipher, audit, unitOfWork, sessions, users.port, true);
-        final ResetMemberMfaUseCase reset = new ResetMemberMfaUseCase(users.port, store, audit, unitOfWork, sessions);
+        final ResetMemberMfaUseCase reset =
+                new ResetMemberMfaUseCase(users.port, store, audit, unitOfWork, sessions, admins);
         final VerifyMfaLoginUseCase verify = new VerifyMfaLoginUseCase(store, cipher);
+    }
+
+    private static final class FakeAdmins implements PlatformAdminStore {
+
+        private final Set<UUID> ids = new HashSet<>();
+
+        void grant(UUID id) {
+            ids.add(id);
+        }
+
+        @Override
+        public boolean exists(UUID userId) {
+            return ids.contains(userId);
+        }
+
+        @Override
+        public List<UUID> list() {
+            return List.copyOf(ids);
+        }
+
+        @Override
+        public void grant(UUID userId, String actor, Instant now) {
+            ids.add(userId);
+        }
+
+        @Override
+        public void revokeUnlessLast(UUID userId) {
+            ids.remove(userId);
+        }
     }
 
     private static final class FakeUsers {

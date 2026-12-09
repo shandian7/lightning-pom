@@ -31,6 +31,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON login_failure TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON login_throttle_state TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON chain_head TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON build_hook TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON build_hook_request TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON build_trigger TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON file_transfer TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON command_abort TO lightningpom_app;
@@ -82,6 +83,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_role_scope_resource TO lightningp
 GRANT SELECT, INSERT, UPDATE, DELETE ON member_role TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON platform_admin TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON platform_admin_guard TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON credential_rotation_guard TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_confirmation TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_member_rbac TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_status TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_rbac_lock TO lightningpom_app;

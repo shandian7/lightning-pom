@@ -33,6 +33,10 @@ class JdbcAgentSessionTaskStoreTest {
             assertEquals(1, store.dueForOwner("owner-b", NOW, 10).size());
             assertTrue(store.claim(id, "owner-b", NOW, NOW.plusSeconds(30)));
             assertFalse(store.claim(id, "owner-b", NOW, NOW.plusSeconds(30)));
+            assertTrue(store.renewLease(id, "owner-b", NOW.plusSeconds(60)));
+            assertFalse(
+                    store.renewLease(id, "owner-c", NOW.plusSeconds(60)),
+                    "a heartbeat from a worker that never claimed the task is ignored");
             assertTrue(store.succeed(id, "owner-b", PAYLOAD, NOW.plusSeconds(1)));
 
             assertEquals(State.SUCCEEDED, store.find(id).orElseThrow().state());

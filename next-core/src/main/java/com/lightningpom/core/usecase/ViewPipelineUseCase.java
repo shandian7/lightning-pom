@@ -29,7 +29,9 @@ import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -223,7 +225,7 @@ public final class ViewPipelineUseCase {
                         && stage.id().equals(found.aggregateStageRunId())
                         && (attempt == null || attempt.equals(found.currentAttempt())))
                 .toList();
-        Map<UUID, PipelineArtifactIndex> found = new java.util.LinkedHashMap<>();
+        Map<UUID, PipelineArtifactIndex> found = new LinkedHashMap<>();
         for (PipelineStageRun item : attempts) {
             for (PipelineArtifactIndex artifact :
                     store.artifactsForStage(ownerTenant, runId, item.id(), item.currentAttempt())) {
@@ -231,8 +233,7 @@ public final class ViewPipelineUseCase {
             }
         }
         return found.values().stream()
-                .sorted(java.util.Comparator.comparing(PipelineArtifactIndex::createdAt)
-                        .thenComparing(PipelineArtifactIndex::id))
+                .sorted(Comparator.comparing(PipelineArtifactIndex::createdAt).thenComparing(PipelineArtifactIndex::id))
                 .toList();
     }
 

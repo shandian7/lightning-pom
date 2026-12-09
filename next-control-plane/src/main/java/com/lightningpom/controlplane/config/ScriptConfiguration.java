@@ -57,8 +57,9 @@ public class ScriptConfiguration {
     }
 
     @Bean
-    DeleteScriptUseCase deleteScriptUseCase(ScriptStore scripts, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new DeleteScriptUseCase(scripts, audit, unitOfWork);
+    DeleteScriptUseCase deleteScriptUseCase(
+            ScriptStore scripts, ScriptTriggerStore triggers, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new DeleteScriptUseCase(scripts, triggers, audit, unitOfWork);
     }
 
     @Bean

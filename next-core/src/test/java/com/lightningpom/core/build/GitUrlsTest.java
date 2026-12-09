@@ -79,6 +79,26 @@ class GitUrlsTest {
         assertThrows(IllegalArgumentException.class, () -> GitUrls.require("https://ops@git.example.com/a"));
     }
 
+    /**
+     * The ssh authority has the same rule as the https one. {@code ssh://user:password@host/path} is not a
+     * transport login: the colon makes the user info a credential, which would otherwise be stored on the row,
+     * copied into the audit detail and handed to the runner as the clone address. The passwordless
+     * {@code ssh://user@host/path} spelling stays accepted.
+     */
+    @Test
+    void anSshUserInfoCarryingAPasswordIsRefused() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> GitUrls.require("ssh://ops:hunter2@git.example.com/acme/widget.git"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> GitUrls.require("ssh://ops:hunter2@git.example.com:2222/acme/widget.git"));
+        assertEquals(
+                "ssh://ops@git.example.com/acme/widget.git",
+                GitUrls.require("ssh://ops@git.example.com/acme/widget.git"),
+                "a user without a password is the transport login the ssh form has always accepted");
+    }
+
     @Test
     void anythingElseIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> GitUrls.require("ftp://git.example.com/a"));

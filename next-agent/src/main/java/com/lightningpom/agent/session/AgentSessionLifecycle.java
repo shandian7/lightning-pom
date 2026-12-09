@@ -19,6 +19,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.security.PrivateKey;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -103,7 +104,7 @@ final class AgentSessionLifecycle {
                 com.lightningpom.agent.exec.ExecutionPolicy.shadowing(
                         com.lightningpom.agent.exec.ExecRoots.disabled(),
                         com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
-                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+                        Clock.systemUTC().instant().plus(Duration.ofDays(30))));
     }
 
     AgentSessionLifecycle(

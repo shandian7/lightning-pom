@@ -2,119 +2,69 @@ package com.lightningpom.controlplane.pipeline;
 
 import com.lightningpom.controlplane.config.StartupPhases;
 import com.lightningpom.controlplane.session.PipelineProgressEvent;
-import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.alert.AlertChannelCipher;
 import com.lightningpom.core.alert.AlertChannelSender;
 import com.lightningpom.core.alert.AlertChannelStore;
 import com.lightningpom.core.audit.AuditRecorder;
-import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
-import com.lightningpom.core.build.BuildReleaseBatch;
-import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
-import com.lightningpom.core.build.BuildRun;
-import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
-import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.build.GitRepositoryStore;
-import com.lightningpom.core.command.CommandRun;
-import com.lightningpom.core.command.CommandRunStatus;
 import com.lightningpom.core.command.CommandRunStore;
 import com.lightningpom.core.pipeline.PipelineAdmissionStore;
-import com.lightningpom.core.pipeline.PipelineApprovalPolicy;
 import com.lightningpom.core.pipeline.PipelineApprovalStore;
 import com.lightningpom.core.pipeline.PipelineArtifactIndex;
-import com.lightningpom.core.pipeline.PipelineChildRunResolver;
-import com.lightningpom.core.pipeline.PipelineCompiledExpression;
-import com.lightningpom.core.pipeline.PipelineConcurrency;
-import com.lightningpom.core.pipeline.PipelineConditionInvalidException;
-import com.lightningpom.core.pipeline.PipelineConflictException;
 import com.lightningpom.core.pipeline.PipelineCrossTenantArtifactLinkStore;
-import com.lightningpom.core.pipeline.PipelineCrossTenantRunLink;
 import com.lightningpom.core.pipeline.PipelineCrossTenantRunLinkStore;
-import com.lightningpom.core.pipeline.PipelineDagDisabledException;
-import com.lightningpom.core.pipeline.PipelineDefinition;
 import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
-import com.lightningpom.core.pipeline.PipelineDisabledException;
 import com.lightningpom.core.pipeline.PipelineExecutionMode;
-import com.lightningpom.core.pipeline.PipelineExpressionCompiler;
-import com.lightningpom.core.pipeline.PipelineExpressionEvaluator;
-import com.lightningpom.core.pipeline.PipelineExpressionScope;
-import com.lightningpom.core.pipeline.PipelineExpressionType;
 import com.lightningpom.core.pipeline.PipelineFeatures;
-import com.lightningpom.core.pipeline.PipelineFormatUnsupportedException;
-import com.lightningpom.core.pipeline.PipelineGrantExpiredException;
-import com.lightningpom.core.pipeline.PipelineGrantInvalidException;
-import com.lightningpom.core.pipeline.PipelineGrantRequiredException;
-import com.lightningpom.core.pipeline.PipelineGraphPlanner;
-import com.lightningpom.core.pipeline.PipelineInstancePlan;
-import com.lightningpom.core.pipeline.PipelineInstancePlanner;
-import com.lightningpom.core.pipeline.PipelineInstanceSpec;
 import com.lightningpom.core.pipeline.PipelineJson;
-import com.lightningpom.core.pipeline.PipelineLimitExceededException;
-import com.lightningpom.core.pipeline.PipelineMatrix;
-import com.lightningpom.core.pipeline.PipelineNotFoundException;
 import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
 import com.lightningpom.core.pipeline.PipelineNotificationStatus;
-import com.lightningpom.core.pipeline.PipelineOutput;
 import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineQueueItem;
-import com.lightningpom.core.pipeline.PipelineQueueState;
-import com.lightningpom.core.pipeline.PipelineRepeat;
-import com.lightningpom.core.pipeline.PipelineRetry;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
-import com.lightningpom.core.pipeline.PipelineStageConfig;
 import com.lightningpom.core.pipeline.PipelineStageExecution;
 import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
-import com.lightningpom.core.pipeline.PipelineStageUpstreamArtifact;
-import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
-import com.lightningpom.core.pipeline.PipelineSubPipeline;
 import com.lightningpom.core.pipeline.PipelineSubPipelineCallResolver;
-import com.lightningpom.core.pipeline.PipelineSubPipelineResolver;
-import com.lightningpom.core.pipeline.PipelineSubRunEvent;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.BuildGateway;
-import com.lightningpom.core.port.CommandOutputSink;
 import com.lightningpom.core.port.UnitOfWork;
-import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
-import com.lightningpom.protocol.BuildLogChunk;
 import com.lightningpom.protocol.BuildLogStream;
-import com.lightningpom.protocol.CommandResult;
-import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -126,7 +76,6 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
-import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -251,14 +200,12 @@ public class PipelineExecutor implements ApplicationRunner {
         this.metrics = metrics;
         this.cancellations = cancellations;
         this.validator = validator;
-        PipelineArtifactCollector artifactCollector = new PipelineArtifactCollector(store, files, buildConfigs, unitOfWork, clock);
+        PipelineArtifactCollector artifactCollector =
+                new PipelineArtifactCollector(store, files, buildConfigs, unitOfWork, clock);
         this.planner = new PipelineStagePlanner(store, mapper, clock, audit);
         PipelineApprovalGate approvalGate = new PipelineApprovalGate(store, approvals, unitOfWork, clock, logs);
-        this.scriptFanouts = new PipelineScriptFanoutDriver(
-                store,
-                unitOfWork,
-                clock,
-                new PipelineScriptFanoutDriver.Host() {
+        this.scriptFanouts =
+                new PipelineScriptFanoutDriver(store, unitOfWork, clock, new PipelineScriptFanoutDriver.Host() {
                     @Override
                     public PipelineStageRun stage(
                             PipelineRun run,
@@ -295,8 +242,7 @@ public class PipelineExecutor implements ApplicationRunner {
                             String code,
                             String message,
                             String reason) {
-                        return PipelineExecutor.this.finishStage(
-                                run, definition, stage, status, code, message, reason);
+                        return PipelineExecutor.this.finishStage(run, definition, stage, status, code, message, reason);
                     }
 
                     @Override
@@ -412,8 +358,7 @@ public class PipelineExecutor implements ApplicationRunner {
                             String code,
                             String message,
                             String reason) {
-                        return PipelineExecutor.this.finishStage(
-                                run, definition, stage, status, code, message, reason);
+                        return PipelineExecutor.this.finishStage(run, definition, stage, status, code, message, reason);
                     }
 
                     @Override
@@ -572,8 +517,7 @@ public class PipelineExecutor implements ApplicationRunner {
                             String code,
                             String message,
                             String reason) {
-                        return PipelineExecutor.this.finishStage(
-                                run, definition, stage, status, code, message, reason);
+                        return PipelineExecutor.this.finishStage(run, definition, stage, status, code, message, reason);
                     }
 
                     @Override
@@ -682,8 +626,7 @@ public class PipelineExecutor implements ApplicationRunner {
                             String code,
                             String message,
                             String reason) {
-                        return PipelineExecutor.this.finishStage(
-                                run, definition, stage, status, code, message, reason);
+                        return PipelineExecutor.this.finishStage(run, definition, stage, status, code, message, reason);
                     }
 
                     @Override
@@ -1188,7 +1131,7 @@ public class PipelineExecutor implements ApplicationRunner {
         Map<String, PipelineStageSnapshot> byKey = new HashMap<>();
         snapshot.stages().forEach(stage -> byKey.put(stage.stageKey(), stage));
         Set<String> ancestors = new HashSet<>();
-        java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+        ArrayDeque<String> pending = new ArrayDeque<>();
         PipelineStageSnapshot stage = byKey.get(stageKey);
         if (stage != null) {
             stage.dependsOn().forEach(dependency -> pending.add(dependency.stageKey()));
@@ -1556,7 +1499,7 @@ public class PipelineExecutor implements ApplicationRunner {
             String finalCode = status == PipelineRunStatus.FAILED
                     ? aggregates.stream()
                             .map(PipelineStageRun::errorCode)
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .findFirst()
                             .orElse(resolvedCode)
                     : resolvedCode;
@@ -1705,8 +1648,10 @@ public class PipelineExecutor implements ApplicationRunner {
                     || stage.execution().parentStageRunId() != null) {
                 continue;
             }
-            for (Map.Entry<String, Object> output :
-                    graphScheduler.graphOutputs(List.of(stage)).get(stage.stageKey()).entrySet()) {
+            for (Map.Entry<String, Object> output : graphScheduler
+                    .graphOutputs(List.of(stage))
+                    .get(stage.stageKey())
+                    .entrySet()) {
                 if (outputs.putIfAbsent(output.getKey(), output.getValue()) != null) {
                     LOG.warn("pipeline run {} has duplicate output name {}", run.id(), output.getKey());
                 }
@@ -1728,8 +1673,7 @@ public class PipelineExecutor implements ApplicationRunner {
         }
         // The resolved configuration is written to the stage row and read on every later tick; the ceiling
         // keeps one stage from turning that row into a document the console cannot page through.
-        if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                > PipelineValidator.MAX_RESOLVED_CONFIG_BYTES) {
+        if (json.getBytes(StandardCharsets.UTF_8).length > PipelineValidator.MAX_RESOLVED_CONFIG_BYTES) {
             throw new StageRefInvalidException("resolved stage config exceeds 64 KiB");
         }
         return json;

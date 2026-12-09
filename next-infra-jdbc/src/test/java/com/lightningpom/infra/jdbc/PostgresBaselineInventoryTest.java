@@ -50,17 +50,24 @@ class PostgresBaselineInventoryTest {
 
     private static final Pattern SEED_ROW = Pattern.compile(
             "^INSERT INTO (audit_action|menu_item|platform_role_template|platform_role_template_action"
-                    + "|pipeline_concurrency_policy|platform_admin_guard) \\(",
+                    + "|pipeline_concurrency_policy|platform_admin_guard|credential_rotation_guard"
+                    + "|agent_metric_cleanup) \\(",
             Pattern.MULTILINE);
 
-    /** Counts measured from the migrated MySQL schema on 2026-12-05; the baseline ships the same rows. */
+    /**
+     * Counts measured from the migrated MySQL schema; the baseline ships the same rows. The two single-row
+     * guards are easy to lose in translation - the metric cleanup one is a lease nobody can ever claim if
+     * its row is missing, which leaves an installation's raw samples and rollups to grow without bound.
+     */
     private static final Map<String, Integer> EXPECTED_SEEDS = Map.of(
             "audit_action", 186,
             "menu_item", 48,
             "platform_role_template", 3,
             "platform_role_template_action", 68,
             "pipeline_concurrency_policy", 1,
-            "platform_admin_guard", 1);
+            "platform_admin_guard", 1,
+            "credential_rotation_guard", 1,
+            "agent_metric_cleanup", 1);
 
     @Test
     void noMysqlSpellingSurvivedTheTranslation() throws IOException {

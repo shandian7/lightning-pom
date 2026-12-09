@@ -4,6 +4,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.port.DockerRejectedException;
 import com.lightningpom.core.port.DockerRejectedException.Reason;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -44,7 +45,7 @@ public final class DockerPullService {
         UUID pullId = UUID.randomUUID();
         registry.start(pullId, tenant, agentId, image, now);
         try {
-            executor.submit(() -> run(caller, prepared, pullId));
+            executor.submit(PermissionContext.capture(() -> run(caller, prepared, pullId)));
         } catch (RuntimeException _) {
             // The entry exists before the worker does, so a refusal has to close it. Leaving it RUNNING was the
             // permanent row: nothing was ever going to move it.

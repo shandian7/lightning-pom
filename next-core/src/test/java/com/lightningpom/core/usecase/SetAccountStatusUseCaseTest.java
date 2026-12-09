@@ -10,6 +10,7 @@ import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.SessionTokens;
@@ -17,6 +18,7 @@ import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -71,7 +73,7 @@ class SetAccountStatusUseCaseTest {
         sessions.register(UUID.randomUUID(), person, HOME, homeDigest, NOW);
         sessions.register(UUID.randomUUID(), person, ELSEWHERE, elsewhereDigest, NOW);
 
-        new SetAccountStatusUseCase(users, audit, NoTransactionUnitOfWork.INSTANCE, sessions)
+        new SetAccountStatusUseCase(users, audit, NoTransactionUnitOfWork.INSTANCE, sessions, new Admins())
                 .disable(owner(admin), person.toString(), NOW);
 
         assertFalse(sessions.hasRow(homeDigest), "a suspension that left a session alive would not suspend");
@@ -288,13 +290,82 @@ class SetAccountStatusUseCaseTest {
                 "and states the boundary in the record itself, not only in the javadoc: " + text);
     }
 
+    /**
+     * Status is a tenant-level power over a member; platform administration is a different grant system. A
+     * tenant OWNER may neither suspend nor reinstate an account that administers the installation.
+     */
+    @Test
+    void aTenantOwnerCannotChangeAPlatformAdministratorsStatus() {
+        Users users = new Users();
+        UUID admin = users.owner("boundary.admin");
+        UUID platformAdmin = users.member("boundary.platform", Set.of(Role.OBSERVER));
+        Admins admins = new Admins();
+        admins.grant(platformAdmin);
+        SetAccountStatusUseCase set = new SetAccountStatusUseCase(
+                users, new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE, new RecordingSessionRegistry(), admins);
+
+        assertThrows(AuthorizationException.class, () -> set.disable(owner(admin), platformAdmin.toString(), NOW));
+        assertEquals(
+                UserAccount.Status.ACTIVE,
+                users.statusOf(platformAdmin),
+                "the cross-boundary attempt suspended the platform administrator");
+        assertThrows(
+                AuthorizationException.class,
+                () -> set.enable(owner(admin), platformAdmin.toString(), NOW.plusSeconds(60)));
+    }
+
+    @Test
+    void aPlatformAdministratorMayChangeAPlatformAdministratorsStatus() {
+        Users users = new Users();
+        UUID admin = users.owner("platform.admin");
+        UUID platformAdmin = users.member("platform.person", Set.of(Role.OBSERVER));
+        Admins admins = new Admins();
+        admins.grant(admin);
+        admins.grant(platformAdmin);
+        SetAccountStatusUseCase set = new SetAccountStatusUseCase(
+                users, new RecordingAudit(), NoTransactionUnitOfWork.INSTANCE, new RecordingSessionRegistry(), admins);
+
+        set.disable(owner(admin), platformAdmin.toString(), NOW);
+
+        assertEquals(UserAccount.Status.DISABLED, users.statusOf(platformAdmin));
+    }
+
     private static SetAccountStatusUseCase newSet(Users users, RecordingAudit audit) {
         return new SetAccountStatusUseCase(
-                users, audit, NoTransactionUnitOfWork.INSTANCE, new RecordingSessionRegistry());
+                users, audit, NoTransactionUnitOfWork.INSTANCE, new RecordingSessionRegistry(), new Admins());
     }
 
     private static Principal owner(UUID person) {
         return new Principal(person.toString(), HOME, Set.of(Role.OWNER));
+    }
+
+    private static final class Admins implements PlatformAdminStore {
+
+        private final Set<UUID> ids = new HashSet<>();
+
+        void grant(UUID id) {
+            ids.add(id);
+        }
+
+        @Override
+        public boolean exists(UUID userId) {
+            return ids.contains(userId);
+        }
+
+        @Override
+        public List<UUID> list() {
+            return List.copyOf(ids);
+        }
+
+        @Override
+        public void grant(UUID userId, String actor, Instant now) {
+            ids.add(userId);
+        }
+
+        @Override
+        public void revokeUnlessLast(UUID userId) {
+            ids.remove(userId);
+        }
     }
 
     private static final class Users implements UserStore {

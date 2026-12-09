@@ -79,6 +79,9 @@ public interface AgentSessionTaskStore {
 
     boolean claim(UUID id, String ownerInstanceId, Instant now, Instant leaseUntil);
 
+    /** Keeps a long dispatch inside its owner window while the owner is still alive. */
+    boolean renewLease(UUID id, String ownerInstanceId, Instant leaseUntil);
+
     boolean succeed(UUID id, String ownerInstanceId, SealedSecret result, Instant finishedAt);
 
     boolean fail(UUID id, String ownerInstanceId, FailureKind failure, Instant finishedAt);

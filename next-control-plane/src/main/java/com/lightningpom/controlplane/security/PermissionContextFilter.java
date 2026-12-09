@@ -50,7 +50,8 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
         PermissionSnapshot snapshot = null;
         if (authentication != null && authentication.getPrincipal() instanceof Principal caller) {
             snapshot = resolver.resolve(caller.tenant(), caller.userId().toString());
-            if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED && !snapshot.platformAdmin()) {
+            if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED
+                    && !(snapshot.platformAdmin() && isPlatformAdministrationRoute(request))) {
                 if (!isRecoveryRoute(request)) {
                     ErrorContractHandlers.writeTenantSuspended(response);
                     return;
@@ -89,6 +90,18 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
         } catch (Exception unexpected) {
             throw new IllegalStateException("the filter chain failed unexpectedly", unexpected);
         }
+    }
+
+    /**
+     * Platform administration stays reachable while a tenant is suspended: those routes answer the global
+     * directory, system settings, updates and fleet operations. Everything tenant-scoped still ends at 403.
+     */
+    private static boolean isPlatformAdministrationRoute(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path.startsWith("/api/v1/platform")
+                || path.startsWith("/api/v1/system")
+                || path.startsWith("/api/v1/updates")
+                || path.startsWith("/api/v1/ops");
     }
 
     private static boolean isRecoveryRoute(HttpServletRequest request) {

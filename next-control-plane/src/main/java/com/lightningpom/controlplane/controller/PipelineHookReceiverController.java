@@ -4,6 +4,7 @@ import com.lightningpom.core.Uuids;
 import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.usecase.ReceivePipelineHookUseCase;
 import java.time.Clock;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -46,7 +47,7 @@ public class PipelineHookReceiverController {
         }
     }
 
-    public record PipelineHookRunAccepted(java.util.UUID id) {}
+    public record PipelineHookRunAccepted(UUID id) {}
 
     public record PipelineHookError(String error) {}
 }

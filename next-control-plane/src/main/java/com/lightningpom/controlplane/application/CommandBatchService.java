@@ -207,9 +207,15 @@ public final class CommandBatchService {
         return unitOfWork.run(() -> {
             CommandBatch batch = batches.find(caller.tenant(), batchId)
                     .orElseThrow(() -> new CommandBatchNotFoundException("no batch " + batchId + " for this tenant"));
+            requireScriptScope(caller, batch);
             List<CommandBatchTarget> targets = batches.targets(batchId);
             return assemble(batch, targets, runIndex(caller.tenant(), targets));
         });
+    }
+
+    private static void requireScriptScope(Principal caller, CommandBatch batch) {
+        RoleBasedAuthorizer.requireRow(
+                caller, Action.DISPATCH_COMMAND, ResourceType.SCRIPT, caller.tenant(), batch.scriptId(), null);
     }
 
     /**
@@ -223,6 +229,11 @@ public final class CommandBatchService {
     public CommandBatchView cancel(Principal caller, UUID batchId, Instant now) {
         RoleBasedAuthorizer.require(caller, Action.DISPATCH_COMMAND, caller.tenant());
         boolean flipped = unitOfWork.run(() -> {
+            CommandBatch batch = batches.find(caller.tenant(), batchId).orElse(null);
+            if (batch == null) {
+                return false;
+            }
+            requireScriptScope(caller, batch);
             if (!batches.requestCancel(caller.tenant(), batchId)) {
                 return false;
             }

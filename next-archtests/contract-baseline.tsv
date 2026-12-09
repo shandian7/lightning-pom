@@ -262,6 +262,9 @@ migration	V151	tenant_visibility
 migration	V152	permission_version
 migration	V153	cross_tenant_invite
 migration	V154	ai_provider_model
+migration	V155	credential_rotation_guard
+migration	V156	mcp_confirmation
+migration	V157	build_hook_request
 migration	V16	audit_action_check
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
@@ -717,6 +720,7 @@ table	audit_action
 table	audit_event	
 table	build_config	
 table	build_hook	
+table	build_hook_request	
 table	build_release	
 table	build_release_batch	
 table	build_release_file	
@@ -732,6 +736,7 @@ table	command_batch
 table	command_batch_target	
 table	command_run	
 table	command_running	
+table	credential_rotation_guard	
 table	cross_tenant_invite	
 table	docker_registry	
 table	enrollment_code	
@@ -742,6 +747,7 @@ table	kb_document
 table	login_failure	
 table	login_throttle_state	
 table	mcp_client	
+table	mcp_confirmation	
 table	member_role	
 table	menu_item	
 table	operator_session	

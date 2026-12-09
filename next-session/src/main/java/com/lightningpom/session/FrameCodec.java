@@ -24,6 +24,13 @@ public final class FrameCodec {
     public static final int MAX_FRAME_CHARS = 262_144;
 
     /**
+     * The one code that is not merely unknown: protocol 2.0 removed {@code COMMAND_DISPATCH} rather than
+     * leaving a second way to name a directory. A 1.x peer that still sends it must fail the frame instead
+     * of having it silently skipped, because skipping would leave a command that was dispatched nowhere.
+     */
+    private static final int REMOVED_COMMAND_DISPATCH = 6;
+
+    /**
      * Unknown body fields are ignored on purpose: the protocol grows by appending fields to an existing record,
      * and an older peer has to keep answering a frame it only partly understands. A pull request with a registry
      * address reaching an agent that predates it is the concrete case - the agent uses what it knows and the
@@ -73,7 +80,13 @@ public final class FrameCodec {
         try {
             type = MsgType.fromCode(typeCode);
         } catch (IllegalArgumentException e) {
-            throw new InvalidFrameException("unknown message type code " + typeCode, e);
+            if (typeCode == REMOVED_COMMAND_DISPATCH) {
+                throw new InvalidFrameException("message type code " + typeCode + " was removed in protocol 2.0", e);
+            }
+            // Append-only: a code this build does not know belongs to a newer peer and is skipped by the
+            // caller, not treated as a malformed frame. The subtype is what lets that caller tell the two
+            // apart without parsing the message.
+            throw new UnknownFrameTypeException(typeCode);
         }
 
         return new DecodedFrame(

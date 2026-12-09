@@ -43,12 +43,14 @@ public final class DeleteAlertChannelUseCase {
         if (rules.referencedByRules(tenant, id)) {
             throw new IllegalArgumentException("a rule still names this channel; change the rule first");
         }
-        if (!channels.delete(tenant, id)) {
-            throw new AlertChannelNotFoundException("no such channel");
-        }
         String detail =
                 AuditDetails.of("name", existing.name(), "kind", existing.kind().name());
-        unitOfWork.run(() ->
-                audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + id, detail, now)));
+        unitOfWork.run(() -> {
+            if (!channels.delete(tenant, id)) {
+                throw new AlertChannelNotFoundException("no such channel");
+            }
+            audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + id, detail, now));
+            return null;
+        });
     }
 }

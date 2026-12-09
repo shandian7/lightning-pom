@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.config;
 
 import com.lightningpom.controlplane.application.AgentUpgradeExpiryScheduler;
 import com.lightningpom.controlplane.application.ChannelAgentUpgradePackage;
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.controlplane.session.AgentSessionHandler;
 import com.lightningpom.controlplane.session.WebSocketAgentUpgradeGateway;
 import com.lightningpom.core.agent.AgentLabelStore;
@@ -74,8 +75,11 @@ public class AgentUpgradeConfiguration {
 
     @Bean
     AgentUpgradeExpiryScheduler agentUpgradeExpiryScheduler(
-            ExpireStaleAgentUpgradesUseCase expirer, Duration agentUpgradeObservationWindow, Clock clock) {
-        return new AgentUpgradeExpiryScheduler(expirer, agentUpgradeObservationWindow, clock);
+            ExpireStaleAgentUpgradesUseCase expirer,
+            Duration agentUpgradeObservationWindow,
+            Clock clock,
+            ControlPlaneMetrics metrics) {
+        return new AgentUpgradeExpiryScheduler(expirer, agentUpgradeObservationWindow, clock, metrics);
     }
 
     @Bean

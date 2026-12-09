@@ -29,6 +29,12 @@ public class JdbcUpgradeJobStore implements UpgradeJobStore {
     private static final String INSERT =
             "INSERT INTO upgrade_job (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
+    /** Progress is rewritten on the same id, so a repeated {@code record} is an update rather than a second row. */
+    private static final String UPDATE =
+            "UPDATE upgrade_job SET target = ?, tenant_id = ?, agent_id = ?, from_version = ?, to_version = ?,"
+                    + " stage = ?, percent = ?, detail = ?, package_name = ?, package_sha256 = ?, created_by = ?,"
+                    + " created_at_epoch_millis = ?, updated_at_epoch_millis = ? WHERE id = ?";
+
     private static final RowMapper<UpgradeJob> MAPPER = (rs, row) -> read(rs);
 
     private final JdbcTemplate jdbc;
@@ -56,10 +62,28 @@ public class JdbcUpgradeJobStore implements UpgradeJobStore {
     }
 
     @Override
-    public void record(UpgradeJob job) {
+    public synchronized void record(UpgradeJob job) {
+        if (find(job.id()) == null) {
+            jdbc.update(
+                    INSERT,
+                    job.id().toString(),
+                    job.target().name(),
+                    job.tenantId(),
+                    job.agentId(),
+                    job.fromVersion(),
+                    job.toVersion(),
+                    job.stage().name(),
+                    job.percent(),
+                    job.detail(),
+                    job.packageName(),
+                    job.packageSha256(),
+                    job.createdBy(),
+                    job.createdAt().toEpochMilli(),
+                    job.updatedAt().toEpochMilli());
+            return;
+        }
         jdbc.update(
-                INSERT,
-                job.id().toString(),
+                UPDATE,
                 job.target().name(),
                 job.tenantId(),
                 job.agentId(),
@@ -72,7 +96,8 @@ public class JdbcUpgradeJobStore implements UpgradeJobStore {
                 job.packageSha256(),
                 job.createdBy(),
                 job.createdAt().toEpochMilli(),
-                job.updatedAt().toEpochMilli());
+                job.updatedAt().toEpochMilli(),
+                job.id().toString());
     }
 
     private static UpgradeJob read(ResultSet rs) throws SQLException {

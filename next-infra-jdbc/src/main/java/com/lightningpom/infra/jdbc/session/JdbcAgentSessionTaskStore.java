@@ -39,6 +39,9 @@ public final class JdbcAgentSessionTaskStore implements AgentSessionTaskStore {
     private static final String CLAIM = "UPDATE agent_session_task SET state = 'LEASED', lease_until_epoch_millis = ?"
             + " WHERE id = ? AND state = 'PENDING' AND due_at_epoch_millis <= ?";
 
+    private static final String RENEW_LEASE = "UPDATE agent_session_task SET lease_until_epoch_millis = ?"
+            + " WHERE id = ? AND target_instance_id = ? AND state = 'LEASED'";
+
     private static final String SUCCEED = "UPDATE agent_session_task SET state = 'SUCCEEDED',"
             + " result_ciphertext = ?, result_key_version = ?, finished_at_epoch_millis = ?"
             + " WHERE id = ? AND target_instance_id = ? AND state = 'LEASED'";
@@ -105,6 +108,11 @@ public final class JdbcAgentSessionTaskStore implements AgentSessionTaskStore {
     @Override
     public boolean claim(UUID id, String ownerInstanceId, Instant now, Instant leaseUntil) {
         return jdbc.update(CLAIM, leaseUntil.toEpochMilli(), id.toString(), now.toEpochMilli()) == 1;
+    }
+
+    @Override
+    public boolean renewLease(UUID id, String ownerInstanceId, Instant leaseUntil) {
+        return jdbc.update(RENEW_LEASE, leaseUntil.toEpochMilli(), id.toString(), ownerInstanceId) == 1;
     }
 
     @Override

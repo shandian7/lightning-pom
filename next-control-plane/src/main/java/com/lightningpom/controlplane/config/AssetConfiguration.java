@@ -19,6 +19,7 @@ import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.terminal.TerminalSessionCloser;
+import com.lightningpom.core.terminal.TerminalTicketStore;
 import com.lightningpom.core.usecase.CreateAssetUseCase;
 import com.lightningpom.core.usecase.DeleteAssetUseCase;
 import com.lightningpom.core.usecase.DeleteAssetWithTerminalsUseCase;
@@ -188,8 +189,8 @@ public class AssetConfiguration {
      */
     @Bean
     DeleteAssetWithTerminalsUseCase deleteAssetWithTerminalsUseCase(
-            DeleteAssetUseCase deleteAsset, TerminalSessionCloser terminals) {
-        return new DeleteAssetWithTerminalsUseCase(deleteAsset, terminals);
+            DeleteAssetUseCase deleteAsset, TerminalSessionCloser terminals, TerminalTicketStore tickets) {
+        return new DeleteAssetWithTerminalsUseCase(deleteAsset, terminals, tickets);
     }
 
     @Bean

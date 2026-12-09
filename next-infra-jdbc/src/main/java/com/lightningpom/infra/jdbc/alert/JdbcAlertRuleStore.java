@@ -37,6 +37,11 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
             + " silent_until_epoch_millis = ?, updated_by = ?, updated_at_epoch_millis = ?"
             + " WHERE tenant_id = ? AND id = ?";
 
+    private static final String UPDATE_IF_UNCHANGED = "UPDATE alert_rule SET name = ?, rule_type = ?, severity = ?,"
+            + " enabled = ?, params_json = ?, repeat_minutes = ?, resolve_after_clean = ?, notify_on_resolve = ?,"
+            + " silent_until_epoch_millis = ?, updated_by = ?, updated_at_epoch_millis = ?"
+            + " WHERE tenant_id = ? AND id = ? AND updated_at_epoch_millis = ?";
+
     private static final String SELECT_ONE = "SELECT " + COLUMNS + " FROM alert_rule WHERE tenant_id = ? AND id = ?";
 
     private static final String DELETE = "DELETE FROM alert_rule WHERE tenant_id = ? AND id = ?";
@@ -55,8 +60,13 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
             + " COALESCE(SUM(CASE WHEN severity = 'WARNING' THEN 1 ELSE 0 END), 0) AS warning,"
             + " COALESCE(SUM(CASE WHEN severity = 'INFO' THEN 1 ELSE 0 END), 0) AS info"
             + " FROM alert_rule WHERE tenant_id = ?";
+
     private static final String SILENCE = "UPDATE alert_rule SET silent_until_epoch_millis = ?, updated_by = ?,"
             + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?";
+
+    private static final String SILENCE_IF_UNCHANGED =
+            "UPDATE alert_rule SET silent_until_epoch_millis = ?, updated_by = ?,"
+                    + " updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ? AND updated_at_epoch_millis = ?";
     private static final String INSERT_OWNER =
             "INSERT INTO alert_rule_owner (tenant_id, rule_id, user_id) VALUES (?, ?, ?)";
     private static final String INSERT_CHANNEL =
@@ -164,6 +174,43 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
     }
 
     @Override
+    public boolean updateIfUnchanged(AlertRule rule, Instant expectedUpdatedAt) {
+        try {
+            boolean moved = jdbc.update(
+                            UPDATE_IF_UNCHANGED,
+                            rule.name(),
+                            rule.type().name(),
+                            rule.severity().name(),
+                            rule.enabled(),
+                            AlertRuleParamsCodec.encode(rule.params()),
+                            rule.repeatMinutes(),
+                            rule.resolveAfterClean(),
+                            rule.notifyOnResolve(),
+                            rule.silentUntil() == null
+                                    ? null
+                                    : rule.silentUntil().toEpochMilli(),
+                            rule.updatedBy(),
+                            rule.updatedAt().toEpochMilli(),
+                            rule.tenant().toString(),
+                            rule.id().toString(),
+                            expectedUpdatedAt.toEpochMilli())
+                    == 1;
+            if (!moved) {
+                return false;
+            }
+            jdbc.update(DELETE_OWNERS, rule.tenant().toString(), rule.id().toString());
+            jdbc.update(DELETE_CHANNELS, rule.tenant().toString(), rule.id().toString());
+            writeLinks(rule);
+            return true;
+        } catch (DataAccessException e) {
+            if (ConstraintViolations.isUniqueViolationOnName(e)) {
+                throw new AlertRuleTakenException("a rule named " + rule.name() + " already exists in this tenant");
+            }
+            throw e;
+        }
+    }
+
+    @Override
     public boolean referencedByRules(TenantId tenant, UUID channelId) {
         Integer count = jdbc.queryForObject(COUNT_REFERENCED, Integer.class, tenant.toString(), channelId.toString());
         return count != null && count > 0;
@@ -178,6 +225,20 @@ public class JdbcAlertRuleStore implements AlertRuleStore {
                 now.toEpochMilli(),
                 tenant.toString(),
                 id.toString());
+    }
+
+    @Override
+    public boolean silenceIfUnchanged(
+            TenantId tenant, UUID id, Instant silentUntil, String updatedBy, Instant now, Instant expectedUpdatedAt) {
+        return jdbc.update(
+                        SILENCE_IF_UNCHANGED,
+                        silentUntil == null ? null : silentUntil.toEpochMilli(),
+                        updatedBy,
+                        now.toEpochMilli(),
+                        tenant.toString(),
+                        id.toString(),
+                        expectedUpdatedAt.toEpochMilli())
+                == 1;
     }
 
     private Object[] insertArgs(AlertRule rule) {

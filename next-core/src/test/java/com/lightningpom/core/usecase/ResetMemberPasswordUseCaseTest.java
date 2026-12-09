@@ -11,6 +11,7 @@ import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PasswordHasher;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -226,7 +228,8 @@ class ResetMemberPasswordUseCaseTest {
         sessions.register(UUID.randomUUID(), person, HOME, "home-browser", NOW);
         sessions.register(UUID.randomUUID(), person, elsewhere, "other-browser", NOW);
 
-        new ResetMemberPasswordUseCase(users, new TestHasher(), audit, NoTransactionUnitOfWork.INSTANCE, sessions)
+        new ResetMemberPasswordUseCase(
+                        users, new TestHasher(), audit, NoTransactionUnitOfWork.INSTANCE, sessions, new Admins())
                 .reset(owner(admin), person.toString(), RESCUE.toCharArray(), NOW);
 
         assertEquals(
@@ -261,9 +264,65 @@ class ResetMemberPasswordUseCaseTest {
                 "and says nothing about tenants: " + refused.getMessage());
     }
 
+    /**
+     * A tenant OWNER reaches every member of the tenant, and a platform administrator is often one of them.
+     * Resetting that account's password would hand the tenant the credential of the person who administers the
+     * installation, which no tenant role ever granted. The platform surface, where the caller is a platform
+     * administrator too, keeps the route.
+     */
+    @Test
+    void aTenantOwnerCannotResetAPlatformAdministratorsPassword() {
+        Users users = new Users();
+        UUID admin = users.account("boundary.admin", FORGOTTEN);
+        UUID platformAdmin = users.account("boundary.platform", FORGOTTEN);
+        Admins admins = new Admins();
+        admins.grant(platformAdmin);
+        ResetMemberPasswordUseCase reset = new ResetMemberPasswordUseCase(
+                users,
+                new TestHasher(),
+                new RecordingAudit(),
+                NoTransactionUnitOfWork.INSTANCE,
+                new RecordingSessionRegistry(),
+                admins);
+
+        assertThrows(
+                AuthorizationException.class,
+                () -> reset.reset(owner(admin), platformAdmin.toString(), RESCUE.toCharArray(), NOW));
+        assertEquals(
+                "argon2-mock:" + FORGOTTEN,
+                users.hashOf(platformAdmin),
+                "the cross-boundary attempt wrote a credential");
+    }
+
+    @Test
+    void aPlatformAdministratorMayResetAPlatformAdministratorsPassword() {
+        Users users = new Users();
+        UUID admin = users.account("platform.admin", FORGOTTEN);
+        UUID platformAdmin = users.account("platform.person", FORGOTTEN);
+        Admins admins = new Admins();
+        admins.grant(admin);
+        admins.grant(platformAdmin);
+        ResetMemberPasswordUseCase reset = new ResetMemberPasswordUseCase(
+                users,
+                new TestHasher(),
+                new RecordingAudit(),
+                NoTransactionUnitOfWork.INSTANCE,
+                new RecordingSessionRegistry(),
+                admins);
+
+        reset.reset(owner(admin), platformAdmin.toString(), RESCUE.toCharArray(), NOW);
+
+        assertEquals("argon2-mock:" + RESCUE, users.hashOf(platformAdmin));
+    }
+
     private static ResetMemberPasswordUseCase newReset(Users users, RecordingAudit audit) {
         return new ResetMemberPasswordUseCase(
-                users, new TestHasher(), audit, NoTransactionUnitOfWork.INSTANCE, new RecordingSessionRegistry());
+                users,
+                new TestHasher(),
+                audit,
+                NoTransactionUnitOfWork.INSTANCE,
+                new RecordingSessionRegistry(),
+                new Admins());
     }
 
     private static Principal owner(UUID person) {
@@ -437,6 +496,35 @@ class ResetMemberPasswordUseCaseTest {
      * Reversible so a test can read back what was stored; the real hasher is deliberately unreadable, which is
      * the point of it.
      */
+    private static final class Admins implements PlatformAdminStore {
+
+        private final Set<UUID> ids = new HashSet<>();
+
+        void grant(UUID id) {
+            ids.add(id);
+        }
+
+        @Override
+        public boolean exists(UUID userId) {
+            return ids.contains(userId);
+        }
+
+        @Override
+        public List<UUID> list() {
+            return List.copyOf(ids);
+        }
+
+        @Override
+        public void grant(UUID userId, String actor, Instant now) {
+            ids.add(userId);
+        }
+
+        @Override
+        public void revokeUnlessLast(UUID userId) {
+            ids.remove(userId);
+        }
+    }
+
     private static final class TestHasher implements PasswordHasher {
 
         @Override

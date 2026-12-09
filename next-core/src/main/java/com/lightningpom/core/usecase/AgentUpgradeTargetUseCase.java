@@ -10,6 +10,7 @@ import com.lightningpom.core.port.AgentUpgradePackageSource;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.util.Optional;
 
@@ -50,6 +51,7 @@ public final class AgentUpgradeTargetUseCase {
         TenantId agentTenant = agent.tenant();
         if (agentTenant.equals(tenant)) {
             RoleBasedAuthorizer.require(caller, ACTION, agentTenant);
+            RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, agentTenant, agentId.value(), null);
         }
         return new Target(packages.version(), packages.packageName());
     }

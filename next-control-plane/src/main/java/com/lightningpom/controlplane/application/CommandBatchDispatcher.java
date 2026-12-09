@@ -123,7 +123,10 @@ public final class CommandBatchDispatcher {
             if (!batches.claim(batch.id(), owner, until)) {
                 continue;
             }
-            dispatch(batch, now);
+            dispatch(
+                    batch,
+                    now,
+                    () -> batches.renewLease(batch.id(), owner, clock.instant().plus(LEASE)));
             batches.renewLease(batch.id(), owner, until);
         }
     }
@@ -148,7 +151,7 @@ public final class CommandBatchDispatcher {
         }
     }
 
-    private void dispatch(CommandBatch batch, Instant now) {
+    private void dispatch(CommandBatch batch, Instant now, Runnable heartbeat) {
         int active = batches.activeCount(batch.id());
         int slots = batch.concurrency() - active;
         if (slots <= 0) {
@@ -202,6 +205,10 @@ public final class CommandBatchDispatcher {
             } catch (RuntimeException refused) {
                 batches.failTarget(batch.id(), agent, refused.getMessage());
             }
+            // Dispatching the next target can take long enough that a fixed one-minute lease expires while
+            // this batch is still being filled. Without the heartbeat a second instance would claim the batch
+            // and dispatch a target this instance has not linked yet.
+            heartbeat.run();
         }
     }
 

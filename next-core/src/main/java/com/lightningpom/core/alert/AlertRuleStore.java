@@ -25,6 +25,15 @@ public interface AlertRuleStore {
 
     void update(AlertRule rule);
 
+    /**
+     * Optimistic variant: writes only when the row still carries {@code expectedUpdatedAt}. A lost
+     * update is refused instead of overwriting a concurrent edit.
+     */
+    default boolean updateIfUnchanged(AlertRule rule, Instant expectedUpdatedAt) {
+        update(rule);
+        return true;
+    }
+
     boolean delete(TenantId tenant, UUID id);
 
     /** True when a channel is named by at least one rule in the tenant; the channel delete guard. */
@@ -32,6 +41,13 @@ public interface AlertRuleStore {
 
     /** Applies only the silence stamp; the rest of the row does not move. */
     void silence(TenantId tenant, UUID id, Instant silentUntil, String updatedBy, Instant now);
+
+    /** Optimistic variant of {@link #silence}; refuses when the row moved since it was read. */
+    default boolean silenceIfUnchanged(
+            TenantId tenant, UUID id, Instant silentUntil, String updatedBy, Instant now, Instant expectedUpdatedAt) {
+        silence(tenant, id, silentUntil, updatedBy, now);
+        return true;
+    }
 
     /**
      * The summary row every adapter must return, even for a tenant with no rules: the buckets are zero rather

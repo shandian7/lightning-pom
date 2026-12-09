@@ -90,8 +90,8 @@ public final class ActionCatalog {
                     Action.READ_SCRIPTS,
                     Entry.rowScoped(ResourceType.SCRIPT, "script", "script_run", "script_trigger")),
             Map.entry(Action.MANAGE_SCRIPTS, Entry.rowScoped(ResourceType.SCRIPT, "script", "script_trigger")),
-            Map.entry(Action.READ_FILES, Entry.rowScoped(ResourceType.ASSET, "asset")),
-            Map.entry(Action.MANAGE_FILES, Entry.rowScoped(ResourceType.ASSET, "asset")),
+            Map.entry(Action.READ_FILES, Entry.rowScopedIn(ResourceType.ASSET, ResourceType.AGENT, "asset", "agent")),
+            Map.entry(Action.MANAGE_FILES, Entry.rowScopedIn(ResourceType.ASSET, ResourceType.AGENT, "asset", "agent")),
             Map.entry(Action.OPEN_TERMINAL, Entry.rowScoped(ResourceType.ASSET, "asset", "terminal_ticket")),
             Map.entry(
                     Action.MANAGE_MEMBERSHIP,

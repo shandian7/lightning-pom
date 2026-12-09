@@ -8,6 +8,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.command.CommandSpecFactory;
 import com.lightningpom.core.credential.CredentialKeyring;
+import com.lightningpom.core.mcp.McpConfirmationStore;
 import com.lightningpom.core.port.DockerExec;
 import com.lightningpom.core.port.DockerExecListener;
 import com.lightningpom.core.security.Action;
@@ -30,6 +31,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -45,10 +47,15 @@ public final class McpWriteToolRegistry {
 
     private static final int CONFIRM_TTL_SECONDS = 120;
 
+    /** A tool's wait budget is bounded both ways: a negative wait is meaningless and a huge one pins an agent. */
+    private static final int MIN_WAIT_MILLIS = 1_000;
+    private static final int MAX_WAIT_MILLIS = 60_000;
+
     private final List<McpProtocol.Tool> tools = new ArrayList<>();
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final OpenDockerExecUseCase dockerExecUseCase;
     private final CredentialKeyring keyring;
+    private final McpConfirmationStore confirmations;
     private final AuditRecorder audit;
     private final Clock clock;
 
@@ -65,10 +72,12 @@ public final class McpWriteToolRegistry {
             DeleteServiceUseCase deleteService,
             StartBuildReleaseUseCase releases,
             CredentialKeyring keyring,
+            McpConfirmationStore confirmations,
             AuditRecorder audit,
             Clock clock) {
         this.dockerExecUseCase = dockerExec;
         this.keyring = keyring;
+        this.confirmations = confirmations;
         this.audit = audit;
         this.clock = clock;
         register(
@@ -88,7 +97,7 @@ public final class McpWriteToolRegistry {
                                         args.optional("relativePath"),
                                         args.stringMap("environment"),
                                         List.of(),
-                                        args.number("timeoutMillis", 60_000),
+                                        args.boundedNumber("timeoutMillis", 60_000, MIN_WAIT_MILLIS, MAX_WAIT_MILLIS),
                                         args.tenant())
                                 .spec(),
                         args.now()));
@@ -236,19 +245,21 @@ public final class McpWriteToolRegistry {
         Instant now = clock.instant();
         try {
             if (!Boolean.TRUE.equals(args.get("confirm"))) {
-                String token = McpConfirmation.issue(
-                        keyring, caller.tenant(), clientId, name, args, now.plusSeconds(CONFIRM_TTL_SECONDS));
+                Instant expiresAt = now.plusSeconds(CONFIRM_TTL_SECONDS);
+                McpConfirmation.Issued issued =
+                        McpConfirmation.issue(keyring, caller.tenant(), clientId, name, args, expiresAt);
+                if (!confirmations.remember(issued.tokenId(), expiresAt, now)) {
+                    throw new IllegalStateException("a confirmation token could not be recorded");
+                }
                 Map<String, Object> preview = new LinkedHashMap<>();
                 preview.put("confirmationRequired", true);
-                preview.put("confirmationToken", token);
-                preview.put(
-                        "expiresAtEpochMillis",
-                        now.plusSeconds(CONFIRM_TTL_SECONDS).toEpochMilli());
+                preview.put("confirmationToken", issued.token());
+                preview.put("expiresAtEpochMillis", expiresAt.toEpochMilli());
                 preview.put("summary", entry.summary().apply(new Args(caller, clientId, args, now)));
                 record(name, caller.tenant(), clientId, entry.destructive(), "PREVIEW");
                 return McpProtocol.CallResult.ok(McpJson.write(preview));
             }
-            McpConfirmation.verify(
+            String tokenId = McpConfirmation.verify(
                     keyring,
                     args.get("confirmationToken") instanceof String token ? token : null,
                     caller.tenant(),
@@ -256,6 +267,11 @@ public final class McpWriteToolRegistry {
                     name,
                     args,
                     now);
+            // Signature first, then the spend: a token that verifies twice must still execute once, and the
+            // conditional delete is what makes two racing confirmations serialize on the row.
+            if (!confirmations.consume(tokenId, now)) {
+                throw new IllegalArgumentException("a confirmation token was already used");
+            }
             Object value = entry.executor().apply(new Args(caller, clientId, args, now));
             record(name, caller.tenant(), clientId, entry.destructive(), "OK");
             return McpProtocol.CallResult.ok(McpJson.write(value));
@@ -272,7 +288,7 @@ public final class McpWriteToolRegistry {
         String containerId = args.string("containerId");
         List<String> command = args.strings("argv");
         String user = args.optional("user");
-        long timeout = Math.min(args.number("timeoutMillis", 5_000), 60_000);
+        long timeout = args.boundedNumber("timeoutMillis", 5_000, MIN_WAIT_MILLIS, MAX_WAIT_MILLIS);
         StringBuilder output = new StringBuilder();
         CountDownLatch done = new CountDownLatch(1);
         int[] exit = {-1};
@@ -341,7 +357,7 @@ public final class McpWriteToolRegistry {
             RestartServiceUseCase restart,
             DeleteServiceUseCase delete) {
         UUID id = args.uuid("serviceId");
-        String action = args.string("action").toUpperCase(java.util.Locale.ROOT);
+        String action = args.string("action").toUpperCase(Locale.ROOT);
         switch (action) {
             case "START" -> start.start(args.caller(), args.tenant(), id, args.now());
             case "STOP" -> stop.stop(args.caller(), args.tenant(), id, args.now());
@@ -381,6 +397,10 @@ public final class McpWriteToolRegistry {
             Action action, boolean destructive, Function<Args, Object> executor, Function<Args, Object> summary) {}
 
     private record Args(Principal caller, String clientId, Map<String, Object> values, Instant now) {
+
+        /** How much of a written file the preview shows; the count carries the size, this carries the shape. */
+        private static final int CONTENT_PREVIEW_CHARS = 200;
+
         TenantId tenant() {
             return caller.tenant();
         }
@@ -418,6 +438,11 @@ public final class McpWriteToolRegistry {
             return number.intValue();
         }
 
+        /** A wait budget clamped to the range the agent can honour, rather than passed through as given. */
+        int boundedNumber(String key, int fallback, int min, int max) {
+            return Math.max(min, Math.min(number(key, fallback), max));
+        }
+
         List<String> strings(String key) {
             Object value = values.get(key);
             if (!(value instanceof List<?> list) || list.isEmpty()) {
@@ -448,13 +473,28 @@ public final class McpWriteToolRegistry {
             return out;
         }
 
+        /**
+         * What the human confirming the call is shown. The command and the shape of the write are the facts a
+         * confirmation is about: {@code argv} is the command that will run, and {@code content} is how much
+         * will be written and how it begins - truncated, because the point is recognisability, not a second
+         * copy of the payload. Values of {@code environment} stay masked: a name there can be recognised from
+         * the other fields, while a value is exactly what the platform's secret rule exists to keep out of a
+         * reader's hands.
+         */
         Map<String, Object> preview() {
             Map<String, Object> out = new LinkedHashMap<>();
             values.forEach((key, value) -> {
-                if (key.equals("content") || key.equals("environment") || key.equals("confirmationToken")) {
+                if (key.equals("environment") || key.equals("confirmationToken")) {
                     out.put(key, "***");
+                } else if (key.equals("content") && value instanceof String text) {
+                    out.put("contentChars", text.length());
+                    out.put(
+                            "contentPreview",
+                            text.length() <= CONTENT_PREVIEW_CHARS
+                                    ? text
+                                    : text.substring(0, CONTENT_PREVIEW_CHARS) + "…");
                 } else if (value instanceof List<?> list) {
-                    out.put(key, list.size() + " item(s)");
+                    out.put(key, key.equals("argv") ? list : list.size() + " item(s)");
                 } else {
                     out.put(key, value);
                 }

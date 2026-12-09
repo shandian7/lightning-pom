@@ -8,6 +8,7 @@ import com.lightningpom.core.agent.AgentNotFoundException;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Instant;
 
@@ -26,6 +27,7 @@ public final class SetAgentLabelUseCase {
 
     public AgentLabel set(Principal caller, TenantId tenant, AgentId agentId, String key, String value, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, tenant, agentId.value(), null);
         agents.findById(tenant, agentId).orElseThrow(() -> new AgentNotFoundException("no such agent in this tenant"));
         AgentLabel label = new AgentLabel(tenant, agentId, key, value, now);
         labels.save(label);

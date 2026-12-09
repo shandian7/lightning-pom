@@ -22,6 +22,8 @@ import com.lightningpom.protocol.ServiceRuntimeReport;
 import com.lightningpom.protocol.ServiceSnapshotFrame;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -79,7 +81,7 @@ final class AgentServiceWorker {
         return ExecutionPolicy.shadowing(
                 ExecRoots.disabled(),
                 ExecutionEnvironment.baseline(),
-                java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30)));
+                Clock.systemUTC().instant().plus(Duration.ofDays(30)));
     }
 
     AgentServiceWorker(AgentFrameSender sender, ServiceSupervision supervision) {

@@ -4,6 +4,7 @@ import com.lightningpom.agent.exec.ExecutionPolicy;
 import com.lightningpom.agent.exec.ProcessLauncher;
 import com.lightningpom.protocol.ServiceDefinitionPayload;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,7 +48,7 @@ final class ServiceLaunchers {
      * using it is one the policy can only detect, never prevent. A caller that started the process itself
      * could forget it; here it cannot.
      */
-    static Process start(ServiceDefinitionPayload definition, ExecutionPolicy policy) throws java.io.IOException {
+    static Process start(ServiceDefinitionPayload definition, ExecutionPolicy policy) throws IOException {
         requireNonRoot();
         ExecutionPolicy.Decision decision = policy.decide(definition.workingDirectory(), definition.environment());
         if (decision.wouldRefuse()) {

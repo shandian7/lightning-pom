@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.ai;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -58,7 +59,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("the model call was interrupted", interrupted);
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new IllegalStateException("the model endpoint could not be reached", failure);
         }
         if (response.statusCode() != 200) {
@@ -116,7 +117,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("the embedding probe was interrupted", interrupted);
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new IllegalStateException("the embedding endpoint could not be reached", failure);
         }
     }

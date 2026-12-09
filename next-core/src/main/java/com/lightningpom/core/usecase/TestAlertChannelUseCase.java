@@ -70,7 +70,7 @@ public final class TestAlertChannelUseCase {
                     "the stored channel config cannot be opened by this deployment", cannotOpen);
         }
         AlertChannelSender.Delivery delivery = sender.send(channel, config, SUBJECT, BODY, now);
-        deliveries.create(new AlertDelivery(
+        AlertDelivery row = new AlertDelivery(
                 UUID.randomUUID(),
                 tenant,
                 null,
@@ -82,11 +82,15 @@ public final class TestAlertChannelUseCase {
                 now,
                 now,
                 delivery.sent() ? null : delivery.detail(),
-                now));
+                now);
         String detail = AuditDetails.of(
                 "name", channel.name(), "kind", channel.kind().name(), "result", delivery.sent() ? "sent" : "failed");
-        unitOfWork.run(() -> audit.append(
-                AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + channel.id(), detail, now)));
+        unitOfWork.run(() -> {
+            deliveries.create(row);
+            audit.append(
+                    AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + channel.id(), detail, now));
+            return null;
+        });
         return delivery;
     }
 }

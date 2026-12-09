@@ -125,6 +125,12 @@ public final class PushFileUseCase {
             throw new FileTransferRejectedException(
                     ErrorCode.NOT_FOUND, "no transfer " + push.transferId() + " is known for that agent");
         }
+        // Direction is part of what the id names. A pull transfer on the same agent, size, digest and path
+        // would otherwise be accepted here and driven as a push, which is a write the ledger never recorded.
+        if (resumable.direction() != FileDirection.PUSH) {
+            throw new FileTransferRejectedException(
+                    ErrorCode.CONFLICT, "that transfer is a pull; resuming it here means continuing a push");
+        }
         if (resumable.state() == State.IN_FLIGHT) {
             throw new FileTransferRejectedException(
                     ErrorCode.CONFLICT,

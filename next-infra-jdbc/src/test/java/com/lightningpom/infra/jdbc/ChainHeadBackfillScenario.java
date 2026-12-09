@@ -120,6 +120,9 @@ public final class ChainHeadBackfillScenario {
             jdbc.execute("DROP TRIGGER IF EXISTS trg_build_hook_config_update");
             jdbc.execute("DROP TRIGGER IF EXISTS trg_build_config_hook_delete");
         }
+        // V157 adds the delivery ledger as a child of build_hook, so it goes first: MySQL refuses to drop
+        // a parent a foreign key still names.
+        jdbc.execute("DROP TABLE IF EXISTS build_hook_request");
         jdbc.execute("DROP TABLE IF EXISTS build_hook");
         // V57 creates the release table, whose key names the run, and installs a trigger on build_run that
         // reads it. V58 adds the batch table and its own triggers, one of which reads build_run. V59 adds the
@@ -433,6 +436,12 @@ public final class ChainHeadBackfillScenario {
         // loud validation failure the comment above V12 describes, not a silent pass.
         // V153 creates the cross-tenant invite table, which this scenario leaves standing; like every
         // other version above it, its history row is the whole rollback.
+        // V155 creates the credential rotation guard, which also stays standing as a table: dropping it
+        // keeps the replay from meeting its own CREATE TABLE, and its history row joins the same DELETE
+        // so the replayed chain reaches it once.
+        jdbc.execute("DROP TABLE IF EXISTS credential_rotation_guard");
+        // V156 creates the MCP confirmation memory, which also stands as a table; same rule as above.
+        jdbc.execute("DROP TABLE IF EXISTS mcp_confirmation");
         // V151 adds a column to tenant, which survives the rollback - without this the replay meets its own
         // column and dies on "duplicate column name". V152 needs no line: tenant_member_rbac is dropped whole
         // above and comes back from the replay carrying its column.
@@ -442,7 +451,7 @@ public final class ChainHeadBackfillScenario {
                         + " '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28',"
                         + " '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43',"
                         + " '44', '45', '46', '47', '48', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58',"
-                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154')");
+                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157')");
         new FlywayMigrator(dataSource);
         // The replay above ran with the pragma off on SQLite, so the connection that asked for foreign keys
         // before this method was called gets it back for the append and the reads below.

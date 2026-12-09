@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -348,7 +349,7 @@ public class PipelineReconciler implements ApplicationRunner {
                 stages.stream()
                         .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
                         .map(PipelineStageRun::errorCode)
-                        .filter(java.util.Objects::nonNull)
+                        .filter(Objects::nonNull)
                         .findFirst()
                         .orElse("CANCEL_ACK_FAILED");
             case ABNORMAL -> "CANCEL_ACK_FAILED";
@@ -425,7 +426,7 @@ public class PipelineReconciler implements ApplicationRunner {
                     ? stages.stream()
                             .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
                             .map(PipelineStageRun::errorCode)
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .findFirst()
                             .orElse("CANCEL_TIMEOUT")
                     : status == PipelineRunStatus.ABNORMAL ? "CANCEL_TIMEOUT" : null;

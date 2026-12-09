@@ -20,6 +20,7 @@ import com.lightningpom.core.service.ServiceDefinitionStore;
 import com.lightningpom.core.service.ServiceDraft;
 import com.lightningpom.core.service.ServiceEnvironmentCipher;
 import com.lightningpom.core.service.ServiceNotFoundException;
+import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.protocol.ServiceDefinitionPayload;
 import java.time.Instant;
 import java.util.UUID;
@@ -41,6 +42,7 @@ public final class UpdateServiceUseCase {
     private final ServiceGateway gateway;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
+    private final ScriptStore scripts;
 
     public UpdateServiceUseCase(
             ServiceDefinitionStore definitions,
@@ -48,17 +50,20 @@ public final class UpdateServiceUseCase {
             AgentStore agents,
             ServiceGateway gateway,
             AuditRecorder audit,
-            UnitOfWork unitOfWork) {
+            UnitOfWork unitOfWork,
+            ScriptStore scripts) {
         this.definitions = definitions;
         this.cipher = cipher;
         this.agents = agents;
         this.gateway = gateway;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
+        this.scripts = scripts;
     }
 
     public ServiceDefinition update(Principal caller, TenantId tenant, UUID id, ServiceDraft draft, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        ServiceUseCaseSupport.requireScriptInTenant(scripts, tenant, draft.scriptId());
         ServiceDefinition existing =
                 definitions.find(tenant, id).orElseThrow(() -> new ServiceNotFoundException("no such service"));
         if (!draft.agentId().equals(existing.agentId())) {

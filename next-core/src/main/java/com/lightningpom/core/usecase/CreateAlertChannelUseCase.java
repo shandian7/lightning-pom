@@ -56,11 +56,14 @@ public final class CreateAlertChannelUseCase {
                 now,
                 caller.id(),
                 now);
-        channels.create(channel);
         String detail =
                 AuditDetails.of("name", normalized, "kind", config.kind().name(), "host", config.endpointHint());
-        unitOfWork.run(() -> audit.append(
-                AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + channel.id(), detail, now)));
+        unitOfWork.run(() -> {
+            channels.create(channel);
+            audit.append(
+                    AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + channel.id(), detail, now));
+            return null;
+        });
         return channel;
     }
 }

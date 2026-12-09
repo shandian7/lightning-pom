@@ -27,6 +27,7 @@ import com.lightningpom.core.security.Role;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.core.variable.TenantVariableCipher;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,6 +76,20 @@ class RotateCredentialKeysUseCaseTest {
     }
 
     @Test
+    void anSvnRepositoryCredentialRotatesWithTheGitRows() {
+        store.add("git_repository", "g1", "repository-old");
+        store.add("git_repository_svn", "s1", "svn-old");
+        UseCase useCase = useCase();
+
+        var rotation = useCase.rotate(platform(), true, 1, NOW);
+
+        assertEquals(2, rotation.reSealed(), "the SVN envelope has to move with the GIT one");
+        assertEquals("repository-new", store.rows.get("git_repository_svn").ciphertext());
+        assertEquals(2, store.rows.get("git_repository_svn").keyVersion());
+        assertEquals(2, rotation.versions().get(2).gitRepository());
+    }
+
+    @Test
     void aSealedTenantVariableMovesWithTheCredentials() {
         store.add("asset", "a1", "asset-old");
         store.add("tenant_variable", "DB_PASSWORD", "variable-old");
@@ -92,6 +107,18 @@ class RotateCredentialKeysUseCaseTest {
                 1,
                 rotation.versions().get(2).tenantVariable(),
                 "the read surface reports the variable rows separately, so an operator can see what is left");
+    }
+
+    @Test
+    void theGuardRowIsLockedBeforeAnythingIsRead() {
+        store.add("asset", "a1", "asset-old");
+        UseCase useCase = useCase();
+
+        useCase.rotate(platform(), true, 1, NOW);
+
+        // The lock is the transaction's first statement: a rotation that read the counts before taking it
+        // could pass the expected-version check against a state another rotation is already moving.
+        assertEquals(List.of("lock", "counts", "rows"), store.calls.subList(0, 3));
     }
 
     @Test
@@ -298,13 +325,20 @@ class RotateCredentialKeysUseCaseTest {
     private static final class Runs implements CredentialRotationStore {
 
         private final Map<String, SecretRow> rows = new LinkedHashMap<>();
+        private final List<String> calls = new ArrayList<>();
 
         void add(String table, String handle, String ciphertext) {
             rows.put(table, new SecretRow(table, TENANT, handle, ciphertext, 1));
         }
 
         @Override
+        public void lock() {
+            calls.add("lock");
+        }
+
+        @Override
         public List<SecretRow> secretRows() {
+            calls.add("rows");
             return List.copyOf(rows.values());
         }
 
@@ -315,6 +349,7 @@ class RotateCredentialKeysUseCaseTest {
 
         @Override
         public Map<Integer, VersionCounts> countsByVersion() {
+            calls.add("counts");
             Map<Integer, VersionCounts> counts = new TreeMap<>();
             for (SecretRow row : rows.values()) {
                 VersionCounts current = counts.getOrDefault(row.keyVersion(), new VersionCounts(0, 0, 0, 0, 0, 0, 0));
@@ -337,7 +372,7 @@ class RotateCredentialKeysUseCaseTest {
                                 current.alertChannel(),
                                 current.tenantVariable(),
                                 current.pipelineTrigger());
-                    case GIT_REPOSITORY ->
+                    case GIT_REPOSITORY, GIT_REPOSITORY_SVN ->
                         new VersionCounts(
                                 current.asset(),
                                 current.dockerRegistry(),

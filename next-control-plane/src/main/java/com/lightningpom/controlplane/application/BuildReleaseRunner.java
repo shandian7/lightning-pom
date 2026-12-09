@@ -38,6 +38,7 @@ import com.lightningpom.core.port.ReleaseBackupStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptRun;
 import com.lightningpom.core.script.ScriptRunStatus;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.FinishBuildReleaseUseCase;
 import com.lightningpom.core.usecase.PullFileUseCase;
@@ -174,7 +175,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
     @Override
     public void dispatch(BuildReleaseBatch batch, List<BuildRelease> targets, Principal caller) {
         try {
-            executor.execute(() -> ship(batch, targets, caller));
+            executor.execute(PermissionContext.capture(() -> ship(batch, targets, caller)));
         } catch (RejectedExecutionException _) {
             // The rows are already written and the caller is about to hear 202; leaving them RUNNING would
             // claim a driver that does not exist. The terminal says the platform refused to start.
@@ -934,7 +935,9 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
         try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<?>> futures = new ArrayList<>(targets.size());
             for (TargetRun target : targets) {
-                futures.add(workers.submit(() -> action.accept(target)));
+                // Each fan-out worker is another thread, so the release thread's binding has to be carried
+                // here as well; otherwise a target's file and script use cases fall back to static grants.
+                futures.add(workers.submit(PermissionContext.capture(() -> action.accept(target))));
             }
             for (Future<?> future : futures) {
                 try {

@@ -83,7 +83,10 @@ describe('pipeline triggers', () => {
     renderTriggers();
     await screen.findAllByText('未配置');
     fireEvent.change(screen.getByLabelText('Cron 表达式'), { target: { value: '0 * * * *' } });
-    fireEvent.change(screen.getByLabelText('IANA 时区'), { target: { value: 'Asia/Shanghai' } });
+    // The timezone is an antd Select, not a text input: drive it through the real popup so the
+    // chosen option reaches the form instead of merely typing into the search input.
+    await userEvent.click(screen.getByLabelText('IANA 时区'));
+    await userEvent.click(await screen.findByRole('option', { name: /Asia\/Shanghai/ }));
     const save = (await screen.findAllByRole('button', { name: /保\s*存/ }))[0];
     if (!save) throw new Error('cron save button missing');
     await userEvent.click(save);

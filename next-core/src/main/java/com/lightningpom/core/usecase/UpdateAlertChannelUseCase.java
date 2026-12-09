@@ -61,11 +61,14 @@ public final class UpdateAlertChannelUseCase {
                 existing.createdAt(),
                 caller.id(),
                 now);
-        channels.update(updated);
         String detail =
                 AuditDetails.of("name", updated.name(), "kind", config.kind().name(), "host", config.endpointHint());
-        unitOfWork.run(() -> audit.append(
-                AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + updated.id(), detail, now)));
+        unitOfWork.run(() -> {
+            channels.update(updated);
+            audit.append(
+                    AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_CHANNEL + updated.id(), detail, now));
+            return null;
+        });
         return updated;
     }
 }

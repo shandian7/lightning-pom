@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.controlplane.application.UpgradeJobService.JobView;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.audit.AuditChainEntry;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
@@ -30,6 +33,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +42,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -307,6 +312,51 @@ class PlatformUpgradeExecutorTest {
         assertEquals("the platform is shutting down", world.jobs.only().detail());
     }
 
+    /**
+     * A forced downgrade still has to prove the old binary can live with this database: a package with no
+     * migration inventory is refused rather than assumed compatible.
+     */
+    @Test
+    void aForcedDowngradeRefusesAPackageWithNoMigrationInventory(@TempDir Path dir) throws Exception {
+        world = new World(dir);
+        ReleaseInfo older = world.signedRelease(OLD, PACKAGE);
+        // The fixture pre-installs OLD; this scenario stages it as a fresh downgrade target instead.
+        deleteRecursively(world.root.resolve("releases").resolve(OLD));
+        JobView job = world.service.startPlatform(ADMIN, NEW, OLD, "lightningpom-control-plane-1.0.0.jar", "");
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> world.executor.run(job, older));
+
+        assertTrue(refused.getMessage().contains("migration inventory"), refused.getMessage());
+    }
+
+    /** An inventory that sits below the running build's ceiling names both sides and refuses. */
+    @Test
+    void aStaleSchemaCeilingNamesBothVersionsAndRefuses(@TempDir Path dir) throws Exception {
+        world = new World(dir);
+        world.packages.writeMigrations = true;
+        ReleaseInfo older = world.signedRelease(OLD, PACKAGE);
+        // The fixture pre-installs OLD; this scenario stages it as a fresh downgrade target instead.
+        deleteRecursively(world.root.resolve("releases").resolve(OLD));
+        JobView job = world.service.startPlatform(ADMIN, NEW, OLD, "lightningpom-control-plane-1.0.0.jar", "");
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> world.executor.run(job, older));
+
+        assertTrue(refused.getMessage().contains("schema compatibility refused"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("sqlite"), refused.getMessage());
+    }
+
+    /** Test-local delete: the release directory is build-shaped input, not user data. */
+    private static void deleteRecursively(Path path) throws IOException {
+        if (!Files.exists(path)) {
+            return;
+        }
+        try (Stream<Path> files = Files.walk(path)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
+        }
+    }
+
     private static KeyPair keyPair() throws Exception {
         return KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
     }
@@ -471,7 +521,8 @@ class PlatformUpgradeExecutorTest {
                     trusted ? pair.getPublic() : null,
                     root,
                     Duration.ofMillis(300),
-                    Clock.systemUTC());
+                    Clock.systemUTC(),
+                    new RecordingAudit());
             install(OLD);
             pointAt(OLD);
         }
@@ -615,6 +666,7 @@ class PlatformUpgradeExecutorTest {
         final List<String> fetched = new ArrayList<>();
         CountDownLatch hold;
         boolean unpacked;
+        boolean writeMigrations;
 
         @Override
         public void download(String url, Path target) {
@@ -649,6 +701,12 @@ class PlatformUpgradeExecutorTest {
             try {
                 Files.createDirectories(target);
                 Files.writeString(target.resolve("VERSION"), "version " + target.getFileName());
+                if (writeMigrations) {
+                    // A deliberately stale inventory: V1 is far below anything the running build carries.
+                    Path migration = target.resolve("db/migration/sqlite");
+                    Files.createDirectories(migration);
+                    Files.writeString(migration.resolve("V1__baseline.sql"), "select 1;\n");
+                }
             } catch (IOException refused) {
                 throw new UncheckedIOException(refused);
             }
@@ -707,6 +765,22 @@ class PlatformUpgradeExecutorTest {
                 throw fails;
             }
             return answer;
+        }
+    }
+
+    /** These cases do not assert the audit chain; this recorder keeps nothing and satisfies the port. */
+    private static final class RecordingAudit implements AuditRecorder {
+        @Override
+        public void append(AuditEvent event) {}
+
+        @Override
+        public List<AuditChainEntry> chainAfter(TenantId tenant, long seq, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
+            return List.of();
         }
     }
 }

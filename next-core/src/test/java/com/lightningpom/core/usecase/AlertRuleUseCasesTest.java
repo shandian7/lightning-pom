@@ -140,6 +140,24 @@ class AlertRuleUseCasesTest {
     }
 
     @Test
+    void aDisabledRuleCannotBeSilencedButAnOldStampCanStillBeCleared() {
+        AlertRule created = create().create(
+                        OWNER,
+                        TENANT,
+                        "agents",
+                        AlertSeverity.WARNING,
+                        false,
+                        true,
+                        input(new AlertRuleParams.AgentStale(15)),
+                        AT);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> silence().silence(OWNER, TENANT, created.id(), AT.plusSeconds(600), AT));
+        assertNull(silence().silence(OWNER, TENANT, created.id(), null, AT).silentUntil());
+    }
+
+    @Test
     void silenceCanBeSetAndClearedButNotBackdated() {
         AlertRule created = create().create(
                         OWNER,

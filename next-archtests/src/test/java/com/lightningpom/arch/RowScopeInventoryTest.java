@@ -1,7 +1,17 @@
 package com.lightningpom.arch;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.expr.Expression;
+import com.github.javaparser.ast.expr.LiteralExpr;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.NameExpr;
+import com.github.javaparser.ast.expr.NullLiteralExpr;
+import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -151,6 +161,105 @@ class RowScopeInventoryTest {
                 + " aggregate=" + aggregate + " config=" + config + ")");
     }
 
+    /**
+     * The other half of the guarantee: a scope-carrying signature only means something if the callers pass a
+     * scope value. A literal, a {@code null}, an inline-built scope, or a tenant-shaped identifier in the
+     * scope slot is a caller that never went through {@code requireRows} - and signatures alone cannot see
+     * it. JavaParser supplies the real argument-to-parameter mapping (arity first, then the recorded slot);
+     * text matching cannot, and the heuristics it invites are false positives wearing a gate's clothes.
+     */
+    @Test
+    void everyCallerPassesAScopeValueIntoTheScopeSlot() throws IOException {
+        Path core = repoRoot().resolve("next-core/src/main/java");
+        Map<String, List<int[]>> shapes = new HashMap<>();
+        try (Stream<Path> files = Files.walk(core)) {
+            for (Path file : files.filter(path -> path.getFileName().toString().endsWith("Store.java"))
+                    .sorted()
+                    .toList()) {
+                for (Declaration declaration : declarations(file)) {
+                    if (declaration.scopeCarrying()) {
+                        shapes.computeIfAbsent(declaration.method(), key -> new ArrayList<>())
+                                .add(new int[] {declaration.paramCount(), declaration.scopeIndex()});
+                    }
+                }
+            }
+        }
+        assertFalse(shapes.isEmpty(), "no scope-carrying list read was found - the declaration scan has broken");
+
+        // The tree uses modern Java (pattern instanceof, unnamed variables), so the parser runs at the
+        // newest language level this build offers.
+        JavaParser parser =
+                new JavaParser(new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_26));
+        List<String> refusals = new ArrayList<>();
+        int checked = 0;
+        try (Stream<Path> roots = Files.list(repoRoot())) {
+            for (Path root : roots.filter(Files::isDirectory)
+                    .filter(path -> path.getFileName().toString().startsWith("next-"))
+                    .sorted()
+                    .toList()) {
+                Path main = root.resolve("src/main");
+                if (!Files.isDirectory(main)) {
+                    continue;
+                }
+                try (Stream<Path> sources = Files.walk(main)) {
+                    for (Path source : sources.filter(path -> path.toString().endsWith(".java"))
+                            .toList()) {
+                        CompilationUnit unit = parser.parse(source)
+                                .getResult()
+                                .orElseThrow(() -> new IllegalStateException("cannot parse " + source));
+                        for (MethodCallExpr call : unit.findAll(MethodCallExpr.class)) {
+                            List<int[]> candidates = shapes.get(call.getNameAsString());
+                            if (candidates == null) {
+                                continue;
+                            }
+                            int arity = call.getArguments().size();
+                            for (int[] shape : candidates) {
+                                if (shape[0] != arity || shape[1] >= arity) {
+                                    continue;
+                                }
+                                checked++;
+                                String refusal = refusal(call.getArgument(shape[1]));
+                                if (refusal != null) {
+                                    refusals.add(source + " " + call + " -> " + refusal);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        System.out.println("[T325-rowscope-callers] methods=" + shapes.size() + " checkedCalls=" + checked
+                + " refusals=" + refusals.size());
+        assertTrue(
+                checked > 40,
+                "only " + checked
+                        + " scope-slot arguments were examined across the tree - the parse walk is wrong"
+                        + ", not the tree");
+        assertTrue(
+                refusals.isEmpty(),
+                "these calls put something other than a scope value in the scope slot:\n"
+                        + String.join("\n", refusals.stream().limit(25).toList()));
+    }
+
+    private static String refusal(Expression argument) {
+        if (argument instanceof NullLiteralExpr) {
+            return "null is not a scope";
+        }
+        if (argument instanceof LiteralExpr) {
+            return "a literal is not a scope: " + argument;
+        }
+        if (argument instanceof ObjectCreationExpr creation
+                && creation.getType().getNameAsString().equals("ResolvedScope")) {
+            return "an inline-built scope bypasses requireRows";
+        }
+        if (argument instanceof NameExpr name
+                && name.getNameAsString().toLowerCase().contains("tenant")
+                && !name.getNameAsString().toLowerCase().contains("scope")) {
+            return "a tenant-named value where a scope belongs: " + name;
+        }
+        return null;
+    }
+
     private record Declaration(String store, String method, String params) {
         String key() {
             return store + "." + method;
@@ -162,6 +271,44 @@ class RowScopeInventoryTest {
 
         boolean parentScoped() {
             return !scopeCarrying() && (params.contains("UUID") || params.contains("AgentId"));
+        }
+
+        int paramCount() {
+            return splitParams().length;
+        }
+
+        int scopeIndex() {
+            String[] parts = splitParams();
+            for (int index = 0; index < parts.length; index++) {
+                if (parts[index].contains("ResolvedScope")) {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        private String[] splitParams() {
+            if (params.isEmpty()) {
+                return new String[0];
+            }
+            List<String> parts = new ArrayList<>();
+            StringBuilder current = new StringBuilder();
+            int generics = 0;
+            for (char character : params.toCharArray()) {
+                if (character == '<') {
+                    generics++;
+                } else if (character == '>') {
+                    generics--;
+                }
+                if (character == ',' && generics == 0) {
+                    parts.add(current.toString().trim());
+                    current.setLength(0);
+                } else {
+                    current.append(character);
+                }
+            }
+            parts.add(current.toString().trim());
+            return parts.toArray(new String[0]);
         }
 
         String describe() {

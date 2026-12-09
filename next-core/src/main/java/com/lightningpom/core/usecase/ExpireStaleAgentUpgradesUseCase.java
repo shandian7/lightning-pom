@@ -7,6 +7,7 @@ import com.lightningpom.core.agent.AgentUpgradeStore;
 import com.lightningpom.core.identity.TenantStore;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Consumer;
 
 /**
  * Gives up on the upgrades that never finished (M15-10).
@@ -39,22 +40,31 @@ public final class ExpireStaleAgentUpgradesUseCase {
      * @return how many rows were marked failed
      */
     public int expire(Instant now, Duration window) {
+        return expire(now, window, failure -> {});
+    }
+
+    /** One tenant's failed sweep is reported and skipped rather than aborting every tenant after it. */
+    public int expire(Instant now, Duration window, Consumer<RuntimeException> onFailure) {
         Instant overdue = now.minus(window);
         int expired = 0;
         for (TenantId tenant : FleetSweep.sweep(tenants).toList()) {
-            for (AgentUpgradeRecord row : upgrades.listApplying(tenant, overdue)) {
-                boolean moved = upgrades.transition(
-                        tenant,
-                        row.id(),
-                        AgentUpgradeStatus.APPLYING,
-                        AgentUpgradeStatus.FAILED,
-                        "the agent did not report the new version within the observation window",
-                        null,
-                        null,
-                        now);
-                if (moved) {
-                    expired++;
+            try {
+                for (AgentUpgradeRecord row : upgrades.listApplying(tenant, overdue)) {
+                    boolean moved = upgrades.transition(
+                            tenant,
+                            row.id(),
+                            AgentUpgradeStatus.APPLYING,
+                            AgentUpgradeStatus.FAILED,
+                            "the agent did not report the new version within the observation window",
+                            null,
+                            null,
+                            now);
+                    if (moved) {
+                        expired++;
+                    }
                 }
+            } catch (RuntimeException failure) {
+                onFailure.accept(failure);
             }
         }
         return expired;

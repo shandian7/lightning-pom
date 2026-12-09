@@ -30,6 +30,7 @@ import com.lightningpom.core.pipeline.PipelineStartResult;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import java.time.Clock;
 import java.time.Duration;
@@ -117,13 +118,31 @@ public class PipelineChainReconciler {
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.chain-dispatch-millis:5000}")
     public void scan() {
-        dispatchDue(clock.instant());
+        PermissionContext.legacyEntry("scheduler.pipelineChainReconciler.scan", this::scanBody);
+    }
+
+    private void scanBody() {
+        try {
+            dispatchDue(clock.instant());
+        } catch (DataAccessException failure) {
+            metrics.schedulerFailed(failure.getClass().getSimpleName());
+            LOG.warn("pipeline chain dispatch pass failed", failure);
+        }
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.chain-retention-scan-millis:86400000}")
     public void cleanup() {
-        if (features.chains()) {
-            chains.deleteEventsBefore(clock.instant().minus(retention));
+        PermissionContext.legacyEntry("scheduler.pipelineChainReconciler.cleanup", this::cleanupBody);
+    }
+
+    private void cleanupBody() {
+        try {
+            if (features.chains()) {
+                chains.deleteEventsBefore(clock.instant().minus(retention));
+            }
+        } catch (DataAccessException failure) {
+            metrics.schedulerFailed(failure.getClass().getSimpleName());
+            LOG.warn("pipeline chain retention pass failed", failure);
         }
     }
 

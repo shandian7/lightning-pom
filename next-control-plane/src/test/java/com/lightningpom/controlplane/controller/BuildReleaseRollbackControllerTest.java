@@ -9,6 +9,8 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildRelease;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
@@ -22,6 +24,7 @@ import com.lightningpom.core.build.BuildReleaseRollbackStatus;
 import com.lightningpom.core.build.BuildReleaseRollbackStore;
 import com.lightningpom.core.build.BuildReleaseStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.build.BuildType;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.ReleaseBackupStore;
 import com.lightningpom.core.port.UnitOfWork;
@@ -182,7 +185,7 @@ class BuildReleaseRollbackControllerTest {
 
         BuildReleaseRollbackController controller() {
             RollbackBuildReleaseUseCase useCase =
-                    new RollbackBuildReleaseUseCase(stores, stores, stores, backups, audit, DIRECT);
+                    new RollbackBuildReleaseUseCase(stores, stores, stores, backups, new Configs(), audit, DIRECT);
             return new BuildReleaseRollbackController(useCase, null, Clock.systemUTC());
         }
     }
@@ -394,6 +397,66 @@ class BuildReleaseRollbackControllerTest {
         @Override
         public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
             return List.of();
+        }
+    }
+    /** Answers any config id the fixture's batch names, so the BUILD_CONFIG row check has an owner. */
+    private static final class Configs implements BuildConfigStore {
+
+        @Override
+        public List<BuildConfig> list(TenantId tenant) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<BuildConfig> find(TenantId tenant, UUID id) {
+            return Optional.of(new BuildConfig(
+                    id,
+                    tenant,
+                    "release-app",
+                    UUID.randomUUID(),
+                    "main",
+                    "./build.sh",
+                    BuildType.SHELL,
+                    null,
+                    null,
+                    List.of("dist/app.jar"),
+                    7,
+                    NOW,
+                    "operator-1",
+                    NOW,
+                    "operator-1",
+                    null,
+                    false));
+        }
+
+        @Override
+        public Optional<BuildConfig> findById(UUID id) {
+            return find(TENANT, id);
+        }
+
+        @Override
+        public Optional<BuildConfig> findByName(TenantId tenant, String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<BuildConfig> listByRepository(TenantId tenant, UUID repositoryId) {
+            return List.of();
+        }
+
+        @Override
+        public void create(BuildConfig config) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean update(BuildConfig config, Instant expectedUpdatedAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean delete(TenantId tenant, UUID id) {
+            throw new UnsupportedOperationException();
         }
     }
 }

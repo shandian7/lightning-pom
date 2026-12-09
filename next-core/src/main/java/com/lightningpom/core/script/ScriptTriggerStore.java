@@ -34,6 +34,20 @@ public interface ScriptTriggerStore {
     boolean revoke(TenantId tenant, UUID scriptId, UUID triggerId, Instant at);
 
     /**
+     * Closes every still-open door of one script in a single conditional update, and reports how many rows it
+     * closed.
+     *
+     * <p>Deletion is the case this exists for: a script's triggers are its public doors, and a door left open
+     * after the script goes would still spend the rate-limit window on a run that cannot start. Revoking rather
+     * than deleting keeps the row as evidence that the door existed - the same choice {@link #revoke} makes -
+     * while making the public route answer the clean "not accepted" refusal instead of failing deep inside the
+     * run. The statement carries the tenant and the script id, so it cannot reach another tenant's triggers.
+     *
+     * @return how many triggers were still open and are now revoked
+     */
+    int revokeAllForScript(TenantId tenant, UUID scriptId, Instant at);
+
+    /**
      * Spends one use of this trigger if, and only if, it is not revoked, not expired, and its own minimum
      * interval has elapsed since the last use.
      *

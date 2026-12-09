@@ -75,6 +75,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 -- about a decision, and the secret itself lives only inside the sealed envelope column.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.build_hook TO 'lightningpom_app'@'%';
+-- V157's delivery ledger: the claim is an insert, the release is a delete, and the prune is a range
+-- delete over created_at. Ordinary row DML; nothing sealed lives here.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.build_hook_request TO 'lightningpom_app'@'%';
 -- V108's bearer-token door: minted, listed, revoked and claimed like the hook above; the token digest is an
 -- ordinary column and the plaintext never reaches the database.
 GRANT SELECT, INSERT, UPDATE, DELETE
@@ -241,6 +245,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.platform_admin TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.platform_admin_guard TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.credential_rotation_guard TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.mcp_confirmation TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.tenant_member_rbac TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE

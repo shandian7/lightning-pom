@@ -14,9 +14,9 @@ import java.util.UUID;
  *
  * <p>It is {@link Serializable} because the cluster delivery keeps the signed-in security context in the
  * shared session store (Spring Session JDBC), and that store serializes every attribute value. It is also a
- * {@link java.security.Principal} whose name is the id: Spring Session indexes each session by the
+ * {@link Principal} whose name is the id: Spring Session indexes each session by the
  * authentication's name ({@code AbstractAuthenticationToken.getName()} returns a
- * {@code java.security.Principal}'s name), and the record's own {@code toString} - id plus tenant plus
+ * {@code Principal}'s name), and the record's own {@code toString} - id plus tenant plus
  * roles - is wider than the framework's {@code PRINCIPAL_NAME VARCHAR(100)} column. The id is both the
  * stable and the short answer, so a session save is never refused for an over-long principal name.
  */

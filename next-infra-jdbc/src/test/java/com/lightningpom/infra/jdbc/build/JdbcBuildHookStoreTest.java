@@ -1,6 +1,7 @@
 package com.lightningpom.infra.jdbc.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
@@ -47,6 +48,60 @@ class JdbcBuildHookStoreTest {
 
             assertTrue(hooks.delete(TENANT, configId));
             assertTrue(hooks.find(TENANT, configId).isEmpty());
+        }
+    }
+
+    /**
+     * The claim is the primary key, so two instances presenting one delivery race on the insert and exactly
+     * one wins. A released claim is free again: the sender whose build never started gets its retry treated
+     * as the first attempt rather than as a replay.
+     */
+    @Test
+    void aDeliveryIsClaimedOnceAndCanBeReleased(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("hooks.db"))) {
+            JdbcBuildConfigStore configs = new JdbcBuildConfigStore(fixture.jdbc());
+            JdbcBuildHookStore hooks = new JdbcBuildHookStore(fixture.jdbc());
+            UUID configId = seedConfig(fixture);
+            hooks.save(new BuildHook(TENANT, configId, new SealedSecret("sealed", 1), AT, "owner-1"));
+            String key = "hook:" + "a".repeat(64);
+
+            assertTrue(hooks.reserveRequest(TENANT, configId, key, AT.getEpochSecond(), "b".repeat(64), AT));
+            assertFalse(
+                    hooks.reserveRequest(TENANT, configId, key, AT.getEpochSecond(), "b".repeat(64), AT),
+                    "the second presentation of one delivery loses the claim");
+
+            hooks.releaseRequest(TENANT, configId, key);
+            assertTrue(
+                    hooks.reserveRequest(TENANT, configId, key, AT.getEpochSecond(), "b".repeat(64), AT),
+                    "a released claim is free again, so the retry is the first attempt");
+        }
+    }
+
+    @Test
+    void claimsOlderThanTheWindowArePrunedAndOthersAreKept(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("hooks.db"))) {
+            JdbcBuildConfigStore configs = new JdbcBuildConfigStore(fixture.jdbc());
+            JdbcBuildHookStore hooks = new JdbcBuildHookStore(fixture.jdbc());
+            UUID configId = seedConfig(fixture);
+            hooks.save(new BuildHook(TENANT, configId, new SealedSecret("sealed", 1), AT, "owner-1"));
+            hooks.reserveRequest(
+                    TENANT,
+                    configId,
+                    "old",
+                    AT.minusSeconds(3_600).getEpochSecond(),
+                    "c".repeat(64),
+                    AT.minusSeconds(3_600));
+            hooks.reserveRequest(TENANT, configId, "fresh", AT.getEpochSecond(), "d".repeat(64), AT);
+
+            assertEquals(1, hooks.cleanupRequests(AT.minusSeconds(600)));
+
+            assertFalse(
+                    hooks.reserveRequest(TENANT, configId, "fresh", AT.getEpochSecond(), "d".repeat(64), AT),
+                    "a claim inside the window still defends its delivery");
+            assertTrue(
+                    hooks.reserveRequest(
+                            TENANT, configId, "old", AT.minusSeconds(3_600).getEpochSecond(), "c".repeat(64), AT),
+                    "a pruned claim no longer answers, which is why the window must outlive the signature");
         }
     }
 

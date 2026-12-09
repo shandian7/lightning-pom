@@ -39,6 +39,7 @@ public final class ViewCredentialKeyringUseCase {
             int buildHook,
             int alertChannel,
             int tenantVariable,
+            int pipelineTrigger,
             int total) {}
 
     public record KeyringView(int activeVersion, List<VersionView> versions) {}
@@ -59,6 +60,7 @@ public final class ViewCredentialKeyringUseCase {
                             count.buildHook(),
                             count.alertChannel(),
                             count.tenantVariable(),
+                            count.pipelineTrigger(),
                             count.total());
                 })
                 .toList();

@@ -1,6 +1,12 @@
 package com.lightningpom.controlplane.application;
 
 import com.lightningpom.controlplane.application.UpgradeJobService.JobView;
+import com.lightningpom.core.agent.AgentVersions;
+import com.lightningpom.core.audit.AuditDetails;
+import com.lightningpom.core.audit.AuditEvent;
+import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.system.BackupHook;
 import com.lightningpom.core.system.InstalledVersion;
@@ -12,6 +18,7 @@ import com.lightningpom.core.system.RestartHook;
 import com.lightningpom.core.system.UpgradeJobStore;
 import com.lightningpom.core.system.UpgradePackage;
 import com.lightningpom.core.system.UpgradeStage;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,7 +26,12 @@ import java.nio.file.StandardCopyOption;
 import java.security.PublicKey;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +39,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -75,6 +89,19 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
 
     private final Clock clock;
 
+    /**
+     * The operator's answer to "this target is older than what is running". Absent means refuse; present
+     * means they asserted the downgrade knowingly and echoed the running version back as confirmation.
+     */
+    public record DowngradeConfirmation(boolean force, String confirmCurrentVersion) {
+
+        public static DowngradeConfirmation none() {
+            return new DowngradeConfirmation(false, "");
+        }
+    }
+
+    private final AuditRecorder audit;
+
     public PlatformUpgradeExecutor(
             ReleaseChannel channel,
             ReleasePackageStore packages,
@@ -85,7 +112,8 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             PublicKey trust,
             Path installRoot,
             Duration healthWindow,
-            Clock clock) {
+            Clock clock,
+            AuditRecorder audit) {
         this.channel = channel;
         this.packages = packages;
         this.jobs = jobs;
@@ -96,6 +124,7 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
         this.installRoot = installRoot;
         this.healthWindow = healthWindow;
         this.clock = clock;
+        this.audit = audit;
     }
 
     /**
@@ -105,7 +134,49 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
      * means no job was opened for an install that cannot happen. Everything that moves bytes is off-thread.
      */
     public JobView start(Principal caller) {
+        return start(caller, DowngradeConfirmation.none());
+    }
+
+    /**
+     * With the downgrade answer attached. A target older than the running version is refused unless the
+     * caller is a platform administrator, asserts {@code force}, echoes the running version back, and the
+     * staged package passes the migration-inventory check - an old binary against a newer schema is its own
+     * risk class and the swap must not proceed on a bare click.
+     */
+    public JobView start(Principal caller, DowngradeConfirmation confirmation) {
         ReleaseInfo release = newest();
+        String current = currentVersion();
+        boolean downgrade = AgentVersions.isValid(current)
+                && AgentVersions.isValid(release.version())
+                && AgentVersions.compare(release.version(), current) < 0;
+        if (downgrade && !confirmation.force()) {
+            throw new IllegalStateException(
+                    "the channel's newest release " + release.version() + " is older than the running " + current);
+        }
+        if (downgrade) {
+            PermissionContext.Context context = PermissionContext.currentContext();
+            if (context.state() != PermissionContext.ContextState.BOUND
+                    || !context.snapshot().platformAdmin()) {
+                throw new AuthorizationException(
+                        "a downgrade is a platform-administrator decision with a second confirmation");
+            }
+            if (!current.equals(confirmation.confirmCurrentVersion())) {
+                throw new IllegalStateException(
+                        "the confirmation does not echo the running version " + current + "; refusing");
+            }
+            audit.append(new AuditEvent(
+                    UUID.randomUUID(),
+                    caller.tenant(),
+                    caller.id(),
+                    "platform.upgrade.downgrade.forced",
+                    "platform:" + release.version(),
+                    AuditDetails.of("from", current, "to", release.version()),
+                    clock.instant()));
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "forced platform downgrade requested by " + caller.id() + ": " + current + " -> "
+                            + release.version());
+        }
         if (!inFlight.compareAndSet(false, true)) {
             throw new IllegalStateException("a platform upgrade is already running");
         }
@@ -118,7 +189,8 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             throw refused;
         }
         try {
-            executor.execute(() -> drive(job, release));
+            executor.execute(PermissionContext.legacyTask(
+                    "background.platformUpgradeExecutor.drive", () -> drive(job, release)));
         } catch (RejectedExecutionException _) {
             // The job was opened before the caller heard the answer; a worker that will never run must not
             // leave it in flight.
@@ -186,6 +258,13 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
             }
             targetCreated = true;
             packages.unpack(archive, target);
+
+            if (isDowngrade(job, release)) {
+                // Forced downgrades only: the old binary meets a database whose newest migration it has never
+                // seen. Comparing inventories is the cheapest honest check - an empty staged inventory means
+                // we cannot vouch for compatibility and the swap must not happen.
+                requireSchemaCompatibleForDowngrade(target);
+            }
 
             // The backup is the last thing before the pointer moves, and it is why the rollback past this point
             // is possible at all: a contract-half migration the new release carries cannot be undone by
@@ -327,6 +406,87 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
 
     private String currentVersion() {
         return InstalledVersion.current(PlatformUpgradeExecutor.class, VERSIONED_JAR, VERSION_FALLBACK);
+    }
+
+    private static boolean isDowngrade(JobView job, ReleaseInfo release) {
+        return AgentVersions.isValid(job.fromVersion())
+                && AgentVersions.isValid(release.version())
+                && AgentVersions.compare(release.version(), job.fromVersion()) < 0;
+    }
+
+    /**
+     * The forced-downgrade schema check: the staged package must carry its own migration inventory, and its
+     * per-dialect ceiling must not sit below the running build's. An absent inventory refuses rather than
+     * assumes - "the old binary never had this migration" is exactly the failure the check exists for.
+     */
+    private void requireSchemaCompatibleForDowngrade(Path target) throws IOException {
+        Map<String, Integer> staged = migrationCeiling(target);
+        if (staged.isEmpty()) {
+            throw new IllegalStateException(
+                    "the release package carries no db/migration inventory; refusing a downgrade whose schema"
+                            + " compatibility cannot be checked");
+        }
+        List<String> refusals = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : runningMigrationCeiling().entrySet()) {
+            Integer targetMax = staged.get(entry.getKey());
+            if (targetMax == null || targetMax < entry.getValue()) {
+                refusals.add(entry.getKey() + ": running V" + entry.getValue() + " vs staged "
+                        + (targetMax == null ? "absent" : "V" + targetMax));
+            }
+        }
+        if (!refusals.isEmpty()) {
+            throw new IllegalStateException("schema compatibility refused for this downgrade: " + refusals);
+        }
+    }
+
+    private static final Pattern MIGRATION_FILE = Pattern.compile("db/migration/(sqlite|mysql|postgresql)/V(\\d+)__");
+
+    private static Map<String, Integer> migrationCeiling(Path root) throws IOException {
+        Map<String, Integer> ceilings = new HashMap<>();
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Matcher matcher = MIGRATION_FILE.matcher(file.toString().replace('\\', '/'));
+                if (matcher.find()) {
+                    ceilings.merge(matcher.group(1), Integer.parseInt(matcher.group(2)), Math::max);
+                }
+            }
+        }
+        return ceilings;
+    }
+
+    private static Map<String, Integer> runningMigrationCeiling() {
+        Map<String, Integer> ceilings = new HashMap<>();
+        String classpath = System.getProperty("java.class.path", "");
+        for (String entry : classpath.split(Pattern.quote(File.pathSeparator))) {
+            if (entry.isBlank()) {
+                continue;
+            }
+            Path path = Path.of(entry);
+            if (Files.isDirectory(path)) {
+                Path migrations = path.resolve("db/migration");
+                if (Files.isDirectory(migrations)) {
+                    try {
+                        ceilings.putAll(migrationCeiling(migrations));
+                    } catch (IOException _) {
+                        // an unreadable directory proves nothing; skip it
+                    }
+                }
+            } else if (entry.endsWith(".jar")) {
+                try (JarFile jar = new JarFile(path.toFile())) {
+                    Enumeration<JarEntry> entries = jar.entries();
+                    while (entries.hasMoreElements()) {
+                        Matcher matcher =
+                                MIGRATION_FILE.matcher(entries.nextElement().getName());
+                        if (matcher.find()) {
+                            ceilings.merge(matcher.group(1), Integer.parseInt(matcher.group(2)), Math::max);
+                        }
+                    }
+                } catch (IOException _) {
+                    // an unreadable jar proves nothing; skip it
+                }
+            }
+        }
+        return ceilings;
     }
 
     private String readCurrent() {

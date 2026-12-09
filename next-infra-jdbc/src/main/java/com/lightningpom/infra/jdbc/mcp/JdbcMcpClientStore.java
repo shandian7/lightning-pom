@@ -8,6 +8,8 @@ import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.infra.jdbc.PagedQuery;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -117,7 +119,7 @@ public class JdbcMcpClientStore implements McpClientStore {
             instant(rs, "revoked_at_epoch_millis"),
             instant(rs, "last_used_at_epoch_millis"));
 
-    private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : Instant.ofEpochMilli(value);
     }

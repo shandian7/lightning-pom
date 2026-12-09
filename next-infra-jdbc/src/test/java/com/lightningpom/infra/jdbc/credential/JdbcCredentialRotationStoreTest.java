@@ -6,9 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildHook;
+import com.lightningpom.core.build.GitRepository;
 import com.lightningpom.core.credential.CredentialRotationStore;
 import com.lightningpom.core.credential.CredentialRotationStore.VersionCounts;
 import com.lightningpom.infra.jdbc.SqliteFixture;
+import com.lightningpom.infra.jdbc.build.JdbcBuildConfigStore;
+import com.lightningpom.infra.jdbc.build.JdbcBuildHookStore;
+import com.lightningpom.infra.jdbc.build.JdbcGitRepositoryStore;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -138,6 +145,290 @@ class JdbcCredentialRotationStoreTest {
                     IllegalArgumentException.class,
                     () -> store.replace("credential_typo", TENANT, registry.toString(), "v2:0000", 2));
         }
+    }
+
+    /** An SVN row carries its envelope in different columns; its GIT sibling in the same table must be untouched. */
+    @Test
+    void anSvnRepositoryRowRotatesThroughItsOwnColumns(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rotation.db"))) {
+            JdbcCredentialRotationStore store = new JdbcCredentialRotationStore(fixture.jdbc());
+            UUID git = UUID.randomUUID();
+            UUID svn = UUID.randomUUID();
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO git_repository (tenant_id, id, kind, url, username, secret_ciphertext,"
+                                    + " key_version, created_by, created_at_epoch_millis)"
+                                    + " VALUES (?, ?, 'GIT', ?, ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            git.toString(),
+                            "https://git.example/repo",
+                            "user",
+                            "git-v1",
+                            1,
+                            "operator",
+                            NOW.toEpochMilli());
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO git_repository (tenant_id, id, kind, svn_url, svn_username,"
+                                    + " svn_secret_ciphertext, svn_key_version, created_by, created_at_epoch_millis)"
+                                    + " VALUES (?, ?, 'SVN', ?, ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            svn.toString(),
+                            "svn://svn.example/repo",
+                            "user",
+                            "svn-v1",
+                            1,
+                            "operator",
+                            NOW.toEpochMilli());
+
+            assertEquals(
+                    new VersionCounts(0, 0, 2, 0, 0, 0, 0),
+                    store.countsByVersion().get(1),
+                    "both shapes live in git_repository and both name version 1");
+            List<CredentialRotationStore.SecretRow> rows = store.secretRows();
+            assertTrue(rows.stream()
+                    .anyMatch(row -> row.table().equals(CredentialRotationStore.GIT_REPOSITORY)
+                            && row.handle().equals(git.toString())
+                            && row.ciphertext().equals("git-v1")));
+            assertTrue(rows.stream()
+                    .anyMatch(row -> row.table().equals(CredentialRotationStore.GIT_REPOSITORY_SVN)
+                            && row.handle().equals(svn.toString())
+                            && row.ciphertext().equals("svn-v1")
+                            && row.keyVersion() == 1));
+
+            store.replace(CredentialRotationStore.GIT_REPOSITORY_SVN, TENANT, svn.toString(), "svn-v2", 2);
+
+            assertEquals(
+                    "svn-v2",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT svn_secret_ciphertext FROM git_repository WHERE id = ?",
+                                    String.class,
+                                    svn.toString()));
+            assertEquals(
+                    2,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT svn_key_version FROM git_repository WHERE id = ?",
+                                    Integer.class,
+                                    svn.toString()));
+            assertEquals(
+                    "git-v1",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT secret_ciphertext FROM git_repository WHERE id = ?",
+                                    String.class,
+                                    git.toString()));
+            assertEquals(
+                    new VersionCounts(0, 0, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(1));
+            assertEquals(
+                    new VersionCounts(0, 0, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(2));
+        }
+    }
+
+    /** The trigger's version column is VARCHAR, and CRON triggers have no envelope at all. */
+    @Test
+    void aHookTriggerVersionIsReadAsANumberAndOnlySealedRowsAreSelected(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rotation.db"))) {
+            JdbcCredentialRotationStore store = new JdbcCredentialRotationStore(fixture.jdbc());
+            UUID definition = UUID.randomUUID();
+            UUID hook = UUID.randomUUID();
+            UUID cron = UUID.randomUUID();
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO pipeline_definition (tenant_id, id, name, created_by,"
+                                    + " created_at_epoch_millis, updated_by, updated_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            definition.toString(),
+                            "rotation",
+                            "operator",
+                            NOW.toEpochMilli(),
+                            "operator",
+                            NOW.toEpochMilli());
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO pipeline_trigger (tenant_id, id, definition_id, kind, secret_ciphertext,"
+                                    + " secret_key_version, created_at_epoch_millis, updated_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?, 'HOOK', ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            hook.toString(),
+                            definition.toString(),
+                            "hook-v1",
+                            "1",
+                            NOW.toEpochMilli(),
+                            NOW.toEpochMilli());
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO pipeline_trigger (tenant_id, id, definition_id, kind, cron_expression,"
+                                    + " timezone, next_fire_at_epoch_millis, created_at_epoch_millis,"
+                                    + " updated_at_epoch_millis) VALUES (?, ?, ?, 'CRON', ?, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            cron.toString(),
+                            definition.toString(),
+                            "0 0 * * *",
+                            "UTC",
+                            NOW.toEpochMilli(),
+                            NOW.toEpochMilli(),
+                            NOW.toEpochMilli());
+
+            assertEquals(
+                    new VersionCounts(0, 0, 0, 0, 0, 0, 1),
+                    store.countsByVersion().get(1),
+                    "the VARCHAR version is counted as version 1, and the CRON trigger has no version");
+            assertTrue(store.secretRows().stream()
+                    .anyMatch(row -> row.table().equals(CredentialRotationStore.PIPELINE_TRIGGER)
+                            && row.handle().equals(hook.toString())
+                            && row.ciphertext().equals("hook-v1")
+                            && row.keyVersion() == 1));
+            assertFalse(store.secretRows().stream().anyMatch(row -> row.handle().equals(cron.toString())));
+
+            store.replace(CredentialRotationStore.PIPELINE_TRIGGER, TENANT, hook.toString(), "hook-v2", 2);
+
+            assertEquals(
+                    "2",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT secret_key_version FROM pipeline_trigger WHERE id = ?",
+                                    String.class,
+                                    hook.toString()));
+            assertEquals(
+                    new VersionCounts(0, 0, 0, 0, 0, 0, 1),
+                    store.countsByVersion().get(2));
+        }
+    }
+
+    /**
+     * The hook and channel tables joined the surface after the others, so their counts and replace statements
+     * are measured here; the guard row is the lock itself, and a database without it refuses the rotation
+     * instead of running unlocked.
+     */
+    @Test
+    void hookAndChannelRowsRotateAndAMissingGuardRefusesTheLock(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rotation.db"))) {
+            JdbcCredentialRotationStore store = new JdbcCredentialRotationStore(fixture.jdbc());
+            UUID configId = seedHook(fixture);
+            UUID channel = UUID.randomUUID();
+            fixture.jdbc()
+                    .update(
+                            "INSERT INTO alert_channel (tenant_id, id, name, kind, provider, endpoint_hint,"
+                                    + " config_ciphertext, key_version, enabled, created_by, created_at_epoch_millis,"
+                                    + " updated_by, updated_at_epoch_millis)"
+                                    + " VALUES (?, ?, ?, 'EMAIL', NULL, ?, ?, ?, 1, ?, ?, ?, ?)",
+                            TENANT.toString(),
+                            channel.toString(),
+                            "ops-mail",
+                            "ops@lightningpom.local",
+                            "v1:IIII",
+                            1,
+                            "operator",
+                            NOW.toEpochMilli(),
+                            "operator",
+                            NOW.toEpochMilli());
+
+            assertEquals(
+                    new VersionCounts(0, 0, 1, 1, 1, 0, 0),
+                    store.countsByVersion().get(1),
+                    "the hook's repository, the hook and the channel each contribute their own count");
+
+            store.replace(CredentialRotationStore.BUILD_HOOK, TENANT, configId.toString(), "hook-v2", 2);
+            store.replace(CredentialRotationStore.ALERT_CHANNEL, TENANT, channel.toString(), "v2:JJJJ", 2);
+
+            assertEquals(
+                    "hook-v2",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT secret_ciphertext FROM build_hook WHERE config_id = ?",
+                                    String.class,
+                                    configId.toString()));
+            assertEquals(
+                    "v2:JJJJ",
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT config_ciphertext FROM alert_channel WHERE id = ?",
+                                    String.class,
+                                    channel.toString()));
+            assertEquals(
+                    new VersionCounts(0, 0, 1, 0, 0, 0, 0),
+                    store.countsByVersion().get(1),
+                    "the hook and the channel moved, leaving only their repository at version 1");
+
+            fixture.jdbc().update("DELETE FROM credential_rotation_guard WHERE id = 1");
+            assertThrows(IllegalStateException.class, store::lock, "without the guard row the rotation must not run");
+        }
+    }
+
+    /** A trigger version the codec cannot read is refused rather than silently counted as zero. */
+    @Test
+    void aTriggerVersionThatIsNotANumberIsRefused(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rotation.db"))) {
+            JdbcCredentialRotationStore store = new JdbcCredentialRotationStore(fixture.jdbc());
+            insertTrigger(fixture, "bad-version", "two");
+
+            IllegalStateException malformed = assertThrows(IllegalStateException.class, store::countsByVersion);
+            assertTrue(malformed.getMessage().contains("malformed"));
+        }
+    }
+
+    private static void insertTrigger(SqliteFixture fixture, String id, String version) {
+        UUID definition = UUID.randomUUID();
+        fixture.jdbc()
+                .update(
+                        "INSERT INTO pipeline_definition (tenant_id, id, name, created_by,"
+                                + " created_at_epoch_millis, updated_by, updated_at_epoch_millis)"
+                                + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        TENANT.toString(),
+                        definition.toString(),
+                        "rotation",
+                        "operator",
+                        NOW.toEpochMilli(),
+                        "operator",
+                        NOW.toEpochMilli());
+        fixture.jdbc()
+                .update(
+                        "INSERT INTO pipeline_trigger (tenant_id, id, definition_id, kind, secret_ciphertext,"
+                                + " secret_key_version, created_at_epoch_millis, updated_at_epoch_millis)"
+                                + " VALUES (?, ?, ?, 'HOOK', ?, ?, ?, ?)",
+                        TENANT.toString(),
+                        id,
+                        definition.toString(),
+                        "hook-v1",
+                        version,
+                        NOW.toEpochMilli(),
+                        NOW.toEpochMilli());
+    }
+
+    private static UUID seedHook(SqliteFixture fixture) {
+        JdbcGitRepositoryStore repositories = new JdbcGitRepositoryStore(fixture.jdbc());
+        UUID repositoryId = UUID.randomUUID();
+        repositories.create(new GitRepository(
+                repositoryId,
+                TENANT,
+                "https://git.example.com/team/app.git",
+                "ops",
+                new SealedSecret("sealed-cred", 1),
+                "owner-1",
+                NOW));
+        JdbcBuildConfigStore configs = new JdbcBuildConfigStore(fixture.jdbc());
+        BuildConfig config = new BuildConfig(
+                UUID.randomUUID(),
+                TENANT,
+                "widget-main",
+                repositoryId,
+                "main",
+                "mvn -B package",
+                List.of("target/app.jar"),
+                14,
+                NOW,
+                "owner-1",
+                NOW,
+                "owner-1");
+        configs.create(config);
+        new JdbcBuildHookStore(fixture.jdbc())
+                .save(new BuildHook(TENANT, config.id(), new SealedSecret("hook-v1", 1), NOW, "owner-1"));
+        return config.id();
     }
 
     /**

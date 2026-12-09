@@ -16,6 +16,7 @@ import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.security.PasswordHasher;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.RevokeMembershipUseCase;
@@ -670,7 +671,11 @@ class TenantMembershipOnMysqlTest {
             return true;
         }
         try {
-            setAccountStatus.disable(caller, target, Instant.now());
+            // The two attempts race on pool threads, and a ScopedValue does not cross that boundary; the
+            // permit has to be named on the worker itself or the use case refuses before it reaches the
+            // write this test is measuring.
+            PermissionContext.legacyEntry(
+                    "test.tenantMembership.suspend", () -> setAccountStatus.disable(caller, target, Instant.now()));
             return false;
         } catch (IllegalArgumentException _) {
             return true;
@@ -688,7 +693,9 @@ class TenantMembershipOnMysqlTest {
             return true;
         }
         try {
-            revokeMembership.revoke(caller, userId, Set.of(Role.OWNER), Instant.now());
+            PermissionContext.legacyEntry(
+                    "test.tenantMembership.revoke",
+                    () -> revokeMembership.revoke(caller, userId, Set.of(Role.OWNER), Instant.now()));
             return false;
         } catch (IllegalArgumentException _) {
             return true;

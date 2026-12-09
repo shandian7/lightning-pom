@@ -3,6 +3,7 @@ package com.lightningpom.core.pipeline;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -312,7 +313,7 @@ public final class PipelineGraphPlanner {
                     }
                 }
             } else if (policy == PipelineFailurePolicy.STOP_BRANCH) {
-                java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+                ArrayDeque<String> pending = new ArrayDeque<>();
                 pending.add(row.stageKey());
                 while (!pending.isEmpty()) {
                     String key = pending.remove();

@@ -11,6 +11,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,10 +49,26 @@ public class UpdatesController {
      * Starts the platform's own upgrade - the one write that touches the running process. It answers with the
      * job it opened, not with the outcome: the install ends by restarting this process, so a response that
      * waited for the result would never be delivered. The console polls the job to learn how it went.
+     *
+     * <p>The downgrade answer rides on the same route: absent body means "no", so a target older than the
+     * running version is refused exactly as before; {@code force} plus an echo of the running version opens
+     * the explicit downgrade channel the executor enforces.
      */
+    public record StartUpgradeBody(Boolean force, String confirmCurrentVersion) {
+
+        boolean forced() {
+            return Boolean.TRUE.equals(force);
+        }
+    }
+
     @PostMapping("/platform/jobs")
-    public UpgradeJobService.JobView start(@AuthenticationPrincipal Principal caller) {
-        return executor.start(caller);
+    public UpgradeJobService.JobView start(
+            @AuthenticationPrincipal Principal caller, @RequestBody(required = false) StartUpgradeBody body) {
+        StartUpgradeBody answer = body == null ? new StartUpgradeBody(null, null) : body;
+        return executor.start(
+                caller,
+                new PlatformUpgradeExecutor.DowngradeConfirmation(
+                        answer.forced(), String.valueOf(answer.confirmCurrentVersion())));
     }
 
     /** The progress face: one row per attempt, newest first. */

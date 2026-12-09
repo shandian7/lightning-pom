@@ -6,6 +6,8 @@ import * as assets from './assets';
 import * as audit from './audit';
 import * as builds from './builds';
 import * as docker from './docker';
+import * as kb from './kb';
+import * as mcp from './mcp';
 import * as me from './me';
 import * as ops from './ops';
 import * as pipeline from './pipeline';
@@ -29,6 +31,8 @@ const DOMAINS = {
   audit,
   builds,
   docker,
+  kb,
+  mcp,
   me,
   ops,
   pipeline,

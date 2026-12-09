@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.mcp;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.mcp.McpClientStore;
+import com.lightningpom.core.mcp.McpConfirmationStore;
 import com.lightningpom.core.usecase.ChangeContainerStateUseCase;
 import com.lightningpom.core.usecase.DeleteServiceUseCase;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
@@ -87,6 +88,7 @@ public class McpConfiguration {
             DeleteServiceUseCase deleteService,
             StartBuildReleaseUseCase releases,
             CredentialKeyring keyring,
+            McpConfirmationStore confirmations,
             AuditRecorder audit,
             Clock clock) {
         return new McpWriteToolRegistry(
@@ -102,6 +104,7 @@ public class McpConfiguration {
                 deleteService,
                 releases,
                 keyring,
+                confirmations,
                 audit,
                 clock);
     }

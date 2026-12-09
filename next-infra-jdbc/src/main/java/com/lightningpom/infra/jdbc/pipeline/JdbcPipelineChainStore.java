@@ -283,7 +283,7 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
     @Override
     public List<PipelineRun> terminalRunsAwaitingChain(Instant now, Instant afterEndedAt, UUID afterId, int limit) {
         String sql = SELECT_TERMINAL_RUNS;
-        List<Object> args = new java.util.ArrayList<>();
+        List<Object> args = new ArrayList<>();
         args.add(now.toEpochMilli());
         if (afterEndedAt != null && afterId != null) {
             sql += TERMINAL_RUN_KEYSET;

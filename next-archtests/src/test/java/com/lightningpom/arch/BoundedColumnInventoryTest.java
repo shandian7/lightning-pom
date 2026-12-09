@@ -216,6 +216,8 @@ class BoundedColumnInventoryTest {
                 "build_config.repository_id",
                 "build_hook.tenant_id",
                 "build_hook.config_id",
+                "build_hook_request.tenant_id",
+                "build_hook_request.config_id",
                 "build_run.tenant_id",
                 "build_run.id",
                 "build_run.config_id",
@@ -345,7 +347,8 @@ class BoundedColumnInventoryTest {
                 "enum|AgentSessionTaskStore.State, checked against the column and its CHECK (V116)");
         out.put(
                 "agent_session_task.failure_kind",
-                "bound|one of AgentSessionTaskStore.FailureKind, validated by the writer and the V116 CHECK");
+                "bound|one of AgentSessionTaskStore.FailureKind, validated by the writer and the V116 CHECK as"
+                        + " widened by V158");
         out.put("app_user.identity_source", "enum|UserAccount.Origin, checked against the column and its CHECK");
         out.put("app_user.status", "enum|UserAccount.Status, checked against the column and its CHECK");
         out.put("app_membership.role", "enum|Role, checked against the column and its CHECK");
@@ -720,6 +723,15 @@ class BoundedColumnInventoryTest {
                 "build_hook.secret_ciphertext",
                 "bound|AesGcmBox's v1 envelope around the base64 hook secret; TEXT in both dialects, the"
                         + " same variable-length nonce and ciphertext the git and registry secret columns carry");
+        out.put(
+                "build_hook_request.idempotency_key",
+                "bound|'hook:' plus a SHA-256 hex digest, built at BuildHookReceiverController.idempotencyKey;"
+                        + " 128 leaves room for the prefix and a future digest change, and the primary key"
+                        + " measures the same shape");
+        out.put(
+                "build_hook_request.body_sha256",
+                "bound|HexFormat of a SHA-256 digest at BuildHookReceiverController.sha256, 64 characters by"
+                        + " construction; the CHECK constraint states the same width");
         out.put(
                 "build_run.requested_by",
                 "bound|caller.id() at StartBuildRunUseCase, a UUID string; the id column's family measures the"
@@ -1653,6 +1665,10 @@ class BoundedColumnInventoryTest {
                 "cross_tenant_invite.resource_id",
                 "uuid|a definition or template key the code carries, canonical 36 characters");
         out.put("cross_tenant_invite.token_hash", "length|sha256 hex, fixed at 64 characters and never longer");
+        out.put(
+                "mcp_confirmation.jti",
+                "uuid|the confirmation token's own random id from UUID.randomUUID().toString(), the primary key"
+                        + " whose single-use delete makes a replay fail; canonical 36 characters");
 
         out.put(
                 "pipeline_queue_item.state",

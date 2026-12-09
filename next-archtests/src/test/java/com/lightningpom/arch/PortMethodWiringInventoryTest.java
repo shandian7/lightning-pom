@@ -56,6 +56,11 @@ class PortMethodWiringInventoryTest {
                                 + " is invoked by ScopedValue.call through the lambda, not by a source-level call in"
                                 + " production code, so a textual call search cannot see it. The filter's"
                                 + " PermissionContextFilterTest exercises both the success and the IOException path.",
+                "PermissionContext$ThrowingSupplier.get",
+                        "the throwable-tolerant twin of CheckedSupplier for the JUnit legacy-entry extension: its get"
+                                + " runs through the work::get method reference inside legacyEntryThrown, which the same"
+                                + " bytecode scan cannot read as a call. Every module's LegacyContextExtension drives"
+                                + " it, so the interceptor shape is exercised even though no production source names it.",
                 "BuildConfigStore.findByName",
                         "the one-name-per-tenant rule is the unique index uq_build_config_name, which the create"
                                 + " and update paths read back through the violation (the same shape the agent"
@@ -138,6 +143,18 @@ class PortMethodWiringInventoryTest {
                 "AiCatalogStore.countModelPreferences",
                 "the model-delete guard lives inside JdbcAiCatalogStore.deleteModel; tenant preferences are the"
                         + " children that keep a catalog row alive, and the service clears them before deleting.");
+        // Optimistic concurrency moved both writers onto the conditional forms below. The unconditional
+        // methods stay as adapter compatibility/test observation surfaces only; no production path may call
+        // them, because they would overwrite a concurrently edited rule and lose its updatedAt.
+        out.putAll(Map.of(
+                "AlertRuleStore.update",
+                "the production edit path is UpdateAlertRuleUseCase.updateIfUnchanged, which carries the"
+                        + " caller's snapshot stamp and refuses a lost update. This unconditional shape remains for"
+                        + " in-memory adapters and store tests only.",
+                "AlertRuleStore.silence",
+                "the production silence path is SilenceAlertRuleUseCase.silenceIfUnchanged, which carries the"
+                        + " caller's snapshot stamp and refuses a lost update. This unconditional shape remains for"
+                        + " in-memory adapters and store tests only."));
         return Map.copyOf(out);
     }
 

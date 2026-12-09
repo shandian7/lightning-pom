@@ -38,15 +38,23 @@ public final class SilenceAlertRuleUseCase {
     public AlertRule silence(Principal caller, TenantId tenant, UUID id, Instant until, Instant now) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         AlertRule existing = rules.find(tenant, id).orElseThrow(() -> new AlertRuleNotFoundException("no such rule"));
+        if (until != null && !existing.enabled()) {
+            throw new IllegalArgumentException("a disabled rule has nothing to silence; clear the old stamp instead");
+        }
         if (until != null && !until.isAfter(now)) {
             throw new IllegalArgumentException("silentUntil must be in the future; send null to clear it");
         }
         String detail = AuditDetails.of("name", existing.name(), "result", until == null ? "cleared" : "silenced");
-        unitOfWork.run(() -> {
-            rules.silence(tenant, id, until, caller.id(), now);
+        boolean moved = unitOfWork.run(() -> {
+            if (!rules.silenceIfUnchanged(tenant, id, until, caller.id(), now, existing.updatedAt())) {
+                return false;
+            }
             audit.append(AuditEvent.of(tenant, caller.id(), VERB, AuditTargets.ALERT_RULE + id, detail, now));
-            return null;
+            return true;
         });
+        if (!moved) {
+            throw new IllegalStateException("this alert rule changed while the silence was being saved");
+        }
         return rules.find(tenant, id).orElseThrow(() -> new AlertRuleNotFoundException("no such rule"));
     }
 }

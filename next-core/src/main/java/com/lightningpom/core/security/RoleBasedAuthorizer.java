@@ -116,6 +116,12 @@ public final class RoleBasedAuthorizer {
         // about what the tenant's automation executes rather than a daily operational toggle. The same company
         // as the asset registry's credentials, and the same role: OWNER.
         GRANTS.put(Action.MANAGE_TENANT_VARIABLES, Set.of(Role.OWNER));
+        // The knowledge base and the MCP client registry are writes of their own rather than corners of the
+        // variable store they used to share: a variable is injected into automation, a document is retrieved by
+        // an assistant, and an MCP token acts as a tenant role. All three are OWNER judgements, but a custom
+        // role written for one must not silently reach the others.
+        GRANTS.put(Action.MANAGE_KB, Set.of(Role.OWNER));
+        GRANTS.put(Action.MANAGE_MCP_CLIENTS, Set.of(Role.OWNER));
         // Chat is available to every member; provider keys and model choices remain an OWNER decision.
         GRANTS.put(Action.USE_AI_CHAT, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER));
         GRANTS.put(Action.MANAGE_TENANT_AI_MODELS, Set.of(Role.OWNER));
@@ -193,8 +199,13 @@ public final class RoleBasedAuthorizer {
     /** The same decision with the resource tenant explicit, so a cross-tenant call cannot pass by accident. */
     public static ResolvedScope requireRows(Principal caller, Action action, ResourceType type, TenantId tenant) {
         require(caller, action, tenant);
-        PermissionSnapshot effective = PermissionContext.current();
-        return effective == null ? ResolvedScope.all() : effective.scopeOf(type);
+        PermissionContext.Context context = PermissionContext.currentContext();
+        if (context.state() == PermissionContext.ContextState.LEGACY_PERMITTED) {
+            // The one sanctioned whole-tenant scope: an explicitly named background entry whose risk is
+            // registered. Everything else that reaches here is BOUND, because require refused the rest.
+            return ResolvedScope.all();
+        }
+        return context.snapshot().scopeOf(type);
     }
 
     /** The direct-row half: the action is granted and this row is inside the effective scope. */
@@ -219,11 +230,33 @@ public final class RoleBasedAuthorizer {
      * outright - would take away a power the caller does have.
      */
     public static boolean allows(Principal caller, Action action, TenantId resourceTenant) {
-        PermissionSnapshot effective = PermissionContext.current();
-        boolean permitted = effective != null
-                ? effective.allows(action)
-                : GRANTS.getOrDefault(action, Set.of()).stream().anyMatch(caller.roles()::contains);
+        PermissionContext.Context context = PermissionContext.currentContext();
+        boolean permitted;
+        if (context.state() == PermissionContext.ContextState.BOUND) {
+            permitted = context.snapshot().allows(action);
+        } else if (context.state() == PermissionContext.ContextState.LEGACY_PERMITTED) {
+            permitted = GRANTS.getOrDefault(action, Set.of()).stream().anyMatch(caller.roles()::contains);
+        } else {
+            // MISSING or INVALID narrows to nothing rather than opening up.
+            permitted = false;
+        }
         return permitted && caller.tenant().equals(resourceTenant);
+    }
+
+    /**
+     * The actor's snapshot for write-side subset checks (role grants, MCP register). BOUND reads the bound
+     * snapshot; a named legacy permit reconstructs the legacy grant from the caller's roles; anything else
+     * refuses. This is what replaces the old "no context means the enum role table" default.
+     */
+    public static PermissionSnapshot requireActor(Principal caller) {
+        PermissionContext.Context context = PermissionContext.currentContext();
+        return switch (context.state()) {
+            case BOUND -> context.snapshot();
+            case LEGACY_PERMITTED -> RolePolicy.legacySnapshot(caller, false);
+            default ->
+                throw new AuthorizationException(
+                        "principal " + caller.id() + " has no usable permission context: " + context.detail());
+        };
     }
 
     /**
@@ -254,26 +287,35 @@ public final class RoleBasedAuthorizer {
      * @throws AuthorizationException when the caller is not allowed, or belongs to another tenant
      */
     public static void require(Principal caller, Action action, TenantId resourceTenant) {
-        PermissionSnapshot effective = PermissionContext.current();
+        PermissionContext.Context context = PermissionContext.currentContext();
+        boolean legacyPermitted = context.state() == PermissionContext.ContextState.LEGACY_PERMITTED;
+        PermissionSnapshot effective =
+                context.state() == PermissionContext.ContextState.BOUND ? context.snapshot() : null;
         if (Action.platformOnly().contains(action)) {
             // Platform actions are installation-wide and are never granted to a tenant role. The account's
             // platform-administrator flag is the whole authorization; a tenant grant for one of these actions
-            // must not become a second, accidental way in. Returning before the tenant check is deliberate:
-            // the action does not belong to any tenant.
+            // must not become a second, accidental way in. A legacy permit does not satisfy it either: the
+            // fallback is for tenant-scoped background work, never for platform administration.
             if (effective == null || !effective.platformAdmin()) {
                 throw new AuthorizationException("principal " + caller.id() + " may not " + action);
             }
             return;
         }
-        if (effective != null) {
-            if (!effective.allows(action)) {
-                throw new AuthorizationException("principal " + caller.id() + " may not " + action);
-            }
-        } else {
+        if (legacyPermitted) {
             Set<Role> allowed = GRANTS.get(action);
             if (allowed == null || caller.roles().stream().noneMatch(allowed::contains)) {
                 throw new AuthorizationException("principal " + caller.id() + " may not " + action);
             }
+        } else if (context.state() == PermissionContext.ContextState.INVALID) {
+            // Bound but unusable - a presented credential that failed to resolve is never treated as absent.
+            throw new AuthorizationException(
+                    "principal " + caller.id() + " may not " + action + ": " + context.detail());
+        } else if (effective == null) {
+            // MISSING: fail closed with the reason, never the tenant-wide default.
+            throw new AuthorizationException(
+                    "principal " + caller.id() + " may not " + action + ": " + context.detail());
+        } else if (!effective.allows(action)) {
+            throw new AuthorizationException("principal " + caller.id() + " may not " + action);
         }
         if (!caller.tenant().equals(resourceTenant)) {
             throw new AuthorizationException("principal " + caller.id() + " is outside tenant " + resourceTenant);

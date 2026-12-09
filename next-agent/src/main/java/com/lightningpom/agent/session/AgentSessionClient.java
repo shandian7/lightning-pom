@@ -16,6 +16,7 @@ import com.lightningpom.protocol.OpaqueBytes;
 import java.net.URI;
 import java.net.http.WebSocket;
 import java.security.PrivateKey;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -340,7 +341,7 @@ public final class AgentSessionClient implements AutoCloseable {
                 com.lightningpom.agent.exec.ExecutionPolicy.shadowing(
                         com.lightningpom.agent.exec.ExecRoots.disabled(),
                         com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
-                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+                        Clock.systemUTC().instant().plus(Duration.ofDays(30))));
     }
 
     /**

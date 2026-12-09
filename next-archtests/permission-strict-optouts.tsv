@@ -1,0 +1,4 @@
+# Ratchet: tests that opt out of the default legacy permission binding.
+# Format: fully.qualified.Class#method<TAB>reason. Additions require editing this ledger in the same change.
+com.lightningpom.core.security.PermissionContextTest#anUnboundContextIsRefusedRatherThanFallingBackToWholeTenantGrants	verifies the fail-closed refusal itself
+com.lightningpom.core.security.PermissionContextTest#nothingCapturedMeansNothingCrossesTheThreadBoundary	verifies an absent context stays absent across a thread boundary

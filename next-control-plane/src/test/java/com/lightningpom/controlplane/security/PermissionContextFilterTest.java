@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +17,7 @@ import com.lightningpom.core.security.PermissionResolver;
 import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
 import jakarta.servlet.FilterChain;
 import java.util.List;
 import java.util.Map;
@@ -60,14 +62,24 @@ class PermissionContextFilterTest {
         assertTrue(seen.get().actions().contains(Action.MANAGE_MEMBERSHIP));
     }
 
+    /**
+     * The upgrade window stays, but it is a binding rather than an absence: the caller's enum-role grants
+     * are reconstructed explicitly, so the authorizer never sees "no context" and treats it as whole-tenant.
+     */
     @Test
-    void ordinaryLegacyMemberKeepsTheUnboundFallback() throws Exception {
+    void ordinaryLegacyMemberGetsAnExplicitLegacyBindingInsteadOfNoContext() throws Exception {
         signIn();
         when(tenants.statusOf(TENANT)).thenReturn(TenantStatus.ACTIVE);
         when(resolver.resolve(TENANT, USER.toString())).thenReturn(PermissionSnapshot.empty());
         when(resolver.isManaged(TENANT, USER.toString())).thenReturn(false);
 
-        assertNull(invoke().get());
+        PermissionSnapshot seen = invoke().get();
+
+        assertNotNull(seen);
+        assertTrue(
+                seen.actions().containsAll(RoleBasedAuthorizer.grantsOf(Role.OWNER)),
+                "the legacy grant is rebuilt from the caller's roles");
+        assertEquals(false, seen.platformAdmin());
     }
 
     @Test
@@ -82,6 +94,46 @@ class PermissionContextFilterTest {
         assertNotNull(seen);
         assertTrue(seen.actions().isEmpty());
         assertEquals(false, seen.platformAdmin());
+    }
+
+    /**
+     * Being a platform administrator is an account flag, not permission to keep operating a tenant whose
+     * lifecycle an operator paused. The platform routes answer 403 like every other business route.
+     */
+    @Test
+    void aSuspendedTenantRefusesPlatformAdministrationToo() throws Exception {
+        signIn();
+        when(tenants.statusOf(TENANT)).thenReturn(TenantStatus.SUSPENDED);
+        when(resolver.resolve(TENANT, USER.toString()))
+                .thenReturn(new PermissionSnapshot(Set.of(), Set.of(), Set.of(), Map.of(), true, List.of()));
+
+        boolean[] reached = {false};
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(
+                new MockHttpServletRequest("GET", "/api/v1/platform/tenants"),
+                response,
+                (request, answer) -> reached[0] = true);
+
+        assertEquals(403, response.getStatus());
+        assertFalse(reached[0], "a suspended tenant must not reach a platform route either");
+    }
+
+    @Test
+    void aSuspendedTenantStillReachesTheNarrowRecoveryRoutes() throws Exception {
+        signIn();
+        when(tenants.statusOf(TENANT)).thenReturn(TenantStatus.SUSPENDED);
+        when(resolver.resolve(TENANT, USER.toString()))
+                .thenReturn(new PermissionSnapshot(Set.of(), Set.of(), Set.of(), Map.of(), true, List.of()));
+
+        AtomicReference<PermissionSnapshot> seen = new AtomicReference<>();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(
+                new MockHttpServletRequest("GET", "/api/v1/session"),
+                response,
+                (request, answer) -> seen.set(PermissionContext.current()));
+
+        assertEquals(200, response.getStatus());
+        assertNull(seen.get(), "a recovery route runs without a bound permission snapshot");
     }
 
     private AtomicReference<PermissionSnapshot> invoke() throws Exception {

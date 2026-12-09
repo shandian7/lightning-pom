@@ -171,7 +171,26 @@ public final class StartBuildRunUseCase {
 
     /** The cron scheduler's start: the same row, frame and event as any other start, actor names the timer. */
     public BuildRun startFromCron(TenantId tenant, UUID configId, Instant now) {
-        return begin(null, CRON_ACTOR_PREFIX + configId, tenant, configId, null, false, true, now);
+        return startFromCron(tenant, configId, now, now);
+    }
+
+    /**
+     * Starts the scheduled occurrence whose fire time is {@code scheduledAt}.
+     *
+     * <p>The fire time is part of the actor string so a driver that dies after writing the run but before
+     * advancing the schedule can recognise its own occurrence when the lease expires. The run's actor is
+     * the durable idempotency key; the in-memory claim is only the short-lived mutual exclusion.
+     */
+    public BuildRun startFromCron(TenantId tenant, UUID configId, Instant scheduledAt, Instant now) {
+        return begin(
+                null,
+                CRON_ACTOR_PREFIX + configId + ":" + scheduledAt.toEpochMilli(),
+                tenant,
+                configId,
+                null,
+                false,
+                true,
+                now);
     }
 
     /**

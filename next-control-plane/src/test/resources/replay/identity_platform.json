@@ -70,6 +70,7 @@
         "$.versions[].buildHook:number",
         "$.versions[].dockerRegistry:number",
         "$.versions[].gitRepository:number",
+        "$.versions[].pipelineTrigger:number",
         "$.versions[].tenantVariable:number",
         "$.versions[].total:number",
         "$.versions[].version:number"

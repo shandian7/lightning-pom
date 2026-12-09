@@ -215,6 +215,29 @@ class SftpSessionPoolTest {
         assertEquals(1, pool.idleCount(), "the operation's connection is reusable after it answers");
     }
 
+    /**
+     * A host-key reset evicts the asset's idle sessions: the next request must open (and re-run the key
+     * verifier for) a new connection instead of inheriting one accepted before the reset.
+     */
+    @Test
+    void aHostKeyResetEvictsTheAssetsIdleSessions() {
+        SftpSessionPool.Lease first = pool.lease(asset(null), credentials);
+        MinaSshConnection before = first.connection();
+        first.close();
+        assertEquals(1, pool.idleCount());
+
+        assertEquals(1, pool.evictAsset(assetId), "the reset closes what this asset pooled");
+        assertEquals(0, pool.idleCount());
+        assertFalse(before.isUsable(), "an evicted connection is closed, not cached");
+
+        SftpSessionPool.Lease after = pool.lease(asset(null), credentials);
+        try {
+            assertNotSame(before, after.connection(), "the request after a reset pays for a new handshake");
+        } finally {
+            after.close();
+        }
+    }
+
     @Test
     void releasingAfterThePoolClosedClosesTheConnectionInsteadOfPoolingIt() {
         SftpSessionPool closing = new SftpSessionPool();

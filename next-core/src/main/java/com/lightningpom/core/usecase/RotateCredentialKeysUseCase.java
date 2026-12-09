@@ -90,23 +90,30 @@ public final class RotateCredentialKeysUseCase {
             throw new IllegalArgumentException("confirm must be true");
         }
 
-        Map<Integer, VersionCounts> before = store.countsByVersion();
-        int newest = before.keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
-        if (expectedVersion != newest) {
-            throw new IllegalArgumentException(
-                    "expectedVersion is " + expectedVersion + " but the newest stored version is " + newest);
-        }
         int target = keyring.activeVersion();
-        if (newest > 0 && target != newest + 1) {
-            throw new IllegalArgumentException(
-                    "the active key version must be exactly one above the newest stored version " + newest + ", got "
-                            + target);
-        }
-
-        List<SecretRow> rows = store.secretRows();
         int[] reSealed = {0};
         try {
             unitOfWork.run(() -> {
+                // The guard row first: everything this transaction reads then answers against a state no other
+                // rotation can move underneath it, because that rotation is blocked on the same row until this
+                // commit. Without it the two checks below are a check-then-act pair - two concurrent calls read
+                // the same newest, both pass, and both re-seal every row.
+                store.lock();
+                Map<Integer, VersionCounts> before = store.countsByVersion();
+                int newest = before.keySet().stream()
+                        .mapToInt(Integer::intValue)
+                        .max()
+                        .orElse(0);
+                if (expectedVersion != newest) {
+                    throw new IllegalArgumentException(
+                            "expectedVersion is " + expectedVersion + " but the newest stored version is " + newest);
+                }
+                if (newest > 0 && target != newest + 1) {
+                    throw new IllegalArgumentException(
+                            "the active key version must be exactly one above the newest stored version " + newest
+                                    + ", got " + target);
+                }
+                List<SecretRow> rows = store.secretRows();
                 for (SecretRow row : rows) {
                     if (row.keyVersion() == target) {
                         continue;
@@ -137,7 +144,8 @@ public final class RotateCredentialKeysUseCase {
         return switch (row.table()) {
             case CredentialRotationStore.ASSET -> assets.seal(assets.open(old));
             case CredentialRotationStore.DOCKER_REGISTRY -> registries.seal(registries.open(old));
-            case CredentialRotationStore.GIT_REPOSITORY -> repositories.seal(repositories.open(old));
+            case CredentialRotationStore.GIT_REPOSITORY, CredentialRotationStore.GIT_REPOSITORY_SVN ->
+                repositories.seal(repositories.open(old));
             case CredentialRotationStore.BUILD_HOOK -> hooks.seal(hooks.open(old));
             case CredentialRotationStore.ALERT_CHANNEL -> alertChannels.seal(alertChannels.open(old));
             case CredentialRotationStore.TENANT_VARIABLE -> tenantVariables.seal(tenantVariables.open(old));

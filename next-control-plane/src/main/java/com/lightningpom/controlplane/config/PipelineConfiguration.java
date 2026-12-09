@@ -264,8 +264,9 @@ public class PipelineConfiguration {
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             Clock clock,
-            @Value("${lightningpom.pipeline.trigger.misfire-grace-seconds:60}") Duration misfireGrace) {
-        return new PipelineCronScheduler(triggers, runs, tenants, audit, unitOfWork, clock, misfireGrace);
+            @Value("${lightningpom.pipeline.trigger.misfire-grace-seconds:60}") Duration misfireGrace,
+            com.lightningpom.controlplane.observation.ControlPlaneMetrics metrics) {
+        return new PipelineCronScheduler(triggers, runs, tenants, audit, unitOfWork, clock, misfireGrace, metrics);
     }
 
     @Bean

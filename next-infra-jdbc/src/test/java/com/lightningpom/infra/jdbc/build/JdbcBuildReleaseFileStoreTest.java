@@ -16,6 +16,8 @@ import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseFile;
 import com.lightningpom.core.build.BuildReleaseFileAction;
 import com.lightningpom.core.build.BuildReleaseFileRollbackState;
+import com.lightningpom.core.build.BuildReleaseRollback;
+import com.lightningpom.core.build.BuildReleaseRollbackStatus;
 import com.lightningpom.core.build.BuildReleaseStatus;
 import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
@@ -157,6 +159,55 @@ class JdbcBuildReleaseFileStoreTest {
             assertEquals(2, files.clear(TENANT, release.batchId(), AT.plusSeconds(9)));
             assertTrue(files.forBatch(TENANT, release.batchId()).isEmpty());
             assertEquals(0, files.clear(TENANT, release.batchId(), AT.plusSeconds(10)), "nothing left to take back");
+        }
+    }
+
+    /**
+     * A release that was rolled back carries a target row with {@code ON DELETE RESTRICT} against its
+     * rollback. The retention sweep has to take the targets first or the whole clear fails - the failure
+     * that used to keep the batch alive for ever and made every later publish of the tenant report INTERNAL.
+     */
+    @Test
+    void clearingAlsoTakesBackARolledBackReleaseAndItsTargets(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("files.db"))) {
+            JdbcBuildReleaseFileStore files = store(fixture);
+            Release release = release(fixture);
+            files.capture(created(release, "apps/one.jar"));
+
+            JdbcBuildReleaseRollbackStore rollbacks = new JdbcBuildReleaseRollbackStore(
+                    fixture.jdbc(), new TransactionTemplate(new DataSourceTransactionManager(fixture.dataSource())));
+            assertTrue(rollbacks.createRunning(
+                    new BuildReleaseRollback(
+                            UUID.randomUUID(),
+                            TENANT,
+                            release.batchId(),
+                            BuildReleaseRollbackStatus.RUNNING,
+                            1,
+                            0,
+                            0,
+                            "operator-1",
+                            AT,
+                            null,
+                            null,
+                            null),
+                    List.of(release.targetId())));
+
+            assertEquals(1, files.clear(TENANT, release.batchId(), AT.plusSeconds(9)));
+            assertEquals(
+                    0,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT COUNT(*) FROM build_release_rollback_target WHERE tenant_id = ?",
+                                    Integer.class,
+                                    TENANT.toString()),
+                    "the target rows go with the rollback they named");
+            assertEquals(
+                    0,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT COUNT(*) FROM build_release_rollback WHERE tenant_id = ?",
+                                    Integer.class,
+                                    TENANT.toString()));
         }
     }
 

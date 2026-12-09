@@ -198,12 +198,17 @@ class ScriptUseCaseTest {
         FakeStore store = new FakeStore();
         RecordingAudit chain = new RecordingAudit();
         CreateScriptUseCase create = new CreateScriptUseCase(store, chain, DIRECT);
-        DeleteScriptUseCase delete = new DeleteScriptUseCase(store, chain, DIRECT);
+        ScriptTriggerUseCaseTest.FakeTriggers triggers = new ScriptTriggerUseCaseTest.FakeTriggers();
+        DeleteScriptUseCase delete = new DeleteScriptUseCase(store, triggers, chain, DIRECT);
         Script created = create.create(principal(Role.OWNER), "s", "", "echo", ScriptKind.SHELL, "", T0);
 
         assertTrue(delete.delete(principal(Role.OWNER), created.id(), T0.plusSeconds(1)));
         assertFalse(store.rows.containsKey(created.id()));
         assertEquals("script.delete", chain.events.getLast().action());
+        assertEquals(
+                List.of(created.id()),
+                triggers.closedForScript,
+                "deleting the script closes its public doors in the same transaction");
         assertFalse(
                 delete.delete(principal(Role.OWNER), created.id(), T0.plusSeconds(2)),
                 "a second delete reports that there was nothing to delete");

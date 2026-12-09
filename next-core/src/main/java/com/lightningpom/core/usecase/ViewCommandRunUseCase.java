@@ -58,6 +58,15 @@ public final class ViewCommandRunUseCase {
                 .filter(candidate -> scriptId.equals(candidate.scriptId()))
                 .orElseThrow(
                         () -> new CommandRunNotFoundException("no command run " + runId + " for script " + scriptId));
+        // The route names a script, not an agent; the run row names its machine. Re-check the AGENT row
+        // after reading it so a custom data scope cannot be bypassed by naming another script in the URL.
+        RoleBasedAuthorizer.requireRow(
+                caller,
+                Action.READ_COMMANDS,
+                ResourceType.AGENT,
+                tenant,
+                run.agent().value(),
+                null);
         return snapshot(run, after);
     }
 

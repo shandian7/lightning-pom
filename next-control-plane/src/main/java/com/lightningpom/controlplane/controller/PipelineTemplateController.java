@@ -140,7 +140,7 @@ public class PipelineTemplateController {
     @GetMapping("/{templateId}")
     public ResponseEntity<?> view(
             @AuthenticationPrincipal com.lightningpom.core.security.Principal caller, @PathVariable String templateId) {
-        java.util.UUID id = Uuids.repository(templateId);
+        UUID id = Uuids.repository(templateId);
         try {
             return ResponseEntity.ok(view(templates.view(caller, caller.tenant(), id)));
         } catch (com.lightningpom.core.pipeline.PipelineNotFoundException _) {

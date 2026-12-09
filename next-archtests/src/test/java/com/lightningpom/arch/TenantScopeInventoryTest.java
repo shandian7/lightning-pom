@@ -167,6 +167,11 @@ class TenantScopeInventoryTest {
                 "webhook replay rows age out after the signed timestamp window across every tenant; deleting by"
                         + " age cannot retarget a live trigger decision");
         out.put(
+                "JdbcBuildHookStore.CLEANUP_REQUESTS",
+                "the build hook's delivery claims age out the same way and for the same reason: past the"
+                        + " signature window the row defends nothing, and deleting by age cannot retarget a live"
+                        + " hook");
+        out.put(
                 "JdbcRunningCommandStore.COLLECT",
                 "the same fleet-wide aging as the other two collectors: a row whose machine stopped beating has"
                         + " stopped being evidence for its own tenant too, and pruning per tenant would need a tenant"
@@ -208,6 +213,22 @@ class TenantScopeInventoryTest {
                 "JdbcPlatformAdminStore.LOCK_GUARD",
                 "the single platform_admin_guard row is installation-wide and serialises the last-admin check"
                         + " with every grant/revoke; it carries no tenant dimension by design");
+        out.put(
+                "JdbcCredentialRotationStore.LOCK_GUARD",
+                "the single credential_rotation_guard row is installation-wide and serialises credential"
+                        + " rotations, so two concurrent rotate calls cannot both pass the expected-version check"
+                        + " and re-seal every row twice; a rotation moves rows of every tenant in one transaction,"
+                        + " so there is no single tenant this statement could be scoped to");
+        out.put(
+                "JdbcMcpConfirmationStore.CONSUME",
+                "the confirmation table is keyed by the token's own random jti, whose signed payload already"
+                        + " binds tenant, client, tool and arguments; spending one token is a conditional delete"
+                        + " by that globally unique id, so there is no tenant column to add to the predicate");
+        out.put(
+                "JdbcMcpConfirmationStore.SWEEP",
+                "expired confirmation tokens are swept across the whole table on every remember; the rows carry"
+                        + " no tenant column and the TTL is the only predicate, so cleanup is deliberately"
+                        + " installation-wide rather than per tenant");
         out.put(
                 "JdbcPlatformAdminStore.BUMP_VERSIONS_FOR_USER",
                 "the version lives on tenant_member_rbac rows of one account across every tenant they stand"
@@ -388,6 +409,8 @@ class TenantScopeInventoryTest {
                 "JdbcAgentSessionTaskStore.CANCEL",
                 "JdbcAgentSessionTaskStore.CLAIM",
                 "JdbcAgentSessionTaskStore.FAIL",
+                "JdbcAgentSessionTaskStore.FAIL_WITH_DETAIL",
+                "JdbcAgentSessionTaskStore.RENEW_LEASE",
                 "JdbcAgentSessionTaskStore.SUCCEED")) {
             out.put(
                     keyed,
@@ -663,11 +686,22 @@ class TenantScopeInventoryTest {
                 "the accepting caller is anonymous and cannot name a tenant, so the"
                         + " secret has to answer which tenant invited them - the same carve-out as the enrollment"
                         + " code's SELECT, and the reason REDEEM above is also tenant-free");
-        out.put(
-                "JdbcCredentialRotationStore.ROWS",
-                "key rotation is a platform-wide operation: the platform administrator re-seals every tenant's"
-                        + " rows in one transaction, so the read is deliberately cross-tenant and the use case is"
-                        + " the only caller");
+        for (String rows : List.of(
+                "JdbcCredentialRotationStore.ASSET_ROWS",
+                "JdbcCredentialRotationStore.REGISTRY_ROWS",
+                "JdbcCredentialRotationStore.GIT_ROWS",
+                "JdbcCredentialRotationStore.SVN_ROWS",
+                "JdbcCredentialRotationStore.HOOK_ROWS",
+                "JdbcCredentialRotationStore.CHANNEL_ROWS",
+                "JdbcCredentialRotationStore.VARIABLE_ROWS",
+                "JdbcCredentialRotationStore.PIPELINE_TRIGGER_ROWS")) {
+            out.put(
+                    rows,
+                    "key rotation is a platform-wide operation: the platform administrator re-seals every"
+                            + " tenant's rows in one transaction, so each table read is deliberately cross-tenant"
+                            + " and the use case is the only caller; the statements are per table rather than a"
+                            + " UNION because the trigger's version is VARCHAR and the others are integers");
+        }
         out.put(
                 "JdbcCommandBatchStore.SELECT_BATCH",
                 "the shared batch column list: find and page append the caller's tenant_id = ? predicate to it,"
@@ -708,7 +742,8 @@ class TenantScopeInventoryTest {
         for (String counts : List.of(
                 "JdbcCredentialRotationStore.ASSET_COUNTS",
                 "JdbcCredentialRotationStore.REGISTRY_COUNTS",
-                "JdbcCredentialRotationStore.REPOSITORY_COUNTS",
+                "JdbcCredentialRotationStore.GIT_COUNTS",
+                "JdbcCredentialRotationStore.SVN_COUNTS",
                 "JdbcCredentialRotationStore.HOOK_COUNTS",
                 "JdbcCredentialRotationStore.CHANNEL_COUNTS",
                 "JdbcCredentialRotationStore.PIPELINE_TRIGGER_COUNTS",
@@ -843,6 +878,42 @@ class TenantScopeInventoryTest {
     }
 
     /**
+     * The reflection scan reads static constants; a complete SQL literal assigned to a local variable is the
+     * other way a statement can hide from it. Such a literal that names a tenant-bearing table has to carry the
+     * tenant predicate too - the one exception would be a global maintenance statement, which belongs in a
+     * registered constant with its reason, not inline in a method.
+     */
+    @Test
+    void aLocalCompleteQueryLiteralStillNamesTheTenant() throws IOException {
+        Pattern local = Pattern.compile(
+                "(?m)^\\s*((?:(?:public|private|protected|final|static)\\s+)*)String\\s+(\\w+)\\s*=\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*;");
+        Pattern target =
+                Pattern.compile("\\b(?:FROM|INTO|UPDATE|DELETE\\s+FROM)\\s+([a-zA-Z_]\\w*)", Pattern.CASE_INSENSITIVE);
+        List<String> unscoped = new ArrayList<>();
+        for (String source : adapterSources()) {
+            String text = Files.readString(Path.of(source));
+            Matcher statement = local.matcher(text);
+            while (statement.find()) {
+                if (statement.group(1).contains("static")) {
+                    continue;
+                }
+                String sql = statement.group(3);
+                Matcher table = target.matcher(sql);
+                if (table.find()
+                        && TENANT_BEARING.contains(table.group(1))
+                        && !sql.toLowerCase().contains("tenant_id")) {
+                    unscoped.add(source + "#" + statement.group(2) + " -> " + table.group(1));
+                }
+            }
+        }
+        assertTrue(
+                unscoped.isEmpty(),
+                "these local SQL literals name a tenant-bearing table without a tenant predicate: " + unscoped
+                        + " - bind tenant_id in the statement, or move a deliberate global statement into a"
+                        + " registered constant with its reason");
+    }
+
+    /**
      * Both claims above are only as wide as the scan, and the scan reads named constants. This is the check
      * that the constants are the whole layer: no call hands the driver a literal, and every adapter class in
      * the built module was opened. A new adapter with an inline statement would otherwise be invisible here
@@ -863,7 +934,6 @@ class TenantScopeInventoryTest {
                 inline.isEmpty(),
                 "these statements are not constants, so the field scan above cannot see"
                         + " them and the two sets would be quietly incomplete: " + inline);
-
         Set<String> classes = new TreeSet<>();
         statements.keySet().forEach(name -> classes.add(name.substring(0, name.indexOf('.'))));
         List<String> walkedAdapters = adapterClassNames().stream()

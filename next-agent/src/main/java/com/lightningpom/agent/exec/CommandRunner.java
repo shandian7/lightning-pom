@@ -13,9 +13,11 @@ import java.nio.CharBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -79,13 +81,13 @@ public final class CommandRunner {
                 ExecutionPolicy.shadowing(
                         ExecRoots.disabled(),
                         ExecutionEnvironment.baseline(),
-                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+                        Clock.systemUTC().instant().plus(Duration.ofDays(30))));
     }
 
     public CommandRunner(int maxOutputBytes, ExecutionPolicy policy) {
         ExecUser.requireNonRoot();
         this.maxOutputBytes = maxOutputBytes;
-        this.policy = java.util.Objects.requireNonNull(policy, "policy");
+        this.policy = Objects.requireNonNull(policy, "policy");
     }
 
     /**
@@ -111,7 +113,7 @@ public final class CommandRunner {
             return true;
         }
         aborted.add(commandId);
-        return ProcessTermination.terminate(process, java.time.Duration.ofSeconds(2));
+        return ProcessTermination.terminate(process, Duration.ofSeconds(2));
     }
 
     /**
@@ -131,8 +133,7 @@ public final class CommandRunner {
     public CommandResult run(com.lightningpom.protocol.CommandExecutionSpec spec, Consumer<CommandOutput> output) {
         ExecutionPolicy.Decision decision = policy.decide(
                 null, spec.rootId(), spec.relativePath(), spec.environment(), spec.pathPrepend(), spec.policyId());
-        java.lang.System.Logger.Level level =
-                decision.wouldRefuse() ? java.lang.System.Logger.Level.WARNING : java.lang.System.Logger.Level.INFO;
+        System.Logger.Level level = decision.wouldRefuse() ? System.Logger.Level.WARNING : System.Logger.Level.INFO;
         LOG.log(
                 level,
                 () -> "command " + spec.commandId() + " executed under policy " + decision.policyId() + " in root "
@@ -145,7 +146,7 @@ public final class CommandRunner {
 
     private CommandResult execute(
             String commandId,
-            java.util.List<String> argv,
+            List<String> argv,
             long timeoutMillis,
             ExecutionPolicy.Decision decision,
             Consumer<CommandOutput> output) {
@@ -179,7 +180,7 @@ public final class CommandRunner {
 
     private CommandResult await(
             String commandId,
-            java.util.List<String> argv,
+            List<String> argv,
             long timeoutMillis,
             Process process,
             Consumer<CommandOutput> output,

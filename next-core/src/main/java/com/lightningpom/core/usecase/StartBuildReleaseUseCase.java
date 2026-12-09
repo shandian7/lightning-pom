@@ -142,7 +142,9 @@ public final class StartBuildReleaseUseCase {
             if (target == null || target.targetAgentId() == null) {
                 throw new IllegalArgumentException("every release target needs an agent id");
             }
-            AgentRecord agent = AgentScope.requireActive(agents, tenant, new AgentId(target.targetAgentId()));
+            AgentId targetId = new AgentId(target.targetAgentId());
+            RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, tenant, targetId.value(), null);
+            AgentRecord agent = AgentScope.requireActive(agents, tenant, targetId);
             BuildRelease row = new BuildRelease(
                     UUID.randomUUID(),
                     batchId,

@@ -6,6 +6,7 @@ import com.lightningpom.core.pipeline.PipelineTriggerKind;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.usecase.ManagePipelineTriggersUseCase;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -134,7 +135,7 @@ public class PipelineTriggerController {
                 trigger.secret() != null);
     }
 
-    private static Long millis(java.time.Instant at) {
+    private static Long millis(Instant at) {
         return at == null ? null : at.toEpochMilli();
     }
 

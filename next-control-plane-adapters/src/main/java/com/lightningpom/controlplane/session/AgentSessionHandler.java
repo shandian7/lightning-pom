@@ -37,10 +37,12 @@ import com.lightningpom.protocol.StageExitAck;
 import com.lightningpom.session.DecodedFrame;
 import com.lightningpom.session.FrameCodec;
 import com.lightningpom.session.InvalidFrameException;
+import com.lightningpom.session.UnknownFrameTypeException;
 import jakarta.websocket.Session;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -328,9 +330,26 @@ public class AgentSessionHandler extends TextWebSocketHandler {
 
     @Override
     protected void handleTextMessage(WebSocketSession transport, TextMessage message) {
+        DecodedFrame frame;
         try {
-            DecodedFrame frame = codec.decode(message.getPayload());
+            frame = codec.decode(message.getPayload());
+        } catch (UnknownFrameTypeException unknown) {
+            // Append-only: the peer speaks a newer protocol or a later slice, and this build has no branch
+            // for the code. Skipping one frame is the contract; closing the socket would take every command,
+            // build, transfer and terminal session on the machine down with it.
+            metrics.frameIgnored("unknown-type");
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    () -> "ignoring a frame of unknown message type " + unknown.code() + " from an agent transport");
+            return;
+        } catch (InvalidFrameException malformedEnvelope) {
+            // The envelope itself is unusable: no type, no sequence, no version. There is nothing to skip
+            // and nothing to correlate, so this stays the protocol violation that answers ERROR and closes.
+            reject(transport, ErrorCode.INVALID_REQUEST, malformedEnvelope.getMessage());
+            return;
+        }
 
+        try {
             // A build runner shares the handshake and speaks two conversations: its heartbeat, and the
             // build session's answers (M7-4/M7-5). Every other frame type is an agent answering a request
             // only an agent was sent, so a runner sending one is either a bug in the runner or somebody
@@ -409,10 +428,20 @@ public class AgentSessionHandler extends TextWebSocketHandler {
                             ErrorCode.INVALID_REQUEST,
                             "control plane does not accept " + frame.type() + " on this endpoint");
             }
-        } catch (InvalidFrameException e) {
-            // Includes a body that cannot become its record: answer ERROR and close, the same refusal every
-            // protocol violation gets on this endpoint; the agent reconnects and hellos again.
-            reject(transport, ErrorCode.INVALID_REQUEST, e.getMessage());
+        } catch (InvalidFrameException malformedBody) {
+            // The envelope was readable, but one reply body could not become its record. That is a frame
+            // problem, not a session problem: drop this frame and keep the handshake and every in-flight
+            // conversation. A malformed COMMAND_RESULT must not abort the machine's other commands, builds
+            // and transfers.
+            metrics.frameIgnored("malformed-body");
+            AgentSession session = byTransport.get(transport);
+            String peer = session == null
+                    ? "an unauthenticated transport"
+                    : "agent " + session.agent().id();
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "dropping a malformed " + frame.type() + " frame from " + peer + ": " + malformedBody.getMessage(),
+                    malformedBody);
         }
     }
 
@@ -1040,7 +1069,7 @@ public class AgentSessionHandler extends TextWebSocketHandler {
 
     /** All local pending and active sockets for one agent, used by revocation. */
     public List<AgentSession> sessionsForAgent(AgentId id) {
-        List<AgentSession> sessions = new java.util.ArrayList<>();
+        List<AgentSession> sessions = new ArrayList<>();
         AgentSession active = byAgent.get(id);
         if (active != null) {
             sessions.add(active);

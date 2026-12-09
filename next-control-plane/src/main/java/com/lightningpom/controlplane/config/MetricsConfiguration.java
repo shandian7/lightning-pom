@@ -48,8 +48,8 @@ public class MetricsConfiguration {
 
     @Bean
     MetricHistoryCleanupScheduler metricHistoryCleanupScheduler(
-            MetricHistoryStore history, SystemSettingsService settings, Clock clock) {
-        return new MetricHistoryCleanupScheduler(history, settings::retention, clock);
+            MetricHistoryStore history, SystemSettingsService settings, Clock clock, ControlPlaneMetrics metrics) {
+        return new MetricHistoryCleanupScheduler(history, settings::retention, clock, metrics);
     }
 
     @Bean

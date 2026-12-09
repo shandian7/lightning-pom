@@ -7,7 +7,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The process-local numbers this control plane publishes about its own work.
@@ -38,6 +40,20 @@ public final class ControlPlaneMetrics {
 
     /** Sockets that ended, tagged by protocol close code and whether the peer had authenticated. */
     public static final String AGENT_SESSIONS_CLOSED = "lightningpom.agent.sessions.closed";
+
+    /**
+     * Agent frames this instance skipped instead of closing the session, tagged by why. An unknown code is
+     * another peer's newer frame; a malformed body is one reply that could not be read. Neither is a reason
+     * to end the machine's other work, but both are worth seeing on a dashboard.
+     */
+    public static final String AGENT_FRAMES_IGNORED = "lightningpom.agent.frames.ignored";
+
+    /**
+     * Scheduled passes that ended in an exception. Every {@code @Scheduled} method shares one scheduler, and
+     * Spring's default handler only logs; this counter makes a repeatedly failing sweep visible before the
+     * next pass, tagged by the exception type so a failing datasource is distinguishable from a bug.
+     */
+    public static final String SCHEDULER_FAILURES = "lightningpom.scheduler.failures";
 
     /** Dispatch calls handed to the command gateway, successful and failed alike. */
     public static final String COMMAND_DISPATCH = "lightningpom.command.dispatch";
@@ -119,11 +135,11 @@ public final class ControlPlaneMetrics {
     private final Counter pullFailed;
     private final Counter alertScanPasses;
     private final Counter alertScanTenants;
-    private final java.util.concurrent.ConcurrentHashMap<String, Counter> anchorVerdicts =
-            new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicLong anchorAge = new java.util.concurrent.atomic.AtomicLong(-1);
-    private final java.util.concurrent.atomic.AtomicInteger anchorDisabled =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final ConcurrentHashMap<String, Counter> anchorVerdicts = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Counter> ignoredFrames = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Counter> schedulerFailures = new ConcurrentHashMap<>();
+    private final AtomicLong anchorAge = new AtomicLong(-1);
+    private final AtomicInteger anchorDisabled = new AtomicInteger();
     private final AtomicInteger pushesInFlight = new AtomicInteger();
     private final AtomicInteger pullsInFlight = new AtomicInteger();
 
@@ -163,7 +179,7 @@ public final class ControlPlaneMetrics {
                 .tag(DIRECTION, TransferDirection.PULL.tag())
                 .description("file transfers being driven right now")
                 .register(registry);
-        Gauge.builder(AUDIT_ANCHOR_AGE, anchorAge, java.util.concurrent.atomic.AtomicLong::get)
+        Gauge.builder(AUDIT_ANCHOR_AGE, anchorAge, AtomicLong::get)
                 .description("how old the newest anchor comparison is, in milliseconds")
                 .register(registry);
         Gauge.builder(AUDIT_ANCHOR_DISABLED, anchorDisabled, AtomicInteger::get)
@@ -255,6 +271,38 @@ public final class ControlPlaneMetrics {
                         Integer.toString(closeStatus),
                         "authenticated",
                         Boolean.toString(authenticated))
+                .increment();
+    }
+
+    /**
+     * One agent frame this instance skipped instead of treating it as a session failure.
+     *
+     * <p>The tag is a fixed word chosen by the control plane, never peer text, so a hostile agent cannot
+     * mint meters with arbitrary tag values.
+     */
+    public void frameIgnored(String reasonTag) {
+        ignoredFrames
+                .computeIfAbsent(
+                        reasonTag,
+                        tag -> Counter.builder(AGENT_FRAMES_IGNORED)
+                                .tag("reason", tag)
+                                .description("agent frames skipped without closing the session, by reason")
+                                .register(registry))
+                .increment();
+    }
+
+    /**
+     * One scheduled pass that threw. The tag is the exception's simple name, a bounded vocabulary owned by
+     * this build rather than peer text, so a noisy dependency cannot mint unbounded meters.
+     */
+    public void schedulerFailed(String failureTag) {
+        schedulerFailures
+                .computeIfAbsent(
+                        failureTag,
+                        tag -> Counter.builder(SCHEDULER_FAILURES)
+                                .tag("error", tag)
+                                .description("scheduled passes that ended in an exception, by error type")
+                                .register(registry))
                 .increment();
     }
 

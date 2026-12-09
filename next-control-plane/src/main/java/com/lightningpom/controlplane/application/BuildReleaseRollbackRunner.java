@@ -24,6 +24,7 @@ import com.lightningpom.core.port.FilePushGateway.FilePush;
 import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.ReleaseBackupStore;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.PushFileUseCase;
 import com.lightningpom.protocol.OpaqueBytes;
@@ -109,7 +110,7 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
             return;
         }
         try {
-            executor.execute(() -> undo(rollback, caller));
+            executor.execute(PermissionContext.capture(() -> undo(rollback, caller)));
         } catch (RejectedExecutionException _) {
             // The row was written before the caller heard 202; a driver that will never run must not leave
             // it RUNNING. The terminal says the platform refused to start, the same answer the release

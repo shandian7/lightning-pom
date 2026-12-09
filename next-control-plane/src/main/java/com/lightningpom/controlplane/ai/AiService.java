@@ -14,13 +14,17 @@ import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.variable.TenantVariableResolver;
+import java.net.http.HttpTimeoutException;
 import java.time.Clock;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /** Resolves catalog, legacy and deployment configuration, then performs one audited model call. */
 public final class AiService {
@@ -125,7 +129,7 @@ public final class AiService {
         if (!properties.isValidBaseUrl(provider.baseUrl())) {
             throw new IllegalArgumentException("the provider base URL must be an absolute URI");
         }
-        Map<UUID, Preference> preferences = new java.util.HashMap<>();
+        Map<UUID, Preference> preferences = new HashMap<>();
         for (Preference preference : catalog.listPreferences(caller.tenant())) {
             preferences.put(preference.modelId(), preference);
         }
@@ -224,8 +228,8 @@ public final class AiService {
 
     private static String classify(RuntimeException failure) {
         String message =
-                failure.getMessage() == null ? "" : failure.getMessage().toLowerCase(java.util.Locale.ROOT);
-        if (message.contains("timeout") || failure.getCause() instanceof java.net.http.HttpTimeoutException) {
+                failure.getMessage() == null ? "" : failure.getMessage().toLowerCase(Locale.ROOT);
+        if (message.contains("timeout") || failure.getCause() instanceof HttpTimeoutException) {
             return "TIMEOUT";
         }
         if (message.contains("401") || message.contains("403") || message.contains("api key")) {
@@ -356,13 +360,13 @@ public final class AiService {
         }
     }
 
-    private java.util.stream.Stream<CatalogCandidate> usableCatalogModels(
+    private Stream<CatalogCandidate> usableCatalogModels(
             com.lightningpom.core.TenantId tenant, String type, Map<UUID, String> keys, boolean requireKey) {
-        Map<UUID, Preference> preferences = new java.util.HashMap<>();
+        Map<UUID, Preference> preferences = new HashMap<>();
         for (Preference preference : catalog.listPreferences(tenant)) {
             preferences.put(preference.modelId(), preference);
         }
-        Map<UUID, Provider> providers = new java.util.HashMap<>();
+        Map<UUID, Provider> providers = new HashMap<>();
         for (Provider provider : catalog.listProviders()) {
             providers.put(provider.id(), provider);
         }
@@ -389,7 +393,7 @@ public final class AiService {
     }
 
     private Map<UUID, String> credentialKeys(com.lightningpom.core.TenantId tenant) {
-        Map<UUID, String> keys = new java.util.HashMap<>();
+        Map<UUID, String> keys = new HashMap<>();
         for (AiCatalogStore.Credential credential : catalog.listCredentials(tenant)) {
             try {
                 keys.put(credential.providerId(), cipher.open(credential.sealed()));

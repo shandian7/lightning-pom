@@ -40,6 +40,9 @@ public final class ResendAlertDeliveryUseCase {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
         AlertDelivery existing =
                 deliveries.find(tenant, id).orElseThrow(() -> new AlertDeliveryNotFoundException("no such delivery"));
+        if (existing.status() != AlertDeliveryStatus.DEAD) {
+            throw new IllegalArgumentException("only a dead delivery can be resent; it is " + existing.status());
+        }
         AlertDelivery reset = new AlertDelivery(
                 existing.id(),
                 existing.tenant(),
@@ -53,8 +56,10 @@ public final class ResendAlertDeliveryUseCase {
                 existing.lastAttemptAt(),
                 existing.lastError(),
                 existing.createdAt());
-        unitOfWork.run(() -> {
-            deliveries.update(reset);
+        boolean requeued = unitOfWork.run(() -> {
+            if (!deliveries.resend(reset)) {
+                return false;
+            }
             audit.append(AuditEvent.of(
                     tenant,
                     caller.id(),
@@ -62,8 +67,11 @@ public final class ResendAlertDeliveryUseCase {
                     AuditTargets.ALERT_DELIVERY + id,
                     AuditDetails.of("result", "requeued"),
                     now));
-            return null;
+            return true;
         });
+        if (!requeued) {
+            throw new IllegalStateException("this delivery stopped being dead while the resend was being recorded");
+        }
         return reset;
     }
 }

@@ -4,6 +4,7 @@ import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.core.terminal.TerminalSessionCloser;
+import com.lightningpom.core.terminal.TerminalTicketStore;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -27,10 +28,13 @@ public final class DeleteAssetWithTerminalsUseCase {
 
     private final DeleteAssetUseCase deleteAsset;
     private final TerminalSessionCloser terminals;
+    private final TerminalTicketStore tickets;
 
-    public DeleteAssetWithTerminalsUseCase(DeleteAssetUseCase deleteAsset, TerminalSessionCloser terminals) {
+    public DeleteAssetWithTerminalsUseCase(
+            DeleteAssetUseCase deleteAsset, TerminalSessionCloser terminals, TerminalTicketStore tickets) {
         this.deleteAsset = deleteAsset;
         this.terminals = terminals;
+        this.tickets = tickets;
     }
 
     public void delete(Principal caller, UUID assetId, Instant now) {
@@ -39,7 +43,10 @@ public final class DeleteAssetWithTerminalsUseCase {
         RoleBasedAuthorizer.require(caller, Action.MANAGE_ASSETS, caller.tenant());
         deleteAsset.delete(caller, assetId, now);
         // After the row is gone: the delete has authorized the caller by now, and a refused delete has thrown
-        // before this line, so the sessions of an asset nobody could delete are still open.
+        // before this line, so the sessions of an asset nobody could delete are still open. Unconsumed tickets
+        // go with the asset too - the handshake would refuse them anyway, but no digest of a deleted asset
+        // should stay spendable until its own expiry.
+        tickets.deleteForAsset(caller.tenant(), assetId);
         terminals.closeAll(caller.tenant(), assetId, CLOSE_REASON);
     }
 }

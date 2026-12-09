@@ -1,7 +1,11 @@
 package com.lightningpom.agent.exec;
 
 import com.lightningpom.core.security.Digests;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -216,12 +220,12 @@ public final class ExecutionEnvironment {
                 continue;
             }
             if (combined.length() > 0) {
-                combined.append(java.io.File.pathSeparator);
+                combined.append(File.pathSeparator);
             }
             combined.append(entry);
         }
         if (combined.length() > 0) {
-            environment.put("PATH", combined + java.io.File.pathSeparator + current);
+            environment.put("PATH", combined + File.pathSeparator + current);
         }
         return new Result(environment, result.dropped());
     }
@@ -351,11 +355,11 @@ public final class ExecutionEnvironment {
 
     private static boolean worldWritable(Path path) {
         try {
-            Object mode = java.nio.file.Files.getAttribute(path, "unix:mode", java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            Object mode = Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS);
             if (mode instanceof Integer permissions) {
                 return (permissions & 022) != 0;
             }
-        } catch (java.io.IOException | UnsupportedOperationException | SecurityException notPosix) {
+        } catch (IOException | UnsupportedOperationException | SecurityException notPosix) {
             return false;
         }
         return false;

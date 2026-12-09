@@ -5,6 +5,7 @@ import com.lightningpom.core.audit.AuditAnchor;
 import com.lightningpom.core.audit.AuditAnchorSink;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -80,7 +81,7 @@ public final class FileAuditAnchorLog implements AuditAnchorSink {
                     .append('\t')
                     .append(anchor.publishedAt().toEpochMilli())
                     .append('\n');
-            try (var channel = java.nio.channels.FileChannel.open(
+            try (var channel = FileChannel.open(
                     file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
                 channel.write(StandardCharsets.UTF_8.encode(line.toString()));
                 // The force is the whole point: a line still sitting in the page cache when the host loses power

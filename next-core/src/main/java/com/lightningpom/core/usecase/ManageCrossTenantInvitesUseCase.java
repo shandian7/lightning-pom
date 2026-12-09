@@ -36,6 +36,8 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -432,9 +434,9 @@ public final class ManageCrossTenantInvitesUseCase {
     private static String sha256Hex(String token) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return java.util.HexFormat.of()
+            return HexFormat.of()
                     .formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)))
-                    .toLowerCase(java.util.Locale.ROOT);
+                    .toLowerCase(Locale.ROOT);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);
         }

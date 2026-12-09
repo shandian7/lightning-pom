@@ -6,6 +6,7 @@ import com.lightningpom.core.audit.AuditAnchorSink;
 import com.lightningpom.core.identity.TenantRecord;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.observation.AuditAnchorVerdictStore;
+import com.lightningpom.core.security.PermissionContext;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
@@ -91,6 +92,10 @@ public final class AuditAnchorScheduler {
             fixedDelayString = "${lightningpom.audit.anchor-scan-millis:900000}",
             initialDelayString = "${lightningpom.audit.anchor-initial-delay-millis:120000}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.auditAnchorScheduler.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
@@ -140,6 +145,7 @@ public final class AuditAnchorScheduler {
                 }
             } catch (IllegalStateException | UncheckedIOException failure) {
                 failed++;
+                metrics.schedulerFailed(failure.getClass().getSimpleName());
                 LOG.log(
                         System.Logger.Level.ERROR,
                         "audit anchor for tenant " + tenant.id() + " was not published: " + failure.getMessage(),

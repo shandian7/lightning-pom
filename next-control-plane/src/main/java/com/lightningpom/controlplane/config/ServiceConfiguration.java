@@ -10,6 +10,7 @@ import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.ServiceGateway;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.service.ServiceDefinitionStore;
 import com.lightningpom.core.service.ServiceEnvironmentCipher;
 import com.lightningpom.core.service.ServiceRuntimeStore;
@@ -58,8 +59,9 @@ public class ServiceConfiguration {
             AgentStore agents,
             ServiceGateway gateway,
             AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new CreateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork);
+            UnitOfWork unitOfWork,
+            ScriptStore scripts) {
+        return new CreateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork, scripts);
     }
 
     @Bean
@@ -93,8 +95,9 @@ public class ServiceConfiguration {
             AgentStore agents,
             ServiceGateway gateway,
             AuditRecorder audit,
-            UnitOfWork unitOfWork) {
-        return new UpdateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork);
+            UnitOfWork unitOfWork,
+            ScriptStore scripts) {
+        return new UpdateServiceUseCase(definitions, cipher, agents, gateway, audit, unitOfWork, scripts);
     }
 
     @Bean

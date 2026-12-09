@@ -1,5 +1,7 @@
 package com.lightningpom.controlplane.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -152,6 +154,60 @@ class AlertSummaryApiTest {
     @Test
     void anAnonymousCallIsRefused() throws Exception {
         mvc.perform(get("/api/v1/alerts/summary")).andExpect(status().isUnauthorized());
+    }
+
+    /** The two write doors on the alert page: silence a rule, resend a dead delivery. */
+    @Test
+    void silenceAndResendAreServedOverHttpAndAudited() throws Exception {
+        MockHttpSession admin = signIn(ADMIN, ADMIN_SECRET);
+        TenantId tenant = enterNewTenant(admin, "alert writes " + UUID.randomUUID());
+        AlertRule rule = rule(tenant, "silence-me", AlertSeverity.WARNING, true);
+        rules.create(rule);
+        long until = Instant.now().plusSeconds(600).toEpochMilli();
+
+        mvc.perform(post("/api/v1/alert-rules/" + rule.id() + "/silence")
+                        .session(admin)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"silentUntilEpochMillis\":" + until + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.silentUntilEpochMillis").value(until));
+        assertTrue(
+                rules.find(tenant, rule.id()).orElseThrow().silentUntil() != null, "the silence stamp is on the row");
+
+        AlertDelivery dead = delivery(tenant, AlertDeliveryStatus.DEAD);
+        deliveries.create(dead);
+        mvc.perform(post("/api/v1/alert-deliveries/" + dead.id() + "/resend")
+                        .session(admin)
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.resendCount").value(1));
+        assertEquals(
+                AlertDeliveryStatus.PENDING,
+                deliveries.find(tenant, dead.id()).orElseThrow().status(),
+                "a resend puts the same row back in the queue");
+    }
+
+    @Test
+    void anObserverCannotSilenceOrResend() throws Exception {
+        MockHttpSession viewer = signInViewer();
+        AlertRule rule = rule(TenantId.STANDALONE, "observer-read-only", AlertSeverity.WARNING, true);
+        rules.create(rule);
+        AlertDelivery dead = delivery(TenantId.STANDALONE, AlertDeliveryStatus.DEAD);
+        deliveries.create(dead);
+
+        mvc.perform(post("/api/v1/alert-rules/" + rule.id() + "/silence")
+                        .session(viewer)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"silentUntilEpochMillis\":"
+                                + Instant.now().plusSeconds(60).toEpochMilli() + "}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/alert-deliveries/" + dead.id() + "/resend")
+                        .session(viewer)
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
     }
 
     private TenantId enterNewTenant(MockHttpSession admin, String displayName) throws Exception {

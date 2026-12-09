@@ -78,10 +78,7 @@ public final class RolePolicy {
 
     /** A legacy role is a tenant-wide grant, so both its actions and every scope must be a subset. */
     public static void requireLegacyRolesSubset(Principal caller, Set<Role> roles) {
-        PermissionSnapshot actor = PermissionContext.current();
-        if (actor == null) {
-            actor = legacySnapshot(caller);
-        }
+        PermissionSnapshot actor = RoleBasedAuthorizer.requireActor(caller);
         Set<Action> actions = new LinkedHashSet<>();
         for (Role role : roles) {
             actions.addAll(RoleBasedAuthorizer.grantsOf(role));

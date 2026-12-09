@@ -11,6 +11,8 @@ import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PlatformAdminGuard;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -37,14 +39,21 @@ public final class ResetMemberMfaUseCase {
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final SessionRegistry sessions;
+    private final PlatformAdminStore admins;
 
     public ResetMemberMfaUseCase(
-            UserStore users, MfaStore store, AuditRecorder audit, UnitOfWork unitOfWork, SessionRegistry sessions) {
+            UserStore users,
+            MfaStore store,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            SessionRegistry sessions,
+            PlatformAdminStore admins) {
         this.users = Objects.requireNonNull(users, "users");
         this.store = Objects.requireNonNull(store, "store");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.unitOfWork = Objects.requireNonNull(unitOfWork, "unitOfWork");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.admins = Objects.requireNonNull(admins, "admins");
     }
 
     public void reset(Principal caller, String userId, Instant now) {
@@ -60,6 +69,7 @@ public final class ResetMemberMfaUseCase {
         if (users.rolesOf(target, tenant).isEmpty() || users.findById(target).isEmpty()) {
             throw new IllegalArgumentException(UserStore.NOT_IN_THIS_TENANT);
         }
+        PlatformAdminGuard.requireTenantReach(target, caller, admins);
 
         unitOfWork.run(() -> {
             boolean removed = store.delete(target);

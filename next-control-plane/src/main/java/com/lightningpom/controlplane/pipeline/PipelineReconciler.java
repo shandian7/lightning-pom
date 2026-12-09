@@ -22,6 +22,7 @@ import com.lightningpom.core.pipeline.PipelineStageStatus;
 import com.lightningpom.core.pipeline.PipelineState;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.DecidePipelineApprovalUseCase;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.protocol.StageActivity;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -45,6 +47,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -126,6 +129,19 @@ public class PipelineReconciler implements ApplicationRunner {
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.reconcile-interval:30s}")
     public void reconcile() {
+        PermissionContext.legacyEntry("scheduler.pipelineReconciler.reconcile", this::reconcileBody);
+    }
+
+    private void reconcileBody() {
+        try {
+            reconcileSweep();
+        } catch (DataAccessException failure) {
+            metrics.schedulerFailed(failure.getClass().getSimpleName());
+            LOG.warn("pipeline reconciliation pass failed", failure);
+        }
+    }
+
+    private void reconcileSweep() {
         Instant now = clock.instant();
         long cursor = 0;
         UUID cursorId = null;
@@ -278,7 +294,16 @@ public class PipelineReconciler implements ApplicationRunner {
 
     @Scheduled(cron = "${lightningpom.pipeline.log.cleanup-cron:0 0 3 * * *}")
     public void collectLogs() {
-        store.collectLogs(clock.instant().minus(Duration.ofDays(retentionDays)));
+        PermissionContext.legacyEntry("scheduler.pipelineReconciler.collectLogs", this::collectLogsBody);
+    }
+
+    private void collectLogsBody() {
+        try {
+            store.collectLogs(clock.instant().minus(Duration.ofDays(retentionDays)));
+        } catch (DataAccessException failure) {
+            metrics.schedulerFailed(failure.getClass().getSimpleName());
+            LOG.warn("pipeline log cleanup pass failed", failure);
+        }
     }
 
     /**
@@ -348,7 +373,7 @@ public class PipelineReconciler implements ApplicationRunner {
                 stages.stream()
                         .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
                         .map(PipelineStageRun::errorCode)
-                        .filter(java.util.Objects::nonNull)
+                        .filter(Objects::nonNull)
                         .findFirst()
                         .orElse("CANCEL_ACK_FAILED");
             case ABNORMAL -> "CANCEL_ACK_FAILED";
@@ -425,7 +450,7 @@ public class PipelineReconciler implements ApplicationRunner {
                     ? stages.stream()
                             .filter(stage -> stage.status() == PipelineStageStatus.FAILED)
                             .map(PipelineStageRun::errorCode)
-                            .filter(java.util.Objects::nonNull)
+                            .filter(Objects::nonNull)
                             .findFirst()
                             .orElse("CANCEL_TIMEOUT")
                     : status == PipelineRunStatus.ABNORMAL ? "CANCEL_TIMEOUT" : null;

@@ -8,8 +8,10 @@ import com.lightningpom.core.asset.AssetFileGateway.ExtractReport;
 import com.lightningpom.core.asset.AssetFileGateway.Listing;
 import com.lightningpom.core.asset.AssetFileGateway.TextFile;
 import com.lightningpom.core.asset.AssetFileGateway.Written;
+import com.lightningpom.core.asset.AssetSessionInvalidator;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * {@link AssetFileGateway} over MINA's SFTP client, on top of the same authenticated connection the probe and
@@ -32,7 +34,7 @@ import java.util.List;
  * target text, but reading through it is refused. The old product followed the link, which made the editor's
  * save write to a path the operator never saw; here the two facts cannot be confused.
  */
-public final class MinaSftpFileGateway implements AssetFileGateway, AutoCloseable {
+public final class MinaSftpFileGateway implements AssetFileGateway, AssetSessionInvalidator, AutoCloseable {
 
     /**
      * 10,000 rows in one directory listing. A page is built from the names and attributes of every entry, so an
@@ -145,5 +147,14 @@ public final class MinaSftpFileGateway implements AssetFileGateway, AutoCloseabl
     @Override
     public void close() {
         sessions.close();
+    }
+
+    /**
+     * Drops this asset's idle sessions, whatever secret or pin they were pooled under. Called by a host-key
+     * reset: a session accepted before the reset must never be handed to a request made after it.
+     */
+    @Override
+    public void evict(UUID assetId) {
+        sessions.evictAsset(assetId);
     }
 }

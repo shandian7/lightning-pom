@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.application;
 
 import com.lightningpom.core.command.CommandRunExecutor;
+import com.lightningpom.core.security.PermissionContext;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,7 +44,9 @@ public final class VirtualThreadCommandRunExecutor implements CommandRunExecutor
     @Override
     public void submit(Runnable job) {
         Map<String, String> context = MDC.getCopyOfContextMap();
-        workers.submit(() -> {
+        // The run may be started from a scheduler (legacy permit) or a request (real snapshot); either way
+        // whatever was bound here crosses to the worker instead of leaving it unbound and refused.
+        workers.submit(PermissionContext.capture(() -> {
             if (context != null) {
                 MDC.setContextMap(context);
             }
@@ -59,7 +62,7 @@ public final class VirtualThreadCommandRunExecutor implements CommandRunExecutor
             } finally {
                 MDC.clear();
             }
-        });
+        }));
     }
 
     @Override

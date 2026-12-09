@@ -367,6 +367,7 @@ export const API_ANSWER_CODES = [
   'ASSET_UNREACHABLE',
   'BUILD_CONFIG_IN_USE',
   'BUILD_HOOK_REJECTED',
+  'BUILD_HOOK_REPLAYED',
   'BUILD_RELEASE_ALREADY_FINISHED',
   'BUILD_RELEASE_ALREADY_RUNNING',
   'BUILD_RELEASE_NOT_FOUND',
@@ -984,6 +985,10 @@ export const API_REQUEST_FIELDS = {
   'StartRun': [
     'runnerId',
     'push',
+  ],
+  'StartUpgradeBody': [
+    'force',
+    'confirmCurrentVersion',
   ],
   'StatusBody': [
     'status',
@@ -2929,6 +2934,10 @@ export const API_RECORD_FIELDS = {
     'runnerId',
     'push',
   ],
+  'StartUpgradeBody': [
+    'force',
+    'confirmCurrentVersion',
+  ],
   'StatusBody': [
     'status',
   ],
@@ -4167,7 +4176,7 @@ export const API_RECORD_TYPES = {
     'error': 'string',
   },
   'PipelineHookRunAccepted': {
-    'id': 'unknown',
+    'id': 'string',
   },
   'PipelineLogEntryView': {
     'seq': 'number',
@@ -5043,6 +5052,10 @@ export const API_RECORD_TYPES = {
   'StartRun': {
     'runnerId': 'string',
     'push': 'boolean',
+  },
+  'StartUpgradeBody': {
+    'force': 'boolean',
+    'confirmCurrentVersion': 'string',
   },
   'StatusBody': {
     'status': 'string',

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * The machine entry: one pass claims a few tenants, reads their facts once, advances each rule's state machine
@@ -64,6 +65,15 @@ public final class EvaluateAlertsUseCase {
     }
 
     public int evaluateDue(Instant now, String instance) {
+        return evaluateDue(now, instance, failure -> {});
+    }
+
+    /**
+     * One tenant whose evaluation throws must not end the pass for every tenant behind it. The lease is
+     * released in the finally either way, so the failed tenant is simply due again next pass; the caller's
+     * failure hook is where a deployment records that the pass was not clean.
+     */
+    public int evaluateDue(Instant now, String instance, Consumer<RuntimeException> onFailure) {
         int evaluated = 0;
         for (TenantId tenant : leases.due(now, TENANTS_PER_PASS)) {
             if (!leases.claim(tenant, instance, now, now.plus(LEASE))) {
@@ -72,6 +82,8 @@ public final class EvaluateAlertsUseCase {
             try {
                 evaluateTenant(tenant, now, instance);
                 evaluated++;
+            } catch (RuntimeException failure) {
+                onFailure.accept(failure);
             } finally {
                 leases.finish(tenant, instance, now);
             }

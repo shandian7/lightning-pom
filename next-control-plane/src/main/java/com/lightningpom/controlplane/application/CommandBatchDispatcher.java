@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.command.CommandBatch;
 import com.lightningpom.core.command.CommandBatchStaleRun;
@@ -46,6 +47,7 @@ public final class CommandBatchDispatcher {
     static final int SCAN_LIMIT = 16;
     static final long DEFAULT_STALE_QUEUED_MILLIS = 60_000L;
     private static final String STALE_REASON = "dispatch lost before it started";
+    private static final System.Logger LOG = System.getLogger(CommandBatchDispatcher.class.getName());
 
     private final CommandBatchStore batches;
     private final ScriptStore scripts;
@@ -56,6 +58,7 @@ public final class CommandBatchDispatcher {
     private final String owner;
     private final long staleQueuedMillis;
     private final Clock clock;
+    private final ControlPlaneMetrics metrics;
 
     public CommandBatchDispatcher(
             CommandBatchStore batches,
@@ -98,6 +101,30 @@ public final class CommandBatchDispatcher {
             String owner,
             long staleQueuedMillis,
             Clock clock) {
+        this(
+                batches,
+                scripts,
+                runScript,
+                runs,
+                permissions,
+                users,
+                owner,
+                staleQueuedMillis,
+                clock,
+                ControlPlaneMetrics.unrecorded());
+    }
+
+    CommandBatchDispatcher(
+            CommandBatchStore batches,
+            ScriptStore scripts,
+            RunScriptUseCase runScript,
+            CommandRunStore runs,
+            PermissionResolver permissions,
+            UserStore users,
+            String owner,
+            long staleQueuedMillis,
+            Clock clock,
+            ControlPlaneMetrics metrics) {
         this.batches = batches;
         this.scripts = scripts;
         this.runScript = runScript;
@@ -107,10 +134,38 @@ public final class CommandBatchDispatcher {
         this.owner = owner;
         this.staleQueuedMillis = staleQueuedMillis;
         this.clock = clock;
+        this.metrics = metrics;
+    }
+
+    /** The production shape: a scheduled pass reports the failures it swallows to the shared counter. */
+    public CommandBatchDispatcher(
+            CommandBatchStore batches,
+            ScriptStore scripts,
+            RunScriptUseCase runScript,
+            CommandRunStore runs,
+            PermissionResolver permissions,
+            UserStore users,
+            Clock clock,
+            ControlPlaneMetrics metrics) {
+        this(
+                batches,
+                scripts,
+                runScript,
+                runs,
+                permissions,
+                users,
+                UUID.randomUUID().toString(),
+                DEFAULT_STALE_QUEUED_MILLIS,
+                clock,
+                metrics);
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.command-batch.scan-millis:5000}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.commandBatchDispatcher.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
@@ -123,7 +178,10 @@ public final class CommandBatchDispatcher {
             if (!batches.claim(batch.id(), owner, until)) {
                 continue;
             }
-            dispatch(batch, now);
+            dispatch(
+                    batch,
+                    now,
+                    () -> batches.renewLease(batch.id(), owner, clock.instant().plus(LEASE)));
             batches.renewLease(batch.id(), owner, until);
         }
     }
@@ -148,7 +206,7 @@ public final class CommandBatchDispatcher {
         }
     }
 
-    private void dispatch(CommandBatch batch, Instant now) {
+    private void dispatch(CommandBatch batch, Instant now, Runnable heartbeat) {
         int active = batches.activeCount(batch.id());
         int slots = batch.concurrency() - active;
         if (slots <= 0) {
@@ -170,7 +228,12 @@ public final class CommandBatchDispatcher {
             initiator = UUID.fromString(batch.requestedBy());
             snapshot = permissions.resolve(batch.tenant(), batch.requestedBy());
             roles = users.rolesOf(initiator, batch.tenant());
-        } catch (RuntimeException _) {
+        } catch (RuntimeException failure) {
+            metrics.schedulerFailed(failure.getClass().getSimpleName());
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "command batch initiator could not be resolved batch=" + batch.id() + " tenant=" + batch.tenant(),
+                    failure);
             failAll(batch, pending, "initiator cannot be resolved");
             return;
         }
@@ -200,12 +263,24 @@ public final class CommandBatchDispatcher {
                             run -> batches.linkTarget(batch.id(), agent, run.id()));
                 });
             } catch (RuntimeException refused) {
+                LOG.log(
+                        System.Logger.Level.WARNING,
+                        "command batch target refused batch=" + batch.id() + " agent=" + agent + ": "
+                                + refused.getMessage(),
+                        refused);
                 batches.failTarget(batch.id(), agent, refused.getMessage());
             }
+            // Dispatching the next target can take long enough that a fixed one-minute lease expires while
+            // this batch is still being filled. Without the heartbeat a second instance would claim the batch
+            // and dispatch a target this instance has not linked yet.
+            heartbeat.run();
         }
     }
 
     private void failAll(CommandBatch batch, List<AgentId> pending, String message) {
+        LOG.log(
+                System.Logger.Level.WARNING,
+                "command batch " + batch.id() + " failed " + pending.size() + " target(s): " + message);
         for (AgentId agent : pending) {
             batches.failTarget(batch.id(), agent, message);
         }

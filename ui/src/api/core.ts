@@ -411,7 +411,10 @@ type DeliberatelyUnmappedCode =
   | 'ENROLLMENT_CODE_REJECTED'
   // Machine enrollment validates the presented SPKI before spending its code; this console never calls
   // that route, so the code travels in the contract without a screen-specific sentence here.
-  | 'INVALID_AGENT_PUBLIC_KEY';
+  | 'INVALID_AGENT_PUBLIC_KEY'
+  // The build hook's public door is called by external CI, not this console. A replay answer is for the
+  // sender's operator, and no screen here would show it.
+  | 'BUILD_HOOK_REPLAYED';
 /**
  * The reverse direction of the witness above, the one it lacked for a round: the generated list
  * growing a code this console neither maps nor registers used to compile clean and fall through to

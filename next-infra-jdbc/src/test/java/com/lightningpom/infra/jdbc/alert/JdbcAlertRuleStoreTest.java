@@ -2,6 +2,7 @@ package com.lightningpom.infra.jdbc.alert;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -168,6 +169,28 @@ class JdbcAlertRuleStoreTest {
 
             assertTrue(store.delete(TENANT, rule.id()));
             assertTrue(store.find(TENANT, rule.id()).isEmpty());
+        }
+    }
+
+    @Test
+    void aStaleSnapshotRefusesToUpdateOrSilence(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("rules.db"))) {
+            JdbcAlertRuleStore store = new JdbcAlertRuleStore(fixture.jdbc());
+            AlertChannel channel = channel(fixture);
+            AlertRule rule = rule(channel.id());
+            store.create(rule);
+
+            assertFalse(store.updateIfUnchanged(rule, AT.minusSeconds(1)));
+            assertFalse(store.silenceIfUnchanged(
+                    TENANT, rule.id(), AT.plusSeconds(600), "operator-2", AT.plusSeconds(10), AT.minusSeconds(1)));
+            assertEquals(AT, store.find(TENANT, rule.id()).orElseThrow().updatedAt());
+            assertNull(store.find(TENANT, rule.id()).orElseThrow().silentUntil());
+
+            assertEquals(
+                    List.of(rule.id()),
+                    store.listEnabled(TENANT).stream().map(AlertRule::id).toList());
+            assertTrue(store.updateIfUnchanged(rule, AT));
+            assertEquals("agents", store.find(TENANT, rule.id()).orElseThrow().name());
         }
     }
 

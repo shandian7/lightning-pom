@@ -26,6 +26,7 @@ import com.lightningpom.core.enroll.RegisterAgentUseCase;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
 import com.lightningpom.core.port.CommandResultLostException;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.AbortCommandUseCase;
@@ -177,12 +178,15 @@ class AgentSessionEndToEndTest {
                             SleepingCommand.class.getName(),
                             "6"),
                     60_000);
-            CompletableFuture<CommandResult> inFlight = CompletableFuture.supplyAsync(() -> dispatch.dispatch(
-                    new Principal("operator", TenantId.STANDALONE, Set.of(Role.OWNER)),
-                    TenantId.STANDALONE,
-                    enrolled.id(),
-                    slow,
-                    Instant.now()));
+            CompletableFuture<CommandResult> inFlight =
+                    CompletableFuture.supplyAsync(() -> PermissionContext.legacyEntry(
+                            "contract.agentSessionEndToEnd.dispatch",
+                            () -> dispatch.dispatch(
+                                    new Principal("operator", TenantId.STANDALONE, Set.of(Role.OWNER)),
+                                    TenantId.STANDALONE,
+                                    enrolled.id(),
+                                    slow,
+                                    Instant.now())));
             try {
                 AtomicReference<List<String>> seen = new AtomicReference<>(List.of());
                 await().atMost(Duration.ofSeconds(20))
@@ -255,8 +259,10 @@ class AgentSessionEndToEndTest {
                             "30"),
                     120_000);
             Principal operator = new Principal("operator", tenant, Set.of(Role.OWNER));
-            CompletableFuture<CommandResult> inFlight = CompletableFuture.supplyAsync(
-                    () -> dispatch.dispatch(operator, tenant, enrolled.id(), slow, Instant.now()));
+            CompletableFuture<CommandResult> inFlight =
+                    CompletableFuture.supplyAsync(() -> PermissionContext.legacyEntry(
+                            "contract.agentSessionEndToEnd.dispatch",
+                            () -> dispatch.dispatch(operator, tenant, enrolled.id(), slow, Instant.now())));
 
             await().atMost(Duration.ofSeconds(20))
                     .alias("the child starts running, so there is something to abort")
@@ -457,8 +463,9 @@ class AgentSessionEndToEndTest {
                         sleepSeconds),
                 120_000);
         Principal operator = new Principal("operator", tenant, Set.of(Role.OWNER));
-        return CompletableFuture.supplyAsync(
-                () -> dispatch.dispatch(operator, tenant, enrolled.id(), slow, Instant.now()));
+        return CompletableFuture.supplyAsync(() -> PermissionContext.legacyEntry(
+                "contract.agentSessionEndToEnd.dispatch",
+                () -> dispatch.dispatch(operator, tenant, enrolled.id(), slow, Instant.now())));
     }
 
     /** Waits until the agent's own report names the command, so the lie contradicts a real observation. */

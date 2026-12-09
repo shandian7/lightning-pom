@@ -15,6 +15,7 @@ import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.port.AgentPolicyUnsupportedException;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionRegistry.Route;
 import com.lightningpom.core.port.AgentSessionRegistry.SessionState;
@@ -25,6 +26,7 @@ import com.lightningpom.core.port.AgentSessionTaskStore.NewTask;
 import com.lightningpom.core.port.AgentSessionTaskStore.State;
 import com.lightningpom.core.port.AgentSessionTaskStore.Task;
 import com.lightningpom.core.port.AgentSessionTaskStore.TaskMetadata;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
@@ -229,6 +231,136 @@ class ClusteredCommandGatewayTest {
         gateway.finish(terminal);
 
         verify(tasks).acknowledge(id);
+    }
+
+    /**
+     * The other half of the refusal slice: a REFUSED task is rebuilt into the same exception the local path
+     * throws, with the machine's own code and field, instead of surfacing as an unreachable agent or timeout.
+     */
+    @Test
+    void aRemoteRefusalKeepsTheMachinesCodeAndField() throws Exception {
+        AgentSessionTaskStore tasks = mock(AgentSessionTaskStore.class);
+        AgentSessionRegistry registry = mock(AgentSessionRegistry.class);
+        ClusteredCommandGateway gateway = new ClusteredCommandGateway(
+                mock(WebSocketCommandGateway.class),
+                mock(AgentSessionHandler.class),
+                registry,
+                tasks,
+                plaintextCipher(),
+                Clock.fixed(NOW, Clock.systemUTC().getZone()),
+                "owner-a",
+                8);
+        AgentRecord agent = agent();
+        CommandExecutionSpec command = spec("c-refused", "true");
+        when(registry.findActive(agent.tenant(), agent.id(), NOW))
+                .thenReturn(java.util.Optional.of(route(agent, "owner-b")));
+        CountDownLatch enqueued = new CountDownLatch(1);
+        when(tasks.enqueue(any())).thenAnswer(call -> {
+            enqueued.countDown();
+            return ((NewTask) call.getArgument(0)).id();
+        });
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<CommandResult> answer = executor.submit(() -> gateway.dispatch(agent, command));
+            assertTrue(enqueued.await(5, TimeUnit.SECONDS));
+            ArgumentCaptor<NewTask> captured = ArgumentCaptor.forClass(NewTask.class);
+            verify(tasks).enqueue(captured.capture());
+            NewTask sent = captured.getValue();
+            TaskMetadata metadata = new TaskMetadata(
+                    sent.id(), sent.tenant(), sent.agent(), sent.type(), sent.sessionId(), sent.generation());
+            Task terminal = new Task(
+                    sent.id(),
+                    sent.tenant(),
+                    sent.agent(),
+                    sent.type(),
+                    sent.originInstanceId(),
+                    sent.targetInstanceId(),
+                    sent.sessionId(),
+                    sent.generation(),
+                    State.FAILED,
+                    sent.priority(),
+                    sent.payload(),
+                    plaintextCipher()
+                            .seal(
+                                    metadata,
+                                    "{\"code\":\"EXEC_ENV_INVALID\",\"field\":\"LD_PRELOAD\","
+                                            + "\"reason\":\"a name the peer may not set\"}"),
+                    FailureKind.REFUSED,
+                    NOW,
+                    NOW,
+                    null,
+                    NOW);
+
+            gateway.finish(terminal);
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> answer.get(5, TimeUnit.SECONDS));
+            CommandRefusedException refused = assertInstanceOf(CommandRefusedException.class, failure.getCause());
+            assertEquals("EXEC_ENV_INVALID", refused.code());
+            assertEquals("LD_PRELOAD", refused.field());
+            verify(tasks).acknowledge(sent.id());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void aRemotePolicyUnsupportedIsNotRecordedAsUnreachable() throws Exception {
+        AgentSessionTaskStore tasks = mock(AgentSessionTaskStore.class);
+        AgentSessionRegistry registry = mock(AgentSessionRegistry.class);
+        ClusteredCommandGateway gateway = new ClusteredCommandGateway(
+                mock(WebSocketCommandGateway.class),
+                mock(AgentSessionHandler.class),
+                registry,
+                tasks,
+                plaintextCipher(),
+                Clock.fixed(NOW, Clock.systemUTC().getZone()),
+                "owner-a",
+                8);
+        AgentRecord agent = agent();
+        CommandExecutionSpec command = spec("c-policy", "true");
+        when(registry.findActive(agent.tenant(), agent.id(), NOW))
+                .thenReturn(java.util.Optional.of(route(agent, "owner-b")));
+        CountDownLatch enqueued = new CountDownLatch(1);
+        when(tasks.enqueue(any())).thenAnswer(call -> {
+            enqueued.countDown();
+            return ((NewTask) call.getArgument(0)).id();
+        });
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<CommandResult> answer = executor.submit(() -> gateway.dispatch(agent, command));
+            assertTrue(enqueued.await(5, TimeUnit.SECONDS));
+            ArgumentCaptor<NewTask> captured = ArgumentCaptor.forClass(NewTask.class);
+            verify(tasks).enqueue(captured.capture());
+            NewTask sent = captured.getValue();
+            Task terminal = new Task(
+                    sent.id(),
+                    sent.tenant(),
+                    sent.agent(),
+                    sent.type(),
+                    sent.originInstanceId(),
+                    sent.targetInstanceId(),
+                    sent.sessionId(),
+                    sent.generation(),
+                    State.FAILED,
+                    sent.priority(),
+                    sent.payload(),
+                    null,
+                    FailureKind.POLICY_UNSUPPORTED,
+                    NOW,
+                    NOW,
+                    null,
+                    NOW);
+
+            gateway.finish(terminal);
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> answer.get(5, TimeUnit.SECONDS));
+            assertInstanceOf(AgentPolicyUnsupportedException.class, failure.getCause());
+            verify(tasks).acknowledge(sent.id());
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     /** A root-less command, the shape a saved script sends; the routing does not care about the directory. */

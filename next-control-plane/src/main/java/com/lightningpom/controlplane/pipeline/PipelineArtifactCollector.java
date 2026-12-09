@@ -16,7 +16,10 @@ import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.pipeline.PipelineSubPipelineResolver;
 import com.lightningpom.core.port.UnitOfWork;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -71,8 +74,7 @@ final class PipelineArtifactCollector {
                 files.runner(run.tenantId(), build.runnerId().value()),
                 BuildArtifacts.manifestPath(build.configId().toString(), build.buildNo()))) {
             sha256 = manifest.sha256();
-            try (java.io.BufferedReader reader =
-                    java.nio.file.Files.newBufferedReader(manifest.path(), java.nio.charset.StandardCharsets.UTF_8)) {
+            try (BufferedReader reader = Files.newBufferedReader(manifest.path(), StandardCharsets.UTF_8)) {
                 boolean sized = BuildArtifacts.isSizedHeader(reader.readLine());
                 String line;
                 while ((line = reader.readLine()) != null) {

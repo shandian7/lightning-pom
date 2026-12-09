@@ -5,6 +5,9 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigNotFoundException;
+import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseRefusedException;
 import com.lightningpom.core.build.BuildReleaseSnapshot;
@@ -12,6 +15,7 @@ import com.lightningpom.core.build.BuildReleaseStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Instant;
 import java.util.UUID;
@@ -41,11 +45,14 @@ public final class CancelBuildReleaseUseCase {
     private static final System.Logger LOG = System.getLogger(CancelBuildReleaseUseCase.class.getName());
 
     private final BuildReleaseStore releases;
+    private final BuildConfigStore configs;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
-    public CancelBuildReleaseUseCase(BuildReleaseStore releases, AuditRecorder audit, UnitOfWork unitOfWork) {
+    public CancelBuildReleaseUseCase(
+            BuildReleaseStore releases, BuildConfigStore configs, AuditRecorder audit, UnitOfWork unitOfWork) {
         this.releases = releases;
+        this.configs = configs;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
     }
@@ -60,6 +67,14 @@ public final class CancelBuildReleaseUseCase {
                 .orElseThrow(() -> new BuildReleaseRefusedException(
                         BuildReleaseRefusedException.Reason.NOT_SUCCEEDED,
                         "no release " + batchId + " in this tenant"));
+        // The action grant says the caller may cancel releases; it does not say which configurations. A custom
+        // role limited to some configuration ids must not stop a release of a configuration outside its scope,
+        // so the same BUILD_CONFIG row check rollback and the build-run cancellation make applies here too.
+        BuildConfig config = configs.find(tenant, batch.configId())
+                .orElseThrow(() -> new BuildConfigNotFoundException(
+                        "no build configuration " + batch.configId() + " in this tenant"));
+        RoleBasedAuthorizer.requireRow(
+                caller, ACTION, ResourceType.BUILD_CONFIG, tenant, config.id(), config.createdBy());
         if (batch.status().isTerminal()) {
             throw new BuildReleaseRefusedException(
                     BuildReleaseRefusedException.Reason.ALREADY_FINISHED,

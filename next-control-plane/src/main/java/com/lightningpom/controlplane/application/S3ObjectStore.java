@@ -1,7 +1,9 @@
 package com.lightningpom.controlplane.application;
 
 import com.lightningpom.core.system.SystemBackupObjectStore;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -161,8 +163,7 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
             } else {
                 request.GET();
             }
-            HttpResponse<java.io.InputStream> response =
-                    http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
             int status = response.statusCode();
             byte[] answer = readCapped(response.body(), "GET".equals(method) ? MAX_DOWNLOAD_BYTES : MAX_ANSWER_BYTES);
             return new StoreResponse(status, answer);
@@ -177,9 +178,9 @@ public final class S3ObjectStore implements SystemBackupObjectStore {
     /** What the store answered: the status and the body, both bounded. */
     private record StoreResponse(int status, byte[] body) {}
 
-    private static byte[] readCapped(java.io.InputStream body, int maxBytes) throws IOException {
-        try (java.io.InputStream in = body) {
-            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+    private static byte[] readCapped(InputStream body, int maxBytes) throws IOException {
+        try (InputStream in = body) {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             byte[] chunk = new byte[8_192];
             int read;
             while ((read = in.read(chunk)) > 0) {

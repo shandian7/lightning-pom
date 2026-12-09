@@ -30,7 +30,9 @@ import org.junit.jupiter.api.Test;
  * breaks this gate instead of silently describing a ghost. Call sites: every {@code requireRows} or
  * {@code requireRow} call in the core use cases pairs an action with a resource type, and each pairing must
  * be the one the catalog declares - this is the drift the registry exists to stop, a use case quietly
- * row-scoping an action the catalog calls action-level, or pairing a scope the catalog never heard of.
+ * row-scoping an action the catalog calls action-level, or pairing a scope the catalog never heard of. The
+ * scanner resolves each file's {@code static final Action ACTION = Action.X} alias as well as the literal
+ * enum name, because most use cases spell the action once and then pass the constant.
  *
  * <p>Diagnosed, not asserted, in the other direction: a catalog {@code ROW_SCOPED} entry whose call sites
  * disappeared would mean the row scope went decorative. That shows in the printed summary; making it fail is
@@ -40,7 +42,12 @@ import org.junit.jupiter.api.Test;
 class ActionCatalogInventoryTest {
 
     private static final Pattern PAIRED_CALL = Pattern.compile("(requireRows|requireRow)");
-    private static final Pattern PAIR = Pattern.compile("Action\\.([A-Z_]+)\\s*,\\s*ResourceType\\.([A-Z_]+)");
+    /** Either the enum literal or the file-local {@code ACTION} constant a use case declares. */
+    private static final Pattern PAIR =
+            Pattern.compile("((?:Action\\.[A-Z_]+)|[A-Za-z_][A-Za-z0-9_]*)\\s*,\\s*ResourceType\\.([A-Z_]+)");
+
+    private static final Pattern ACTION_ALIAS = Pattern.compile(
+            "(?:public\\s+)?static\\s+final\\s+Action\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*Action\\.([A-Z_]+)\\s*;");
     private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?([a-z_]+)");
 
     @Test
@@ -85,9 +92,9 @@ class ActionCatalogInventoryTest {
                         + " - the catalog is the source of truth: update it in the same change as the call"
                         + " site, or move the call site back");
         assertTrue(
-                callSitePairs.size() >= 20,
+                callSitePairs.size() >= 34,
                 "only " + callSitePairs.size() + " (action, resource) pairings were extracted from the core"
-                        + " use cases, below the floor of 20 - the scanner has broken, not the code");
+                        + " use cases, below the floor of 34 - the scanner has broken, not the code");
 
         List<String> decorative = new ArrayList<>();
         for (Map.Entry<Action, ActionCatalog.Entry> entry : ActionCatalog.all()) {
@@ -111,7 +118,7 @@ class ActionCatalogInventoryTest {
         }
         System.out.println("[T330-catalog] actions=" + actions.length + " rowScoped=" + rowScoped
                 + " actionLevel=" + actionLevel + " platform=" + platform + " tables=" + tableCount
-                + " decorativeRowScopes=" + decorative);
+                + " callSitePairs=" + callSitePairs.size() + " decorativeRowScopes=" + decorative);
     }
 
     /** Every (action, resource type) pairing a requireRows/requireRow call site passes today. */
@@ -122,6 +129,11 @@ class ActionCatalogInventoryTest {
             for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".java"))
                     .toList()) {
                 String source = Files.readString(file);
+                Map<String, String> aliases = new HashMap<>();
+                Matcher alias = ACTION_ALIAS.matcher(source);
+                while (alias.find()) {
+                    aliases.put(alias.group(1), alias.group(2));
+                }
                 Matcher call = PAIRED_CALL.matcher(source);
                 while (call.find()) {
                     String arguments = balancedArguments(source, call.end());
@@ -130,8 +142,13 @@ class ActionCatalogInventoryTest {
                     }
                     Matcher pair = PAIR.matcher(arguments);
                     while (pair.find()) {
-                        pairs.computeIfAbsent(pair.group(1), _ -> new HashSet<>())
-                                .add(pair.group(2));
+                        String token = pair.group(1);
+                        String action =
+                                token.startsWith("Action.") ? token.substring("Action.".length()) : aliases.get(token);
+                        if (action == null) {
+                            continue;
+                        }
+                        pairs.computeIfAbsent(action, _ -> new HashSet<>()).add(pair.group(2));
                     }
                 }
             }

@@ -478,10 +478,25 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " AND r.status IN ('QUEUED','RUNNING','PAUSED','CANCELLING'))";
     private static final String SELECT_STAGE_SNAPSHOT =
             "SELECT definition_snapshot_json FROM pipeline_run WHERE tenant_id = ? AND id = ?";
+    /**
+     * A mapped artifact is written from the child run's completion, but it names the parent run and the
+     * parent stage the outputs map onto. A row that names a run or a stage from another tenant (or one that
+     * does not exist) must not be inserted even if a caller hands the coordinator a crafted event: the
+     * join below is the same database-side ownership assertion {@link #INSERT_UPSTREAM_ARTIFACT} makes,
+     * minus the fencing token - this write has no token parameter, so liveness stays the coordinator's job.
+     * The values project from {@code pipeline_run} so a row is produced only when the run itself is real.
+     */
     private static final String INSERT_MAPPED_ARTIFACT =
             "INSERT INTO pipeline_stage_upstream_artifact (tenant_id, id, run_id, stage_run_id,"
                     + " upstream_stage_run_id, artifact_index_id, created_at_epoch_millis)"
-                    + " VALUES (?, ?, ?, ?, ?, ?, ?)";
+                    + " SELECT ?, ?, ?, ?, ?, ?, ? FROM pipeline_run r WHERE r.tenant_id = ? AND r.id = ?"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_stage_run s WHERE s.tenant_id = r.tenant_id"
+                    + " AND s.id = ?)"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_stage_run u WHERE u.tenant_id = r.tenant_id"
+                    + " AND u.id = ?)"
+                    + " AND EXISTS (SELECT 1 FROM pipeline_artifact_index a WHERE a.tenant_id = r.tenant_id"
+                    + " AND a.id = ?)";
+
     private static final String SET_RUN_OUTPUTS =
             "UPDATE pipeline_run SET outputs_json = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ? AND status IN ('QUEUED','RUNNING','PAUSED','CANCELLING')";
@@ -1587,7 +1602,12 @@ public class JdbcPipelineStore implements PipelineStore {
                     stageRunId.toString(),
                     upstreamStageRunId.toString(),
                     artifactIndexId.toString(),
-                    at.toEpochMilli());
+                    at.toEpochMilli(),
+                    tenantId.toString(),
+                    runId.toString(),
+                    stageRunId.toString(),
+                    upstreamStageRunId.toString(),
+                    artifactIndexId.toString());
         } catch (DataAccessException conflict) {
             if (!ConstraintViolations.isUniqueViolation(conflict)) {
                 throw conflict;

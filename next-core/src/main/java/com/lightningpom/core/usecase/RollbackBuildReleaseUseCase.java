@@ -5,6 +5,9 @@ import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.audit.AuditTargets;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigNotFoundException;
+import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildRelease;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseFile;
@@ -21,6 +24,7 @@ import com.lightningpom.core.port.ReleaseBackupStore;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.nio.file.Files;
 import java.time.Instant;
@@ -57,6 +61,7 @@ public final class RollbackBuildReleaseUseCase {
     private final BuildReleaseFileStore files;
     private final BuildReleaseRollbackStore rollbacks;
     private final ReleaseBackupStore backups;
+    private final BuildConfigStore configs;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
@@ -65,12 +70,14 @@ public final class RollbackBuildReleaseUseCase {
             BuildReleaseFileStore files,
             BuildReleaseRollbackStore rollbacks,
             ReleaseBackupStore backups,
+            BuildConfigStore configs,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
         this.releases = releases;
         this.files = files;
         this.rollbacks = rollbacks;
         this.backups = backups;
+        this.configs = configs;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
     }
@@ -100,6 +107,14 @@ public final class RollbackBuildReleaseUseCase {
                 .orElseThrow(() -> new BuildReleaseRefusedException(
                         BuildReleaseRefusedException.Reason.NO_SUCH_RELEASE,
                         "no release " + batchId + " in this tenant"));
+        // The action grant alone does not say which configurations this caller may act on. The same
+        // BUILD_CONFIG row check CancelBuildRun makes applies here: a custom role limited to some configs
+        // must not take back a release of a config outside its scope.
+        BuildConfig config = configs.find(tenant, batch.configId())
+                .orElseThrow(() -> new BuildConfigNotFoundException(
+                        "no build configuration " + batch.configId() + " in this tenant"));
+        RoleBasedAuthorizer.requireRow(
+                caller, ACTION, ResourceType.BUILD_CONFIG, tenant, config.id(), config.createdBy());
         if (!batch.status().isTerminal()) {
             throw new BuildReleaseRefusedException(
                     BuildReleaseRefusedException.Reason.RELEASE_STILL_RUNNING,

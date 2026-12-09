@@ -1,5 +1,7 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.ExpireStaleAgentUpgradesUseCase;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,20 +22,30 @@ public final class AgentUpgradeExpiryScheduler {
     private final ExpireStaleAgentUpgradesUseCase expirer;
     private final Duration window;
     private final Clock clock;
+    private final ControlPlaneMetrics metrics;
 
-    public AgentUpgradeExpiryScheduler(ExpireStaleAgentUpgradesUseCase expirer, Duration window, Clock clock) {
+    public AgentUpgradeExpiryScheduler(
+            ExpireStaleAgentUpgradesUseCase expirer, Duration window, Clock clock, ControlPlaneMetrics metrics) {
         this.expirer = expirer;
         this.window = window;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.agent.upgrade-expiry-scan-millis:30000}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.agentUpgradeExpiryScheduler.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
-    /** One testable pass. */
+    /** One testable pass; one tenant's failure is metered and skipped, not carried to the next tenant. */
     public int tick(Instant now) {
-        return expirer.expire(now, window);
+        return expirer.expire(
+                now,
+                window,
+                failure -> metrics.schedulerFailed(failure.getClass().getSimpleName()));
     }
 }

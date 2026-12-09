@@ -1,5 +1,6 @@
 package com.lightningpom.core.asset;
 
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
@@ -10,7 +11,7 @@ import java.util.Deque;
  * absolute POSIX path is therefore the only accepted shape: a relative path would be resolved against whatever
  * working directory the SFTP subsystem chose, and two requests that looked identical could name two files.
  *
- * <p>Normalisation is done here rather than by {@link java.nio.file.Path} because that type follows the
+ * <p>Normalisation is done here rather than by {@link Path} because that type follows the
  * platform's own separator: on Windows {@code /etc/hosts} would come back with a backslash and be refused by a
  * rule written for POSIX. Empty segments and {@code .} disappear; {@code ..} climbs but cannot climb above
  * {@code /}, because there is nothing above the root for it to reach.

@@ -29,10 +29,15 @@ import com.lightningpom.core.port.AgentUpgradeGateway;
 import com.lightningpom.core.port.AgentUpgradePackageSource;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RowScopeDeniedException;
 import com.lightningpom.core.system.PackageCompatibility;
 import com.lightningpom.protocol.AgentUpgradeApplyAck;
 import com.lightningpom.protocol.AgentUpgradeOffer;
@@ -43,7 +48,9 @@ import com.lightningpom.protocol.ProtocolVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -179,6 +186,49 @@ class AgentUpgradeUseCasesTest {
                 precheck(new FakePackage(true, "9.9.9", null)).precheck(owner, TenantId.STANDALONE, agentId, now);
 
         assertEquals(AgentUpgradeStatus.PRECHECKED, record.status());
+    }
+
+    @Test
+    void everyTenantUpgradeUseCaseHonoursTheAgentsRowScope() {
+        AgentUpgradeRecord record =
+                precheck(new FakePackage(true, "9.9.9", "9.9.9")).precheck(owner, TenantId.STANDALONE, agentId, now);
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        scopes.put(ResourceType.AGENT, new ResolvedScope(false, false, Set.of(otherAgentId.value())));
+        PermissionContext.set(new PermissionSnapshot(
+                RoleBasedAuthorizer.grantsOf(Role.OWNER), Set.of(), Set.of(), scopes, false, List.of()));
+        AgentUpgradeStartUseCase start = new AgentUpgradeStartUseCase(
+                agents(),
+                upgrades,
+                new FakePackage(true, "9.9.9", "9.9.9"),
+                tenants(),
+                admins(),
+                new FakeGateway(),
+                audit(),
+                unit(),
+                new AuditGapCounter());
+
+        try {
+            assertThrows(
+                    RowScopeDeniedException.class,
+                    () -> precheck(new FakePackage(true, "9.9.9", "9.9.9"))
+                            .precheck(owner, TenantId.STANDALONE, agentId, now));
+            assertThrows(
+                    RowScopeDeniedException.class,
+                    () -> new AgentUpgradeTargetUseCase(
+                                    agents(), new FakePackage(true, "9.9.9", "9.9.9"), tenants(), admins())
+                            .target(owner, TenantId.STANDALONE, agentId));
+            assertThrows(
+                    RowScopeDeniedException.class,
+                    () -> new ListAgentUpgradesUseCase(upgrades, tenants(), admins())
+                            .forAgent(owner, TenantId.STANDALONE, agentId, 10));
+            assertThrows(
+                    RowScopeDeniedException.class, () -> start.start(owner, TenantId.STANDALONE, record.id(), now));
+        } finally {
+            PermissionContext.clear();
+        }
     }
 
     @Test
@@ -349,6 +399,36 @@ class AgentUpgradeUseCasesTest {
         assertTrue(
                 audited.stream().anyMatch(event -> event.action().equals(AgentUpgradeStartUseCase.VERB)),
                 "the attempt is in the audit chain");
+    }
+
+    /**
+     * The row is already STAGED when {@code apply} runs. An apply that fails there must move it to FAILED from
+     * the state it is actually in, not from the precheck snapshot - the latter misses and leaves the ledger in
+     * STAGED forever.
+     */
+    @Test
+    void anApplyThatFailsAfterStagingLeavesTheLedgerFailedNotStaged() {
+        AgentUpgradeRecord record =
+                precheck(new FakePackage(true, "9.9.9", "9.9.9")).precheck(owner, TenantId.STANDALONE, agentId, now);
+        FakeGateway gateway = new FakeGateway();
+        gateway.failOnApply = true;
+        AgentUpgradeStartUseCase start = new AgentUpgradeStartUseCase(
+                agents(),
+                upgrades,
+                new FakePackage(true, "9.9.9", "9.9.9"),
+                tenants(),
+                admins(),
+                gateway,
+                audit(),
+                unit(),
+                new AuditGapCounter());
+
+        assertThrows(IllegalStateException.class, () -> start.start(owner, TenantId.STANDALONE, record.id(), now));
+
+        AgentUpgradeRecord failed =
+                upgrades.find(TenantId.STANDALONE, record.id()).orElseThrow();
+        assertEquals(AgentUpgradeStatus.FAILED, failed.status(), "a failed apply must not leave the row STAGED");
+        assertTrue(failed.detail().contains("could not be applied"), failed.detail());
     }
 
     /**
@@ -576,6 +656,7 @@ class AgentUpgradeUseCasesTest {
         int pushes;
         int applies;
         boolean failOnOffer;
+        boolean failOnApply;
 
         @Override
         public AgentUpgradeOfferAck offer(AgentRecord agent, AgentUpgradeOffer offer) {
@@ -594,6 +675,9 @@ class AgentUpgradeUseCasesTest {
 
         @Override
         public AgentUpgradeApplyAck apply(AgentRecord agent, String upgradeId) {
+            if (failOnApply) {
+                throw new IllegalStateException("the agent went away after staging");
+            }
             applies++;
             return AgentUpgradeApplyAck.exiting(upgradeId);
         }

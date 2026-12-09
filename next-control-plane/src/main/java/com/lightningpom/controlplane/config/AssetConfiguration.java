@@ -19,6 +19,7 @@ import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.terminal.TerminalSessionCloser;
+import com.lightningpom.core.terminal.TerminalTicketStore;
 import com.lightningpom.core.usecase.CreateAssetUseCase;
 import com.lightningpom.core.usecase.DeleteAssetUseCase;
 import com.lightningpom.core.usecase.DeleteAssetWithTerminalsUseCase;
@@ -132,7 +133,7 @@ public class AssetConfiguration {
     }
 
     @Bean
-    AssetFileGateway assetFileGateway(
+    MinaSftpFileGateway assetFileGateway(
             @Value("${lightningpom.asset.files.max-concurrent-archives:2}") int maxConcurrentArchives,
             @Value("${lightningpom.asset.files.staging-max-bytes:1073741824}") long stagingMaxBytes) {
         return new MinaSftpFileGateway(maxConcurrentArchives, stagingMaxBytes);
@@ -188,8 +189,8 @@ public class AssetConfiguration {
      */
     @Bean
     DeleteAssetWithTerminalsUseCase deleteAssetWithTerminalsUseCase(
-            DeleteAssetUseCase deleteAsset, TerminalSessionCloser terminals) {
-        return new DeleteAssetWithTerminalsUseCase(deleteAsset, terminals);
+            DeleteAssetUseCase deleteAsset, TerminalSessionCloser terminals, TerminalTicketStore tickets) {
+        return new DeleteAssetWithTerminalsUseCase(deleteAsset, terminals, tickets);
     }
 
     @Bean
@@ -208,8 +209,13 @@ public class AssetConfiguration {
         return new ProbeAssetUseCase(assets, cipher, probe, audit, unitOfWork);
     }
 
+    /**
+     * The reset also drops the asset's idle SFTP sessions: the gateway owns the pool, so the use case states
+     * the invalidation through the profile it implements and the adapter decides what dropping means.
+     */
     @Bean
-    ResetAssetHostKeyUseCase resetAssetHostKeyUseCase(AssetStore assets, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new ResetAssetHostKeyUseCase(assets, audit, unitOfWork);
+    ResetAssetHostKeyUseCase resetAssetHostKeyUseCase(
+            AssetStore assets, AuditRecorder audit, UnitOfWork unitOfWork, MinaSftpFileGateway sessions) {
+        return new ResetAssetHostKeyUseCase(assets, audit, unitOfWork, sessions);
     }
 }

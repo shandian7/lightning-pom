@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.kb;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
@@ -17,13 +18,22 @@ import com.lightningpom.core.kb.KbSourceType;
 import com.lightningpom.core.kb.KbStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -101,6 +111,80 @@ class KbServiceTest {
         assertFalse(service.delete(owner(), document.id()));
     }
 
+    /**
+     * The variable store's grant is not the knowledge base's: a custom role written for environment variables
+     * is refused on every document route, and the refusal happens before the store is touched.
+     */
+    @Test
+    void aVariablesManagerCannotWriteTheKnowledgeBase() {
+        KbService service = new KbService(
+                new FakeStore(),
+                new KbHashingEmbedder(),
+                new RecordingAudit(),
+                Clock.fixed(NOW, Clock.systemUTC().getZone()));
+        Set<Action> actions = new LinkedHashSet<>(RoleBasedAuthorizer.grantsOf(Role.OBSERVER));
+        actions.add(Action.MANAGE_TENANT_VARIABLES);
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        PermissionSnapshot variablesOnly =
+                new PermissionSnapshot(actions, Set.of(), Set.of(), scopes, false, List.of());
+        Principal caller = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER));
+
+        assertThrows(
+                AuthorizationException.class,
+                () -> PermissionContext.callWith(
+                        variablesOnly, () -> service.ingest(caller, "手册", KbSourceType.MANUAL, null, "内容。")));
+        assertThrows(
+                AuthorizationException.class,
+                () -> PermissionContext.callWith(variablesOnly, () -> service.page(caller, PageRequest.of(1, 10))));
+    }
+
+    @Test
+    void ingestionRefusesTheBoundaryShapesBeforeTouchingTheStore() {
+        FakeStore store = new FakeStore();
+        KbService service = new KbService(
+                store,
+                new KbHashingEmbedder(),
+                new RecordingAudit(),
+                Clock.fixed(NOW, Clock.systemUTC().getZone()));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.ingest(owner(), "x".repeat(201), KbSourceType.MANUAL, null, "内容。"));
+        assertThrows(
+                IllegalArgumentException.class, () -> service.ingest(owner(), "  ", KbSourceType.MANUAL, null, "内容。"));
+        assertThrows(
+                IllegalArgumentException.class, () -> service.ingest(owner(), "标题", KbSourceType.MANUAL, null, "  "));
+        assertThrows(IllegalArgumentException.class, () -> service.ingest(owner(), "标题", null, null, "内容。"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.ingest(owner(), "标题", KbSourceType.MANUAL, "x".repeat(201), "内容。"));
+        assertTrue(store.documents.isEmpty(), "a refused document must not reach the store");
+    }
+
+    @Test
+    void oneTenantsDocumentIsNeitherVisibleNorDeletableFromAnother() {
+        FakeStore store = new FakeStore();
+        KbService service = new KbService(
+                store,
+                new KbHashingEmbedder(),
+                new RecordingAudit(),
+                Clock.fixed(NOW, Clock.systemUTC().getZone()));
+        KbService.DocumentView document = service.ingest(owner(), "只属于 A", KbSourceType.SOP, null, "A 的内容。");
+
+        Principal tenantB =
+                new Principal(UUID.randomUUID().toString(), new TenantId(UUID.randomUUID()), Set.of(Role.OWNER));
+
+        assertFalse(service.delete(tenantB, document.id()), "another tenant's id must not delete this document");
+        assertEquals(1, store.documents.size(), "the document survived the foreign delete");
+        assertEquals(
+                0,
+                service.search(tenantB, "内容", KbService.Mode.FULLTEXT, 5).hitCount(),
+                "a search in another tenant must not return this tenant's chunks");
+    }
+
     private static Principal owner() {
         return new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OWNER));
     }
@@ -111,7 +195,10 @@ class KbServiceTest {
 
         @Override
         public PageResult<KbDocument> pageDocuments(TenantId tenant, PageRequest request) {
-            return PageResult.of(List.copyOf(documents.values()), documents.size(), request);
+            List<KbDocument> mine = documents.values().stream()
+                    .filter(document -> document.tenant().equals(tenant))
+                    .toList();
+            return PageResult.of(mine, mine.size(), request);
         }
 
         @Override
@@ -122,6 +209,10 @@ class KbServiceTest {
 
         @Override
         public boolean deleteDocument(TenantId tenant, UUID id) {
+            KbDocument document = documents.get(id);
+            if (document == null || !document.tenant().equals(tenant)) {
+                return false;
+            }
             chunks.removeIf(chunk -> chunk.documentId().equals(id));
             return documents.remove(id) != null;
         }
@@ -129,6 +220,7 @@ class KbServiceTest {
         @Override
         public List<KbHit> searchVector(TenantId tenant, float[] query, int limit) {
             return chunks.stream()
+                    .filter(chunk -> chunk.tenant().equals(tenant))
                     .map(chunk -> new KbHit(chunk, KbEmbedding.cosine(query, chunk.embedding())))
                     .sorted(Comparator.comparingDouble(KbHit::score).reversed())
                     .limit(limit)
@@ -138,6 +230,7 @@ class KbServiceTest {
         @Override
         public List<KbHit> searchText(TenantId tenant, String query, int limit) {
             return chunks.stream()
+                    .filter(chunk -> chunk.tenant().equals(tenant))
                     .map(chunk -> new KbHit(chunk, KbEmbedding.lexical(query, chunk.content())))
                     .filter(hit -> hit.score() > 0)
                     .sorted(Comparator.comparingDouble(KbHit::score).reversed())

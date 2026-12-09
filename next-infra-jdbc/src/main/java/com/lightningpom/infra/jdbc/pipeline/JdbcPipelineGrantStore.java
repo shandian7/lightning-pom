@@ -10,6 +10,7 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -195,7 +196,7 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
             countSql = COUNT_GRANTS;
             selectSql = SELECT_GRANTS;
         }
-        java.util.List<Object> args = new java.util.ArrayList<>(java.util.List.of(tenantId.toString()));
+        List<Object> args = new ArrayList<>(List.of(tenantId.toString()));
         if (byDirection) {
             args.add(direction.name());
         }
@@ -203,7 +204,7 @@ public class JdbcPipelineGrantStore implements PipelineGrantStore {
             args.add(counterpartyTenantId.toString());
         }
         Integer total = jdbc.queryForObject(countSql, Integer.class, args.toArray());
-        java.util.List<Object> pageArgs = new java.util.ArrayList<>(args);
+        List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(page.size());
         pageArgs.add(page.offset());
         List<PipelineGrant> records = jdbc.query(selectSql, GRANT_MAPPER, pageArgs.toArray());

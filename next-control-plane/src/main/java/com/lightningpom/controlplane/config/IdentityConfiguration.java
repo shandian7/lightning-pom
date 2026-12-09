@@ -351,8 +351,9 @@ public class IdentityConfiguration {
             PasswordHasher hasher,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
-            SessionRegistry sessions) {
-        return new ResetMemberPasswordUseCase(users, hasher, audit, unitOfWork, sessions);
+            SessionRegistry sessions,
+            PlatformAdminStore admins) {
+        return new ResetMemberPasswordUseCase(users, hasher, audit, unitOfWork, sessions, admins);
     }
 
     /**
@@ -362,8 +363,12 @@ public class IdentityConfiguration {
      */
     @Bean
     SetAccountStatusUseCase setAccountStatusUseCase(
-            UserStore users, AuditRecorder audit, UnitOfWork unitOfWork, SessionRegistry sessions) {
-        return new SetAccountStatusUseCase(users, audit, unitOfWork, sessions);
+            UserStore users,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            SessionRegistry sessions,
+            PlatformAdminStore admins) {
+        return new SetAccountStatusUseCase(users, audit, unitOfWork, sessions, admins);
     }
 
     /**

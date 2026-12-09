@@ -213,6 +213,56 @@ class FrameCodecTest {
         assertTrue(failure.getMessage().contains("seq"), failure.getMessage());
     }
 
+    /**
+     * Codes are append-only. A newer peer's frame is not a malformed frame: the caller has to be able to tell
+     * the two apart so it can skip the one it does not know and keep the connection.
+     */
+    @Test
+    void anUnknownTypeCodeIsAnIgnoreRatherThanAMalformedEnvelope() {
+        String onTheWire = "{\"major\":1,\"minor\":0,\"seq\":1,\"issuedAt\":1,\"type\":999}";
+
+        UnknownFrameTypeException skipped =
+                assertThrows(UnknownFrameTypeException.class, () -> codec.decode(onTheWire));
+
+        assertEquals(999, skipped.code());
+    }
+
+    /**
+     * The one code 2.0 removed is the deliberate exception to append-only: skipping it would accept a command
+     * dispatch this build can no longer honour, so it stays a protocol violation.
+     */
+    @Test
+    void theTypeCodeRemovedByProtocolTwoIsStillARefusal() {
+        String onTheWire = "{\"major\":1,\"minor\":0,\"seq\":1,\"issuedAt\":1,\"type\":6}";
+
+        InvalidFrameException refusal = assertThrows(InvalidFrameException.class, () -> codec.decode(onTheWire));
+
+        assertEquals(InvalidFrameException.class, refusal.getClass(), "code 6 must not take the ignore path");
+    }
+
+    /**
+     * A nested enum this build does not know is a frame-level refusal: the envelope decoded, so the session is
+     * not at fault, and both callers already know what to do with one bad frame (the control plane drops it and
+     * counts it; the agent logs it and keeps reading). Nulling the constant instead would hand a consumer a value
+     * its switch has no branch for.
+     */
+    @Test
+    void anUnknownNestedEnumIsAFrameRefusalNotAnEnvelopeFailure() {
+        String onTheWire = codec.encode(
+                ProtocolVersion.CURRENT,
+                MsgType.SWARM_SERVICE_ACTION_REQUEST,
+                11,
+                at,
+                Map.of("requestId", "r1", "action", "NOT_A_REAL_ACTION"));
+
+        DecodedFrame decoded = codec.decode(onTheWire);
+        assertEquals(MsgType.SWARM_SERVICE_ACTION_REQUEST, decoded.type());
+        assertThrows(
+                InvalidFrameException.class,
+                () -> codec.body(decoded, SwarmServiceActionRequest.class),
+                "an unknown enum is one frame's problem, never the session's");
+    }
+
     @Test
     void oversizedFrameIsRefusedBeforeParsing() {
         String huge = "{\"major\":1,\"minor\":0,\"type\":5,\"seq\":1,\"issuedAt\":1,\"body\":\""

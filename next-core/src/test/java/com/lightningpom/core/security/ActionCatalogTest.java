@@ -65,9 +65,39 @@ class ActionCatalogTest {
                         .containsAll(Set.of(ResourceType.AGENT, ResourceType.SCRIPT)),
                 "dispatch authorizes through either the agent or the script row, per call site");
         assertEquals(
-                Set.of(),
+                Set.of(ResourceType.AGENT, ResourceType.DOCKER_REGISTRY),
                 ActionCatalog.of(Action.READ_DOCKER).rowScopes(),
-                "docker conversations authorize at action level; their rows live on the machine");
+                "docker reads authorize through the machine row and, for registry lists, the registry row");
+        assertEquals(
+                Set.of(ResourceType.AGENT, ResourceType.DOCKER_REGISTRY),
+                ActionCatalog.of(Action.MANAGE_DOCKER).rowScopes(),
+                "a container action is a write to one machine; a pull also names its registry row");
+        assertEquals(
+                Set.of(ResourceType.AGENT),
+                ActionCatalog.of(Action.MANAGE_DOCKER_SWARM_SERVICE).rowScopes(),
+                "a swarm service action is a write to one machine");
+        assertEquals(
+                Set.of(ResourceType.AGENT),
+                ActionCatalog.of(Action.MANAGE_DOCKER_SWARM_CLUSTER).rowScopes(),
+                "a swarm cluster action is a write to one machine");
+        assertEquals(
+                Set.of(ResourceType.DOCKER_REGISTRY),
+                ActionCatalog.of(Action.MANAGE_DOCKER_REGISTRY).rowScopes(),
+                "a registry credential is a row, not an action-level grant");
+        assertEquals(
+                Set.of(ResourceType.GIT_REPOSITORY),
+                ActionCatalog.of(Action.MANAGE_BUILD_REPOSITORY).rowScopes(),
+                "a repository credential is a row, not an action-level grant");
+        assertEquals(
+                Set.of(ResourceType.BUILD_CONFIG),
+                ActionCatalog.of(Action.MANAGE_RELEASE_ROLLBACK).rowScopes(),
+                "taking a release back is bounded by its build configuration");
+        assertTrue(
+                ActionCatalog.of(Action.MANAGE_BUILDS)
+                        .rowScopes()
+                        .containsAll(
+                                Set.of(ResourceType.AGENT, ResourceType.BUILD_CONFIG, ResourceType.GIT_REPOSITORY)),
+                "build writes are bounded by the configuration, its repository and the target machine");
     }
 
     @Test

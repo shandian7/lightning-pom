@@ -113,6 +113,12 @@ class RefusalCoverageInventoryTest {
 
     static {
         NEVER_HTTP.put(
+                "UnknownFrameTypeException",
+                "the append-only half of the codec's refusal: FrameCodec names a type code this build does"
+                        + " not know, and AgentSessionHandler skips that one frame instead of closing the"
+                        + " session. It never reaches HTTP because there is no request behind a frame a peer"
+                        + " sent to a socket.");
+        NEVER_HTTP.put(
                 "FileAbsentException",
                 "the agent's own 'nothing at that path' (FileRoots). FilePullServing and FileDeleteServing"
                         + " catch it and answer the wire with ErrorCode.NO_SUCH_FILE; a control-plane caller"

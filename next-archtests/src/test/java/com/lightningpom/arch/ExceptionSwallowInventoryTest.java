@@ -40,7 +40,11 @@ class ExceptionSwallowInventoryTest {
             // 48 -> 50 on 2026-11-27: the v2 graph planner guards edge and stage expression evaluation;
             // every evaluator failure becomes a visible EXPRESSION_ERROR failure row rather than escaping the
             // tick or silently satisfying an edge.
-            "next-core", 50,
+            // 50 -> 52 on 2026-12-09: the alert evaluation and agent-upgrade expiry sweeps each catch a
+            // tenant's failure at the tenant boundary, report it through the caller's onFailure hook (the
+            // scheduler meters it as schedulerFailed), and continue with the remaining tenants. Without the
+            // catch one tenant's transient read failure would end the pass for every tenant behind it.
+            "next-core", 52,
             "next-session", 2,
             // 47 -> 48 on 2026-11-26: command output persistence is an optional sink at the dispatch
             // boundary. A sink failure must not turn an already completed command into a failed command;
@@ -78,7 +82,13 @@ class ExceptionSwallowInventoryTest {
             // answer false on any resolution failure, two audited model calls record FAILED before rethrowing,
             // one legacy fallback still records its outcome, and the SSE boundary turns an upstream failure into a
             // terminal error event; none may escape into an HTTP 500 or leave the audit row unwritten.
-            "next-control-plane", 77,
+            // 77 -> 78 on 2026-12-09: the build-cancel reconciliation catches one run's failure at the run
+            // boundary, meters it as schedulerFailed, and continues with the remaining runs. Without it one
+            // unwritable audit row would leave every later cancellation stuck in CANCELLING.
+            // 78 -> 79 on 2026-12-09: the build hook releases its delivery claim when the build cannot be
+            // started, then rethrows. Swallowing the start failure would turn a refused build into an
+            // accepted 202, and keeping the claim would make the sender's retry look like a replay.
+            "next-control-plane", 79,
             // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
             // air-gapped `file:` branch (the ceiling moves only with the reason written here).
             // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline

@@ -5,6 +5,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.util.Objects;
 import java.util.Optional;
@@ -41,6 +42,7 @@ public final class ReadFiledAbortUseCase {
         RoleBasedAuthorizer.require(caller, Action.READ_COMMANDS, tenant);
         Objects.requireNonNull(agent, "agent");
         Objects.requireNonNull(commandId, "commandId");
+        RoleBasedAuthorizer.requireRow(caller, Action.READ_COMMANDS, ResourceType.AGENT, tenant, agent.value(), null);
         return aborts.find(tenant, commandId).filter(filed -> filed.agent().equals(agent));
     }
 }

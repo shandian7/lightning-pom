@@ -1676,6 +1676,16 @@ class JdbcPipelineStoreTest {
                                     Integer.class,
                                     TENANT.toString(),
                                     attempt.id().toString()));
+            // The mapped write asserts ownership in the database: a run that does not exist produces no row,
+            // and an artifact from a foreign tenant is refused even if the run itself is real.
+            store.createMappedArtifact(TENANT, UUID.randomUUID(), attempt.id(), attempt.id(), artifact.id(), AT);
+            assertEquals(
+                    1,
+                    fixture.jdbc()
+                            .queryForObject(
+                                    "SELECT COUNT(*) FROM pipeline_stage_upstream_artifact WHERE tenant_id = ?",
+                                    Integer.class,
+                                    TENANT.toString()));
             store.createUpstreamArtifact(
                     new PipelineStageUpstreamArtifact(
                             UUID.randomUUID(), TENANT, run.id(), aggregate.id(), attempt.id(), artifact.id(), AT),

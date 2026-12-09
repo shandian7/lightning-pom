@@ -9,6 +9,7 @@ import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.ExpiredInstructionCounter;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResolvedScope;
@@ -236,15 +237,7 @@ public final class ReadOpsSummaryUseCase {
             }
         }
         return new Fleet(
-                agents.size(),
-                revoked,
-                stale,
-                neverSeen,
-                heartbeatStale,
-                inFlight,
-                cancelRequested,
-                stalled,
-                complete);
+                agents.size(), revoked, stale, neverSeen, heartbeatStale, inFlight, cancelRequested, stalled, complete);
     }
 
     /**
@@ -299,8 +292,16 @@ public final class ReadOpsSummaryUseCase {
      * the authorization on {@link #watch} decides who may read it.
      */
     private static ResolvedScope agentScope() {
-        var snapshot = PermissionContext.current();
-        return snapshot == null ? ResolvedScope.all() : snapshot.scopeOf(ResourceType.AGENT);
+        PermissionContext.Context context = PermissionContext.currentContext();
+        if (context.state() == PermissionContext.ContextState.LEGACY_PERMITTED) {
+            // The named background permit keeps its whole-tenant read; a missing or unusable context
+            // narrows to nothing instead of widening.
+            return ResolvedScope.all();
+        }
+        if (context.state() != PermissionContext.ContextState.BOUND) {
+            throw new AuthorizationException("no usable permission context for the ops watch");
+        }
+        return context.snapshot().scopeOf(ResourceType.AGENT);
     }
 
     public record OpsWatch(

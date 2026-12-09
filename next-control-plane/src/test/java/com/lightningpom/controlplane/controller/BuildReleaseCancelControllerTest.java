@@ -9,12 +9,15 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildRelease;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseRefusedException;
 import com.lightningpom.core.build.BuildReleaseStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.build.BuildType;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.UnitOfWork;
@@ -50,7 +53,8 @@ class BuildReleaseCancelControllerTest {
         fixture.target(batch);
 
         BuildReleaseCancelController controller = new BuildReleaseCancelController(
-                new CancelBuildReleaseUseCase(fixture.store, fixture.audit, DIRECT), Clock.systemUTC());
+                new CancelBuildReleaseUseCase(fixture.store, fixture.configs, fixture.audit, DIRECT),
+                Clock.systemUTC());
         ResponseEntity<BuildRunController.ReleaseView> answer =
                 controller.cancel(OPERATOR, batch.id().toString());
 
@@ -70,7 +74,8 @@ class BuildReleaseCancelControllerTest {
         BuildReleaseBatch batch = fixture.batch(BuildReleaseBatchStatus.SUCCEEDED);
         fixture.target(batch);
         BuildReleaseCancelController controller = new BuildReleaseCancelController(
-                new CancelBuildReleaseUseCase(fixture.store, fixture.audit, DIRECT), Clock.systemUTC());
+                new CancelBuildReleaseUseCase(fixture.store, fixture.configs, fixture.audit, DIRECT),
+                Clock.systemUTC());
 
         BuildReleaseRefusedException refused = assertThrows(
                 BuildReleaseRefusedException.class,
@@ -88,6 +93,7 @@ class BuildReleaseCancelControllerTest {
 
     private static final class Fixture {
         private final Store store = new Store();
+        private final Configs configs = new Configs();
         private final Recorder audit = new Recorder();
 
         private BuildReleaseBatch batch(BuildReleaseBatchStatus status) {
@@ -143,6 +149,70 @@ class BuildReleaseCancelControllerTest {
                     null,
                     null);
             store.targets.put(batch.id(), List.of(row));
+        }
+    }
+
+    private static final class Configs implements BuildConfigStore {
+
+        @Override
+        public Optional<BuildConfig> find(TenantId tenant, UUID id) {
+            return Optional.of(config(tenant, id));
+        }
+
+        @Override
+        public Optional<BuildConfig> findById(UUID id) {
+            return find(TENANT, id);
+        }
+
+        @Override
+        public Optional<BuildConfig> findByName(TenantId tenant, String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void create(BuildConfig config) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean update(BuildConfig config, Instant expectedUpdatedAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean delete(TenantId tenant, UUID id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<BuildConfig> list(TenantId tenant) {
+            return List.of();
+        }
+
+        @Override
+        public List<BuildConfig> listByRepository(TenantId tenant, UUID repositoryId) {
+            return List.of();
+        }
+
+        private static BuildConfig config(TenantId tenant, UUID id) {
+            return new BuildConfig(
+                    id,
+                    tenant,
+                    "release-app",
+                    UUID.randomUUID(),
+                    "main",
+                    "./build.sh",
+                    BuildType.SHELL,
+                    null,
+                    null,
+                    List.of("dist/app.jar"),
+                    7,
+                    NOW,
+                    "operator-1",
+                    NOW,
+                    "operator-1",
+                    null,
+                    false);
         }
     }
 

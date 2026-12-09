@@ -12,6 +12,7 @@ import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.script.ScriptTrigger;
 import com.lightningpom.core.script.ScriptTriggerForbiddenException;
 import com.lightningpom.core.script.ScriptTriggerRejectedException;
@@ -64,6 +65,7 @@ public final class RunScriptTriggerUseCase {
     private static final UnitOfWork NO_TRANSACTION = UnitOfWork.direct();
 
     private final ScriptTriggerStore triggers;
+    private final ScriptStore scripts;
     private final PermissionResolver permissions;
     private final UserStore users;
     private final TenantStore tenants;
@@ -74,23 +76,25 @@ public final class RunScriptTriggerUseCase {
 
     public RunScriptTriggerUseCase(
             ScriptTriggerStore triggers,
+            ScriptStore scripts,
             PermissionResolver permissions,
             UserStore users,
             TenantStore tenants,
             RunScriptUseCase runs,
             AuditRecorder audit) {
-        this(triggers, permissions, users, tenants, runs, audit, NO_TRANSACTION, new AuditGapCounter());
+        this(triggers, scripts, permissions, users, tenants, runs, audit, NO_TRANSACTION, new AuditGapCounter());
     }
 
     public RunScriptTriggerUseCase(
             ScriptTriggerStore triggers,
+            ScriptStore scripts,
             PermissionResolver permissions,
             UserStore users,
             TenantStore tenants,
             RunScriptUseCase runs,
             AuditRecorder audit,
             AuditGapCounter auditGaps) {
-        this(triggers, permissions, users, tenants, runs, audit, NO_TRANSACTION, auditGaps);
+        this(triggers, scripts, permissions, users, tenants, runs, audit, NO_TRANSACTION, auditGaps);
     }
 
     /**
@@ -99,6 +103,7 @@ public final class RunScriptTriggerUseCase {
      */
     public RunScriptTriggerUseCase(
             ScriptTriggerStore triggers,
+            ScriptStore scripts,
             PermissionResolver permissions,
             UserStore users,
             TenantStore tenants,
@@ -107,6 +112,7 @@ public final class RunScriptTriggerUseCase {
             UnitOfWork unitOfWork,
             AuditGapCounter auditGaps) {
         this.triggers = triggers;
+        this.scripts = scripts;
         this.permissions = permissions;
         this.users = users;
         this.tenants = tenants;
@@ -134,6 +140,15 @@ public final class RunScriptTriggerUseCase {
         if (tenants.statusOf(trigger.tenant()) == TenantStatus.SUSPENDED) {
             LOG.log(System.Logger.Level.WARNING, "SCRIPT_TRIGGER_REJECTED reason=suspended triggerId=" + trigger.id());
             throw new ScriptTriggerForbiddenException("this tenant is suspended");
+        }
+        // The script is checked before the rate-limit claim: a trigger left behind by a deleted script (or a
+        // row a future path wrote without revoking) must not spend the window of an occurrence that cannot
+        // run. DeleteScriptUseCase revokes triggers in the same transaction, so this is the second lock.
+        if (scripts.find(trigger.tenant(), trigger.scriptId()).isEmpty()) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "SCRIPT_TRIGGER_REJECTED reason=script-gone triggerId=" + trigger.id());
+            throw rejected();
         }
 
         PermissionSnapshot snapshot = permissions.resolve(trigger.tenant(), trigger.createdBy());

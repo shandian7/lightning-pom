@@ -14,6 +14,7 @@ import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -73,8 +74,10 @@ public final class StartCommandRunUseCase {
         AgentRecord agent = requireDispatch(caller, tenant, agentId);
         CommandRun run = createRun(caller, tenant, agent, spec.commandId(), environmentDropped, now);
         UUID runId = run.id();
-        executor.submit(() -> runInBackground(
-                tenant, runId, () -> dispatch.dispatch(caller, tenant, agent.id(), spec, clock.instant())));
+        // The dispatch asks the authorizer again on the worker thread, and a ScopedValue does not cross
+        // that boundary: without capture the snapshot would be unbound there and the second ask would fail.
+        executor.submit(PermissionContext.capture(() -> runInBackground(
+                tenant, runId, () -> dispatch.dispatch(caller, tenant, agent.id(), spec, clock.instant()))));
         return run;
     }
 

@@ -3,6 +3,7 @@ package com.lightningpom.core.usecase;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,6 +45,7 @@ import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RowScopeDeniedException;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.core.terminal.HostKeyUnpinnedException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashMap;
@@ -68,6 +70,7 @@ class AssetUseCasesTest {
     private final InMemoryAssetStore store = new InMemoryAssetStore();
     private final RecordingAudit audit = new RecordingAudit();
     private final FakeCipher cipher = new FakeCipher();
+    private final List<UUID> sessions = new java.util.ArrayList<>();
     private final SshProbe probe = (asset, credentials) -> new ProbeResult("SHA-256:fixed");
     private final UnitOfWork unitOfWork = NoTransactionUnitOfWork.INSTANCE;
 
@@ -77,7 +80,8 @@ class AssetUseCasesTest {
     private final ListAssetsUseCase list = new ListAssetsUseCase(store);
     private final GetAssetUseCase get = new GetAssetUseCase(store);
     private final ProbeAssetUseCase probeUseCase = new ProbeAssetUseCase(store, cipher, probe, audit, unitOfWork);
-    private final ResetAssetHostKeyUseCase reset = new ResetAssetHostKeyUseCase(store, audit, unitOfWork);
+    private final ResetAssetHostKeyUseCase reset =
+            new ResetAssetHostKeyUseCase(store, audit, unitOfWork, sessions::add);
     private final FakeFileGateway files = new FakeFileGateway();
     private final ListAssetFilesUseCase listFiles = new ListAssetFilesUseCase(store, cipher, files);
     private final ReadAssetFileUseCase readFileUseCase =
@@ -225,14 +229,63 @@ class AssetUseCasesTest {
                         .count());
     }
 
+    /** A probe that fails leaves no pin and no chain row: the failed attempt changed nothing on the asset. */
+    @Test
+    void aFailedProbeLeavesNoPinAndNoAuditRow() {
+        Asset created =
+                create.create(OWNER, "edge-1", "10.0.0.1", 22, "ops", AssetCredentials.password("hunter2"), null, NOW);
+        ProbeAssetUseCase failing = new ProbeAssetUseCase(
+                store,
+                cipher,
+                (asset, credentials) -> {
+                    throw new IllegalStateException("handshake refused");
+                },
+                audit,
+                unitOfWork);
+
+        assertThrows(IllegalStateException.class, () -> failing.probe(OWNER, created.id(), NOW));
+
+        assertNull(store.find(TENANT, created.id()).orElseThrow().hostKeyFingerprint());
+        assertTrue(
+                audit.events.stream().noneMatch(e -> e.action().equals("asset.host_key.pin")),
+                "a refused probe must not write a pin event");
+    }
+
+    /**
+     * Two probes that both read the unpinned row: the second runs against a stale snapshot and must be refused
+     * rather than overwrite the fingerprint the first one just pinned. Simulated with a store that keeps
+     * answering the old read, so the race is deterministic.
+     */
+    @Test
+    void aProbeThatRacedAnotherProbeIsRefusedInsteadOfOverwritingThePin() {
+        Asset created =
+                create.create(OWNER, "edge-1", "10.0.0.1", 22, "ops", AssetCredentials.password("hunter2"), null, NOW);
+        Asset stale = store.find(TENANT, created.id()).orElseThrow();
+        probeUseCase.probe(OWNER, created.id(), NOW.plusSeconds(1));
+
+        AssetStore staleStore = (AssetStore) Proxy.newProxyInstance(
+                AssetStore.class.getClassLoader(), new Class<?>[] {AssetStore.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("find")) {
+                        return Optional.of(stale);
+                    }
+                    return method.invoke(store, args);
+                });
+        ProbeAssetUseCase racing = new ProbeAssetUseCase(staleStore, cipher, probe, audit, unitOfWork);
+
+        assertThrows(AssetConcurrentUpdateException.class, () -> racing.probe(OWNER, created.id(), NOW.plusSeconds(2)));
+    }
+
     @Test
     void resetClearsThePinOnlyWhenThereIsOne() {
         Asset created =
                 create.create(OWNER, "edge-1", "10.0.0.1", 22, "ops", AssetCredentials.password("hunter2"), null, NOW);
         assertFalse(reset.reset(OWNER, created.id(), NOW));
+        assertTrue(sessions.isEmpty(), "a reset that changed nothing must not close healthy sessions");
 
         probeUseCase.probe(OWNER, created.id(), NOW);
         assertTrue(reset.reset(OWNER, created.id(), NOW));
+        assertEquals(
+                List.of(created.id()), sessions, "the reset drops the asset's idle SFTP sessions once the pin is gone");
         assertTrue(store.find(TENANT, created.id()).orElseThrow().hostKeyFingerprint() == null);
     }
 

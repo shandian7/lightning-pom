@@ -22,8 +22,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "lightningpom.pipeline.enabled", havingValue = "true", matchIfMissing = true)
 public class PipelineMetrics {
 
+    private static final String SCHEDULER_FAILURES = "pipeline_scheduler_failed_total";
+
     private final MeterRegistry registry;
     private final ConcurrentHashMap<String, AtomicInteger> gauges = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Counter> schedulerFailures = new ConcurrentHashMap<>();
 
     public PipelineMetrics(MeterRegistry registry) {
         this.registry = registry;
@@ -197,6 +200,21 @@ public class PipelineMetrics {
         Counter.builder("pipeline_cancel_ack_timeout_total")
                 .description("pipeline cancellations without a clean exit acknowledgement")
                 .register(registry)
+                .increment();
+    }
+
+    /**
+     * One scheduled pass that threw. The tag is the exception's simple name, a bounded vocabulary owned by
+     * this build rather than peer text, so a noisy dependency cannot mint unbounded meters.
+     */
+    public void schedulerFailed(String failureTag) {
+        schedulerFailures
+                .computeIfAbsent(
+                        failureTag,
+                        tag -> Counter.builder(SCHEDULER_FAILURES)
+                                .tag("error", tag)
+                                .description("pipeline scheduled passes that ended in an exception, by error type")
+                                .register(registry))
                 .increment();
     }
 

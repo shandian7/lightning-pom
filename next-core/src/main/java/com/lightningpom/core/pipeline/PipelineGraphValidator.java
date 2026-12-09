@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** Structural, reference and expression validation for formatVersion=2 definitions. */
 public final class PipelineGraphValidator {
@@ -780,7 +781,7 @@ public final class PipelineGraphValidator {
         }
         Set<String> parentOutputs = stage.orchestration().outputs().stream()
                 .map(PipelineOutput::name)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         PipelineExpressionScope childScope = new PipelineExpressionScope(childParameterTypes, Map.of(), false, false);
         for (Map.Entry<String, String> mapping : pipeline.outputMapping().entrySet()) {
             if (!parentOutputs.contains(mapping.getKey())) {

@@ -1,6 +1,7 @@
 package com.lightningpom.infra.jdbc.alert;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
@@ -109,6 +110,34 @@ class JdbcAlertDeliveryStoreTest {
                     null,
                     AT));
             assertEquals(1, store.page(TENANT, PageRequest.of(1, 20)).total());
+        }
+    }
+
+    @Test
+    void onlyADeadDeliveryCanBeRequeuedOnce(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("deliveries.db"))) {
+            JdbcAlertDeliveryStore store = new JdbcAlertDeliveryStore(fixture.jdbc());
+            AlertDelivery dead = delivery(TENANT, AlertDeliveryStatus.DEAD);
+            store.create(dead);
+
+            AlertDelivery requeued = new AlertDelivery(
+                    dead.id(),
+                    TENANT,
+                    dead.eventId(),
+                    dead.channelId(),
+                    dead.kind(),
+                    AlertDeliveryStatus.PENDING,
+                    0,
+                    1,
+                    AT,
+                    null,
+                    null,
+                    AT);
+            assertTrue(store.resend(requeued));
+            assertEquals(
+                    AlertDeliveryStatus.PENDING,
+                    store.find(TENANT, dead.id()).orElseThrow().status());
+            assertFalse(store.resend(requeued), "the row is no longer dead after the first resend");
         }
     }
 

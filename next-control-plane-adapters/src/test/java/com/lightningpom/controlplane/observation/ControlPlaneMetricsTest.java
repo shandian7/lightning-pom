@@ -115,6 +115,8 @@ class ControlPlaneMetricsTest {
         metrics.commandResultLost();
         metrics.commandUnreachable();
         metrics.sessionClosed(1000, true);
+        metrics.frameIgnored("unknown-type");
+        metrics.schedulerFailed("QueryTimeoutException");
         metrics.transferStarted(ControlPlaneMetrics.TransferDirection.PUSH);
         metrics.transferFinished(ControlPlaneMetrics.TransferDirection.PULL, true);
         metrics.alertScan(1);
@@ -125,6 +127,8 @@ class ControlPlaneMetricsTest {
         expected.put(ControlPlaneMetrics.COMMAND_RESULT_LOST, Set.of());
         expected.put(ControlPlaneMetrics.COMMAND_UNREACHABLE, Set.of());
         expected.put(ControlPlaneMetrics.AGENT_SESSIONS_CLOSED, Set.of("status", "authenticated"));
+        expected.put(ControlPlaneMetrics.AGENT_FRAMES_IGNORED, Set.of("reason"));
+        expected.put(ControlPlaneMetrics.SCHEDULER_FAILURES, Set.of("error"));
         expected.put(ControlPlaneMetrics.TRANSFER_IN_FLIGHT, Set.of("direction"));
         expected.put(ControlPlaneMetrics.TRANSFER_COMPLETED, Set.of("direction"));
         expected.put(ControlPlaneMetrics.TRANSFER_FAILED, Set.of("direction"));
@@ -157,6 +161,28 @@ class ControlPlaneMetricsTest {
         if (!violations.isEmpty()) {
             throw new AssertionError("the metric label contract moved: " + violations);
         }
+    }
+
+    @Test
+    void aFailingScheduledPassIsCountedByItsErrorType() {
+        ControlPlaneMetrics metrics = new ControlPlaneMetrics(registry);
+
+        metrics.schedulerFailed("QueryTimeoutException");
+        metrics.schedulerFailed("QueryTimeoutException");
+        metrics.schedulerFailed("IllegalStateException");
+
+        assertEquals(
+                2.0,
+                registry.get(ControlPlaneMetrics.SCHEDULER_FAILURES)
+                        .tag("error", "QueryTimeoutException")
+                        .counter()
+                        .count());
+        assertEquals(
+                1.0,
+                registry.get(ControlPlaneMetrics.SCHEDULER_FAILURES)
+                        .tag("error", "IllegalStateException")
+                        .counter()
+                        .count());
     }
 
     @Test

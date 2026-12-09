@@ -9,6 +9,7 @@ import com.lightningpom.core.port.LoginThrottle;
 import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.MfaSecretCipher;
+import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.usecase.BeginMfaEnrollmentUseCase;
 import com.lightningpom.core.usecase.ConfirmMfaEnrollmentUseCase;
 import com.lightningpom.core.usecase.DisableMfaUseCase;
@@ -96,8 +97,13 @@ public class MfaConfiguration {
 
     @Bean
     ResetMemberMfaUseCase resetMemberMfaUseCase(
-            UserStore users, MfaStore store, AuditRecorder audit, UnitOfWork unitOfWork, SessionRegistry sessions) {
-        return new ResetMemberMfaUseCase(users, store, audit, unitOfWork, sessions);
+            UserStore users,
+            MfaStore store,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            SessionRegistry sessions,
+            PlatformAdminStore admins) {
+        return new ResetMemberMfaUseCase(users, store, audit, unitOfWork, sessions, admins);
     }
 
     @Bean

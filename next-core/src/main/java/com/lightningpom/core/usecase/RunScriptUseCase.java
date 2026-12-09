@@ -36,6 +36,7 @@ import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.script.ScriptTemplate;
 import com.lightningpom.core.script.ScriptTemplateException;
 import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
@@ -390,7 +391,8 @@ public final class RunScriptUseCase {
         commandRuns.collect(caller.tenant(), now.minus(Duration.ofDays(CommandRunStore.RETENTION_DAYS)));
 
         UUID runId = run.id();
-        commandRunExecutor.submit(() -> {
+        // The dispatch asks the authorizer again on the worker thread; capture carries the snapshot there.
+        commandRunExecutor.submit(PermissionContext.capture(() -> {
             try {
                 runInBackground(prepared, runId, scriptRunId);
             } finally {
@@ -398,7 +400,7 @@ public final class RunScriptUseCase {
                     onTerminal.run();
                 }
             }
-        });
+        }));
         return run;
     }
 

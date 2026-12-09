@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.application;
 
 import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.EvaluateAlertsUseCase;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,12 +27,21 @@ public final class AlertEvaluationScheduler {
 
     @Scheduled(fixedDelayString = "${lightningpom.alerts.eval-scan-millis:30000}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.alertEvaluationScheduler.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
     /** One testable pass. */
     public int tick(Instant now) {
-        int tenants = evaluator.evaluateDue(now, owner);
+        // A tenant that fails its evaluation is reported here and left for the next pass; it must not end
+        // the sweep for every tenant behind it. The tag matches the shared scheduler error handler's shape.
+        int tenants = evaluator.evaluateDue(
+                now,
+                owner,
+                failure -> metrics.schedulerFailed(failure.getClass().getSimpleName()));
         metrics.alertScan(tenants);
         return tenants;
     }

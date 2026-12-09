@@ -12,7 +12,9 @@ import java.util.logging.ConsoleHandler;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -71,6 +73,19 @@ class AgentLoggingTest {
         Handler[] handlers = LogManager.getLogManager().getLogger("").getHandlers();
         assertEquals(1, handlers.length, "only the console handler survives an unopenable file");
         assertTrue(handlers[0] instanceof ConsoleHandler);
+    }
+
+    @Test
+    void theInstalledHandlersUseTheSingleLineFormatJULActuallyReads() {
+        AgentLogging.install(
+                Map.of("LIGHTNINGPOM_AGENT_LOG_FILE", dir.resolve("format.log").toString()));
+
+        Handler console = LogManager.getLogManager().getLogger("").getHandlers()[0];
+        LogRecord record = new LogRecord(Level.INFO, "hello-format");
+        record.setLoggerName("lightningpom.agent.test");
+
+        String formatted = ((SimpleFormatter) console.getFormatter()).format(record);
+        assertTrue(formatted.contains(" - hello-format"), () -> "formatter ignored the format: " + formatted);
     }
 
     @Test

@@ -23,6 +23,7 @@ import com.lightningpom.infra.jdbc.system.JdbcSystemBackupStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +97,28 @@ class SystemBackupServiceTest {
         SystemBackupService wrong = service(jdbc, store, new SystemBackupKey(other));
 
         assertThrows(IllegalStateException.class, () -> wrong.restore("admin", created.id(), Instant.now()));
+    }
+
+    /** A file that lost bytes (or was swapped) must be refused before anything is staged. */
+    @Test
+    void aDamagedBackupFileIsRefusedByItsDigestAndStaysReady() throws Exception {
+        JdbcTemplate jdbc = jdbc();
+        SystemBackupStore store = new JdbcSystemBackupStore(jdbc);
+        SystemBackupService service = service(jdbc, store, new SystemBackupKey(new byte[32]));
+        admin(true);
+        SystemBackup created = service.create("admin", null, Instant.now());
+        Path archive = Path.of(created.storagePath());
+        byte[] bytes = Files.readAllBytes(archive);
+        Files.write(archive, Arrays.copyOf(bytes, Math.max(1, bytes.length - 8)));
+
+        IllegalStateException refused =
+                assertThrows(IllegalStateException.class, () -> service.restore("admin", created.id(), Instant.now()));
+
+        assertTrue(refused.getMessage().contains("SHA-256"), refused.getMessage());
+        assertEquals(
+                SystemBackup.Status.READY,
+                store.find(created.id()).orElseThrow().status(),
+                "a refused restore must not mark the row staged");
     }
 
     @Test

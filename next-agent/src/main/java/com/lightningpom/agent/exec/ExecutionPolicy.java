@@ -84,7 +84,7 @@ public final class ExecutionPolicy {
      * @throws CommandRefusedException in enforce mode, when the request is not allowed
      */
     public Decision decide(String absolutePath, Map<String, String> overlay) {
-        return decide(absolutePath, null, null, overlay, java.util.List.of(), null);
+        return decide(absolutePath, null, null, overlay, List.of(), null);
     }
 
     /**
@@ -101,7 +101,7 @@ public final class ExecutionPolicy {
             String rootId,
             String relativePath,
             Map<String, String> overlay,
-            java.util.List<String> pathPrepend,
+            List<String> pathPrepend,
             String policyId) {
         ExecutionEnvironment.Result environment = this.environment.apply(overlay, pathPrepend, enforcing());
         String refusalCode = null;

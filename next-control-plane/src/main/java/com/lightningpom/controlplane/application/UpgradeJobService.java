@@ -157,9 +157,16 @@ public final class UpgradeJobService {
         boolean platform = job.target() == UpgradeTarget.PLATFORM;
         if (platform) {
             RoleBasedAuthorizer.requirePlatformAdmin(platformAdmins, caller);
-        } else if (!platformAdmin(caller)
-                && !job.tenantId().equals(caller.tenant().toString())) {
-            throw new AuthorizationException("this upgrade job belongs to another tenant");
+        } else {
+            // Same power as list(): reading one agent job is the REVOKE_AGENT judgement, not a weaker check
+            // because the answer came from an id in the path. A caller without the action is refused before
+            // the tenant comparison, so the refusal does not confirm the id exists elsewhere.
+            if (!platformAdmin(caller)) {
+                RoleBasedAuthorizer.require(caller, Action.REVOKE_AGENT, caller.tenant());
+                if (!job.tenantId().equals(caller.tenant().toString())) {
+                    throw new AuthorizationException("this upgrade job belongs to another tenant");
+                }
+            }
         }
         return view(job);
     }

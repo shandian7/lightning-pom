@@ -7,6 +7,7 @@ import com.lightningpom.core.audit.AuditTargets;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.Script;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.script.ScriptTriggerStore;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceType;
@@ -17,17 +18,25 @@ import java.util.UUID;
 /**
  * Removes a script. The row goes; the chain keeps the deletion and every earlier version's event, which is
  * the same rule revocation follows for machines — evidence outlives the thing it is about.
+ *
+ * <p>The script's triggers go with it in the same transaction, and they are revoked rather than deleted: a
+ * trigger left open would still spend its rate-limit window on a run that cannot start once the script is gone,
+ * while a deleted row would erase the fact that the door ever existed. Revoked, the public route answers the
+ * clean refusal and the row stays as evidence, which is the choice trigger revocation has always made.
  */
 public final class DeleteScriptUseCase {
 
     public static final String ACTION = "script.delete";
 
     private final ScriptStore scripts;
+    private final ScriptTriggerStore triggers;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
 
-    public DeleteScriptUseCase(ScriptStore scripts, AuditRecorder audit, UnitOfWork unitOfWork) {
+    public DeleteScriptUseCase(
+            ScriptStore scripts, ScriptTriggerStore triggers, AuditRecorder audit, UnitOfWork unitOfWork) {
         this.scripts = scripts;
+        this.triggers = triggers;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
     }
@@ -45,12 +54,13 @@ public final class DeleteScriptUseCase {
         unitOfWork.run(() -> {
             deleted[0] = scripts.delete(caller.tenant(), id);
             if (deleted[0]) {
+                int closed = triggers.revokeAllForScript(caller.tenant(), id, now);
                 audit.append(AuditEvent.of(
                         caller.tenant(),
                         caller.id(),
                         ACTION,
                         AuditTargets.SCRIPT + id,
-                        AuditDetails.of("outcome", "deleted"),
+                        AuditDetails.of("outcome", "deleted", "count", closed),
                         now));
             }
         });

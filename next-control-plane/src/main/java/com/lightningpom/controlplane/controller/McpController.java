@@ -13,7 +13,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
@@ -126,8 +128,8 @@ public class McpController {
         }
     }
 
-    private java.util.List<McpProtocol.Tool> allTools() {
-        java.util.List<McpProtocol.Tool> all = new java.util.ArrayList<>(tools.tools());
+    private List<McpProtocol.Tool> allTools() {
+        List<McpProtocol.Tool> all = new ArrayList<>(tools.tools());
         all.addAll(writes.tools());
         return all;
     }

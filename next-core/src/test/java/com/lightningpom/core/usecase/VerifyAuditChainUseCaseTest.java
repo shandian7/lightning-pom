@@ -10,11 +10,18 @@ import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -81,6 +88,26 @@ class VerifyAuditChainUseCaseTest {
         assertThrows(
                 AuthorizationException.class,
                 () -> new VerifyAuditChainUseCase(new RecordingAudit(chain(1)), 2, 10).verify(nobody, TENANT));
+    }
+
+    @Test
+    void aRowRestrictedReaderCannotClaimTheWholeChainIsIntact() {
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        // A custom role that may read only some audit rows can still page a trail, but it cannot verify a
+        // hash chain whose other links it is not allowed to see.
+        scopes.put(ResourceType.AUDIT_EVENT, new ResolvedScope(false, true, Set.of()));
+        PermissionContext.set(new PermissionSnapshot(
+                RoleBasedAuthorizer.grantsOf(Role.OWNER), Set.of(), Set.of(), scopes, false, List.of()));
+        try {
+            assertThrows(
+                    AuthorizationException.class,
+                    () -> new VerifyAuditChainUseCase(new RecordingAudit(chain(3)), 2, 100).verify(owner, TENANT));
+        } finally {
+            PermissionContext.clear();
+        }
     }
 
     @Test

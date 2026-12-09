@@ -184,6 +184,21 @@ public enum Action {
      */
     MANAGE_TENANT_VARIABLES,
 
+    /**
+     * The tenant's knowledge base (AI_MCP_KB): list, ingest and delete documents. OWNER only, the same
+     * judgement the variable store carries, but its own action: a variable is injected into automation while a
+     * document is retrieved by an assistant, and a custom role written to manage one must not silently reach
+     * the other.
+     */
+    MANAGE_KB,
+
+    /**
+     * Registering, revoking and testing an MCP client token. OWNER only: the token names a tenant role and acts
+     * with it, so minting one is a membership-shaped decision. It used to share {@link
+     * #MANAGE_TENANT_VARIABLES}, which let a role written for environment variables reach that door.
+     */
+    MANAGE_MCP_CLIENTS,
+
     /** Use an enabled chat model; granted to every built-in tenant role. */
     USE_AI_CHAT,
 

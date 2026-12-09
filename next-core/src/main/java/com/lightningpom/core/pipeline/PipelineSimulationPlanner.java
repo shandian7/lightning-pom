@@ -3,6 +3,7 @@ package com.lightningpom.core.pipeline;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
 
@@ -254,12 +256,11 @@ public final class PipelineSimulationPlanner {
                             .computeIfAbsent(dependency.stageKey(), _ -> new ArrayList<>())
                             .add(stage.stageKey()));
         });
-        java.util.PriorityQueue<String> ready =
-                new java.util.PriorityQueue<>(Comparator.comparingInt(key -> stages.stream()
-                        .filter(stage -> stage.stageKey().equals(key))
-                        .findFirst()
-                        .orElseThrow()
-                        .positionIndex()));
+        PriorityQueue<String> ready = new PriorityQueue<>(Comparator.comparingInt(key -> stages.stream()
+                .filter(stage -> stage.stageKey().equals(key))
+                .findFirst()
+                .orElseThrow()
+                .positionIndex()));
         indegree.forEach((key, count) -> {
             if (count == 0) {
                 ready.add(key);
@@ -350,7 +351,7 @@ public final class PipelineSimulationPlanner {
 
     private static Set<String> ancestors(Map<String, PipelineStageSnapshot> definitions, String stageKey) {
         Set<String> result = new HashSet<>();
-        java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+        ArrayDeque<String> pending = new ArrayDeque<>();
         pending.add(stageKey);
         while (!pending.isEmpty()) {
             PipelineStageSnapshot stage = definitions.get(pending.remove());

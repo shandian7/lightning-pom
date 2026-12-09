@@ -68,6 +68,18 @@
             <artifactId>next-control-plane</artifactId>
             <scope>test</scope>
         </dependency>
+        <!--
+          Test scope, and only for reading: the row-scope caller check needs a real parse tree to know which
+          argument lands in which parameter slot. Text matching cannot do that without inventing a type
+          system, and the heuristics it invites produce exactly the false positives this gate exists to
+          avoid.
+        -->
+        <dependency>
+            <groupId>com.github.javaparser</groupId>
+            <artifactId>javaparser-core</artifactId>
+            <version>3.28.2</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
             <artifactId>next-runner</artifactId>

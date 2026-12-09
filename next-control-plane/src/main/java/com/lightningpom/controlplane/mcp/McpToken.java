@@ -4,6 +4,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.security.Role;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
@@ -84,7 +85,7 @@ public final class McpToken {
             return Base64.getUrlEncoder()
                     .withoutPadding()
                     .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.GeneralSecurityException failure) {
+        } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("HmacSHA256 is not available", failure);
         }
     }

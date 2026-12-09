@@ -19,6 +19,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.security.PrivateKey;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -103,7 +104,7 @@ final class AgentSessionLifecycle {
                 com.lightningpom.agent.exec.ExecutionPolicy.shadowing(
                         com.lightningpom.agent.exec.ExecRoots.disabled(),
                         com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
-                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+                        Clock.systemUTC().instant().plus(Duration.ofDays(30))));
     }
 
     AgentSessionLifecycle(
@@ -431,9 +432,14 @@ final class AgentSessionLifecycle {
             if (payload != null) {
                 try {
                     dispatcher.handle(payload);
-                } catch (InvalidFrameException _) {
+                } catch (InvalidFrameException dropped) {
                     // A frame we cannot read is the server's problem to report; ignore it here rather
-                    // than killing the socket from inside its own listener.
+                    // than killing the socket from inside its own listener. It is logged because a
+                    // silently dropped frame is otherwise invisible on this side: an unknown nested enum
+                    // value from a newer minor arrives exactly here, and the operator needs the sentence.
+                    LOG.log(
+                            System.Logger.Level.WARNING,
+                            "dropped an unreadable frame and kept the session: " + dropped.getMessage());
                 }
             }
             webSocket.request(1);

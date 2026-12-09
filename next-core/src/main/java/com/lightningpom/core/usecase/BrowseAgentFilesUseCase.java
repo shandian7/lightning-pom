@@ -8,6 +8,7 @@ import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.port.FileBrowseGateway;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.protocol.FileEntry;
 import java.util.List;
@@ -47,6 +48,7 @@ public final class BrowseAgentFilesUseCase {
 
     private AgentRecord agent(Principal caller, TenantId tenant, AgentId agentId) {
         RoleBasedAuthorizer.require(caller, ACTION, tenant);
+        RoleBasedAuthorizer.requireRow(caller, ACTION, ResourceType.AGENT, tenant, agentId.value(), null);
         return agents.findById(tenant, agentId)
                 .orElseThrow(() -> new AgentNotFoundException("no such agent in this tenant"));
     }

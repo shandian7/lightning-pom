@@ -71,9 +71,12 @@ import com.lightningpom.protocol.SwarmServiceUpsertRequest;
 import com.lightningpom.session.DecodedFrame;
 import com.lightningpom.session.FrameCodec;
 import java.security.PrivateKey;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -81,9 +84,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Decodes one inbound frame and routes it to the responsibility that owns its answer: the handshake to the
@@ -116,8 +121,7 @@ final class AgentFrameDispatcher {
     private final ExecutionPolicy policy;
     private final ExecutorService commands = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("agent-command-", 0).factory());
-    private final java.util.concurrent.Semaphore commandPermits =
-            new java.util.concurrent.Semaphore(configuredMaxConcurrentCommands());
+    private final Semaphore commandPermits = new Semaphore(configuredMaxConcurrentCommands());
     private final AgentDockerWorker docker;
     private final AgentSwarmWorker swarm;
     private final AgentBuildWorker build;
@@ -168,7 +172,7 @@ final class AgentFrameDispatcher {
                 ExecutionPolicy.shadowing(
                         com.lightningpom.agent.exec.ExecRoots.disabled(),
                         com.lightningpom.agent.exec.ExecutionEnvironment.baseline(),
-                        java.time.Clock.systemUTC().instant().plus(java.time.Duration.ofDays(30))));
+                        Clock.systemUTC().instant().plus(Duration.ofDays(30))));
     }
 
     AgentFrameDispatcher(
@@ -189,7 +193,7 @@ final class AgentFrameDispatcher {
         this.sender = sender;
         this.acknowledgement = acknowledgement;
         this.rejection = rejection;
-        this.policy = java.util.Objects.requireNonNull(policy, "policy");
+        this.policy = Objects.requireNonNull(policy, "policy");
         this.runner = new CommandRunner(CommandRunner.DEFAULT_MAX_OUTPUT_BYTES, policy);
         this.docker = new AgentDockerWorker(docker, commands, sender);
         this.swarm = new AgentSwarmWorker(swarm, commands, sender);
@@ -345,7 +349,11 @@ final class AgentFrameDispatcher {
             case ERROR -> rejection.accept("control plane rejected the session: " + payload);
             case STAGE_ACTIVITY_ACK -> activityAck(codec.body(frame, StageActivityAck.class));
             default -> {
-                // Unknown to the agent; ignore.
+                // Unknown to the agent; ignore. Logged at debug so a newer peer's frame leaves a trace
+                // without turning a benign append-only skip into an operator-facing warning.
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        () -> "ignoring an unknown frame type " + frame.type().code());
             }
         }
     }
@@ -460,7 +468,7 @@ final class AgentFrameDispatcher {
         runCommand(spec.commandId(), () -> runner.run(spec, output -> sender.send(MsgType.COMMAND_OUTPUT, output)));
     }
 
-    private void runCommand(String commandId, java.util.function.Supplier<CommandResult> execution) {
+    private void runCommand(String commandId, Supplier<CommandResult> execution) {
         if (!commandPermits.tryAcquire()) {
             // The ceiling is this machine's own setting, never the control plane's. A refusal is an answer:
             // the run row says the machine was at capacity instead of waiting out its deadline.

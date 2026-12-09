@@ -4,9 +4,11 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.build.BuildHook;
 import com.lightningpom.core.build.BuildHookStore;
+import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -28,6 +30,15 @@ public class JdbcBuildHookStore implements BuildHookStore {
             + " VALUES (?, ?, ?, ?, ?, ?)";
 
     private static final String DELETE = "DELETE FROM build_hook WHERE tenant_id = ? AND config_id = ?";
+
+    private static final String INSERT_REQUEST = "INSERT INTO build_hook_request"
+            + " (tenant_id, config_id, idempotency_key, timestamp_epoch_millis, body_sha256,"
+            + " created_at_epoch_millis) VALUES (?, ?, ?, ?, ?, ?)";
+
+    private static final String DELETE_REQUEST =
+            "DELETE FROM build_hook_request WHERE tenant_id = ? AND config_id = ? AND idempotency_key = ?";
+
+    private static final String CLEANUP_REQUESTS = "DELETE FROM build_hook_request WHERE created_at_epoch_millis < ?";
 
     private final JdbcTemplate jdbc;
 
@@ -91,5 +102,44 @@ public class JdbcBuildHookStore implements BuildHookStore {
     @Override
     public boolean delete(TenantId tenant, UUID configId) {
         return jdbc.update(DELETE, tenant.toString(), configId.toString()) > 0;
+    }
+
+    @Override
+    public boolean reserveRequest(
+            TenantId tenant,
+            UUID configId,
+            String idempotencyKey,
+            long timestampSeconds,
+            String bodySha256,
+            Instant now) {
+        try {
+            jdbc.update(
+                    INSERT_REQUEST,
+                    tenant.toString(),
+                    configId.toString(),
+                    idempotencyKey,
+                    timestampSeconds * 1_000,
+                    bodySha256,
+                    now.toEpochMilli());
+            return true;
+        } catch (DataAccessException duplicate) {
+            // The same delivery presented twice: the primary key refused the second row, which is the
+            // answer - this caller did not claim it. Recognised through ConstraintViolations because SQLite
+            // reports this as an uncategorized failure rather than Spring's DuplicateKeyException.
+            if (ConstraintViolations.isUniqueViolation(duplicate)) {
+                return false;
+            }
+            throw duplicate;
+        }
+    }
+
+    @Override
+    public void releaseRequest(TenantId tenant, UUID configId, String idempotencyKey) {
+        jdbc.update(DELETE_REQUEST, tenant.toString(), configId.toString(), idempotencyKey);
+    }
+
+    @Override
+    public int cleanupRequests(Instant before) {
+        return jdbc.update(CLEANUP_REQUESTS, before.toEpochMilli());
     }
 }

@@ -1,7 +1,9 @@
 package com.lightningpom.core.terminal;
 
+import com.lightningpom.core.TenantId;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The one-time ticket a terminal WebSocket presents.
@@ -15,4 +17,23 @@ public interface TerminalTicketStore {
     void create(TerminalTicket ticket);
 
     Optional<TerminalTicket> consume(String tokenDigest, Instant now);
+
+    /**
+     * How many unconsumed, unexpired tickets one account holds in this tenant.
+     *
+     * <p>The issuing use case caps outstanding tickets with this number instead of the instance-local terminal
+     * registry, so the limit holds across control-plane instances: a browser that opens one tab per request
+     * cannot leave an unbounded pile of live digests behind. The default reports nothing, which keeps the
+     * in-memory doubles of tests that predate the cap working; the JDBC store is the production answer.
+     */
+    default long liveCount(TenantId tenant, String userId, Instant now) {
+        return 0;
+    }
+
+    /**
+     * Drops every unconsumed ticket for one asset. The WebSocket handshake re-checks that the asset still
+     * exists before opening a shell, so an orphan ticket cannot become a session, but leaving the rows behind
+     * keeps a deleted asset's digests live until their own expiry. The asset's delete clears them with the row.
+     */
+    default void deleteForAsset(TenantId tenant, UUID assetId) {}
 }

@@ -21,6 +21,8 @@ import com.lightningpom.core.security.ResolvedScope;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.support.NoTransactionUnitOfWork;
 import com.lightningpom.core.terminal.TerminalSessionCloser;
+import com.lightningpom.core.terminal.TerminalTicket;
+import com.lightningpom.core.terminal.TerminalTicketStore;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,6 +50,7 @@ class DeleteAssetWithTerminalsUseCaseTest {
     private final List<String> events = new ArrayList<>();
     private final Assets assets = new Assets(events);
     private final Terminals terminals = new Terminals(events);
+    private final Tickets tickets = new Tickets(events);
 
     @Test
     void theRowGoesFirstAndTheShellsFollowIt() {
@@ -56,7 +59,10 @@ class DeleteAssetWithTerminalsUseCaseTest {
 
         useCase.delete(OWNER, assetId, NOW);
 
-        assertEquals(List.of("delete", "close"), events, "the shell is closed after the row is gone");
+        assertEquals(
+                List.of("delete", "tickets", "close"),
+                events,
+                "the tickets go with the row, before the shells are closed");
         assertEquals(TENANT, terminals.tenant, "the tenant is the caller's own, not one read out of a row");
         assertEquals(assetId, terminals.assetId);
         assertEquals(DeleteAssetWithTerminalsUseCase.CLOSE_REASON, terminals.reason);
@@ -78,7 +84,7 @@ class DeleteAssetWithTerminalsUseCaseTest {
 
     private DeleteAssetWithTerminalsUseCase useCase() {
         return new DeleteAssetWithTerminalsUseCase(
-                new DeleteAssetUseCase(assets, new Audit(), NoTransactionUnitOfWork.INSTANCE), terminals);
+                new DeleteAssetUseCase(assets, new Audit(), NoTransactionUnitOfWork.INSTANCE), terminals, tickets);
     }
 
     private static final class Assets implements AssetStore {
@@ -175,6 +181,29 @@ class DeleteAssetWithTerminalsUseCaseTest {
         @Override
         public List<AuditChainEntry> chainBefore(TenantId tenant, long seq, int limit) {
             return List.of();
+        }
+    }
+
+    private static final class Tickets implements TerminalTicketStore {
+        private final List<String> events;
+
+        Tickets(List<String> events) {
+            this.events = events;
+        }
+
+        @Override
+        public void create(TerminalTicket ticket) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.Optional<TerminalTicket> consume(String tokenDigest, Instant now) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void deleteForAsset(TenantId tenant, UUID assetId) {
+            events.add("tickets");
         }
     }
 }

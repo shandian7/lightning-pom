@@ -39,12 +39,21 @@ public final class JdbcAgentSessionTaskStore implements AgentSessionTaskStore {
     private static final String CLAIM = "UPDATE agent_session_task SET state = 'LEASED', lease_until_epoch_millis = ?"
             + " WHERE id = ? AND state = 'PENDING' AND due_at_epoch_millis <= ?";
 
+    private static final String RENEW_LEASE = "UPDATE agent_session_task SET lease_until_epoch_millis = ?"
+            + " WHERE id = ? AND target_instance_id = ? AND state = 'LEASED'";
+
     private static final String SUCCEED = "UPDATE agent_session_task SET state = 'SUCCEEDED',"
             + " result_ciphertext = ?, result_key_version = ?, finished_at_epoch_millis = ?"
             + " WHERE id = ? AND target_instance_id = ? AND state = 'LEASED'";
 
     private static final String FAIL = "UPDATE agent_session_task SET state = 'FAILED', failure_kind = ?,"
             + " finished_at_epoch_millis = ? WHERE id = ? AND target_instance_id = ? AND state = 'LEASED'";
+
+    // The refusal form: the machine's own answer (code/field/reason) rides in the result columns so the
+    // origin can rebuild the same exception the local path throws instead of recording a timeout.
+    private static final String FAIL_WITH_DETAIL = "UPDATE agent_session_task SET state = 'FAILED',"
+            + " failure_kind = ?, result_ciphertext = ?, result_key_version = ?, finished_at_epoch_millis = ?"
+            + " WHERE id = ? AND target_instance_id = ? AND state = 'LEASED'";
 
     private static final String CANCEL = "UPDATE agent_session_task SET state = 'CANCELLED',"
             + " finished_at_epoch_millis = ? WHERE id = ? AND state = 'PENDING'";
@@ -108,6 +117,11 @@ public final class JdbcAgentSessionTaskStore implements AgentSessionTaskStore {
     }
 
     @Override
+    public boolean renewLease(UUID id, String ownerInstanceId, Instant leaseUntil) {
+        return jdbc.update(RENEW_LEASE, leaseUntil.toEpochMilli(), id.toString(), ownerInstanceId) == 1;
+    }
+
+    @Override
     public boolean succeed(UUID id, String ownerInstanceId, SealedSecret result, Instant finishedAt) {
         return jdbc.update(
                         SUCCEED,
@@ -122,6 +136,22 @@ public final class JdbcAgentSessionTaskStore implements AgentSessionTaskStore {
     @Override
     public boolean fail(UUID id, String ownerInstanceId, FailureKind failure, Instant finishedAt) {
         return jdbc.update(FAIL, failure.name(), finishedAt.toEpochMilli(), id.toString(), ownerInstanceId) == 1;
+    }
+
+    @Override
+    public boolean fail(UUID id, String ownerInstanceId, FailureKind failure, SealedSecret detail, Instant finishedAt) {
+        if (detail == null) {
+            return fail(id, ownerInstanceId, failure, finishedAt);
+        }
+        return jdbc.update(
+                        FAIL_WITH_DETAIL,
+                        failure.name(),
+                        detail.ciphertext(),
+                        detail.keyVersion(),
+                        finishedAt.toEpochMilli(),
+                        id.toString(),
+                        ownerInstanceId)
+                == 1;
     }
 
     @Override

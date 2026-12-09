@@ -7,6 +7,7 @@ import com.lightningpom.infra.jdbc.DatabaseVendor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,7 +75,7 @@ public class JdbcPipelineDefinitionRevisionStore implements PipelineDefinitionRe
     public List<PipelineDefinitionRevision> revisions(
             UUID tenantId, UUID definitionId, Long beforeVersion, int limit, long offset) {
         String sql = SELECT_REVISIONS;
-        List<Object> args = new java.util.ArrayList<>();
+        List<Object> args = new ArrayList<>();
         args.add(tenantId.toString());
         args.add(definitionId.toString());
         if (beforeVersion != null) {
@@ -90,7 +91,7 @@ public class JdbcPipelineDefinitionRevisionStore implements PipelineDefinitionRe
     @Override
     public int count(UUID tenantId, UUID definitionId, Long beforeVersion) {
         String sql = SELECT_COUNT_REVISIONS;
-        List<Object> args = new java.util.ArrayList<>();
+        List<Object> args = new ArrayList<>();
         args.add(tenantId.toString());
         args.add(definitionId.toString());
         if (beforeVersion != null) {

@@ -9,8 +9,14 @@ import com.lightningpom.core.build.BuildHookCipher;
 import com.lightningpom.core.build.BuildHookSignature;
 import com.lightningpom.core.build.BuildHookStore;
 import com.lightningpom.core.build.BuildRun;
+import com.lightningpom.core.identity.TenantStatus;
+import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -42,6 +48,7 @@ public class BuildHookReceiverController {
     private final BuildHookStore hooks;
     private final BuildHookCipher cipher;
     private final StartBuildRunUseCase start;
+    private final TenantStore tenants;
     private final Clock clock;
 
     public BuildHookReceiverController(
@@ -49,11 +56,13 @@ public class BuildHookReceiverController {
             BuildHookStore hooks,
             BuildHookCipher cipher,
             StartBuildRunUseCase start,
+            TenantStore tenants,
             Clock clock) {
         this.configs = configs;
         this.hooks = hooks;
         this.cipher = cipher;
         this.start = start;
+        this.tenants = tenants;
         this.clock = clock;
     }
 
@@ -62,6 +71,7 @@ public class BuildHookReceiverController {
             @PathVariable String configId,
             @RequestHeader(value = "X-LightningPom-Timestamp", required = false) String timestamp,
             @RequestHeader(value = "X-LightningPom-Signature", required = false) String signature,
+            @RequestHeader(value = "X-LightningPom-Event-Id", required = false) String eventId,
             @RequestBody(required = false) String body) {
         Optional<UUID> id = uuid(configId);
         if (id.isEmpty()) {
@@ -82,8 +92,51 @@ public class BuildHookReceiverController {
                     .body(new ErrorView(rejected.getMessage(), "BUILD_HOOK_REJECTED"));
         }
         TenantId tenant = config.tenant();
-        BuildRun run = start.startFromHook(tenant, config.id(), clock.instant());
+        // A suspended tenant's anonymous doors close with the rest of it. The answer is the same 404 an
+        // unknown address gives, so a caller cannot learn that a hook exists behind a paused tenant.
+        if (tenants.statusOf(tenant) == TenantStatus.SUSPENDED) {
+            return notFound();
+        }
+        // The signature proves who sent this, not that they sent it once. The claim below is what makes a
+        // replay inside the five-minute window lose instead of starting a second build.
+        String idempotencyKey = idempotencyKey(config.id(), eventId, timestamp, body);
+        if (!hooks.reserveRequest(
+                tenant, config.id(), idempotencyKey, Long.parseLong(timestamp.trim()), sha256(body), clock.instant())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ErrorView(
+                            "this delivery was already accepted; the same event does not build twice",
+                            "BUILD_HOOK_REPLAYED"));
+        }
+        BuildRun run;
+        try {
+            run = start.startFromHook(tenant, config.id(), clock.instant());
+        } catch (RuntimeException notStarted) {
+            // Nothing was built, so the claim must go back: the sender's retry is the first attempt, not a
+            // replay, and refusing it would lose the build entirely.
+            hooks.releaseRequest(tenant, config.id(), idempotencyKey);
+            throw notStarted;
+        }
         return ResponseEntity.accepted().body(new HookAccepted(run.id()));
+    }
+
+    /**
+     * The delivery's own identity. A sender that names its event gets that name; one that does not is
+     * identified by the signed timestamp and the body digest, which together are what the signature covers.
+     * Hashing the pair with the configuration keeps one configuration's keys from colliding with another's.
+     */
+    private static String idempotencyKey(UUID configId, String eventId, String timestamp, String body) {
+        String eventKey = eventId == null || eventId.isBlank() ? timestamp.trim() + ":" + sha256(body) : eventId.trim();
+        return "hook:" + sha256(configId + ":" + eventKey);
+    }
+
+    private static String sha256(String body) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest((body == null ? "" : body).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException absent) {
+            throw new IllegalStateException("SHA-256 is not available in this JVM", absent);
+        }
     }
 
     private static Optional<UUID> uuid(String value) {

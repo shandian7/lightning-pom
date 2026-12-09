@@ -19,6 +19,12 @@ public interface AlertDeliveryStore {
 
     void update(AlertDelivery delivery);
 
+    /** Requeues a dead delivery only while it is still dead; a concurrent send wins and this returns false. */
+    default boolean resend(AlertDelivery delivery) {
+        update(delivery);
+        return true;
+    }
+
     PageResult<AlertDelivery> page(TenantId tenant, PageRequest request);
 
     /** Delivery counts per status, in one tenant-scoped aggregate row. */

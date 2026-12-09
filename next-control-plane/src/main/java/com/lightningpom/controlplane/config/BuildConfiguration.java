@@ -238,15 +238,16 @@ public class BuildConfiguration {
             BuildReleaseFileStore files,
             BuildReleaseRollbackStore rollbacks,
             ReleaseBackupStore backups,
+            BuildConfigStore configs,
             AuditRecorder audit,
             UnitOfWork unitOfWork) {
-        return new RollbackBuildReleaseUseCase(releases, files, rollbacks, backups, audit, unitOfWork);
+        return new RollbackBuildReleaseUseCase(releases, files, rollbacks, backups, configs, audit, unitOfWork);
     }
 
     @Bean
     CancelBuildReleaseUseCase cancelBuildReleaseUseCase(
-            BuildReleaseStore releases, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new CancelBuildReleaseUseCase(releases, audit, unitOfWork);
+            BuildReleaseStore releases, BuildConfigStore configs, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new CancelBuildReleaseUseCase(releases, configs, audit, unitOfWork);
     }
 
     @Bean
@@ -275,8 +276,12 @@ public class BuildConfiguration {
             GitRepositoryCipher cipher,
             BuildRunStore runs,
             BuildGateway gateway,
-            Clock clock) {
-        return new BuildCronScheduler(configs, schedules, start, repositories, cipher, runs, gateway, clock);
+            com.lightningpom.core.identity.TenantStore tenants,
+            com.lightningpom.core.build.BuildHookStore hooks,
+            Clock clock,
+            com.lightningpom.controlplane.observation.ControlPlaneMetrics metrics) {
+        return new BuildCronScheduler(
+                configs, schedules, start, repositories, cipher, runs, gateway, tenants, hooks, clock, metrics);
     }
 
     @Bean

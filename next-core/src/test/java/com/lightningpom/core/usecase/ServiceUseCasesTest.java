@@ -19,6 +19,8 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.ServiceGateway;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.script.Script;
+import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResolvedScope;
@@ -73,11 +75,12 @@ class ServiceUseCasesTest {
     private final Gateway gateway = new Gateway();
     private final RecordingAudit audit = new RecordingAudit();
     private final DirectUnitOfWork unitOfWork = new DirectUnitOfWork();
+    private final ScriptStore scripts = new EmptyScripts();
 
     private final CreateServiceUseCase create =
-            new CreateServiceUseCase(definitions, new FakeCipher(), agents, gateway, audit, unitOfWork);
+            new CreateServiceUseCase(definitions, new FakeCipher(), agents, gateway, audit, unitOfWork, scripts);
     private final UpdateServiceUseCase update =
-            new UpdateServiceUseCase(definitions, new FakeCipher(), agents, gateway, audit, unitOfWork);
+            new UpdateServiceUseCase(definitions, new FakeCipher(), agents, gateway, audit, unitOfWork, scripts);
     private final DeleteServiceUseCase delete =
             new DeleteServiceUseCase(definitions, runtimes, agents, gateway, audit, unitOfWork);
     private final StartServiceUseCase start =
@@ -500,13 +503,19 @@ class ServiceUseCasesTest {
 
     @Test
     void aFailedTransactionLeavesNoDefinitionRowBehind() {
-        CreateServiceUseCase broken =
-                new CreateServiceUseCase(definitions, new FakeCipher(), agents, gateway, audit, new UnitOfWork() {
+        CreateServiceUseCase broken = new CreateServiceUseCase(
+                definitions,
+                new FakeCipher(),
+                agents,
+                gateway,
+                audit,
+                new UnitOfWork() {
                     @Override
                     public <T> T run(Supplier<T> work) {
                         throw new IllegalStateException("the database is gone");
                     }
-                });
+                },
+                scripts);
 
         assertThrows(IllegalStateException.class, () -> broken.create(OWNER, TENANT, jarDraft("web"), NOW));
         assertEquals(0, definitions.rows.size());
@@ -541,6 +550,27 @@ class ServiceUseCasesTest {
                 false,
                 10L * 1024 * 1024,
                 5);
+    }
+
+    @Test
+    void aScriptIdFromOutsideTheTenantIsRefusedOnWrite() {
+        ServiceDraft foreign = new ServiceDraft(
+                AGENT_ID,
+                "web",
+                ServiceRunMode.JAR,
+                "com.acme.Main",
+                null,
+                null,
+                null,
+                UUID.randomUUID(),
+                "/srv/app",
+                Map.of(),
+                ServiceRestartPolicy.ON_FAILURE,
+                false,
+                10L * 1024 * 1024,
+                5);
+        assertThrows(IllegalArgumentException.class, () -> create.create(OWNER, TENANT, foreign, NOW));
+        assertEquals(0, definitions.rows.size());
     }
 
     private static ServiceDraft fileDraft(String name) {
@@ -825,6 +855,44 @@ class ServiceUseCasesTest {
         @Override
         public <T> T run(Supplier<T> work) {
             return work.get();
+        }
+    }
+
+    /** Service fixtures carry no script id, so the tenant check never resolves one here. */
+    static final class EmptyScripts implements ScriptStore {
+        @Override
+        public PageResult<Script> page(
+                TenantId tenant,
+                com.lightningpom.core.security.ResolvedScope scope,
+                String callerId,
+                String query,
+                PageRequest request) {
+            return PageResult.empty(request);
+        }
+
+        @Override
+        public Optional<Script> find(TenantId tenant, UUID id) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Script> findByName(TenantId tenant, String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void create(Script script) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean update(Script script, Instant expectedUpdatedAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean delete(TenantId tenant, UUID id) {
+            throw new UnsupportedOperationException();
         }
     }
 }

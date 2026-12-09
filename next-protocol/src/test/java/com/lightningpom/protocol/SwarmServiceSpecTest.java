@@ -19,6 +19,13 @@ import org.junit.jupiter.api.Test;
 class SwarmServiceSpecTest {
 
     private static SwarmServiceSpec spec() {
+        return spec(
+                List.of("TZ=UTC"),
+                List.of(new SwarmServiceSpec.Volume(
+                        "/srv/web", "/data", SwarmServiceSpec.Volume.MountType.BIND, true)));
+    }
+
+    private static SwarmServiceSpec spec(List<String> env, List<SwarmServiceSpec.Volume> volumes) {
         return new SwarmServiceSpec(
                 "web",
                 SwarmServiceSpec.SwarmServiceMode.REPLICATED,
@@ -27,8 +34,8 @@ class SwarmServiceSpecTest {
                 null,
                 List.of("--http-port=80"),
                 List.of("/bin/sh"),
-                List.of("TZ=UTC"),
-                List.of(new SwarmServiceSpec.Volume("/srv/web", "/data", SwarmServiceSpec.Volume.MountType.BIND, true)),
+                env,
+                volumes,
                 new SwarmServiceSpec.Resources(
                         new SwarmServiceSpec.ResourceSpec(500_000_000L, 256L * 1024 * 1024),
                         new SwarmServiceSpec.ResourceSpec(100_000_000L, 64L * 1024 * 1024)),
@@ -269,6 +276,42 @@ class SwarmServiceSpecTest {
         assertThrows(IllegalArgumentException.class, () -> new SwarmServiceUpsertRequest("r1", "svc-1", null, spec()));
         assertThrows(IllegalArgumentException.class, () -> new SwarmServiceUpsertRequest("r1", "svc-1", -1L, spec()));
         assertThrows(IllegalArgumentException.class, () -> new SwarmServiceUpsertRequest("r1", "../svc", 1L, spec()));
+    }
+
+    @Test
+    void envAnswersToTheSamePolicyAsEveryOtherEnvironment() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> spec(List.of("LIGHTNINGPOM_SERVER=x"), List.of()),
+                "the platform's own prefix is not a peer's to set");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> spec(List.of("not a name=x"), List.of()),
+                "an environment name is a shell-safe name");
+        assertEquals(
+                List.of("A=1", "BARE"),
+                spec(List.of("A=1", "BARE"), List.of()).env(),
+                "a legal list, including a bare name the engine fills, is handed back unchanged");
+    }
+
+    @Test
+    void aBindSourceIsAnAbsoluteHostPath() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> spec(
+                        List.of("TZ=UTC"),
+                        List.of(new SwarmServiceSpec.Volume(
+                                "srv/web", "/data", SwarmServiceSpec.Volume.MountType.BIND, false))),
+                "a relative bind is resolved against the daemon's working directory, which differs per host");
+        assertEquals(
+                1,
+                spec(
+                                List.of("TZ=UTC"),
+                                List.of(new SwarmServiceSpec.Volume(
+                                        "/srv/web", "/data", SwarmServiceSpec.Volume.MountType.BIND, false)))
+                        .volumes()
+                        .size(),
+                "an absolute bind source is accepted");
     }
 
     @Test

@@ -19,6 +19,7 @@ import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import com.lightningpom.protocol.AgentUpgradeApplyAck;
 import com.lightningpom.protocol.AgentUpgradeOfferAck;
@@ -83,6 +84,13 @@ public final class AgentUpgradeStartUseCase {
         TenantId recordTenant = record.tenant();
         if (recordTenant.equals(tenant)) {
             RoleBasedAuthorizer.require(caller, ACTION, recordTenant);
+            RoleBasedAuthorizer.requireRow(
+                    caller,
+                    ACTION,
+                    ResourceType.AGENT,
+                    recordTenant,
+                    record.agentId().value(),
+                    null);
         }
         if (record.status() != AgentUpgradeStatus.PRECHECKED) {
             throw new IllegalStateException("this upgrade is " + record.status() + ", not PRECHECKED");
@@ -178,10 +186,14 @@ public final class AgentUpgradeStartUseCase {
         try {
             applied = gateway.apply(agent, upgradeId);
         } catch (RuntimeException failed) {
+            // The row is already STAGED here. Re-read it before recording the failure: the attempt
+            // snapshot is still PRECHECKED, and transitioning from that expected state would miss and
+            // leave the ledger stuck in STAGED forever.
+            AgentUpgradeRecord current = upgrades.find(recordTenant, upgradeId).orElse(record);
             fail(
                     caller,
                     recordTenant,
-                    record,
+                    current,
                     upgradeId,
                     "the agent could not be applied: " + failed.getMessage(),
                     now);

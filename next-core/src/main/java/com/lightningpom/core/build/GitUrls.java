@@ -71,6 +71,15 @@ public final class GitUrls {
             // its case too, and for the same reason the scp form keeps it: SSH names are case-sensitive, so
             // Git@ and git@ are two different login identities and lower-casing one of them silently points
             // the clone at an account that may not exist.
+            //
+            // A colon in the user info is the one shape that is a credential rather than a login:
+            // ssh://user:password@host/path would otherwise be stored on the row, copied into the audit
+            // detail and handed to the runner as the clone address. The repository row is the only place a
+            // secret may live, so this spelling is refused like the https userinfo form.
+            if (authority.substring(0, at).contains(":")) {
+                throw new IllegalArgumentException(
+                        "a repository url does not carry credentials - record them on the repository row instead");
+            }
             host = authority.substring(at + 1);
         }
         if (host.isEmpty() || host.contains(":") && !host.matches(".+:\\d{1,5}")) {

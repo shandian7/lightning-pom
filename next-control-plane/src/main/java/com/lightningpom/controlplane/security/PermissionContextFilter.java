@@ -27,11 +27,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>Suspended tenants are refused here (403 TENANT_SUSPENDED) except on the narrow recovery routes, and
  * suspension also ends what is already open: {@code SetTenantStatusUseCase} closes the tenant's terminal
- * websockets, its agent command sockets and every operator session row in the same move. Execution points
- * that sit outside this filter are checked against the status too - the build/release runners and the
- * pipeline cron scheduler refuse to start new work for a suspended tenant, so a suspend cannot be bypassed
- * by a request that only those paths serve. The remaining long-lived surfaces (AI SSE streams included) end
- * at their own client disconnect or idle timeout, and each of their requests passes this filter first.
+ * websockets, its agent command sockets and every operator session row in the same move. The refusal covers
+ * the platform-administration routes too: being a platform administrator is an account flag, not permission
+ * to keep operating a tenant whose lifecycle an operator has paused. Execution points that sit outside this
+ * filter are checked against the status too - the build/release runners and the pipeline cron scheduler refuse
+ * to start new work for a suspended tenant, so a suspend cannot be bypassed by a request that only those paths
+ * serve. The remaining long-lived surfaces (AI SSE streams included) end at their own client disconnect or
+ * idle timeout, and each of their requests passes this filter first.
  */
 public final class PermissionContextFilter extends OncePerRequestFilter {
 
@@ -50,7 +52,7 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
         PermissionSnapshot snapshot = null;
         if (authentication != null && authentication.getPrincipal() instanceof Principal caller) {
             snapshot = resolver.resolve(caller.tenant(), caller.userId().toString());
-            if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED && !snapshot.platformAdmin()) {
+            if (tenants.statusOf(caller.tenant()) == TenantStatus.SUSPENDED) {
                 if (!isRecoveryRoute(request)) {
                     ErrorContractHandlers.writeTenantSuspended(response);
                     return;
@@ -67,8 +69,10 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
                     // with the caller's legacy tenant grants instead of replacing the whole snapshot with null.
                     snapshot = RolePolicy.legacySnapshot(caller, true);
                 } else {
-                    // No dynamic grant: the unbound ScopedValue is exactly the legacy fallback the use cases read.
-                    snapshot = null;
+                    // No dynamic grant: the migration-window shape. It is still an explicit binding - a
+                    // deliberate legacy grant computed from the caller - never an absent context that the
+                    // authorizer would silently treat as whole-tenant.
+                    snapshot = RolePolicy.legacySnapshot(caller, false);
                 }
             }
         }
@@ -91,6 +95,11 @@ public final class PermissionContextFilter extends OncePerRequestFilter {
         }
     }
 
+    /**
+     * The only routes a suspended tenant may still reach: the caller can learn their session, list tenants,
+     * switch into an ACTIVE one, refresh CSRF and sign out. Everything else, platform administration included,
+     * answers 403 until the tenant is resumed.
+     */
     private static boolean isRecoveryRoute(HttpServletRequest request) {
         String method = request.getMethod();
         String path = request.getRequestURI();

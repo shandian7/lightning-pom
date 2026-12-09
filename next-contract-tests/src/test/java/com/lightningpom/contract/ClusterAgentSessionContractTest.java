@@ -25,6 +25,7 @@ import com.lightningpom.core.port.AgentSessionRegistry.Route;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.CommandGateway;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.AbortCommandUseCase;
@@ -159,8 +160,13 @@ class ClusterAgentSessionContractTest {
                             SleepingCommand.class.getName(),
                             "30"),
                     120_000);
+            // Dispatch blocks until the remote command finishes, so this test hands it to a pool thread; the
+            // global test extension binds the permit on the test thread only, and a ScopedValue does not cross
+            // a thread boundary. The named permit is how the background shape states that dependency, exactly
+            // as the standalone counterpart does.
             CompletableFuture<CommandResult> running =
-                    CompletableFuture.supplyAsync(() -> dispatch(ownerB, identity, slow));
+                    CompletableFuture.supplyAsync(() -> PermissionContext.legacyEntry(
+                            "contract.clusterAgentSession.abortDispatch", () -> dispatch(ownerB, identity, slow)));
             await().atMost(Duration.ofSeconds(20))
                     .alias("the command starts on the socket owner")
                     .until(() -> agent.heartbeat(2_000L).runningCommands().contains(commandId));

@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
@@ -13,12 +14,22 @@ import com.lightningpom.core.mcp.McpClient;
 import com.lightningpom.core.mcp.McpClientStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
+import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.AuthorizationException;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RoleEscalationException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,6 +79,72 @@ class McpClientServiceTest {
                 service.test(owner, registration.client().id());
         assertFalse(result.ok());
         assertEquals("revoked", result.reason());
+    }
+
+    /**
+     * The management action is deliberately not the same grant as OWNER: a custom role can carry it while
+     * remaining far below OWNER. The MCP register door must not turn that into an OWNER token.
+     */
+    @Test
+    void aCustomRoleCannotMintATokenAboveItsOwnGrant() {
+        McpClientService service = service(new FakeStore());
+        PermissionSnapshot limited = managerButNotOwner();
+        Principal caller = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER));
+
+        assertThrows(
+                RoleEscalationException.class,
+                () -> PermissionContext.callWith(
+                        limited, () -> service.register(caller, "Cursor", "escalate", Role.OWNER)));
+    }
+
+    @Test
+    void aCustomRoleCanStillMintATokenItActuallyHolds() {
+        FakeStore store = new FakeStore();
+        McpClientService service = service(store);
+        PermissionSnapshot limited = managerButNotOwner();
+        Principal caller = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER));
+
+        McpClientService.Registration registration =
+                PermissionContext.callWith(limited, () -> service.register(caller, "Cursor", "read", Role.OBSERVER));
+
+        assertEquals("OBSERVER", registration.client().role());
+        assertEquals(1, store.rows.size());
+    }
+
+    private static PermissionSnapshot managerButNotOwner() {
+        Set<Action> actions = new LinkedHashSet<>(RoleBasedAuthorizer.grantsOf(Role.OBSERVER));
+        actions.add(Action.MANAGE_MCP_CLIENTS);
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        return new PermissionSnapshot(actions, Set.of(), Set.of(), scopes, false, List.of());
+    }
+
+    /**
+     * The variable store and the MCP registry are separate grants: a role written to manage environment
+     * variables answers 403 on every MCP management route instead of reaching the token door.
+     */
+    @Test
+    void aVariablesManagerCannotOpenTheMcpDoor() {
+        McpClientService service = service(new FakeStore());
+        Set<Action> actions = new LinkedHashSet<>(RoleBasedAuthorizer.grantsOf(Role.OBSERVER));
+        actions.add(Action.MANAGE_TENANT_VARIABLES);
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        PermissionSnapshot variablesOnly =
+                new PermissionSnapshot(actions, Set.of(), Set.of(), scopes, false, List.of());
+        Principal caller = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER));
+
+        assertThrows(
+                AuthorizationException.class,
+                () -> PermissionContext.callWith(
+                        variablesOnly, () -> service.register(caller, "Cursor", "variables", Role.OBSERVER)));
+        assertThrows(
+                AuthorizationException.class,
+                () -> PermissionContext.callWith(variablesOnly, () -> service.page(caller, PageRequest.of(1, 20))));
     }
 
     private static McpClientService service(FakeStore store) {

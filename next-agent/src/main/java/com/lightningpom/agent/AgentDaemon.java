@@ -18,6 +18,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Executors;
@@ -60,7 +61,7 @@ public final class AgentDaemon {
         // a bad combination (enforce with no root, or a lapsed shadow deadline) stops the agent at boot rather
         // than turning every command into a surprise refusal.
         com.lightningpom.agent.exec.ExecutionPolicy executionPolicy =
-                settings.resolvedExecutionPolicy(java.time.Clock.systemUTC().instant());
+                settings.resolvedExecutionPolicy(Clock.systemUTC().instant());
 
         try (docker;
                 AgentSessionClient client = new AgentSessionClient(

@@ -468,6 +468,22 @@ body {
   display: none;
 }
 
+/* The icon tier puts every destination on one vertical axis. rc-menu centres a collapsed item with its own
+   inline padding, but that rule only outranks the wide rail's 10px padding for the items inside a group
+   (0,4,0 against 0,3,0) - the standalone Home entry kept the 10px and sat a few pixels right of the rest.
+   Centring the flex row instead of arguing about padding lands every icon on its item box's centre line,
+   whatever the menu tokens are. */
+.lp-rail--compact .lp-nav .ant-menu-inline-collapsed > .ant-menu-item,
+.lp-rail--compact
+  .lp-nav
+  .ant-menu-inline-collapsed
+  > .ant-menu-item-group
+  > .ant-menu-item-group-list
+  > .ant-menu-item {
+  justify-content: center;
+  padding-inline: 0;
+}
+
 /* Opening the compact rail is a peek, not a resize: the labels float over the content instead of pushing
    it sideways. Pushing looked fine on a wide screen and broke the layout below ~1000px, where there is
    not room for both. */

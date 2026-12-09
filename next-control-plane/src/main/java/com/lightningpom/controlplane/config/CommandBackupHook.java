@@ -37,13 +37,13 @@ final class CommandBackupHook implements BackupHook {
         Thread drain = Thread.ofVirtual().name("backup-command-output").start(() -> drain(process, output));
         try {
             if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
+                destroyTree(process);
                 awaitDrain(drain);
                 throw new IllegalStateException(
                         "the backup command did not finish within " + timeout.toSeconds() + " seconds");
             }
         } catch (InterruptedException interrupted) {
-            process.destroyForcibly();
+            destroyTree(process);
             awaitDrain(drain);
             Thread.currentThread().interrupt();
             throw new IllegalStateException("the backup command was interrupted", interrupted);
@@ -74,9 +74,18 @@ final class CommandBackupHook implements BackupHook {
         }
     }
 
+    private static void destroyTree(Process process) {
+        try {
+            process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);
+        } catch (RuntimeException refused) {
+            // The platform refused the walk; the direct destroy below is still the baseline.
+        }
+        process.destroyForcibly();
+    }
+
     private static void awaitDrain(Thread drain) {
         try {
-            drain.join(2000);
+            drain.join(1500);
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {

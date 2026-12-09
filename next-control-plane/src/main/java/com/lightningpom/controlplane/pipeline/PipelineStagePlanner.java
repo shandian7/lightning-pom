@@ -48,7 +48,7 @@ final class PipelineStagePlanner {
     /** The admission store and aging window are optional wiring; both can arrive after construction. */
     void configure(PipelineAdmissionStore admission, Duration queueAging) {
         this.admission = admission;
-        if (queueAging != null && !queueAging.isNegative() && !queueAging.isZero()) {
+        if (queueAging != null && queueAging.compareTo(Duration.ofSeconds(1)) >= 0) {
             this.queueAging = queueAging;
         }
     }
@@ -77,7 +77,9 @@ final class PipelineStagePlanner {
         Instant queuedAt = run.execution().queuedAt() == null
                 ? run.createdAt()
                 : run.execution().queuedAt();
-        long agingSteps = Math.max(0, Duration.between(queuedAt, now).getSeconds() / queueAging.getSeconds());
+        // A sub-second window would divide by zero and age a run to a huge priority in one tick.
+        long agingSeconds = Math.max(1, queueAging.getSeconds());
+        long agingSteps = Math.max(0, Duration.between(queuedAt, now).getSeconds() / agingSeconds);
         return run.execution().priority() - (int) Math.min(9, agingSteps);
     }
 

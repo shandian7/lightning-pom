@@ -159,6 +159,8 @@ public class PipelineExecutor implements ApplicationRunner {
             @Value("${lightningpom.pipeline.queue.aging-seconds:300}") Duration queueAging,
             @Value("${lightningpom.pipeline.queue.max-depth:1000}") int queueMaxDepth) {
         this.admission = admission;
+        // @Value reads a bare "300" as 300 milliseconds; the planner treats any sub-second window as
+        // unconfigured and falls back to its 300-second default (a zero window would divide by zero).
         Duration queueAging1 = queueAging == null || queueAging.isNegative() || queueAging.isZero()
                 ? Duration.ofSeconds(300)
                 : queueAging;

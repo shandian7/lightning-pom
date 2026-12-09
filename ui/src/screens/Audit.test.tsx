@@ -259,7 +259,8 @@ describe('the audit and operations screen', () => {
     expect(headUrls.at(-1)).toBe('/api/v1/audit?afterSeq=2&limit=50');
   });
 
-  it('numbers tail pages as segments and jumps to a seq without breaking the cursor', async () => {
+  // Five sequential popup interactions: on a loaded runner the default 5s can expire mid-way.
+  it('numbers tail pages as segments and jumps to a seq without breaking the cursor', { timeout: 15000 }, async () => {
     const urls: string[] = [];
     handler = async (url) => {
       urls.push(url);

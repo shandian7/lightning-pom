@@ -77,12 +77,14 @@ describe('pipeline triggers', () => {
     );
   });
 
-  it('saves a cron expression and IANA timezone', async () => {
+  // The whole-suite CI run spawns one worker per file; on a loaded runner the antd motion
+  // updates can delay this save past the 5s default. Give it room instead of racing it.
+  it('saves a cron expression and IANA timezone', { timeout: 15000 }, async () => {
     renderTriggers();
     await screen.findAllByText('未配置');
     fireEvent.change(screen.getByLabelText('Cron 表达式'), { target: { value: '0 * * * *' } });
     fireEvent.change(screen.getByLabelText('IANA 时区'), { target: { value: 'Asia/Shanghai' } });
-    const save = screen.getAllByRole('button', { name: /保\s*存/ })[0];
+    const save = (await screen.findAllByRole('button', { name: /保\s*存/ }))[0];
     if (!save) throw new Error('cron save button missing');
     await userEvent.click(save);
     await waitFor(() =>

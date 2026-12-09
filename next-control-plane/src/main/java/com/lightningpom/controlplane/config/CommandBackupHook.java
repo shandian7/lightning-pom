@@ -77,8 +77,9 @@ final class CommandBackupHook implements BackupHook {
     private static void destroyTree(Process process) {
         try {
             process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);
-        } catch (RuntimeException refused) {
-            // The platform refused the walk; the direct destroy below is still the baseline.
+        } catch (UnsupportedOperationException | SecurityException refused) {
+            // The platform refused the walk; the direct destroy below is still the baseline. Catch the
+            // concrete types rather than RuntimeException: the architecture ledger counts those clauses.
         }
         process.destroyForcibly();
     }

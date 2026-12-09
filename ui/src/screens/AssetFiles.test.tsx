@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssetFilesScreen } from './AssetFiles';
 import type { Reporter } from '../components/FailureAlert';
+import { PermissionProvider } from '../permissions/PermissionProvider';
+import { GrantAll } from '../test/permissions';
 
 /**
  * The read-only file view keeps two pairs apart: an empty directory and one that could not be read, and a
@@ -132,7 +134,11 @@ describe('the read-only file view', () => {
     };
     const { report } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
 
     await screen.findByText('hello.txt');
     // A file past the text ceiling keeps a disabled view button, because the edit would always be refused.
@@ -183,7 +189,11 @@ describe('the read-only file view', () => {
     };
     const { report } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
     await screen.findByText('hello.txt');
     await userEvent.setup().click(screen.getByRole('button', { name: /查\s*看/ }));
 
@@ -237,7 +247,11 @@ describe('the read-only file view', () => {
     };
     const { report } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
     await screen.findByText('hello.txt');
     await userEvent.setup().click(screen.getByRole('button', { name: /查\s*看/ }));
     await screen.findByText('/hello.txt');
@@ -265,7 +279,11 @@ describe('the read-only file view', () => {
     };
     const { report } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
     await screen.findByText('hello.txt');
     expect(screen.getByText('ops / ops')).toBeTruthy();
 
@@ -319,7 +337,11 @@ describe('the read-only file view', () => {
     };
     const { report } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
     await screen.findByText('bundle.zip');
 
     const row = screen.getByText('bundle.zip').closest('tr');
@@ -364,7 +386,11 @@ describe('the read-only file view', () => {
     };
     const { report } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
     await screen.findByText('a.txt');
 
     const rowOf = (name: string) => {
@@ -408,7 +434,11 @@ describe('the read-only file view', () => {
     };
     const { report, slots } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
 
     await screen.findByText('没读到目录');
     expect(screen.queryByText('这个目录是空的')).toBeNull();
@@ -466,7 +496,11 @@ describe('the read-only file view', () => {
     };
     const { report } = reporter();
 
-    render(<AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />);
+    render(
+      <GrantAll>
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </GrantAll>,
+    );
     await userEvent.setup().click(await screen.findByRole('button', { name: 'big/' }));
     await screen.findByText('f000.txt');
 
@@ -482,5 +516,44 @@ describe('the read-only file view', () => {
     await screen.findByText('g000.txt');
     expect(screen.queryByText('g010.txt')).toBeNull();
     expect(document.querySelector('.ant-pagination-item-active')?.textContent).toBe('1');
+  });
+
+  it('keeps the browser and hides every write control for a READ_FILES-only role', async () => {
+    handler = async (url) => {
+      if (url === '/api/v1/assets/a-1/files?path=%2F') {
+        return answered(200, { path: '/', parent: null, entries: [ROOT.entries[1]] });
+      }
+      return answered(404, {});
+    };
+    const { report } = reporter();
+
+    render(
+      <PermissionProvider
+        tenant="t-1"
+        loader={async () => ({
+          userId: 'reader',
+          tenantId: 't-1',
+          platformAdmin: false,
+          roles: [],
+          actions: ['READ_FILES'],
+          menus: [],
+          buttons: ['assets.files'],
+          scopes: {},
+        })}
+      >
+        <AssetFilesScreen asset={ASSET} report={report} onBack={() => undefined} />
+      </PermissionProvider>,
+    );
+
+    await screen.findByText('hello.txt');
+    // The read half stays: the row still offers its preview and download.
+    expect(screen.getByRole('button', { name: /查\s*看/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /下\s*载/ })).toBeTruthy();
+    // Every write control is a MANAGE_FILES decision and must not be offered.
+    expect(screen.queryByRole('button', { name: /上\s*传/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /新建目录/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /重命名/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /权\s*限/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /删\s*除/ })).toBeNull();
   });
 });

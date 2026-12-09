@@ -2,6 +2,7 @@ package com.lightningpom.infra.jdbc.session;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.AgentId;
@@ -11,6 +12,7 @@ import com.lightningpom.core.port.AgentSessionTaskStore;
 import com.lightningpom.core.port.AgentSessionTaskStore.FailureKind;
 import com.lightningpom.core.port.AgentSessionTaskStore.NewTask;
 import com.lightningpom.core.port.AgentSessionTaskStore.State;
+import com.lightningpom.core.port.AgentSessionTaskStore.Task;
 import com.lightningpom.core.port.AgentSessionTaskStore.Type;
 import com.lightningpom.infra.jdbc.SqliteFixture;
 import java.nio.file.Path;
@@ -66,6 +68,47 @@ class JdbcAgentSessionTaskStoreTest {
             assertEquals(2, store.sweep(NOW.plusSeconds(3)));
             assertTrue(store.find(pending).isEmpty());
             assertTrue(store.find(leased).isEmpty());
+        }
+    }
+
+    /**
+     * The machine's own answer rides in the sealed result columns when it refused, while a plain failure keeps
+     * them empty; both transitions are one-way and only a PENDING row can still be cancelled.
+     */
+    @Test
+    void failuresCarryTheirDetailOrNoneAndOnlyPendingTasksCanBeCancelled(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("fail.db"))) {
+            AgentSessionTaskStore store = new JdbcAgentSessionTaskStore(fixture.jdbc());
+            UUID plain = enqueue(store, NOW);
+            UUID detailed = enqueue(store, NOW);
+            UUID delegated = enqueue(store, NOW);
+            UUID cancellable = enqueue(store, NOW);
+            assertTrue(store.claim(plain, "owner-b", NOW, NOW.plusSeconds(30)));
+            assertTrue(store.claim(detailed, "owner-b", NOW, NOW.plusSeconds(30)));
+            assertTrue(store.claim(delegated, "owner-b", NOW, NOW.plusSeconds(30)));
+
+            assertTrue(store.fail(plain, "owner-b", FailureKind.AGENT_UNREACHABLE, NOW.plusSeconds(1)));
+            Task failed = store.find(plain).orElseThrow();
+            assertEquals(State.FAILED, failed.state());
+            assertEquals(FailureKind.AGENT_UNREACHABLE, failed.failure());
+            assertNull(failed.result(), "a failure without detail leaves the result columns empty");
+
+            assertTrue(store.fail(detailed, "owner-b", FailureKind.REFUSED, PAYLOAD, NOW.plusSeconds(1)));
+            Task refused = store.find(detailed).orElseThrow();
+            assertEquals(FailureKind.REFUSED, refused.failure());
+            assertEquals("v1:sealed", refused.result().ciphertext(), "the refusal carries the machine's answer");
+
+            assertTrue(
+                    store.fail(delegated, "owner-b", FailureKind.COMMAND_TIMED_OUT, null, NOW.plusSeconds(1)),
+                    "an explicit absent detail takes the same path as none at all");
+            assertNull(store.find(delegated).orElseThrow().result());
+
+            assertFalse(
+                    store.fail(plain, "owner-b", FailureKind.RESULT_LOST, NOW.plusSeconds(2)),
+                    "a terminal row does not transition twice");
+            assertTrue(store.cancelIfPending(cancellable, NOW));
+            assertEquals(State.CANCELLED, store.find(cancellable).orElseThrow().state());
+            assertFalse(store.cancelIfPending(plain, NOW), "a FAILED row is no longer cancellable");
         }
     }
 

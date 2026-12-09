@@ -16,6 +16,8 @@ export function FileTable(props: {
   listing: AssetListing | null;
   loading: boolean;
   busy: string | null;
+  /** MANAGE_FILES: the row's write actions disappear for a reader who may only browse and download. */
+  canWrite: boolean;
   selected: string[];
   page: number;
   pageSize: number;
@@ -33,6 +35,7 @@ export function FileTable(props: {
     listing,
     loading,
     busy,
+    canWrite,
     selected,
     page,
     pageSize,
@@ -153,20 +156,22 @@ export function FileTable(props: {
                   {t('assets.files.download')}
                 </Button>
               ) : null}
-              {entry.type === 'FILE' && isArchive(entry.name) ? (
+              {entry.type === 'FILE' && isArchive(entry.name) && canWrite ? (
                 <Button size="small" onClick={() => onExtract(entry)}>
                   {t('assets.files.extract')}
                 </Button>
               ) : null}
-              <Button size="small" onClick={() => onRename(entry)}>
-                {t('assets.files.rename')}
-              </Button>
-              {entry.type === 'LINK' ? null : (
+              {canWrite ? (
+                <Button size="small" onClick={() => onRename(entry)}>
+                  {t('assets.files.rename')}
+                </Button>
+              ) : null}
+              {canWrite && entry.type !== 'LINK' ? (
                 <Button size="small" onClick={() => onChmod(entry)}>
                   {t('assets.files.chmod')}
                 </Button>
-              )}
-              {entry.type === 'DIR' ? (
+              ) : null}
+              {canWrite && entry.type === 'DIR' ? (
                 <Button
                   size="small"
                   danger
@@ -178,7 +183,8 @@ export function FileTable(props: {
                 >
                   {t('assets.files.delete')}
                 </Button>
-              ) : (
+              ) : null}
+              {canWrite && entry.type !== 'DIR' ? (
                 <Popconfirm
                   title={t('assets.files.deleteTitle', { name: entry.name })}
                   description={t('assets.files.deleteBody')}
@@ -191,7 +197,7 @@ export function FileTable(props: {
                     {t('assets.files.delete')}
                   </Button>
                 </Popconfirm>
-              )}
+              ) : null}
             </Space>
           );
         },
@@ -199,6 +205,7 @@ export function FileTable(props: {
     ],
     [
       t,
+      canWrite,
       onEnter,
       directory,
       join,
@@ -241,13 +248,17 @@ export function FileTable(props: {
         columns={columns}
         reading={listing?.entries ?? null}
         scroll={{ x: 1180 }}
-        rowSelection={{
-          selectedRowKeys: selected,
-          onChange: (keys) => onSelected(keys.map(String)),
-          getCheckboxProps: (entry) => ({
-            disabled: entry.type === 'LINK' || entry.type === 'OTHER',
-          }),
-        }}
+        rowSelection={
+          canWrite
+            ? {
+                selectedRowKeys: selected,
+                onChange: (keys) => onSelected(keys.map(String)),
+                getCheckboxProps: (entry) => ({
+                  disabled: entry.type === 'LINK' || entry.type === 'OTHER',
+                }),
+              }
+            : undefined
+        }
         unreadText={t('assets.files.unread')}
         emptyText={t('assets.files.empty')}
       />

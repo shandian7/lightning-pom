@@ -18,6 +18,7 @@ import com.lightningpom.core.pipeline.PipelineOutput;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineStore;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.PermissionContext;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -176,6 +177,15 @@ public class PipelineChainOutbox implements PipelineChainEnqueuer {
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.chain-scan-millis:5000}")
     public void scheduledScan() {
-        enqueueDue(clock.instant());
+        PermissionContext.legacyEntry("scheduler.pipelineChainOutbox.scheduledScan", this::scheduledScanBody);
+    }
+
+    private void scheduledScanBody() {
+        try {
+            enqueueDue(clock.instant());
+        } catch (DataAccessException failure) {
+            metrics.schedulerFailed(failure.getClass().getSimpleName());
+            LOG.warn("pipeline chain outbox scan failed", failure);
+        }
     }
 }

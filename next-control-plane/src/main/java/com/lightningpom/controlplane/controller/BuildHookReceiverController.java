@@ -101,12 +101,7 @@ public class BuildHookReceiverController {
         // replay inside the five-minute window lose instead of starting a second build.
         String idempotencyKey = idempotencyKey(config.id(), eventId, timestamp, body);
         if (!hooks.reserveRequest(
-                tenant,
-                config.id(),
-                idempotencyKey,
-                Long.parseLong(timestamp.trim()),
-                sha256(body),
-                clock.instant())) {
+                tenant, config.id(), idempotencyKey, Long.parseLong(timestamp.trim()), sha256(body), clock.instant())) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(new ErrorView(
                             "this delivery was already accepted; the same event does not build twice",
@@ -130,9 +125,7 @@ public class BuildHookReceiverController {
      * Hashing the pair with the configuration keeps one configuration's keys from colliding with another's.
      */
     private static String idempotencyKey(UUID configId, String eventId, String timestamp, String body) {
-        String eventKey = eventId == null || eventId.isBlank()
-                ? timestamp.trim() + ":" + sha256(body)
-                : eventId.trim();
+        String eventKey = eventId == null || eventId.isBlank() ? timestamp.trim() + ":" + sha256(body) : eventId.trim();
         return "hook:" + sha256(configId + ":" + eventKey);
     }
 

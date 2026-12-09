@@ -1,7 +1,9 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.core.observation.MetricRetention;
 import com.lightningpom.core.port.MetricHistoryStore;
+import com.lightningpom.core.security.PermissionContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,11 +33,19 @@ public final class MetricHistoryCleanupScheduler {
     private final Supplier<MetricRetention> retention;
     private final String owner = UUID.randomUUID().toString();
     private final Clock clock;
+    private final ControlPlaneMetrics metrics;
 
     public MetricHistoryCleanupScheduler(MetricHistoryStore history, Supplier<MetricRetention> retention, Clock clock) {
+        this(history, retention, clock, ControlPlaneMetrics.unrecorded());
+    }
+
+    /** The wired shape: the pass that throws is counted on the deployment's shared meters. */
+    public MetricHistoryCleanupScheduler(
+            MetricHistoryStore history, Supplier<MetricRetention> retention, Clock clock, ControlPlaneMetrics metrics) {
         this.history = history;
         this.retention = retention;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     /** Fixed windows for tests; the running bean reads the platform settings through the supplier. */
@@ -48,6 +58,10 @@ public final class MetricHistoryCleanupScheduler {
             fixedDelayString = "${lightningpom.metrics.cleanup-scan-millis:600000}",
             initialDelayString = "${lightningpom.metrics.cleanup-initial-delay-millis:60000}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.metricHistoryCleanupScheduler.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
@@ -72,6 +86,7 @@ public final class MetricHistoryCleanupScheduler {
         } catch (RuntimeException failed) {
             // The lease stays until it expires: the next owner retries both deletes, which are themselves
             // idempotent. Marking the day finished here would lose the work.
+            metrics.schedulerFailed(failed.getClass().getSimpleName());
             LOG.log(System.Logger.Level.WARNING, "metric cleanup failed; the lease will expire and retry", failed);
         }
     }

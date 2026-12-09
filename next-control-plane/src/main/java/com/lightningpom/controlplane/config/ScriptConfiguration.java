@@ -110,8 +110,9 @@ public class ScriptConfiguration {
             CommandRunStore runs,
             PermissionResolver permissions,
             UserStore users,
-            Clock clock) {
-        return new CommandBatchDispatcher(batches, scripts, runScript, runs, permissions, users, clock);
+            Clock clock,
+            com.lightningpom.controlplane.observation.ControlPlaneMetrics metrics) {
+        return new CommandBatchDispatcher(batches, scripts, runScript, runs, permissions, users, clock, metrics);
     }
 
     @Bean
@@ -142,6 +143,7 @@ public class ScriptConfiguration {
     @Bean
     RunScriptTriggerUseCase runScriptTriggerUseCase(
             ScriptTriggerStore triggers,
+            ScriptStore scripts,
             PermissionResolver permissions,
             UserStore users,
             TenantStore tenants,
@@ -150,6 +152,6 @@ public class ScriptConfiguration {
             UnitOfWork unitOfWork,
             AuditGapCounter auditGaps) {
         return new RunScriptTriggerUseCase(
-                triggers, permissions, users, tenants, runScript, audit, unitOfWork, auditGaps);
+                triggers, scripts, permissions, users, tenants, runScript, audit, unitOfWork, auditGaps);
     }
 }

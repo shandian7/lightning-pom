@@ -23,12 +23,14 @@ import { t } from '../../i18n/i18n';
 export function TextDrawer(props: {
   assetId: string;
   path: string | null;
+  /** MANAGE_FILES: without it the drawer is a reader, and the save button is not offered. */
+  canWrite: boolean;
   report: Reporter;
   onClose: () => void;
   onSaved: (path: string) => void;
   onLoaded: () => void;
 }) {
-  const { assetId, path, report, onClose, onSaved, onLoaded } = props;
+  const { assetId, path, canWrite, report, onClose, onSaved, onLoaded } = props;
   const onRead = report('asset-file');
   // The save failure stays in the drawer: a global alert can sit behind the portal or off-screen.
   const writeFailure = useLocalWriteFailure(report, 'asset-file-write');
@@ -97,7 +99,7 @@ export function TextDrawer(props: {
       size={820}
       onClose={requestClose}
       extra={
-        text === null ? null : (
+        text === null || !canWrite ? null : (
           <Button
             type="primary"
             size="small"
@@ -140,6 +142,7 @@ export function TextDrawer(props: {
           ) : null}
           <Input.TextArea
             value={draft}
+            readOnly={!canWrite}
             onChange={(event) => setDraft(event.target.value)}
             spellCheck={false}
             autoSize={{ minRows: 16, maxRows: 32 }}

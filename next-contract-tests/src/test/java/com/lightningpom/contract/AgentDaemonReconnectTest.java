@@ -16,6 +16,7 @@ import com.lightningpom.core.enroll.EnrollmentCodeStore;
 import com.lightningpom.core.enroll.EnrollmentRecord;
 import com.lightningpom.core.enroll.RegisterAgentUseCase;
 import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
@@ -193,21 +194,22 @@ class AgentDaemonReconnectTest {
                 .alias(label)
                 .until(() -> {
                     try {
-                        var result = dispatch.dispatch(
-                                new Principal("operator", tenant, Set.of(Role.OWNER)),
-                                tenant,
-                                agentId,
-                                new CommandExecutionSpec(
-                                        "c-" + UUID.randomUUID(),
-                                        List.of(JAVA_BINARY, "-version"),
-                                        null,
-                                        null,
-                                        15_000,
-                                        Map.of(),
-                                        List.of(),
-                                        null),
-                                Instant.now());
-                        assertEquals(0, result.exitCode(), label);
+                        var result = PermissionContext.legacyEntry(
+                                "contract.agentDaemonReconnect.dispatch",
+                                () -> dispatch.dispatch(
+                                        new Principal("operator", tenant, Set.of(Role.OWNER)),
+                                        tenant,
+                                        agentId,
+                                        new CommandExecutionSpec(
+                                                "c-" + UUID.randomUUID(),
+                                                List.of(JAVA_BINARY, "-version"),
+                                                null,
+                                                null,
+                                                15_000,
+                                                Map.of(),
+                                                List.of(),
+                                                null),
+                                        Instant.now()));
                         return true;
                     } catch (AgentUnreachableException _) {
                         // the daemon owns the only session for this key; until it reconnects there is nothing

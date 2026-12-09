@@ -186,6 +186,31 @@ final class SftpSessionPool implements AutoCloseable {
         return idleTotal();
     }
 
+    /**
+     * Closes every idle connection one asset opened, whatever secret or pin it was pooled under.
+     *
+     * <p>A host-key reset calls this: the pool key already carries the pin, but clearing the pin and pinning
+     * the same key again would otherwise let a session opened before the reset be reused after it, without the
+     * verifier running in between. Connections leased at the moment of the reset are untouched - their own
+     * close decides - so an in-flight request keeps the semantics it started with.
+     *
+     * @return how many idle connections were closed
+     */
+    synchronized int evictAsset(UUID assetId) {
+        int evicted = 0;
+        for (Map.Entry<SessionKey, Deque<IdleConnection>> entry : new ArrayList<>(idle.entrySet())) {
+            if (!entry.getKey().assetId().equals(assetId)) {
+                continue;
+            }
+            for (IdleConnection connection : entry.getValue()) {
+                closeQuietly(connection.connection());
+                evicted++;
+            }
+            idle.remove(entry.getKey());
+        }
+        return evicted;
+    }
+
     @Override
     public synchronized void close() {
         closed = true;

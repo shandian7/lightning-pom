@@ -28,6 +28,14 @@ import java.util.UUID;
  */
 public final class IssueTerminalTicketUseCase {
 
+    /**
+     * How many unopened tickets one account may hold at once. The terminal's own registry already bounds
+     * concurrent shells, but a ticket that is never presented leaves a live digest behind until its expiry;
+     * a browser opens one per tab, so ten is already more than a person at work produces and still small
+     * enough that a loop cannot fill the table.
+     */
+    public static final int MAX_OUTSTANDING_TICKETS = 10;
+
     private final AssetStore assets;
     private final TerminalTicketStore tickets;
     private final TerminalCapacity capacity;
@@ -53,6 +61,13 @@ public final class IssueTerminalTicketUseCase {
         }
         if (!capacity.hasRoom(caller.tenant(), caller.id())) {
             throw new TerminalCapacityException("no terminal slot is free for this account on this instance");
+        }
+        // The registry counts open shells on this instance; this counts unopened tickets in the table, which is
+        // the half a caller can pile up without ever opening a socket. Checked here so the refusal costs
+        // nothing and no digest is minted.
+        if (tickets.liveCount(caller.tenant(), caller.id(), now) >= MAX_OUTSTANDING_TICKETS) {
+            throw new TerminalCapacityException("too many unopened terminal tickets for this account;"
+                    + " open or wait out the ones already issued before asking for another");
         }
         String token = TerminalToken.generate();
         Instant expiresAt = now.plus(timeToLive);

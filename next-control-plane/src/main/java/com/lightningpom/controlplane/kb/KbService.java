@@ -176,7 +176,7 @@ public final class KbService {
     }
 
     private static void requireManage(Principal caller) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_TENANT_VARIABLES, caller.tenant());
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_KB, caller.tenant());
     }
 
     public record DocumentView(

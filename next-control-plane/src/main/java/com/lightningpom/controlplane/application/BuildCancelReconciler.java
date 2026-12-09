@@ -9,6 +9,7 @@ import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.CancelBuildRunUseCase;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,11 +27,7 @@ public class BuildCancelReconciler {
     private final ControlPlaneMetrics metrics;
 
     public BuildCancelReconciler(
-            BuildRunStore runs,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            Clock clock,
-            ControlPlaneMetrics metrics) {
+            BuildRunStore runs, AuditRecorder audit, UnitOfWork unitOfWork, Clock clock, ControlPlaneMetrics metrics) {
         this.runs = runs;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
@@ -40,6 +37,10 @@ public class BuildCancelReconciler {
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.cancel-reconcile-interval:1s}")
     public void reconcile() {
+        PermissionContext.legacyEntry("scheduler.buildCancelReconciler.reconcile", this::reconcileBody);
+    }
+
+    private void reconcileBody() {
         Instant now = clock.instant();
         for (BuildRun run : runs.cancellationsDue(now)) {
             // One run whose row or audit write fails must not end this pass for every run after it: those
@@ -47,7 +48,14 @@ public class BuildCancelReconciler {
             // swallowing it would otherwise hide it from the shared scheduler error handler.
             try {
                 if (!runs.finish(
-                        run.tenant(), run.id(), BuildRunStatus.FAILED, null, BuildRun.CANCEL_TIMEOUT, null, false, now)) {
+                        run.tenant(),
+                        run.id(),
+                        BuildRunStatus.FAILED,
+                        null,
+                        BuildRun.CANCEL_TIMEOUT,
+                        null,
+                        false,
+                        now)) {
                     continue;
                 }
                 UnitOfWork work = unitOfWork;

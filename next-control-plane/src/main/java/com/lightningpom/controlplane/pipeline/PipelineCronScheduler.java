@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.pipeline;
 
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
@@ -16,6 +17,7 @@ import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.pipeline.PipelineTriggerStore;
 import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -41,6 +43,7 @@ public final class PipelineCronScheduler {
     private final UnitOfWork unitOfWork;
     private final Clock clock;
     private final Duration misfireGrace;
+    private final ControlPlaneMetrics metrics;
     private final String owner = UUID.randomUUID().toString();
 
     public PipelineCronScheduler(
@@ -51,6 +54,18 @@ public final class PipelineCronScheduler {
             UnitOfWork unitOfWork,
             Clock clock,
             Duration misfireGrace) {
+        this(triggers, runs, tenants, audit, unitOfWork, clock, misfireGrace, ControlPlaneMetrics.unrecorded());
+    }
+
+    public PipelineCronScheduler(
+            PipelineTriggerStore triggers,
+            RunPipelineUseCase runs,
+            TenantStore tenants,
+            AuditRecorder audit,
+            UnitOfWork unitOfWork,
+            Clock clock,
+            Duration misfireGrace,
+            ControlPlaneMetrics metrics) {
         this.triggers = triggers;
         this.runs = runs;
         this.tenants = tenants;
@@ -58,10 +73,15 @@ public final class PipelineCronScheduler {
         this.unitOfWork = unitOfWork;
         this.clock = clock;
         this.misfireGrace = misfireGrace == null || misfireGrace.isNegative() ? Duration.ofSeconds(60) : misfireGrace;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.trigger-scan-millis:30000}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.pipelineCronScheduler.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
@@ -108,6 +128,7 @@ public final class PipelineCronScheduler {
             } catch (DataAccessException transientFailure) {
                 // A store failure is not a decision about this occurrence. Leave the claim to expire and
                 // advance nothing: writing the next fire time here would mark an occurrence that never ran.
+                metrics.schedulerFailed(transientFailure.getClass().getSimpleName());
                 LOG.log(
                         System.Logger.Level.WARNING,
                         "pipeline cron trigger could not be recorded trigger=" + trigger.id() + " definition="

@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.build.BuildConfig;
@@ -15,6 +16,7 @@ import com.lightningpom.core.build.RepositoryKind;
 import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantStore;
 import com.lightningpom.core.port.BuildGateway;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
 import com.lightningpom.protocol.BuildAuth;
 import com.lightningpom.protocol.SvnInfoRequest;
@@ -23,6 +25,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -62,6 +65,7 @@ public final class BuildCronScheduler {
     private final String owner = UUID.randomUUID().toString();
     private final ZoneId zone = ZoneId.systemDefault();
     private final Clock clock;
+    private final ControlPlaneMetrics metrics;
 
     public BuildCronScheduler(
             BuildConfigStore configs,
@@ -74,6 +78,32 @@ public final class BuildCronScheduler {
             TenantStore tenants,
             com.lightningpom.core.build.BuildHookStore hooks,
             Clock clock) {
+        this(
+                configs,
+                schedules,
+                starts,
+                repositories,
+                cipher,
+                runs,
+                gateway,
+                tenants,
+                hooks,
+                clock,
+                ControlPlaneMetrics.unrecorded());
+    }
+
+    public BuildCronScheduler(
+            BuildConfigStore configs,
+            BuildScheduleStore schedules,
+            StartBuildRunUseCase starts,
+            GitRepositoryStore repositories,
+            GitRepositoryCipher cipher,
+            BuildRunStore runs,
+            BuildGateway gateway,
+            TenantStore tenants,
+            com.lightningpom.core.build.BuildHookStore hooks,
+            Clock clock,
+            ControlPlaneMetrics metrics) {
         this.configs = configs;
         this.schedules = schedules;
         this.starts = starts;
@@ -84,10 +114,15 @@ public final class BuildCronScheduler {
         this.tenants = tenants;
         this.hooks = hooks;
         this.clock = clock;
+        this.metrics = Objects.requireNonNull(metrics, "metrics");
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.build.cron-scan-millis:30000}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.buildCronScheduler.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
@@ -117,6 +152,7 @@ public final class BuildCronScheduler {
                     starts.startFromCron(due.tenant(), due.configId(), due.nextFireAt(), now);
                 }
             } catch (RuntimeException failed) {
+                metrics.schedulerFailed(failed.getClass().getSimpleName());
                 LOG.log(
                         System.Logger.Level.WARNING,
                         "build cron tick failed config=" + due.configId() + " tenant=" + due.tenant(),
@@ -183,6 +219,7 @@ public final class BuildCronScheduler {
             Instant next = CronSchedule.parse(config.scheduleCron()).nextAfter(now, zone);
             schedules.advance(due.tenant(), due.configId(), next);
         } catch (RuntimeException failed) {
+            metrics.schedulerFailed(failed.getClass().getSimpleName());
             LOG.log(
                     System.Logger.Level.ERROR,
                     "build cron next occurrence failed config=" + due.configId() + " tenant=" + due.tenant(),

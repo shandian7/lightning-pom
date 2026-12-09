@@ -349,7 +349,11 @@ final class AgentFrameDispatcher {
             case ERROR -> rejection.accept("control plane rejected the session: " + payload);
             case STAGE_ACTIVITY_ACK -> activityAck(codec.body(frame, StageActivityAck.class));
             default -> {
-                // Unknown to the agent; ignore.
+                // Unknown to the agent; ignore. Logged at debug so a newer peer's frame leaves a trace
+                // without turning a benign append-only skip into an operator-facing warning.
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        () -> "ignoring an unknown frame type " + frame.type().code());
             }
         }
     }

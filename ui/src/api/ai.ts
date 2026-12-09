@@ -310,15 +310,51 @@ export function parseSseBuffer(buffer: string): ParsedSseBuffer {
 
 export interface AiChatStreamOptions {
   signal?: AbortSignal;
+  /** Overall deadline for the whole exchange, in milliseconds; 0 disables it. */
+  timeoutMillis?: number;
   onDelta: (delta: string) => void;
   onDone: (data: string) => void;
   onError?: (category: string) => void;
 }
 
 /**
+ * Reads one chunk, or rejects as soon as the combined signal aborts.
+ *
+ * A real fetch tears its body down with the request signal, but an intercepted or stubbed transport may hand
+ * back a stream that never hears about the abort - a hanging read would freeze the caller exactly like the dead
+ * connection the deadline exists to describe. Racing the read keeps the deadline meaningful for every transport.
+ */
+async function readChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal | undefined,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (signal === undefined) {
+    return reader.read();
+  }
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new DOMException('The stream was aborted.', 'AbortError'));
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+  try {
+    return await Promise.race([reader.read(), aborted]);
+  } finally {
+    if (onAbort !== undefined) {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+}
+
+/**
  * Chat is separate from `write`: the response is an event stream, so buffering it through the ordinary
  * JSON helpers would hide every delta. CSRF still comes from the existing handshake and non-2xx answers
- * go through the same classifier. Abort is a local stop, not a protocol error.
+ * go through the same classifier. Abort is a local stop, not a protocol error; a stream that outlives its
+ * deadline is answered like any other unreachable control plane, because the operator sees no difference
+ * between a dead connection and one that never finished.
  */
 export async function streamAiChat(
   body: AiChatBody,
@@ -328,6 +364,17 @@ export async function streamAiChat(
   if (isFailure(csrf)) {
     return csrf;
   }
+  const timeout = options.timeoutMillis ?? 300_000;
+  const deadline = timeout > 0 ? AbortSignal.timeout(timeout) : undefined;
+  const caller = options.signal ?? undefined;
+  const signal =
+    deadline === undefined
+      ? caller
+      : caller === undefined
+        ? deadline
+        : AbortSignal.any([caller, deadline]);
+  const timedOut = () =>
+    deadline !== undefined && signal !== undefined && signal.aborted && caller?.aborted !== true;
   let response: Response;
   try {
     response = await fetch(aiPath('/chat'), {
@@ -339,11 +386,19 @@ export async function streamAiChat(
         [csrf.headerName]: csrf.token,
       },
       body: JSON.stringify(body),
-      signal: options.signal,
+      signal,
     });
   } catch (error) {
-    if (options.signal?.aborted === true) {
+    if (caller?.aborted === true) {
       return null;
+    }
+    if (timedOut()) {
+      return {
+        kind: 'unreachable',
+        code: null,
+        message: { key: 'failure.unreachable' },
+        detail: { key: 'failure.timeoutDetail', params: { timeout: String(timeout) } },
+      };
     }
     return {
       kind: 'unreachable',
@@ -396,7 +451,7 @@ export async function streamAiChat(
 
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await readChunk(reader, signal);
       if (done) {
         break;
       }
@@ -430,8 +485,16 @@ export async function streamAiChat(
       }
     }
   } catch (error) {
-    if (options.signal?.aborted === true) {
+    if (caller?.aborted === true) {
       return null;
+    }
+    if (timedOut()) {
+      return {
+        kind: 'unreachable',
+        code: null,
+        message: { key: 'failure.unreachable' },
+        detail: { key: 'failure.timeoutDetail', params: { timeout: String(timeout) } },
+      };
     }
     return {
       kind: 'unreachable',

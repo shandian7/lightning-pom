@@ -23,6 +23,7 @@ import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.port.TransferLedger.State;
 import com.lightningpom.core.port.TransferLedger.Transfer;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.usecase.CancelTransferUseCase;
 import com.lightningpom.core.usecase.PullFileUseCase;
@@ -315,19 +316,24 @@ class ClusterTransferOnMysqlTest {
             pending.add(starts.submit(() -> {
                 try {
                     go.await();
-                    pushFile.push(
-                            operator(),
-                            TenantId.STANDALONE,
-                            id,
-                            new FilePush(
-                                    transferId,
-                                    source,
-                                    "apps",
-                                    path,
-                                    CONTENT.length,
-                                    OpaqueBytes.fromHex(sha256Hex(CONTENT)),
-                                    false),
-                            Instant.now());
+                    // Eight starts race on pool threads, and a ScopedValue does not cross that boundary:
+                    // without the named permit every push would be refused before it reached the claim that
+                    // retires the stale rows, and the count assertion would read zero work rather than a race.
+                    PermissionContext.legacyEntry(
+                            "test.clusterTransfer.push",
+                            () -> pushFile.push(
+                                    operator(),
+                                    TenantId.STANDALONE,
+                                    id,
+                                    new FilePush(
+                                            transferId,
+                                            source,
+                                            "apps",
+                                            path,
+                                            CONTENT.length,
+                                            OpaqueBytes.fromHex(sha256Hex(CONTENT)),
+                                            false),
+                                    Instant.now()));
                 } catch (Throwable escaped) {
                     escapes.add(escaped.getClass().getSimpleName() + ": " + escaped.getMessage());
                 }

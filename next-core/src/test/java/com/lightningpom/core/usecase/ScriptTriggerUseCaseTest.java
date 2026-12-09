@@ -211,6 +211,7 @@ class ScriptTriggerUseCaseTest {
         BoundaryAuditRecorder audit = new BoundaryAuditRecorder();
         RunScriptTriggerUseCase triggerRunner = new RunScriptTriggerUseCase(
                 fixture.triggers,
+                fixture.scripts,
                 fixture.permissions,
                 users(Set.of(Role.OPERATOR)),
                 tenants(),
@@ -237,6 +238,26 @@ class ScriptTriggerUseCaseTest {
 
         assertThrows(ScriptTriggerRejectedException.class, () -> fixture.triggerRunner.run("st_unknown", T0));
         assertThrows(ScriptTriggerRejectedException.class, () -> fixture.triggerRunner.run(null, T0));
+    }
+
+    /**
+     * A trigger whose script is gone is refused before the rate-limit claim. Otherwise the failed attempt would
+     * spend the min-interval window, and the same door would answer "throttled" even after the script returned.
+     */
+    @Test
+    void aDeletedScriptIsRefusedBeforeTheRateLimitWindowIsSpent() {
+        Fixture fixture = new Fixture();
+        Script script = fixture.scripts.put("deploy");
+        var created = fixture.newTrigger(fixture.operator(), script.id(), "ci", AGENT, Map.of(), 3600, null);
+        assertTrue(fixture.scripts.delete(TENANT, script.id()));
+
+        assertThrows(
+                ScriptTriggerRejectedException.class,
+                () -> fixture.triggerRunner.run(created.token(), T0.plusSeconds(1)));
+
+        fixture.scripts.create(script);
+        var accepted = fixture.triggerRunner.run(created.token(), T0.plusSeconds(2));
+        assertEquals(script.id(), accepted.scriptId(), "the refused attempt must not have spent the window");
     }
 
     @Test
@@ -333,7 +354,7 @@ class ScriptTriggerUseCaseTest {
                 commandRuns,
                 new InlineExecutor());
         final RunScriptTriggerUseCase triggerRunner = new RunScriptTriggerUseCase(
-                triggers, permissions, users(Set.of(Role.OPERATOR)), tenants(), runner, audit);
+                triggers, scripts, permissions, users(Set.of(Role.OPERATOR)), tenants(), runner, audit);
 
         Principal operator() {
             return new Principal(OPERATOR, TENANT, Set.of(Role.OPERATOR));

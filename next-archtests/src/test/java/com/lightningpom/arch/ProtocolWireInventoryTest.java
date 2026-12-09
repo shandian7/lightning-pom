@@ -7,6 +7,9 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -77,6 +80,54 @@ class ProtocolWireInventoryTest {
                 "these reserved contract messages now have a user, so the reservation"
                         + " note is stale and has to be replaced by the wiring it describes: " + nowSent
                         + "\nreasons on file: " + RESERVED);
+    }
+
+    /**
+     * Wiring alone does not say what happens to a frame this build cannot read. The compatibility branches are
+     * the contract: unknown type code skipped, malformed body dropped, bad envelope and the removed 2.0 code
+     * answered with ERROR. A refactor that removes any of them would otherwise leave this inventory green.
+     */
+    @Test
+    void theCompatibilityBranchesSurviveOnBothEnds() throws IOException {
+        String handler = read(
+                "next-control-plane-adapters/src/main/java/com/lightningpom/controlplane/session/AgentSessionHandler.java");
+        assertTrue(handler.contains("UnknownFrameTypeException"), "the handler no longer catches unknown type codes");
+        assertTrue(
+                handler.contains("metrics.frameIgnored(\"unknown-type\")"),
+                "an unknown type code is no longer counted as ignored");
+        assertTrue(
+                handler.contains("metrics.frameIgnored(\"malformed-body\")"),
+                "a malformed reply body is no longer dropped as a single frame");
+        assertTrue(
+                handler.contains("catch (InvalidFrameException malformedEnvelope)"),
+                "a malformed envelope no longer has its own refusal branch");
+
+        String codec = read("next-session/src/main/java/com/lightningpom/session/FrameCodec.java");
+        assertTrue(
+                codec.contains("throw new UnknownFrameTypeException"),
+                "the codec no longer distinguishes unknown types");
+        assertTrue(codec.contains("REMOVED_COMMAND_DISPATCH"), "the code removed by 2.0 no longer has its own branch");
+
+        String lifecycle = read("next-agent/src/main/java/com/lightningpom/agent/session/AgentSessionLifecycle.java");
+        assertTrue(
+                lifecycle.contains("catch (InvalidFrameException"),
+                "the agent side no longer keeps the session when one frame cannot be read");
+    }
+
+    private static String read(String relative) throws IOException {
+        return Files.readString(repoRoot().resolve(relative));
+    }
+
+    private static Path repoRoot() {
+        Path here = Path.of(System.getProperty("user.dir"));
+        if (Files.isDirectory(here.resolve("next-archtests"))) {
+            return here;
+        }
+        Path parent = here.getParent();
+        if (parent != null && Files.isDirectory(parent.resolve("next-archtests"))) {
+            return parent;
+        }
+        throw new IllegalStateException("no repository root above " + here);
     }
 
     /** The message payloads: records declared directly in the protocol package. */

@@ -23,6 +23,7 @@ import type { Reporter } from '../components/FailureAlert';
 import { InlineFailures } from '../components/InlineFailures';
 import { escalatedFailure } from '../components/failurePolicy';
 import { t } from '../i18n/i18n';
+import { usePermissions } from '../permissions/PermissionProvider';
 import {
   ChmodModal,
   CompressModal,
@@ -56,6 +57,11 @@ export function AssetFilesScreen(props: {
   onBack?: () => void;
 }) {
   const { asset, report, onBack } = props;
+  const permissions = usePermissions();
+  // Reading the directory is READ_FILES; every write inside it is MANAGE_FILES (the same gate the server's
+  // WriteAssetFileUseCase applies). A custom role may hold the read without the write, and it must not be
+  // shown buttons that are guaranteed to answer 403.
+  const canWrite = permissions.can('MANAGE_FILES');
   const onRead = report('asset-files');
   // Upload, download and delete are actions on the directory, not its answer: their refusals stay global.
   const onWrite = report('asset-files-write');
@@ -264,33 +270,41 @@ export function AssetFilesScreen(props: {
       }
       extra={
         <Space>
-          <Button size="small" icon={<FolderAddOutlined />} onClick={() => setNewDirOpen(true)}>
-            {t('assets.files.newDir')}
-          </Button>
-          <Button
-            size="small"
-            disabled={selected.length === 0}
-            onClick={() => setCompressOpen(true)}
-          >
-            {t('assets.files.compress')}
-          </Button>
-          <Upload
-            beforeUpload={(file) => {
-              void upload(file);
-              return false;
-            }}
-            showUploadList={false}
-          >
-            <Button size="small" icon={<UploadOutlined />} loading={busy === 'upload'}>
-              {t('assets.files.upload')}
+          {canWrite ? (
+            <Button size="small" icon={<FolderAddOutlined />} onClick={() => setNewDirOpen(true)}>
+              {t('assets.files.newDir')}
             </Button>
-          </Upload>
-          <Checkbox
-            checked={replaceExisting}
-            onChange={(event) => setReplaceExisting(event.target.checked)}
-          >
-            {t('assets.files.uploadReplace')}
-          </Checkbox>
+          ) : null}
+          {canWrite ? (
+            <Button
+              size="small"
+              disabled={selected.length === 0}
+              onClick={() => setCompressOpen(true)}
+            >
+              {t('assets.files.compress')}
+            </Button>
+          ) : null}
+          {canWrite ? (
+            <Upload
+              beforeUpload={(file) => {
+                void upload(file);
+                return false;
+              }}
+              showUploadList={false}
+            >
+              <Button size="small" icon={<UploadOutlined />} loading={busy === 'upload'}>
+                {t('assets.files.upload')}
+              </Button>
+            </Upload>
+          ) : null}
+          {canWrite ? (
+            <Checkbox
+              checked={replaceExisting}
+              onChange={(event) => setReplaceExisting(event.target.checked)}
+            >
+              {t('assets.files.uploadReplace')}
+            </Checkbox>
+          ) : null}
           <Button
             size="small"
             icon={<ReloadOutlined />}
@@ -333,6 +347,7 @@ export function AssetFilesScreen(props: {
         listing={listing}
         loading={loading}
         busy={busy}
+        canWrite={canWrite}
         selected={selected}
         page={paging.current}
         pageSize={paging.pageSize}
@@ -350,6 +365,7 @@ export function AssetFilesScreen(props: {
       <TextDrawer
         assetId={asset.id}
         path={textPath}
+        canWrite={canWrite}
         report={report}
         onClose={() => setTextPath(null)}
         onSaved={onSaved}

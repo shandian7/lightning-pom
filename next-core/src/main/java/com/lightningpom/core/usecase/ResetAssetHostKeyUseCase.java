@@ -3,6 +3,7 @@ package com.lightningpom.core.usecase;
 import com.lightningpom.core.asset.Asset;
 import com.lightningpom.core.asset.AssetConcurrentUpdateException;
 import com.lightningpom.core.asset.AssetNotFoundException;
+import com.lightningpom.core.asset.AssetSessionInvalidator;
 import com.lightningpom.core.asset.AssetStore;
 import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
@@ -30,11 +31,14 @@ public final class ResetAssetHostKeyUseCase {
     private final AssetStore assets;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
+    private final AssetSessionInvalidator sessions;
 
-    public ResetAssetHostKeyUseCase(AssetStore assets, AuditRecorder audit, UnitOfWork unitOfWork) {
+    public ResetAssetHostKeyUseCase(
+            AssetStore assets, AuditRecorder audit, UnitOfWork unitOfWork, AssetSessionInvalidator sessions) {
         this.assets = assets;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
+        this.sessions = sessions;
     }
 
     /** @return whether a pin existed and was cleared */
@@ -60,6 +64,9 @@ public final class ResetAssetHostKeyUseCase {
                     AuditDetails.of("fingerprint", asset.hostKeyFingerprint()),
                     now));
         });
+        // The pin is gone, so every idle SFTP connection this asset opened is stale by definition: evict them
+        // after the write lands, never before, so a failed reset does not close healthy sessions.
+        sessions.evict(assetId);
         return true;
     }
 }

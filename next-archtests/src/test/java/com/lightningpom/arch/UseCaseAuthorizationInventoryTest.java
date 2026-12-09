@@ -29,6 +29,10 @@ import org.junit.jupiter.api.Test;
  * {@code T11p} found from the other side: a correct authorization table plus a call site that never
  * consults it is a silent overreach. Those two pinned that the routes ask. This pins that the use cases ask.
  *
+ * <p>This scan deliberately does not read action names: whether a call pairs the right Action (including a
+ * file's {@code ACTION} alias) with the right resource type is the job of {@code ActionCatalogInventoryTest},
+ * which resolves each file's alias before comparing the pairing with the catalog.
+ *
  * <p>Reading is from bytecode: a class "asks" when one of its own method calls targets {@code require} on the
  * authorizer type. That is the same instrument {@code T12} used for port wiring, and it is why the floors
  * below check the ruler as well as the surface - the first version of this file read the authorizer's name

@@ -28,8 +28,10 @@ public class JdbcTerminalTicketStore implements TerminalTicketStore {
 
     private static final String DELETE_EXPIRED = "DELETE FROM terminal_ticket WHERE expires_at_epoch_millis <= ?";
 
-    private static final String DELETE_FOR_ASSET =
-            "DELETE FROM terminal_ticket WHERE tenant_id = ? AND asset_id = ?";
+    private static final String COUNT_LIVE = "SELECT COUNT(*) FROM terminal_ticket"
+            + " WHERE tenant_id = ? AND user_id = ? AND expires_at_epoch_millis > ?";
+
+    private static final String DELETE_FOR_ASSET = "DELETE FROM terminal_ticket WHERE tenant_id = ? AND asset_id = ?";
 
     private final JdbcTemplate jdbc;
 
@@ -58,6 +60,12 @@ public class JdbcTerminalTicketStore implements TerminalTicketStore {
             return Optional.empty();
         }
         return jdbc.update(DELETE, tokenDigest) == 1 ? Optional.of(live.getFirst()) : Optional.empty();
+    }
+
+    @Override
+    public long liveCount(TenantId tenant, String userId, Instant now) {
+        Long count = jdbc.queryForObject(COUNT_LIVE, Long.class, tenant.toString(), userId, now.toEpochMilli());
+        return count == null ? 0 : count;
     }
 
     @Override

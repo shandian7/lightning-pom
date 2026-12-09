@@ -146,8 +146,8 @@ public class WebSocketAgentUpgradeGateway implements AgentUpgradeGateway {
         while (true) {
             long remaining = deadline - System.nanoTime();
             if (remaining <= 0) {
-                throw new AgentUnreachableException("agent did not acknowledge the upgrade package within "
-                        + ACK_TIMEOUT_MILLIS + "ms");
+                throw new AgentUnreachableException(
+                        "agent did not acknowledge the upgrade package within " + ACK_TIMEOUT_MILLIS + "ms");
             }
             TransferFrame reply;
             try {

@@ -347,7 +347,8 @@ class BoundedColumnInventoryTest {
                 "enum|AgentSessionTaskStore.State, checked against the column and its CHECK (V116)");
         out.put(
                 "agent_session_task.failure_kind",
-                "bound|one of AgentSessionTaskStore.FailureKind, validated by the writer and the V116 CHECK");
+                "bound|one of AgentSessionTaskStore.FailureKind, validated by the writer and the V116 CHECK as"
+                        + " widened by V158");
         out.put("app_user.identity_source", "enum|UserAccount.Origin, checked against the column and its CHECK");
         out.put("app_user.status", "enum|UserAccount.Status, checked against the column and its CHECK");
         out.put("app_membership.role", "enum|Role, checked against the column and its CHECK");

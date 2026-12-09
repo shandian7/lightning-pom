@@ -3,6 +3,7 @@ package com.lightningpom.core.security;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
 /**
@@ -25,11 +26,11 @@ import java.util.function.Supplier;
  */
 public final class PermissionContext {
 
-    private static final ScopedValue<PermissionSnapshot> CURRENT = ScopedValue.newInstance();
+    private static final ScopedValue<Context> CURRENT = ScopedValue.newInstance();
 
-    /** ScopedValue.orElse rejects null, so an unbound lookup needs a non-null sentinel it can recognise. */
-    private static final PermissionSnapshot UNBOUND =
-            new PermissionSnapshot(Set.of(), Set.of(), Set.of(), Map.of(), false, List.of());
+    private static final System.Logger LOG = System.getLogger(PermissionContext.class.getName());
+    private static final LongAdder MISSING_OBSERVATIONS = new LongAdder();
+    private static final LongAdder INVALID_OBSERVATIONS = new LongAdder();
 
     /**
      * The captured value for work submitted while no snapshot is bound. A non-null sentinel is required
@@ -40,12 +41,42 @@ public final class PermissionContext {
             new PermissionSnapshot(Set.of(), Set.of(), Set.of(), Map.of(), false, List.of());
 
     /**
-     * A test-only fallback for fixtures that set a snapshot in {@code @BeforeEach} and clear it in
-     * {@code @AfterEach}: JUnit callbacks cannot wrap a test body in a scoped binding, because a scope must
-     * stay on the call stack that opened it. No production code writes this - the four binding sites use
-     * {@link #callWith}/{@link #runWith}/{@link #callChecked} (or {@link #capture} for another thread), and a grep gate
-     * keeps it that way.
+     * What one lookup found. The two failure states are separate on purpose: MISSING means nothing was
+     * bound, INVALID means something was bound and could not be trusted (a token whose snapshot could not
+     * be resolved). Collapsing them into one null is exactly the ambiguity that let a missing context
+     * read as a whole-tenant scope.
      */
+    public enum ContextState {
+        BOUND,
+        LEGACY_PERMITTED,
+        MISSING,
+        INVALID
+    }
+
+    public record Context(ContextState state, PermissionSnapshot snapshot, String detail) {
+
+        static Context bound(PermissionSnapshot snapshot) {
+            return new Context(ContextState.BOUND, java.util.Objects.requireNonNull(snapshot), "");
+        }
+
+        static Context legacy(String entryName) {
+            return new Context(ContextState.LEGACY_PERMITTED, LEGACY, entryName);
+        }
+
+        static Context missing() {
+            return new Context(
+                    ContextState.MISSING,
+                    null,
+                    "no permission context is bound on this thread; refusing rather than assuming"
+                            + " the legacy tenant-wide fallback");
+        }
+
+        static Context invalid(String detail) {
+            return new Context(ContextState.INVALID, null, detail);
+        }
+    }
+
+    /** Test-fixture only; see {@link #set(PermissionSnapshot)}. */
     private static final ThreadLocal<PermissionSnapshot> TEST_FIXTURE = new ThreadLocal<>();
 
     private PermissionContext() {}
@@ -62,7 +93,58 @@ public final class PermissionContext {
 
     /** Runs {@code work} with {@code snapshot} bound for exactly its dynamic extent. */
     public static <T> T callWith(PermissionSnapshot snapshot, Supplier<T> work) {
-        return ScopedValue.where(CURRENT, snapshot).call(work::get);
+        return ScopedValue.where(CURRENT, Context.bound(snapshot)).call(work::get);
+    }
+
+    /**
+     * The explicit opt-in for a background entry that has no caller to bind: the permit is named and an
+     * archtest maps every name to a registered accepted risk in {@code docs/security/accepted-risks.md}.
+     * Nothing falls back without saying which entry it is.
+     */
+    public static void legacyEntry(String entryName, Runnable work) {
+        ScopedValue.where(CURRENT, Context.legacy(entryName)).run(work);
+    }
+
+    /**
+     * The deferred form, for work handed to an executor: the same named permit, returned as the task
+     * itself so {@code execute} receives a {@code Runnable}.
+     */
+    public static Runnable legacyTask(String entryName, Runnable work) {
+        return () -> ScopedValue.where(CURRENT, Context.legacy(entryName)).run(work);
+    }
+
+    /** The value form of {@link #legacyEntry(String, Runnable)}. */
+    public static <T> T legacyEntry(String entryName, Supplier<T> work) {
+        return ScopedValue.where(CURRENT, Context.legacy(entryName)).call(work::get);
+    }
+
+    /** A supplier whose body may fail with anything; the interceptor shape needs it. */
+    @FunctionalInterface
+    public interface ThrowingSupplier<T> {
+        T get() throws Throwable;
+    }
+
+    /** The throwable-tolerant form, for callers such as a JUnit interceptor that must pass failures through. */
+    public static <T> T legacyEntryThrown(String entryName, ThrowingSupplier<T> work) throws Throwable {
+        try {
+            return ScopedValue.where(CURRENT, Context.legacy(entryName)).call(work::get);
+        } catch (Exception checked) {
+            throw checked;
+        }
+    }
+
+    /**
+     * Binds the distinct "bound but unusable" state: something was presented - a token, an envelope -
+     * and resolving it failed. Callers that reach this deny the request rather than treating the
+     * failure as an absent context.
+     */
+    public static void invalidEntry(String detail, Runnable work) {
+        ScopedValue.where(CURRENT, Context.invalid(detail)).run(work);
+    }
+
+    /** The value form of {@link #invalidEntry(String, Runnable)}. */
+    public static <T> T invalidEntry(String detail, Supplier<T> work) {
+        return ScopedValue.where(CURRENT, Context.invalid(detail)).call(work::get);
     }
 
     /**
@@ -73,39 +155,75 @@ public final class PermissionContext {
      */
     public static <T, E extends Exception> T callChecked(PermissionSnapshot snapshot, CheckedSupplier<T, E> work)
             throws Exception {
-        return ScopedValue.where(CURRENT, snapshot).call(work::get);
+        return ScopedValue.where(CURRENT, Context.bound(snapshot)).call(work::get);
     }
 
     /** The void form of {@link #callWith(PermissionSnapshot, Supplier)}. */
     public static void runWith(PermissionSnapshot snapshot, Runnable work) {
-        ScopedValue.where(CURRENT, snapshot).run(work);
+        ScopedValue.where(CURRENT, Context.bound(snapshot)).run(work);
     }
 
     /**
      * Captures the current authorization state for work that will run on another thread.
      *
      * <p>A {@link ScopedValue} does not cross a thread boundary and a thread-local would leak, so an async
-     * worker has to carry the snapshot explicitly. The returned runnable binds the captured value for its
-     * own dynamic extent; when there was no snapshot at capture time it binds the legacy sentinel so the
-     * worker cannot accidentally inherit a snapshot belonging to the thread it lands on.
+     * worker has to carry the context explicitly. The returned runnable binds exactly what was captured
+     * for its own dynamic extent - a real snapshot, or the same named permit - so the worker cannot
+     * accidentally inherit a context belonging to the thread it lands on.
      */
     public static Runnable capture(Runnable work) {
-        PermissionSnapshot snapshot = current();
+        Context captured = currentContext();
         return () -> {
-            if (snapshot == null) {
-                ScopedValue.where(CURRENT, LEGACY).run(work);
-            } else {
-                runWith(snapshot, work);
-            }
+            // What crosses is what was captured, and nothing else: a real snapshot travels as itself, a
+            // named legacy permit keeps its name (so the registry still describes what ran), and anything
+            // else arrives as MISSING so the worker fails closed instead of inheriting a whole-tenant
+            // scope from the thread it lands on.
+            ScopedValue.where(CURRENT, captured.state() == ContextState.MISSING ? Context.missing() : captured)
+                    .run(work);
         };
     }
 
-    public static PermissionSnapshot current() {
-        PermissionSnapshot bound = CURRENT.orElse(UNBOUND);
-        if (bound == UNBOUND) {
-            return TEST_FIXTURE.get();
+    /**
+     * The full state of this thread's context. Boundaries that must tell "nothing bound" from "bound
+     * but unusable" read this rather than {@link #current()}.
+     */
+    public static Context currentContext() {
+        // A test fixture is an explicit choice by the test and outranks the default legacy permit the
+        // global extension binds, so a test can still stage a real snapshot.
+        PermissionSnapshot fixture = TEST_FIXTURE.get();
+        if (fixture != null) {
+            return Context.bound(fixture);
         }
-        return bound == LEGACY ? null : bound;
+        Context bound = CURRENT.isBound() ? CURRENT.get() : null;
+        if (bound != null) {
+            if (bound.state() == ContextState.INVALID) {
+                INVALID_OBSERVATIONS.increment();
+                LOG.log(System.Logger.Level.ERROR, "a permission context was bound but unusable: " + bound.detail());
+            }
+            return bound;
+        }
+        MISSING_OBSERVATIONS.increment();
+        LOG.log(System.Logger.Level.ERROR, "a permission decision found no bound context on this thread");
+        return Context.missing();
+    }
+
+    /** Counters for the refusal states; read by the deployment's metrics and by gate tests. */
+    public static long missingObservations() {
+        return MISSING_OBSERVATIONS.sum();
+    }
+
+    public static long invalidObservations() {
+        return INVALID_OBSERVATIONS.sum();
+    }
+
+    /** The sentinel a legacy permit carries; kept visible so the authorizer can recognise it. */
+    public static PermissionSnapshot legacySentinel() {
+        return LEGACY;
+    }
+
+    public static PermissionSnapshot current() {
+        Context context = currentContext();
+        return context.state() == ContextState.BOUND ? context.snapshot() : null;
     }
 
     /** A supplier that may throw a checked exception; the type parameter keeps each caller's exception precise. */

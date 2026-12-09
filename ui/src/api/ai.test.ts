@@ -101,4 +101,23 @@ describe('streamAiChat', () => {
     if (!isFailure(failure)) throw new Error('expected a forbidden failure');
     expect(failure.code).toBe('FORBIDDEN');
   });
+
+  it('answers a stream that outlives its deadline like an unreachable control plane', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 'csrf-1', headerName: 'X-CSRF' });
+      }
+      return new Response(new ReadableStream({ start() {} }), { status: 200 });
+    });
+
+    const failure = await streamAiChat(
+      { prompt: 'hello' },
+      { onDelta: () => {}, onDone: () => {}, timeoutMillis: 25 },
+    );
+
+    if (!isFailure(failure)) throw new Error('expected a timeout failure');
+    expect(failure.kind).toBe('unreachable');
+    expect(failure.detail).toEqual({ key: 'failure.timeoutDetail', params: { timeout: '25' } });
+  });
 });

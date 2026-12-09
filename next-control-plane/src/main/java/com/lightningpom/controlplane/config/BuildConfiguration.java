@@ -246,8 +246,8 @@ public class BuildConfiguration {
 
     @Bean
     CancelBuildReleaseUseCase cancelBuildReleaseUseCase(
-            BuildReleaseStore releases, AuditRecorder audit, UnitOfWork unitOfWork) {
-        return new CancelBuildReleaseUseCase(releases, audit, unitOfWork);
+            BuildReleaseStore releases, BuildConfigStore configs, AuditRecorder audit, UnitOfWork unitOfWork) {
+        return new CancelBuildReleaseUseCase(releases, configs, audit, unitOfWork);
     }
 
     @Bean
@@ -278,9 +278,10 @@ public class BuildConfiguration {
             BuildGateway gateway,
             com.lightningpom.core.identity.TenantStore tenants,
             com.lightningpom.core.build.BuildHookStore hooks,
-            Clock clock) {
+            Clock clock,
+            com.lightningpom.controlplane.observation.ControlPlaneMetrics metrics) {
         return new BuildCronScheduler(
-                configs, schedules, start, repositories, cipher, runs, gateway, tenants, hooks, clock);
+                configs, schedules, start, repositories, cipher, runs, gateway, tenants, hooks, clock, metrics);
     }
 
     @Bean

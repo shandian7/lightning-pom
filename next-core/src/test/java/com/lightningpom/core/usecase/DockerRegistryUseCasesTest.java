@@ -93,8 +93,7 @@ class DockerRegistryUseCasesTest {
                 () -> useCase.create(OWNER, TENANT, "registry.example.com:0", "ops", "hunter2", NOW));
         assertEquals(0, registries.rows.size());
 
-        DockerRegistry valid =
-                useCase.create(OWNER, TENANT, "registry.example.com:5000", "ops", "hunter2", NOW);
+        DockerRegistry valid = useCase.create(OWNER, TENANT, "registry.example.com:5000", "ops", "hunter2", NOW);
         assertEquals("registry.example.com:5000", valid.host());
     }
 

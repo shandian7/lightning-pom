@@ -44,6 +44,7 @@ import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
@@ -76,6 +77,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -707,9 +709,16 @@ public class PipelineExecutor implements ApplicationRunner {
 
     @Scheduled(fixedDelayString = "${lightningpom.pipeline.poll-interval:1s}")
     public void drive() {
+        PermissionContext.legacyEntry("scheduler.pipelineExecutor.drive", this::driveBody);
+    }
+
+    private void driveBody() {
         Instant started = clock.instant();
         try {
             sweep();
+        } catch (DataAccessException failure) {
+            metrics.schedulerFailed(failure.getClass().getSimpleName());
+            LOG.error("pipeline scheduler pass failed", failure);
         } finally {
             metrics.schedulerTick(Duration.between(started, clock.instant()));
         }

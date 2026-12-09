@@ -986,6 +986,10 @@ export const API_REQUEST_FIELDS = {
     'runnerId',
     'push',
   ],
+  'StartUpgradeBody': [
+    'force',
+    'confirmCurrentVersion',
+  ],
   'StatusBody': [
     'status',
   ],
@@ -2929,6 +2933,10 @@ export const API_RECORD_FIELDS = {
   'StartRun': [
     'runnerId',
     'push',
+  ],
+  'StartUpgradeBody': [
+    'force',
+    'confirmCurrentVersion',
   ],
   'StatusBody': [
     'status',
@@ -5044,6 +5052,10 @@ export const API_RECORD_TYPES = {
   'StartRun': {
     'runnerId': 'string',
     'push': 'boolean',
+  },
+  'StartUpgradeBody': {
+    'force': 'boolean',
+    'confirmCurrentVersion': 'string',
   },
   'StatusBody': {
     'status': 'string',

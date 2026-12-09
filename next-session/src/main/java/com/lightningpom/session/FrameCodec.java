@@ -35,6 +35,13 @@ public final class FrameCodec {
      * and an older peer has to keep answering a frame it only partly understands. A pull request with a registry
      * address reaching an agent that predates it is the concrete case - the agent uses what it knows and the
      * control plane's pairing check still stands on the side that holds the credential.
+     *
+     * <p>An unknown <em>enum</em> value inside a body is a frame-level refusal, not a session event: {@link #body}
+     * wraps the conversion failure in {@link InvalidFrameException}, the control plane drops that one frame and
+     * keeps the session, and the agent logs it and keeps reading. That is the deliberate forward-compatibility
+     * boundary - a value this build has no branch for is never guessed at or nulled into a consumer, and adding
+     * one therefore rides a protocol minor whose peers refuse the single frame they cannot interpret instead of
+     * half-applying it.
      */
     private final ObjectMapper mapper = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)

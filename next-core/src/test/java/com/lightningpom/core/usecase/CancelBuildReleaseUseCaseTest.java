@@ -10,19 +10,29 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.build.BuildConfig;
+import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildRelease;
 import com.lightningpom.core.build.BuildReleaseBatch;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseRefusedException;
 import com.lightningpom.core.build.BuildReleaseStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.build.BuildType;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.security.PermissionContext;
+import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
+import com.lightningpom.core.security.RowScopeDeniedException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -106,10 +116,38 @@ class CancelBuildReleaseUseCaseTest {
         assertTrue(fixture.store.cancelRequested(TENANT, batch.id()) == false);
     }
 
+    /**
+     * The action grant says the caller may cancel releases; it does not say which configurations. A custom role
+     * limited to other configuration ids must be refused by the same BUILD_CONFIG row check the rollback and
+     * build-run cancellation paths make.
+     */
+    @Test
+    void aCallerOutsideTheConfigurationsRowScopeCannotCancel() {
+        Fixture fixture = new Fixture();
+        BuildReleaseBatch batch = fixture.batch(BuildReleaseBatchStatus.RUNNING, 1, 0, 0, null);
+
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        scopes.put(ResourceType.BUILD_CONFIG, new ResolvedScope(false, false, Set.of(UUID.randomUUID())));
+        PermissionContext.set(new PermissionSnapshot(
+                RoleBasedAuthorizer.grantsOf(Role.OPERATOR), Set.of(), Set.of(), scopes, false, List.of()));
+        try {
+            assertThrows(
+                    RowScopeDeniedException.class, () -> fixture.useCase.cancel(OPERATOR, TENANT, batch.id(), NOW));
+            assertFalse(fixture.store.cancelRequested(TENANT, batch.id()), "a refused cancel must not flag the batch");
+            assertEquals(0, fixture.audit.events.size());
+        } finally {
+            PermissionContext.clear();
+        }
+    }
+
     private static final class Fixture {
         private final Store store = new Store();
+        private final Configs configs = new Configs();
         private final Recorder audit = new Recorder();
-        private final CancelBuildReleaseUseCase useCase = new CancelBuildReleaseUseCase(store, audit, DIRECT);
+        private final CancelBuildReleaseUseCase useCase = new CancelBuildReleaseUseCase(store, configs, audit, DIRECT);
 
         private BuildReleaseBatch batch(
                 BuildReleaseBatchStatus status, int targets, int succeeded, int failed, String reason) {
@@ -160,6 +198,70 @@ class CancelBuildReleaseUseCaseTest {
                     null);
             store.targets.computeIfAbsent(batch.id(), key -> new ArrayList<>()).add(target);
             return target;
+        }
+    }
+
+    private static final class Configs implements BuildConfigStore {
+
+        @Override
+        public Optional<BuildConfig> find(TenantId tenant, UUID id) {
+            return Optional.of(config(tenant, id));
+        }
+
+        @Override
+        public Optional<BuildConfig> findById(UUID id) {
+            return find(TENANT, id);
+        }
+
+        @Override
+        public Optional<BuildConfig> findByName(TenantId tenant, String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void create(BuildConfig config) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean update(BuildConfig config, Instant expectedUpdatedAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean delete(TenantId tenant, UUID id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<BuildConfig> list(TenantId tenant) {
+            return List.of();
+        }
+
+        @Override
+        public List<BuildConfig> listByRepository(TenantId tenant, UUID repositoryId) {
+            return List.of();
+        }
+
+        private static BuildConfig config(TenantId tenant, UUID id) {
+            return new BuildConfig(
+                    id,
+                    tenant,
+                    "release-app",
+                    UUID.randomUUID(),
+                    "main",
+                    "./build.sh",
+                    BuildType.SHELL,
+                    null,
+                    null,
+                    List.of("dist/app.jar"),
+                    7,
+                    NOW,
+                    "operator-1",
+                    NOW,
+                    "operator-1",
+                    null,
+                    false);
         }
     }
 

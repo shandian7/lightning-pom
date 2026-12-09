@@ -156,10 +156,8 @@ class BuildHookReceiverControllerTest {
         String body = "{\"ref\":\"refs/heads/main\"}";
         String signature = BuildHookSignature.sign(SECRET, at, body);
 
-        var first = controller.receive(
-                world.configs.row.id().toString(), Long.toString(at), signature, null, body);
-        var second = controller.receive(
-                world.configs.row.id().toString(), Long.toString(at), signature, null, body);
+        var first = controller.receive(world.configs.row.id().toString(), Long.toString(at), signature, null, body);
+        var second = controller.receive(world.configs.row.id().toString(), Long.toString(at), signature, null, body);
 
         assertEquals(202, first.getStatusCode().value());
         assertEquals(409, second.getStatusCode().value(), "the same delivery does not build twice");

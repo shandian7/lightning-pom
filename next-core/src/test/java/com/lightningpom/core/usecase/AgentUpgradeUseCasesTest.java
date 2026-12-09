@@ -402,6 +402,36 @@ class AgentUpgradeUseCasesTest {
     }
 
     /**
+     * The row is already STAGED when {@code apply} runs. An apply that fails there must move it to FAILED from
+     * the state it is actually in, not from the precheck snapshot - the latter misses and leaves the ledger in
+     * STAGED forever.
+     */
+    @Test
+    void anApplyThatFailsAfterStagingLeavesTheLedgerFailedNotStaged() {
+        AgentUpgradeRecord record =
+                precheck(new FakePackage(true, "9.9.9", "9.9.9")).precheck(owner, TenantId.STANDALONE, agentId, now);
+        FakeGateway gateway = new FakeGateway();
+        gateway.failOnApply = true;
+        AgentUpgradeStartUseCase start = new AgentUpgradeStartUseCase(
+                agents(),
+                upgrades,
+                new FakePackage(true, "9.9.9", "9.9.9"),
+                tenants(),
+                admins(),
+                gateway,
+                audit(),
+                unit(),
+                new AuditGapCounter());
+
+        assertThrows(IllegalStateException.class, () -> start.start(owner, TenantId.STANDALONE, record.id(), now));
+
+        AgentUpgradeRecord failed =
+                upgrades.find(TenantId.STANDALONE, record.id()).orElseThrow();
+        assertEquals(AgentUpgradeStatus.FAILED, failed.status(), "a failed apply must not leave the row STAGED");
+        assertTrue(failed.detail().contains("could not be applied"), failed.detail());
+    }
+
+    /**
      * T311: the transition's return value is the lock. A transition that matched nothing means another
      * writer moved the row, and carrying on would drive an agent against a ledger that says something else.
      */
@@ -626,6 +656,7 @@ class AgentUpgradeUseCasesTest {
         int pushes;
         int applies;
         boolean failOnOffer;
+        boolean failOnApply;
 
         @Override
         public AgentUpgradeOfferAck offer(AgentRecord agent, AgentUpgradeOffer offer) {
@@ -644,6 +675,9 @@ class AgentUpgradeUseCasesTest {
 
         @Override
         public AgentUpgradeApplyAck apply(AgentRecord agent, String upgradeId) {
+            if (failOnApply) {
+                throw new IllegalStateException("the agent went away after staging");
+            }
             applies++;
             return AgentUpgradeApplyAck.exiting(upgradeId);
         }

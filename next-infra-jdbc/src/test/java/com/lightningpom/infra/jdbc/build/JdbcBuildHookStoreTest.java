@@ -84,7 +84,12 @@ class JdbcBuildHookStoreTest {
             JdbcBuildHookStore hooks = new JdbcBuildHookStore(fixture.jdbc());
             UUID configId = seedConfig(fixture);
             hooks.save(new BuildHook(TENANT, configId, new SealedSecret("sealed", 1), AT, "owner-1"));
-            hooks.reserveRequest(TENANT, configId, "old", AT.minusSeconds(3_600).getEpochSecond(), "c".repeat(64),
+            hooks.reserveRequest(
+                    TENANT,
+                    configId,
+                    "old",
+                    AT.minusSeconds(3_600).getEpochSecond(),
+                    "c".repeat(64),
                     AT.minusSeconds(3_600));
             hooks.reserveRequest(TENANT, configId, "fresh", AT.getEpochSecond(), "d".repeat(64), AT);
 
@@ -94,8 +99,8 @@ class JdbcBuildHookStoreTest {
                     hooks.reserveRequest(TENANT, configId, "fresh", AT.getEpochSecond(), "d".repeat(64), AT),
                     "a claim inside the window still defends its delivery");
             assertTrue(
-                    hooks.reserveRequest(TENANT, configId, "old", AT.minusSeconds(3_600).getEpochSecond(),
-                            "c".repeat(64), AT),
+                    hooks.reserveRequest(
+                            TENANT, configId, "old", AT.minusSeconds(3_600).getEpochSecond(), "c".repeat(64), AT),
                     "a pruned claim no longer answers, which is why the window must outlive the signature");
         }
     }

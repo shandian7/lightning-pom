@@ -30,6 +30,7 @@ import com.lightningpom.core.pipeline.PipelineStageOrchestration;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStartResult;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.CreateBuildConfigUseCase;
@@ -287,8 +288,9 @@ class PipelineBuildRetryRealEngineTest {
                 .alias("the build run is accepted")
                 .until(() -> {
                     try {
-                        PipelineStartResult started =
-                                runs.start(operator, tenant, definitionId, "retry-real-engine", Instant.now());
+                        PipelineStartResult started = PermissionContext.legacyEntry(
+                                "contract.pipelineBuildRetry.start",
+                                () -> runs.start(operator, tenant, definitionId, "retry-real-engine", Instant.now()));
                         runId.set(started.run().id());
                         return true;
                     } catch (RuntimeException _) {

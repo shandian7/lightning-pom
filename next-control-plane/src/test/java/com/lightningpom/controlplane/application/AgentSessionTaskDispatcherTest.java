@@ -16,6 +16,7 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.port.AgentPolicyUnsupportedException;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionRegistry.Route;
 import com.lightningpom.core.port.AgentSessionRegistry.SessionState;
@@ -26,6 +27,7 @@ import com.lightningpom.core.port.AgentSessionTaskStore.State;
 import com.lightningpom.core.port.AgentSessionTaskStore.Task;
 import com.lightningpom.core.port.AgentSessionTaskStore.TaskMetadata;
 import com.lightningpom.core.port.AgentSessionTaskStore.Type;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Clock;
 import java.time.Duration;
@@ -64,6 +66,41 @@ class AgentSessionTaskDispatcherTest {
                     .untilAsserted(() -> verify(fixture.tasks)
                             .fail(eq(fixture.task.id()), eq("owner-b"), eq(FailureKind.AGENT_UNREACHABLE), eq(NOW)));
             verify(fixture.local, never()).dispatch(any(), any());
+        }
+    }
+
+    /**
+     * A machine's refusal is the answer, not a timeout: the owner writes it down with its own kind and the
+     * sealed code/field/reason, so the origin can rebuild the exception the local path throws. Before this the
+     * exception escaped, the row stayed LEASED, and the origin's shorter wait recorded a timeout.
+     */
+    @Test
+    void aRefusedDispatchKeepsTheMachinesAnswerInsteadOfTimingOut() {
+        Fixture fixture = new Fixture();
+        when(fixture.local.dispatch(eq(fixture.agent), any()))
+                .thenThrow(new CommandRefusedException(
+                        "c-1", "EXEC_ENV_INVALID", "LD_PRELOAD", "a name the peer may not set"));
+        try (fixture) {
+            fixture.dispatcher.tick(NOW);
+
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> verify(fixture.tasks)
+                            .fail(eq(fixture.task.id()), eq("owner-b"), eq(FailureKind.REFUSED), any(), eq(NOW)));
+            verify(fixture.tasks, never())
+                    .fail(eq(fixture.task.id()), eq("owner-b"), eq(FailureKind.COMMAND_TIMED_OUT), any());
+        }
+    }
+
+    @Test
+    void aPolicyUnsupportedDispatchIsNamedAsSuch() {
+        Fixture fixture = new Fixture();
+        when(fixture.local.dispatch(eq(fixture.agent), any())).thenThrow(new AgentPolicyUnsupportedException("remote"));
+        try (fixture) {
+            fixture.dispatcher.tick(NOW);
+
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> verify(fixture.tasks)
+                            .fail(eq(fixture.task.id()), eq("owner-b"), eq(FailureKind.POLICY_UNSUPPORTED), eq(NOW)));
         }
     }
 

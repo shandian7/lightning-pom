@@ -1,10 +1,13 @@
 package com.lightningpom.controlplane.application;
 
+import com.lightningpom.controlplane.observation.ControlPlaneMetrics;
 import com.lightningpom.controlplane.session.AgentSessionHandler;
 import com.lightningpom.controlplane.session.ClusteredCommandGateway;
 import com.lightningpom.controlplane.session.WebSocketCommandGateway;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
+import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.port.AgentPolicyUnsupportedException;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionRegistry.Route;
 import com.lightningpom.core.port.AgentSessionTaskCipher;
@@ -13,12 +16,15 @@ import com.lightningpom.core.port.AgentSessionTaskStore.FailureKind;
 import com.lightningpom.core.port.AgentSessionTaskStore.Task;
 import com.lightningpom.core.port.AgentSessionTaskStore.Type;
 import com.lightningpom.core.port.AgentUnreachableException;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.protocol.CommandExecutionSpec;
 import com.lightningpom.protocol.CommandResult;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,6 +43,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
 
     private static final long SLACK_MILLIS = 10_000;
     private static final long MAINTENANCE_MILLIS = 5_000;
+    private static final System.Logger LOG = System.getLogger(AgentSessionTaskDispatcher.class.getName());
     private final AgentSessionTaskStore tasks;
     private final AgentSessionRegistry registry;
     private final AgentSessionTaskCipher cipher;
@@ -53,6 +60,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
     private final Semaphore permits;
     private final ExecutorService workers;
     private final ScheduledExecutorService heartbeats;
+    private final ControlPlaneMetrics metrics;
     private Instant lastMaintenance;
 
     public AgentSessionTaskDispatcher(
@@ -69,6 +77,38 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
             int maxWorkers,
             long defaultLeaseMillis,
             long retentionMillis) {
+        this(
+                tasks,
+                registry,
+                cipher,
+                agents,
+                sessions,
+                local,
+                origin,
+                clock,
+                instanceId,
+                claimLimit,
+                maxWorkers,
+                defaultLeaseMillis,
+                retentionMillis,
+                ControlPlaneMetrics.unrecorded());
+    }
+
+    public AgentSessionTaskDispatcher(
+            AgentSessionTaskStore tasks,
+            AgentSessionRegistry registry,
+            AgentSessionTaskCipher cipher,
+            AgentStore agents,
+            AgentSessionHandler sessions,
+            WebSocketCommandGateway local,
+            ClusteredCommandGateway origin,
+            Clock clock,
+            String instanceId,
+            int claimLimit,
+            int maxWorkers,
+            long defaultLeaseMillis,
+            long retentionMillis,
+            ControlPlaneMetrics metrics) {
         this.tasks = tasks;
         this.registry = registry;
         this.cipher = cipher;
@@ -91,10 +131,15 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
             thread.setDaemon(true);
             return thread;
         });
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${lightningpom.agent.cluster.task-scan-millis:100}")
     public void scan() {
+        PermissionContext.legacyEntry("scheduler.agentSessionTaskDispatcher.scan", this::scanBody);
+    }
+
+    private void scanBody() {
         tick(clock.instant());
     }
 
@@ -133,9 +178,10 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
                         permits.release();
                     }
                 });
-            } catch (DataAccessException | RejectedExecutionException _) {
+            } catch (DataAccessException | RejectedExecutionException failure) {
                 permits.release();
-                tasks.fail(task.id(), instanceId, FailureKind.ERROR, clock.instant());
+                metrics.schedulerFailed(failure.getClass().getSimpleName());
+                fail(task, FailureKind.ERROR, null, failure);
             }
         }
     }
@@ -159,7 +205,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
 
     private void process(Task task, Prepared prepared) {
         if (prepared.failure() != null) {
-            tasks.fail(task.id(), instanceId, FailureKind.ERROR, clock.instant());
+            fail(task, FailureKind.ERROR, null, prepared.failure());
             return;
         }
         if (task.type() == Type.DISCONNECT) {
@@ -173,11 +219,19 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
                 || !instanceId.equals(route.get().ownerInstanceId())
                 || !task.sessionId().equals(route.get().sessionId())
                 || task.generation() != route.get().generation()) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "cluster agent-session task " + task.id() + " type=" + task.type() + " agent=" + task.agent()
+                            + " is no longer routed to this session");
             tasks.fail(task.id(), instanceId, FailureKind.AGENT_UNREACHABLE, clock.instant());
             return;
         }
         Optional<AgentRecord> agent = agents.findById(task.tenant(), task.agent());
         if (agent.isEmpty() || agent.get().isRevoked()) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "cluster agent-session task " + task.id() + " type=" + task.type() + " agent=" + task.agent()
+                            + " is missing or revoked");
             tasks.fail(task.id(), instanceId, FailureKind.AGENT_UNREACHABLE, clock.instant());
             return;
         }
@@ -186,14 +240,53 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
             CommandResult result = local.dispatch(agent.get(), prepared.spec());
             String plaintext = mapper.writeValueAsString(result);
             tasks.succeed(task.id(), instanceId, cipher.seal(task.metadata(), plaintext), clock.instant());
-        } catch (CommandTimedOutException _) {
-            tasks.fail(task.id(), instanceId, FailureKind.COMMAND_TIMED_OUT, clock.instant());
-        } catch (CommandResultLostException _) {
-            tasks.fail(task.id(), instanceId, FailureKind.RESULT_LOST, clock.instant());
-        } catch (AgentUnreachableException _) {
-            tasks.fail(task.id(), instanceId, FailureKind.AGENT_UNREACHABLE, clock.instant());
-        } catch (JacksonException | DataAccessException | IllegalStateException | IllegalArgumentException _) {
-            tasks.fail(task.id(), instanceId, FailureKind.ERROR, clock.instant());
+        } catch (CommandTimedOutException timedOut) {
+            fail(task, FailureKind.COMMAND_TIMED_OUT, null, timedOut);
+        } catch (CommandResultLostException lost) {
+            fail(task, FailureKind.RESULT_LOST, null, lost);
+        } catch (AgentUnreachableException unreachable) {
+            fail(task, FailureKind.AGENT_UNREACHABLE, null, unreachable);
+        } catch (CommandRefusedException refused) {
+            // The machine answered: its refusal keeps its own kind and its code/field/reason ride sealed in
+            // the task, so the origin rebuilds CommandRefusedException instead of recording a timeout. Without
+            // this catch the task stayed LEASED until the lease expired, which is longer than the origin waits.
+            fail(task, FailureKind.REFUSED, sealRefusal(task, refused), refused);
+        } catch (AgentPolicyUnsupportedException unsupported) {
+            fail(task, FailureKind.POLICY_UNSUPPORTED, null, unsupported);
+        } catch (JacksonException | DataAccessException | IllegalStateException | IllegalArgumentException failed) {
+            fail(task, FailureKind.ERROR, null, failed);
+        }
+    }
+
+    private void fail(Task task, FailureKind kind, SealedSecret detail, Throwable failure) {
+        LOG.log(
+                System.Logger.Level.WARNING,
+                "cluster agent-session task " + task.id() + " type=" + task.type() + " agent=" + task.agent()
+                        + " failed kind=" + kind,
+                failure);
+        if (detail == null) {
+            tasks.fail(task.id(), instanceId, kind, clock.instant());
+        } else {
+            tasks.fail(task.id(), instanceId, kind, detail, clock.instant());
+        }
+    }
+
+    private SealedSecret sealRefusal(Task task, CommandRefusedException refused) {
+        try {
+            return cipher.seal(
+                    task.metadata(),
+                    mapper.writeValueAsString(Map.of(
+                            "code", refused.code(),
+                            "field", refused.field(),
+                            "reason", refused.getMessage())));
+        } catch (JacksonException | IllegalStateException | IllegalArgumentException unsealed) {
+            // The kind alone still tells the origin this was a refusal rather than a timeout; the exact
+            // code is the only loss, and a second failure here must not overwrite the first.
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "cluster agent-session task " + task.id() + " refusal detail could not be sealed",
+                    unsealed);
+            return null;
         }
     }
 

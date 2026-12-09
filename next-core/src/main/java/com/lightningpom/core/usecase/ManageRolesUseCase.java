@@ -9,7 +9,6 @@ import com.lightningpom.core.port.SessionRegistry;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.MenuCatalog;
-import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResourceDirectory;
@@ -149,10 +148,7 @@ public final class ManageRolesUseCase {
             roles.lockTenant(caller.tenant());
             Map<UUID, RoleDefinition> available = definitions.list(caller.tenant()).stream()
                     .collect(Collectors.toMap(RoleDefinition::id, role -> role));
-            PermissionSnapshot actor = PermissionContext.current();
-            if (actor == null) {
-                actor = RolePolicy.legacySnapshot(caller);
-            }
+            PermissionSnapshot actor = RoleBasedAuthorizer.requireActor(caller);
             for (UUID roleId : target) {
                 RoleDefinition role = available.get(roleId);
                 if (role == null) {
@@ -237,10 +233,7 @@ public final class ManageRolesUseCase {
                 throw new RoleValidationException("CUSTOM_SCOPE_TOO_LARGE", "a CUSTOM scope holds at most 500 ids");
             }
         }
-        PermissionSnapshot actor = PermissionContext.current();
-        if (actor == null) {
-            actor = RolePolicy.legacySnapshot(caller);
-        }
+        PermissionSnapshot actor = RoleBasedAuthorizer.requireActor(caller);
         RolePolicy.requireSubset(actor, actions, scopes);
         if (resources != null) {
             for (Map.Entry<ResourceType, ScopeSpec> entry : scopes.entrySet()) {

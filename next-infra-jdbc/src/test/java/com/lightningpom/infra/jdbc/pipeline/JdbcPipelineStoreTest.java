@@ -1678,8 +1678,7 @@ class JdbcPipelineStoreTest {
                                     attempt.id().toString()));
             // The mapped write asserts ownership in the database: a run that does not exist produces no row,
             // and an artifact from a foreign tenant is refused even if the run itself is real.
-            store.createMappedArtifact(
-                    TENANT, UUID.randomUUID(), attempt.id(), attempt.id(), artifact.id(), AT);
+            store.createMappedArtifact(TENANT, UUID.randomUUID(), attempt.id(), attempt.id(), artifact.id(), AT);
             assertEquals(
                     1,
                     fixture.jdbc()

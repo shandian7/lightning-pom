@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.application;
 import com.lightningpom.controlplane.session.ServiceSessionListener;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.ReconcileServicesUseCase;
 import com.lightningpom.core.usecase.RecordServiceRuntimeUseCase;
 import com.lightningpom.protocol.ServiceRuntimeReport;
@@ -52,24 +53,24 @@ public final class ServiceSessionMirror implements ServiceSessionListener, AutoC
 
     @Override
     public void authenticated(TenantId tenant, AgentId agentId) {
-        executor.execute(() -> {
+        executor.execute(PermissionContext.legacyTask("background.serviceSessionMirror.reconcile", () -> {
             try {
                 reconcile.accept(tenant, agentId);
             } catch (RuntimeException failure) {
                 log.warn("service reconcile failed for agent {}: {}", agentId, bounded(failure));
             }
-        });
+        }));
     }
 
     @Override
     public void runtimeReport(TenantId tenant, ServiceRuntimeReport report) {
-        executor.execute(() -> {
+        executor.execute(PermissionContext.legacyTask("background.serviceSessionMirror.runtimeReport", () -> {
             try {
                 mirror.accept(tenant, report);
             } catch (RuntimeException failure) {
                 log.warn("service runtime report dropped for agent {}: {}", report.agentId(), bounded(failure));
             }
-        });
+        }));
     }
 
     private static String bounded(Throwable failure) {

@@ -25,6 +25,8 @@ action	MANAGE_DOCKER_SWARM_SERVICE	tenant
 action	MANAGE_FILES	tenant
 action	MANAGE_IDENTITIES	tenant
 action	MANAGE_INVITATIONS	tenant
+action	MANAGE_KB	tenant
+action	MANAGE_MCP_CLIENTS	tenant
 action	MANAGE_MEMBERSHIP	tenant
 action	MANAGE_PIPELINES	tenant
 action	MANAGE_PIPELINE_CHAINS	tenant
@@ -265,7 +267,10 @@ migration	V154	ai_provider_model
 migration	V155	credential_rotation_guard
 migration	V156	mcp_confirmation
 migration	V157	build_hook_request
+migration	V158	agent_session_failure_kinds
+migration	V159	terminal_ticket_asset_fk
 migration	V16	audit_action_check
+migration	V160	build_trigger_config_fk
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
 migration	V19	script

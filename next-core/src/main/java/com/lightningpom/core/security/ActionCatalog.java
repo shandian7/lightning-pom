@@ -46,6 +46,11 @@ public final class ActionCatalog {
             return new Entry(Shape.ROW_SCOPED, Set.of(first, second), List.of(tables));
         }
 
+        /** A row-scoped action a call site may pair with more than two resource types. */
+        public static Entry rowScopedFor(Set<ResourceType> scopes, String... tables) {
+            return new Entry(Shape.ROW_SCOPED, Set.copyOf(scopes), List.of(tables));
+        }
+
         public static Entry actionLevel(String... tables) {
             return new Entry(Shape.ACTION_LEVEL, Set.of(), List.of(tables));
         }
@@ -79,11 +84,16 @@ public final class ActionCatalog {
             Map.entry(Action.READ_AUDIT, Entry.rowScoped(ResourceType.AUDIT_EVENT, "audit_event", "audit_action")),
             Map.entry(Action.READ_AGENTS, Entry.rowScoped(ResourceType.AGENT, "agent", "agent_label", "agent_upgrade")),
             Map.entry(Action.MANAGE_AGENT_LABELS, Entry.rowScoped(ResourceType.AGENT, "agent_label")),
-            Map.entry(Action.READ_DOCKER, Entry.actionLevel()),
-            Map.entry(Action.MANAGE_DOCKER, Entry.actionLevel()),
-            Map.entry(Action.MANAGE_DOCKER_REGISTRY, Entry.actionLevel("docker_registry")),
-            Map.entry(Action.MANAGE_DOCKER_SWARM_SERVICE, Entry.actionLevel()),
-            Map.entry(Action.MANAGE_DOCKER_SWARM_CLUSTER, Entry.actionLevel()),
+            Map.entry(
+                    Action.READ_DOCKER,
+                    Entry.rowScopedIn(ResourceType.AGENT, ResourceType.DOCKER_REGISTRY, "agent", "docker_registry")),
+            Map.entry(
+                    Action.MANAGE_DOCKER,
+                    Entry.rowScopedFor(
+                            Set.of(ResourceType.AGENT, ResourceType.DOCKER_REGISTRY), "agent", "docker_registry")),
+            Map.entry(Action.MANAGE_DOCKER_REGISTRY, Entry.rowScoped(ResourceType.DOCKER_REGISTRY, "docker_registry")),
+            Map.entry(Action.MANAGE_DOCKER_SWARM_SERVICE, Entry.rowScoped(ResourceType.AGENT, "agent")),
+            Map.entry(Action.MANAGE_DOCKER_SWARM_CLUSTER, Entry.rowScoped(ResourceType.AGENT, "agent")),
             Map.entry(Action.READ_ASSETS, Entry.rowScoped(ResourceType.ASSET, "asset")),
             Map.entry(Action.MANAGE_ASSETS, Entry.rowScoped(ResourceType.ASSET, "asset")),
             Map.entry(
@@ -126,12 +136,20 @@ public final class ActionCatalog {
                             "build_run",
                             "build_hook",
                             "build_schedule")),
-            Map.entry(Action.MANAGE_BUILD_REPOSITORY, Entry.actionLevel("git_repository")),
+            Map.entry(Action.MANAGE_BUILD_REPOSITORY, Entry.rowScoped(ResourceType.GIT_REPOSITORY, "git_repository")),
             Map.entry(
                     Action.MANAGE_BUILDS,
-                    Entry.actionLevel("build_config", "build_run", "build_release", "build_release_batch")),
+                    Entry.rowScopedFor(
+                            Set.of(ResourceType.AGENT, ResourceType.BUILD_CONFIG, ResourceType.GIT_REPOSITORY),
+                            "agent",
+                            "git_repository",
+                            "build_config",
+                            "build_run",
+                            "build_release",
+                            "build_release_batch")),
             Map.entry(
-                    Action.MANAGE_RELEASE_ROLLBACK, Entry.actionLevel("build_release_rollback", "build_release_file")),
+                    Action.MANAGE_RELEASE_ROLLBACK,
+                    Entry.rowScoped(ResourceType.BUILD_CONFIG, "build_release_rollback", "build_release_file")),
             Map.entry(
                     Action.READ_PIPELINES,
                     Entry.actionLevel(
@@ -194,6 +212,8 @@ public final class ActionCatalog {
             Map.entry(Action.MANAGE_ALERT_CHANNELS, Entry.actionLevel("alert_channel")),
             Map.entry(Action.MANAGE_SERVICES, Entry.actionLevel("service_definition", "service_runtime")),
             Map.entry(Action.MANAGE_TENANT_VARIABLES, Entry.actionLevel("tenant_variable")),
+            Map.entry(Action.MANAGE_KB, Entry.actionLevel("kb_document", "kb_chunk")),
+            Map.entry(Action.MANAGE_MCP_CLIENTS, Entry.actionLevel("mcp_client", "mcp_confirmation")),
             Map.entry(
                     Action.USE_AI_CHAT,
                     Entry.actionLevel("ai_provider", "ai_model", "ai_provider_credential", "ai_tenant_model")),

@@ -29,6 +29,7 @@ import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger;
 import com.lightningpom.core.port.TransferLedger.State;
 import com.lightningpom.core.port.TransferLedger.Transfer;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.CancelTransferUseCase;
@@ -261,19 +262,24 @@ class FileTransferContractOnMysqlTest {
             client.connect(Duration.ofSeconds(15));
             Thread sender = Thread.ofVirtual().start(() -> {
                 try {
-                    pushFile.push(
-                            operator(),
-                            TENANT,
-                            agent.record().id(),
-                            new FilePush(
-                                    transferId,
-                                    source,
-                                    "apps",
-                                    "cancelled.bin",
-                                    CONTENT.length,
-                                    sha256Of(CONTENT),
-                                    false),
-                            Instant.now());
+                    // A virtual thread is still a thread boundary: the permit the test extension bound on
+                    // the test method does not reach here, and without it the push is refused before a
+                    // single byte moves, which reads as "the transfer never grew" rather than as a refusal.
+                    PermissionContext.legacyEntry(
+                            "contract.fileTransferOnMysql.push",
+                            () -> pushFile.push(
+                                    operator(),
+                                    TENANT,
+                                    agent.record().id(),
+                                    new FilePush(
+                                            transferId,
+                                            source,
+                                            "apps",
+                                            "cancelled.bin",
+                                            CONTENT.length,
+                                            sha256Of(CONTENT),
+                                            false),
+                                    Instant.now()));
                     reportedSuccess.set(false);
                 } catch (Throwable cancelled) {
                     reportedSuccess.set(false);

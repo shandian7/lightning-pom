@@ -143,6 +143,8 @@
 | `POST /api/v1/enrollment-codes` | `{agentName, ttlSeconds}` | 201 + `{code, expiresAtEpochMillis}` | **明文码只在这一次出现**，库里只存摘要 |
 | `POST /api/v1/agent/enrollment` | `{code, publicKey, agentVersion}` | 201 + `{agentId}` | 机器侧入口，**不需要 CSRF**（它没有会话，码本身就是凭据且一次一用）。`publicKey` 必须是规范 Ed25519 X.509 SPKI 的 hex；大小写等价，非法 key 返回 400 `INVALID_AGENT_PUBLIC_KEY` 且不兑换代码。撤销后可用新代码、同 key/name 重新纳管并生成新 AgentId；旧代码不会复活旧身份 |
 
+机器 WebSocket 的兼容契约：`MsgType` 只增不改；控制面遇到未知消息类型码时按 append-only 约定忽略并记 `agent_frames_ignored{reason="unknown-type"}`，**不关闭会话**；信封可读但 body 无法解析时只丢弃该帧（`reason="malformed-body"`），该机器在途的命令、构建、文件传输与升级继续。只有信封本身不可读（缺 type/seq/version）或协议 2.0 已删除的 `COMMAND_DISPATCH` 才回 ERROR 并关闭。
+
 ### 资产（SSH）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
@@ -545,7 +547,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 ### MCP 客户端管理（B4/B5）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `GET /api/v1/mcp-clients` | `?current=1&size=20` | `{records:[{id, clientId, name, role, tokenPrefix, createdBy, createdAt, revokedAt, lastUsedAt}], total, size, current, pages}` | 只回前缀与时间，**永不回 token、哈希或密文**。授到 `MANAGE_TENANT_VARIABLES`（OWNER）。 |
+| `GET /api/v1/mcp-clients` | `?current=1&size=20` | `{records:[{id, clientId, name, role, tokenPrefix, createdBy, createdAt, revokedAt, lastUsedAt}], total, size, current, pages}` | 只回前缀与时间，**永不回 token、哈希或密文**。授到 `MANAGE_MCP_CLIENTS`（OWNER）。 |
 | `POST /api/v1/mcp-clients` | `{name, clientId, role}` | 201 + `{client, token}` | `clientId` 为 1–32 位小写字母/数字/连字符；`role` 为 `OBSERVER`/`OPERATOR`/`OWNER`。**明文 token 只在此处出现一次**；库存 SHA-256 与 AES-GCM 密文各一份，密文只供连通测试。审计 `mcp.client.create`，detail 记 name/clientId/role，不记 token。 |
 | `DELETE /api/v1/mcp-clients/{id}` | — | `{id, clientId, name, role, tokenPrefix, createdBy, createdAt, revokedAt, lastUsedAt}` | 撤销是时间戳不是删行；下一请求即 401。第二次调用 400（已撤销）。审计 `mcp.client.revoke`。 |
 | `POST /api/v1/mcp-clients/{id}/test` | — | `{ok, clientId, role, reason}` | 服务端解封存、验签并与行内哈希比对，不发网络请求、不回 token；已撤销返回 `ok=false, reason="revoked"`。 |
@@ -553,7 +555,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 ### 知识库（C2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `GET /api/v1/kb/documents` | `?current=1&size=20` | `{records:[{id,title,sourceType,sourceRef,chunkCount,createdBy,createdAt,updatedAt}],total,...}` | 租户文档列表；OWNER（`MANAGE_TENANT_VARIABLES`）。 |
+| `GET /api/v1/kb/documents` | `?current=1&size=20` | `{records:[{id,title,sourceType,sourceRef,chunkCount,createdBy,createdAt,updatedAt}],total,...}` | 租户文档列表；OWNER（`MANAGE_KB`）。 |
 | `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content}` | 201 + 文档行 | `sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维向量。向量默认由 `OpenAiCompatibleKbEmbedder` 调 OpenAI 兼容 `/embeddings` 生成（租户变量 `AI_EMBEDDING_MODEL`，默认 `text-embedding-3-small`，`dimensions=256`；复用 `AI_BASE_URL` 与封存的 `AI_API_KEY`，baseUrl 必须是非空绝对 URI）。`KbHashingEmbedder` 只保留给离线单测与基准。审计 `kb.document.create`，只记标题/类型/切片数，不记正文。 |
 | `DELETE /api/v1/kb/documents/{id}` | — | 204 | 删除文档及其切片；审计 `kb.document.delete`。 |
 | `POST /api/v1/kb/search` | `{query,mode,topK}` | `{mode,tookMillis,hitCount,hits:[{rank,documentId,title,sourceType,heading,content,score,ordinal}]}` | `mode` 为 `VECTOR`/`FULLTEXT`/`HYBRID`；`topK` 1–50。PG 用 pgvector HNSW 余弦 + `to_tsvector`/`ts_rank_cd`；MySQL/SQLite 在适配器内做余弦/词法排序。HYBRID 取两路候选后 `0.65*向量 + 0.35*归一化词法` 重排。每次检索审计 `kb.query`（mode/hitCount/millis）。 |
@@ -691,5 +693,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 **STDIO 桥**：`com.lightningpom.controlplane.mcp.McpStdioBridge` 逐行读 stdin 的 JSON-RPC，带 `Authorization: Bearer <token>` POST 到 `LIGHTNINGPOM_MCP_URL`（默认 `http://127.0.0.1:8080/api/v1/mcp`），把响应逐行写 stdout。它不自带工具、不落盘、不打印 token；token 从 `LIGHTNINGPOM_MCP_TOKEN` 环境变量读。
 - 2026-12-05 · RAG 知识库（C2；不占 T 格；**路由 +4、迁移 149 → 150、表 102 → 104、审计动词 182 → 185**；帧/动作/菜单不变）· `sha256:2b0e90259890682c9e094f555e63641277098354f4ae3293f879be2e208d52ed` · 新增 `kb_document` / `kb_chunk` 三方言表（PG `vector(256)` + HNSW + GIN，MySQL/SQLite JSON 向量），`GET/POST /api/v1/kb/documents`、`DELETE /api/v1/kb/documents/{id}`、`POST /api/v1/kb/search`；检索测试台并排比较 VECTOR/FULLTEXT/HYBRID 的 topK、命中与延迟。
 - 2026-12-06 · 租户目录与权限缓存批次（不占 T 格；**路由 312 → 313、迁移 151/152（PG 为 V3/V4）、表不变、动作/菜单不变**）· `sha256:37d6861e26127f4ca5b4b94e093ec59c0cb55c1eea28bc99766332272967cfa8` · 新增 `GET /api/v1/tenants/self-serve`（自助建租户的门面状态：开关+上限+blocked）；迁移给 `tenant.visibility`（PUBLIC/HIDDEN，存量默认 PUBLIC）与 `tenant_member_rbac.version`（权限快照版本）；登录目录固定首条为本部署保留租户（`standalone:true`，`displayName` 为空由客户端本地化），其余为配置目录 ACTIVE 且非 HIDDEN；`GET /api/v1/tenants` 支持 `q` 名称过滤与超过一页的服务端检索；`OperatorView` 增加 `displayName`。
-- 2026-12-09 · 凭据轮换守卫与 MCP 一次性确认（不占 T 格；**迁移 154 → 156、表 109 → 111**；路由/帧/动作/菜单/审计动词不变）· `sha256:6edbbc119dbc648f4f61484e74969bece68222529032f2ea23e5febda2b734cb` · `V155` 新增 `credential_rotation_guard`（单行守卫，让并发轮换在版本检查上串行，消除 TOCTOU）；`V156` 新增 `mcp_confirmation`（按 token 自带随机 jti 作主键，条件 DELETE 使确认 token 只能用一次，过期行在每次 remember 时清扫）。PG 两表并入 baseline V1。两表均为平台级/无租户列，属已登记的设计取舍。
+- 2026-12-09 · 凭据轮换守卫与 MCP 一次性确认（不占 T 格；**迁移 154 → 156、表 109 → 111**；路由/帧/动作/菜单/审计动词不变）· `sha256:6edbbc119dbc648f4f61484e74969bece68222529032f2ea23e5febda2b734cb` · `V155` 新增 `credential_rotation_guard`（单行守卫，让并发轮换在版本检查上串行，消除 TOCTOU）；`V156` 新增 `mcp_confirmation`（按 token 自带随机 jti 作主键，条件 DELETE 使确认 token 只能用一次，过期行在每次 remember 时清扫）。PG 侧 baseline 不可改，两表由 `V7` 增量承载。两表均为平台级/无租户列，属已登记的设计取舍。
 - 2026-12-09 · Build Hook 投递台账（不占 T 格；**迁移 156 → 157、表 111 → 112**；路由/帧/动作/菜单/审计动词不变）· `sha256:9b066c0927d40aa3b98c5fe4c9dd34849c722792b78b1b1e831eeae88380a61e` · `V157` 新增 `build_hook_request`：签名只证明投递来自持有密钥的人，不证明只投递过一次；五分钟窗口内同一签名对可重放，每次都会再起一次构建。台账以 (租户, 配置, 幂等键) 为主键，幂等键由投递自身派生（发送方给了 `X-LightningPom-Event-Id` 就用它，否则用签名覆盖的时间戳+正文摘要），重复投递在主键上失败并回 409 `BUILD_HOOK_REPLAYED`。构建未能启动时释放占位，让发送方重试被当作首次而非重放。行在窗口关闭后由构建 cron 清扫（10 分钟）。PG 侧因 baseline 不可改，改由 V5/V6/V7 增量承载 `build_hook_request`、`agent_metric_cleanup` 种子与 `credential_rotation_guard`/`mcp_confirmation`。
+- 2026-12-09 · KB/MCP 独立写动作与集群拒绝语义（不占 T 格；**迁移 157 → 159、动作 57 → 59（仅租户侧）**；路由/帧/菜单/表/审计动词不变）· `sha256:891a44995d2126a37a8eeb051ff8e363fa324c97021643ae15ebfa74d412d5cc` · 新增租户动作 `MANAGE_KB` 与 `MANAGE_MCP_CLIENTS`（OWNER；知识库与 MCP 客户端管理不再复用 `MANAGE_TENANT_VARIABLES`）；`V158` 把 `agent_session_task.failure_kind` 拓宽出 `REFUSED`/`POLICY_UNSUPPORTED`，让集群远端把机器拒绝按原语义回传而不是记成超时（PG 为 `V8`）；`V159` 给 `terminal_ticket.asset_id` 增加指向 `asset(tenant_id,id)` 的 `ON DELETE CASCADE` 外键并按 (租户, 用户, 过期时间) 加索引，支撑签发时的未消费票据上限（PG 为 `V9`）。
+- 2026-12-09 · 构建触发器配置外键（不占 T 格；**迁移 159 → 160**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:b9c2ea8b7c28da08f8f8d17262b618ebda63f3c861784f65426e5638fecc8e21` · `V160` 给 `build_trigger.config_id` 增加指向 `build_config(tenant_id,id)` 的 `ON DELETE CASCADE` 外键：删除构建配置时其 bearer-token 触发器随行删除，不再留下指向空配置的公共入口（PG 为 `V10`）。SQLite 用表重建声明同一个键，并用触发器在没有 `PRAGMA foreign_keys` 的连接上保持同一语义；MySQL 先把 `tenant_id`/`config_id` 归一到父表同款 `utf8mb4_bin` 再加键，不删列。

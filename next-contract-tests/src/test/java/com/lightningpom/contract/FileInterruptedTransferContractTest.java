@@ -35,6 +35,7 @@ import com.lightningpom.core.port.FilePushGateway.FilePush;
 import com.lightningpom.core.port.FilePushGateway.Pushed;
 import com.lightningpom.core.port.FileTransferRejectedException;
 import com.lightningpom.core.port.TransferLedger;
+import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.usecase.PushFileUseCase;
@@ -309,18 +310,19 @@ class FileInterruptedTransferContractTest {
 
         try (AgentSessionClient client = connectWithFiles(agent, agentHome, root)) {
             client.connect(Duration.ofSeconds(15));
-            Thread sender = Thread.ofVirtual().start(() -> {
-                try {
-                    pushUseCase.push(
-                            caller(tenant),
-                            tenant,
-                            agent.record().id(),
-                            callerRequest(transferId, source, "caller-resume.bin"),
-                            Instant.now());
-                } catch (Throwable dropped) {
-                    firstFailure.set(dropped);
-                }
-            });
+            Thread sender = Thread.ofVirtual()
+                    .start(PermissionContext.legacyTask("contract.fileInterruptedTransfer.push", () -> {
+                        try {
+                            pushUseCase.push(
+                                    caller(tenant),
+                                    tenant,
+                                    agent.record().id(),
+                                    callerRequest(transferId, source, "caller-resume.bin"),
+                                    Instant.now());
+                        } catch (Throwable dropped) {
+                            firstFailure.set(dropped);
+                        }
+                    }));
             awaitPartialGrowth(partialOf(agentHome, transferId));
             client.close();
             sender.join(Duration.ofSeconds(30));

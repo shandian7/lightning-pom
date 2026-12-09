@@ -105,11 +105,9 @@ class SchemaParityTest {
                 "V131 SQLite should name exactly the three matching character-size checks");
         for (String column : new String[] {"definition_json", "request_json", "result_json"}) {
             assertTrue(
-                    mysqlV131.contains("octet_length(" + column + ")"),
-                    "MySQL V131 lost the byte check on " + column);
+                    mysqlV131.contains("octet_length(" + column + ")"), "MySQL V131 lost the byte check on " + column);
             assertTrue(
-                    sqliteV131.contains("length(" + column + ")"),
-                    "SQLite V131 lost the character check on " + column);
+                    sqliteV131.contains("length(" + column + ")"), "SQLite V131 lost the character check on " + column);
         }
         assertTrue(
                 !sqliteV131.contains("octet_length("),

@@ -96,7 +96,8 @@ public class ClusterAgentSessionConfiguration {
             @Value("${lightningpom.agent.cluster.task-claim-limit:32}") int claimLimit,
             @Value("${lightningpom.agent.cluster.task-workers:64}") int maxWorkers,
             @Value("${lightningpom.agent.cluster.task-lease-millis:30000}") long leaseMillis,
-            @Value("${lightningpom.agent.cluster.task-retention-millis:86400000}") long retentionMillis) {
+            @Value("${lightningpom.agent.cluster.task-retention-millis:86400000}") long retentionMillis,
+            ControlPlaneMetrics metrics) {
         return new AgentSessionTaskDispatcher(
                 tasks,
                 registry,
@@ -110,7 +111,8 @@ public class ClusterAgentSessionConfiguration {
                 claimLimit,
                 maxWorkers,
                 leaseMillis,
-                retentionMillis);
+                retentionMillis,
+                metrics);
     }
 
     record LocalAgentCommandTransport(WebSocketCommandGateway gateway) {}

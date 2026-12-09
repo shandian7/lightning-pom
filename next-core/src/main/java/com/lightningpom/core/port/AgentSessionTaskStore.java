@@ -28,7 +28,11 @@ public interface AgentSessionTaskStore {
         AGENT_UNREACHABLE,
         COMMAND_TIMED_OUT,
         RESULT_LOST,
-        ERROR
+        ERROR,
+        /** The machine answered and refused; the sealed result carries its code, field and reason. */
+        REFUSED,
+        /** The machine predates the execution policy the command needs; no command was sent. */
+        POLICY_UNSUPPORTED
     }
 
     record TaskMetadata(UUID id, TenantId tenant, AgentId agent, Type type, String sessionId, long generation) {}
@@ -85,6 +89,16 @@ public interface AgentSessionTaskStore {
     boolean succeed(UUID id, String ownerInstanceId, SealedSecret result, Instant finishedAt);
 
     boolean fail(UUID id, String ownerInstanceId, FailureKind failure, Instant finishedAt);
+
+    /**
+     * The failure form that carries one sealed payload for the origin to rebuild the same answer the local
+     * path throws - a machine's refusal keeps its code, field and reason across instances instead of arriving
+     * as a bare kind. Implementations that keep no payload may answer through the three-argument form.
+     */
+    default boolean fail(
+            UUID id, String ownerInstanceId, FailureKind failure, SealedSecret detail, Instant finishedAt) {
+        return fail(id, ownerInstanceId, failure, finishedAt);
+    }
 
     boolean cancelIfPending(UUID id, Instant now);
 

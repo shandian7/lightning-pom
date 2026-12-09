@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +61,60 @@ class PermissionScopeInventoryTest {
         assertTrue(
                 fixtures >= 10,
                 "only " + fixtures + " test fixture calls found - the walk is wrong, not the production code");
+    }
+
+    /**
+     * The other half of the guarantee: a class that asks the authorizer and then hands work to another thread
+     * has to carry the snapshot across it. A {@code ScopedValue} does not cross a thread boundary, so a worker
+     * that re-asks the authorizer with no binding reads nothing - which is a silent denial on one path while
+     * every request-thread path stays green. Either form counts: {@code runWith}/{@code capture} wrap the
+     * hand-off itself.
+     */
+    @Test
+    void anAuthorizingClassThatHandsWorkToAnotherThreadCarriesItsSnapshot() throws IOException {
+        Pattern handoff = Pattern.compile("new Thread\\(|\\.submit\\(|\\.execute\\(|CompletableFuture\\.");
+        List<String> unwrapped = new ArrayList<>();
+        int authorizingAsyncClasses = 0;
+        try (Stream<Path> roots = Files.list(repoRoot())) {
+            for (Path root : roots.filter(Files::isDirectory)
+                    .filter(p -> p.getFileName().toString().startsWith("next-"))
+                    .sorted()
+                    .toList()) {
+                Path main = root.resolve("src/main");
+                if (!Files.isDirectory(main)) {
+                    continue;
+                }
+                try (Stream<Path> files = Files.walk(main)) {
+                    for (Path file : files.filter(Files::isRegularFile)
+                            .filter(p -> p.toString().endsWith(".java"))
+                            .toList()) {
+                        String text = Files.readString(file, UTF_8);
+                        if (!text.contains("RoleBasedAuthorizer")
+                                || !handoff.matcher(text).find()) {
+                            continue;
+                        }
+                        authorizingAsyncClasses++;
+                        if (!text.contains("PermissionContext.runWith(")
+                                && !text.contains("PermissionContext.capture(")) {
+                            unwrapped.add(file.toString());
+                        }
+                    }
+                }
+            }
+        }
+        System.out.println("[T341-propagation] authorizingAsyncClasses=" + authorizingAsyncClasses + " unwrapped="
+                + unwrapped.size());
+        assertTrue(
+                authorizingAsyncClasses >= 2,
+                "only " + authorizingAsyncClasses
+                        + " authorizing classes hand work to another thread - the walk is wrong, not the tree");
+        assertTrue(
+                unwrapped.isEmpty(),
+                "these classes ask the authorizer and hand work to another thread without carrying the"
+                        + " snapshot: "
+                        + unwrapped
+                        + " - wrap the submitted task in PermissionContext.capture(...) (or runWith at the"
+                        + " boundary), or the worker's second ask reads an unbound context and fails");
     }
 
     /** A full gate runs from the repo root; an isolated run may start in the archtests module itself. */

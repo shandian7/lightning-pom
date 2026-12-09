@@ -4,10 +4,10 @@ import com.lightningpom.core.TenantId;
 import com.lightningpom.core.asset.SealedSecret;
 import com.lightningpom.core.build.BuildHook;
 import com.lightningpom.core.build.BuildHookStore;
+import com.lightningpom.infra.jdbc.ConstraintViolations;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import com.lightningpom.infra.jdbc.ConstraintViolations;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,8 +38,7 @@ public class JdbcBuildHookStore implements BuildHookStore {
     private static final String DELETE_REQUEST =
             "DELETE FROM build_hook_request WHERE tenant_id = ? AND config_id = ? AND idempotency_key = ?";
 
-    private static final String CLEANUP_REQUESTS =
-            "DELETE FROM build_hook_request WHERE created_at_epoch_millis < ?";
+    private static final String CLEANUP_REQUESTS = "DELETE FROM build_hook_request WHERE created_at_epoch_millis < ?";
 
     private final JdbcTemplate jdbc;
 

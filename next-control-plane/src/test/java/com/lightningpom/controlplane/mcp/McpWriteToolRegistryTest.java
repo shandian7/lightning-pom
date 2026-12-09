@@ -58,6 +58,10 @@ class McpWriteToolRegistryTest {
         McpProtocol.CallResult preview = fixture.registry().call("dispatch_command", caller(), "cursor", args);
         assertFalse(preview.isError());
         verify(fixture.dispatch(), never()).dispatch(any(), any(), any(), any(), any());
+        Map<String, Object> previewBody = McpJson.read(preview.content().get(0).text(), Map.class);
+        String summary = String.valueOf(previewBody.get("summary"));
+        assertTrue(summary.contains("echo"), "the confirmation shows the argv it would run: " + summary);
+        assertTrue(summary.contains("ok"), "the confirmation shows the argv it would run: " + summary);
         String token = tokenOf(preview);
 
         Map<String, Object> confirmed = new java.util.LinkedHashMap<>(args);
@@ -78,10 +82,14 @@ class McpWriteToolRegistryTest {
     void aWaitBudgetOutsideTheAgentRangeIsClampedAtTheDoor() {
         Fixture fixture = fixture();
         Map<String, Object> args = Map.of(
-                "agentId", UUID.randomUUID().toString(),
-                "argv", List.of("echo", "ok"),
-                "timeoutMillis", 9_000_000,
-                "confirm", false);
+                "agentId",
+                UUID.randomUUID().toString(),
+                "argv",
+                List.of("echo", "ok"),
+                "timeoutMillis",
+                9_000_000,
+                "confirm",
+                false);
         String token = tokenOf(fixture.registry().call("dispatch_command", caller(), "cursor", args));
         Map<String, Object> confirmed = new java.util.LinkedHashMap<>(args);
         confirmed.put("confirm", true);
@@ -94,10 +102,14 @@ class McpWriteToolRegistryTest {
 
         Fixture low = fixture();
         Map<String, Object> negative = Map.of(
-                "agentId", UUID.randomUUID().toString(),
-                "argv", List.of("echo", "ok"),
-                "timeoutMillis", -5,
-                "confirm", false);
+                "agentId",
+                UUID.randomUUID().toString(),
+                "argv",
+                List.of("echo", "ok"),
+                "timeoutMillis",
+                -5,
+                "confirm",
+                false);
         String lowToken = tokenOf(low.registry().call("dispatch_command", caller(), "cursor", negative));
         Map<String, Object> lowConfirmed = new java.util.LinkedHashMap<>(negative);
         lowConfirmed.put("confirm", true);
@@ -164,6 +176,41 @@ class McpWriteToolRegistryTest {
         verify(fixture.stopService(), never()).stop(any(), any(), any(), any());
     }
 
+    /**
+     * The preview is what a human approves on, so the write tool has to show the shape of a file without
+     * printing its body: the count, a bounded head, no verbatim content, and an environment that is masked
+     * rather than echoed.
+     */
+    @Test
+    void aFileWritePreviewShowsTheShapeAndNeverTheBodyOrEnvironment() {
+        Fixture fixture = fixture();
+        // A distinct head and tail: the assertion is that the tail never survives into a preview.
+        String body = "A".repeat(250) + "B".repeat(250);
+        Map<String, Object> args = new java.util.LinkedHashMap<>();
+        args.put("agentId", UUID.randomUUID().toString());
+        args.put("rootId", UUID.randomUUID().toString());
+        args.put("path", "notes/runbook.md");
+        args.put("content", body);
+        args.put("environment", Map.of("TOKEN", "do-not-print-me"));
+        args.put("confirm", false);
+
+        McpProtocol.CallResult preview = fixture.registry().call("write_file", caller(), "cursor", args);
+
+        assertFalse(preview.isError());
+        verify(fixture.files(), never()).writeText(any(), any(), any(), any(), any(), any(), any());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> summary = (Map<String, Object>)
+                McpJson.read(preview.content().get(0).text(), Map.class).get("summary");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> shown = (Map<String, Object>) summary.get("arguments");
+        assertEquals(500, shown.get("contentChars"), "the preview carries the size, not the secret itself");
+        String head = String.valueOf(shown.get("contentPreview"));
+        assertTrue(head.endsWith("…"), "the preview marks its truncation");
+        assertFalse(head.contains("B"), "the body's tail is not echoed in a preview: " + head);
+        assertFalse(shown.containsKey("content"), "the body itself must never appear in a preview");
+        assertEquals("***", shown.get("environment"), "an environment value is masked, not echoed");
+    }
+
     private static String tokenOf(McpProtocol.CallResult result) {
         @SuppressWarnings("unchecked")
         Map<String, Object> body = McpJson.read(result.content().get(0).text(), Map.class);
@@ -178,12 +225,13 @@ class McpWriteToolRegistryTest {
         RecordingAudit audit = new RecordingAudit();
         DispatchCommandUseCase dispatch = mock(DispatchCommandUseCase.class);
         StopServiceUseCase stopService = mock(StopServiceUseCase.class);
+        WriteAgentFileUseCase files = mock(WriteAgentFileUseCase.class);
         McpConfirmationStore confirmations = mock(McpConfirmationStore.class);
         when(confirmations.remember(any(), any(), any())).thenReturn(true);
         when(confirmations.consume(any(), any())).thenReturn(true);
         McpWriteToolRegistry registry = new McpWriteToolRegistry(
                 dispatch,
-                mock(WriteAgentFileUseCase.class),
+                files,
                 mock(RunPipelineUseCase.class),
                 mock(StartBuildRunUseCase.class),
                 mock(ChangeContainerStateUseCase.class),
@@ -197,13 +245,14 @@ class McpWriteToolRegistryTest {
                 confirmations,
                 audit,
                 Clock.fixed(NOW, Clock.systemUTC().getZone()));
-        return new Fixture(registry, dispatch, stopService, audit, confirmations);
+        return new Fixture(registry, dispatch, stopService, files, audit, confirmations);
     }
 
     private record Fixture(
             McpWriteToolRegistry registry,
             DispatchCommandUseCase dispatch,
             StopServiceUseCase stopService,
+            WriteAgentFileUseCase files,
             RecordingAudit audit,
             McpConfirmationStore confirmations) {}
 

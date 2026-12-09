@@ -15,6 +15,7 @@ import com.lightningpom.core.mcp.McpClientStore;
 import com.lightningpom.core.page.PageRequest;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.security.Action;
+import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
@@ -112,12 +113,38 @@ class McpClientServiceTest {
 
     private static PermissionSnapshot managerButNotOwner() {
         Set<Action> actions = new LinkedHashSet<>(RoleBasedAuthorizer.grantsOf(Role.OBSERVER));
-        actions.add(Action.MANAGE_TENANT_VARIABLES);
+        actions.add(Action.MANAGE_MCP_CLIENTS);
         Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
         for (ResourceType type : ResourceType.values()) {
             scopes.put(type, ResolvedScope.all());
         }
         return new PermissionSnapshot(actions, Set.of(), Set.of(), scopes, false, List.of());
+    }
+
+    /**
+     * The variable store and the MCP registry are separate grants: a role written to manage environment
+     * variables answers 403 on every MCP management route instead of reaching the token door.
+     */
+    @Test
+    void aVariablesManagerCannotOpenTheMcpDoor() {
+        McpClientService service = service(new FakeStore());
+        Set<Action> actions = new LinkedHashSet<>(RoleBasedAuthorizer.grantsOf(Role.OBSERVER));
+        actions.add(Action.MANAGE_TENANT_VARIABLES);
+        Map<ResourceType, ResolvedScope> scopes = new EnumMap<>(ResourceType.class);
+        for (ResourceType type : ResourceType.values()) {
+            scopes.put(type, ResolvedScope.all());
+        }
+        PermissionSnapshot variablesOnly =
+                new PermissionSnapshot(actions, Set.of(), Set.of(), scopes, false, List.of());
+        Principal caller = new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER));
+
+        assertThrows(
+                AuthorizationException.class,
+                () -> PermissionContext.callWith(
+                        variablesOnly, () -> service.register(caller, "Cursor", "variables", Role.OBSERVER)));
+        assertThrows(
+                AuthorizationException.class,
+                () -> PermissionContext.callWith(variablesOnly, () -> service.page(caller, PageRequest.of(1, 20))));
     }
 
     private static McpClientService service(FakeStore store) {

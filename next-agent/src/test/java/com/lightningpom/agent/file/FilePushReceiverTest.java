@@ -711,6 +711,26 @@ class FilePushReceiverTest {
                 "the two readers really ran: reads=" + reads.get() + " sweeps=" + sweeps.get());
     }
 
+    /**
+     * A block index outside the open geometry is refused and the transfer is discarded: a peer that counts
+     * blocks differently must not be able to write past the size the open agreed.
+     */
+    @Test
+    void aBlockOutsideTheAgreedGeometryIsRefusedAndDiscardsTheTransfer() {
+        String id = id();
+        open(id, "apps/deploy.jar", CHUNK);
+        // The helper slices like the whole file would; two blocks' worth lets index 1 carry real bytes while
+        // still lying past the one-block geometry the open agreed.
+        chunk(id, 1, new byte[CHUNK * 2]);
+
+        assertEquals(ErrorCode.INVALID_REQUEST, last(FileFinished.class).code());
+        chunk(id, 0, new byte[CHUNK]);
+        assertEquals(
+                ErrorCode.NOT_FOUND,
+                last(FileFinished.class).code(),
+                "the refused transfer is gone, so a retry opens clean rather than resuming damaged bytes");
+    }
+
     private String id() {
         return UUID.randomUUID().toString();
     }

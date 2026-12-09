@@ -77,15 +77,15 @@ final class JdbcPipelineRows {
                 UUID.fromString(row.getString("tenant_id")),
                 UUID.fromString(row.getString("definition_id")),
                 row.getString("stage_key"),
-                PipelineStageKind.valueOf(row.getString("kind")),
+                enumValue(row, "kind", PipelineStageKind.class),
                 row.getInt("position_index"),
                 row.getInt("config_version"),
                 config,
                 json,
                 orchestration.failurePolicy() == null
-                        ? PipelineFailurePolicy.valueOf(row.getString("failure_policy"))
+                        ? enumValue(row, "failure_policy", PipelineFailurePolicy.class)
                         : orchestration.failurePolicy(),
-                PipelineRunIf.valueOf(row.getString("run_if")),
+                enumValue(row, "run_if", PipelineRunIf.class),
                 row.getInt("timeout_seconds"),
                 row.getBoolean("enabled"),
                 row.getString("parallel_group"),
@@ -113,7 +113,7 @@ final class JdbcPipelineRows {
                 instant(row, "chain_enqueued_at_epoch_millis"),
                 integer(row, "definition_revision"),
                 row.getInt("definition_format_version"),
-                PipelineExecutionMode.valueOf(row.getString("execution_mode")));
+                enumValue(row, "execution_mode", PipelineExecutionMode.class));
         return new PipelineRun(
                 UUID.fromString(row.getString("id")),
                 UUID.fromString(row.getString("tenant_id")),
@@ -121,8 +121,8 @@ final class JdbcPipelineRows {
                 row.getInt("definition_version"),
                 row.getString("definition_snapshot_json"),
                 row.getLong("run_no"),
-                PipelineRunStatus.valueOf(row.getString("status")),
-                PipelineTriggerSource.valueOf(row.getString("trigger_source")),
+                enumValue(row, "status", PipelineRunStatus.class),
+                enumValue(row, "trigger_source", PipelineTriggerSource.class),
                 row.getString("triggered_by"),
                 row.getString("idempotency_key"),
                 uuid(row, "rerun_of"),
@@ -150,7 +150,7 @@ final class JdbcPipelineRows {
                 row.getInt("current_attempt"),
                 instant(row, "next_retry_at_epoch_millis"),
                 row.getString("last_failure_code"),
-                PipelineStageRowRole.valueOf(row.getString("row_role")),
+                enumValue(row, "row_role", PipelineStageRowRole.class),
                 uuid(row, "aggregate_stage_run_id"),
                 uuid(row, "parent_stage_run_id"),
                 uuid(row, "sub_run_id"),
@@ -172,9 +172,9 @@ final class JdbcPipelineRows {
                 row.getString("stage_key"),
                 row.getInt("attempt"),
                 row.getString("target_key"),
-                row.getString("target_kind") == null ? null : PipelineTargetKind.valueOf(row.getString("target_kind")),
+                nullableEnumValue(row, "target_kind", PipelineTargetKind.class),
                 uuid(row, "target_id"),
-                PipelineStageStatus.valueOf(row.getString("status")),
+                enumValue(row, "status", PipelineStageStatus.class),
                 row.getInt("config_version"),
                 row.getString("config_json"),
                 row.getString("resolved_config_json"),
@@ -197,9 +197,7 @@ final class JdbcPipelineRows {
                 instant(row, "cancel_requested_at_epoch_millis"),
                 row.getString("cancel_ack_token"),
                 instant(row, "cancel_ack_at_epoch_millis"),
-                row.getString("cancel_ack_result") == null
-                        ? null
-                        : PipelineCancelResult.valueOf(row.getString("cancel_ack_result")),
+                nullableEnumValue(row, "cancel_ack_result", PipelineCancelResult.class),
                 instant(row, "started_at_epoch_millis"),
                 instant(row, "ended_at_epoch_millis"),
                 Instant.ofEpochMilli(row.getLong("created_at_epoch_millis")),
@@ -249,7 +247,7 @@ final class JdbcPipelineRows {
                 UUID.fromString(row.getString("stage_run_id")),
                 UUID.fromString(row.getString("channel_id")),
                 instant(row, "send_started_at_epoch_millis"),
-                PipelineNotificationStatus.valueOf(row.getString("status")),
+                enumValue(row, "status", PipelineNotificationStatus.class),
                 row.getInt("attempts"),
                 instant(row, "next_attempt_at_epoch_millis"),
                 instant(row, "last_attempt_at_epoch_millis"),
@@ -266,7 +264,7 @@ final class JdbcPipelineRows {
                     row.getInt("definition_format_version"),
                     row.getInt("max_parallel_stages"),
                     row.getInt("max_parallel_instances"),
-                    PipelineFailurePolicy.valueOf(row.getString("default_failure_policy")),
+                    enumValue(row, "default_failure_policy", PipelineFailurePolicy.class),
                     row.getInt("run_timeout_seconds"),
                     parameters,
                     concurrency);
@@ -276,8 +274,39 @@ final class JdbcPipelineRows {
     }
 
     private static PipelineQueueState queueState(ResultSet row, String column) throws SQLException {
+        return nullableEnumValue(row, column, PipelineQueueState.class);
+    }
+
+    /**
+     * One stored enum value, with the table's own vocabulary named when this build has no branch for it.
+     *
+     * <p>{@code valueOf} on its own answers {@code "No enum constant ..."} with no column name, which a rolling
+     * deployment reads as a mystery 500. The wrapper keeps the same refusal - a value this build does not know
+     * is never guessed at or nulled into a consumer - but makes the row and column part of the message.
+     */
+    static <E extends Enum<E>> E enumValue(ResultSet row, String column, Class<E> type) throws SQLException {
         String value = row.getString(column);
-        return value == null ? null : PipelineQueueState.valueOf(value);
+        if (value == null) {
+            throw new IllegalStateException("stored " + type.getSimpleName() + " value in column '" + column
+                    + "' is null, and this column is not nullable");
+        }
+        return parse(value, column, type);
+    }
+
+    static <E extends Enum<E>> E nullableEnumValue(ResultSet row, String column, Class<E> type) throws SQLException {
+        String value = row.getString(column);
+        return value == null ? null : parse(value, column, type);
+    }
+
+    private static <E extends Enum<E>> E parse(String value, String column, Class<E> type) {
+        try {
+            return Enum.valueOf(type, value);
+        } catch (IllegalArgumentException unknown) {
+            throw new IllegalStateException(
+                    "stored " + type.getSimpleName() + " value '" + value + "' in column '" + column
+                            + "' is not known to this build",
+                    unknown);
+        }
     }
 
     private static Integer integer(ResultSet row, String column) throws SQLException {

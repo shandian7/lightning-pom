@@ -30,8 +30,8 @@ import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.PermissionSnapshot;
 import com.lightningpom.core.security.Principal;
-import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.ResolvedScope;
+import com.lightningpom.core.security.ResourceType;
 import com.lightningpom.core.security.Role;
 import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.io.IOException;
@@ -100,7 +100,8 @@ class RollbackBuildReleaseUseCaseTest {
                                     TENANT,
                                     BATCH,
                                     new RollbackBuildReleaseUseCase.RollbackRequest(
-                                            List.of(TARGET.value()), TARGET.value().toString()),
+                                            List.of(TARGET.value()),
+                                            TARGET.value().toString()),
                                     NOW));
         } finally {
             PermissionContext.clear();
@@ -445,8 +446,7 @@ class RollbackBuildReleaseUseCaseTest {
         }
 
         private RollbackBuildReleaseUseCase useCase() {
-            return new RollbackBuildReleaseUseCase(
-                    releases, files, rollbacks, backups, configs, recorder, DIRECT);
+            return new RollbackBuildReleaseUseCase(releases, files, rollbacks, backups, configs, recorder, DIRECT);
         }
 
         private void release(BuildReleaseBatch batch) {
@@ -705,9 +705,7 @@ class RollbackBuildReleaseUseCaseTest {
 
         @Override
         public java.util.Optional<BuildConfig> find(TenantId tenant, UUID id) {
-            return CONFIG.equals(id)
-                    ? java.util.Optional.of(config())
-                    : java.util.Optional.empty();
+            return CONFIG.equals(id) ? java.util.Optional.of(config()) : java.util.Optional.empty();
         }
 
         @Override

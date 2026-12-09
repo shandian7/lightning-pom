@@ -109,6 +109,33 @@ class McpTokenFilterTest {
         assertFalse(seen[0].allows(Action.MANAGE_TENANT_VARIABLES));
     }
 
+    /**
+     * The failure mode the contract forbids: a request whose snapshot could not be built must end in an
+     * empty grant or a refusal, never in the whole-tenant scope the old null fallback handed out.
+     */
+    @Test
+    void aMissingSnapshotNeverBecomesAWholeTenantScope() throws Exception {
+        Principal creator = owner();
+        TestRig rig = new TestRig(creator, PermissionSnapshot.empty(), true);
+        ResolvedScope[] seen = new ResolvedScope[1];
+        boolean[] denied = new boolean[1];
+
+        rig.filter.doFilter(rig.request(), new MockHttpServletResponse(), (req, res) -> {
+            try {
+                seen[0] = RoleBasedAuthorizer.requireRows(
+                        new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OBSERVER)),
+                        Action.READ_AGENTS,
+                        ResourceType.AGENT);
+            } catch (RuntimeException refused) {
+                denied[0] = true;
+            }
+        });
+
+        assertTrue(
+                denied[0] || !seen[0].allows(UUID.randomUUID(), "somebody-else", "operator"),
+                "a missing snapshot opened rows it was never granted");
+    }
+
     private static Principal owner() {
         return new Principal(UUID.randomUUID().toString(), TENANT, Set.of(Role.OWNER));
     }

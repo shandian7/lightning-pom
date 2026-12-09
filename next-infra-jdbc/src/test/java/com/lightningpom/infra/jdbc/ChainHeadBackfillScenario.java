@@ -81,8 +81,10 @@ public final class ChainHeadBackfillScenario {
         // it is missed.
         jdbc.execute("DROP TABLE IF EXISTS command_running");
         // V14 creates the asset table; V15 creates the ticket table. Their history rows go with the others below.
-        jdbc.execute("DROP TABLE IF EXISTS asset");
+        // V159 makes the ticket a child of the asset, so the ticket goes first: MySQL refuses to drop a parent
+        // a foreign key still names (error 3730), whether or not the child holds a row.
         jdbc.execute("DROP TABLE IF EXISTS terminal_ticket");
+        jdbc.execute("DROP TABLE IF EXISTS asset");
         // V29 creates the session registry; its history row goes with the others below.
         jdbc.execute("DROP TABLE IF EXISTS operator_session");
         // V30 creates the MFA registration table; V31 only re-constrains audit_event, which stays.
@@ -197,6 +199,9 @@ public final class ChainHeadBackfillScenario {
             jdbc.execute("DROP TRIGGER IF EXISTS trg_build_schedule_config_insert");
         }
         jdbc.execute("DROP TABLE IF EXISTS build_schedule");
+        // V160 makes V108's trigger table a child of build_config, so it goes before its parent: MySQL
+        // refuses to drop a parent a foreign key still names (error 3730).
+        jdbc.execute("DROP TABLE IF EXISTS build_trigger");
         // V49 creates the build configuration table; the same rule as above.
         jdbc.execute("DROP TABLE IF EXISTS build_config");
         // V47 creates the repository table, and it has to go AFTER build_config: V50's
@@ -285,8 +290,8 @@ public final class ChainHeadBackfillScenario {
         jdbc.execute("DROP TABLE IF EXISTS SPRING_SESSION");
         // V106 creates the upgrade job table; its history row goes with the others below.
         jdbc.execute("DROP TABLE IF EXISTS upgrade_job");
-        // V108 creates the bearer-token trigger table; same treatment.
-        jdbc.execute("DROP TABLE IF EXISTS build_trigger");
+        // V108 created the bearer-token trigger table; it is dropped above, before build_config, because
+        // V160 made it that table's child. Its history row goes with the others below.
         // V110 creates the throttle guard table; the chain-adoption replay does not need it.
         jdbc.execute("DROP TABLE IF EXISTS login_throttle_state");
         // V116 is the cluster agent-task queue; it has no parent this replay keeps.
@@ -442,6 +447,9 @@ public final class ChainHeadBackfillScenario {
         jdbc.execute("DROP TABLE IF EXISTS credential_rotation_guard");
         // V156 creates the MCP confirmation memory, which also stands as a table; same rule as above.
         jdbc.execute("DROP TABLE IF EXISTS mcp_confirmation");
+        // V158 rebuilds agent_session_task (already dropped above) and V159 rebuilds terminal_ticket and
+        // installs triggers on it and on asset (both tables dropped above, so the triggers go with them);
+        // their history rows join the same DELETE like every version above.
         // V151 adds a column to tenant, which survives the rollback - without this the replay meets its own
         // column and dies on "duplicate column name". V152 needs no line: tenant_member_rbac is dropped whole
         // above and comes back from the replay carrying its column.
@@ -451,7 +459,7 @@ public final class ChainHeadBackfillScenario {
                         + " '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28',"
                         + " '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43',"
                         + " '44', '45', '46', '47', '48', '49', '50', '51', '52', '53', '54', '55', '56', '57', '58',"
-                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157')");
+                        + " '59', '60', '61', '62', '63', '64', '65', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95', '96', '97', '98', '99', '100', '101', '102', '103', '104', '105', '106', '107', '108', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120', '121', '122', '123', '124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134', '135', '136', '137', '138', '139', '140', '141', '142', '143', '144', '145', '146', '147', '148', '149', '150', '151', '152', '153', '154', '155', '156', '157', '158', '159', '160')");
         new FlywayMigrator(dataSource);
         // The replay above ran with the pragma off on SQLite, so the connection that asked for foreign keys
         // before this method was called gets it back for the append and the reads below.

@@ -98,6 +98,32 @@ class IssueTerminalTicketUseCaseTest {
         assertTrue(tickets.created.isEmpty());
     }
 
+    /**
+     * A caller can pile up tickets without ever presenting one; the registry's slot count only sees open
+     * shells. The store's live count is the other half, and it is checked before a digest is minted.
+     */
+    @Test
+    void aPileOfUnopenedTicketsIsRefusedBeforeMinting() {
+        Asset asset = asset(true);
+        assets.add(asset);
+        tickets.live = IssueTerminalTicketUseCase.MAX_OUTSTANDING_TICKETS;
+
+        assertThrows(TerminalCapacityException.class, () -> issue.issue(OWNER, asset.id(), TTL, SESSION_DIGEST, NOW));
+        assertTrue(tickets.created.isEmpty(), "a refused issue must not leave a live digest behind");
+    }
+
+    @Test
+    void oneBelowTheTicketCapIsStillAllowed() {
+        Asset asset = asset(true);
+        assets.add(asset);
+        tickets.live = IssueTerminalTicketUseCase.MAX_OUTSTANDING_TICKETS - 1;
+
+        assertFalse(issue.issue(OWNER, asset.id(), TTL, SESSION_DIGEST, NOW)
+                .ticket()
+                .isBlank());
+        assertEquals(1, tickets.created.size());
+    }
+
     @Test
     void anotherTenantsAssetIsNotVisible() {
         Asset asset = asset(true);
@@ -179,6 +205,7 @@ class IssueTerminalTicketUseCaseTest {
     private static final class RecordingTickets implements TerminalTicketStore {
 
         private final List<TerminalTicket> created = new ArrayList<>();
+        private long live;
 
         @Override
         public void create(TerminalTicket ticket) {
@@ -188,6 +215,11 @@ class IssueTerminalTicketUseCaseTest {
         @Override
         public Optional<TerminalTicket> consume(String tokenDigest, Instant now) {
             return Optional.empty();
+        }
+
+        @Override
+        public long liveCount(TenantId tenant, String userId, Instant now) {
+            return live;
         }
     }
 }

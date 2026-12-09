@@ -496,6 +496,7 @@ public class JdbcPipelineStore implements PipelineStore {
                     + " AND u.id = ?)"
                     + " AND EXISTS (SELECT 1 FROM pipeline_artifact_index a WHERE a.tenant_id = r.tenant_id"
                     + " AND a.id = ?)";
+
     private static final String SET_RUN_OUTPUTS =
             "UPDATE pipeline_run SET outputs_json = ?, updated_at_epoch_millis = ?"
                     + " WHERE tenant_id = ? AND id = ? AND status IN ('QUEUED','RUNNING','PAUSED','CANCELLING')";

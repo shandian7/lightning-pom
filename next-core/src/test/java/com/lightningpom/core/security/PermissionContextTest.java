@@ -41,13 +41,42 @@ class PermissionContextTest {
                 () -> RoleBasedAuthorizer.require(caller, Action.MANAGE_MEMBERSHIP, TENANT));
     }
 
+    /**
+     * Nothing bound means refusal. The implicit "no context, use the enum role table" default is gone;
+     * only the named permit below keeps the legacy path reachable.
+     */
     @Test
-    void anEmptyContextFallsBackToTheLegacyRolesForSystemAndTestEntries() {
+    @StrictPermissionContext
+    void anUnboundContextIsRefusedRatherThanFallingBackToWholeTenantGrants() {
         Principal observer = new Principal("user-1", TENANT, Set.of(Role.OBSERVER));
-        assertDoesNotThrow(() -> RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT));
+        AuthorizationException refused = assertThrows(
+                AuthorizationException.class, () -> RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT));
+        assertTrue(refused.getMessage().contains("no permission context"));
+    }
+
+    /** The one sanctioned fallback: a named background entry keeps its enum-role grants, visibly. */
+    @Test
+    void aNamedLegacyPermitKeepsTheEnumRoleGrantsAndNothingMore() {
+        Principal observer = new Principal("user-1", TENANT, Set.of(Role.OBSERVER));
+        assertDoesNotThrow(() -> PermissionContext.legacyEntry(
+                "test.observer-read", () -> RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT)));
         assertThrows(
                 AuthorizationException.class,
-                () -> RoleBasedAuthorizer.require(observer, Action.MANAGE_MEMBERSHIP, TENANT));
+                () -> PermissionContext.legacyEntry(
+                        "test.observer-write",
+                        () -> RoleBasedAuthorizer.require(observer, Action.MANAGE_MEMBERSHIP, TENANT)));
+    }
+
+    /** A bound-but-unusable context is refused with its own reason, never as a whole-tenant grant. */
+    @Test
+    void anInvalidBindingIsRefusedWithItsDetail() {
+        Principal observer = new Principal("user-1", TENANT, Set.of(Role.OBSERVER));
+        AuthorizationException refused = assertThrows(
+                AuthorizationException.class,
+                () -> PermissionContext.invalidEntry(
+                        "token snapshot could not be resolved",
+                        () -> RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT)));
+        assertTrue(refused.getMessage().contains("could not be resolved"));
     }
 
     @Test
@@ -114,32 +143,28 @@ class PermissionContextTest {
         }
     }
 
+    /**
+     * Nothing captured means nothing crosses the boundary: the worker meets the same refusal a request
+     * would, rather than inheriting a whole-tenant scope from whatever thread it landed on.
+     */
     @Test
-    void aCapturedLegacyFallbackDoesNotInheritTheWorkersFixture() throws Exception {
-        PermissionContext.clear();
+    @StrictPermissionContext
+    void nothingCapturedMeansNothingCrossesTheThreadBoundary() throws Exception {
         Principal observer = new Principal("user-1", TENANT, Set.of(Role.OBSERVER));
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Runnable captured = PermissionContext.capture(() -> {
-            // A fixture on the worker must not change the decision captured at submission time.
-            PermissionContext.set(new PermissionSnapshot(
-                    Set.of(Action.MANAGE_MEMBERSHIP), Set.of(), Set.of(), Map.of(), false, List.of()));
             try {
-                assertDoesNotThrow(() -> RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT));
-                assertThrows(
-                        AuthorizationException.class,
-                        () -> RoleBasedAuthorizer.require(observer, Action.MANAGE_MEMBERSHIP, TENANT));
+                RoleBasedAuthorizer.require(observer, Action.READ_AGENTS, TENANT);
             } catch (Throwable t) {
                 failure.set(t);
-            } finally {
-                PermissionContext.clear();
             }
         });
 
         runOnAnotherThread(captured);
 
-        if (failure.get() != null) {
-            throw new AssertionError("the worker inherited a snapshot instead of the legacy fallback", failure.get());
-        }
+        assertTrue(
+                failure.get() instanceof AuthorizationException,
+                "the worker refused instead of inheriting a whole-tenant scope: " + failure.get());
     }
 
     private static void runOnAnotherThread(Runnable work) throws InterruptedException {

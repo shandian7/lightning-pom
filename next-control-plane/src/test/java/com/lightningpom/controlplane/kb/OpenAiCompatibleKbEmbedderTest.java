@@ -85,6 +85,30 @@ class OpenAiCompatibleKbEmbedderTest {
         assertThrows(IllegalStateException.class, () -> embedder.embed(TenantId.STANDALONE, "anything"));
     }
 
+    /**
+     * The embedding call carries the tenant's API key, so a plain-http endpoint is only acceptable when it is
+     * this machine. A public host over http would put the key on the wire in clear text.
+     */
+    @Test
+    void refusesAPlainTextEndpointThatIsNotLoopback() {
+        String endpoint = "http://203.0.113.10/v1";
+        OpenAiCompatibleKbEmbedder embedder = new OpenAiCompatibleKbEmbedder(
+                properties(endpoint),
+                tenant -> Map.of(
+                        AiProperties.API_KEY_VARIABLE,
+                        "sk-test",
+                        AiProperties.BASE_URL_VARIABLE,
+                        endpoint,
+                        AiProperties.EMBEDDING_MODEL_VARIABLE,
+                        "text-embedding-3-small"),
+                HttpClient.newBuilder().build(),
+                Duration.ofSeconds(1));
+
+        IllegalStateException refused =
+                assertThrows(IllegalStateException.class, () -> embedder.embed(TenantId.STANDALONE, "anything"));
+        assertTrue(refused.getMessage().contains("https or loopback"), refused.getMessage());
+    }
+
     private static AiProperties properties(String baseUrl) {
         // Only the timeout is deployment config now; the endpoint under test comes from the
         // tenant variables, so no defaults are passed here.

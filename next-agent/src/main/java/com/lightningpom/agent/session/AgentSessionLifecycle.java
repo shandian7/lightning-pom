@@ -432,9 +432,14 @@ final class AgentSessionLifecycle {
             if (payload != null) {
                 try {
                     dispatcher.handle(payload);
-                } catch (InvalidFrameException _) {
+                } catch (InvalidFrameException dropped) {
                     // A frame we cannot read is the server's problem to report; ignore it here rather
-                    // than killing the socket from inside its own listener.
+                    // than killing the socket from inside its own listener. It is logged because a
+                    // silently dropped frame is otherwise invisible on this side: an unknown nested enum
+                    // value from a newer minor arrives exactly here, and the operator needs the sentence.
+                    LOG.log(
+                            System.Logger.Level.WARNING,
+                            "dropped an unreadable frame and kept the session: " + dropped.getMessage());
                 }
             }
             webSocket.request(1);

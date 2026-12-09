@@ -7,6 +7,7 @@ import com.lightningpom.controlplane.application.UpgradeOutcomeReporter;
 import com.lightningpom.controlplane.upgrade.GiteeReleaseChannel;
 import com.lightningpom.controlplane.upgrade.LocalReleaseChannel;
 import com.lightningpom.controlplane.upgrade.ReleaseFetcher;
+import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.security.PlatformAdminStore;
 import com.lightningpom.core.system.BackupHook;
 import com.lightningpom.core.system.ReleaseChannel;
@@ -160,7 +161,8 @@ public class UpdateConfiguration {
             @Value("${lightningpom.system.upgrade-public-key:}") String publicKey,
             Path upgradeInstallRoot,
             @Value("${lightningpom.upgrade.health-window-seconds:30}") long healthWindowSeconds,
-            Clock clock) {
+            Clock clock,
+            AuditRecorder audit) {
         return new PlatformUpgradeExecutor(
                 channel,
                 packages,
@@ -171,7 +173,8 @@ public class UpdateConfiguration {
                 UpgradePackage.parseTrust(publicKey),
                 upgradeInstallRoot,
                 Duration.ofSeconds(healthWindowSeconds),
-                clock);
+                clock,
+                audit);
     }
 
     @Bean

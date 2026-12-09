@@ -13,7 +13,6 @@ import com.lightningpom.core.build.BuildConfig;
 import com.lightningpom.core.build.BuildConfigStore;
 import com.lightningpom.core.build.BuildRelease;
 import com.lightningpom.core.build.BuildReleaseBatch;
-import com.lightningpom.core.build.BuildType;
 import com.lightningpom.core.build.BuildReleaseBatchStatus;
 import com.lightningpom.core.build.BuildReleaseFile;
 import com.lightningpom.core.build.BuildReleaseFileAction;
@@ -25,6 +24,7 @@ import com.lightningpom.core.build.BuildReleaseRollbackStatus;
 import com.lightningpom.core.build.BuildReleaseRollbackStore;
 import com.lightningpom.core.build.BuildReleaseStatus;
 import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.build.BuildType;
 import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.ReleaseBackupStore;
 import com.lightningpom.core.port.UnitOfWork;
@@ -230,7 +230,6 @@ class BuildReleaseRollbackControllerTest {
         public List<BuildReleaseBatch> recentForConfig(TenantId tenant, UUID configId, int limit) {
             return batches;
         }
-
 
         @Override
         public List<BuildRelease> targets(TenantId tenant, UUID batchId) {

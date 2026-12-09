@@ -334,6 +334,33 @@ class FileTransferUseCaseTest {
         assertEquals(0, pushGateway.calls);
     }
 
+    /** Direction is part of what the id names: a pull row must not be driven as a push by the same id. */
+    @Test
+    void aPullRowIsNotResumableThroughThePushDoor() {
+        agents.agents.add(record("web-07", null));
+        ledger.known = new Transfer(
+                TRANSFER_ID,
+                tenant,
+                id,
+                FileDirection.PULL,
+                TransferLedger.pathDigest("apps", "deploy/app.jar"),
+                4_096,
+                "b".repeat(64),
+                State.FAILED,
+                0,
+                "",
+                NOW,
+                NOW,
+                NOW);
+
+        FileTransferRejectedException failure = assertThrows(
+                FileTransferRejectedException.class, () -> pushFile.resume(owner(), tenant, id, pushRequest(), NOW));
+
+        assertEquals(ErrorCode.CONFLICT, failure.code());
+        assertTrue(failure.getMessage().contains("pull"), failure.getMessage());
+        assertEquals(0, pushGateway.calls);
+    }
+
     /**
      * The sharp one: a transfer id names one file. If size, digest or target could be changed under an existing
      * id, "resume" would be a way to write an arbitrary path using somebody else's half-received partial as the

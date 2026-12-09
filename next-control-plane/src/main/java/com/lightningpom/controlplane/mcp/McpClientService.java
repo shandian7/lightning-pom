@@ -66,7 +66,7 @@ public final class McpClientService {
             throw new IllegalArgumentException("a client role is required");
         }
         // The management action is not the same grant as the role being minted: a custom role can carry
-        // MANAGE_TENANT_VARIABLES without holding everything OWNER does. Without this check such a member could
+        // MANAGE_MCP_CLIENTS without holding everything OWNER does. Without this check such a member could
         // mint an OWNER token and use the MCP door to reach actions the console refuses them.
         RolePolicy.requireLegacyRolesSubset(caller, Set.of(role));
         Instant now = clock.instant();
@@ -149,7 +149,7 @@ public final class McpClientService {
     }
 
     private static void requireOwner(Principal caller) {
-        RoleBasedAuthorizer.require(caller, Action.MANAGE_TENANT_VARIABLES, caller.tenant());
+        RoleBasedAuthorizer.require(caller, Action.MANAGE_MCP_CLIENTS, caller.tenant());
     }
 
     private static byte[] aad(TenantId tenant, String clientId) {

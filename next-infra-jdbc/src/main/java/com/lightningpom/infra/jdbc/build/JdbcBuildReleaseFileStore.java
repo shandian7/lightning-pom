@@ -169,8 +169,7 @@ public class JdbcBuildReleaseFileStore implements BuildReleaseFileStore {
     public int clear(TenantId tenant, UUID batchId, Instant now) {
         Integer removed = transactions.execute(status -> {
             int files = jdbc.update(DELETE_BATCH, tenant.toString(), batchId.toString());
-            jdbc.update(
-                    DELETE_ROLLBACK_TARGETS, tenant.toString(), tenant.toString(), batchId.toString());
+            jdbc.update(DELETE_ROLLBACK_TARGETS, tenant.toString(), tenant.toString(), batchId.toString());
             jdbc.update(DELETE_ROLLBACKS, tenant.toString(), batchId.toString());
             return files;
         });

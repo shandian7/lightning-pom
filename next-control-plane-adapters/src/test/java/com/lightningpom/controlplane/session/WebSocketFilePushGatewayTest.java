@@ -124,6 +124,21 @@ class WebSocketFilePushGatewayTest {
         assertTrue(agent.sent.isEmpty(), "a capability refusal must cost the peer no frame at all");
     }
 
+    /** The ack's hole list is the peer's claim about its disk; an index past the declared size is refused. */
+    @Test
+    void aMissingBlockPastTheEndIsNeverRead() throws Exception {
+        String id = transferId();
+        ScriptedAgent agent = new ScriptedAgent(id, List.of("files"));
+        // FILE is 24 bytes at 8-byte chunks: blocks 0..2 exist, so index 3 is past the declared size.
+        agent.replies.add(new FileOpenAck(id, List.of(3)));
+
+        assertThrows(
+                AgentUnreachableException.class,
+                () -> gateway(agent, Optional.empty()).push(agent.record, push(id, source())));
+
+        assertEquals(0, agent.countOf(MsgType.FILE_CHUNK), "no chunk may be read from a hole past the end");
+    }
+
     private FilePush push(String id, Path source) {
         OpaqueBytes digest = OpaqueBytes.of(new byte[32]);
         return new FilePush(id, source, "logs", "big.log", FILE.length, digest, false);

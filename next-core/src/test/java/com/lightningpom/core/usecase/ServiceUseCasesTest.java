@@ -19,6 +19,8 @@ import com.lightningpom.core.page.PageResult;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.ServiceGateway;
 import com.lightningpom.core.port.UnitOfWork;
+import com.lightningpom.core.script.Script;
+import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.ResolvedScope;
@@ -33,8 +35,6 @@ import com.lightningpom.core.service.ServiceNotFoundException;
 import com.lightningpom.core.service.ServiceRejectedException;
 import com.lightningpom.core.service.ServiceRuntime;
 import com.lightningpom.core.service.ServiceRuntimeStore;
-import com.lightningpom.core.script.Script;
-import com.lightningpom.core.script.ScriptStore;
 import com.lightningpom.protocol.ServiceAction;
 import com.lightningpom.protocol.ServiceActualState;
 import com.lightningpom.protocol.ServiceDefinitionPayload;
@@ -503,13 +503,19 @@ class ServiceUseCasesTest {
 
     @Test
     void aFailedTransactionLeavesNoDefinitionRowBehind() {
-        CreateServiceUseCase broken =
-                new CreateServiceUseCase(definitions, new FakeCipher(), agents, gateway, audit, new UnitOfWork() {
+        CreateServiceUseCase broken = new CreateServiceUseCase(
+                definitions,
+                new FakeCipher(),
+                agents,
+                gateway,
+                audit,
+                new UnitOfWork() {
                     @Override
                     public <T> T run(Supplier<T> work) {
                         throw new IllegalStateException("the database is gone");
                     }
-                }, scripts);
+                },
+                scripts);
 
         assertThrows(IllegalStateException.class, () -> broken.create(OWNER, TENANT, jarDraft("web"), NOW));
         assertEquals(0, definitions.rows.size());

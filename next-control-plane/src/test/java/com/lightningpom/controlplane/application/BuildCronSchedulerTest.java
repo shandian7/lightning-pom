@@ -51,28 +51,27 @@ class BuildCronSchedulerTest {
     private final GitRepositoryCipher cipher = mock(GitRepositoryCipher.class);
     private final BuildRunStore runs = mock(BuildRunStore.class);
     private final BuildGateway gateway = mock(BuildGateway.class);
-    private final BuildCronScheduler scheduler =
-            new BuildCronScheduler(
-                    configs,
-                    schedules,
-                    starts,
-                    repositories,
-                    cipher,
-                    runs,
-                    gateway,
-                    new com.lightningpom.core.identity.TenantStore() {
-                        @Override
-                        public void create(com.lightningpom.core.TenantId tenant, String displayName, Instant at) {
-                            throw new UnsupportedOperationException();
-                        }
+    private final BuildCronScheduler scheduler = new BuildCronScheduler(
+            configs,
+            schedules,
+            starts,
+            repositories,
+            cipher,
+            runs,
+            gateway,
+            new com.lightningpom.core.identity.TenantStore() {
+                @Override
+                public void create(com.lightningpom.core.TenantId tenant, String displayName, Instant at) {
+                    throw new UnsupportedOperationException();
+                }
 
-                        @Override
-                        public Optional<String> displayNameOf(com.lightningpom.core.TenantId tenant) {
-                            return Optional.empty();
-                        }
-                    },
-                    mock(com.lightningpom.core.build.BuildHookStore.class),
-                    Clock.systemUTC());
+                @Override
+                public Optional<String> displayNameOf(com.lightningpom.core.TenantId tenant) {
+                    return Optional.empty();
+                }
+            },
+            mock(com.lightningpom.core.build.BuildHookStore.class),
+            Clock.systemUTC());
 
     @Test
     void aClaimedRowStartsOnceAndMovesToTheNextOccurrence() {

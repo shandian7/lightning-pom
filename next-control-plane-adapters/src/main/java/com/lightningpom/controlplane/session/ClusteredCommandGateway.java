@@ -2,6 +2,7 @@ package com.lightningpom.controlplane.session;
 
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.agent.AgentRecord;
+import com.lightningpom.core.port.AgentPolicyUnsupportedException;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionRegistry.Route;
 import com.lightningpom.core.port.AgentSessionTaskCipher;
@@ -13,6 +14,7 @@ import com.lightningpom.core.port.AgentSessionTaskStore.TaskMetadata;
 import com.lightningpom.core.port.AgentSessionTaskStore.Type;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.CommandGateway;
+import com.lightningpom.core.port.CommandRefusedException;
 import com.lightningpom.core.port.CommandResultLostException;
 import com.lightningpom.core.port.CommandTimedOutException;
 import com.lightningpom.protocol.CommandExecutionSpec;
@@ -27,6 +29,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Local fast path plus encrypted shared-queue routing for cluster command dispatch. */
@@ -92,7 +95,7 @@ public final class ClusteredCommandGateway implements CommandGateway {
             if (pending.size() >= maxPending) {
                 throw new AgentUnreachableException("too many remote agent commands are already waiting");
             }
-            pending.put(taskId, new Pending(answer));
+            pending.put(taskId, new Pending(answer, spec.commandId(), agent.name()));
         }
         try {
             tasks.enqueue(new NewTask(
@@ -135,6 +138,14 @@ public final class ClusteredCommandGateway implements CommandGateway {
             if (e.getCause() instanceof AgentUnreachableException unreachable) {
                 throw unreachable;
             }
+            // The machine's own answers keep their type across the origin hop too: a refusal must not be
+            // relabelled as an unreachable agent, or the run row would lose the reason the operator can act on.
+            if (e.getCause() instanceof CommandRefusedException refused) {
+                throw refused;
+            }
+            if (e.getCause() instanceof AgentPolicyUnsupportedException unsupported) {
+                throw unsupported;
+            }
             throw new AgentUnreachableException("agent " + agent.name() + " failed to run the command", e);
         }
     }
@@ -175,7 +186,7 @@ public final class ClusteredCommandGateway implements CommandGateway {
                         mapper.readValue(cipher.open(task.metadata(), task.result()), CommandResult.class);
                 waiter.answer.complete(result);
             } else {
-                waiter.answer.completeExceptionally(failure(task));
+                waiter.answer.completeExceptionally(failure(task, waiter));
             }
         } catch (JacksonException | IllegalStateException | IllegalArgumentException failed) {
             waiter.answer.completeExceptionally(
@@ -189,7 +200,14 @@ public final class ClusteredCommandGateway implements CommandGateway {
         return pending.size();
     }
 
-    private static RuntimeException failure(Task task) {
+    private RuntimeException failure(Task task, Pending waiter) {
+        if (task.failure() == FailureKind.REFUSED) {
+            return refusal(task, waiter);
+        }
+        if (task.failure() == FailureKind.POLICY_UNSUPPORTED) {
+            // The local path throws this before anything is sent; the owner reached the same conclusion.
+            return new AgentPolicyUnsupportedException(waiter.agentName());
+        }
         if (task.failure() == FailureKind.COMMAND_TIMED_OUT) {
             return new CommandTimedOutException("remote command timed out for agent " + task.agent());
         }
@@ -202,5 +220,30 @@ public final class ClusteredCommandGateway implements CommandGateway {
         return new AgentUnreachableException("remote agent task was cancelled or failed for " + task.agent());
     }
 
-    private record Pending(CompletableFuture<CommandResult> answer) {}
+    /**
+     * The machine's refusal, rebuilt from the sealed detail the owning instance wrote down. If the detail
+     * cannot be read the answer is still a refusal - never a timeout - with the code saying the exact reason
+     * was lost.
+     */
+    private RuntimeException refusal(Task task, Pending waiter) {
+        if (task.result() != null) {
+            try {
+                JsonNode detail = mapper.readTree(cipher.open(task.metadata(), task.result()));
+                return new CommandRefusedException(
+                        waiter.commandId(),
+                        detail.path("code").asText("REMOTE_REFUSED"),
+                        detail.path("field").asText(""),
+                        detail.path("reason").asText("the machine refused the command"));
+            } catch (JacksonException | IllegalStateException | IllegalArgumentException unreadable) {
+                // Fall through to the generic refusal below.
+            }
+        }
+        return new CommandRefusedException(
+                waiter.commandId(),
+                "REMOTE_REFUSED",
+                "",
+                "the owning instance reported a machine refusal without its detail");
+    }
+
+    private record Pending(CompletableFuture<CommandResult> answer, String commandId, String agentName) {}
 }

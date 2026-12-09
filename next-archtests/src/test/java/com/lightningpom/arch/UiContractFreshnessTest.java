@@ -106,6 +106,60 @@ class UiContractFreshnessTest {
                         + " and the rebuilt slot together.");
     }
 
+    /**
+     * The two surfaces that are not request/response records: the AI chat SSE event names and the terminal
+     * WebSocket path. Both are hand-written on the console side, so a rename on either end has to turn red here
+     * rather than at runtime.
+     */
+    @Test
+    void theStreamingSurfacesMatchTheConsole() throws IOException {
+        Path root = repoRoot();
+        String aiController = Files.readString(
+                root.resolve(
+                        "next-control-plane/src/main/java/com/lightningpom/controlplane/controller/AiController.java"),
+                StandardCharsets.UTF_8);
+        Set<String> events = new TreeSet<>();
+        Matcher sent =
+                Pattern.compile("send(?:Terminal)?\\(emitter,\\s*\"([a-z]+)\"").matcher(aiController);
+        while (sent.find()) {
+            events.add(sent.group(1));
+        }
+        assertTrue(
+                events.containsAll(Set.of("delta", "done", "error")),
+                "the SSE door no longer sends the delta/done/error vocabulary the console parses: " + events);
+        String aiConsole = Files.readString(root.resolve("ui/src/api/ai.ts"), StandardCharsets.UTF_8);
+        for (String event : events) {
+            assertTrue(
+                    aiConsole.contains("event.event === '" + event + "'"),
+                    "the console does not dispatch the SSE event '" + event + "' the control plane sends");
+        }
+
+        String terminalConfig = Files.readString(
+                root.resolve(
+                        "next-control-plane/src/main/java/com/lightningpom/controlplane/config/TerminalWebSocketConfiguration.java"),
+                StandardCharsets.UTF_8);
+        Matcher handler =
+                Pattern.compile("addHandler\\([^,]+,\\s*\"([^\"]+)\"\\)").matcher(terminalConfig);
+        assertTrue(handler.find(), "the terminal WebSocket handler is no longer registered with a literal path");
+        String wsPath = handler.group(1);
+        assertTrue(
+                wsPath.startsWith("/api/v1/assets/") && wsPath.endsWith("/terminal"),
+                "the terminal WebSocket path changed shape: " + wsPath);
+        String assetController = Files.readString(
+                root.resolve(
+                        "next-control-plane/src/main/java/com/lightningpom/controlplane/controller/AssetController.java"),
+                StandardCharsets.UTF_8);
+        assertTrue(
+                assetController.contains("\"/api/v1/assets/\" + id + \"/terminal\"")
+                        && assetController.contains("wsPath"),
+                "the ticket view no longer hands the console a wsPath under /api/v1/assets/{id}/terminal");
+        String terminalConsole =
+                Files.readString(root.resolve("ui/src/screens/assets/TerminalPanel.tsx"), StandardCharsets.UTF_8);
+        assertTrue(
+                terminalConsole.contains("answer.wsPath"),
+                "the console no longer opens the socket at the ticket's own wsPath");
+    }
+
     private static String render() throws IOException {
         Path root = repoRoot();
         TreeSet<String> routes = new TreeSet<>();

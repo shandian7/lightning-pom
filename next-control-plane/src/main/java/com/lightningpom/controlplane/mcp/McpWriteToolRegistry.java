@@ -49,6 +49,7 @@ public final class McpWriteToolRegistry {
 
     /** A tool's wait budget is bounded both ways: a negative wait is meaningless and a huge one pins an agent. */
     private static final int MIN_WAIT_MILLIS = 1_000;
+
     private static final int MAX_WAIT_MILLIS = 60_000;
 
     private final List<McpProtocol.Tool> tools = new ArrayList<>();

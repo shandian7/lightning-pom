@@ -131,9 +131,10 @@ public class McpConfiguration {
             McpServerStore store,
             McpServerSecretCipher cipher,
             McpNetworkGuard network,
+            McpToolSchemaPolicy schemaPolicy,
             AuditRecorder audit,
             Clock clock) {
-        return new McpServerService(store, cipher, network, audit, clock);
+        return new McpServerService(store, cipher, network, schemaPolicy, audit, clock);
     }
 
     @Bean

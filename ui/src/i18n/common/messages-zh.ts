@@ -260,6 +260,8 @@ export const commonZh = {
   'failure.code.conflict': '这个对象在你读取之后被人改过，刷新后再试',
   'failure.code.mcpServerNotFound': '这个外部 MCP 服务不存在，或不属于当前租户',
   'failure.code.modelToolsUnsupported': '这个模型没有开启工具调用，不能用于 MCP 工具聊天',
+  'failure.code.mcpCacheLimit': '本租户的 MCP 连接缓存已满，请先结束正在运行的会话后再试',
+  'failure.code.toolSchemaUnsupported': '这个工具的入参结构包含控制台无法投影的写法，不能批准使用',
   'failure.code.partialOperation':
     '解压或压缩只完成了一部分；远端已经写入的文件无法自动回滚，请先检查目标目录。',
   'failure.code.artifactExpired': '这份构建产物已过期，索引和下载都已关闭',

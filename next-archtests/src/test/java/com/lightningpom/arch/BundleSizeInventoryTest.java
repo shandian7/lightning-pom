@@ -120,8 +120,12 @@ class BundleSizeInventoryTest {
      * chat tool trace added their own stylesheets - the server list, the tool review drawer and the tool
      * trace card. These are lazy screen chunks rather than the one-time shell download, so the shell split
      * did not change.
+     *
+     * <p>52,000 -> 52,600 on 2026-12-10: measured 52,421 bytes after the console navigation gained foldable
+     * section heads (an accessible full-width press target with a chevron), hairline dividers that keep the
+     * compact rail's sections legible, and the scroll-edge fades that say more screens wait above or below.
      */
-    private static final long CSS_CEILING = 52_000L;
+    private static final long CSS_CEILING = 52_600L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

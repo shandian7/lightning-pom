@@ -197,6 +197,47 @@ class McpServerServiceTest {
     }
 
     @Test
+    void anApprovalForAnUnsupportedSchemaIsRefusedWithAStableCode() {
+        Recording recorder = new Recording();
+        McpServerService service = service(recorder);
+        McpServer server = service.create(
+                OWNER,
+                new McpServerService.ServerDraft(
+                        "Production ops", null, "https://mcp.example.com/mcp", null, true, null));
+        UUID toolId = UUID.randomUUID();
+        recorder.store.putTool(new McpServerTool(
+                TENANT,
+                server.id(),
+                toolId,
+                "remote_ref",
+                "Uses a reference the model projection cannot resolve",
+                "{\"$ref\":\"#/definitions/filter\"}",
+                "{\"name\":\"remote_ref\"}",
+                "sha-ref",
+                "{}",
+                true,
+                McpServerTool.ReviewStatus.PENDING,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT,
+                AT));
+
+        int auditedBefore = recorder.events.size();
+        assertThrows(
+                McpToolSchemaUnsupportedException.class,
+                () -> service.review(
+                        OWNER,
+                        server.id(),
+                        toolId,
+                        new McpServerService.ReviewDraft("APPROVED", McpServerTool.RiskClass.READ_ONLY)));
+        // A refused review writes no audit event: nothing was approved.
+        assertEquals(auditedBefore, recorder.events.size());
+    }
+
+    @Test
     void aToolIsApprovedOnlyAsReadOnlyAndOnlyAgainstItsCurrentDefinition() {
         Recording recorder = new Recording();
         McpServerService service = service(recorder);
@@ -310,6 +351,7 @@ class McpServerServiceTest {
                     }
                 },
                 McpNetworkGuard.strict(),
+                new McpToolSchemaPolicy(),
                 recorder,
                 Clock.fixed(AT, ZoneOffset.UTC));
     }

@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.controlplane.mcp.InMemoryMcpServerStore;
+import com.lightningpom.controlplane.mcp.McpClientMetrics;
 import com.lightningpom.controlplane.mcp.McpClientProvider;
 import com.lightningpom.controlplane.mcp.McpServerService;
 import com.lightningpom.controlplane.mcp.McpToolCatalogService;
+import com.lightningpom.controlplane.mcp.McpToolSchemaPolicy;
 import com.lightningpom.controlplane.mcp.RecordingAuditRecorder;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.asset.SealedSecret;
@@ -17,6 +19,7 @@ import com.lightningpom.core.mcp.McpServerStore;
 import com.lightningpom.core.mcp.McpServerTool;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -152,10 +155,12 @@ class McpToolCatalogServiceTest {
                         }
                     },
                     new McpNetworkGuard(new AddressPolicy(Set.of(), true, true, true)),
+                    new McpToolSchemaPolicy(),
                     recorder,
                     clock);
-            McpClientProvider provider = new McpClientProvider(properties(), servers, clock);
-            catalog = new McpToolCatalogService(servers, store, provider, recorder, clock);
+            McpClientMetrics metrics = new McpClientMetrics(new SimpleMeterRegistry());
+            McpClientProvider provider = new McpClientProvider(properties(), servers, metrics, clock);
+            catalog = new McpToolCatalogService(servers, store, provider, metrics, recorder, clock);
             server = servers.create(OWNER, new McpServerService.ServerDraft("Fixture", null, url, null, true, 30_000));
         }
 

@@ -15,6 +15,7 @@ import com.lightningpom.core.mcp.McpServerTool;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -209,10 +210,13 @@ class McpToolGatewayTest {
                         }
                     },
                     McpNetworkGuard.strict(),
+                    new McpToolSchemaPolicy(),
                     recorder,
                     clock);
-            McpClientProvider provider = new McpClientProvider(properties(), servers, clock);
-            gateway = new JdbcMcpToolGateway(servers, store, provider, new McpToolSchemaPolicy(), recorder, clock);
+            McpClientMetrics metrics = new McpClientMetrics(new SimpleMeterRegistry());
+            McpClientProvider provider = new McpClientProvider(properties(), servers, metrics, clock);
+            gateway = new JdbcMcpToolGateway(
+                    servers, store, provider, new McpToolSchemaPolicy(), metrics, recorder, clock);
         }
 
         private McpServer server(String name, boolean enabled) {

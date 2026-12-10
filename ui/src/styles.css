@@ -462,9 +462,20 @@ body {
   transition: width var(--lp-transition);
 }
 
-/* The compact tier also drops the group titles: rc-menu clips only item labels, so the titles would
-   survive as ellipsised stubs ("机…"). They come back with the labels when the rail opens. */
+/* The compact tier also replaces the group titles with a hairline: rc-menu clips only item labels, so
+   the titles would survive as ellipsised stubs ("机…"). A short divider keeps the section map legible
+   on the icon strip without paying for labels; the names come back when the rail opens. */
 .lp-rail--compact .ant-menu-item-group-title {
+  width: 24px;
+  height: 1px;
+  margin: var(--lp-space-2) auto;
+  padding: 0;
+  background: var(--lp-line);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.lp-rail--compact .lp-nav-group-toggle {
   display: none;
 }
 
@@ -678,9 +689,41 @@ body.lp-resizing {
 }
 
 .lp-nav {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+}
+
+/* Scroll affordance: where the list is longer than its box, a hairline fade at the edge says more
+   screens wait there. It fades in only while that edge actually scrolls further, and never eats a
+   click (pointer-events: none). The tint matches the rail and drawer surfaces the nav sits on. */
+.lp-nav::before,
+.lp-nav::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: 14px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--lp-transition);
+}
+
+.lp-nav::before {
+  top: 0;
+  background: linear-gradient(to bottom, var(--lp-panel), transparent);
+}
+
+.lp-nav::after {
+  bottom: 0;
+  background: linear-gradient(to top, var(--lp-panel), transparent);
+}
+
+.lp-nav.lp-nav--top::before,
+.lp-nav.lp-nav--bottom::after {
+  opacity: 1;
 }
 
 /* The grouping is the map, the items are the destinations: the head is one step smaller and
@@ -700,6 +743,25 @@ body.lp-resizing {
 .lp-nav-group .anticon {
   font-size: 11px;
   color: var(--lp-ink-4);
+}
+
+/* The section head doubles as the fold control for its members: a full-width text button whose chevron
+   says whether they are in view. Weight stays on the inner span, so the map keeps its quieter voice. */
+.lp-nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.lp-nav-group-toggle:hover .lp-nav-group,
+.lp-nav-group-toggle:focus-visible .lp-nav-group {
+  color: var(--lp-ink-2);
 }
 
 /* The tenant is global context, so it sits above the screens rather than in one of them. */

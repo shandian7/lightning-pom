@@ -3,7 +3,9 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.controlplane.ai.AiToolChatException;
 import com.lightningpom.controlplane.ai.AiToolsUnsupportedException;
 import com.lightningpom.controlplane.error.ErrorView;
+import com.lightningpom.controlplane.mcp.McpCacheLimitException;
 import com.lightningpom.controlplane.mcp.McpServerNotFoundException;
+import com.lightningpom.controlplane.mcp.McpToolSchemaUnsupportedException;
 import com.lightningpom.controlplane.mcp.client.McpTransportException;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -35,6 +37,18 @@ public class McpExceptionHandler {
     @ExceptionHandler(McpServerNotFoundException.class)
     ResponseEntity<ErrorView> notFound(McpServerNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorView(e.getMessage(), "MCP_SERVER_NOT_FOUND"));
+    }
+
+    @ExceptionHandler(McpToolSchemaUnsupportedException.class)
+    ResponseEntity<ErrorView> schemaUnsupported(McpToolSchemaUnsupportedException e) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorView("the tool input schema uses unsupported constructs", "TOOL_SCHEMA_UNSUPPORTED"));
+    }
+
+    @ExceptionHandler(McpCacheLimitException.class)
+    ResponseEntity<ErrorView> cacheLimit(McpCacheLimitException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorView("the MCP client cache is full for this tenant", "MCP_CACHE_LIMIT"));
     }
 
     @ExceptionHandler(McpTransportException.class)

@@ -12,6 +12,7 @@ import com.lightningpom.core.security.Principal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -27,6 +28,7 @@ public final class McpToolCatalogService {
     private final McpServerService servers;
     private final McpServerStore store;
     private final McpClientProvider provider;
+    private final McpClientMetrics metrics;
     private final AuditRecorder audit;
     private final Clock clock;
 
@@ -34,11 +36,13 @@ public final class McpToolCatalogService {
             McpServerService servers,
             McpServerStore store,
             McpClientProvider provider,
+            McpClientMetrics metrics,
             AuditRecorder audit,
             Clock clock) {
         this.servers = servers;
         this.store = store;
         this.provider = provider;
+        this.metrics = metrics;
         this.audit = audit;
         this.clock = clock;
     }
@@ -46,12 +50,15 @@ public final class McpToolCatalogService {
     public ConnectionTest test(Principal caller, java.util.UUID serverId) {
         servers.requireManage(caller);
         McpServer server = servers.find(caller, serverId);
+        long started = System.nanoTime();
         try (McpClientProvider.Lease lease = provider.acquire(caller, server)) {
             RemoteMcpClient.InitializeInfo info = lease.client().initialize();
             List<RemoteMcpTool> tools = lease.client().listTools();
+            metrics.clientRequest(server.id(), true, elapsed(started));
             auditTest(caller, server, "OK", tools.size());
             return new ConnectionTest(true, "OK", info.protocolVersion(), null, null, tools.size(), null);
         } catch (com.lightningpom.controlplane.mcp.client.McpTransportException | IllegalArgumentException failure) {
+            metrics.clientRequest(server.id(), false, elapsed(started));
             String category = failure instanceof com.lightningpom.controlplane.mcp.client.McpTransportException e
                     ? e.category()
                     : "UNREACHABLE";
@@ -64,8 +71,13 @@ public final class McpToolCatalogService {
         servers.requireManage(caller);
         McpServer server = servers.find(caller, serverId);
         List<RemoteMcpTool> remote;
+        long started = System.nanoTime();
+        boolean ok = false;
         try (McpClientProvider.Lease lease = provider.acquire(caller, server)) {
             remote = lease.client().listTools();
+            ok = true;
+        } finally {
+            metrics.clientRequest(server.id(), ok, elapsed(started));
         }
         List<McpServerStore.DiscoveredTool> discovered = new ArrayList<>();
         for (RemoteMcpTool tool : remote) {
@@ -102,6 +114,10 @@ public final class McpToolCatalogService {
                         counts.missing()),
                 clock.instant()));
         return counts;
+    }
+
+    private static Duration elapsed(long startedNanos) {
+        return Duration.ofNanos(System.nanoTime() - startedNanos);
     }
 
     private void auditTest(Principal caller, McpServer server, String category, Integer count) {

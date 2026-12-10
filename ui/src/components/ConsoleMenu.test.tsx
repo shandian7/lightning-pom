@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConsoleMenu } from './ConsoleMenu';
@@ -49,5 +49,64 @@ describe('the console menu', () => {
     await user.click(screen.getByText('审计与运维'));
 
     expect(onSelect).toHaveBeenCalledWith('audit');
+  });
+
+  it('puts delivery and release ahead of the AI capability group', () => {
+    render(<ConsoleMenu selected="home" onSelect={() => {}} />);
+    const delivery = screen.getByText('构建与发布').closest('button');
+    const ai = screen.getByText('AI 能力').closest('button');
+    expect(delivery).toBeTruthy();
+    expect(ai).toBeTruthy();
+    if (!delivery || !ai) {
+      throw new Error('both group heads are rendered');
+    }
+    expect(delivery.compareDocumentPosition(ai) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('folds a section when its head is pressed and restores it on the next press', async () => {
+    const user = userEvent.setup();
+    render(<ConsoleMenu selected="home" onSelect={() => {}} />);
+    const head = screen.getByRole('button', { name: '节点与监控' });
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+
+    await user.click(head);
+    expect(screen.queryByText('Agent 节点')).toBeNull();
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+
+    await user.click(head);
+    expect(await screen.findByText('Agent 节点')).toBeTruthy();
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps its internal fold key out of the DOM', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<ConsoleMenu selected="home" onSelect={() => {}} />);
+      const warned = error.mock.calls.some((call) =>
+        call.some((part) => String(part).includes('groupKey')),
+      );
+      expect(warned).toBe(false);
+      expect(document.querySelector('li[groupkey]')).toBeNull();
+      expect(document.querySelector('.ant-menu-item-group-title')).toBeTruthy();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('fades only the edges that still scroll further', () => {
+    render(<ConsoleMenu selected="home" onSelect={() => {}} />);
+    const nav = document.querySelector('.lp-nav') as HTMLElement;
+    // jsdom does not lay out, so the metrics the fades read are stubbed onto the node.
+    Object.defineProperty(nav, 'scrollHeight', { value: 400, configurable: true });
+    Object.defineProperty(nav, 'clientHeight', { value: 200, configurable: true });
+    Object.defineProperty(nav, 'scrollTop', { value: 100, configurable: true });
+    fireEvent.scroll(nav);
+    expect(nav.className).toContain('lp-nav--top');
+    expect(nav.className).toContain('lp-nav--bottom');
+
+    Object.defineProperty(nav, 'scrollTop', { value: 200, configurable: true });
+    fireEvent.scroll(nav);
+    expect(nav.className).toContain('lp-nav--top');
+    expect(nav.className).not.toContain('lp-nav--bottom');
   });
 });

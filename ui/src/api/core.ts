@@ -337,6 +337,8 @@ const CODED = {
   UNKNOWN_PATH: { kind: 'unknown', detail: 'failure.code.unknownPath' },
   MCP_SERVER_NOT_FOUND: { kind: 'unknown', detail: 'failure.code.mcpServerNotFound' },
   MODEL_TOOLS_UNSUPPORTED: { kind: 'unknown', detail: 'failure.code.modelToolsUnsupported' },
+  MCP_CACHE_LIMIT: { kind: 'unknown', detail: 'failure.code.mcpCacheLimit' },
+  TOOL_SCHEMA_UNSUPPORTED: { kind: 'unknown', detail: 'failure.code.toolSchemaUnsupported' },
   SYSTEM_BACKUP_UNAVAILABLE: {
     kind: 'unknown',
     detail: 'failure.code.systemBackupUnavailable',

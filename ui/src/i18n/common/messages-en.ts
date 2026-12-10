@@ -324,6 +324,10 @@ export const commonEn = {
     'This external MCP server does not exist, or it belongs to another tenant',
   'failure.code.modelToolsUnsupported':
     'This model is not marked for tool calling, so it cannot run MCP tool chats',
+  'failure.code.mcpCacheLimit':
+    'Every cached MCP connection of this tenant is busy; finish a running session and retry',
+  'failure.code.toolSchemaUnsupported':
+    "This tool's input schema uses constructs the console cannot project, so it cannot be approved",
   'failure.code.partialOperation':
     'The extraction or compression only partly completed; files already written to the host cannot be rolled back automatically, so check the target directory first.',
   'failure.code.artifactExpired': 'This build artifact expired; its index and downloads are closed',

@@ -226,6 +226,13 @@ public final class RemoteMcpClient implements AutoCloseable {
                 throw new McpTransportException(McpTransportException.Category.CANCELLED);
             }
             return resultMapper.map(result);
+        } catch (McpTransportException failure) {
+            // A cancel can land while the SSE parser is still deciding that the truncated stream is a
+            // protocol error. The cancellation always wins: the call did not produce a usable answer.
+            if (call.cancelled()) {
+                throw new McpTransportException(McpTransportException.Category.CANCELLED);
+            }
+            throw failure;
         } finally {
             call.finish();
             currentCall.compareAndSet(call, null);

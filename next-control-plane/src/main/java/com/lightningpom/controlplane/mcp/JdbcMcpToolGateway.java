@@ -32,6 +32,7 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
     private final McpServerStore store;
     private final McpClientProvider provider;
     private final McpToolSchemaPolicy schemaPolicy;
+    private final McpClientMetrics metrics;
     private final AuditRecorder audit;
     private final Clock clock;
 
@@ -40,12 +41,14 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
             McpServerStore store,
             McpClientProvider provider,
             McpToolSchemaPolicy schemaPolicy,
+            McpClientMetrics metrics,
             AuditRecorder audit,
             Clock clock) {
         this.servers = servers;
         this.store = store;
         this.provider = provider;
         this.schemaPolicy = schemaPolicy;
+        this.metrics = metrics;
         this.audit = audit;
         this.clock = clock;
     }
@@ -130,6 +133,7 @@ public final class JdbcMcpToolGateway implements McpToolGateway {
                     true,
                     millis(started));
         } finally {
+            metrics.toolCall(server.id(), status);
             audit(caller, server, current, run.runId(), callIndex, status, errorCategory, started);
         }
     }

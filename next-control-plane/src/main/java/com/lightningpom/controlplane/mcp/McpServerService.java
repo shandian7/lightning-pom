@@ -34,6 +34,7 @@ public final class McpServerService {
     private final McpServerStore store;
     private final McpServerSecretCipher cipher;
     private final McpNetworkGuard network;
+    private final McpToolSchemaPolicy schemaPolicy;
     private final AuditRecorder audit;
     private final Clock clock;
 
@@ -41,11 +42,13 @@ public final class McpServerService {
             McpServerStore store,
             McpServerSecretCipher cipher,
             McpNetworkGuard network,
+            McpToolSchemaPolicy schemaPolicy,
             AuditRecorder audit,
             Clock clock) {
         this.store = store;
         this.cipher = cipher;
         this.network = network;
+        this.schemaPolicy = schemaPolicy;
         this.audit = audit;
         this.clock = clock;
     }
@@ -192,6 +195,12 @@ public final class McpServerService {
             }
             if (draft.riskClass() != McpServerTool.RiskClass.READ_ONLY) {
                 throw new IllegalArgumentException("READ_ONLY risk classification is required");
+            }
+            try {
+                schemaPolicy.requireSupported(McpJson.read(tool.inputSchemaJson(), Map.class));
+            } catch (IllegalArgumentException failure) {
+                // The policy's findings name remote-controlled paths; keep them out of the API answer.
+                throw new McpToolSchemaUnsupportedException();
             }
             status = McpServerTool.ReviewStatus.APPROVED;
             risk = McpServerTool.RiskClass.READ_ONLY;

@@ -58,6 +58,23 @@ export const aiEn = {
     'The model list could not be read. Retry, or continue with the default fallback.',
   'ai.chat.retryRead': 'Retry model list',
   'ai.chat.sending': 'Waiting for the model',
+  'ai.mcp.server': 'MCP server',
+  'ai.mcp.none': 'No MCP tools',
+  'ai.mcp.toolTrace': 'MCP tool execution',
+  'ai.mcp.arguments': 'Arguments (masked)',
+  'ai.mcp.output': 'Result excerpt',
+  'ai.mcp.duration': 'Duration {millis} ms',
+  'ai.mcp.status.RUNNING': 'Running',
+  'ai.mcp.status.OK': 'Completed',
+  'ai.mcp.status.ERROR': 'Failed',
+  'ai.mcp.status.DENIED': 'Denied',
+  'ai.mcp.status.CANCELLED': 'Cancelled',
+  'ai.mcp.status.TIMEOUT': 'Timed out',
+  'ai.mcp.dataBoundary':
+    'Tool definitions, messages and results are sent to the model provider and selected MCP server.',
+  'ai.models.toolCalling': 'Supports tool calling',
+  'ai.models.toolCallingHint':
+    'Enable only for a CHAT model known to support OpenAI function calling; MCP chat requires this flag.',
 
   'ai.models.providers': 'Providers',
   'ai.models.providerSearch': 'Search provider name, code or base URL',

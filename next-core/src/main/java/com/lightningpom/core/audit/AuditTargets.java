@@ -62,6 +62,9 @@ public final class AuditTargets {
     /** A tenant's credential for one provider; the provider id follows the prefix. */
     public static final String AI_CREDENTIAL = "ai-credential/";
 
+    /** One tenant-owned outbound MCP server. */
+    public static final String MCP_SERVER = "mcp-server/";
+
     /** One notification channel, followed by its id; a name can be edited, the id cannot. */
     public static final String ALERT_CHANNEL = "alert-channel/";
 

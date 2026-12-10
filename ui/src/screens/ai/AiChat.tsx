@@ -10,10 +10,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import {
   isFailure,
   listAiModels,
+  listSelectableMcpServers,
   streamAiChat,
   type AiConfigView,
   type AiMessage,
   type AiModelView,
+  type McpSelectableServer,
+  type McpToolTraceEvent,
   type Failure,
 } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -22,6 +25,8 @@ import { escalatedFailure, shouldEscalate } from '../../components/failurePolicy
 import { t } from '../../i18n/i18n';
 import { TruncationNotice } from '../../components/TruncationNotice';
 import { MarkdownContent } from './MarkdownContent';
+import { McpToolTrace } from './McpToolTrace';
+import { usePermissions } from '../../permissions/PermissionProvider';
 
 const DEFAULT_MODEL = '__default';
 /** The model's context window: only this many most recent messages travel with each request. */
@@ -32,10 +37,22 @@ type ChatMessage = AiMessage & {
   status: MessageStatus;
   modelLabel?: string;
   structured?: boolean;
+  mcpTools?: McpToolTraceEvent[];
 };
 
 function shouldEscalateChat(failure: Failure): boolean {
   return shouldEscalate(failure);
+}
+
+function mergeToolEvent(
+  current: McpToolTraceEvent[] | undefined,
+  incoming: McpToolTraceEvent,
+): McpToolTraceEvent[] {
+  const tools = current ? [...current] : [];
+  const index = tools.findIndex((tool) => tool.callId === incoming.callId);
+  if (index < 0) return [...tools, incoming];
+  tools[index] = { ...tools[index], ...incoming };
+  return tools;
 }
 
 function newFailure(key: 'ai.stream.interrupted' | 'ai.stream.empty'): Failure {
@@ -75,6 +92,10 @@ export function AiChat(props: {
   onOpenModels: () => void;
   report: Reporter;
 }) {
+  const permissions = usePermissions();
+  const canUseMcp = permissions.can('USE_EXTERNAL_MCP');
+  const [mcpServers, setMcpServers] = useState<McpSelectableServer[]>([]);
+  const [selectedMcp, setSelectedMcp] = useState<string>();
   const reportRef = useRef(props.report);
   reportRef.current = props.report;
   const onReadFailure = useCallback(
@@ -135,6 +156,21 @@ export function AiChat(props: {
   useEffect(() => {
     void loadModels();
   }, [loadModels]);
+
+  useEffect(() => {
+    if (!canUseMcp) return;
+    let active = true;
+    void listSelectableMcpServers().then((answer) => {
+      if (!active || isFailure(answer)) return;
+      setMcpServers(answer);
+      setSelectedMcp((current) =>
+        current && answer.some((server) => server.id === current) ? current : undefined,
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [canUseMcp]);
 
   useEffect(() => {
     if (selectedModel === undefined) {
@@ -211,6 +247,16 @@ export function AiChat(props: {
     );
   }, []);
 
+  const updateTool = useCallback((id: number, tool: McpToolTraceEvent) => {
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === id
+          ? { ...message, mcpTools: mergeToolEvent(message.mcpTools, tool) }
+          : message,
+      ),
+    );
+  }, []);
+
   const stop = useCallback(() => {
     controllerRef.current?.abort();
   }, []);
@@ -237,6 +283,7 @@ export function AiChat(props: {
     const assistantId = nextIdRef.current++;
     const modelLabel = currentModelLabel;
     const assistantStructured = structured;
+    const mcpServerId = selectedMcp;
     setMessages((current) => [
       ...current,
       { id: userId, role: 'user', content: prompt, status: 'done' },
@@ -262,9 +309,11 @@ export function AiChat(props: {
         modelId:
           selectedModel === undefined || selectedModel === DEFAULT_MODEL ? null : selectedModel,
         structured: assistantStructured,
+        mcpServerIds: mcpServerId ? [mcpServerId] : null,
       },
       {
         signal: controller.signal,
+        onToolEvent: (_event, tool) => updateTool(assistantId, tool),
         onDelta: (delta) => {
           received += delta;
           updateAssistant(assistantId, { content: received });
@@ -306,9 +355,11 @@ export function AiChat(props: {
     fallback,
     messages,
     selectedModel,
+    selectedMcp,
     streaming,
     structured,
     updateAssistant,
+    updateTool,
     onStreamFailure,
     selectionReady,
   ]);
@@ -349,6 +400,29 @@ export function AiChat(props: {
       title={
         <Space wrap>
           <span>{t('ai.tabs.chat')}</span>
+          {canUseMcp && mcpServers.length > 0 ? (
+            <Select
+              allowClear
+              className="lp-ai-mcp-select"
+              aria-label={t('ai.mcp.server')}
+              value={selectedMcp}
+              onChange={(value) => {
+                setSelectedMcp(value);
+                if (value) setStructured(false);
+              }}
+              disabled={streaming}
+              placeholder={t('ai.mcp.none')}
+              options={mcpServers.map((server) => ({
+                value: server.id,
+                label: `${server.name} (${server.approvedToolCount})`,
+              }))}
+            />
+          ) : null}
+          {selectedMcp ? (
+            <Typography.Text type="secondary" className="lp-ai-mcp-boundary">
+              {t('ai.mcp.dataBoundary')}
+            </Typography.Text>
+          ) : null}
           <Select
             className="lp-ai-model-select"
             aria-label={t('ai.chat.model')}
@@ -380,7 +454,7 @@ export function AiChat(props: {
                 aria-label={t('ai.chat.structured')}
                 checked={structured}
                 onChange={setStructured}
-                disabled={streaming}
+                disabled={streaming || Boolean(selectedMcp)}
               />
               <Typography.Text>{t('ai.chat.structured')}</Typography.Text>
             </Space>
@@ -467,6 +541,9 @@ export function AiChat(props: {
                   ) : null}
                 </div>
                 <div className="lp-ai-message-body">
+                  {message.role === 'assistant' ? (
+                    <McpToolTrace tools={message.mcpTools ?? []} />
+                  ) : null}
                   {message.content.length === 0 && message.status === 'streaming' ? (
                     <Typography.Text type="secondary">{t('ai.chat.sending')}…</Typography.Text>
                   ) : message.role === 'assistant' &&

@@ -166,6 +166,18 @@ class RefusalCoverageInventoryTest {
                         + " virtual thread that streams the answer and completes the emitter locally; the HTTP"
                         + " response is already committed as an event stream, so there is no status left to"
                         + " change and no handler that could name the type.");
+        NEVER_HTTP.put(
+                "AiStreamCancelledException",
+                "the tool chat's own cancellation marker (ChatRunContext.cancel). AiToolChatService checks the"
+                        + " context between rounds and the model client stops its upstream stream through the"
+                        + " registered handle; AiController completes the emitter without an error event, so no"
+                        + " HTTP boundary ever sees the type.");
+        NEVER_HTTP.put(
+                "ResponseTooLargeException",
+                "the bounded response stream's internal marker (BoundedInputStream), converted where it is"
+                        + " thrown into McpTransportException(RESPONSE_TOO_LARGE); McpExceptionHandler names that"
+                        + " category, and the package-private marker itself never leaves the transport layer to"
+                        + " reach an HTTP handler.");
     }
 
     /** Floors for the measuring instrument. */

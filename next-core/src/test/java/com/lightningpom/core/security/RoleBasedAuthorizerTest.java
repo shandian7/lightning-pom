@@ -207,6 +207,8 @@ class RoleBasedAuthorizerTest {
             Map.entry(Action.MANAGE_TENANT_VARIABLES, Set.of(Role.OWNER)),
             Map.entry(Action.MANAGE_KB, Set.of(Role.OWNER)),
             Map.entry(Action.MANAGE_MCP_CLIENTS, Set.of(Role.OWNER)),
+            Map.entry(Action.MANAGE_MCP_SERVERS, Set.of(Role.OWNER)),
+            Map.entry(Action.USE_EXTERNAL_MCP, Set.of(Role.OWNER, Role.OPERATOR)),
             Map.entry(Action.USE_AI_CHAT, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER)),
             Map.entry(Action.MANAGE_TENANT_AI_MODELS, Set.of(Role.OWNER)),
             Map.entry(Action.READ_ALERTS, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER)),

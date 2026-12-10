@@ -432,6 +432,17 @@ class TenantScopeInventoryTest {
 
     private static Map<String, String> unscopedReads() {
         Map<String, String> out = new LinkedHashMap<>();
+        // The keyring rotation is an installation-wide operation: it re-seals every tenant's sealed row in
+        // one pass, which is why the statement walks mcp_server without a tenant predicate. Each row keeps
+        // its own tenant, and the re-seal binds the new ciphertext to that tenant and server id, so the
+        // rotation cannot move a row into another tenant's scope.
+        out.put(
+                "JdbcCredentialRotationStore.MCP_SERVER_ROWS",
+                "the rotation walks every tenant's sealed header rows in one installation-wide pass; each row"
+                        + " carries its own tenant and the re-seal binds it to that tenant and server id");
+        out.put(
+                "JdbcCredentialRotationStore.MCP_SERVER_COUNTS",
+                "the same installation-wide walk counted by key version, for the rotation's own report");
         // V154 AI catalog: provider/model rows are installation-wide catalog data. The service refuses
         // catalog reads/writes to non-admins except for the tenant-filtered views, so these global reads
         // cannot retarget another tenant's row - the tenant boundary lives in the credential/preference

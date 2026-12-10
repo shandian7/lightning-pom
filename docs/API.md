@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 332 条是控制器上的全部入口，加上面那条登出。
+以下 342 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -552,6 +552,20 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `DELETE /api/v1/mcp-clients/{id}` | — | `{id, clientId, name, role, tokenPrefix, createdBy, createdAt, revokedAt, lastUsedAt}` | 撤销是时间戳不是删行；下一请求即 401。第二次调用 400（已撤销）。审计 `mcp.client.revoke`。 |
 | `POST /api/v1/mcp-clients/{id}/test` | — | `{ok, clientId, role, reason}` | 服务端解封存、验签并与行内哈希比对，不发网络请求、不回 token；已撤销返回 `ok=false, reason="revoked"`。 |
 
+### 外部 MCP 服务（出站，P0）
+| 方法 路径 | 参数/请求体 | 响应 | 备注 |
+|---|---|---|---|
+| `GET /api/v1/mcp-servers` | `?current=1&size=10&q=&enabled=` | `{records:[{id,name,description,transport,url,enabled,requestTimeoutMillis,hasHeaders,headerNames,createdBy,createdAt,updatedBy,updatedAt,totalToolCount,approvedToolCount,pendingToolCount,missingToolCount}], total, size, current, pages}` | 租户内配置的分页列表。授到 `MANAGE_MCP_SERVERS`（OWNER）。**只回 Header 名，绝不回 Header 值、密文或掩码值。** |
+| `GET /api/v1/mcp-servers/selectable` | — | `[{id,name,description,approvedToolCount}]` | 聊天选择器；授到 `USE_EXTERNAL_MCP`（OWNER/OPERATOR）。只列启用且至少有一个可用已审核只读工具的服务，**不返回完整 URL**。 |
+| `GET /api/v1/mcp-servers/{id}` | — | 单条服务视图 | 不存在与跨租户统一 404 `MCP_SERVER_NOT_FOUND`。 |
+| `POST /api/v1/mcp-servers` | `{name,description,url,headers,enabled,requestTimeoutMillis}` | 201 + 服务视图 | `transport` 固定 `STREAMABLE`。`headers` 只接受字符串值对象（≤20 个、≤16 KiB），禁止 `Host`/`Content-Length`/`Cookie` 等由 HTTP 栈控制的头；Header 用 AES-GCM 加密，AAD 绑定租户与 server id。URL 必须是无 userinfo、无 query、无 fragment 的绝对 https。审计 `mcp.server.create`。 |
+| `PUT /api/v1/mcp-servers/{id}` | 同上可变字段 | 200 + 服务视图 | 完整更新可变字段；`headers` 为 null 保留原值、`{}` 清空、非空对象整体替换。配置变化会退役缓存的客户端。审计 `mcp.server.update`。 |
+| `DELETE /api/v1/mcp-servers/{id}` | — | 204 | 删除配置与其工具目录。审计 `mcp.server.delete`。 |
+| `POST /api/v1/mcp-servers/{id}/test` | — | `{ok,category,protocolVersion,serverName,serverVersion,toolCount,message}` | 初始化与连通性测试，不改目录、不写审核。审计 `mcp.server.test`。 |
+| `POST /api/v1/mcp-servers/{id}/tools/sync` | — | `{added,changed,missing,total}` | 完整 `tools/list` 发现。定义摘要变化即回到 `PENDING` 并清空审核；本轮未出现的工具置为不可调用但保留审核记录。审计 `mcp.server.test`。 |
+| `GET /api/v1/mcp-servers/{id}/tools` | `?current=1&size=10&reviewStatus=&present=` | `{records:[{id,serverId,toolName,description,inputSchema,definitionJson,definitionSha256,annotations,present,reviewStatus,riskClass,approvedDefinitionSha256,approvedBy,approvedAt,lastSeenAt,createdAt,updatedAt}], total, size, current, pages}` | 工具目录分页；管理权限。 |
+| `POST /api/v1/mcp-servers/{id}/tools/{toolId}/review` | `{decision,riskClass}` | 200 + 工具视图 | `toolId` 是本地目录 UUID，不是远程工具名。批准必须 `decision=APPROVED` 且 `riskClass=READ_ONLY`；`WRITE` 在 P0 拒绝。审计 `mcp.server_tool.review`。 |
+
 ### 知识库（C2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
@@ -697,3 +711,4 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-12-09 · Build Hook 投递台账（不占 T 格；**迁移 156 → 157、表 111 → 112**；路由/帧/动作/菜单/审计动词不变）· `sha256:9b066c0927d40aa3b98c5fe4c9dd34849c722792b78b1b1e831eeae88380a61e` · `V157` 新增 `build_hook_request`：签名只证明投递来自持有密钥的人，不证明只投递过一次；五分钟窗口内同一签名对可重放，每次都会再起一次构建。台账以 (租户, 配置, 幂等键) 为主键，幂等键由投递自身派生（发送方给了 `X-LightningPom-Event-Id` 就用它，否则用签名覆盖的时间戳+正文摘要），重复投递在主键上失败并回 409 `BUILD_HOOK_REPLAYED`。构建未能启动时释放占位，让发送方重试被当作首次而非重放。行在窗口关闭后由构建 cron 清扫（10 分钟）。PG 侧因 baseline 不可改，改由 V5/V6/V7 增量承载 `build_hook_request`、`agent_metric_cleanup` 种子与 `credential_rotation_guard`/`mcp_confirmation`。
 - 2026-12-09 · KB/MCP 独立写动作与集群拒绝语义（不占 T 格；**迁移 157 → 159、动作 57 → 59（仅租户侧）**；路由/帧/菜单/表/审计动词不变）· `sha256:891a44995d2126a37a8eeb051ff8e363fa324c97021643ae15ebfa74d412d5cc` · 新增租户动作 `MANAGE_KB` 与 `MANAGE_MCP_CLIENTS`（OWNER；知识库与 MCP 客户端管理不再复用 `MANAGE_TENANT_VARIABLES`）；`V158` 把 `agent_session_task.failure_kind` 拓宽出 `REFUSED`/`POLICY_UNSUPPORTED`，让集群远端把机器拒绝按原语义回传而不是记成超时（PG 为 `V8`）；`V159` 给 `terminal_ticket.asset_id` 增加指向 `asset(tenant_id,id)` 的 `ON DELETE CASCADE` 外键并按 (租户, 用户, 过期时间) 加索引，支撑签发时的未消费票据上限（PG 为 `V9`）。
 - 2026-12-09 · 构建触发器配置外键（不占 T 格；**迁移 159 → 160**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:b9c2ea8b7c28da08f8f8d17262b618ebda63f3c861784f65426e5638fecc8e21` · `V160` 给 `build_trigger.config_id` 增加指向 `build_config(tenant_id,id)` 的 `ON DELETE CASCADE` 外键：删除构建配置时其 bearer-token 触发器随行删除，不再留下指向空配置的公共入口（PG 为 `V10`）。SQLite 用表重建声明同一个键，并用触发器在没有 `PRAGMA foreign_keys` 的连接上保持同一语义；MySQL 先把 `tenant_id`/`config_id` 归一到父表同款 `utf8mb4_bin` 再加键，不删列。
+- 2026-12-10 · 外部 MCP 服务与 AI 工具调用（不占 T 格；**路由 332 → 342、动作 64 → 66、迁移 160 → 161、表 112 → 114、审计动词 195 → 201**；帧/菜单不变）· `sha256:55a1167317b7e066bf34d4b500043f0925f2400e1313aa290b49b77610937b48` · 新增租户动作 `MANAGE_MCP_SERVERS`（OWNER）与 `USE_EXTERNAL_MCP`（OWNER/OPERATOR，OBSERVER 不获得）；新增 `mcp_server` / `mcp_server_tool` 三方言表（PG 走 `V11`）与 10 条 `/api/v1/mcp-servers` 路由：分页列表、聊天选择器、详情、创建、更新、删除、连通测试、工具目录同步、工具审核与工具分页。Header 只以 AES-GCM 密文落库，AAD 绑定租户与 server id，管理详情只回 Header 名，不回值、掩码值或密文，并随凭证轮换重封；URL 走统一的网络守卫，默认要求 HTTPS 且无 userinfo/query/fragment，出站解析器逐地址校验并默认阻断内网、回环与云元数据地址，禁跟随重定向。工具必须由管理员显式审核为 `READ_ONLY` 且定义摘要未变才会进入模型，定义一变即回到 `PENDING`；每次运行把远程工具名映射为内部名（`mcp_s<serverIndex>_<prefix>_<sha>`），调用走 OpenAI function calling 与 ReAct 循环，硬上限为 8 轮 / 24 次调用 / 单结果 32000 字符，停止生成、浏览器断开与超时都会取消模型流与在途工具调用并释放租约；外部工具的写能力在 P0 不开放。审计动词 `mcp.server.create/update/delete/test`、`mcp.server_tool.review`、`mcp.tool.invoke`。

@@ -1,0 +1,44 @@
+{
+  "flow" : "mcp-servers",
+  "domain" : "mcp",
+  "steps" : [ {
+    "method" : "POST",
+    "path" : "/api/v1/mcp-servers",
+    "body" : {
+      "name" : "Replay ops",
+      "description" : "The flow fixture's own server",
+      "url" : "https://mcp.example.com/mcp",
+      "enabled" : true,
+      "requestTimeoutMillis" : 30000
+    },
+    "status" : 201,
+    "capture" : {
+      "serverId" : "$.id"
+    },
+    "shape" : [ "$.approvedToolCount:number", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.description:string", "$.enabled:boolean", "$.hasHeaders:boolean", "$.headerNames:array", "$.id:string", "$.missingToolCount:number", "$.name:string", "$.pendingToolCount:number", "$.requestTimeoutMillis:number", "$.totalToolCount:number", "$.transport:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.url:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/mcp-servers",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.records[].approvedToolCount:number", "$.records[].createdAtEpochMillis:number", "$.records[].createdBy:string", "$.records[].description:string", "$.records[].enabled:boolean", "$.records[].hasHeaders:boolean", "$.records[].headerNames:array", "$.records[].id:string", "$.records[].missingToolCount:number", "$.records[].name:string", "$.records[].pendingToolCount:number", "$.records[].requestTimeoutMillis:number", "$.records[].totalToolCount:number", "$.records[].transport:string", "$.records[].updatedAtEpochMillis:number", "$.records[].updatedBy:string", "$.records[].url:string", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/mcp-servers/selectable",
+    "status" : 200,
+    "shape" : [ "$:array" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/mcp-servers/{{serverId}}",
+    "status" : 200,
+    "shape" : [ "$.approvedToolCount:number", "$.createdAtEpochMillis:number", "$.createdBy:string", "$.description:string", "$.enabled:boolean", "$.hasHeaders:boolean", "$.headerNames:array", "$.id:string", "$.missingToolCount:number", "$.name:string", "$.pendingToolCount:number", "$.requestTimeoutMillis:number", "$.totalToolCount:number", "$.transport:string", "$.updatedAtEpochMillis:number", "$.updatedBy:string", "$.url:string" ]
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/mcp-servers/{{serverId}}/tools",
+    "status" : 200,
+    "shape" : [ "$.current:number", "$.pages:number", "$.records:array", "$.size:number", "$.total:number" ]
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/mcp-servers/{{serverId}}",
+    "status" : 204
+  } ]
+}

@@ -54,8 +54,20 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
                     + " secret_key_version AS key_version FROM pipeline_trigger"
                     + " WHERE kind = 'HOOK' AND secret_ciphertext IS NOT NULL";
 
+    private static final String MCP_SERVER_ROWS =
+            "SELECT 'mcp_server' AS table_name, tenant_id, id AS handle, headers_ciphertext AS secret_ciphertext,"
+                    + " headers_key_version AS key_version FROM mcp_server WHERE headers_ciphertext IS NOT NULL";
+
     private static final String[] ROW_QUERIES = {
-        ASSET_ROWS, REGISTRY_ROWS, GIT_ROWS, SVN_ROWS, HOOK_ROWS, CHANNEL_ROWS, VARIABLE_ROWS, PIPELINE_TRIGGER_ROWS
+        ASSET_ROWS,
+        REGISTRY_ROWS,
+        GIT_ROWS,
+        SVN_ROWS,
+        HOOK_ROWS,
+        CHANNEL_ROWS,
+        VARIABLE_ROWS,
+        PIPELINE_TRIGGER_ROWS,
+        MCP_SERVER_ROWS
     };
 
     // The single guard row, bumped rather than read: an UPDATE takes the row's write lock in every dialect,
@@ -79,6 +91,10 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
     private static final String PIPELINE_TRIGGER_COUNTS =
             "SELECT secret_key_version AS key_version, COUNT(*) AS n FROM pipeline_trigger WHERE kind = 'HOOK'"
                     + " AND secret_ciphertext IS NOT NULL GROUP BY secret_key_version";
+
+    private static final String MCP_SERVER_COUNTS =
+            "SELECT headers_key_version AS key_version, COUNT(*) AS n FROM mcp_server"
+                    + " WHERE headers_ciphertext IS NOT NULL GROUP BY headers_key_version";
 
     private static final RowMapper<int[]> COUNTS_MAPPER =
             (row, index) -> new int[] {version(row, "key_version"), row.getInt("n")};
@@ -127,6 +143,9 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
             case PIPELINE_TRIGGER ->
                 "UPDATE pipeline_trigger SET secret_ciphertext = ?, secret_key_version = ?"
                         + " WHERE tenant_id = ? AND id = ? AND kind = 'HOOK'";
+            case MCP_SERVER ->
+                "UPDATE mcp_server SET headers_ciphertext = ?, headers_key_version = ?"
+                        + " WHERE tenant_id = ? AND id = ?";
             default -> throw new IllegalArgumentException("unknown credential table " + table);
         };
         jdbc.update(sql, ciphertext, keyVersion, tenant.toString(), handle);
@@ -136,7 +155,7 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
     public Map<Integer, VersionCounts> countsByVersion() {
         Map<Integer, VersionCounts> counts = new TreeMap<>();
         for (int[] row : jdbc.query(ASSET_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(row[1], 0, 0, 0, 0, 0, 0), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(row[1], 0, 0, 0, 0, 0, 0, 0), JdbcCredentialRotationStore::add);
         }
         for (int[] row : jdbc.query(REGISTRY_COUNTS, COUNTS_MAPPER)) {
             counts.merge(row[0], new VersionCounts(0, row[1], 0, 0, 0, 0, 0), JdbcCredentialRotationStore::add);
@@ -157,7 +176,10 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
             counts.merge(row[0], new VersionCounts(0, 0, 0, 0, 0, row[1], 0), JdbcCredentialRotationStore::add);
         }
         for (int[] row : jdbc.query(PIPELINE_TRIGGER_COUNTS, COUNTS_MAPPER)) {
-            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, 0, 0, row[1]), JdbcCredentialRotationStore::add);
+            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, 0, 0, row[1], 0), JdbcCredentialRotationStore::add);
+        }
+        for (int[] row : jdbc.query(MCP_SERVER_COUNTS, COUNTS_MAPPER)) {
+            counts.merge(row[0], new VersionCounts(0, 0, 0, 0, 0, 0, 0, row[1]), JdbcCredentialRotationStore::add);
         }
         return counts;
     }
@@ -170,7 +192,8 @@ public class JdbcCredentialRotationStore implements CredentialRotationStore {
                 a.buildHook() + b.buildHook(),
                 a.alertChannel() + b.alertChannel(),
                 a.tenantVariable() + b.tenantVariable(),
-                a.pipelineTrigger() + b.pipelineTrigger());
+                a.pipelineTrigger() + b.pipelineTrigger(),
+                a.mcpServer() + b.mcpServer());
     }
 
     private SecretRow map(ResultSet row, int index) throws SQLException {

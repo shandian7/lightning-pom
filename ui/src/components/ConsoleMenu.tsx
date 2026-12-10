@@ -8,16 +8,18 @@ import {
   CloudUploadOutlined,
   CodeOutlined,
   ContainerOutlined,
+  DownOutlined,
   HddOutlined,
   HomeOutlined,
   KeyOutlined,
   MessageOutlined,
+  RightOutlined,
   SettingOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
 import { Menu, type MenuProps } from 'antd';
 import { Badge } from 'antd';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { RailStatus } from '../hooks/useRailStatus';
 import { localeTag, t } from '../i18n/i18n';
 import type { Tab } from '../tabs';
@@ -39,6 +41,25 @@ export function ConsoleMenu(props: {
 }) {
   const visible = props.visible ?? (() => true);
   const navRef = useRef<HTMLElement>(null);
+  // Section heads fold their members away so a long list can be scanned by its map first. The state lives
+  // here, not in rc-menu: a group head is a label rather than a destination, and collapsing it only means
+  // the items are not handed to the menu at all.
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
+  // Which ends of the scrolling list still have more screens behind them; drives the edge fades.
+  const [overflow, setOverflow] = useState<{ top: boolean; bottom: boolean }>({
+    top: false,
+    bottom: false,
+  });
+  const toggleGroup = (key: string) =>
+    setCollapsedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
 
   // rc-menu draws items as bare list items and forwards no aria-current; the marker that makes a screen
   // reader announce "current page" instead of merely "selected" is mirrored onto the item itself here.
@@ -51,17 +72,37 @@ export function ConsoleMenu(props: {
   // peer of any group - and every screen including upgrades is reachable here, so no feature lives only
   // in the header.
   type NavLeaf = { key: Tab; label: ReactNode; icon: ReactNode; title?: string };
-  type NavEntry = NavLeaf | { type: 'group'; label: ReactNode; children: NavLeaf[] };
+  type NavEntry =
+    | NavLeaf
+    | { type: 'group'; groupKey: string; label: ReactNode; children: NavLeaf[] };
 
   /** The section heads carry no icon and no weight of a destination: they are labels for the scan, the
-   *  items under them are the doors. */
-  const groupLabel = (text: string) => <span className="lp-nav-group">{text}</span>;
+   *  items under them are the doors. Each head is also the fold control for its members. */
+  const groupLabel = (groupKey: string, text: string) => {
+    const folded = collapsedGroups.has(groupKey);
+    return (
+      <button
+        type="button"
+        className="lp-nav-group-toggle"
+        aria-expanded={!folded}
+        onClick={(event) => {
+          // The head sits above the menu's item handlers; keep the press out of the selection path.
+          event.stopPropagation();
+          toggleGroup(groupKey);
+        }}
+      >
+        <span className="lp-nav-group">{text}</span>
+        {folded ? <RightOutlined aria-hidden /> : <DownOutlined aria-hidden />}
+      </button>
+    );
+  };
 
   const items: NavEntry[] = [
     { key: 'home', label: t('nav.home'), icon: <HomeOutlined /> },
     {
       type: 'group',
-      label: groupLabel(t('nav.group.ops')),
+      groupKey: 'ops',
+      label: groupLabel('ops', t('nav.group.ops')),
       children: [
         { key: 'agents', label: t('nav.agents'), icon: <HddOutlined /> },
         { key: 'assets', label: t('nav.assets'), icon: <KeyOutlined /> },
@@ -83,16 +124,8 @@ export function ConsoleMenu(props: {
     },
     {
       type: 'group',
-      label: groupLabel(t('nav.group.ai')),
-      children: [
-        { key: 'ai', label: t('nav.ai'), icon: <MessageOutlined /> },
-        { key: 'mcp', label: t('nav.mcp'), icon: <ApiOutlined /> },
-        { key: 'kb', label: t('nav.kb'), icon: <BookOutlined /> },
-      ],
-    },
-    {
-      type: 'group',
-      label: groupLabel(t('nav.group.delivery')),
+      groupKey: 'delivery',
+      label: groupLabel('delivery', t('nav.group.delivery')),
       children: [
         { key: 'scripts', label: t('nav.scripts'), icon: <CodeOutlined /> },
         { key: 'builds', label: t('nav.builds'), icon: <BuildOutlined /> },
@@ -102,7 +135,18 @@ export function ConsoleMenu(props: {
     },
     {
       type: 'group',
-      label: groupLabel(t('nav.group.platform')),
+      groupKey: 'ai',
+      label: groupLabel('ai', t('nav.group.ai')),
+      children: [
+        { key: 'ai', label: t('nav.ai'), icon: <MessageOutlined /> },
+        { key: 'mcp', label: t('nav.mcp'), icon: <ApiOutlined /> },
+        { key: 'kb', label: t('nav.kb'), icon: <BookOutlined /> },
+      ],
+    },
+    {
+      type: 'group',
+      groupKey: 'platform',
+      label: groupLabel('platform', t('nav.group.platform')),
       children: [
         { key: 'audit', label: t('nav.audit'), icon: <AuditOutlined /> },
         { key: 'org', label: t('nav.org'), icon: <TeamOutlined /> },
@@ -125,10 +169,44 @@ export function ConsoleMenu(props: {
   const filterVisible = (entry: NavEntry): NavEntry | null => {
     if ('type' in entry) {
       const children = entry.children.filter((child) => visible(child.key));
-      return children.length > 0 ? { ...entry, children } : null;
+      if (children.length === 0) {
+        return null;
+      }
+      return {
+        ...entry,
+        // A folded head keeps its place in the scan but hands no members to the menu.
+        children: collapsedGroups.has(entry.groupKey) ? [] : children,
+      };
     }
     return visible(entry.key) ? entry : null;
   };
+
+  const evaluateOverflow = useCallback(() => {
+    const el = navRef.current;
+    if (el === null) {
+      return;
+    }
+    const top = el.scrollTop > 4;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 4;
+    setOverflow((current) =>
+      current.top === top && current.bottom === bottom ? current : { top, bottom },
+    );
+  }, []);
+
+  useEffect(() => {
+    evaluateOverflow();
+    const el = navRef.current;
+    if (el === null) {
+      return;
+    }
+    el.addEventListener('scroll', evaluateOverflow, { passive: true });
+    const observer = new ResizeObserver(evaluateOverflow);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener('scroll', evaluateOverflow);
+      observer.disconnect();
+    };
+  }, [evaluateOverflow]);
 
   // Layout effect, not effect: the attribute is painted with the render that changed it, so a language
   // switch never shows one frame of "selected" without its current-page marker.
@@ -146,8 +224,24 @@ export function ConsoleMenu(props: {
     }
   }, [props.selected, locale]);
 
+  // rc-menu forwards any field it does not recognise straight onto the DOM node, which warns in the
+  // console for a camelCase name like groupKey. The key exists only to drive the fold state, so the
+  // entries handed to the menu carry the standard shape again.
+  const menuItems = items
+    .map(filterVisible)
+    .filter((item): item is NavEntry => item !== null)
+    .map((entry) =>
+      'type' in entry
+        ? { type: 'group' as const, label: entry.label, children: entry.children }
+        : entry,
+    );
+
   return (
-    <nav ref={navRef} className="lp-nav" aria-label={t('nav.label')}>
+    <nav
+      ref={navRef}
+      className={`lp-nav${overflow.top ? ' lp-nav--top' : ''}${overflow.bottom ? ' lp-nav--bottom' : ''}`}
+      aria-label={t('nav.label')}
+    >
       <Menu
         // `light` on purpose: the nav paints every colour from --lp-* variables in styles.css, so rc-menu's
         // own theme only supplies structure. Following the console theme here would risk a second paint.
@@ -157,11 +251,7 @@ export function ConsoleMenu(props: {
         inlineIndent={12}
         selectedKeys={[props.selected]}
         onClick={({ key }) => props.onSelect(key as Tab)}
-        items={
-          items.map(filterVisible).filter((item): item is NavEntry => item !== null) as NonNullable<
-            MenuProps['items']
-          >
-        }
+        items={menuItems as NonNullable<MenuProps['items']>}
       />
     </nav>
   );

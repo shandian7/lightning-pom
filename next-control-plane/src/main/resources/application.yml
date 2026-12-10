@@ -115,6 +115,38 @@ lightningpom:
   # tenant variable, never in a property or a log.
   ai:
     timeout-seconds: 30
+  # Remote MCP transport budgets and SSRF posture. The client properties class is enabled by the
+  # later MCP assembly configuration; per-server timeouts may only tighten these defaults.
+  mcp:
+    client:
+      enabled: true
+      connect-timeout: 10s
+      initialize-timeout: 15s
+      request-timeout: 30s
+      shutdown-timeout: 5s
+      idle-ttl: 10m
+      cancellation-timeout: 2s
+      max-cached-servers-per-tenant: 20
+      max-response-bytes: 2097152
+      max-tools-per-server: 200
+      max-approved-tools-per-chat: 50
+      max-tool-definition-bytes: 65536
+      max-tool-arguments-bytes: 16384
+      max-tool-result-chars: 32000
+      max-tool-output-excerpt-chars: 2000
+      max-model-rounds: 8
+      max-tool-calls-total: 24
+      max-tool-calls-per-round: 8
+      max-url-length: 1000
+      max-headers: 20
+      max-header-json-bytes: 16384
+      max-sse-line-bytes: 65536
+      max-sse-events: 10000
+      max-sse-lines: 100000
+      allowed-hosts: []
+      allow-private-addresses: false
+      allow-loopback: false
+      allow-plain-http: false
   upgrade:
     # Where "check for updates" reads releases from. Blank means the deployment's own upgrades/ directory
     # (the air-gapped channel, the same directory the precheck reads); a value like owner/repo means the

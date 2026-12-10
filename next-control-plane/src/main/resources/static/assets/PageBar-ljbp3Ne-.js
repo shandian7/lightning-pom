@@ -1,0 +1,1 @@
+import{c as e}from"./antd-vendor-DonKiFAo.js";import{t}from"./react-vendor-C1iE8mnY.js";var n=t();function r(t){let{page:r,onChange:i}=t;return r===null||r.total===0?null:(0,n.jsx)(e,{style:{marginTop:t.marginTop??12,textAlign:`right`},size:`small`,current:r.current,pageSize:r.size,total:r.total,showSizeChanger:!0,pageSizeOptions:[10,20,50,100],onChange:i})}export{r as t};

@@ -43,6 +43,9 @@ public interface CredentialRotationStore {
     /** Signed pipeline webhook secrets. */
     String PIPELINE_TRIGGER = "pipeline_trigger";
 
+    /** Encrypted header JSON on an outbound MCP server. */
+    String MCP_SERVER = "mcp_server";
+
     /**
      * One row that holds a ciphertext.
      *
@@ -61,9 +64,30 @@ public interface CredentialRotationStore {
             int buildHook,
             int alertChannel,
             int tenantVariable,
-            int pipelineTrigger) {
+            int pipelineTrigger,
+            int mcpServer) {
+
+        /** Source-compatible shape for callers written before MCP server headers joined rotation. */
+        public VersionCounts(
+                int asset,
+                int dockerRegistry,
+                int gitRepository,
+                int buildHook,
+                int alertChannel,
+                int tenantVariable,
+                int pipelineTrigger) {
+            this(asset, dockerRegistry, gitRepository, buildHook, alertChannel, tenantVariable, pipelineTrigger, 0);
+        }
+
         public int total() {
-            return asset + dockerRegistry + gitRepository + buildHook + alertChannel + tenantVariable + pipelineTrigger;
+            return asset
+                    + dockerRegistry
+                    + gitRepository
+                    + buildHook
+                    + alertChannel
+                    + tenantVariable
+                    + pipelineTrigger
+                    + mcpServer;
         }
     }
 

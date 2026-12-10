@@ -121,6 +121,30 @@ class AuditActionVocabularyInventoryTest {
                 "mcp.client.revoke",
                 "McpClientService - one MCP client was revoked; the detail names the client and its human name");
         VOCABULARY.put(
+                "mcp.server.create",
+                "McpServerService - one outbound MCP server configuration was created; the detail names the"
+                        + " server, transport and never a header value");
+        VOCABULARY.put(
+                "mcp.server.update",
+                "McpServerService - one outbound MCP server configuration was updated; the detail records the"
+                        + " changed fields as booleans, never URL or header values");
+        VOCABULARY.put(
+                "mcp.server.delete",
+                "McpServerService - one outbound MCP server configuration was deleted together with its tool"
+                        + " review state; the detail names the server only");
+        VOCABULARY.put(
+                "mcp.server.test",
+                "McpToolCatalogService - one connection test or tools/list sync ran; the detail carries the"
+                        + " category and counts, never endpoint paths or header values");
+        VOCABULARY.put(
+                "mcp.server_tool.review",
+                "McpServerService - one tool's review state was set; the detail names the tool, decision, risk"
+                        + " class and the approved definition digest");
+        VOCABULARY.put(
+                "mcp.tool.invoke",
+                "JdbcMcpToolGateway - one external tool call executed inside a chat run; the detail names the"
+                        + " server, tool, status and duration, never arguments or results");
+        VOCABULARY.put(
                 "kb.document.create",
                 "KbService - one document was ingested; the detail names the title, source type and chunk count,"
                         + " never the body");

@@ -119,6 +119,7 @@ type ModelForm = {
   displayName: string;
   sortOrder?: number;
   enabled?: boolean;
+  toolCalling?: boolean;
 };
 
 function modelFormValues(model: AiModelView): ModelForm {
@@ -129,6 +130,7 @@ function modelFormValues(model: AiModelView): ModelForm {
     displayName: model.displayName,
     sortOrder: model.sortOrder,
     enabled: model.enabled,
+    toolCalling: model.extData?.toolCalling === true,
   };
 }
 
@@ -152,9 +154,8 @@ function modelBody(values: ModelForm, existing?: AiModelView): AiModelBody {
     displayName: values.displayName.trim(),
     sortOrder: values.sortOrder ?? 0,
     enabled: values.enabled ?? true,
-    ...(existing === undefined
-      ? {}
-      : { defaultParams: existing.defaultParams, extData: existing.extData }),
+    ...(existing === undefined ? { defaultParams: {} } : { defaultParams: existing.defaultParams }),
+    extData: { ...(existing?.extData ?? {}), toolCalling: values.toolCalling === true },
   };
 }
 
@@ -1120,6 +1121,7 @@ export function AiModels(props: {
                   displayName: modelSeed?.modelName ?? '',
                   sortOrder: providerModels.length,
                   enabled: true,
+                  toolCalling: false,
                 }
               : modelEditor
                 ? modelFormValues(modelEditor)
@@ -1175,6 +1177,14 @@ export function AiModels(props: {
             <InputNumber min={0} precision={0} className="lp-ai-full-width" />
           </Form.Item>
           <Form.Item name="enabled" label={t('ai.models.enabledField')} valuePropName="checked">
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            name="toolCalling"
+            label={t('ai.models.toolCalling')}
+            extra={t('ai.models.toolCallingHint')}
+            valuePropName="checked"
+          >
             <Switch />
           </Form.Item>
         </Form>

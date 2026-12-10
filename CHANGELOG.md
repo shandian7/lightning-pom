@@ -6,6 +6,14 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+### Added
+
+- External MCP servers: a tenant-owned registry of Streamable HTTP MCP servers with their reviewed tool catalogue, and an AI chat that calls the approved read-only tools. An administrator configures a server and its headers, tests the connection, syncs the catalogue and approves each tool by name; a tool reaches the model only after that review, only while it is classified read-only, and only while its definition is unchanged. Headers are sealed with AES-GCM under an AAD bound to the tenant and the server id, are never returned in any answer, and are re-sealed with the other credentials by the keyring rotation. The console shows the tool name, masked arguments, the output excerpt, the running state and the error for every call.
+
+### Security
+
+- Outbound MCP calls pass one network guard: HTTPS by default, no userinfo, query or fragment in the configured URL, a resolver that checks every resolved address before the connection is made, and no redirect following; private, loopback and cloud-metadata targets are blocked unless a deployment says otherwise. Only administrator-approved read-only tools are offered to a model, each remote tool name is mapped to an internal name per run, and the loop is bounded at 8 model rounds, 24 tool calls and 32,000 characters per result; stopping the answer, a disconnecting browser or a timeout cancels the model stream and the in-flight tool call. External write tools stay closed in P0.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

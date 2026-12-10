@@ -71,8 +71,13 @@ class BundleSizeInventoryTest {
      * <p>3,250,000 -> 3,350,000 on 2026-12-07: measured 3,281,240 after the lazy AI chat/model-settings screen
      * and its SSE client. The growth sits in AiScreen and shared API/i18n data; vendor chunks are unchanged
      * and the largest chunk remains the 428,443-byte antd-vendor pair.
+     *
+     * <p>3,350,000 -> 3,360,000 on 2026-12-10: measured 3,350,239 after the external MCP server screens
+     * (the server list, the tool review drawer and the chat tool trace) and the refreshed API contract.
+     * The growth sits in those screen chunks and the generated contract module; the vendor chunks are
+     * unchanged and the largest chunk is still the antd-vendor pair, at 414,714 bytes.
      */
-    private static final long JS_CEILING = 3_350_000L;
+    private static final long JS_CEILING = 3_360_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before
@@ -110,8 +115,17 @@ class BundleSizeInventoryTest {
      * <p>48,000 -> 50,000 on 2026-12-07: measured 48,815 bytes after the chat answer gained Markdown
      * headings, lists, blockquotes, tables and inline code. Still the same three sheets; the renderer itself
      * is JavaScript in the lazy AiScreen chunk, not a new CSS chunk.
+     *
+     * <p>50,000 -> 52,000 on 2026-12-10: measured 51,571 bytes after the external MCP server screens and the
+     * chat tool trace added their own stylesheets - the server list, the tool review drawer and the tool
+     * trace card. These are lazy screen chunks rather than the one-time shell download, so the shell split
+     * did not change.
+     *
+     * <p>52,000 -> 52,600 on 2026-12-10: measured 52,421 bytes after the console navigation gained foldable
+     * section heads (an accessible full-width press target with a chevron), hairline dividers that keep the
+     * compact rail's sections legible, and the scroll-edge fades that say more screens wait above or below.
      */
-    private static final long CSS_CEILING = 50_000L;
+    private static final long CSS_CEILING = 52_600L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

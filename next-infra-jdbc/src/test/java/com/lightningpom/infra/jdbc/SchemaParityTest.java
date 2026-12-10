@@ -245,6 +245,7 @@ class SchemaParityTest {
                         "account_invitation",
                         "docker_registry",
                         "mcp_client",
+                        "kb_dataset",
                         "kb_document",
                         "kb_chunk",
                         "ai_provider",

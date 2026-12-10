@@ -184,4 +184,8 @@ export const aiEn = {
   'ai.stream.interrupted':
     'The answer stream was interrupted unexpectedly; output received so far is kept and you can resend.',
   'ai.stream.error': 'The model call failed: {code}',
+  'ai.chat.datasets': 'Knowledge datasets',
+  'ai.chat.kbSearch': 'Use kb_search tool',
+  'ai.chat.kbSearchHint': 'Let the model call the read-only knowledge-base search tool.',
+  'ai.chat.sources': 'Knowledge sources',
 } as const;

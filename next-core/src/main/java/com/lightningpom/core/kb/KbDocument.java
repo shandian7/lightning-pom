@@ -8,6 +8,7 @@ import java.util.UUID;
 public record KbDocument(
         TenantId tenant,
         UUID id,
+        UUID datasetId,
         String title,
         KbSourceType sourceType,
         String sourceRef,

@@ -28,7 +28,7 @@ const ASSETS = fileURLToPath(
 // 3,350,000 -> 3,360,000 on 2026-12-10: measured 3,351,952 after the external MCP server screens and
 // the foldable navigation sections (with their contract registry refresh). Vendor chunks are unchanged;
 // the largest is still the antd-vendor pair, at 414,714 bytes.
-const BUDGET_TOTAL_BYTES = 3_360_000;
+const BUDGET_TOTAL_BYTES = 3_380_000;
 const BUDGET_CHUNK_BYTES = 600 * 1024;
 
 // The total is the trend ceiling; first paint is a different question. Sum the chunks the built

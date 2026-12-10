@@ -133,6 +133,107 @@ describe('streamAiChat', () => {
     expect(failure.code).toBe('FORBIDDEN');
   });
 
+  it('dispatches knowledge-base trace and source events to their callbacks', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 'csrf-1', headerName: 'X-CSRF' });
+      }
+      const sources = [
+        {
+          documentId: 'd1',
+          datasetId: 'ds1',
+          documentTitle: 'Runbook',
+          heading: 'Rotate',
+          score: 0.91,
+          ordinal: 2,
+        },
+      ];
+      const body = [
+        'event: kb_trace\ndata: {"stage":"RETRIEVE","status":"OK","millis":12,"detail":null}\n\n',
+        `event: kb_sources\ndata: ${JSON.stringify(sources)}\n\n`,
+        'event: delta\ndata: 答案\n\n',
+        'event: done\ndata: OK\n\n',
+      ].join('');
+      return new Response(body, { status: 200 });
+    });
+    const onKbTrace = vi.fn();
+    const onKbSources = vi.fn();
+    const onDelta = vi.fn();
+    const onDone = vi.fn();
+
+    const failure = await streamAiChat(
+      { prompt: 'hello' },
+      { onDelta, onDone, onKbTrace, onKbSources },
+    );
+
+    expect(failure).toBeNull();
+    expect(onKbTrace).toHaveBeenCalledWith({
+      stage: 'RETRIEVE',
+      status: 'OK',
+      millis: 12,
+      detail: null,
+    });
+    expect(onKbSources).toHaveBeenCalledTimes(1);
+    expect(onKbSources.mock.calls[0]?.[0]).toEqual([
+      {
+        documentId: 'd1',
+        datasetId: 'ds1',
+        documentTitle: 'Runbook',
+        heading: 'Rotate',
+        score: 0.91,
+        ordinal: 2,
+      },
+    ]);
+    expect(onDelta).toHaveBeenCalledWith('答案');
+    expect(onDone).toHaveBeenCalledWith('OK');
+  });
+
+  it('ignores malformed knowledge-base events without ending the chat', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 'csrf-1', headerName: 'X-CSRF' });
+      }
+      const body = [
+        'event: kb_trace\ndata: not-json\n\n',
+        'event: kb_sources\ndata: not-json\n\n',
+        'event: delta\ndata: hi\n\n',
+        'event: done\ndata: OK\n\n',
+      ].join('');
+      return new Response(body, { status: 200 });
+    });
+    const onKbTrace = vi.fn();
+    const onKbSources = vi.fn();
+    const onDone = vi.fn();
+
+    const failure = await streamAiChat(
+      { prompt: 'hello' },
+      { onDelta: () => {}, onDone, onKbTrace, onKbSources },
+    );
+
+    expect(failure).toBeNull();
+    expect(onKbTrace).not.toHaveBeenCalled();
+    expect(onKbSources).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledWith('OK');
+  });
+
+  it('sends the selected dataset ids and the kb search flag unchanged', async () => {
+    const failure = await streamAiChat(
+      { prompt: 'hello', datasetIds: ['ds-1', 'ds-2'], kbSearch: true },
+      { onDelta: () => {}, onDone: () => {} },
+    );
+
+    expect(failure).toBeNull();
+    const [url, init] = vi.mocked(fetch).mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('/api/v1/ai/chat');
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      prompt: 'hello',
+      datasetIds: ['ds-1', 'ds-2'],
+      kbSearch: true,
+    });
+  });
+
   it('answers a stream that outlives its deadline like an unreachable control plane', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);

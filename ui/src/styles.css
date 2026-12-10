@@ -2708,6 +2708,29 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   overflow-wrap: anywhere;
 }
 
+/* The chat toolbar lives inside the card body, not in the card head: the head's flex box squeezes the
+   selectors together and the title duplicates the page tab. Two wrapping groups keep the model/dataset
+   selectors apart from the mode switches at every width. */
+.lp-ai-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lp-space-2) var(--lp-space-3);
+}
+
+.lp-ai-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-2);
+  min-width: 0;
+}
+
+.lp-ai-toolbar .lp-ai-kb-select {
+  width: min(260px, 50vw);
+}
+
 .lp-ai-model-select {
   width: min(320px, 52vw);
 }
@@ -2967,4 +2990,10 @@ input[type="search"]::-webkit-search-cancel-button {
   .lp-ai-message {
     width: 100%;
   }
+}
+
+/* The just-imported document row flashes for a few seconds so the operator can see the result land. */
+.lp-kb-row-flash > td {
+  background: var(--lp-accent-soft-strong) !important;
+  transition: background 400ms ease;
 }

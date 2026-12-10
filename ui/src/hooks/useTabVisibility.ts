@@ -26,8 +26,15 @@ function snapshotOf(permissions: PermissionState): VisibilitySnapshot {
  * reachable, never what is authorized on the server.
  */
 function canOpenSnapshot(snapshot: VisibilitySnapshot, tab: Tab): boolean {
-  if (tab === 'system' || tab === 'kb') {
+  if (tab === 'system') {
     return snapshot.platformAdmin;
+  }
+  if (tab === 'kb') {
+    return (
+      snapshot.platformAdmin ||
+      snapshot.actions?.includes('USE_KB_SEARCH') === true ||
+      snapshot.actions?.includes('MANAGE_KB') === true
+    );
   }
   if (tab === 'mcp') {
     return (

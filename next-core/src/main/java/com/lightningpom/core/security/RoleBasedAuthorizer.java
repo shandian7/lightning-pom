@@ -121,6 +121,7 @@ public final class RoleBasedAuthorizer {
         // an assistant, and an MCP token acts as a tenant role. All three are OWNER judgements, but a custom
         // role written for one must not silently reach the others.
         GRANTS.put(Action.MANAGE_KB, Set.of(Role.OWNER));
+        GRANTS.put(Action.USE_KB_SEARCH, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER));
         GRANTS.put(Action.MANAGE_MCP_CLIENTS, Set.of(Role.OWNER));
         GRANTS.put(Action.MANAGE_MCP_SERVERS, Set.of(Role.OWNER));
         GRANTS.put(Action.USE_EXTERNAL_MCP, Set.of(Role.OWNER, Role.OPERATOR));

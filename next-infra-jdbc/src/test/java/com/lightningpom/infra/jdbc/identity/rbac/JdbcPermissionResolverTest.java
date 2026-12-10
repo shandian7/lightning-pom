@@ -42,8 +42,8 @@ class JdbcPermissionResolverTest {
 
             PermissionSnapshot snapshot = resolver(fixture).resolve(tenant, "owner-1");
             assertTrue(snapshot.allows(Action.MANAGE_MEMBERSHIP));
-            assertEquals(61, snapshot.actions().size());
-            assertEquals(46, snapshot.menus().size() + snapshot.buttons().size());
+            assertEquals(62, snapshot.actions().size());
+            assertEquals(47, snapshot.menus().size() + snapshot.buttons().size());
             assertEquals(14, snapshot.scopes().size());
             assertEquals(1, snapshot.roles().size());
             assertEquals("owner", snapshot.roles().getFirst().slug());

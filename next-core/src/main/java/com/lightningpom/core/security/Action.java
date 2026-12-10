@@ -193,6 +193,12 @@ public enum Action {
     MANAGE_KB,
 
     /**
+     * Reading the tenant's knowledge base. Every built-in role may search; writing remains an OWNER decision in
+     * {@link #MANAGE_KB}. A custom role for chat retrieval must not silently receive ingestion rights.
+     */
+    USE_KB_SEARCH,
+
+    /**
      * Registering, revoking and testing an MCP client token. OWNER only: the token names a tenant role and acts
      * with it, so minting one is a membership-shaped decision. It used to share {@link
      * #MANAGE_TENANT_VARIABLES}, which let a role written for environment variables reach that door.

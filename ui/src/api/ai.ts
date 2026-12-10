@@ -132,6 +132,24 @@ export interface AiChatBody {
   modelId?: string | null;
   structured?: boolean | null;
   mcpServerIds?: string[] | null;
+  datasetIds?: string[] | null;
+  kbSearch?: boolean | null;
+}
+
+export interface KbTraceEvent {
+  stage: string;
+  status: string;
+  millis: number;
+  detail: string | null;
+}
+
+export interface KbSourceEvent {
+  documentId: string;
+  datasetId: string | null;
+  documentTitle: string | null;
+  heading: string | null;
+  score: number;
+  ordinal: number;
 }
 
 export interface McpToolTraceEvent {
@@ -329,6 +347,8 @@ export interface AiChatStreamOptions {
   onDone: (data: string) => void;
   onToolEvent?: (event: 'tool_start' | 'tool_result', tool: McpToolTraceEvent) => void;
   onRunStarted?: (runId: string) => void;
+  onKbTrace?: (trace: KbTraceEvent) => void;
+  onKbSources?: (sources: KbSourceEvent[]) => void;
   onError?: (category: string) => void;
 }
 
@@ -463,6 +483,24 @@ export async function streamAiChat(
         if (typeof payload.callId === 'string') options.onToolEvent?.(event.event, payload);
       } catch {
         // Tool traces are auxiliary; model text remains the primary response.
+      }
+      return 'continue';
+    }
+    if (event.event === 'kb_trace') {
+      try {
+        const payload = JSON.parse(event.data) as KbTraceEvent;
+        options.onKbTrace?.(payload);
+      } catch {
+        // Auxiliary trace; never turn a valid answer into a chat failure.
+      }
+      return 'continue';
+    }
+    if (event.event === 'kb_sources') {
+      try {
+        const payload = JSON.parse(event.data) as KbSourceEvent[];
+        options.onKbSources?.(payload);
+      } catch {
+        // Auxiliary sources; never turn a valid answer into a chat failure.
       }
       return 'continue';
     }

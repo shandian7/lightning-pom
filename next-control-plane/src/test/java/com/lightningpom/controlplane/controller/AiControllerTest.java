@@ -12,17 +12,28 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.lightningpom.controlplane.ai.AiCatalogService;
+import com.lightningpom.controlplane.ai.AiChatMessage;
 import com.lightningpom.controlplane.ai.AiService;
+import com.lightningpom.controlplane.ai.AiToolChatService;
+import com.lightningpom.controlplane.ai.AiToolLoop;
+import com.lightningpom.controlplane.ai.ChatTool;
+import com.lightningpom.controlplane.kb.KbChatTool;
+import com.lightningpom.controlplane.kb.KbRagService;
+import com.lightningpom.controlplane.kb.KbService;
 import com.lightningpom.core.TenantId;
 import com.lightningpom.core.ai.AiCatalogException;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.Role;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,10 +42,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedConstruction;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEventBuilder;
 
 class AiControllerTest {
     private static final Principal CALLER = new Principal("admin", TenantId.STANDALONE, Set.of());
+    private static final Principal KB_CALLER = new Principal("kb-admin", TenantId.STANDALONE, Set.of(Role.OWNER));
     private static final UUID PROVIDER_ID = UUID.randomUUID();
     private static final UUID MODEL_ID = UUID.randomUUID();
 
@@ -244,6 +260,125 @@ class AiControllerTest {
             assertNotNull(emitter);
             Awaitility.await().atMost(Duration.ofSeconds(5)).untilTrue(called);
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aChatWithOnlyDatasetIdsDeduplicatesThemAndStreamsTheKnowledgeTraceAndSources() {
+        AiToolChatService toolChat = mock(AiToolChatService.class);
+        KbService kbService = mock(KbService.class);
+        KbRagService kbRag = mock(KbRagService.class);
+        AiController controller = new AiController(service, catalog, toolChat, kbService, kbRag);
+
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        KbRagService.Injection injection = new KbRagService.Injection(
+                List.of(new AiChatMessage("user", "hi")),
+                List.of(new KbRagService.Source(documentId, first, "备份手册", "章节", 0.9, 0)),
+                new KbRagService.Trace("INJECT", "OK", 3, "sources=1"));
+        ArgumentCaptor<List<UUID>> datasets = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<AiChatMessage>> sent = ArgumentCaptor.forClass(List.class);
+        when(kbRag.inject(eq(KB_CALLER), datasets.capture(), anyList())).thenReturn(injection);
+        when(service.chat(eq(KB_CALLER), sent.capture(), any(), anyBoolean(), any()))
+                .thenReturn("ok");
+
+        List<String> chunks = chatCapturingSseEvents(
+                controller,
+                KB_CALLER,
+                new AiController.AiChatRequest(
+                        "hi", List.of(), null, false, null, List.of(first, second, first), Boolean.FALSE));
+
+        assertEquals(List.of(first, second), datasets.getValue(), "duplicate dataset ids are removed");
+        assertTrue(hasEvent(chunks, "kb_trace"), "the trace must be streamed");
+        assertTrue(hasEvent(chunks, "kb_sources"), "the sources must be streamed");
+        assertFalse(hasEvent(chunks, "run_started"), "no tools were selected");
+        assertFalse(hasEvent(chunks, "error"));
+        assertTrue(hasEvent(chunks, "done"));
+        assertEquals("hi", sent.getValue().getFirst().content());
+        verify(toolChat, never()).prepare(any(), any(), anyList(), anyList(), anyBoolean());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void selectingKbSearchPreparesTheBuiltinToolInsteadOfThePlainChatPath() {
+        AiToolChatService toolChat = mock(AiToolChatService.class);
+        KbService kbService = mock(KbService.class);
+        KbRagService kbRag = mock(KbRagService.class);
+        AiController controller = new AiController(service, catalog, toolChat, kbService, kbRag);
+
+        AiService.EffectiveConfig model = new AiService.EffectiveConfig(
+                "m", "http://localhost", "k", false, "PROVIDER", null, null, null, null, "CHAT");
+        AiToolChatService.Prepared prepared = new AiToolChatService.Prepared(model, List.of());
+        ArgumentCaptor<List<ChatTool>> builtins = ArgumentCaptor.forClass(List.class);
+        when(toolChat.prepare(eq(KB_CALLER), any(), anyList(), builtins.capture(), anyBoolean()))
+                .thenReturn(prepared);
+        when(toolChat.execute(eq(KB_CALLER), eq(prepared), anyList(), any(), any(), any()))
+                .thenReturn(new AiToolLoop.Result("done", 1, 0, 0, false));
+
+        List<String> chunks = chatCapturingSseEvents(
+                controller,
+                KB_CALLER,
+                new AiController.AiChatRequest("hi", List.of(), null, false, null, null, Boolean.TRUE));
+
+        assertEquals(1, builtins.getValue().size());
+        assertTrue(builtins.getValue().getFirst() instanceof KbChatTool);
+        assertTrue(hasEvent(chunks, "run_started"));
+        assertFalse(hasEvent(chunks, "kb_trace"));
+        verify(toolChat).execute(eq(KB_CALLER), eq(prepared), anyList(), any(), any(), any());
+        verify(service, never()).chat(any(), anyList(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void aFailedKnowledgeTraceIsReportedWithoutTurningIntoAnSseError() {
+        AiToolChatService toolChat = mock(AiToolChatService.class);
+        KbService kbService = mock(KbService.class);
+        KbRagService kbRag = mock(KbRagService.class);
+        AiController controller = new AiController(service, catalog, toolChat, kbService, kbRag);
+
+        UUID datasetId = UUID.randomUUID();
+        KbRagService.Injection injection = new KbRagService.Injection(
+                List.of(new AiChatMessage("user", "hi")),
+                List.of(),
+                new KbRagService.Trace("RETRIEVE", "FAILED", 4, "IllegalStateException"));
+        when(kbRag.inject(eq(KB_CALLER), anyList(), anyList())).thenReturn(injection);
+        when(service.chat(eq(KB_CALLER), anyList(), any(), anyBoolean(), any())).thenReturn("ok");
+
+        List<String> chunks = chatCapturingSseEvents(
+                controller,
+                KB_CALLER,
+                new AiController.AiChatRequest("hi", List.of(), null, false, null, List.of(datasetId), Boolean.FALSE));
+
+        assertTrue(hasEvent(chunks, "kb_trace"), "the degraded trace is still reported");
+        assertTrue(chunks.stream().anyMatch(chunk -> chunk.contains("FAILED")));
+        assertFalse(hasEvent(chunks, "error"), "a failed trace is not an SSE error event");
+        assertTrue(hasEvent(chunks, "done"));
+    }
+
+    private static List<String> chatCapturingSseEvents(
+            AiController controller, Principal caller, AiController.AiChatRequest request) {
+        List<String> chunks = Collections.synchronizedList(new ArrayList<>());
+        try (MockedConstruction<SseEmitter> mocked = mockConstruction(SseEmitter.class, (emitter, context) -> {
+            doAnswer(invocation -> {
+                        SseEventBuilder builder = invocation.getArgument(0);
+                        for (ResponseBodyEmitter.DataWithMediaType data : builder.build()) {
+                            chunks.add(String.valueOf(data.getData()));
+                        }
+                        return null;
+                    })
+                    .when(emitter)
+                    .send(any(SseEventBuilder.class));
+        })) {
+            controller.chat(caller, request);
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .until(() -> chunks.stream().anyMatch(chunk -> chunk.contains("event:done")));
+        }
+        return List.copyOf(chunks);
+    }
+
+    private static boolean hasEvent(List<String> chunks, String name) {
+        return chunks.stream().anyMatch(chunk -> chunk.contains("event:" + name));
     }
 
     private static AiController.AiProviderBody providerBody() {

@@ -182,8 +182,15 @@ class BoundedColumnInventoryTest {
                 "docker_registry.id",
                 "mcp_client.tenant_id",
                 "mcp_client.id",
+                "kb_dataset.tenant_id",
+                "kb_dataset.id",
+                "kb_dataset.created_by",
+                "kb_dataset.name",
+                "kb_dataset.description",
+                "kb_dataset.status",
                 "kb_document.tenant_id",
                 "kb_document.id",
+                "kb_document.dataset_id",
                 "kb_document.created_by",
                 "ai_provider.id",
                 "ai_model.id",
@@ -194,6 +201,7 @@ class BoundedColumnInventoryTest {
                 "ai_tenant_model.model_id",
                 "kb_chunk.tenant_id",
                 "kb_chunk.id",
+                "kb_chunk.dataset_id",
                 "kb_chunk.document_id",
                 "alert_channel.tenant_id",
                 "alert_channel.id",
@@ -982,6 +990,9 @@ class BoundedColumnInventoryTest {
                 "composition|caller.id() at review time when the decision is APPROVED, otherwise NULL");
         out.put("mcp_server_tool.review_status", "enum|McpServerTool.ReviewStatus");
         out.put("mcp_server_tool.risk_class", "enum|McpServerTool.RiskClass");
+        out.put("kb_dataset.status", "enum|KbDatasetStatus ACTIVE/ARCHIVED");
+        out.put("kb_dataset.name", "bound|KbService dataset validation refuses a blank name or one longer than 200");
+        out.put("kb_dataset.description", "bound|KbService dataset validation refuses a description longer than 500");
         out.put("kb_document.source_type", "enum|KbSourceType");
         out.put(
                 "kb_document.title",
@@ -2015,6 +2026,7 @@ class BoundedColumnInventoryTest {
         expected.put("mcp_server_tool.review_status", names(McpServerTool.ReviewStatus.values()));
         expected.put("mcp_server_tool.risk_class", names(McpServerTool.RiskClass.values()));
         expected.put("kb_document.source_type", names(KbSourceType.values()));
+        expected.put("kb_dataset.status", Set.of("ACTIVE", "ARCHIVED"));
         expected.put("ai_model.model_type", Set.of("CHAT", "EMBEDDING"));
         expected.put("agent.active_session_state", names(AgentSessionRegistry.SessionState.values()));
         expected.put("agent_session_task.task_type", names(AgentSessionTaskStore.Type.values()));

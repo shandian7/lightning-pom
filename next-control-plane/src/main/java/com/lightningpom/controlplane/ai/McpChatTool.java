@@ -1,0 +1,40 @@
+package com.lightningpom.controlplane.ai;
+
+import com.lightningpom.controlplane.mcp.McpToolGateway;
+import com.lightningpom.core.security.Principal;
+import java.util.Map;
+
+/** Adapts one approved remote MCP tool to the chat's tool surface. */
+public record McpChatTool(McpToolGateway gateway, McpToolGateway.ApprovedMcpTool tool) implements ChatTool {
+
+    @Override
+    public String name() {
+        return tool.remoteName();
+    }
+
+    @Override
+    public String description() {
+        return tool.description();
+    }
+
+    @Override
+    public Map<String, Object> inputSchema() {
+        return tool.inputSchema();
+    }
+
+    @Override
+    public String serverId() {
+        return tool.serverId().toString();
+    }
+
+    @Override
+    public String serverName() {
+        return tool.serverName();
+    }
+
+    @Override
+    public McpToolGateway.McpToolObservation execute(
+            Principal caller, String argumentsJson, ChatRunContext run, String callId, int callIndex) {
+        return gateway.execute(caller, tool, argumentsJson, run, callId, callIndex);
+    }
+}

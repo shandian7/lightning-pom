@@ -1,0 +1,12 @@
+{
+  "flow": "read-kb-datasets",
+  "domain": "kb",
+  "steps": [
+    {
+      "method": "GET",
+      "path": "/api/v1/kb/datasets",
+      "status": 200,
+      "shape": ["$:array"]
+    }
+  ]
+}

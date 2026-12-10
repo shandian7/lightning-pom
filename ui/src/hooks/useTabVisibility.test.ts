@@ -68,6 +68,17 @@ describe('canOpenTab', () => {
     expect(canOpenTab(state({ menus: ['registries'] }), 'registries')).toBe(false);
   });
 
+  it('gives the knowledge base to a platform administrator, a searcher or a manager', () => {
+    expect(canOpenTab(state({ platformAdmin: true }), 'kb')).toBe(true);
+    expect(canOpenTab(state({ actions: ['USE_KB_SEARCH'] }), 'kb')).toBe(true);
+    expect(canOpenTab(state({ actions: ['MANAGE_KB'] }), 'kb')).toBe(true);
+    expect(canOpenTab(state({}), 'kb')).toBe(false);
+  });
+
+  it('does not give the knowledge base through the page menu', () => {
+    expect(canOpenTab(state({ menus: ['kb'] }), 'kb')).toBe(false);
+  });
+
   it('gives every other tab by its page menu', () => {
     expect(canOpenTab(state({ menus: ['agents'] }), 'agents')).toBe(true);
     expect(canOpenTab(state({ menus: ['agents'] }), 'scripts')).toBe(false);

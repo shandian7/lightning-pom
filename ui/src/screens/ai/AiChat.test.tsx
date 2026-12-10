@@ -1,12 +1,20 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AiConfigView, AiModelView, McpToolTraceEvent, PermissionView } from '../../api/api';
+import type {
+  AiConfigView,
+  AiModelView,
+  KbDatasetView,
+  KbSourceEvent,
+  McpToolTraceEvent,
+  PermissionView,
+} from '../../api/api';
 import { PermissionProvider } from '../../permissions/PermissionProvider';
 import { AiChat } from './AiChat';
 
 const listModels = vi.fn();
 const streamChat = vi.fn();
 const listSelectable = vi.fn();
+const listDatasets = vi.fn();
 const report = () => () => {};
 
 vi.mock('../../api/api', async () => {
@@ -16,6 +24,7 @@ vi.mock('../../api/api', async () => {
     listAiModels: (...args: unknown[]) => listModels(...args),
     streamAiChat: (...args: unknown[]) => streamChat(...args),
     listSelectableMcpServers: (...args: unknown[]) => listSelectable(...args),
+    listKbDatasets: (...args: unknown[]) => listDatasets(...args),
   };
 });
 
@@ -88,6 +97,44 @@ function mcpPermissionLoader(canUseMcp: boolean) {
   });
 }
 
+function kbPermissionLoader() {
+  return async () => ({
+    userId: 'u1',
+    tenantId: 't1',
+    platformAdmin: false,
+    roles: [],
+    actions: ['USE_AI_CHAT', 'USE_KB_SEARCH'],
+    menus: ['ai'],
+    buttons: [],
+    scopes: {},
+  });
+}
+
+const kbDatasets: KbDatasetView[] = [
+  {
+    id: 'ds-1',
+    name: '运维手册',
+    description: null,
+    topK: 8,
+    scoreThreshold: 0.2,
+    status: 'ACTIVE',
+    createdBy: 'owner',
+    createdAt: '2026-12-08T00:00:00Z',
+    updatedAt: '2026-12-08T00:00:00Z',
+  },
+  {
+    id: 'ds-2',
+    name: '故障案例',
+    description: null,
+    topK: 6,
+    scoreThreshold: 0.3,
+    status: 'ACTIVE',
+    createdBy: 'owner',
+    createdAt: '2026-12-08T00:00:00Z',
+    updatedAt: '2026-12-08T00:00:00Z',
+  },
+];
+
 function renderChat(loader: () => Promise<PermissionView>, chatConfig: AiConfigView = config) {
   return render(
     <PermissionProvider tenant="t1" loader={loader}>
@@ -103,6 +150,12 @@ function renderChat(loader: () => Promise<PermissionView>, chatConfig: AiConfigV
 
 async function bindServer(name: string) {
   const select = await screen.findByRole('combobox', { name: 'MCP 服务' });
+  fireEvent.mouseDown(select.closest('.ant-select-selector') ?? select);
+  fireEvent.click(await screen.findByText(name));
+}
+
+async function bindDataset(name: string) {
+  const select = await screen.findByRole('combobox', { name: '知识库数据集' });
   fireEvent.mouseDown(select.closest('.ant-select-selector') ?? select);
   fireEvent.click(await screen.findByText(name));
 }
@@ -229,5 +282,123 @@ describe('AI chat MCP binding', () => {
     fireEvent.click(await screen.findByRole('button', { name: /停止/ }));
 
     expect(capturedSignal?.aborted).toBe(true);
+  });
+});
+
+describe('AI chat knowledge-base binding', () => {
+  it('loads the ACTIVE datasets once for a user who may search them', async () => {
+    listModels.mockResolvedValue([chatModel]);
+    listDatasets.mockResolvedValue(kbDatasets);
+    renderChat(kbPermissionLoader(), providerConfig);
+
+    const select = await screen.findByRole('combobox', { name: '知识库数据集' });
+    expect(listDatasets).toHaveBeenCalledWith('ACTIVE');
+    fireEvent.mouseDown(select.closest('.ant-select-selector') ?? select);
+    expect(await screen.findByText('运维手册')).toBeTruthy();
+    expect(screen.getByText('故障案例')).toBeTruthy();
+  });
+
+  it('selects several datasets, turns kbSearch on and sends both in the body', async () => {
+    listModels.mockResolvedValue([chatModel]);
+    listDatasets.mockResolvedValue(kbDatasets);
+    streamChat.mockImplementation(
+      async (_body: unknown, options: { onDone?: (data: string) => void }) => {
+        options.onDone?.('OK');
+        return null;
+      },
+    );
+    renderChat(kbPermissionLoader(), providerConfig);
+
+    await bindDataset('运维手册');
+    await bindDataset('故障案例');
+    const kbSwitch = await screen.findByRole('switch', { name: '使用 kb_search 工具' });
+    expect(kbSwitch.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText('消息输入'), { target: { value: '怎么轮转密钥' } });
+    fireEvent.click(screen.getByRole('button', { name: /发送/ }));
+
+    expect(streamChat).toHaveBeenCalledTimes(1);
+    const body = streamChat.mock.calls[0]?.[0] as {
+      datasetIds?: string[] | null;
+      kbSearch?: boolean | null;
+    };
+    expect(body.datasetIds).toEqual(['ds-1', 'ds-2']);
+    expect(body.kbSearch).toBe(true);
+  });
+
+  it('keeps structured usable with only datasets chosen once kbSearch is off', async () => {
+    listModels.mockResolvedValue([chatModel]);
+    listDatasets.mockResolvedValue(kbDatasets);
+    renderChat(kbPermissionLoader(), providerConfig);
+
+    await bindDataset('运维手册');
+    let structured = screen.getByRole('switch', { name: '结构化 JSON' }) as HTMLButtonElement;
+    expect(structured.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('switch', { name: '使用 kb_search 工具' }));
+    structured = screen.getByRole('switch', { name: '结构化 JSON' }) as HTMLButtonElement;
+    expect(structured.disabled).toBe(false);
+    fireEvent.click(structured);
+    structured = screen.getByRole('switch', { name: '结构化 JSON' }) as HTMLButtonElement;
+    expect(structured.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('locks structured output while an MCP server is bound', async () => {
+    listModels.mockResolvedValue([chatModel]);
+    listSelectable.mockResolvedValue([
+      { id: 's1', name: 'Ops', description: null, approvedToolCount: 2 },
+    ]);
+    renderChat(mcpPermissionLoader(true), providerConfig);
+
+    await bindServer('Ops (2)');
+    const structured = screen.getByRole('switch', { name: '结构化 JSON' }) as HTMLButtonElement;
+    expect(structured.disabled).toBe(true);
+  });
+
+  it('renders the knowledge sources under the assistant answer', async () => {
+    listModels.mockResolvedValue([chatModel]);
+    listDatasets.mockResolvedValue(kbDatasets);
+    const sources: KbSourceEvent[] = [
+      {
+        documentId: 'd1',
+        datasetId: 'ds-1',
+        documentTitle: '运维手册',
+        heading: '密钥轮转',
+        score: 0.91,
+        ordinal: 2,
+      },
+      {
+        documentId: 'd1',
+        datasetId: 'ds-1',
+        documentTitle: '运维手册',
+        heading: '密钥轮转',
+        score: 0.87,
+        ordinal: 3,
+      },
+    ];
+    streamChat.mockImplementation(
+      async (
+        _body: unknown,
+        options: {
+          onDelta?: (delta: string) => void;
+          onKbSources?: (incoming: KbSourceEvent[]) => void;
+          onDone?: (data: string) => void;
+        },
+      ) => {
+        options.onKbSources?.(sources);
+        options.onDelta?.('答案');
+        options.onDone?.('OK');
+        return null;
+      },
+    );
+    renderChat(kbPermissionLoader(), providerConfig);
+
+    await bindDataset('运维手册');
+    fireEvent.change(screen.getByLabelText('消息输入'), { target: { value: '怎么轮转密钥' } });
+    fireEvent.click(screen.getByRole('button', { name: /发送/ }));
+
+    expect(await screen.findByText('知识来源')).toBeTruthy();
+    expect(await screen.findByText('运维手册 · 密钥轮转 · 0.91')).toBeTruthy();
+    expect(screen.getByText('运维手册 · 密钥轮转 · 0.87')).toBeTruthy();
   });
 });

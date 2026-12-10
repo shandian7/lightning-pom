@@ -77,7 +77,7 @@ class BundleSizeInventoryTest {
      * The growth sits in those screen chunks and the generated contract module; the vendor chunks are
      * unchanged and the largest chunk is still the antd-vendor pair, at 414,714 bytes.
      */
-    private static final long JS_CEILING = 3_360_000L;
+    private static final long JS_CEILING = 3_380_000L;
 
     /**
      * Measured 26,567 bytes across three files on 2026-11-21. The earlier 12,000 ceiling was measured before
@@ -125,7 +125,7 @@ class BundleSizeInventoryTest {
      * section heads (an accessible full-width press target with a chevron), hairline dividers that keep the
      * compact rail's sections legible, and the scroll-edge fades that say more screens wait above or below.
      */
-    private static final long CSS_CEILING = 52_600L;
+    private static final long CSS_CEILING = 53_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

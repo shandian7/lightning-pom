@@ -32,7 +32,7 @@ class JdbcRbacBootstrapStoreTest {
 
             assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
             assertEquals(
-                    61,
+                    62,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
@@ -40,7 +40,7 @@ class JdbcRbacBootstrapStoreTest {
                                     + " WHERE a.tenant_id = ? AND r.slug = 'owner'",
                             tenant));
             assertEquals(
-                    9,
+                    10,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"
@@ -52,7 +52,7 @@ class JdbcRbacBootstrapStoreTest {
                     count(fixture, "SELECT COUNT(*) FROM tenant_role_scope WHERE tenant_id = ?", tenant.toString()));
             assertEquals(2, count(fixture, "SELECT COUNT(*) FROM member_role WHERE tenant_id = ?", tenant.toString()));
             assertEquals(
-                    12,
+                    13,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"
@@ -60,7 +60,7 @@ class JdbcRbacBootstrapStoreTest {
                             tenant.toString(),
                             tenant.toString()));
             assertEquals(
-                    46,
+                    47,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_menu WHERE tenant_id = ? AND role_id IN"

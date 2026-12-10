@@ -1,0 +1,183 @@
+package com.lightningpom.controlplane.ai;
+
+import com.lightningpom.controlplane.mcp.McpSensitiveData;
+import com.lightningpom.controlplane.mcp.McpToolEvent;
+import com.lightningpom.controlplane.mcp.McpToolGateway;
+import com.lightningpom.controlplane.mcp.McpToolNameMapper;
+import com.lightningpom.controlplane.mcp.client.McpTransportException;
+import com.lightningpom.core.security.Principal;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+/** One serial, bounded server-side ReAct loop for a single user request. */
+public final class AiToolLoop {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final AiClient client;
+    private final McpToolGateway gateway;
+    private final McpToolSchemaPolicyAdapter schemaPolicy;
+    private final int maxRounds;
+    private final int maxCallsTotal;
+    private final int maxCallsPerRound;
+
+    public AiToolLoop(AiClient client, McpToolGateway gateway, int maxRounds, int maxCallsTotal, int maxCallsPerRound) {
+        this.client = client;
+        this.gateway = gateway;
+        this.schemaPolicy = new McpToolSchemaPolicyAdapter();
+        this.maxRounds = maxRounds;
+        this.maxCallsTotal = maxCallsTotal;
+        this.maxCallsPerRound = maxCallsPerRound;
+    }
+
+    public Result run(
+            Principal caller,
+            AiService.EffectiveConfig model,
+            List<AiChatMessage> history,
+            List<McpToolGateway.ApprovedMcpTool> approvedTools,
+            Consumer<String> delta,
+            Consumer<McpToolEvent> eventSink,
+            ChatRunContext run) {
+        McpToolNameMapper names = new McpToolNameMapper();
+        List<AiToolDefinition> definitions = new ArrayList<>();
+        record Bound(McpToolGateway.ApprovedMcpTool tool, String internalName) {}
+        List<Bound> bound = new ArrayList<>();
+        Set<String> internalNames = new HashSet<>();
+        int serverIndex = 0;
+        java.util.UUID previousServer = null;
+        for (McpToolGateway.ApprovedMcpTool tool : approvedTools) {
+            if (!tool.serverId().equals(previousServer)) {
+                serverIndex++;
+                previousServer = tool.serverId();
+            }
+            String internalName = names.register(serverIndex, tool.serverId().toString(), tool.remoteName());
+            if (!internalNames.add(internalName)) {
+                throw new AiToolChatException("MCP_TOOL_NAME_CONFLICT", "tool name mapping is not unique");
+            }
+            definitions.add(
+                    new AiToolDefinition(internalName, tool.description(), schemaPolicy.project(tool.inputSchema())));
+            bound.add(new Bound(tool, internalName));
+        }
+
+        List<AiToolMessage> messages = new ArrayList<>();
+        for (AiChatMessage message : history) {
+            messages.add(AiToolMessage.plain(message.role(), message.content()));
+        }
+        StringBuilder allText = new StringBuilder();
+        int rounds = 0;
+        int callsTotal = 0;
+        int failures = 0;
+
+        while (true) {
+            if (run.cancelled()) {
+                return new Result(allText.toString(), rounds, callsTotal, failures, true);
+            }
+            if (rounds >= maxRounds) {
+                throw new AiToolChatException("MCP_ROUND_LIMIT", "the model reached the maximum number of rounds");
+            }
+            rounds++;
+            AiToolCompletion completion = client.completeWithTools(
+                    model.baseUrl(),
+                    model.apiKey(),
+                    model.model(),
+                    messages,
+                    definitions,
+                    fragment -> {
+                        allText.append(fragment);
+                        delta.accept(fragment);
+                    },
+                    run);
+            if (completion.toolCalls().isEmpty()) {
+                run.finish();
+                return new Result(allText.toString(), rounds, callsTotal, failures, false);
+            }
+            messages.add(AiToolMessage.assistantWithCalls(completion.content(), completion.toolCalls()));
+            if (completion.toolCalls().size() > maxCallsPerRound
+                    || callsTotal + completion.toolCalls().size() > maxCallsTotal) {
+                throw new AiToolChatException("MCP_TOOL_BUDGET_EXCEEDED", "the model requested too many tool calls");
+            }
+            for (AiToolCall call : completion.toolCalls()) {
+                if (run.cancelled()) {
+                    return new Result(allText.toString(), rounds, callsTotal, failures, true);
+                }
+                Bound target = bound.stream()
+                        .filter(candidate -> candidate.internalName().equals(call.name()))
+                        .findFirst()
+                        .orElseThrow(() -> new AiToolChatException(
+                                "MCP_TOOL_NOT_ALLOWED", "the model requested a tool outside the run allowlist"));
+                callsTotal++;
+                int callIndex = callsTotal;
+                String callId = call.id();
+                eventSink.accept(McpToolEvent.started(
+                        callId,
+                        target.tool().serverId().toString(),
+                        target.tool().serverName(),
+                        target.tool().remoteName(),
+                        maskArguments(call.arguments())));
+                McpToolGateway.McpToolObservation observation;
+                if (!validArguments(call.arguments())) {
+                    observation = new McpToolGateway.McpToolObservation(
+                            "{\"error\":\"arguments must be a valid JSON object\"}",
+                            "arguments must be a valid JSON object",
+                            "ERROR",
+                            true,
+                            0);
+                } else {
+                    try {
+                        observation = gateway.execute(caller, target.tool(), call.arguments(), run, callId, callIndex);
+                    } catch (AiStreamCancelledException failure) {
+                        return new Result(allText.toString(), rounds, callsTotal, failures, true);
+                    } catch (McpTransportException | IllegalArgumentException | JacksonException failure) {
+                        observation = new McpToolGateway.McpToolObservation(
+                                "{\"error\":\"tool execution failed\"}", "tool execution failed", "ERROR", true, 0);
+                    }
+                }
+                if (observation.error()) {
+                    failures++;
+                }
+                eventSink.accept(new McpToolEvent(
+                        callId,
+                        target.tool().serverId().toString(),
+                        target.tool().serverName(),
+                        target.tool().remoteName(),
+                        observation.status(),
+                        maskArguments(call.arguments()),
+                        observation.outputExcerpt(),
+                        observation.error(),
+                        observation.durationMillis()));
+                messages.add(AiToolMessage.toolResult(callId, observation.content()));
+            }
+        }
+    }
+
+    private static boolean validArguments(String json) {
+        if (json == null || json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 16_384) {
+            return false;
+        }
+        try {
+            return JSON.readTree(json).isObject();
+        } catch (JacksonException failure) {
+            return false;
+        }
+    }
+
+    private static String maskArguments(String arguments) {
+        return McpSensitiveData.maskJson(arguments, 16_384);
+    }
+
+    private static final class McpToolSchemaPolicyAdapter {
+        private final com.lightningpom.controlplane.mcp.McpToolSchemaPolicy delegate =
+                new com.lightningpom.controlplane.mcp.McpToolSchemaPolicy();
+
+        java.util.Map<String, Object> project(java.util.Map<String, Object> schema) {
+            return delegate.requireSupported(schema);
+        }
+    }
+
+    public record Result(String text, int modelRounds, int toolCalls, int toolFailures, boolean cancelled) {}
+}

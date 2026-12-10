@@ -194,6 +194,17 @@ class RotateCredentialKeysUseCaseTest {
                 new HookCipher(),
                 new ChannelCipher(),
                 new VariableCipher(),
+                new com.lightningpom.core.mcp.McpServerSecretCipher() {
+                    @Override
+                    public SealedSecret seal(com.lightningpom.core.TenantId tenant, String serverId, String json) {
+                        return new SealedSecret("mcp:" + json, 2);
+                    }
+
+                    @Override
+                    public String open(com.lightningpom.core.TenantId tenant, String serverId, SealedSecret secret) {
+                        return secret.ciphertext().substring(4);
+                    }
+                },
                 audit,
                 NoTransactionUnitOfWork.INSTANCE,
                 new AuditGapCounter()));

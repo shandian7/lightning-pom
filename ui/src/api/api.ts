@@ -607,6 +607,37 @@ export type {
 export { listMcpClients, registerMcpClient, revokeMcpClient, testMcpClient } from './mcp';
 export type { McpClientRegistration, McpClientTest, McpClientView } from './mcp';
 
+export {
+  createMcpServer,
+  deleteMcpServer,
+  getMcpServer,
+  listMcpServerTools,
+  listMcpServers,
+  listSelectableMcpServers,
+  reviewMcpTool,
+  syncMcpServerTools,
+  testMcpServer,
+  updateMcpServer,
+} from './mcpServers';
+export type {
+  McpConnectionCategory,
+  McpConnectionTestView,
+  McpRiskClass,
+  McpReviewStatus,
+  McpSelectableServer,
+  McpSelectableServerView,
+  McpServerBody,
+  McpServerListFilters,
+  McpServerPage,
+  McpServerTransport,
+  McpServerView,
+  McpToolListFilters,
+  McpToolPage,
+  McpToolReviewBody,
+  McpToolSyncResult,
+  McpToolView,
+} from './mcpServers';
+
 export { deleteKbDocument, ingestKbDocument, listKbDocuments, searchKb } from './kb';
 export type { KbDocumentView, KbHitView, KbSearchView } from './kb';
 
@@ -644,5 +675,6 @@ export type {
   AiProviderView,
   AiSseEvent,
   AiChatStreamOptions,
+  McpToolTraceEvent,
   ParsedSseBuffer,
 } from './ai';

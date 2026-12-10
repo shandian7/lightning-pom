@@ -7,11 +7,18 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -95,6 +102,188 @@ public final class OpenAiCompatibleAiClient implements AiClient {
             });
         }
         return answer.toString();
+    }
+
+    @Override
+    public AiToolCompletion completeWithTools(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<AiToolMessage> chatMessages,
+            List<AiToolDefinition> toolDefinitions,
+            Consumer<String> delta,
+            AiStreamControl control) {
+        URI endpoint = endpoint(baseUrl);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("stream", true);
+        body.put("messages", toolMessages(chatMessages));
+        List<Map<String, Object>> tools = new ArrayList<>();
+        for (AiToolDefinition definition : toolDefinitions) {
+            tools.add(Map.of(
+                    "type",
+                    "function",
+                    "function",
+                    Map.of(
+                            "name", definition.name(),
+                            "description", definition.description() == null ? "" : definition.description(),
+                            "parameters", definition.parameters())));
+        }
+        body.put("tools", tools);
+        body.put("tool_choice", "auto");
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(timeout)
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                .build();
+
+        AtomicReference<CompletableFuture<HttpResponse<Stream<String>>>> futureRef = new AtomicReference<>();
+        AtomicReference<Stream<String>> linesRef = new AtomicReference<>();
+        AutoCloseable cancellation = () -> {
+            CompletableFuture<HttpResponse<Stream<String>>> future = futureRef.get();
+            if (future != null) {
+                future.cancel(true);
+            }
+            Stream<String> lines = linesRef.get();
+            if (lines != null) {
+                lines.close();
+            }
+        };
+        control.registerCancellation(cancellation);
+        if (control.cancelled()) {
+            closeQuietly(linesRef, futureRef);
+            throw new AiStreamCancelledException();
+        }
+
+        StringBuilder answer = new StringBuilder();
+        OpenAiToolCallAccumulator calls = new OpenAiToolCallAccumulator();
+        try {
+            CompletableFuture<HttpResponse<Stream<String>>> future =
+                    http.sendAsync(request, HttpResponse.BodyHandlers.ofLines());
+            futureRef.set(future);
+            HttpResponse<Stream<String>> response;
+            try {
+                response = future.join();
+            } catch (CancellationException | CompletionException failure) {
+                if (control.cancelled() || failure.getCause() instanceof CancellationException) {
+                    throw new AiStreamCancelledException(failure);
+                }
+                throw failure;
+            }
+            if (control.cancelled()) {
+                response.body().close();
+                throw new AiStreamCancelledException();
+            }
+            if (response.statusCode() != 200) {
+                response.body().close();
+                throw new IllegalStateException("the model endpoint answered " + response.statusCode());
+            }
+            linesRef.set(response.body());
+            try (Stream<String> lines = response.body()) {
+                lines.forEach(line -> {
+                    if (control.cancelled()) {
+                        throw new AiStreamCancelledException();
+                    }
+                    String data = line.startsWith("data:") ? line.substring(5).trim() : "";
+                    if (data.isEmpty() || data.equals("[DONE]")) {
+                        return;
+                    }
+                    Map<?, ?> event = JSON.readValue(data, Map.class);
+                    List<?> choices = event.get("choices") instanceof List<?> list ? list : List.of();
+                    if (choices.isEmpty() || !(choices.getFirst() instanceof Map<?, ?> choice)) {
+                        return;
+                    }
+                    if (!(choice.get("delta") instanceof Map<?, ?> fragment)) {
+                        return;
+                    }
+                    if (fragment.get("content") instanceof String text && !text.isEmpty()) {
+                        answer.append(text);
+                        delta.accept(text);
+                    }
+                    if (fragment.get("tool_calls") instanceof List<?> toolCalls) {
+                        calls.accept(toolCalls);
+                    }
+                });
+            }
+            if (control.cancelled()) {
+                throw new AiStreamCancelledException();
+            }
+            List<AiToolCall> completeCalls = calls.complete();
+            Set<String> ids = new HashSet<>();
+            for (AiToolCall call : completeCalls) {
+                if (!ids.add(call.id())) {
+                    throw new IllegalStateException("model returned duplicate tool-call ids");
+                }
+            }
+            return new AiToolCompletion(answer.toString(), completeCalls);
+        } catch (AiStreamCancelledException failure) {
+            throw failure;
+        } catch (JacksonException | IllegalStateException failure) {
+            if (control.cancelled()) {
+                throw new AiStreamCancelledException(failure);
+            }
+            throw failure;
+        } finally {
+            futureRef.set(null);
+            linesRef.set(null);
+        }
+    }
+
+    private static void closeQuietly(
+            AtomicReference<Stream<String>> lines,
+            AtomicReference<CompletableFuture<HttpResponse<Stream<String>>>> future) {
+        Stream<String> stream = lines.get();
+        if (stream != null) {
+            stream.close();
+        }
+        CompletableFuture<HttpResponse<Stream<String>>> pending = future.get();
+        if (pending != null) {
+            pending.cancel(true);
+        }
+    }
+
+    private static URI endpoint(String baseUrl) {
+        URI endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/chat/completions");
+        if (!endpoint.getScheme().equalsIgnoreCase("https")
+                && !endpoint.getHost().equals("localhost")
+                && !endpoint.getHost().equals("127.0.0.1")) {
+            throw new IllegalStateException("the model endpoint must be https or loopback");
+        }
+        return endpoint;
+    }
+
+    static List<Map<String, Object>> toolMessages(List<AiToolMessage> messages) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (AiToolMessage message : messages) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("role", message.role());
+            // OpenAI requires content to be present on assistant tool-call messages even when null.
+            item.put(
+                    "content",
+                    message.content() == null || message.content().isEmpty()
+                            ? (message.toolCalls().isEmpty() ? "" : null)
+                            : message.content());
+            if (!message.toolCalls().isEmpty()) {
+                List<Map<String, Object>> calls = new ArrayList<>();
+                for (AiToolCall call : message.toolCalls()) {
+                    calls.add(Map.of(
+                            "id", call.id(),
+                            "type", "function",
+                            "function", Map.of("name", call.name(), "arguments", call.arguments())));
+                }
+                item.put("tool_calls", calls);
+            }
+            if ("tool".equals(message.role())) {
+                if (message.toolCallId() == null || message.toolCallId().isBlank()) {
+                    throw new IllegalArgumentException("a tool message needs toolCallId");
+                }
+                item.put("tool_call_id", message.toolCallId());
+            }
+            out.add(item);
+        }
+        return out;
     }
 
     @Override

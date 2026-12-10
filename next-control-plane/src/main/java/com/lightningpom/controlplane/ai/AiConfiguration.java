@@ -1,5 +1,7 @@
 package com.lightningpom.controlplane.ai;
 
+import com.lightningpom.controlplane.mcp.McpToolGateway;
+import com.lightningpom.controlplane.mcp.client.McpClientProperties;
 import com.lightningpom.core.ai.AiCatalogStore;
 import com.lightningpom.core.ai.AiProviderKeyCipher;
 import com.lightningpom.core.audit.AuditRecorder;
@@ -61,5 +63,20 @@ public class AiConfiguration {
             UnitOfWork unitOfWork,
             Clock clock) {
         return new AiCatalogService(catalog, cipher, properties, variables, audit, unitOfWork, clock);
+    }
+
+    @Bean
+    AiToolLoop aiToolLoop(AiClient client, McpToolGateway gateway, McpClientProperties properties) {
+        return new AiToolLoop(
+                client,
+                gateway,
+                properties.maxModelRounds(),
+                properties.maxToolCallsTotal(),
+                properties.maxToolCallsPerRound());
+    }
+
+    @Bean
+    AiToolChatService aiToolChatService(AiService ai, McpToolGateway gateway, AiToolLoop loop) {
+        return new AiToolChatService(ai, gateway, loop);
     }
 }

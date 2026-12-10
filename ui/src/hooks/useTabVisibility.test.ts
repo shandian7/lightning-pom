@@ -55,6 +55,14 @@ describe('canOpenTab', () => {
     expect(canOpenTab(state({ menus: ['upgrades'] }), 'upgrades')).toBe(false);
   });
 
+  it('gives MCP to a platform administrator or either management action', () => {
+    expect(canOpenTab(state({ platformAdmin: true }), 'mcp')).toBe(true);
+    expect(canOpenTab(state({ actions: ['MANAGE_MCP_SERVERS'] }), 'mcp')).toBe(true);
+    expect(canOpenTab(state({ actions: ['MANAGE_MCP_CLIENTS'] }), 'mcp')).toBe(true);
+    expect(canOpenTab(state({ menus: ['mcp'] }), 'mcp')).toBe(false);
+    expect(canOpenTab(state({}), 'mcp')).toBe(false);
+  });
+
   it('gives registries by action, not by the page menu', () => {
     expect(canOpenTab(state({ actions: ['MANAGE_DOCKER_REGISTRY'] }), 'registries')).toBe(true);
     expect(canOpenTab(state({ menus: ['registries'] }), 'registries')).toBe(false);

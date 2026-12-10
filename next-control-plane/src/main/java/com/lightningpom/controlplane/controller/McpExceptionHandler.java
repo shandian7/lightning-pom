@@ -1,0 +1,59 @@
+package com.lightningpom.controlplane.controller;
+
+import com.lightningpom.controlplane.ai.AiToolChatException;
+import com.lightningpom.controlplane.ai.AiToolsUnsupportedException;
+import com.lightningpom.controlplane.error.ErrorView;
+import com.lightningpom.controlplane.mcp.McpServerNotFoundException;
+import com.lightningpom.controlplane.mcp.client.McpTransportException;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** Stable HTTP meanings for MCP configuration and pre-stream chat refusals. */
+@RestControllerAdvice
+@Order(1)
+public class McpExceptionHandler {
+
+    @ExceptionHandler(AiToolsUnsupportedException.class)
+    ResponseEntity<ErrorView> toolsUnsupported(AiToolsUnsupportedException e) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorView("the selected model is not marked for tool calling", "MODEL_TOOLS_UNSUPPORTED"));
+    }
+
+    @ExceptionHandler(AiToolChatException.class)
+    ResponseEntity<ErrorView> toolChatRefused(AiToolChatException e) {
+        HttpStatus status = switch (e.code()) {
+            case "NO_APPROVED_MCP_TOOLS", "TOO_MANY_APPROVED_MCP_TOOLS" -> HttpStatus.CONFLICT;
+            case "MCP_TOOL_NOT_ALLOWED" -> HttpStatus.FORBIDDEN;
+            default -> HttpStatus.BAD_REQUEST;
+        };
+        return ResponseEntity.status(status).body(new ErrorView(e.getMessage(), e.code()));
+    }
+
+    @ExceptionHandler(McpServerNotFoundException.class)
+    ResponseEntity<ErrorView> notFound(McpServerNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorView(e.getMessage(), "MCP_SERVER_NOT_FOUND"));
+    }
+
+    @ExceptionHandler(McpTransportException.class)
+    ResponseEntity<ErrorView> transport(McpTransportException e) {
+        HttpStatus status = switch (e.category()) {
+            case "URL_BLOCKED", "REDIRECT_BLOCKED" -> HttpStatus.BAD_REQUEST;
+            case "AUTH" -> HttpStatus.BAD_GATEWAY;
+            case "TIMEOUT" -> HttpStatus.GATEWAY_TIMEOUT;
+            case "RESPONSE_TOO_LARGE" -> HttpStatus.BAD_GATEWAY;
+            default -> HttpStatus.BAD_GATEWAY;
+        };
+        String code = switch (e.category()) {
+            case "URL_BLOCKED" -> "MCP_URL_NOT_ALLOWED";
+            case "REDIRECT_BLOCKED" -> "MCP_REDIRECT_BLOCKED";
+            case "TIMEOUT" -> "MCP_TOOL_TIMEOUT";
+            case "RESPONSE_TOO_LARGE" -> "MCP_RESPONSE_TOO_LARGE";
+            case "PROTOCOL" -> "MCP_PROTOCOL_ERROR";
+            default -> "MCP_SERVER_UNAVAILABLE";
+        };
+        return ResponseEntity.status(status).body(new ErrorView("the MCP server request failed", code));
+    }
+}

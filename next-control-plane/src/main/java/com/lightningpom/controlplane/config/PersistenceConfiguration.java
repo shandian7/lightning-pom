@@ -33,6 +33,7 @@ import com.lightningpom.core.identity.UserStore;
 import com.lightningpom.core.kb.KbStore;
 import com.lightningpom.core.mcp.McpClientStore;
 import com.lightningpom.core.mcp.McpConfirmationStore;
+import com.lightningpom.core.mcp.McpServerStore;
 import com.lightningpom.core.port.CommandAbortStore;
 import com.lightningpom.core.port.MetricHistoryStore;
 import com.lightningpom.core.port.OidcIdentityStore;
@@ -105,6 +106,7 @@ import com.lightningpom.infra.jdbc.identity.rbac.JdbcRoleWriteStore;
 import com.lightningpom.infra.jdbc.kb.JdbcKbStore;
 import com.lightningpom.infra.jdbc.mcp.JdbcMcpClientStore;
 import com.lightningpom.infra.jdbc.mcp.JdbcMcpConfirmationStore;
+import com.lightningpom.infra.jdbc.mcp.JdbcMcpServerStore;
 import com.lightningpom.infra.jdbc.observation.JdbcMetricHistoryStore;
 import com.lightningpom.infra.jdbc.script.JdbcScriptRunStore;
 import com.lightningpom.infra.jdbc.script.JdbcScriptStore;
@@ -319,6 +321,11 @@ public class PersistenceConfiguration {
     @Bean
     McpClientStore mcpClientStore(JdbcTemplate jdbc) {
         return new JdbcMcpClientStore(jdbc);
+    }
+
+    @Bean
+    McpServerStore mcpServerStore(JdbcTemplate jdbc, TransactionTemplate transactions) {
+        return new JdbcMcpServerStore(jdbc, transactions);
     }
 
     @Bean

@@ -64,6 +64,37 @@ describe('streamAiChat', () => {
     });
   });
 
+  it('dispatches tool trace events and keeps optional malformed traces non-fatal', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/v1/csrf') {
+        return answered(200, { token: 'csrf-1', headerName: 'X-CSRF' });
+      }
+      const body = [
+        'event: run_started\ndata: {"runId":"run-1"}\n\n',
+        'event: tool_start\ndata: {"callId":"call-1","serverId":"s","serverName":"Ops","toolName":"list","status":"RUNNING"}\n\n',
+        'event: tool_result\ndata: {"callId":"call-1","serverId":"s","serverName":"Ops","toolName":"list","status":"OK","outputExcerptMasked":"ok"}\n\n',
+        'event: tool_start\ndata: not-json\n\n',
+        'event: done\ndata: OK\n\n',
+      ].join('');
+      return new Response(body, { status: 200 });
+    });
+    const onToolEvent = vi.fn();
+    const onRunStarted = vi.fn();
+    const onDone = vi.fn();
+
+    const failure = await streamAiChat(
+      { prompt: 'hello', mcpServerIds: ['server-1'] },
+      { onDelta: () => {}, onDone, onToolEvent, onRunStarted },
+    );
+
+    expect(failure).toBeNull();
+    expect(onRunStarted).toHaveBeenCalledWith('run-1');
+    expect(onToolEvent).toHaveBeenCalledTimes(2);
+    expect(onToolEvent.mock.calls[1]?.[1]).toMatchObject({ callId: 'call-1', status: 'OK' });
+    expect(onDone).toHaveBeenCalledWith('OK');
+  });
+
   it('turns an SSE error event into a Failure with its stable category', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);

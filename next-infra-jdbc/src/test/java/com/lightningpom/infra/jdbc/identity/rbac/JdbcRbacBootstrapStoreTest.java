@@ -32,7 +32,7 @@ class JdbcRbacBootstrapStoreTest {
 
             assertEquals(3, count(fixture, "SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ?", tenant.toString()));
             assertEquals(
-                    59,
+                    61,
                     count(
                             fixture,
                             "SELECT COUNT(*) FROM tenant_role_action a JOIN tenant_role r"

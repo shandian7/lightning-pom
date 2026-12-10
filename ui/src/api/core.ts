@@ -335,6 +335,8 @@ const CODED = {
   MALFORMED_PARAMETER: { kind: 'unknown', detail: 'failure.code.malformedParameter' },
   UNREADABLE_BODY: { kind: 'unknown', detail: 'failure.code.unreadableBody' },
   UNKNOWN_PATH: { kind: 'unknown', detail: 'failure.code.unknownPath' },
+  MCP_SERVER_NOT_FOUND: { kind: 'unknown', detail: 'failure.code.mcpServerNotFound' },
+  MODEL_TOOLS_UNSUPPORTED: { kind: 'unknown', detail: 'failure.code.modelToolsUnsupported' },
   SYSTEM_BACKUP_UNAVAILABLE: {
     kind: 'unknown',
     detail: 'failure.code.systemBackupUnavailable',

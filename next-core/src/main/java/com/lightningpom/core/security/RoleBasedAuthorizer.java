@@ -122,6 +122,8 @@ public final class RoleBasedAuthorizer {
         // role written for one must not silently reach the others.
         GRANTS.put(Action.MANAGE_KB, Set.of(Role.OWNER));
         GRANTS.put(Action.MANAGE_MCP_CLIENTS, Set.of(Role.OWNER));
+        GRANTS.put(Action.MANAGE_MCP_SERVERS, Set.of(Role.OWNER));
+        GRANTS.put(Action.USE_EXTERNAL_MCP, Set.of(Role.OWNER, Role.OPERATOR));
         // Chat is available to every member; provider keys and model choices remain an OWNER decision.
         GRANTS.put(Action.USE_AI_CHAT, Set.of(Role.OWNER, Role.OPERATOR, Role.OBSERVER));
         GRANTS.put(Action.MANAGE_TENANT_AI_MODELS, Set.of(Role.OWNER));

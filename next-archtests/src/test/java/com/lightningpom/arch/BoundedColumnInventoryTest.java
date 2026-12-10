@@ -34,6 +34,7 @@ import com.lightningpom.core.identity.TenantStatus;
 import com.lightningpom.core.identity.TenantVisibility;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.kb.KbSourceType;
+import com.lightningpom.core.mcp.McpServerTool;
 import com.lightningpom.core.observation.AgentMetricKind;
 import com.lightningpom.core.pipeline.PipelineApprovalStatus;
 import com.lightningpom.core.pipeline.PipelineCancelResult;
@@ -132,7 +133,14 @@ class BoundedColumnInventoryTest {
             Pattern.compile("ALTER TABLE (\\w+)\\s+MODIFY COLUMN\\s+(\\w+)\\s+VARCHAR\\((\\d+)\\)");
 
     private static final Pattern ADDED_TEXT = Pattern.compile("ADD COLUMN\\s+(\\w+)\\s+(?:LONG|MEDIUM)?TEXT\\b");
-    private static final Pattern CHECK_LIST = Pattern.compile("CHECK \\((\\w+) IN \\(([^)]*)\\)\\)");
+    /**
+     * Both spellings of an enumerated column: {@code CHECK (col IN (...))} and the nullable form
+     * {@code CHECK (col IS NULL OR col IN (...))}. The second is how mcp_server_tool.risk_class declares its
+     * domain (NULL before a reviewer picks a class), and without accepting it the account would silently miss
+     * exactly the columns that allow the out-of-domain NULL.
+     */
+    private static final Pattern CHECK_LIST =
+            Pattern.compile("CHECK \\((\\w+)(?: IS NULL OR \\1)? IN \\(([^)]*)\\)\\)");
 
     /** The one place the two engines are allowed to disagree about a width. */
     private static final String REGISTERED_WIDTH_DIVERGENCE = "file_transfer.cancel_requested";
@@ -347,8 +355,7 @@ class BoundedColumnInventoryTest {
                 "enum|AgentSessionTaskStore.State, checked against the column and its CHECK (V116)");
         out.put(
                 "agent_session_task.failure_kind",
-                "bound|one of AgentSessionTaskStore.FailureKind, validated by the writer and the V116 CHECK as"
-                        + " widened by V158");
+                "enum|the machine-refusal outcome vocabulary, widened by V158 with REFUSED and POLICY_UNSUPPORTED");
         out.put("app_user.identity_source", "enum|UserAccount.Origin, checked against the column and its CHECK");
         out.put("app_user.status", "enum|UserAccount.Status, checked against the column and its CHECK");
         out.put("app_membership.role", "enum|Role, checked against the column and its CHECK");
@@ -918,6 +925,63 @@ class BoundedColumnInventoryTest {
                 "mcp_client.created_by",
                 "composition|caller.id() at McpClientService.register, a UUID string; the id column's family"
                         + " measures the same shape");
+        out.put("mcp_server.tenant_id", "uuid|the tenant the outbound server belongs to; the id family measures 36");
+        out.put("mcp_server.id", "uuid|McpServerService.create mints the server UUID with UUID.randomUUID()");
+        out.put(
+                "mcp_server.name",
+                "bound|McpServerService.validate refuses a blank name or one longer than 128 before the row exists");
+        out.put(
+                "mcp_server.description",
+                "bound|McpServerService.validate refuses a description longer than 500 before the row exists");
+        out.put(
+                "mcp_server.transport",
+                "enum|the P0 transport vocabulary is the single value STREAMABLE; the CHECK fixes it");
+        out.put(
+                "mcp_server.url",
+                "bound|McpNetworkGuard validates the absolute URL against max-url-length (1000) and rejects"
+                        + " userinfo, query and fragment before the row exists");
+        out.put(
+                "mcp_server.headers_ciphertext",
+                "bound|AesGcmBox's v1 envelope of the Header JSON; McpHeaderPolicy caps that JSON at"
+                        + " max-header-json-bytes (16 KiB), the same headroom the other secret columns take");
+        out.put(
+                "mcp_server.created_by",
+                "composition|caller.id() at McpServerService.create, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "mcp_server.updated_by",
+                "composition|caller.id() at McpServerService.update, a UUID string; the id column's family"
+                        + " measures the same shape");
+        out.put(
+                "mcp_server_tool.tenant_id",
+                "uuid|the tool row repeats the tenant of its server; the id family measures 36");
+        out.put("mcp_server_tool.server_id", "uuid|foreign key to mcp_server.id, cascaded on delete");
+        out.put(
+                "mcp_server_tool.id",
+                "uuid|the stable review UUID, retained across re-discovery of the same tool name");
+        out.put(
+                "mcp_server_tool.tool_name",
+                "bound|McpToolCatalogService.sync refuses a blank name or one longer than 128, and enforces"
+                        + " uniqueness within the server");
+        out.put(
+                "mcp_server_tool.description",
+                "bound|part of the complete tool definition whose serialized size McpToolCatalogService.sync"
+                        + " caps at max-tool-definition-bytes before any row is written");
+        out.put(
+                "mcp_server_tool.input_schema",
+                "bound|part of the complete tool definition capped at max-tool-definition-bytes by the sync");
+        out.put(
+                "mcp_server_tool.definition_json",
+                "bound|McpToolCatalogService.sync serializes the whole tool object and refuses the sync when"
+                        + " it exceeds max-tool-definition-bytes (64 KiB)");
+        out.put(
+                "mcp_server_tool.annotations_json",
+                "bound|part of the complete tool definition capped at max-tool-definition-bytes by the sync");
+        out.put(
+                "mcp_server_tool.approved_by",
+                "composition|caller.id() at review time when the decision is APPROVED, otherwise NULL");
+        out.put("mcp_server_tool.review_status", "enum|McpServerTool.ReviewStatus");
+        out.put("mcp_server_tool.risk_class", "enum|McpServerTool.RiskClass");
         out.put("kb_document.source_type", "enum|KbSourceType");
         out.put(
                 "kb_document.title",
@@ -941,8 +1005,7 @@ class BoundedColumnInventoryTest {
         out.put("alert_channel.kind", "enum|AlertChannelKind");
         out.put(
                 "alert_channel.provider",
-                "bound|a nullable provider name; the CHECK's IS NULL branch sits outside the scanner's IN-list"
-                        + " shape, so the 16-character column and the writer's enum are what bound it");
+                "enum|the channel provider vocabulary GENERIC/DINGTALK/WECOM; NULL exactly on EMAIL channels");
         out.put(
                 "alert_channel.endpoint_hint",
                 "bound|AlertChannelConfig's endpointHint: a host of at most 253 characters plus an optional"
@@ -1659,8 +1722,8 @@ class BoundedColumnInventoryTest {
         out.put("cross_tenant_invite.issuer_user_id", "length|an app_user id, which is itself a uuid rendered as text");
         out.put(
                 "cross_tenant_invite.offered_side",
-                "length|UPSTREAM or DOWNSTREAM depending on the offered side; null for a template share, "
-                        + "and the pair is validated in the use case rather than by a database CHECK");
+                "enum|UPSTREAM or DOWNSTREAM, the two sides a grant can be offered from; null for a template "
+                        + "share, and the CHECK is what refuses a third value");
         out.put(
                 "cross_tenant_invite.resource_id",
                 "uuid|a definition or template key the code carries, canonical 36 characters");
@@ -1800,6 +1863,19 @@ class BoundedColumnInventoryTest {
         enums.put("app_user.status", names(UserAccount.Status.values()));
         enums.put("app_membership.role", names(Role.values()));
         enums.put("mcp_client.role", names(Role.values()));
+        enums.put("mcp_server.transport", Set.of("STREAMABLE"));
+        enums.put(
+                "agent_session_task.failure_kind",
+                Set.of(
+                        "AGENT_UNREACHABLE",
+                        "COMMAND_TIMED_OUT",
+                        "RESULT_LOST",
+                        "ERROR",
+                        "REFUSED",
+                        "POLICY_UNSUPPORTED"));
+        enums.put("alert_channel.provider", Set.of("GENERIC", "DINGTALK", "WECOM"));
+        enums.put("mcp_server_tool.review_status", names(McpServerTool.ReviewStatus.values()));
+        enums.put("mcp_server_tool.risk_class", names(McpServerTool.RiskClass.values()));
         enums.put("kb_document.source_type", names(KbSourceType.values()));
         enums.put("ai_model.model_type", Set.of("CHAT", "EMBEDDING"));
         enums.put("file_transfer.direction", names(FileDirection.values()));
@@ -1925,6 +2001,19 @@ class BoundedColumnInventoryTest {
         Map<String, Set<String>> expected = new TreeMap<>();
         expected.put("agent.kind", names(SubjectKind.values()));
         expected.put("mcp_client.role", names(Role.values()));
+        expected.put("mcp_server.transport", Set.of("STREAMABLE"));
+        expected.put(
+                "agent_session_task.failure_kind",
+                Set.of(
+                        "AGENT_UNREACHABLE",
+                        "COMMAND_TIMED_OUT",
+                        "RESULT_LOST",
+                        "ERROR",
+                        "REFUSED",
+                        "POLICY_UNSUPPORTED"));
+        expected.put("alert_channel.provider", Set.of("GENERIC", "DINGTALK", "WECOM"));
+        expected.put("mcp_server_tool.review_status", names(McpServerTool.ReviewStatus.values()));
+        expected.put("mcp_server_tool.risk_class", names(McpServerTool.RiskClass.values()));
         expected.put("kb_document.source_type", names(KbSourceType.values()));
         expected.put("ai_model.model_type", Set.of("CHAT", "EMBEDDING"));
         expected.put("agent.active_session_state", names(AgentSessionRegistry.SessionState.values()));
@@ -2002,6 +2091,7 @@ class BoundedColumnInventoryTest {
                 Set.of("SUCCEEDED", "FAILED", "PARTIAL", "ABNORMAL", "CANCELLED"));
         expected.put("pipeline_concurrency_policy.scope", Set.of("TENANT", "DEFINITION", "GLOBAL"));
         expected.put("cross_tenant_invite.invite_type", Set.of("GRANT", "TEMPLATE_SHARE"));
+        expected.put("cross_tenant_invite.offered_side", Set.of("UPSTREAM", "DOWNSTREAM"));
         expected.put("pipeline_grant.direction", Set.of("INBOUND", "OUTBOUND"));
         expected.put("pipeline_queue_item.state", Set.of("WAITING", "CLAIMED", "ADMITTED", "EXPIRED", "CANCELLED"));
         expected.put("pipeline_queue_item.subject_type", Set.of("RUN", "STAGE"));
@@ -2247,7 +2337,9 @@ class BoundedColumnInventoryTest {
         Map<String, String> named = new TreeMap<>();
         for (String migration : migrations(dialect)) {
             String table = null;
-            for (String line : read(dialect, migration).split("\n")) {
+            List<String> lines = List.of(read(dialect, migration).split("\n"));
+            for (int index = 0; index < lines.size(); index++) {
+                String line = lines.get(index);
                 Matcher renamed =
                         Pattern.compile("ALTER TABLE (\\w+) RENAME TO (\\w+)").matcher(line);
                 if (renamed.find()) {
@@ -2290,7 +2382,8 @@ class BoundedColumnInventoryTest {
                         out.remove(column);
                     }
                 }
-                Matcher check = CHECK_LIST.matcher(line);
+                String statement = statement(lines, index);
+                Matcher check = CHECK_LIST.matcher(statement);
                 while (check.find()) {
                     List<String> names = new ArrayList<>();
                     for (String quoted : check.group(2).split(",")) {
@@ -2299,14 +2392,58 @@ class BoundedColumnInventoryTest {
                     String column = table + "." + check.group(1);
                     out.put(column, new LinkedHashSet<>(names));
                     Matcher constraint =
-                            Pattern.compile("CONSTRAINT (\\w+) CHECK").matcher(line);
+                            Pattern.compile("CONSTRAINT (\\w+) CHECK").matcher(statement);
                     if (constraint.find()) {
                         named.put(constraint.group(1), column);
+                    } else if (index > 0) {
+                        // The constraint's name can sit on the line above its CHECK.
+                        Matcher onItsOwnLine =
+                                Pattern.compile("CONSTRAINT (\\w+)\\s*$").matcher(lines.get(index - 1));
+                        if (onItsOwnLine.find()) {
+                            named.put(onItsOwnLine.group(1), column);
+                        }
                     }
                 }
             }
         }
         return out;
+    }
+
+    /**
+     * The text of the statement a line opens: the line itself plus the lines its parentheses keep open.
+     *
+     * <p>A CHECK constraint that wraps over several lines is still one statement, and the instrument that
+     * reads the final schema has to read it whole. A half-read constraint is invisible to the scan, and the
+     * two engines then look like they disagree about a column they constrain identically - which is how the
+     * V158 rebuild of {@code agent_session_task} made SQLite's {@code failure_kind} disappear from the
+     * account while MySQL's stayed.
+     */
+    private static String statement(List<String> lines, int index) {
+        String line = lines.get(index);
+        if (!line.contains("CHECK (")) {
+            return line;
+        }
+        StringBuilder text = new StringBuilder(line);
+        int depth = depth(text.toString());
+        for (int next = index + 1; depth > 0 && next < lines.size(); next++) {
+            text.append('\n').append(lines.get(next));
+            depth = depth(text.toString());
+        }
+        return text.toString();
+    }
+
+    /** How many parentheses are still open in a piece of SQL. */
+    private static int depth(String text) {
+        int depth = 0;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character == '(') {
+                depth++;
+            } else if (character == ')') {
+                depth--;
+            }
+        }
+        return depth;
     }
 
     private static int widthOf(Map<String, String> scanned, String column) {

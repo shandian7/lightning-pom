@@ -1,9 +1,14 @@
 package com.lightningpom.controlplane.mcp;
 
+import com.lightningpom.controlplane.mcp.client.AddressPolicy;
+import com.lightningpom.controlplane.mcp.client.McpClientProperties;
+import com.lightningpom.controlplane.mcp.client.McpNetworkGuard;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.credential.CredentialKeyring;
 import com.lightningpom.core.mcp.McpClientStore;
 import com.lightningpom.core.mcp.McpConfirmationStore;
+import com.lightningpom.core.mcp.McpServerSecretCipher;
+import com.lightningpom.core.mcp.McpServerStore;
 import com.lightningpom.core.usecase.ChangeContainerStateUseCase;
 import com.lightningpom.core.usecase.DeleteServiceUseCase;
 import com.lightningpom.core.usecase.DispatchCommandUseCase;
@@ -27,11 +32,13 @@ import com.lightningpom.core.usecase.ViewPipelineUseCase;
 import com.lightningpom.core.usecase.WriteAgentFileUseCase;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Wires the MCP surface from use cases already registered for the console. */
+/** Wires the MCP surface from use cases already registered for the console, plus the outbound client chain. */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(McpClientProperties.class)
 public class McpConfiguration {
 
     @Bean
@@ -107,5 +114,30 @@ public class McpConfiguration {
                 confirmations,
                 audit,
                 clock);
+    }
+
+    @Bean
+    McpNetworkGuard mcpNetworkGuard(McpClientProperties properties) {
+        return new McpNetworkGuard(AddressPolicy.from(properties));
+    }
+
+    @Bean
+    McpServerSecretCipher mcpServerSecretCipher(CredentialKeyring keyring) {
+        return new McpServerSecretCipherImpl(keyring);
+    }
+
+    @Bean
+    McpServerService mcpServerService(
+            McpServerStore store,
+            McpServerSecretCipher cipher,
+            McpNetworkGuard network,
+            AuditRecorder audit,
+            Clock clock) {
+        return new McpServerService(store, cipher, network, audit, clock);
+    }
+
+    @Bean
+    McpToolSchemaPolicy mcpToolSchemaPolicy() {
+        return new McpToolSchemaPolicy();
     }
 }

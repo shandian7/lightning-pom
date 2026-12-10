@@ -37,7 +37,7 @@ class JdbcRoleStoreTest {
                     roles.stream().map(RoleDefinition::slug).toList());
 
             RoleDefinition owner = roles.get(2);
-            assertEquals(59, owner.actions().size());
+            assertEquals(61, owner.actions().size());
             assertTrue(owner.actions().contains(Action.MANAGE_MEMBERSHIP));
             assertEquals(46, owner.menus().size());
             assertEquals(14, owner.scopes().size());

@@ -26,8 +26,15 @@ function snapshotOf(permissions: PermissionState): VisibilitySnapshot {
  * reachable, never what is authorized on the server.
  */
 function canOpenSnapshot(snapshot: VisibilitySnapshot, tab: Tab): boolean {
-  if (tab === 'system' || tab === 'mcp' || tab === 'kb') {
+  if (tab === 'system' || tab === 'kb') {
     return snapshot.platformAdmin;
+  }
+  if (tab === 'mcp') {
+    return (
+      snapshot.platformAdmin ||
+      snapshot.actions?.includes('MANAGE_MCP_SERVERS') === true ||
+      snapshot.actions?.includes('MANAGE_MCP_CLIENTS') === true
+    );
   }
   if (tab === 'ai') {
     return snapshot.platformAdmin || snapshot.menus?.includes(TAB_MENUS[tab]) === true;

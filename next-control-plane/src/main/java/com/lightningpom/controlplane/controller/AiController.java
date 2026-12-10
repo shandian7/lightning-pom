@@ -3,6 +3,10 @@ package com.lightningpom.controlplane.controller;
 import com.lightningpom.controlplane.ai.AiCatalogService;
 import com.lightningpom.controlplane.ai.AiChatMessage;
 import com.lightningpom.controlplane.ai.AiService;
+import com.lightningpom.controlplane.ai.AiToolChatService;
+import com.lightningpom.controlplane.ai.AiToolLoop;
+import com.lightningpom.controlplane.ai.ChatRunContext;
+import com.lightningpom.controlplane.mcp.McpJson;
 import com.lightningpom.core.ai.AiCatalogStore.Model;
 import com.lightningpom.core.ai.AiCatalogStore.Provider;
 import com.lightningpom.core.security.AuthorizationException;
@@ -14,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -47,10 +52,17 @@ public class AiController {
 
     private final AiService service;
     private final AiCatalogService catalog;
+    private final AiToolChatService toolChat;
 
     public AiController(AiService service, AiCatalogService catalog) {
+        this(service, catalog, null);
+    }
+
+    @Autowired
+    public AiController(AiService service, AiCatalogService catalog, AiToolChatService toolChat) {
         this.service = service;
         this.catalog = catalog;
+        this.toolChat = toolChat;
     }
 
     public record AiConfigView(
@@ -193,25 +205,101 @@ public class AiController {
         // cannot tell apart from a working chat that said no. Checking here gives the same 403 the rest of
         // the API gives.
         service.requireChat(caller);
-        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);
-        emitter.onTimeout(emitter::complete);
         String modelId = body == null ? null : body.modelId();
         boolean structured = body != null && Boolean.TRUE.equals(body.structured());
+        List<UUID> mcpServerIds = body == null || body.mcpServerIds() == null
+                ? List.of()
+                : body.mcpServerIds().stream().distinct().toList();
+        AiToolChatService.Prepared prepared = null;
+        if (!mcpServerIds.isEmpty()) {
+            if (toolChat == null) {
+                throw new IllegalArgumentException("MCP tools are not configured on this deployment");
+            }
+            prepared = toolChat.prepare(caller, modelId, mcpServerIds, structured);
+        }
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);
+        ChatRunContext toolRun =
+                prepared == null ? null : new ChatRunContext(UUID.randomUUID().toString());
+        emitter.onTimeout(() -> {
+            if (toolRun != null) {
+                toolRun.cancel();
+            }
+            emitter.complete();
+        });
+        if (toolRun != null) {
+            emitter.onError(_ -> toolRun.cancel());
+            emitter.onCompletion(() -> {
+                if (!toolRun.finished()) {
+                    toolRun.cancel();
+                }
+            });
+        }
+        AiToolChatService.Prepared selected = prepared;
+        if (toolRun != null) {
+            Thread heartbeat = Thread.ofVirtual().start(() -> {
+                try {
+                    while (!toolRun.finished() && !toolRun.cancelled()) {
+                        Thread.sleep(15_000);
+                        if (!toolRun.finished() && !toolRun.cancelled()) {
+                            sendComment(emitter, "ping");
+                        }
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (StreamDisconnected _) {
+                    toolRun.cancel();
+                    emitter.complete();
+                }
+            });
+            toolRun.registerCancellation(heartbeat::interrupt);
+        }
         // Scoped values are not inherited by a new virtual thread. Carry the request's RBAC snapshot explicitly;
         // otherwise a platform administrator loses the platform bypass and custom roles fall back to static grants.
         var permissions = com.lightningpom.core.security.PermissionContext.current();
         Runnable stream = () -> {
             try {
-                StringBuilder answer = new StringBuilder();
-                service.chat(caller, messages, modelId, structured, fragment -> {
-                    answer.append(fragment);
-                    send(emitter, "delta", fragment);
-                });
-                send(emitter, "done", structured ? answer.toString() : "OK");
+                String doneData = "OK";
+                if (selected != null) {
+                    send(emitter, "run_started", McpJson.write(Map.of("runId", toolRun.runId())));
+                    AiToolLoop.Result result = toolChat.execute(
+                            caller,
+                            selected,
+                            messages,
+                            fragment -> send(emitter, "delta", fragment),
+                            event -> send(
+                                    emitter,
+                                    "RUNNING".equals(event.status()) ? "tool_start" : "tool_result",
+                                    McpJson.write(event)),
+                            toolRun);
+                    if (result.cancelled()) {
+                        emitter.complete();
+                        return;
+                    }
+                } else {
+                    StringBuilder answer = new StringBuilder();
+                    service.chat(caller, messages, modelId, structured, fragment -> {
+                        answer.append(fragment);
+                        send(emitter, "delta", fragment);
+                    });
+                    doneData = structured ? answer.toString() : "OK";
+                }
+                send(emitter, "done", doneData);
+                if (toolRun != null) {
+                    toolRun.finish();
+                }
                 emitter.complete();
-            } catch (StreamDisconnected _) {
-                // The browser stopped reading. The delta consumer has already closed the upstream line stream;
-                // there is nobody left to receive an error event, so completion is only local cleanup.
+            } catch (StreamDisconnected | com.lightningpom.controlplane.ai.AiStreamCancelledException _) {
+                // The browser stopped reading or the run was cancelled. There is nobody left to receive an error
+                // event, and the run context closes the model/MCP handles through the emitter callbacks.
+                if (toolRun != null) {
+                    toolRun.cancel();
+                }
+                emitter.complete();
+            } catch (com.lightningpom.controlplane.ai.AiToolChatException refusal) {
+                sendTerminal(emitter, "error", refusal.code());
+                if (toolRun != null) {
+                    toolRun.finish();
+                }
                 emitter.complete();
             } catch (IllegalArgumentException
                     | IllegalStateException
@@ -361,7 +449,19 @@ public class AiController {
 
     private static void send(SseEmitter emitter, String name, String data) {
         try {
-            emitter.send(SseEmitter.event().name(name).data(data));
+            synchronized (emitter) {
+                emitter.send(SseEmitter.event().name(name).data(data));
+            }
+        } catch (IOException | IllegalStateException _) {
+            throw new StreamDisconnected();
+        }
+    }
+
+    private static void sendComment(SseEmitter emitter, String comment) {
+        try {
+            synchronized (emitter) {
+                emitter.send(SseEmitter.event().comment(comment));
+            }
         } catch (IOException | IllegalStateException _) {
             throw new StreamDisconnected();
         }
@@ -402,5 +502,10 @@ public class AiController {
 
     public record AiMessageInput(String role, String content) {}
 
-    public record AiChatRequest(String prompt, List<AiMessageInput> messages, String modelId, Boolean structured) {}
+    public record AiChatRequest(
+            String prompt,
+            List<AiMessageInput> messages,
+            String modelId,
+            Boolean structured,
+            List<UUID> mcpServerIds) {}
 }

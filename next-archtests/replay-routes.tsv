@@ -133,3 +133,7 @@ GET	/api/v1/pipeline-chains/{chainId}/events	pipelines	fixture	pipelines.json
 GET	/api/v1/pipeline-template-shares	pipelines	fixture	pipeline_phase2.json
 GET	/api/v1/pipeline-admin/limits	pipelines	fixture	pipeline_admin.json
 GET	/api/v1/pipeline-admin/queue	pipelines	fixture	pipeline_admin.json
+GET	/api/v1/mcp-servers	mcp	fixture	mcp_servers.json
+GET	/api/v1/mcp-servers/selectable	mcp	fixture	mcp_servers.json
+GET	/api/v1/mcp-servers/{id}	mcp	fixture	mcp_servers.json
+GET	/api/v1/mcp-servers/{id}/tools	mcp	fixture	mcp_servers.json

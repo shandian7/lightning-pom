@@ -214,6 +214,8 @@ public final class ActionCatalog {
             Map.entry(Action.MANAGE_TENANT_VARIABLES, Entry.actionLevel("tenant_variable")),
             Map.entry(Action.MANAGE_KB, Entry.actionLevel("kb_document", "kb_chunk")),
             Map.entry(Action.MANAGE_MCP_CLIENTS, Entry.actionLevel("mcp_client", "mcp_confirmation")),
+            Map.entry(Action.MANAGE_MCP_SERVERS, Entry.actionLevel("mcp_server", "mcp_server_tool")),
+            Map.entry(Action.USE_EXTERNAL_MCP, Entry.actionLevel("mcp_server", "mcp_server_tool")),
             Map.entry(
                     Action.USE_AI_CHAT,
                     Entry.actionLevel("ai_provider", "ai_model", "ai_provider_credential", "ai_tenant_model")),

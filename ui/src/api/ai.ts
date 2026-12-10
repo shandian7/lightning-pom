@@ -131,6 +131,19 @@ export interface AiChatBody {
   messages?: AiMessage[] | null;
   modelId?: string | null;
   structured?: boolean | null;
+  mcpServerIds?: string[] | null;
+}
+
+export interface McpToolTraceEvent {
+  callId: string;
+  serverId: string;
+  serverName: string;
+  toolName: string;
+  status: 'RUNNING' | 'OK' | 'ERROR' | 'DENIED' | 'CANCELLED' | 'TIMEOUT' | string;
+  argumentsMasked?: string | null;
+  outputExcerptMasked?: string | null;
+  isError?: boolean;
+  durationMillis?: number;
 }
 
 async function readJson<T>(path: ApiCallPath): Promise<T | Failure> {
@@ -314,6 +327,8 @@ export interface AiChatStreamOptions {
   timeoutMillis?: number;
   onDelta: (delta: string) => void;
   onDone: (data: string) => void;
+  onToolEvent?: (event: 'tool_start' | 'tool_result', tool: McpToolTraceEvent) => void;
+  onRunStarted?: (runId: string) => void;
   onError?: (category: string) => void;
 }
 
@@ -374,7 +389,7 @@ export async function streamAiChat(
         ? deadline
         : AbortSignal.any([caller, deadline]);
   const timedOut = () =>
-    deadline !== undefined && signal !== undefined && signal.aborted && caller?.aborted !== true;
+    deadline !== undefined && signal?.aborted === true && caller?.aborted !== true;
   let response: Response;
   try {
     response = await fetch(aiPath('/chat'), {
@@ -431,6 +446,24 @@ export async function streamAiChat(
   const dispatch = (event: AiSseEvent): 'continue' | 'done' | 'error' => {
     if (event.event === 'delta') {
       options.onDelta(event.data);
+      return 'continue';
+    }
+    if (event.event === 'run_started') {
+      try {
+        const payload = JSON.parse(event.data) as { runId?: unknown };
+        if (typeof payload.runId === 'string') options.onRunStarted?.(payload.runId);
+      } catch {
+        // A malformed optional trace event must not turn a valid answer into a chat failure.
+      }
+      return 'continue';
+    }
+    if (event.event === 'tool_start' || event.event === 'tool_result') {
+      try {
+        const payload = JSON.parse(event.data) as McpToolTraceEvent;
+        if (typeof payload.callId === 'string') options.onToolEvent?.(event.event, payload);
+      } catch {
+        // Tool traces are auxiliary; model text remains the primary response.
+      }
       return 'continue';
     }
     if (event.event === 'done') {

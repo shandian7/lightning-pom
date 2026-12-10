@@ -260,7 +260,9 @@ describe('the audit and operations screen', () => {
   });
 
   // Five sequential popup interactions: on a loaded runner the default 5s can expire mid-way.
-  it('numbers tail pages as segments and jumps to a seq without breaking the cursor', { timeout: 15000 }, async () => {
+  it('numbers tail pages as segments and jumps to a seq without breaking the cursor', {
+    timeout: 15000,
+  }, async () => {
     const urls: string[] = [];
     handler = async (url) => {
       urls.push(url);

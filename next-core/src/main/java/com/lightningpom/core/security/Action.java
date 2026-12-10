@@ -199,6 +199,12 @@ public enum Action {
      */
     MANAGE_MCP_CLIENTS,
 
+    /** Configure and review outbound MCP servers and their tool allowlists. OWNER by default. */
+    MANAGE_MCP_SERVERS,
+
+    /** Use approved read-only external MCP tools from AI chat. OWNER and OPERATOR by default. */
+    USE_EXTERNAL_MCP,
+
     /** Use an enabled chat model; granted to every built-in tenant role. */
     USE_AI_CHAT,
 

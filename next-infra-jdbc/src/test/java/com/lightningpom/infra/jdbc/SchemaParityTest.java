@@ -287,6 +287,8 @@ class SchemaParityTest {
                         "platform_admin_guard",
                         "credential_rotation_guard",
                         "mcp_confirmation",
+                        "mcp_server",
+                        "mcp_server_tool",
                         "tenant_member_rbac",
                         "tenant_status",
                         "tenant_rbac_lock",

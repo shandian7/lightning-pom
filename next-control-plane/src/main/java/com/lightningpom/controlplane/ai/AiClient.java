@@ -19,6 +19,21 @@ public interface AiClient {
             boolean structured,
             Consumer<String> delta);
 
+    /**
+     * One streamed completion that may request function calls. Implementations that do not support tools refuse
+     * explicitly; callers must not silently fall back to a text-only request and expose tools that cannot run.
+     */
+    default AiToolCompletion completeWithTools(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<AiToolMessage> messages,
+            List<AiToolDefinition> tools,
+            Consumer<String> delta,
+            AiStreamControl control) {
+        throw new UnsupportedOperationException("tool calling is not supported by this AI client");
+    }
+
     /** One minimal embedding request for a provider connectivity check. */
     default void probeEmbedding(String baseUrl, String apiKey, String model) {
         throw new UnsupportedOperationException("embedding probe is not supported");

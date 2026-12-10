@@ -103,6 +103,7 @@ public class AssetConfiguration {
             BuildHookCipher hooks,
             AlertChannelCipher alertChannels,
             TenantVariableCipher tenantVariables,
+            com.lightningpom.core.mcp.McpServerSecretCipher mcpServers,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             AuditGapCounter auditGaps) {
@@ -116,6 +117,7 @@ public class AssetConfiguration {
                 hooks,
                 alertChannels,
                 tenantVariables,
+                mcpServers,
                 audit,
                 unitOfWork,
                 auditGaps);

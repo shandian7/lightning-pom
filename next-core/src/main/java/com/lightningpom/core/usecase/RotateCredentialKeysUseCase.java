@@ -14,6 +14,7 @@ import com.lightningpom.core.credential.CredentialRotationStore;
 import com.lightningpom.core.credential.CredentialRotationStore.SecretRow;
 import com.lightningpom.core.credential.CredentialRotationStore.VersionCounts;
 import com.lightningpom.core.docker.DockerRegistryCipher;
+import com.lightningpom.core.mcp.McpServerSecretCipher;
 import com.lightningpom.core.observation.AuditGapCounter;
 import com.lightningpom.core.observation.AuditGapSupport;
 import com.lightningpom.core.port.UnitOfWork;
@@ -51,6 +52,7 @@ public final class RotateCredentialKeysUseCase {
     private final BuildHookCipher hooks;
     private final AlertChannelCipher alertChannels;
     private final TenantVariableCipher tenantVariables;
+    private final McpServerSecretCipher mcpServers;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
     private final AuditGapCounter auditGaps;
@@ -65,6 +67,7 @@ public final class RotateCredentialKeysUseCase {
             BuildHookCipher hooks,
             AlertChannelCipher alertChannels,
             TenantVariableCipher tenantVariables,
+            McpServerSecretCipher mcpServers,
             AuditRecorder audit,
             UnitOfWork unitOfWork,
             AuditGapCounter auditGaps) {
@@ -77,6 +80,7 @@ public final class RotateCredentialKeysUseCase {
         this.hooks = hooks;
         this.alertChannels = alertChannels;
         this.tenantVariables = tenantVariables;
+        this.mcpServers = mcpServers;
         this.audit = audit;
         this.unitOfWork = unitOfWork;
         this.auditGaps = auditGaps;
@@ -150,6 +154,8 @@ public final class RotateCredentialKeysUseCase {
             case CredentialRotationStore.ALERT_CHANNEL -> alertChannels.seal(alertChannels.open(old));
             case CredentialRotationStore.TENANT_VARIABLE -> tenantVariables.seal(tenantVariables.open(old));
             case CredentialRotationStore.PIPELINE_TRIGGER -> hooks.seal(hooks.open(old));
+            case CredentialRotationStore.MCP_SERVER ->
+                mcpServers.seal(row.tenant(), row.handle(), mcpServers.open(row.tenant(), row.handle(), old));
             default -> throw new IllegalArgumentException("unknown credential table " + row.table());
         };
     }

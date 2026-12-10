@@ -27,6 +27,7 @@ action	MANAGE_IDENTITIES	tenant
 action	MANAGE_INVITATIONS	tenant
 action	MANAGE_KB	tenant
 action	MANAGE_MCP_CLIENTS	tenant
+action	MANAGE_MCP_SERVERS	tenant
 action	MANAGE_MEMBERSHIP	tenant
 action	MANAGE_PIPELINES	tenant
 action	MANAGE_PIPELINE_CHAINS	tenant
@@ -66,6 +67,7 @@ action	RESET_MEMBER_PASSWORD	tenant
 action	REVOKE_AGENT	tenant
 action	RUN_PIPELINES	tenant
 action	USE_AI_CHAT	tenant
+action	USE_EXTERNAL_MCP	tenant
 frame	AGENT_UPGRADE_APPLY	85
 frame	AGENT_UPGRADE_APPLY_ACK	86
 frame	AGENT_UPGRADE_OFFER	82
@@ -271,6 +273,7 @@ migration	V158	agent_session_failure_kinds
 migration	V159	terminal_ticket_asset_fk
 migration	V16	audit_action_check
 migration	V160	build_trigger_config_fk
+migration	V161	mcp_servers
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
 migration	V19	script
@@ -383,6 +386,7 @@ route	DELETE /api/v1/git-repositories/{id}
 route	DELETE /api/v1/invitations/{invitationId}	
 route	DELETE /api/v1/kb/documents/{id}	
 route	DELETE /api/v1/mcp-clients/{id}	
+route	DELETE /api/v1/mcp-servers/{id}	
 route	DELETE /api/v1/pipeline-chains/{chainId}	
 route	DELETE /api/v1/pipeline-templates/{templateId}	
 route	DELETE /api/v1/pipeline-triggers/{triggerId}	
@@ -460,6 +464,10 @@ route	GET /api/v1/invitations
 route	GET /api/v1/kb/documents	
 route	GET /api/v1/login/tenants	
 route	GET /api/v1/mcp-clients	
+route	GET /api/v1/mcp-servers	
+route	GET /api/v1/mcp-servers/selectable	
+route	GET /api/v1/mcp-servers/{id}	
+route	GET /api/v1/mcp-servers/{id}/tools	
 route	GET /api/v1/me/events	
 route	GET /api/v1/me/permissions	
 route	GET /api/v1/members/{userId}/roles	
@@ -600,6 +608,10 @@ route	POST /api/v1/login
 route	POST /api/v1/mcp	
 route	POST /api/v1/mcp-clients	
 route	POST /api/v1/mcp-clients/{id}/test	
+route	POST /api/v1/mcp-servers	
+route	POST /api/v1/mcp-servers/{id}/test	
+route	POST /api/v1/mcp-servers/{id}/tools/sync	
+route	POST /api/v1/mcp-servers/{id}/tools/{toolId}/review	
 route	POST /api/v1/me/oidc-bind	
 route	POST /api/v1/pipeline-admin/queue/{queueItemId}/admit	
 route	POST /api/v1/pipeline-admin/queue/{queueItemId}/expire	
@@ -682,6 +694,7 @@ route	PUT /api/v1/assets/{assetId}/files/text
 route	PUT /api/v1/assets/{id}	
 route	PUT /api/v1/build-configs/{configId}/hook	
 route	PUT /api/v1/build-configs/{id}	
+route	PUT /api/v1/mcp-servers/{id}	
 route	PUT /api/v1/members/{userId}/roles	
 route	PUT /api/v1/pipeline-admin/limits	
 route	PUT /api/v1/pipeline-templates/{templateId}	
@@ -753,6 +766,8 @@ table	login_failure
 table	login_throttle_state	
 table	mcp_client	
 table	mcp_confirmation	
+table	mcp_server	
+table	mcp_server_tool	
 table	member_role	
 table	menu_item	
 table	operator_session	
@@ -927,6 +942,12 @@ verb	kb.query
 verb	mcp.call	
 verb	mcp.client.create	
 verb	mcp.client.revoke	
+verb	mcp.server.create	
+verb	mcp.server.delete	
+verb	mcp.server.test	
+verb	mcp.server.update	
+verb	mcp.server_tool.review	
+verb	mcp.tool.invoke	
 verb	pipeline.agent.unreported	
 verb	pipeline.approve	
 verb	pipeline.cancel	

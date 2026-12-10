@@ -1,0 +1,128 @@
+/* MCP server administration keeps its responsive rules beside the feature. The shared console stylesheet
+   belongs to the whole shell; these selectors are scoped to the two MCP surfaces. */
+
+.lp-mcp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lp-mcp-toolbar .lp-mcp-search {
+  width: 20rem;
+  max-width: 100%;
+}
+
+.lp-mcp-url,
+.lp-mcp-name,
+.lp-mcp-progress,
+.lp-mcp-tool-name,
+.lp-mcp-hash,
+.lp-mcp-description {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lp-mcp-url {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-1);
+}
+
+.lp-mcp-url-full {
+  font-size: var(--lp-font-xs);
+  overflow-wrap: anywhere;
+}
+
+.lp-mcp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-1);
+}
+
+.lp-mcp-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-1);
+}
+
+.lp-mcp-progress .ant-progress {
+  margin: 0;
+  max-width: 12rem;
+}
+
+.lp-mcp-editor-hint {
+  overflow-wrap: anywhere;
+}
+
+.lp-mcp-tool-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lp-mcp-tool-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-1);
+  min-width: 0;
+}
+
+.lp-mcp-code {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  max-height: 22rem;
+  margin: 0;
+  padding: var(--lp-space-2);
+  overflow: auto;
+  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--lp-radius-sm);
+  font-family: var(--lp-font-mono);
+  font-size: var(--lp-font-xs);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lp-mcp-hash {
+  display: inline-block;
+  font-family: var(--lp-font-mono);
+  font-size: var(--lp-font-xs);
+}
+
+.lp-mcp-write-hint {
+  max-width: 15rem;
+  overflow-wrap: anywhere;
+}
+
+.lp-mcp-drawer .ant-drawer-body {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.lp-mcp-drawer .ant-descriptions-item-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .lp-mcp-toolbar,
+  .lp-mcp-toolbar .ant-input-group-wrapper,
+  .lp-mcp-toolbar .ant-select {
+    width: 100%;
+  }
+
+  .lp-mcp-actions .ant-btn {
+    flex: 1 1 auto;
+  }
+}

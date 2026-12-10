@@ -294,6 +294,40 @@ public final class AiService {
         }
     }
 
+    /** Resolves the same tenant/model/key path as chat and additionally requires explicit tool support. */
+    public EffectiveConfig resolveToolChat(Principal caller, String modelId) {
+        EffectiveConfig effective = resolve(caller, true, modelId, "CHAT")
+                .orElseThrow(() -> new AiToolsUnsupportedException("no usable AI model is configured for this tenant"));
+        if (effective.modelId() == null || catalog == null) {
+            throw new AiToolsUnsupportedException("tool calling requires a catalogued AI model with toolCalling=true");
+        }
+        Model model = catalog.findModel(effective.modelId())
+                .orElseThrow(() -> new AiToolsUnsupportedException("the selected AI model is unavailable"));
+        Object toolCalling = model.extData() == null ? null : model.extData().get("toolCalling");
+        if (!Boolean.TRUE.equals(toolCalling)) {
+            throw new AiToolsUnsupportedException("the selected AI model is not marked as supporting tool calling");
+        }
+        if (!properties.isValidBaseUrl(effective.baseUrl())) {
+            throw new IllegalStateException("the configured model base URL is not an absolute URI");
+        }
+        return effective;
+    }
+
+    /** One aggregate completion audit for a request that may have made several model rounds. */
+    public void recordToolChat(Principal caller, EffectiveConfig effective, String status, ToolChatAudit summary) {
+        String detail = AuditDetails.of(
+                "model", effective.model(),
+                "providerId", effective.providerId() == null ? "legacy" : effective.providerId(),
+                "status", status,
+                "chars", summary.responseChars(),
+                "millis", summary.elapsedMillis(),
+                "modelRounds", summary.modelRounds(),
+                "toolCalls", summary.toolCalls(),
+                "toolFailures", summary.toolFailures(),
+                "cancelled", summary.cancelled());
+        audit.append(AuditEvent.of(caller.tenant(), caller.id(), ACTION, AuditTargets.TENANT, detail, clock.instant()));
+    }
+
     /** Legacy single-prompt entry point. */
     public String chat(Principal caller, String prompt, boolean structured, Consumer<String> delta) {
         return chat(caller, List.of(new AiChatMessage("user", prompt)), null, structured, delta);

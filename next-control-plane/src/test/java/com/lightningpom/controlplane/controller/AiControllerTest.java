@@ -162,14 +162,14 @@ class AiControllerTest {
         }
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.chat(CALLER, new AiController.AiChatRequest(null, tooMany, null, false)));
+                () -> controller.chat(CALLER, new AiController.AiChatRequest(null, tooMany, null, false, null)));
 
         assertThrows(
                 IllegalArgumentException.class,
                 () -> controller.chat(
                         CALLER,
                         new AiController.AiChatRequest(
-                                null, List.of(new AiController.AiMessageInput("tool", "hello")), null, false)));
+                                null, List.of(new AiController.AiMessageInput("tool", "hello")), null, false, null)));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> controller.chat(
@@ -178,23 +178,25 @@ class AiControllerTest {
                                 null,
                                 List.of(new AiController.AiMessageInput("user", "x".repeat(8001))),
                                 null,
-                                false)));
+                                false,
+                                null)));
 
         List<AiController.AiMessageInput> tooLong = List.of(
                 new AiController.AiMessageInput("user", "x".repeat(16_001)),
                 new AiController.AiMessageInput("assistant", "y".repeat(16_001)));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.chat(CALLER, new AiController.AiChatRequest(null, tooLong, null, false)));
+                () -> controller.chat(CALLER, new AiController.AiChatRequest(null, tooLong, null, false, null)));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> controller.chat(CALLER, new AiController.AiChatRequest("x".repeat(8001), null, null, false)));
+                () -> controller.chat(
+                        CALLER, new AiController.AiChatRequest("x".repeat(8001), null, null, false, null)));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> controller.chat(
                         CALLER,
                         new AiController.AiChatRequest(
-                                null, List.of(new AiController.AiMessageInput("assistant", "hi")), null, false)));
+                                null, List.of(new AiController.AiMessageInput("assistant", "hi")), null, false, null)));
     }
 
     @Test
@@ -212,7 +214,7 @@ class AiControllerTest {
         SseEmitter emitter = controller.chat(
                 CALLER,
                 new AiController.AiChatRequest(
-                        "hi", List.of(new AiController.AiMessageInput("user", "hi")), MODEL_ID.toString(), true));
+                        "hi", List.of(new AiController.AiMessageInput("user", "hi")), MODEL_ID.toString(), true, null));
 
         assertNotNull(emitter);
         Awaitility.await().atMost(Duration.ofSeconds(5)).untilTrue(called);
@@ -238,7 +240,7 @@ class AiControllerTest {
             SseEmitter emitter = controller.chat(
                     CALLER,
                     new AiController.AiChatRequest(
-                            null, List.of(new AiController.AiMessageInput("user", "hi")), null, false));
+                            null, List.of(new AiController.AiMessageInput("user", "hi")), null, false, null));
             assertNotNull(emitter);
             Awaitility.await().atMost(Duration.ofSeconds(5)).untilTrue(called);
         }

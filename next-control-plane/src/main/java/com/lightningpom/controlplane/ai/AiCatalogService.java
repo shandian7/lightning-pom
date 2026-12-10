@@ -382,7 +382,10 @@ public final class AiCatalogService {
                 input.modelName(),
                 input.displayName(),
                 Map.of(),
-                Map.of(),
+                // Reasoning parameters stay dropped in P0, but the capability flags ride on extData: the
+                // console sends toolCalling and resolveToolChat reads exactly this key, so dropping it
+                // would leave every tool path permanently unreachable.
+                input.extData() == null ? Map.of() : Map.copyOf(input.extData()),
                 input.sortOrder(),
                 input.enabled(),
                 now,
@@ -411,7 +414,7 @@ public final class AiCatalogService {
                 input.modelName(),
                 input.displayName(),
                 previous.defaultParams(),
-                previous.extData(),
+                input.extData() == null ? Map.of() : Map.copyOf(input.extData()),
                 input.sortOrder(),
                 input.enabled(),
                 previous.createdAt(),

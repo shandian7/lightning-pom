@@ -42,6 +42,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON docker_registry TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_client TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_server TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_server_tool TO lightningpom_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON kb_dataset TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON kb_document TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON kb_chunk TO lightningpom_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ai_provider TO lightningpom_app;

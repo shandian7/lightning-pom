@@ -60,10 +60,10 @@ class PostgresBaselineInventoryTest {
      * its row is missing, which leaves an installation's raw samples and rollups to grow without bound.
      */
     private static final Map<String, Integer> EXPECTED_SEEDS = Map.of(
-            "audit_action", 192,
-            "menu_item", 48,
+            "audit_action", 195,
+            "menu_item", 49,
             "platform_role_template", 3,
-            "platform_role_template_action", 71,
+            "platform_role_template_action", 75,
             "pipeline_concurrency_policy", 1,
             "platform_admin_guard", 1,
             "credential_rotation_guard", 1,

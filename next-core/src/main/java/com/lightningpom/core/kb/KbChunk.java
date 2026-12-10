@@ -8,6 +8,7 @@ import java.util.UUID;
 public record KbChunk(
         TenantId tenant,
         UUID id,
+        UUID datasetId,
         UUID documentId,
         String documentTitle,
         KbSourceType sourceType,

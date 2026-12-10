@@ -122,6 +122,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.mcp_server_tool TO 'lightningpom_app'@'%';
 -- The knowledge base is ordinary tenant row DML; the vector column lives only in the PostgreSQL twin.
 GRANT SELECT, INSERT, UPDATE, DELETE
+    ON lightningpom.kb_dataset TO 'lightningpom_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.kb_document TO 'lightningpom_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON lightningpom.kb_chunk TO 'lightningpom_app'@'%';

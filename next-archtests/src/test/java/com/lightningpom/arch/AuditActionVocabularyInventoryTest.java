@@ -150,6 +150,9 @@ class AuditActionVocabularyInventoryTest {
                         + " never the body");
         VOCABULARY.put("kb.document.delete", "KbService - one document and its chunks were deleted");
         VOCABULARY.put("kb.query", "KbService - one retrieval ran; the detail names the mode, hit count and duration");
+        VOCABULARY.put("kb.dataset.create", "KbService - one dataset was created");
+        VOCABULARY.put("kb.dataset.update", "KbService - one dataset was updated");
+        VOCABULARY.put("kb.dataset.delete", "KbService - one dataset was archived");
         VOCABULARY.put("build.config.create", "CreateBuildConfigUseCase - one build configuration was recorded");
         VOCABULARY.put("build.run", "StartBuildRunUseCase - one build was handed to a runner");
         VOCABULARY.put(

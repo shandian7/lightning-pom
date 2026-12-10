@@ -10,11 +10,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import {
   isFailure,
   listAiModels,
+  listKbDatasets,
   listSelectableMcpServers,
   streamAiChat,
   type AiConfigView,
   type AiMessage,
   type AiModelView,
+  type KbDatasetView,
+  type KbSourceEvent,
+  type KbTraceEvent,
   type McpSelectableServer,
   type McpToolTraceEvent,
   type Failure,
@@ -38,6 +42,8 @@ type ChatMessage = AiMessage & {
   modelLabel?: string;
   structured?: boolean;
   mcpTools?: McpToolTraceEvent[];
+  kbSources?: KbSourceEvent[];
+  kbTrace?: KbTraceEvent[];
 };
 
 function shouldEscalateChat(failure: Failure): boolean {
@@ -94,8 +100,12 @@ export function AiChat(props: {
 }) {
   const permissions = usePermissions();
   const canUseMcp = permissions.can('USE_EXTERNAL_MCP');
+  const canUseKb = permissions.can('USE_KB_SEARCH') || permissions.can('MANAGE_KB');
   const [mcpServers, setMcpServers] = useState<McpSelectableServer[]>([]);
   const [selectedMcp, setSelectedMcp] = useState<string>();
+  const [datasets, setDatasets] = useState<KbDatasetView[]>([]);
+  const [selectedDatasets, setSelectedDatasets] = useState<string[]>([]);
+  const [kbSearch, setKbSearch] = useState(false);
   const reportRef = useRef(props.report);
   reportRef.current = props.report;
   const onReadFailure = useCallback(
@@ -156,6 +166,21 @@ export function AiChat(props: {
   useEffect(() => {
     void loadModels();
   }, [loadModels]);
+
+  useEffect(() => {
+    if (!canUseKb) return;
+    let active = true;
+    void listKbDatasets('ACTIVE').then((answer) => {
+      if (!active || isFailure(answer)) return;
+      setDatasets(answer);
+      setSelectedDatasets((current) =>
+        current.filter((id) => answer.some((item) => item.id === id)),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [canUseKb]);
 
   useEffect(() => {
     if (!canUseMcp) return;
@@ -257,6 +282,16 @@ export function AiChat(props: {
     );
   }, []);
 
+  const updateKbTrace = useCallback((id: number, trace: KbTraceEvent) => {
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === id
+          ? { ...message, kbTrace: [...(message.kbTrace ?? []), trace].slice(-20) }
+          : message,
+      ),
+    );
+  }, []);
+
   const stop = useCallback(() => {
     controllerRef.current?.abort();
   }, []);
@@ -284,6 +319,8 @@ export function AiChat(props: {
     const modelLabel = currentModelLabel;
     const assistantStructured = structured;
     const mcpServerId = selectedMcp;
+    const requestedDatasets = [...selectedDatasets];
+    const requestedKbSearch = kbSearch;
     setMessages((current) => [
       ...current,
       { id: userId, role: 'user', content: prompt, status: 'done' },
@@ -310,10 +347,14 @@ export function AiChat(props: {
           selectedModel === undefined || selectedModel === DEFAULT_MODEL ? null : selectedModel,
         structured: assistantStructured,
         mcpServerIds: mcpServerId ? [mcpServerId] : null,
+        datasetIds: requestedDatasets.length > 0 ? requestedDatasets : null,
+        kbSearch: requestedKbSearch,
       },
       {
         signal: controller.signal,
         onToolEvent: (_event, tool) => updateTool(assistantId, tool),
+        onKbTrace: (trace) => updateKbTrace(assistantId, trace),
+        onKbSources: (sources) => updateAssistant(assistantId, { kbSources: sources }),
         onDelta: (delta) => {
           received += delta;
           updateAssistant(assistantId, { content: received });
@@ -356,9 +397,12 @@ export function AiChat(props: {
     messages,
     selectedModel,
     selectedMcp,
+    selectedDatasets,
+    kbSearch,
     streaming,
     structured,
     updateAssistant,
+    updateKbTrace,
     updateTool,
     onStreamFailure,
     selectionReady,
@@ -395,77 +439,102 @@ export function AiChat(props: {
   };
 
   return (
-    <Card
-      className="lp-ai-chat"
-      title={
-        <Space wrap>
-          <span>{t('ai.tabs.chat')}</span>
-          {canUseMcp && mcpServers.length > 0 ? (
-            <Select
-              allowClear
-              className="lp-ai-mcp-select"
-              aria-label={t('ai.mcp.server')}
-              value={selectedMcp}
-              onChange={(value) => {
-                setSelectedMcp(value);
-                if (value) setStructured(false);
-              }}
-              disabled={streaming}
-              placeholder={t('ai.mcp.none')}
-              options={mcpServers.map((server) => ({
-                value: server.id,
-                label: `${server.name} (${server.approvedToolCount})`,
-              }))}
-            />
-          ) : null}
-          {selectedMcp ? (
-            <Typography.Text type="secondary" className="lp-ai-mcp-boundary">
-              {t('ai.mcp.dataBoundary')}
-            </Typography.Text>
-          ) : null}
-          <Select
-            className="lp-ai-model-select"
-            aria-label={t('ai.chat.model')}
-            value={selectedModel}
-            loading={modelsLoading}
-            onChange={setSelectedModel}
-            placeholder={t('ai.chat.model')}
-            options={[
-              ...(fallback
-                ? [
-                    {
-                      value: DEFAULT_MODEL,
-                      label: t('ai.chat.defaultWithSource', {
-                        source: t('ai.source.LEGACY'),
-                      }),
-                    },
-                  ]
-                : []),
-              ...groups,
-            ]}
-          />
-        </Space>
-      }
-      extra={
-        <Space wrap>
-          <Tooltip title={t('ai.chat.structuredHint')}>
-            <Space size={6}>
-              <Switch
-                aria-label={t('ai.chat.structured')}
-                checked={structured}
-                onChange={setStructured}
-                disabled={streaming || Boolean(selectedMcp)}
-              />
-              <Typography.Text>{t('ai.chat.structured')}</Typography.Text>
-            </Space>
-          </Tooltip>
-          <Button icon={<PlusOutlined />} onClick={newChat} disabled={messages.length === 0}>
-            {t('ai.chat.new')}
-          </Button>
-        </Space>
-      }
-    >
+    <Card className="lp-ai-chat">
       <Flex vertical gap={12}>
+        <div className="lp-ai-toolbar">
+          <div className="lp-ai-toolbar-group">
+            {canUseMcp && mcpServers.length > 0 ? (
+              <Select
+                allowClear
+                className="lp-ai-mcp-select"
+                aria-label={t('ai.mcp.server')}
+                value={selectedMcp}
+                onChange={(value) => {
+                  setSelectedMcp(value);
+                  if (value) setStructured(false);
+                }}
+                disabled={streaming}
+                placeholder={t('ai.mcp.none')}
+                options={mcpServers.map((server) => ({
+                  value: server.id,
+                  label: `${server.name} (${server.approvedToolCount})`,
+                }))}
+              />
+            ) : null}
+            {selectedMcp ? (
+              <Typography.Text type="secondary" className="lp-ai-mcp-boundary">
+                {t('ai.mcp.dataBoundary')}
+              </Typography.Text>
+            ) : null}
+            {canUseKb && datasets.length > 0 ? (
+              <Select
+                mode="multiple"
+                allowClear
+                className="lp-ai-kb-select"
+                aria-label={t('ai.chat.datasets')}
+                value={selectedDatasets}
+                onChange={(value) => {
+                  setSelectedDatasets(value);
+                  if (value.length > 0) setKbSearch(true);
+                }}
+                disabled={streaming}
+                placeholder={t('ai.chat.datasets')}
+                options={datasets.map((dataset) => ({ value: dataset.id, label: dataset.name }))}
+              />
+            ) : null}
+            <Select
+              className="lp-ai-model-select"
+              aria-label={t('ai.chat.model')}
+              value={selectedModel}
+              loading={modelsLoading}
+              onChange={setSelectedModel}
+              placeholder={t('ai.chat.model')}
+              options={[
+                ...(fallback
+                  ? [
+                      {
+                        value: DEFAULT_MODEL,
+                        label: t('ai.chat.defaultWithSource', {
+                          source: t('ai.source.LEGACY'),
+                        }),
+                      },
+                    ]
+                  : []),
+                ...groups,
+              ]}
+            />
+          </div>
+          <div className="lp-ai-toolbar-group">
+            {canUseKb ? (
+              <Tooltip title={t('ai.chat.kbSearchHint')}>
+                <Space size={6}>
+                  <Switch
+                    aria-label={t('ai.chat.kbSearch')}
+                    checked={kbSearch}
+                    onChange={setKbSearch}
+                    disabled={streaming}
+                  />
+                  <Typography.Text>{t('ai.chat.kbSearch')}</Typography.Text>
+                </Space>
+              </Tooltip>
+            ) : null}
+            <Tooltip title={t('ai.chat.structuredHint')}>
+              <Space size={6}>
+                <Switch
+                  aria-label={t('ai.chat.structured')}
+                  checked={structured}
+                  onChange={setStructured}
+                  disabled={streaming || Boolean(selectedMcp) || kbSearch}
+                />
+                <Typography.Text>{t('ai.chat.structured')}</Typography.Text>
+              </Space>
+            </Tooltip>
+            <Button icon={<PlusOutlined />} onClick={newChat} disabled={messages.length === 0}>
+              {t('ai.chat.new')}
+            </Button>
+          </div>
+        </div>
+
         <InlineFailures failures={[modelsFailure, chatFailure]} onRetry={retryFailures} />
         {modelsFailure !== null ? (
           <Typography.Text type="secondary">{t('ai.chat.readFailure')}</Typography.Text>
@@ -543,6 +612,21 @@ export function AiChat(props: {
                 <div className="lp-ai-message-body">
                   {message.role === 'assistant' ? (
                     <McpToolTrace tools={message.mcpTools ?? []} />
+                  ) : null}
+                  {message.role === 'assistant' &&
+                  message.kbSources &&
+                  message.kbSources.length > 0 ? (
+                    <Space direction="vertical" size={2} className="lp-ai-kb-sources">
+                      <Typography.Text type="secondary">{t('ai.chat.sources')}</Typography.Text>
+                      {message.kbSources.map((source) => (
+                        <Typography.Text
+                          key={`${source.documentId}-${source.ordinal}`}
+                          type="secondary"
+                        >
+                          {`${source.documentTitle ?? source.documentId} · ${source.heading ?? ''} · ${source.score.toFixed(2)}`}
+                        </Typography.Text>
+                      ))}
+                    </Space>
                   ) : null}
                   {message.content.length === 0 && message.status === 'streaming' ? (
                     <Typography.Text type="secondary">{t('ai.chat.sending')}…</Typography.Text>

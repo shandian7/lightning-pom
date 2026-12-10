@@ -15,6 +15,8 @@ import com.lightningpom.core.identity.LoginNameAlreadyTakenException;
 import com.lightningpom.core.identity.TenantDisplayNameTakenException;
 import com.lightningpom.core.identity.UserAccount;
 import com.lightningpom.core.kb.KbChunk;
+import com.lightningpom.core.kb.KbDataset;
+import com.lightningpom.core.kb.KbDatasetStatus;
 import com.lightningpom.core.kb.KbDocument;
 import com.lightningpom.core.kb.KbHashingEmbedder;
 import com.lightningpom.core.kb.KbSourceType;
@@ -111,7 +113,7 @@ class PostgresDialectTest {
         List<String> applied = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank", String.class);
         assertEquals(
-                List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"),
+                List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"),
                 applied,
                 "the postgresql dialect runs the released baseline and its increments");
         assertEquals("PostgreSQL", dataSource.getConnection().getMetaData().getDatabaseProductName());
@@ -141,7 +143,8 @@ class PostgresDialectTest {
                         "mcp_server",
                         "mcp_server_tool",
                         "kb_document",
-                        "kb_chunk")),
+                        "kb_chunk",
+                        "kb_dataset")),
                 tables.toString());
         assertTrue(tables.contains("flyway_schema_history"), "flyway created its own history table");
         assertEquals(
@@ -300,11 +303,15 @@ class PostgresDialectTest {
                 jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)), DatabaseVendor.POSTGRESQL);
         TenantId tenant = new TenantId(UUID.randomUUID());
         UUID documentId = UUID.randomUUID();
+        UUID datasetId = UUID.fromString("00000000-0000-0000-0000-000000000001");
         Instant now = Instant.now();
         String content = "backup disk full permissions restore runbook";
+        store.createDataset(
+                new KbDataset(tenant, datasetId, "Default", null, 5, 0.0, KbDatasetStatus.ACTIVE, "test", now, now));
         KbChunk chunk = new KbChunk(
                 tenant,
                 UUID.randomUUID(),
+                datasetId,
                 documentId,
                 "Backup runbook",
                 KbSourceType.SOP,
@@ -315,14 +322,15 @@ class PostgresDialectTest {
                 6,
                 now);
         store.createDocument(
-                new KbDocument(tenant, documentId, "Backup runbook", KbSourceType.SOP, null, 1, "test", now, now),
+                new KbDocument(
+                        tenant, documentId, datasetId, "Backup runbook", KbSourceType.SOP, null, 1, "test", now, now),
                 List.of(chunk));
         try {
             List<com.lightningpom.core.kb.KbHit> vector =
-                    store.searchVector(tenant, new KbHashingEmbedder().embed(tenant, "backup disk"), 3);
+                    store.searchVector(tenant, List.of(), new KbHashingEmbedder().embed(tenant, "backup disk"), 3);
             assertFalse(vector.isEmpty(), "pgvector returned no candidate for an exact-token query");
             assertTrue(vector.getFirst().score() > 0, "cosine score should be positive");
-            List<com.lightningpom.core.kb.KbHit> text = store.searchText(tenant, "backup disk", 3);
+            List<com.lightningpom.core.kb.KbHit> text = store.searchText(tenant, List.of(), "backup disk", 3);
             assertFalse(text.isEmpty(), "the GIN full-text expression returned no candidate");
         } finally {
             store.deleteDocument(tenant, documentId);

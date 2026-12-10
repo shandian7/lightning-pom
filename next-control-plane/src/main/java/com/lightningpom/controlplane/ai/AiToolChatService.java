@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.ai;
 import com.lightningpom.controlplane.mcp.McpToolEvent;
 import com.lightningpom.controlplane.mcp.McpToolGateway;
 import com.lightningpom.core.security.Principal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -22,28 +23,44 @@ public final class AiToolChatService {
         this.loop = loop;
     }
 
+    /** The original remote-only entry point, kept for callers that predate built-in tools. */
     public Prepared prepare(Principal caller, String modelId, List<UUID> serverIds, boolean structured) {
         if (serverIds == null || serverIds.isEmpty()) {
             throw new AiToolChatException("MCP_SERVER_REQUIRED", "at least one MCP server is required");
         }
-        if (serverIds.size() > 1) {
+        return prepare(caller, modelId, serverIds, List.of(), structured);
+    }
+
+    public Prepared prepare(
+            Principal caller, String modelId, List<UUID> serverIds, List<ChatTool> builtinTools, boolean structured) {
+        List<UUID> servers = serverIds == null ? List.of() : serverIds;
+        List<ChatTool> builtins = builtinTools == null ? List.of() : builtinTools;
+        if (servers.size() > 1) {
             throw new AiToolChatException("MCP_SERVER_LIMIT", "P0 supports one MCP server per chat");
         }
-        if (structured) {
+        if (servers.isEmpty() && builtins.isEmpty()) {
+            throw new AiToolChatException("TOOL_SELECTION_REQUIRED", "at least one tool is required");
+        }
+        if (structured && (!servers.isEmpty() || !builtins.isEmpty())) {
             throw new AiToolChatException(
-                    "STRUCTURED_WITH_TOOLS_UNSUPPORTED", "structured answers cannot be combined with MCP tools");
+                    "STRUCTURED_WITH_TOOLS_UNSUPPORTED", "structured answers cannot be combined with tools");
         }
         AiService.EffectiveConfig model = ai.resolveToolChat(caller, modelId);
-        List<McpToolGateway.ApprovedMcpTool> tools = gateway.loadApproved(caller, serverIds);
-        if (tools.isEmpty()) {
-            throw new AiToolChatException(
-                    "NO_APPROVED_MCP_TOOLS", "the selected MCP server has no approved read-only tools");
+        List<ChatTool> tools = new ArrayList<>();
+        if (!servers.isEmpty()) {
+            List<McpToolGateway.ApprovedMcpTool> remote = gateway.loadApproved(caller, servers);
+            if (remote.isEmpty()) {
+                throw new AiToolChatException(
+                        "NO_APPROVED_MCP_TOOLS", "the selected MCP server has no approved read-only tools");
+            }
+            remote.forEach(tool -> tools.add(new McpChatTool(gateway, tool)));
         }
+        tools.addAll(builtins);
         if (tools.size() > MAX_TOOLS) {
             throw new AiToolChatException(
-                    "TOO_MANY_APPROVED_MCP_TOOLS", "the selected server exposes too many approved tools");
+                    "TOO_MANY_APPROVED_MCP_TOOLS", "the selected tools exceed the per-chat limit");
         }
-        return new Prepared(model, tools);
+        return new Prepared(model, List.copyOf(tools));
     }
 
     public AiToolLoop.Result execute(
@@ -57,7 +74,7 @@ public final class AiToolChatService {
         String status = "FAILED";
         AiToolLoop.Result result = null;
         try {
-            result = loop.run(caller, prepared.model(), history, prepared.tools(), delta, events, run);
+            result = loop.runChat(caller, prepared.model(), history, prepared.tools(), delta, events, run);
             status = result.cancelled() ? "CANCELLED" : "OK";
             return result;
         } catch (AiStreamCancelledException cancelled) {
@@ -79,5 +96,5 @@ public final class AiToolChatService {
         }
     }
 
-    public record Prepared(AiService.EffectiveConfig model, List<McpToolGateway.ApprovedMcpTool> tools) {}
+    public record Prepared(AiService.EffectiveConfig model, List<ChatTool> tools) {}
 }

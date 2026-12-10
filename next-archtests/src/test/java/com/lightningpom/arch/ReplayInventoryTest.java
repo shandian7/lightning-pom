@@ -35,7 +35,10 @@ class ReplayInventoryTest {
 
     private static final int FIXTURE_FLOOR = 89;
 
-    private static final int PENDING_CEILING = 0;
+    // 0 -> 1 on 2026-12-10: GET /kb/documents/{id}/chunks is a read of seeded state. The pristine replay
+    // installation has no document and no embedding provider, and the chunk is written during ingestion, so
+    // the route waits for a write flow that can seed both rather than being replayed against an empty body.
+    private static final int PENDING_CEILING = 1;
 
     private static final Pattern CONTRACT_ROUTE = Pattern.compile("'(GET) (/api/v1/[^']*)'");
 

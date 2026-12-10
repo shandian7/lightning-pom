@@ -57,7 +57,7 @@
 
 ## 路由目录
 
-以下 342 条是控制器上的全部入口，加上面那条登出。
+以下 347 条是控制器上的全部入口，加上面那条登出。
 
 ### 会话与账号
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -534,7 +534,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `DELETE /api/v1/ai/models/{id}` | — | 204 | 平台管理员。被任意 `ai_tenant_model` 引用时 409，只允许停用 |
 | `PUT /api/v1/ai/models/sort` | `{ids[]}` | 204 | 平台管理员；P0 按同 provider 内完整顺序排序 |
 | `PUT /api/v1/ai/models/{id}/preference` | `{enabled?, isDefault?, paramsOverride?}` | `AiModelView` | OWNER。设默认时事务内清除同租户同 `modelType` 旧默认并启用该行；`paramsOverride` P0 必须为空对象或 null |
-| `POST /api/v1/ai/chat` | `{prompt?, messages[], modelId?, structured?}` | `text/event-stream`：`delta` 若干片段、`done` 完整答案、`error` 稳定类别 | `USE_AI_CHAT`。`messages[]` 支持 user/assistant/system，最多 40 条、单条 8000、总计 32000 字符；旧 `prompt` 等价于一条 user 消息。不传 `modelId` 走默认与三层回退；请求不能指定 baseUrl/key。`structured=true` 使用严格 `{answer:string, additionalProperties:false}` schema。成功或上游失败均记 `ai.invoke`，不记 prompt/messages/key |
+| `POST /api/v1/ai/chat` | `{prompt?, messages[], modelId?, structured?, mcpServerIds?, datasetIds?, kbSearch?}` | `text/event-stream`：`kb_trace`/`kb_sources`（启用 C 注入时）、`run_started`/`tool_start`/`tool_result`（工具路径）、`delta` 若干片段、`done` 完整答案、`error` 稳定类别 | `USE_AI_CHAT`。`messages[]` 支持 user/assistant/system，最多 40 条、单条 8000、总计 32000 字符；旧 `prompt` 等价于一条 user 消息。不传 `modelId` 走默认与三层回退；请求不能指定 baseUrl/key。`datasetIds` 非空触发知识库自动注入（额外要求 `USE_KB_SEARCH`），把命中片段作为 system 消息置于最前；检索为空或失败只发 `kb_trace`，不使聊天失败。`kbSearch=true` 让模型可调用内置只读工具 `kb_search`（scope 限定在 `datasetIds`，空=全部 ACTIVE 数据集）；它与 `mcpServerIds`（仍最多 1 个远程 MCP）可同轮共存。`structured=true` 不能与任何工具（`mcpServerIds` 或 `kbSearch`）同用，但仅 C 注入（选了数据集、未开 `kbSearch`）时仍可用，使用严格 `{answer:string, additionalProperties:false}` schema。成功或上游失败均记 `ai.invoke`，不记 prompt/messages/key |
 
 ### MCP 服务端（B1/B2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
@@ -569,10 +569,15 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 ### 知识库（C2）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |
 |---|---|---|---|
-| `GET /api/v1/kb/documents` | `?current=1&size=20` | `{records:[{id,title,sourceType,sourceRef,chunkCount,createdBy,createdAt,updatedAt}],total,...}` | 租户文档列表；OWNER（`MANAGE_KB`）。 |
-| `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content}` | 201 + 文档行 | `sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维向量。向量默认由 `OpenAiCompatibleKbEmbedder` 调 OpenAI 兼容 `/embeddings` 生成（租户变量 `AI_EMBEDDING_MODEL`，默认 `text-embedding-3-small`，`dimensions=256`；复用 `AI_BASE_URL` 与封存的 `AI_API_KEY`，baseUrl 必须是非空绝对 URI）。`KbHashingEmbedder` 只保留给离线单测与基准。审计 `kb.document.create`，只记标题/类型/切片数，不记正文。 |
+| `GET /api/v1/kb/datasets` | `?status=ACTIVE\|ARCHIVED` | `DatasetView[]` | 数据集列表；未指定 `status` 时默认只返回 ACTIVE，ARCHIVED 需显式请求；`USE_KB_SEARCH`。 |
+| `POST /api/v1/kb/datasets` | `{name,description?,topK?,scoreThreshold?}` | 201 + `DatasetView` | 新建数据集；`MANAGE_KB`；审计 `kb.dataset.create`。 |
+| `PUT /api/v1/kb/datasets/{id}` | 同上 | `DatasetView` | 更新 ACTIVE 数据集；`MANAGE_KB`；审计 `kb.dataset.update`。 |
+| `DELETE /api/v1/kb/datasets/{id}` | — | 204 | 归档数据集（默认数据集拒绝）；`MANAGE_KB`；审计 `kb.dataset.delete`。 |
+| `GET /api/v1/kb/documents/{id}/chunks` | — | `ChunkView[]` | 文档切片（不含向量）；`USE_KB_SEARCH`。 |
+| `GET /api/v1/kb/documents` | `?current=1&size=20&datasetId=` | `{records:[{id,datasetId,title,sourceType,sourceRef,chunkCount,createdBy,createdAt,updatedAt}],total,...}` | 租户文档列表，可按数据集过滤；`USE_KB_SEARCH`。 |
+| `POST /api/v1/kb/documents` | `{title,sourceType,sourceRef,content,datasetId?}` | 201 + 文档行 | `datasetId` 省略时落入该租户的默认数据集（不存在则惰性创建，固定 id `00000000-0000-0000-0000-000000000001`）；`sourceType` 为 `SOP`/`MANUAL`/`TICKET`；正文按 Markdown 标题/段落切成 ≤800 字切片，每片写入 256 维向量。向量默认由 `OpenAiCompatibleKbEmbedder` 调 OpenAI 兼容 `/embeddings` 生成（租户变量 `AI_EMBEDDING_MODEL`，默认 `text-embedding-3-small`，`dimensions=256`；复用 `AI_BASE_URL` 与封存的 `AI_API_KEY`，baseUrl 必须是非空绝对 URI）。`KbHashingEmbedder` 只保留给离线单测与基准。审计 `kb.document.create`，只记标题/类型/数据集/切片数，不记正文。 |
 | `DELETE /api/v1/kb/documents/{id}` | — | 204 | 删除文档及其切片；审计 `kb.document.delete`。 |
-| `POST /api/v1/kb/search` | `{query,mode,topK}` | `{mode,tookMillis,hitCount,hits:[{rank,documentId,title,sourceType,heading,content,score,ordinal}]}` | `mode` 为 `VECTOR`/`FULLTEXT`/`HYBRID`；`topK` 1–50。PG 用 pgvector HNSW 余弦 + `to_tsvector`/`ts_rank_cd`；MySQL/SQLite 在适配器内做余弦/词法排序。HYBRID 取两路候选后 `0.65*向量 + 0.35*归一化词法` 重排。每次检索审计 `kb.query`（mode/hitCount/millis）。 |
+| `POST /api/v1/kb/search` | `{query,mode,topK,datasetId?}` | `{mode,tookMillis,hitCount,hits:[{rank,documentId,datasetId,title,sourceType,heading,content,score,ordinal}]}` | `mode` 为 `VECTOR`/`FULLTEXT`/`HYBRID`；`topK` 1–50；`datasetId` 限定单个数据集（须存在且 ACTIVE）。PG 用 pgvector HNSW 余弦 + `to_tsvector`/`ts_rank_cd`；MySQL/SQLite 在适配器内做余弦/词法排序。HYBRID 取两路候选后 `0.65*向量 + 0.35*归一化词法` 重排。每次检索审计 `kb.query`（mode/hitCount/millis，detail 另记 `source=bench|chat|tool` 与命中数据集数）。 |
 | 存储 | — | — | `kb_document` + `kb_chunk`；PG `embedding vector(256)` + HNSW + GIN 全文索引，MySQL/SQLite `embedding` 存 JSON 数组。三方言列名一致，`SchemaParityTest` 兜底。 |
 | 基准 | — | — | `KbEmbeddingBenchmarkTest`：1k 切片 2 ms / 10k 切片 12 ms（本机、进程内线性扫描，topK=10；测的是离线哈希 fallback 的排序开销，不是托管 embedding 的网络延迟）；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
 
@@ -712,3 +717,4 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 - 2026-12-09 · KB/MCP 独立写动作与集群拒绝语义（不占 T 格；**迁移 157 → 159、动作 57 → 59（仅租户侧）**；路由/帧/菜单/表/审计动词不变）· `sha256:891a44995d2126a37a8eeb051ff8e363fa324c97021643ae15ebfa74d412d5cc` · 新增租户动作 `MANAGE_KB` 与 `MANAGE_MCP_CLIENTS`（OWNER；知识库与 MCP 客户端管理不再复用 `MANAGE_TENANT_VARIABLES`）；`V158` 把 `agent_session_task.failure_kind` 拓宽出 `REFUSED`/`POLICY_UNSUPPORTED`，让集群远端把机器拒绝按原语义回传而不是记成超时（PG 为 `V8`）；`V159` 给 `terminal_ticket.asset_id` 增加指向 `asset(tenant_id,id)` 的 `ON DELETE CASCADE` 外键并按 (租户, 用户, 过期时间) 加索引，支撑签发时的未消费票据上限（PG 为 `V9`）。
 - 2026-12-09 · 构建触发器配置外键（不占 T 格；**迁移 159 → 160**；路由/帧/动作/菜单/表/审计动词不变）· `sha256:b9c2ea8b7c28da08f8f8d17262b618ebda63f3c861784f65426e5638fecc8e21` · `V160` 给 `build_trigger.config_id` 增加指向 `build_config(tenant_id,id)` 的 `ON DELETE CASCADE` 外键：删除构建配置时其 bearer-token 触发器随行删除，不再留下指向空配置的公共入口（PG 为 `V10`）。SQLite 用表重建声明同一个键，并用触发器在没有 `PRAGMA foreign_keys` 的连接上保持同一语义；MySQL 先把 `tenant_id`/`config_id` 归一到父表同款 `utf8mb4_bin` 再加键，不删列。
 - 2026-12-10 · 外部 MCP 服务与 AI 工具调用（不占 T 格；**路由 332 → 342、动作 64 → 66、迁移 160 → 161、表 112 → 114、审计动词 195 → 201**；帧/菜单不变）· `sha256:55a1167317b7e066bf34d4b500043f0925f2400e1313aa290b49b77610937b48` · 新增租户动作 `MANAGE_MCP_SERVERS`（OWNER）与 `USE_EXTERNAL_MCP`（OWNER/OPERATOR，OBSERVER 不获得）；新增 `mcp_server` / `mcp_server_tool` 三方言表（PG 走 `V11`）与 10 条 `/api/v1/mcp-servers` 路由：分页列表、聊天选择器、详情、创建、更新、删除、连通测试、工具目录同步、工具审核与工具分页。Header 只以 AES-GCM 密文落库，AAD 绑定租户与 server id，管理详情只回 Header 名，不回值、掩码值或密文，并随凭证轮换重封；URL 走统一的网络守卫，默认要求 HTTPS 且无 userinfo/query/fragment，出站解析器逐地址校验并默认阻断内网、回环与云元数据地址，禁跟随重定向。工具必须由管理员显式审核为 `READ_ONLY` 且定义摘要未变才会进入模型，定义一变即回到 `PENDING`；每次运行把远程工具名映射为内部名（`mcp_s<serverIndex>_<prefix>_<sha>`），调用走 OpenAI function calling 与 ReAct 循环，硬上限为 8 轮 / 24 次调用 / 单结果 32000 字符，停止生成、浏览器断开与超时都会取消模型流与在途工具调用并释放租约；外部工具的写能力在 P0 不开放。审计动词 `mcp.server.create/update/delete/test`、`mcp.server_tool.review`、`mcp.tool.invoke`。
+- 2026-12-10 · 知识库数据集与 AI/MCP 联动（不占 T 格；**路由 342 → 347、租户动作 61 → 62、菜单 48 → 49、迁移 161 → 162（PG V11 → V12）、表 114 → 115、审计动词 201 → 204**；帧不变）· `sha256:a747dbd8dc86c27fd1299e112ac2931fb3a2c1a2494deb68db7729acc6616955` · 新增 `kb_dataset` 数据集层与 `dataset_id`，默认数据集迁移回填；新增 `USE_KB_SEARCH` 与知识库页菜单、5 条数据集/切片路由；聊天请求新增 `datasetIds`/`kbSearch`，C 注入与内置只读 `kb_search` 工具可共存，SSE 增加 `kb_trace`/`kb_sources`；审计动词 `kb.dataset.create/update/delete`。

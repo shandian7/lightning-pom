@@ -6,17 +6,24 @@ import com.lightningpom.controlplane.ai.AiService;
 import com.lightningpom.controlplane.ai.AiToolChatService;
 import com.lightningpom.controlplane.ai.AiToolLoop;
 import com.lightningpom.controlplane.ai.ChatRunContext;
+import com.lightningpom.controlplane.ai.ChatTool;
+import com.lightningpom.controlplane.kb.KbChatTool;
+import com.lightningpom.controlplane.kb.KbRagService;
+import com.lightningpom.controlplane.kb.KbService;
 import com.lightningpom.controlplane.mcp.McpJson;
 import com.lightningpom.core.ai.AiCatalogStore.Model;
 import com.lightningpom.core.ai.AiCatalogStore.Provider;
+import com.lightningpom.core.security.Action;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.Principal;
+import com.lightningpom.core.security.RoleBasedAuthorizer;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -53,16 +60,29 @@ public class AiController {
     private final AiService service;
     private final AiCatalogService catalog;
     private final AiToolChatService toolChat;
+    private final KbService kbService;
+    private final KbRagService kbRag;
 
     public AiController(AiService service, AiCatalogService catalog) {
-        this(service, catalog, null);
+        this(service, catalog, null, null, null);
+    }
+
+    public AiController(AiService service, AiCatalogService catalog, AiToolChatService toolChat) {
+        this(service, catalog, toolChat, null, null);
     }
 
     @Autowired
-    public AiController(AiService service, AiCatalogService catalog, AiToolChatService toolChat) {
+    public AiController(
+            AiService service,
+            AiCatalogService catalog,
+            AiToolChatService toolChat,
+            KbService kbService,
+            KbRagService kbRag) {
         this.service = service;
         this.catalog = catalog;
         this.toolChat = toolChat;
+        this.kbService = kbService;
+        this.kbRag = kbRag;
     }
 
     public record AiConfigView(
@@ -209,14 +229,37 @@ public class AiController {
         boolean structured = body != null && Boolean.TRUE.equals(body.structured());
         List<UUID> mcpServerIds = body == null || body.mcpServerIds() == null
                 ? List.of()
-                : body.mcpServerIds().stream().distinct().toList();
+                : body.mcpServerIds().stream()
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList();
+        List<UUID> datasetIds = body == null || body.datasetIds() == null
+                ? List.of()
+                : body.datasetIds().stream().filter(Objects::nonNull).distinct().toList();
+        boolean kbSearch = body != null && Boolean.TRUE.equals(body.kbSearch());
+        if (!datasetIds.isEmpty() || kbSearch) {
+            RoleBasedAuthorizer.require(caller, Action.USE_KB_SEARCH, caller.tenant());
+        }
+        List<AiChatMessage> chatMessages = messages;
+        KbRagService.Injection injection = null;
+        if (!datasetIds.isEmpty()) {
+            if (kbRag == null || kbService == null) {
+                throw new IllegalArgumentException("knowledge-base RAG is not configured");
+            }
+            injection = kbRag.inject(caller, datasetIds, messages);
+            chatMessages = injection.messages();
+        }
+        List<ChatTool> builtins =
+                kbSearch && kbService != null ? List.of(new KbChatTool(kbService, datasetIds)) : List.of();
         AiToolChatService.Prepared prepared = null;
-        if (!mcpServerIds.isEmpty()) {
+        if (!mcpServerIds.isEmpty() || !builtins.isEmpty()) {
             if (toolChat == null) {
                 throw new IllegalArgumentException("MCP tools are not configured on this deployment");
             }
-            prepared = toolChat.prepare(caller, modelId, mcpServerIds, structured);
+            prepared = toolChat.prepare(caller, modelId, mcpServerIds, builtins, structured);
         }
+        KbRagService.Injection selectedInjection = injection;
+        List<AiChatMessage> selectedMessages = chatMessages;
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);
         ChatRunContext toolRun =
                 prepared == null ? null : new ChatRunContext(UUID.randomUUID().toString());
@@ -259,12 +302,18 @@ public class AiController {
         Runnable stream = () -> {
             try {
                 String doneData = "OK";
+                if (selectedInjection != null) {
+                    send(emitter, "kb_trace", McpJson.write(selectedInjection.trace()));
+                    if (!selectedInjection.sources().isEmpty()) {
+                        send(emitter, "kb_sources", McpJson.write(selectedInjection.sources()));
+                    }
+                }
                 if (selected != null) {
                     send(emitter, "run_started", McpJson.write(Map.of("runId", toolRun.runId())));
                     AiToolLoop.Result result = toolChat.execute(
                             caller,
                             selected,
-                            messages,
+                            selectedMessages,
                             fragment -> send(emitter, "delta", fragment),
                             event -> send(
                                     emitter,
@@ -277,7 +326,7 @@ public class AiController {
                     }
                 } else {
                     StringBuilder answer = new StringBuilder();
-                    service.chat(caller, messages, modelId, structured, fragment -> {
+                    service.chat(caller, selectedMessages, modelId, structured, fragment -> {
                         answer.append(fragment);
                         send(emitter, "delta", fragment);
                     });
@@ -414,7 +463,9 @@ public class AiController {
                 body.modelName(),
                 body.displayName(),
                 Map.of(),
-                Map.of(),
+                // Reasoning parameters stay out in P0, but capability flags (toolCalling) must survive:
+                // resolveToolChat reads model.extData() and the console writes exactly this field.
+                body.extData() == null ? Map.of() : Map.copyOf(body.extData()),
                 body.sortOrder() == null ? 0 : body.sortOrder(),
                 body.enabled() == null || body.enabled(),
                 Instant.EPOCH,
@@ -507,5 +558,17 @@ public class AiController {
             List<AiMessageInput> messages,
             String modelId,
             Boolean structured,
-            List<UUID> mcpServerIds) {}
+            List<UUID> mcpServerIds,
+            List<UUID> datasetIds,
+            Boolean kbSearch) {
+
+        public AiChatRequest(
+                String prompt,
+                List<AiMessageInput> messages,
+                String modelId,
+                Boolean structured,
+                List<UUID> mcpServerIds) {
+            this(prompt, messages, modelId, structured, mcpServerIds, List.of(), Boolean.FALSE);
+        }
+    }
 }

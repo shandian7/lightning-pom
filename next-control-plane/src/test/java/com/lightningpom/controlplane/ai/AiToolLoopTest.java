@@ -94,6 +94,66 @@ class AiToolLoopTest {
         }
     }
 
+    @Test
+    void builtinToolsKeepTheirOwnNameAndCarryTheBuiltinServerIdentity() {
+        FakeAiClient ai = new FakeAiClient(
+                new AiToolCompletion("", List.of(new AiToolCall("call-1", "kb_search", "{\"query\":\"ops\"}"))),
+                new AiToolCompletion("done", List.of()));
+        FakeGateway gateway = new FakeGateway();
+        AiToolLoop loop = new AiToolLoop(ai, gateway, 8, 24, 8);
+        List<McpToolEvent> events = new ArrayList<>();
+
+        AiToolLoop.Result result = loop.runChat(
+                CALLER,
+                MODEL,
+                List.of(new AiChatMessage("user", "find")),
+                List.of(new BuiltinTool()),
+                text -> {},
+                events::add,
+                new ChatRunContext("run"));
+
+        assertEquals("done", result.text());
+        assertEquals(0, gateway.calls, "a built-in tool must not be routed through the MCP gateway");
+        assertTrue(ai.toolNames.stream().allMatch("kb_search"::equals), "built-in names skip the mapper");
+        assertEquals(2, events.size());
+        assertEquals("RUNNING", events.getFirst().status());
+        assertEquals("builtin", events.getFirst().serverId());
+        assertEquals("Knowledge base", events.getFirst().serverName());
+        assertEquals("kb_search", events.getFirst().toolName());
+        assertEquals("OK", events.getLast().status());
+        assertEquals("builtin", events.getLast().serverId());
+        assertEquals("Knowledge base", events.getLast().serverName());
+        assertEquals("kb_search", events.getLast().toolName());
+    }
+
+    @Test
+    void theLegacyApprovedToolOverloadStillRunsThroughTheMapper() {
+        FakeAiClient ai = new FakeAiClient(
+                new AiToolCompletion("", List.of(new AiToolCall("call-1", internalName(), "{}"))),
+                new AiToolCompletion("done", List.of()));
+        FakeGateway gateway = new FakeGateway();
+        AiToolLoop loop = new AiToolLoop(ai, gateway, 8, 24, 8);
+        List<McpToolEvent> events = new ArrayList<>();
+
+        AiToolLoop.Result result = loop.run(
+                CALLER,
+                MODEL,
+                List.of(new AiChatMessage("user", "find")),
+                List.of(tool()),
+                text -> {},
+                events::add,
+                new ChatRunContext("run"));
+
+        assertEquals("done", result.text());
+        assertEquals(1, gateway.calls);
+        assertTrue(ai.toolNames.getFirst().startsWith("mcp_s1_"), "remote names still go through the mapper");
+        assertEquals(SERVER_ID.toString(), events.getFirst().serverId());
+        assertEquals("server", events.getFirst().serverName());
+        assertEquals("remote", events.getFirst().toolName());
+        assertEquals(SERVER_ID.toString(), events.getLast().serverId());
+        assertEquals("server", events.getLast().serverName());
+    }
+
     private static final UUID SERVER_ID = UUID.randomUUID();
 
     private static String internalName() {
@@ -114,6 +174,7 @@ class AiToolLoopTest {
     private static final class FakeAiClient implements AiClient {
         private final List<AiToolCompletion> responses;
         private final List<List<AiToolMessage>> messagesSeen = new ArrayList<>();
+        private final List<String> toolNames = new ArrayList<>();
         private int index;
 
         private FakeAiClient(AiToolCompletion... responses) {
@@ -141,9 +202,48 @@ class AiToolLoopTest {
                 Consumer<String> delta,
                 AiStreamControl control) {
             messagesSeen.add(List.copyOf(messages));
+            tools.forEach(definition -> toolNames.add(definition.name()));
             AiToolCompletion response = responses.get(Math.min(index++, responses.size() - 1));
             response.content().chars().forEach(ch -> delta.accept(String.valueOf((char) ch)));
             return response;
+        }
+    }
+
+    private static final class BuiltinTool implements ChatTool {
+        @Override
+        public String name() {
+            return "kb_search";
+        }
+
+        @Override
+        public String description() {
+            return "built-in knowledge search";
+        }
+
+        @Override
+        public Map<String, Object> inputSchema() {
+            return Map.of("type", "object", "properties", Map.of());
+        }
+
+        @Override
+        public String serverId() {
+            return "builtin";
+        }
+
+        @Override
+        public String serverName() {
+            return "Knowledge base";
+        }
+
+        @Override
+        public boolean builtin() {
+            return true;
+        }
+
+        @Override
+        public McpToolGateway.McpToolObservation execute(
+                Principal caller, String argumentsJson, ChatRunContext run, String callId, int callIndex) {
+            return new McpToolGateway.McpToolObservation("{\"ok\":true}", "ok", "OK", false, 0);
         }
     }
 

@@ -27,6 +27,8 @@ public final class AuditDetails {
             "actions",
             "agent",
             "attempt",
+            "datasetId",
+            "datasets",
             "definitionId",
             "definitionVersion",
             "downstreamDefinitionId",

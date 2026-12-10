@@ -88,7 +88,10 @@ class ExceptionSwallowInventoryTest {
             // 78 -> 79 on 2026-12-09: the build hook releases its delivery claim when the build cannot be
             // started, then rethrows. Swallowing the start failure would turn a refused build into an
             // accepted 202, and keeping the claim would make the sender's retry look like a replay.
-            "next-control-plane", 79,
+            // 79 -> 80 on 2026-12-10: KbRagService degrades a failed retrieval into the original chat
+            // conversation; one tenant's transient knowledge failure must not turn an otherwise answerable
+            // chat into a stream error. The refusal is reported on kb_trace, not swallowed silently.
+            "next-control-plane", 80,
             // 25 -> 26 on 2026-11-23: ReleaseFetcher.copyLocal adds one refused-transport catch for the
             // air-gapped `file:` branch (the ceiling moves only with the reason written here).
             // 26 -> 27 on 2026-11-26: the agent handshake calls the reconnect consumers (the pipeline

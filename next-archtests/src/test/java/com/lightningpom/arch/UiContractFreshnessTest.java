@@ -120,7 +120,7 @@ class UiContractFreshnessTest {
                 StandardCharsets.UTF_8);
         Set<String> events = new TreeSet<>();
         Matcher sent =
-                Pattern.compile("send(?:Terminal)?\\(emitter,\\s*\"([a-z]+)\"").matcher(aiController);
+                Pattern.compile("send(?:Terminal)?\\(emitter,\\s*\"([a-z_]+)\"").matcher(aiController);
         while (sent.find()) {
             events.add(sent.group(1));
         }

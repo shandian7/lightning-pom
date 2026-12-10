@@ -28,6 +28,7 @@ export const API_ROUTES = [
   'DELETE /api/v1/docker-registries/{id}',
   'DELETE /api/v1/git-repositories/{id}',
   'DELETE /api/v1/invitations/{invitationId}',
+  'DELETE /api/v1/kb/datasets/{id}',
   'DELETE /api/v1/kb/documents/{id}',
   'DELETE /api/v1/mcp-clients/{id}',
   'DELETE /api/v1/mcp-servers/{id}',
@@ -105,7 +106,9 @@ export const API_ROUTES = [
   'GET /api/v1/docker-registries',
   'GET /api/v1/git-repositories',
   'GET /api/v1/invitations',
+  'GET /api/v1/kb/datasets',
   'GET /api/v1/kb/documents',
+  'GET /api/v1/kb/documents/{id}/chunks',
   'GET /api/v1/login/tenants',
   'GET /api/v1/mcp-clients',
   'GET /api/v1/mcp-servers',
@@ -246,6 +249,7 @@ export const API_ROUTES = [
   'POST /api/v1/git-repositories',
   'POST /api/v1/invitations',
   'POST /api/v1/invitations/accept',
+  'POST /api/v1/kb/datasets',
   'POST /api/v1/kb/documents',
   'POST /api/v1/kb/search',
   'POST /api/v1/login',
@@ -338,6 +342,7 @@ export const API_ROUTES = [
   'PUT /api/v1/assets/{id}',
   'PUT /api/v1/build-configs/{configId}/hook',
   'PUT /api/v1/build-configs/{id}',
+  'PUT /api/v1/kb/datasets/{id}',
   'PUT /api/v1/mcp-servers/{id}',
   'PUT /api/v1/members/{userId}/roles',
   'PUT /api/v1/pipeline-admin/limits',
@@ -504,6 +509,8 @@ export const API_REQUEST_FIELDS = {
     'modelId',
     'structured',
     'mcpServerIds',
+    'datasetIds',
+    'kbSearch',
   ],
   'AiCredentialBody': [
     'apiKey',
@@ -685,6 +692,7 @@ export const API_REQUEST_FIELDS = {
     'version',
   ],
   'Ingest': [
+    'datasetId',
     'title',
     'sourceType',
     'sourceRef',
@@ -960,6 +968,7 @@ export const API_REQUEST_FIELDS = {
     'query',
     'mode',
     'topK',
+    'datasetId',
   ],
   'SecretBody': [
     'secret',
@@ -1134,6 +1143,8 @@ export const API_RECORD_FIELDS = {
     'modelId',
     'structured',
     'mcpServerIds',
+    'datasetIds',
+    'kbSearch',
   ],
   'AiConfigView': [
     'source',
@@ -1700,6 +1711,7 @@ export const API_RECORD_FIELDS = {
     'createdEpochSeconds',
   ],
   'Ingest': [
+    'datasetId',
     'title',
     'sourceType',
     'sourceRef',
@@ -2937,6 +2949,7 @@ export const API_RECORD_FIELDS = {
     'query',
     'mode',
     'topK',
+    'datasetId',
   ],
   'SecretBody': [
     'secret',
@@ -3320,6 +3333,8 @@ export const API_RECORD_TYPES = {
     'modelId': 'string',
     'structured': 'boolean',
     'mcpServerIds': 'array',
+    'datasetIds': 'array',
+    'kbSearch': 'boolean',
   },
   'AiConfigView': {
     'source': 'string',
@@ -3886,6 +3901,7 @@ export const API_RECORD_TYPES = {
     'createdEpochSeconds': 'number',
   },
   'Ingest': {
+    'datasetId': 'string',
     'title': 'string',
     'sourceType': 'string',
     'sourceRef': 'string',
@@ -5123,6 +5139,7 @@ export const API_RECORD_TYPES = {
     'query': 'string',
     'mode': 'string',
     'topK': 'number',
+    'datasetId': 'string',
   },
   'SecretBody': {
     'secret': 'string',

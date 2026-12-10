@@ -169,4 +169,8 @@ export const aiZh = {
   'ai.stream.empty': '模型没有返回可读的事件流。',
   'ai.stream.interrupted': '回答流意外中断；已保留收到的内容，可重新发送。',
   'ai.stream.error': '模型调用失败：{code}',
+  'ai.chat.datasets': '知识库数据集',
+  'ai.chat.kbSearch': '使用 kb_search 工具',
+  'ai.chat.kbSearchHint': '让模型调用只读知识库检索工具。',
+  'ai.chat.sources': '知识来源',
 } as const;

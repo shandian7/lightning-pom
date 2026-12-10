@@ -30,4 +30,9 @@ public class KbConfiguration {
     KbService kbService(KbStore store, KbEmbedder embedder, AuditRecorder audit, Clock clock) {
         return new KbService(store, embedder, audit, clock);
     }
+
+    @Bean
+    KbRagService kbRagService(KbService kbService) {
+        return new KbRagService(kbService);
+    }
 }

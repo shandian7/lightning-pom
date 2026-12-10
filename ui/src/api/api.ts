@@ -638,8 +638,18 @@ export type {
   McpToolView,
 } from './mcpServers';
 
-export { deleteKbDocument, ingestKbDocument, listKbDocuments, searchKb } from './kb';
-export type { KbDocumentView, KbHitView, KbSearchView } from './kb';
+export {
+  archiveKbDataset,
+  createKbDataset,
+  deleteKbDocument,
+  ingestKbDocument,
+  listKbChunks,
+  listKbDatasets,
+  listKbDocuments,
+  searchKb,
+  updateKbDataset,
+} from './kb';
+export type { KbChunkView, KbDatasetView, KbDocumentView, KbHitView, KbSearchView } from './kb';
 
 export {
   checkAiProvider,
@@ -675,6 +685,8 @@ export type {
   AiProviderView,
   AiSseEvent,
   AiChatStreamOptions,
+  KbSourceEvent,
+  KbTraceEvent,
   McpToolTraceEvent,
   ParsedSseBuffer,
 } from './ai';

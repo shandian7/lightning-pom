@@ -35,6 +35,7 @@ public final class AiToolLoop {
         this.maxCallsPerRound = maxCallsPerRound;
     }
 
+    /** The original remote-only entry point, kept so existing callers and tests do not break. */
     public Result run(
             Principal caller,
             AiService.EffectiveConfig model,
@@ -43,19 +44,35 @@ public final class AiToolLoop {
             Consumer<String> delta,
             Consumer<McpToolEvent> eventSink,
             ChatRunContext run) {
+        List<ChatTool> tools = new ArrayList<>();
+        approvedTools.forEach(tool -> tools.add(new McpChatTool(gateway, tool)));
+        return runChat(caller, model, history, tools, delta, eventSink, run);
+    }
+
+    public Result runChat(
+            Principal caller,
+            AiService.EffectiveConfig model,
+            List<AiChatMessage> history,
+            List<ChatTool> chatTools,
+            Consumer<String> delta,
+            Consumer<McpToolEvent> eventSink,
+            ChatRunContext run) {
         McpToolNameMapper names = new McpToolNameMapper();
         List<AiToolDefinition> definitions = new ArrayList<>();
-        record Bound(McpToolGateway.ApprovedMcpTool tool, String internalName) {}
+        record Bound(ChatTool tool, String internalName) {}
         List<Bound> bound = new ArrayList<>();
         Set<String> internalNames = new HashSet<>();
         int serverIndex = 0;
-        java.util.UUID previousServer = null;
-        for (McpToolGateway.ApprovedMcpTool tool : approvedTools) {
-            if (!tool.serverId().equals(previousServer)) {
-                serverIndex++;
+        String previousServer = null;
+        for (ChatTool tool : chatTools) {
+            String internalName = tool.builtin()
+                    ? tool.name()
+                    : names.register(
+                            incrementIndex(serverIndex, tool.serverId(), previousServer), tool.serverId(), tool.name());
+            if (!tool.builtin()) {
+                serverIndex = serverIndexFor(tool.serverId(), previousServer, serverIndex);
                 previousServer = tool.serverId();
             }
-            String internalName = names.register(serverIndex, tool.serverId().toString(), tool.remoteName());
             if (!internalNames.add(internalName)) {
                 throw new AiToolChatException("MCP_TOOL_NAME_CONFLICT", "tool name mapping is not unique");
             }
@@ -113,12 +130,13 @@ public final class AiToolLoop {
                 callsTotal++;
                 int callIndex = callsTotal;
                 String callId = call.id();
+                String masked = maskArguments(call.arguments());
                 eventSink.accept(McpToolEvent.started(
                         callId,
-                        target.tool().serverId().toString(),
+                        target.tool().serverId(),
                         target.tool().serverName(),
-                        target.tool().remoteName(),
-                        maskArguments(call.arguments())));
+                        target.tool().name(),
+                        masked));
                 McpToolGateway.McpToolObservation observation;
                 if (!validArguments(call.arguments())) {
                     observation = new McpToolGateway.McpToolObservation(
@@ -129,7 +147,7 @@ public final class AiToolLoop {
                             0);
                 } else {
                     try {
-                        observation = gateway.execute(caller, target.tool(), call.arguments(), run, callId, callIndex);
+                        observation = target.tool().execute(caller, call.arguments(), run, callId, callIndex);
                     } catch (AiStreamCancelledException failure) {
                         return new Result(allText.toString(), rounds, callsTotal, failures, true);
                     } catch (McpTransportException | IllegalArgumentException | JacksonException failure) {
@@ -140,19 +158,18 @@ public final class AiToolLoop {
                 if (observation.error()) {
                     failures++;
                 }
-                eventSink.accept(new McpToolEvent(
-                        callId,
-                        target.tool().serverId().toString(),
-                        target.tool().serverName(),
-                        target.tool().remoteName(),
-                        observation.status(),
-                        maskArguments(call.arguments()),
-                        observation.outputExcerpt(),
-                        observation.error(),
-                        observation.durationMillis()));
+                eventSink.accept(target.tool().event(callId, observation.status(), masked, observation));
                 messages.add(AiToolMessage.toolResult(callId, observation.content()));
             }
         }
+    }
+
+    private static int incrementIndex(int current, String serverId, String previousServer) {
+        return (previousServer == null || !previousServer.equals(serverId)) ? current + 1 : current;
+    }
+
+    private static int serverIndexFor(String serverId, String previousServer, int current) {
+        return incrementIndex(current, serverId, previousServer);
     }
 
     private static boolean validArguments(String json) {

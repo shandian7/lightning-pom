@@ -16,6 +16,7 @@ public final class MenuCatalog {
             new MenuItem("builds", MenuKind.PAGE, null, "#/builds", "menu.builds", null, 4),
             new MenuItem("audit", MenuKind.PAGE, null, "#/audit", "menu.audit", null, 5),
             new MenuItem("pipelines", MenuKind.PAGE, null, "#/pipelines", "menu.pipelines", null, 6),
+            new MenuItem("kb", MenuKind.PAGE, null, "#/kb", "menu.kb", null, 7),
             new MenuItem("org", MenuKind.PAGE, null, "#/org", "menu.org", null, 8),
             new MenuItem("me", MenuKind.PAGE, null, "#/me", "menu.me", null, 9),
             new MenuItem("alerts", MenuKind.PAGE, null, "#/alerts", "menu.alerts", null, 10),

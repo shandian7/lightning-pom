@@ -50,6 +50,7 @@ class KbEmbeddingBenchmarkTest {
             chunks.add(new KbChunk(
                     null,
                     java.util.UUID.randomUUID(),
+                    java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"),
                     java.util.UUID.randomUUID(),
                     "synthetic",
                     KbSourceType.SOP,

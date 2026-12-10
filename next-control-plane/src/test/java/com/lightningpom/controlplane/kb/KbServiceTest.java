@@ -1,5 +1,6 @@
 package com.lightningpom.controlplane.kb;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +11,8 @@ import com.lightningpom.core.audit.AuditChainEntry;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
 import com.lightningpom.core.kb.KbChunk;
+import com.lightningpom.core.kb.KbDataset;
+import com.lightningpom.core.kb.KbDatasetStatus;
 import com.lightningpom.core.kb.KbDocument;
 import com.lightningpom.core.kb.KbEmbedding;
 import com.lightningpom.core.kb.KbHashingEmbedder;
@@ -36,8 +39,11 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class KbServiceTest {
@@ -136,9 +142,15 @@ class KbServiceTest {
                 AuthorizationException.class,
                 () -> PermissionContext.callWith(
                         variablesOnly, () -> service.ingest(caller, "手册", KbSourceType.MANUAL, null, "内容。")));
+        // Reading is a separate action now granted to every built-in role, so an observer with a variable
+        // grant may list documents but still may not write them.
+        assertDoesNotThrow(() ->
+                PermissionContext.callWith(variablesOnly, () -> service.page(caller, PageRequest.of(1, 10))));
         assertThrows(
                 AuthorizationException.class,
-                () -> PermissionContext.callWith(variablesOnly, () -> service.page(caller, PageRequest.of(1, 10))));
+                () -> PermissionContext.callWith(
+                        variablesOnly,
+                        () -> service.createDataset(caller, new KbService.DatasetBody("x", null, null, null))));
     }
 
     @Test
@@ -191,12 +203,14 @@ class KbServiceTest {
 
     private static final class FakeStore implements KbStore {
         private final Map<UUID, KbDocument> documents = new LinkedHashMap<>();
+        private final Map<UUID, KbDataset> datasets = new LinkedHashMap<>();
         private final List<KbChunk> chunks = new ArrayList<>();
 
         @Override
-        public PageResult<KbDocument> pageDocuments(TenantId tenant, PageRequest request) {
+        public PageResult<KbDocument> pageDocuments(TenantId tenant, UUID datasetId, PageRequest request) {
             List<KbDocument> mine = documents.values().stream()
                     .filter(document -> document.tenant().equals(tenant))
+                    .filter(document -> datasetId == null || datasetId.equals(document.datasetId()))
                     .toList();
             return PageResult.of(mine, mine.size(), request);
         }
@@ -218,9 +232,76 @@ class KbServiceTest {
         }
 
         @Override
-        public List<KbHit> searchVector(TenantId tenant, float[] query, int limit) {
+        public List<KbDataset> listDatasets(TenantId tenant, KbDatasetStatus status) {
+            return datasets.values().stream()
+                    .filter(dataset -> dataset.tenant().equals(tenant))
+                    .filter(dataset -> status == null || dataset.status() == status)
+                    .toList();
+        }
+
+        @Override
+        public Optional<KbDataset> findDataset(TenantId tenant, UUID id) {
+            KbDataset dataset = datasets.get(id);
+            return dataset != null && dataset.tenant().equals(tenant) ? Optional.of(dataset) : Optional.empty();
+        }
+
+        @Override
+        public void createDataset(KbDataset dataset) {
+            datasets.put(dataset.id(), dataset);
+        }
+
+        @Override
+        public boolean createDatasetIfAbsent(KbDataset dataset) {
+            if (datasets.containsKey(dataset.id())) {
+                return false;
+            }
+            datasets.put(dataset.id(), dataset);
+            return true;
+        }
+
+        @Override
+        public boolean updateDataset(KbDataset dataset) {
+            if (!datasets.containsKey(dataset.id()) || dataset.status() != KbDatasetStatus.ACTIVE) {
+                return false;
+            }
+            datasets.put(dataset.id(), dataset);
+            return true;
+        }
+
+        @Override
+        public boolean archiveDataset(TenantId tenant, UUID id, Instant updatedAt) {
+            KbDataset dataset = datasets.get(id);
+            if (dataset == null || !dataset.tenant().equals(tenant) || dataset.status() != KbDatasetStatus.ACTIVE) {
+                return false;
+            }
+            datasets.put(
+                    id,
+                    new KbDataset(
+                            dataset.tenant(),
+                            dataset.id(),
+                            dataset.name(),
+                            dataset.description(),
+                            dataset.topK(),
+                            dataset.scoreThreshold(),
+                            KbDatasetStatus.ARCHIVED,
+                            dataset.createdBy(),
+                            dataset.createdAt(),
+                            updatedAt));
+            return true;
+        }
+
+        @Override
+        public List<KbChunk> listChunks(TenantId tenant, UUID documentId) {
             return chunks.stream()
-                    .filter(chunk -> chunk.tenant().equals(tenant))
+                    .filter(chunk ->
+                            chunk.tenant().equals(tenant) && chunk.documentId().equals(documentId))
+                    .sorted(Comparator.comparingInt(KbChunk::ordinal))
+                    .toList();
+        }
+
+        @Override
+        public List<KbHit> searchVector(TenantId tenant, List<UUID> datasetIds, float[] query, int limit) {
+            return filtered(tenant, datasetIds)
                     .map(chunk -> new KbHit(chunk, KbEmbedding.cosine(query, chunk.embedding())))
                     .sorted(Comparator.comparingDouble(KbHit::score).reversed())
                     .limit(limit)
@@ -228,14 +309,26 @@ class KbServiceTest {
         }
 
         @Override
-        public List<KbHit> searchText(TenantId tenant, String query, int limit) {
-            return chunks.stream()
-                    .filter(chunk -> chunk.tenant().equals(tenant))
+        public List<KbHit> searchText(TenantId tenant, List<UUID> datasetIds, String query, int limit) {
+            return filtered(tenant, datasetIds)
                     .map(chunk -> new KbHit(chunk, KbEmbedding.lexical(query, chunk.content())))
                     .filter(hit -> hit.score() > 0)
                     .sorted(Comparator.comparingDouble(KbHit::score).reversed())
                     .limit(limit)
                     .toList();
+        }
+
+        private Stream<KbChunk> filtered(TenantId tenant, List<UUID> datasetIds) {
+            Set<UUID> allowed = datasetIds == null || datasetIds.isEmpty()
+                    ? datasets.values().stream()
+                            .filter(dataset -> dataset.tenant().equals(tenant))
+                            .filter(dataset -> dataset.status() == KbDatasetStatus.ACTIVE)
+                            .map(KbDataset::id)
+                            .collect(Collectors.toSet())
+                    : Set.copyOf(datasetIds);
+            return chunks.stream()
+                    .filter(chunk -> chunk.tenant().equals(tenant))
+                    .filter(chunk -> allowed.contains(chunk.datasetId()));
         }
     }
 

@@ -58,6 +58,7 @@ class TenantScopeInventoryTest {
             "tenant_variable",
             "ai_provider_credential",
             "ai_tenant_model",
+            "kb_dataset",
             "terminal_ticket",
             "tenant_status",
             "pipeline_definition",

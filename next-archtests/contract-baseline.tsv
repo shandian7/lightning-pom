@@ -68,6 +68,7 @@ action	REVOKE_AGENT	tenant
 action	RUN_PIPELINES	tenant
 action	USE_AI_CHAT	tenant
 action	USE_EXTERNAL_MCP	tenant
+action	USE_KB_SEARCH	tenant
 frame	AGENT_UPGRADE_APPLY	85
 frame	AGENT_UPGRADE_APPLY_ACK	86
 frame	AGENT_UPGRADE_OFFER	82
@@ -179,6 +180,7 @@ menu	builds.create	BUTTON
 menu	builds.rollback	BUTTON
 menu	builds.run	BUTTON
 menu	home	PAGE
+menu	kb	PAGE
 menu	me	PAGE
 menu	org	PAGE
 menu	org.invite	BUTTON
@@ -274,6 +276,7 @@ migration	V159	terminal_ticket_asset_fk
 migration	V16	audit_action_check
 migration	V160	build_trigger_config_fk
 migration	V161	mcp_servers
+migration	V162	kb_dataset
 migration	V17	agent_running_commands
 migration	V18	command_abort_state
 migration	V19	script
@@ -384,6 +387,7 @@ route	DELETE /api/v1/build-configs/{id}
 route	DELETE /api/v1/docker-registries/{id}	
 route	DELETE /api/v1/git-repositories/{id}	
 route	DELETE /api/v1/invitations/{invitationId}	
+route	DELETE /api/v1/kb/datasets/{id}	
 route	DELETE /api/v1/kb/documents/{id}	
 route	DELETE /api/v1/mcp-clients/{id}	
 route	DELETE /api/v1/mcp-servers/{id}	
@@ -461,7 +465,9 @@ route	GET /api/v1/csrf
 route	GET /api/v1/docker-registries	
 route	GET /api/v1/git-repositories	
 route	GET /api/v1/invitations	
+route	GET /api/v1/kb/datasets	
 route	GET /api/v1/kb/documents	
+route	GET /api/v1/kb/documents/{id}/chunks	
 route	GET /api/v1/login/tenants	
 route	GET /api/v1/mcp-clients	
 route	GET /api/v1/mcp-servers	
@@ -602,6 +608,7 @@ route	POST /api/v1/enrollment-codes
 route	POST /api/v1/git-repositories	
 route	POST /api/v1/invitations	
 route	POST /api/v1/invitations/accept	
+route	POST /api/v1/kb/datasets	
 route	POST /api/v1/kb/documents	
 route	POST /api/v1/kb/search	
 route	POST /api/v1/login	
@@ -694,6 +701,7 @@ route	PUT /api/v1/assets/{assetId}/files/text
 route	PUT /api/v1/assets/{id}	
 route	PUT /api/v1/build-configs/{configId}/hook	
 route	PUT /api/v1/build-configs/{id}	
+route	PUT /api/v1/kb/datasets/{id}	
 route	PUT /api/v1/mcp-servers/{id}	
 route	PUT /api/v1/members/{userId}/roles	
 route	PUT /api/v1/pipeline-admin/limits	
@@ -761,6 +769,7 @@ table	enrollment_code
 table	file_transfer	
 table	git_repository	
 table	kb_chunk	
+table	kb_dataset	
 table	kb_document	
 table	login_failure	
 table	login_throttle_state	
@@ -936,6 +945,9 @@ verb	identity.tenant.variable.set
 verb	identity.user.create	
 verb	identity.user.disable	
 verb	identity.user.enable	
+verb	kb.dataset.create	
+verb	kb.dataset.delete	
+verb	kb.dataset.update	
 verb	kb.document.create	
 verb	kb.document.delete	
 verb	kb.query	

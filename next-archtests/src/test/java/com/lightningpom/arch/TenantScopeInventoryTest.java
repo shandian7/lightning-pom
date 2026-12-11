@@ -108,6 +108,10 @@ class TenantScopeInventoryTest {
             "JdbcPipelineJson",
             "the pipeline JSON boundary maps parameter and concurrency documents into records and holds no SQL"
                     + " statement of its own",
+            "JdbcPipelineSql",
+            "the shared pipeline SQL plumbing - vendor read hints, placeholder lists and scalar encodings -"
+                    + " composes fragments rather than issuing a statement, so the scan finds no SELECT or write"
+                    + " here by design",
             "JdbcPlatformDatabase",
             "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
                     + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"

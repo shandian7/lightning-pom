@@ -525,12 +525,12 @@ class TenantScopeInventoryTest {
                         + " confirmation deadline passed, and the row it writes is the tenant's own run, read"
                         + " back through the tenant-scoped claim that follows");
         out.put(
-                "JdbcPipelineStore.SELECT_ACTIVE_RUNS",
+                "JdbcPipelineRunStore.SELECT_ACTIVE_RUNS",
                 "the pipeline reconciliation sweep is fleet-wide by design: every instance has to see the runs"
                         + " that are still live so it can take the ones nobody holds a lease on, and every write"
                         + " that follows is fenced by the run's own tenant");
         out.put(
-                "JdbcPipelineStore.SELECT_QUEUED_RUNS",
+                "JdbcPipelineRunStore.SELECT_QUEUED_RUNS",
                 "the v2 admission sweep is fleet-wide by design: queued runs are ordered by priority across"
                         + " tenants, and every subsequent claim or cancellation is fenced by the run's own tenant");
         out.put(
@@ -551,7 +551,7 @@ class TenantScopeInventoryTest {
                         + " up by whichever instance is awake, and the row it advances is the tenant's own"
                         + " delivery");
         out.put(
-                "JdbcPipelineStore.SELECT_RUNS_WITH_STAGES",
+                "JdbcPipelineRunStore.SELECT_RUNS_WITH_STAGES",
                 "the run summary sweep is fleet-wide by design: it reports what the fleet is doing, and the"
                         + " stage rows it reads carry the tenant they belong to");
         out.put(
@@ -807,9 +807,9 @@ class TenantScopeInventoryTest {
                 "JdbcPipelineAdmissionStore.COUNT_QUEUE_ALL",
                 "JdbcPipelineAdmissionStore.SELECT_POLICIES",
                 "JdbcPipelineAdmissionStore.COUNT_POLICIES",
-                "JdbcPipelineStore.COUNT_ACTIVE_RUNS_ALL",
-                "JdbcPipelineStore.COUNT_ACTIVE_STAGES_ALL",
-                "JdbcPipelineStore.SELECT_RUN_GLOBAL")) {
+                "JdbcPipelineRunStore.COUNT_ACTIVE_RUNS_ALL",
+                "JdbcPipelineRunStore.COUNT_ACTIVE_STAGES_ALL",
+                "JdbcPipelineRunStore.SELECT_RUN_GLOBAL")) {
             out.put(
                     global,
                     "the platform administrator's fleet-wide queue/policy inventory, the executor's global"

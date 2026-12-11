@@ -1,12 +1,8 @@
 package com.lightningpom.controlplane.application;
 
 import com.lightningpom.core.command.CommandRunExecutor;
-import com.lightningpom.core.security.PermissionContext;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
+import com.lightningpom.core.concurrency.BoundedContextExecutor;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Semaphore;
-import org.slf4j.MDC;
 
 /**
  * The production run worker: one virtual thread per dispatch. A command waits on a socket for as long as the
@@ -20,53 +16,30 @@ import org.slf4j.MDC;
  * on purpose: a run parked past the batch dispatcher's stale-queued window would be closed as lost, so the
  * default sits far above any normal fleet's concurrency.
  *
- * <p>The dispatching thread's MDC (the request correlation id) is carried into the worker, so the background
- * run's logs quote the same {@code X-Request-Id} as the request that asked for it.
+ * <p>The context contract - the request MDC crossing to the worker and the captured permission state - lives
+ * in {@link BoundedContextExecutor}, which every other background entry point now shares.
  */
 public final class VirtualThreadCommandRunExecutor implements CommandRunExecutor, AutoCloseable {
 
     public static final int DEFAULT_MAX_RUNNING = 256;
 
-    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
-    private final Semaphore running;
+    private final BoundedContextExecutor delegate;
 
     public VirtualThreadCommandRunExecutor() {
         this(DEFAULT_MAX_RUNNING);
     }
 
     public VirtualThreadCommandRunExecutor(int maxRunning) {
-        if (maxRunning < 1) {
-            throw new IllegalArgumentException("maxRunning must be at least 1");
-        }
-        this.running = new Semaphore(maxRunning);
+        this.delegate = new BoundedContextExecutor(Executors.newVirtualThreadPerTaskExecutor(), maxRunning);
     }
 
     @Override
     public void submit(Runnable job) {
-        Map<String, String> context = MDC.getCopyOfContextMap();
-        // The run may be started from a scheduler (legacy permit) or a request (real snapshot); either way
-        // whatever was bound here crosses to the worker instead of leaving it unbound and refused.
-        workers.submit(PermissionContext.capture(() -> {
-            if (context != null) {
-                MDC.setContextMap(context);
-            }
-            try {
-                running.acquire();
-                try {
-                    job.run();
-                } finally {
-                    running.release();
-                }
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-            } finally {
-                MDC.clear();
-            }
-        }));
+        delegate.execute(job);
     }
 
     @Override
     public void close() {
-        workers.close();
+        delegate.close();
     }
 }

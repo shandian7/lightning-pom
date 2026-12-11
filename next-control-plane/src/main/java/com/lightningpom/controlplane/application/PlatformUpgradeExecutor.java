@@ -5,6 +5,7 @@ import com.lightningpom.core.agent.AgentVersions;
 import com.lightningpom.core.audit.AuditDetails;
 import com.lightningpom.core.audit.AuditEvent;
 import com.lightningpom.core.audit.AuditRecorder;
+import com.lightningpom.core.concurrency.BoundedContextExecutor;
 import com.lightningpom.core.security.AuthorizationException;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.security.Principal;
@@ -35,7 +36,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -81,8 +81,15 @@ public final class PlatformUpgradeExecutor implements AutoCloseable {
     private final PublicKey trust;
     private final Path installRoot;
     private final Duration healthWindow;
-    private final ExecutorService executor = Executors.newThreadPerTaskExecutor(
-            Thread.ofVirtual().name("platform-upgrade-", 0).factory());
+    /**
+     * The install driver, carrying the request MDC into the worker through the shared executor. One permit:
+     * {@link #inFlight} already refuses a second upgrade, so the cap exists to keep that guarantee even if
+     * the guard is ever relaxed.
+     */
+    private final BoundedContextExecutor executor = new BoundedContextExecutor(
+            Executors.newThreadPerTaskExecutor(
+                    Thread.ofVirtual().name("platform-upgrade-", 0).factory()),
+            1);
 
     /** One swap of {@code current} at a time; two upgrades racing would each roll the other's pointer back. */
     private final AtomicBoolean inFlight = new AtomicBoolean(false);

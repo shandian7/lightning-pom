@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.application;
 import com.lightningpom.controlplane.session.ServiceSessionListener;
 import com.lightningpom.core.AgentId;
 import com.lightningpom.core.TenantId;
+import com.lightningpom.core.concurrency.BoundedContextExecutor;
 import com.lightningpom.core.security.PermissionContext;
 import com.lightningpom.core.usecase.ReconcileServicesUseCase;
 import com.lightningpom.core.usecase.RecordServiceRuntimeUseCase;
@@ -26,6 +27,9 @@ public final class ServiceSessionMirror implements ServiceSessionListener, AutoC
 
     private static final Logger log = LoggerFactory.getLogger(ServiceSessionMirror.class);
 
+    /** Reconciles and report writes arrive once per agent connect or report; sixty-four at once is far past a fleet. */
+    private static final int MAX_CONCURRENT_HOOKS = 64;
+
     private final BiConsumer<TenantId, AgentId> reconcile;
     private final BiConsumer<TenantId, ServiceRuntimeReport> mirror;
     private final Executor executor;
@@ -38,8 +42,10 @@ public final class ServiceSessionMirror implements ServiceSessionListener, AutoC
         this(
                 reconcile,
                 mirror,
-                Executors.newThreadPerTaskExecutor(
-                        Thread.ofVirtual().name("service-session-", 0).factory()));
+                new BoundedContextExecutor(
+                        Executors.newThreadPerTaskExecutor(
+                                Thread.ofVirtual().name("service-session-", 0).factory()),
+                        MAX_CONCURRENT_HOOKS));
     }
 
     ServiceSessionMirror(

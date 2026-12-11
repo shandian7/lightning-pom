@@ -58,6 +58,15 @@ final class PipelinePayloads {
         }
     }
 
+    /** One-line, capped message for a row: newlines folded out and length clipped. */
+    static String boundedMessage(String message) {
+        if (message == null) {
+            return null;
+        }
+        String cleaned = message.replace("\n", " ").replace("\r", " ");
+        return cleaned.length() > 512 ? cleaned.substring(0, 512) : cleaned;
+    }
+
     /** Parses the definition snapshot a run was created from, or fails with the message the caller reports. */
     static PipelineDefinitionSnapshot definitionSnapshot(PipelineRun run) {
         try {

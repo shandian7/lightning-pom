@@ -3,6 +3,7 @@ package com.lightningpom.controlplane.pipeline;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStageExecution;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
@@ -69,6 +70,56 @@ final class PipelineStageRows {
             PipelineTargetKind targetKind,
             UUID targetId) {
         return stage(run, definition, resolvedJson, targetKind, targetId, "");
+    }
+
+    /** The {@code QUEUED} attempt row a freshly resolved stage starts from. */
+    PipelineStageRun attempt(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            String targetKey,
+            PipelineExecutor.Resolved resolved,
+            int attempt,
+            Instant now,
+            PipelineStageExecution execution) {
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                run.tenantId(),
+                run.id(),
+                null,
+                definition.stageKey(),
+                attempt,
+                targetKey,
+                resolved.targetKind(),
+                resolved.targetId(),
+                PipelineStageStatus.QUEUED,
+                definition.configVersion(),
+                PipelineJson.writeConfig(definition.config()),
+                resolved.json(),
+                resolved.upstreamStageRunId(),
+                resolved.buildRunId(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now,
+                execution);
     }
 
     PipelineStageRun stage(

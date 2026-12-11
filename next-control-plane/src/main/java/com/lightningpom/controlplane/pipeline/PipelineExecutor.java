@@ -2,7 +2,6 @@ package com.lightningpom.controlplane.pipeline;
 
 import com.lightningpom.controlplane.config.StartupPhases;
 import com.lightningpom.controlplane.session.PipelineProgressEvent;
-import com.lightningpom.core.TenantId;
 import com.lightningpom.core.alert.AlertChannelCipher;
 import com.lightningpom.core.alert.AlertChannelSender;
 import com.lightningpom.core.alert.AlertChannelStore;
@@ -21,7 +20,6 @@ import com.lightningpom.core.pipeline.PipelineDefinitionRevisionStore;
 import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineFeatures;
-import com.lightningpom.core.pipeline.PipelineJson;
 import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineRun;
@@ -38,7 +36,6 @@ import com.lightningpom.core.pipeline.PipelineSubPipelineCallResolver;
 import com.lightningpom.core.pipeline.PipelineSubRunEventStore;
 import com.lightningpom.core.pipeline.PipelineTargetKind;
 import com.lightningpom.core.pipeline.PipelineValidator;
-import com.lightningpom.core.pipeline.StageRefInvalidException;
 import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.port.UnitOfWork;
 import com.lightningpom.core.script.ScriptStore;
@@ -94,6 +91,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private final PipelineRunVerdictService verdict;
     private final PipelineRunFinalizer finalizer;
     private final PipelineCancelPlanner cancelPlanner;
+    private final PipelineStageLauncher launcher;
     private final PipelineLogSink logs;
     private final PipelineMetrics metrics;
     private final PipelineCancellationDispatcher cancellations;
@@ -702,6 +700,8 @@ public class PipelineExecutor implements ApplicationRunner {
         this.finalizer = new PipelineRunFinalizer(
                 store, unitOfWork, admission, planner, chainOutbox, metrics, clock, graphScheduler);
         this.cancelPlanner = new PipelineCancelPlanner(graphScheduler, clock);
+        this.launcher = new PipelineStageLauncher(
+                store, unitOfWork, clock, validator, rows, stageDispatcher, this::resolve, this::driveRun);
     }
 
     @Override
@@ -976,45 +976,7 @@ public class PipelineExecutor implements ApplicationRunner {
             int attempt,
             Instant now,
             PipelineStageExecution execution) {
-        return new PipelineStageRun(
-                UUID.randomUUID(),
-                run.tenantId(),
-                run.id(),
-                null,
-                definition.stageKey(),
-                attempt,
-                targetKey,
-                resolved.targetKind(),
-                resolved.targetId(),
-                PipelineStageStatus.QUEUED,
-                definition.configVersion(),
-                PipelineJson.writeConfig(definition.config()),
-                resolved.json(),
-                resolved.upstreamStageRunId(),
-                resolved.buildRunId(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                1,
-                0,
-                0,
-                false,
-                0,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                now,
-                now,
-                execution);
+        return rows.attempt(run, definition, targetKey, resolved, attempt, now, execution);
     }
 
     private PipelineStageSnapshot definition(PipelineDefinitionSnapshot snapshot, String stageKey) {
@@ -1029,96 +991,7 @@ public class PipelineExecutor implements ApplicationRunner {
             PipelineDefinitionSnapshot snapshot,
             PipelineStageSnapshot definition,
             List<PipelineStageRun> existing) {
-        if (store.stages(run.tenantId(), run.id()).stream()
-                .anyMatch(stage -> stage.stageKey().equals(definition.stageKey())
-                        && stage.targetKey().isEmpty())) {
-            return;
-        }
-        Instant now = clock.instant();
-        boolean failureLike = PipelineState.failureLike(existing);
-        List<PipelineStageRun> blocking = existing;
-        if (definition.parallelGroup() != null && !definition.parallelGroup().isBlank()) {
-            blocking = existing.stream()
-                    .filter(stage -> snapshot.stages().stream()
-                            .noneMatch(peer -> peer.stageKey().equals(stage.stageKey())
-                                    && definition.parallelGroup().equals(peer.parallelGroup())))
-                    .toList();
-        }
-        boolean stoppedByFailure = PipelineState.stoppedByFailure(snapshot.stages(), blocking);
-        if (!PipelineState.eligible(definition, failureLike, stoppedByFailure, false)) {
-            PipelineStageRun skipped = stage(run, definition, "{}", null, null);
-            unitOfWork.run(() -> {
-                store.createStage(skipped, run.fencingToken());
-                store.finishStage(
-                        run.tenantId(),
-                        run.id(),
-                        skipped.id(),
-                        run.fencingToken(),
-                        PipelineStageStatus.SKIPPED,
-                        null,
-                        null,
-                        failureLike ? "PREVIOUS_FAILED" : "RUN_IF_NOT_MET",
-                        now);
-            });
-            driveRun(run);
-            return;
-        }
-        Map<String, PipelineStageSnapshot> prior = new LinkedHashMap<>();
-        for (PipelineStageSnapshot candidate : snapshot.stages()) {
-            if (candidate.positionIndex() < definition.positionIndex()) {
-                prior.put(candidate.stageKey(), candidate);
-            }
-        }
-        TenantId tenant = TenantId.parse(run.tenantId().toString());
-        try {
-            validator.validateRuntimeReferences(tenant, definition, prior);
-        } catch (StageRefInvalidException e) {
-            failStageCreation(run, definition, "REFERENCE_GONE", e);
-            return;
-        }
-        Resolved resolved;
-        try {
-            resolved = resolve(run, definition, existing);
-        } catch (UpstreamNotBuiltException | IllegalStateException | StageRefInvalidException e) {
-            String code = e instanceof UpstreamNotBuiltException
-                    ? "UPSTREAM_NOT_BUILT"
-                    : e instanceof StageRefInvalidException ? "STAGE_CONFIG_INVALID" : "REFERENCE_GONE";
-            failStageCreation(run, definition, code, e);
-            return;
-        }
-        PipelineStageRun created = stage(run, definition, resolved.json(), resolved.targetKind(), resolved.targetId());
-        unitOfWork.run(() -> {
-            store.createStage(created, run.fencingToken());
-            if (!store.startStage(
-                    run.tenantId(),
-                    created.id(),
-                    run.fencingToken(),
-                    now,
-                    now.plusSeconds(definition.timeoutSeconds()))) {
-                throw new IllegalStateException("stage could not be started under the current lease");
-            }
-        });
-        execute(run, definition, created, resolved);
-    }
-
-    private void failStageCreation(
-            PipelineRun run, PipelineStageSnapshot definition, String code, RuntimeException failure) {
-        Instant now = clock.instant();
-        PipelineStageRun failed = stage(run, definition, "{}", null, null);
-        unitOfWork.run(() -> {
-            store.createStage(failed, run.fencingToken());
-            store.finishStage(
-                    run.tenantId(),
-                    run.id(),
-                    failed.id(),
-                    run.fencingToken(),
-                    PipelineStageStatus.FAILED,
-                    code,
-                    bounded(failure.getMessage()),
-                    null,
-                    now);
-        });
-        driveRun(run);
+        launcher.createAndStart(run, snapshot, definition, existing);
     }
 
     private void execute(PipelineRun run, PipelineStageSnapshot definition, PipelineStageRun stage, Resolved resolved) {
@@ -1187,18 +1060,16 @@ public class PipelineExecutor implements ApplicationRunner {
             UUID notificationDeliveryId,
             UUID runnerId,
             UUID upstreamStageRunId) {
-        unitOfWork.run(() -> store.linkStage(
-                run.tenantId(),
-                stage.id(),
-                run.fencingToken(),
+        launcher.link(
+                run,
+                stage,
                 buildRunId,
                 releaseBatchId,
                 scriptRunId,
                 commandRunId,
                 notificationDeliveryId,
                 runnerId,
-                upstreamStageRunId,
-                clock.instant()));
+                upstreamStageRunId);
     }
 
     private boolean finishStage(
@@ -1495,12 +1366,9 @@ public class PipelineExecutor implements ApplicationRunner {
         return PipelinePayloads.writeStageConfig(value);
     }
 
+    /** Kept for the collaborator classes; the behaviour lives in {@link PipelinePayloads#boundedMessage}. */
     static String bounded(String message) {
-        if (message == null) {
-            return null;
-        }
-        String cleaned = message.replace("\n", " ").replace("\r", " ");
-        return cleaned.length() > 512 ? cleaned.substring(0, 512) : cleaned;
+        return PipelinePayloads.boundedMessage(message);
     }
 
     record Resolved(

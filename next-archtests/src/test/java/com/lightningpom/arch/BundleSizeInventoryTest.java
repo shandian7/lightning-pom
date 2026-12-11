@@ -124,8 +124,13 @@ class BundleSizeInventoryTest {
      * <p>52,000 -> 52,600 on 2026-12-10: measured 52,421 bytes after the console navigation gained foldable
      * section heads (an accessible full-width press target with a chevron), hairline dividers that keep the
      * compact rail's sections legible, and the scroll-edge fades that say more screens wait above or below.
+     *
+     * <p>53,000 -> 53,300 on 2026-12-11: measured 53,234 bytes after the knowledge import dropzone's box metrics
+     * left inline style objects for shared classes - the dashed target, its drag-active variant and the
+     * file-row/submit gaps. The same move dropped the inline objects from the JavaScript, taking that total from
+     * 3,372,494 down to 3,372,303.
      */
-    private static final long CSS_CEILING = 53_000L;
+    private static final long CSS_CEILING = 53_300L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

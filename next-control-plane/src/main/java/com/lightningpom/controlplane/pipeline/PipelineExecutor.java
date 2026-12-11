@@ -93,6 +93,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private final PipelineStageRows rows;
     private final PipelineRunVerdictService verdict;
     private final PipelineRunFinalizer finalizer;
+    private final PipelineCancelPlanner cancelPlanner;
     private final PipelineLogSink logs;
     private final PipelineMetrics metrics;
     private final PipelineCancellationDispatcher cancellations;
@@ -700,6 +701,7 @@ public class PipelineExecutor implements ApplicationRunner {
         this.verdict = new PipelineRunVerdictService(store);
         this.finalizer = new PipelineRunFinalizer(
                 store, unitOfWork, admission, planner, chainOutbox, metrics, clock, graphScheduler);
+        this.cancelPlanner = new PipelineCancelPlanner(graphScheduler, clock);
     }
 
     @Override
@@ -1337,60 +1339,39 @@ public class PipelineExecutor implements ApplicationRunner {
         String resolvedReason = runTimedOut ? "CANCELLED_BY_RUN_TIMEOUT" : cancelReason;
         String resolvedCode = runTimedOut ? "RUN_TIMEOUT" : code;
         String resolvedMessage = runTimedOut ? "pipeline run deadline elapsed" : message;
-        for (PipelineStageSnapshot definition : snapshot.stages()) {
-            if (rows.stream()
-                    .noneMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && stage.stageKey().equals(definition.stageKey()))) {
-                PipelineStageRun cancelled = graphScheduler.graphAggregate(
-                        run, definition, PipelineStageStatus.CANCELLED, null, null, resolvedReason, clock.instant());
-                unitOfWork.run(() -> store.createStage(cancelled, run.fencingToken()));
-                rows.add(cancelled);
-            }
+        PipelineCancelPlanner.CancelPlan plan = cancelPlanner.plan(run, snapshot, rows, resolvedReason);
+        for (PipelineStageRun cancelled : plan.createRows()) {
+            unitOfWork.run(() -> store.createStage(cancelled, run.fencingToken()));
+            rows.add(cancelled);
         }
-        for (PipelineStageRun aggregate : rows) {
-            if (aggregate.rowRole() != PipelineStageRowRole.AGGREGATE || aggregate.isTerminal()) {
-                continue;
-            }
-            boolean hasInstances = rows.stream()
-                    .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && aggregate.id().equals(stage.execution().parentStageRunId()));
-            if (hasInstances) {
-                continue;
-            }
-            PipelineStageRun attempt = rows.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
-                            && aggregate.id().equals(stage.aggregateStageRunId())
-                            && stage.currentAttempt() == aggregate.currentAttempt())
-                    .findFirst()
-                    .orElse(null);
-            if (attempt == null) {
-                store.updateStageAggregate(
-                        run.tenantId(),
-                        aggregate.id(),
-                        PipelineStageStatus.CANCELLED,
-                        null,
-                        null,
-                        resolvedReason,
-                        aggregate.currentAttempt(),
-                        null,
-                        aggregate.execution().lastFailureCode(),
-                        aggregate.execution().outputsJson(),
-                        clock.instant(),
-                        clock.instant());
-            } else if (attempt.status() == PipelineStageStatus.QUEUED
-                    || attempt.status() == PipelineStageStatus.WAITING_APPROVAL) {
-                finishStage(
-                        run,
-                        definition(snapshot, attempt.stageKey()),
-                        attempt,
-                        PipelineStageStatus.CANCELLED,
-                        null,
-                        null,
-                        resolvedReason);
-            } else if (attempt.status() == PipelineStageStatus.RUNNING && attempt.cancelRequestedAt() == null) {
-                store.requestStageCancel(
-                        run.tenantId(), attempt.id(), UUID.randomUUID().toString(), clock.instant());
-            }
+        for (PipelineStageRun aggregate : plan.aggregateUpdates()) {
+            store.updateStageAggregate(
+                    run.tenantId(),
+                    aggregate.id(),
+                    PipelineStageStatus.CANCELLED,
+                    null,
+                    null,
+                    resolvedReason,
+                    aggregate.currentAttempt(),
+                    null,
+                    aggregate.execution().lastFailureCode(),
+                    aggregate.execution().outputsJson(),
+                    clock.instant(),
+                    clock.instant());
+        }
+        for (PipelineStageRun attempt : plan.finishQueuedAttempts()) {
+            finishStage(
+                    run,
+                    definition(snapshot, attempt.stageKey()),
+                    attempt,
+                    PipelineStageStatus.CANCELLED,
+                    null,
+                    null,
+                    resolvedReason);
+        }
+        for (PipelineStageRun attempt : plan.cancelRunningAttempts()) {
+            store.requestStageCancel(
+                    run.tenantId(), attempt.id(), UUID.randomUUID().toString(), clock.instant());
         }
         cancellations.dispatch(store.findRun(run.tenantId(), run.id()).orElse(run));
         List<PipelineStageRun> after = store.stages(run.tenantId(), run.id());

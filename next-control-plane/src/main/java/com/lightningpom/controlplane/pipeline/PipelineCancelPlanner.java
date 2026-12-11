@@ -1,0 +1,84 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStageRowRole;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Decides what a graph cancellation has to touch, without writing anything.
+ *
+ * <p>Split out of {@link PipelineExecutor}'s cancel path so the question "which rows does a cancel move, and how"
+ * is answered in one place. The executor still owns applying the moves (creating rows, finishing a queued stage,
+ * handing a stop token to the dispatcher) because those go through its collaborators; the planner returns the
+ * four buckets and holds no callback, which is what keeps the cancel path from reaching back into the driver.
+ *
+ * <p>The three moves mirror the rules the executor spelled out: a stage with no row gets a {@code CANCELLED}
+ * row so the timeline accounts for it; a row that never started is finished here (the dispatcher only reaches
+ * RUNNING work); a RUNNING row without a token gets one so the dispatcher can reach it.
+ */
+final class PipelineCancelPlanner {
+
+    private final PipelineGraphScheduler graphScheduler;
+    private final Clock clock;
+
+    PipelineCancelPlanner(PipelineGraphScheduler graphScheduler, Clock clock) {
+        this.graphScheduler = graphScheduler;
+        this.clock = clock;
+    }
+
+    /** The bucketed moves for one cancel pass; {@code reason} is already resolved for the run. */
+    CancelPlan plan(PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> rows, String reason) {
+        List<PipelineStageRun> createRows = new ArrayList<>();
+        for (PipelineStageSnapshot definition : snapshot.stages()) {
+            if (rows.stream()
+                    .noneMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                            && stage.stageKey().equals(definition.stageKey()))) {
+                createRows.add(graphScheduler.graphAggregate(
+                        run, definition, PipelineStageStatus.CANCELLED, null, null, reason, clock.instant()));
+            }
+        }
+
+        List<PipelineStageRun> aggregateUpdates = new ArrayList<>();
+        List<PipelineStageRun> finishQueuedAttempts = new ArrayList<>();
+        List<PipelineStageRun> cancelRunningAttempts = new ArrayList<>();
+        for (PipelineStageRun aggregate : rows) {
+            if (aggregate.rowRole() != PipelineStageRowRole.AGGREGATE || aggregate.isTerminal()) {
+                continue;
+            }
+            boolean hasInstances = rows.stream()
+                    .anyMatch(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
+                            && aggregate.id().equals(stage.execution().parentStageRunId()));
+            if (hasInstances) {
+                continue;
+            }
+            PipelineStageRun attempt = rows.stream()
+                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
+                            && aggregate.id().equals(stage.aggregateStageRunId())
+                            && stage.currentAttempt() == aggregate.currentAttempt())
+                    .findFirst()
+                    .orElse(null);
+            if (attempt == null) {
+                aggregateUpdates.add(aggregate);
+            } else if (attempt.status() == PipelineStageStatus.QUEUED
+                    || attempt.status() == PipelineStageStatus.WAITING_APPROVAL) {
+                finishQueuedAttempts.add(attempt);
+            } else if (attempt.status() == PipelineStageStatus.RUNNING && attempt.cancelRequestedAt() == null) {
+                cancelRunningAttempts.add(attempt);
+            }
+        }
+        return new CancelPlan(createRows, aggregateUpdates, finishQueuedAttempts, cancelRunningAttempts);
+    }
+
+    /** Buckets of work: rows to create, aggregate rows to move, attempts to finish, attempts to stop. */
+    record CancelPlan(
+            List<PipelineStageRun> createRows,
+            List<PipelineStageRun> aggregateUpdates,
+            List<PipelineStageRun> finishQueuedAttempts,
+            List<PipelineStageRun> cancelRunningAttempts) {}
+}

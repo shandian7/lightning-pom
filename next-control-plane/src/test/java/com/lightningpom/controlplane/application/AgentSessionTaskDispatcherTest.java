@@ -1,6 +1,7 @@
 package com.lightningpom.controlplane.application;
 
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -35,6 +36,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class AgentSessionTaskDispatcherTest {
@@ -102,6 +105,109 @@ class AgentSessionTaskDispatcherTest {
                     .untilAsserted(() -> verify(fixture.tasks)
                             .fail(eq(fixture.task.id()), eq("owner-b"), eq(FailureKind.POLICY_UNSUPPORTED), eq(NOW)));
         }
+    }
+
+    /**
+     * The claim budget is a skip, not a queue: with the single permit taken by a blocked dispatch, the next pass
+     * must return without claiming another task. Wrapping in {@code ContextSnapshot} must not change that - the
+     * context half carries no throttle of its own.
+     */
+    @Test
+    void anExhaustedClaimBudgetSkipsTheRoundInsteadOfQueueing() throws Exception {
+        AgentSessionTaskStore tasks = mock(AgentSessionTaskStore.class);
+        AgentSessionRegistry registry = mock(AgentSessionRegistry.class);
+        AgentStore agents = mock(AgentStore.class);
+        WebSocketCommandGateway local = mock(WebSocketCommandGateway.class);
+        ClusteredCommandGateway origin = mock(ClusteredCommandGateway.class);
+        AgentSessionHandler sessions = mock(AgentSessionHandler.class);
+        AgentSessionTaskCipher cipher = new AgentSessionTaskCipher() {
+            @Override
+            public SealedSecret seal(TaskMetadata metadata, String plaintext) {
+                return new SealedSecret("v1:" + plaintext, 1);
+            }
+
+            @Override
+            public String open(TaskMetadata metadata, SealedSecret sealed) {
+                return sealed.ciphertext().substring(3);
+            }
+        };
+        AgentRecord agent =
+                new AgentRecord(AgentId.random(), TenantId.STANDALONE, "remote", "key", "1.0.0", NOW, NOW, null);
+        Task first = dispatchedTask(cipher, agent, UUID.randomUUID());
+        Task second = dispatchedTask(cipher, agent, UUID.randomUUID());
+
+        when(tasks.dueForOwner("owner-b", NOW, 8)).thenReturn(List.of(first));
+        when(tasks.dueForOwner("owner-b", NOW.plusSeconds(1), 8)).thenReturn(List.of(second));
+        when(tasks.claim(eq(first.id()), eq("owner-b"), any(), any())).thenReturn(true);
+        when(registry.findActive(agent.tenant(), agent.id(), NOW))
+                .thenReturn(Optional.of(new Route(
+                        agent.tenant(),
+                        agent.id(),
+                        "session-1",
+                        "owner-b",
+                        1,
+                        0,
+                        SessionState.ACTIVE,
+                        NOW.plusSeconds(60))));
+        when(agents.findById(agent.tenant(), agent.id())).thenReturn(Optional.of(agent));
+        CountDownLatch enteredDispatch = new CountDownLatch(1);
+        CountDownLatch releaseDispatch = new CountDownLatch(1);
+        when(local.dispatch(eq(agent), any())).thenAnswer(invocation -> {
+            enteredDispatch.countDown();
+            releaseDispatch.await(5, TimeUnit.SECONDS);
+            return new CommandResult(
+                    "c-1", 0, CommandResult.EMPTY_SHA256, 0, CommandResult.EMPTY_SHA256, 0, false, false, false);
+        });
+
+        AgentSessionTaskDispatcher dispatcher = new AgentSessionTaskDispatcher(
+                tasks,
+                registry,
+                cipher,
+                agents,
+                sessions,
+                local,
+                origin,
+                Clock.fixed(NOW, Clock.systemUTC().getZone()),
+                "owner-b",
+                8,
+                1,
+                30_000,
+                86_400_000);
+        try {
+            dispatcher.tick(NOW);
+            assertTrue(enteredDispatch.await(5, TimeUnit.SECONDS));
+            dispatcher.tick(NOW.plusSeconds(1));
+            verify(tasks, never()).claim(eq(second.id()), any(), any(), any());
+        } finally {
+            releaseDispatch.countDown();
+            dispatcher.close();
+        }
+    }
+
+    private static Task dispatchedTask(AgentSessionTaskCipher cipher, AgentRecord agent, UUID id) {
+        TaskMetadata metadata = new TaskMetadata(id, agent.tenant(), agent.id(), Type.DISPATCH, "session-1", 1);
+        SealedSecret payload = cipher.seal(
+                metadata,
+                "{\"commandId\":\"c-1\",\"argv\":[\"true\"],"
+                        + "\"workingDirectory\":null,\"timeoutMillis\":5000,\"environment\":{}}");
+        return new Task(
+                id,
+                agent.tenant(),
+                agent.id(),
+                Type.DISPATCH,
+                "owner-a",
+                "owner-b",
+                "session-1",
+                1,
+                State.PENDING,
+                100,
+                payload,
+                null,
+                null,
+                NOW,
+                NOW,
+                null,
+                null);
     }
 
     private static final class Fixture implements AutoCloseable {

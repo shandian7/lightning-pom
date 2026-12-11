@@ -1,0 +1,121 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
+import com.lightningpom.core.pipeline.PipelineJson;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineStageSnapshot;
+import com.lightningpom.core.pipeline.PipelineStageStatus;
+import com.lightningpom.core.pipeline.PipelineTargetKind;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Builds and reads the stage rows a run is made of: the graph walk behind dependency checks, the definition
+ * lookup for one row, and the {@code QUEUED} row a freshly created stage starts from.
+ *
+ * <p>Extracted from {@link PipelineExecutor} so the row shape - thirty-odd constructor arguments included - lives
+ * next to the snapshot it comes from rather than between the driver loop and its converge logic.
+ */
+final class PipelineStageRows {
+
+    private final Clock clock;
+
+    PipelineStageRows(Clock clock) {
+        this.clock = clock;
+    }
+
+    /** Every stage key the given stage transitively depends on, walking the definition snapshot's DAG. */
+    Set<String> ancestorKeys(PipelineDefinitionSnapshot snapshot, String stageKey) {
+        Map<String, PipelineStageSnapshot> byKey = new HashMap<>();
+        snapshot.stages().forEach(stage -> byKey.put(stage.stageKey(), stage));
+        Set<String> ancestors = new HashSet<>();
+        ArrayDeque<String> pending = new ArrayDeque<>();
+        PipelineStageSnapshot stage = byKey.get(stageKey);
+        if (stage != null) {
+            stage.dependsOn().forEach(dependency -> pending.add(dependency.stageKey()));
+        }
+        while (!pending.isEmpty()) {
+            String key = pending.remove();
+            if (!ancestors.add(key)) {
+                continue;
+            }
+            PipelineStageSnapshot upstream = byKey.get(key);
+            if (upstream != null) {
+                upstream.dependsOn().forEach(dependency -> pending.add(dependency.stageKey()));
+            }
+        }
+        return ancestors;
+    }
+
+    /** The configured definition matching a persisted stage row, or null when the snapshot no longer has it. */
+    PipelineStageSnapshot definition(PipelineRun run, PipelineStageRun stage) {
+        return PipelinePayloads.definitionSnapshot(run).stages().stream()
+                .filter(definition -> definition.stageKey().equals(stage.stageKey()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    PipelineStageRun stage(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            String resolvedJson,
+            PipelineTargetKind targetKind,
+            UUID targetId) {
+        return stage(run, definition, resolvedJson, targetKind, targetId, "");
+    }
+
+    PipelineStageRun stage(
+            PipelineRun run,
+            PipelineStageSnapshot definition,
+            String resolvedJson,
+            PipelineTargetKind targetKind,
+            UUID targetId,
+            String targetKey) {
+        Instant now = clock.instant();
+        return new PipelineStageRun(
+                UUID.randomUUID(),
+                run.tenantId(),
+                run.id(),
+                null,
+                definition.stageKey(),
+                1,
+                targetKey,
+                targetKind,
+                targetId,
+                PipelineStageStatus.QUEUED,
+                definition.configVersion(),
+                PipelineJson.writeConfig(definition.config()),
+                resolvedJson,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1,
+                0,
+                0,
+                false,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now);
+    }
+}

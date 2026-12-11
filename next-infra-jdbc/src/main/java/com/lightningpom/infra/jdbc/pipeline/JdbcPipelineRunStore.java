@@ -32,7 +32,8 @@ import org.springframework.jdbc.core.RowMapper;
  * timeout requests, and the retry-request log a retried stage reads back.
  *
  * <p>Split out of {@link JdbcPipelineStore}; every statement is verbatim from there. The shared
- * {@code RUN_COLUMNS} list stays on the facade because the chain store composes its join projection with it.
+ * {@code RUN_COLUMNS} list lives with {@link JdbcPipelineRows}, which the chain store composes its join
+ * projection from as well.
  */
 final class JdbcPipelineRunStore {
 
@@ -52,13 +53,13 @@ final class JdbcPipelineRunStore {
     }
 
     private static final int MAX_ACTIVE_SLOTS = 100;
-    private static final String INSERT_RUN = "INSERT INTO pipeline_run (" + JdbcPipelineStore.RUN_COLUMNS + ")"
-            + " VALUES (" + JdbcPipelineSql.placeholders(JdbcPipelineStore.RUN_COLUMNS.split(",").length) + ")";
+    private static final String INSERT_RUN = "INSERT INTO pipeline_run (" + JdbcPipelineRows.RUN_COLUMNS + ")"
+            + " VALUES (" + JdbcPipelineSql.placeholders(JdbcPipelineRows.RUN_COLUMNS.split(",").length) + ")";
     private static final String SELECT_QUEUED_RUNS =
-            "SELECT " + JdbcPipelineStore.RUN_COLUMNS + " FROM pipeline_run WHERE definition_format_version = 2"
+            "SELECT " + JdbcPipelineRows.RUN_COLUMNS + " FROM pipeline_run WHERE definition_format_version = 2"
                     + " AND status = 'QUEUED' AND queue_state IN ('WAITING','ADMITTED','EXPIRED')"
                     + " ORDER BY priority, queued_at_epoch_millis, created_at_epoch_millis, id LIMIT ?";
-    private static final String SELECT_ACTIVE_RUNS = "SELECT " + JdbcPipelineStore.RUN_COLUMNS
+    private static final String SELECT_ACTIVE_RUNS = "SELECT " + JdbcPipelineRows.RUN_COLUMNS
             + " FROM pipeline_run WHERE status IN ('QUEUED', 'RUNNING', 'PAUSED', 'CANCELLING')"
             + " AND (created_at_epoch_millis > ? OR (created_at_epoch_millis = ? AND id > ?))"
             + " ORDER BY created_at_epoch_millis, id LIMIT ?";
@@ -153,18 +154,18 @@ final class JdbcPipelineRunStore {
     private static final String INCREMENT_RERUN_RUN_NO =
             "UPDATE pipeline_definition SET next_run_no = ? WHERE tenant_id = ? AND id = ? AND enabled = ?";
     private static final String SELECT_RUN_GLOBAL =
-            "SELECT " + JdbcPipelineStore.RUN_COLUMNS + " FROM pipeline_run WHERE id = ?";
+            "SELECT " + JdbcPipelineRows.RUN_COLUMNS + " FROM pipeline_run WHERE id = ?";
     private static final String SELECT_RUN_SLOT_INPUT =
             "SELECT definition_format_version, concurrency_key FROM pipeline_run WHERE tenant_id = ? AND id = ?";
     private static final String SELECT_RUN_BY_ID_WITH_STAGES =
-            "SELECT " + JdbcPipelineStore.RUN_COLUMNS + " FROM pipeline_run r WHERE r.tenant_id = ? AND EXISTS ("
+            "SELECT " + JdbcPipelineRows.RUN_COLUMNS + " FROM pipeline_run r WHERE r.tenant_id = ? AND EXISTS ("
                     + " SELECT 1 FROM pipeline_stage_run s WHERE s.tenant_id = r.tenant_id AND s.run_id = r.id"
                     + " AND s.status IN ('RUNNING', 'ABNORMAL', 'FAILED') AND s.cancel_requested_at_epoch_millis IS NOT NULL"
                     + " AND (s.status != 'FAILED' OR s.error_code = 'TIMEOUT')"
                     + " AND s.cancel_ack_at_epoch_millis IS NULL"
                     + " AND (s.runner_id = ? OR s.target_id = ?))";
     private static final String SELECT_RUNS_WITH_STAGES =
-            "SELECT " + JdbcPipelineStore.RUN_COLUMNS + " FROM pipeline_run r WHERE EXISTS ("
+            "SELECT " + JdbcPipelineRows.RUN_COLUMNS + " FROM pipeline_run r WHERE EXISTS ("
                     + " SELECT 1 FROM pipeline_stage_run s WHERE s.tenant_id = r.tenant_id AND s.run_id = r.id"
                     + " AND s.status IN ('RUNNING', 'ABNORMAL', 'FAILED') AND s.cancel_requested_at_epoch_millis IS NOT NULL"
                     + " AND (s.status != 'FAILED' OR s.error_code = 'TIMEOUT')"
@@ -190,7 +191,7 @@ final class JdbcPipelineRunStore {
     public Optional<PipelineRun> findRun(UUID tenantId, UUID runId) {
         return jdbc
                 .query(
-                        "SELECT " + JdbcPipelineStore.RUN_COLUMNS + " FROM pipeline_run WHERE tenant_id = ? AND id = ?",
+                        "SELECT " + JdbcPipelineRows.RUN_COLUMNS + " FROM pipeline_run WHERE tenant_id = ? AND id = ?",
                         RUN_MAPPER,
                         tenantId.toString(),
                         runId.toString())
@@ -201,7 +202,7 @@ final class JdbcPipelineRunStore {
     public Optional<PipelineRun> findRunByIdempotency(UUID tenantId, UUID definitionId, String idempotencyKey) {
         return jdbc
                 .query(
-                        "SELECT " + JdbcPipelineStore.RUN_COLUMNS
+                        "SELECT " + JdbcPipelineRows.RUN_COLUMNS
                                 + " FROM pipeline_run WHERE tenant_id = ? AND definition_id = ?"
                                 + " AND idempotency_key = ?",
                         RUN_MAPPER,
@@ -215,7 +216,7 @@ final class JdbcPipelineRunStore {
     public Optional<PipelineRun> activeRun(UUID tenantId, UUID definitionId) {
         return jdbc
                 .query(
-                        "SELECT " + JdbcPipelineStore.RUN_COLUMNS
+                        "SELECT " + JdbcPipelineRows.RUN_COLUMNS
                                 + " FROM pipeline_run WHERE tenant_id = ? AND definition_id = ?"
                                 + " AND status IN ('QUEUED', 'RUNNING', 'PAUSED', 'CANCELLING') ORDER BY created_at_epoch_millis LIMIT 1",
                         RUN_MAPPER,
@@ -297,7 +298,7 @@ final class JdbcPipelineRunStore {
         }
         predicate += " ORDER BY run_no DESC LIMIT ?";
         args.add(limit);
-        String sql = "SELECT " + JdbcPipelineStore.RUN_COLUMNS + predicate;
+        String sql = "SELECT " + JdbcPipelineRows.RUN_COLUMNS + predicate;
         List<PipelineRun> rows = jdbc.query(sql, RUN_MAPPER, args.toArray());
         long next = rows.isEmpty()
                 ? (beforeRunNo == null ? 0 : beforeRunNo)
@@ -331,7 +332,7 @@ final class JdbcPipelineRunStore {
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(page.size());
         pageArgs.add(page.offset());
-        String pageSql = "SELECT " + JdbcPipelineStore.RUN_COLUMNS + predicate
+        String pageSql = "SELECT " + JdbcPipelineRows.RUN_COLUMNS + predicate
                 + " ORDER BY created_at_epoch_millis DESC, id DESC LIMIT ? OFFSET ?";
         List<PipelineRun> rows = jdbc.query(pageSql, RUN_MAPPER, pageArgs.toArray());
         int count = total == null ? 0 : total;

@@ -323,4 +323,14 @@ final class JdbcPipelineRows {
         long value = row.getLong(column);
         return row.wasNull() ? null : Instant.ofEpochMilli(value);
     }
+
+    static final String RUN_COLUMNS =
+            "tenant_id, id, definition_id, definition_version, definition_snapshot_json, run_no, status,"
+                    + " trigger_source, triggered_by, idempotency_key, rerun_of, cancel_requested_at_epoch_millis,"
+                    + " cancel_deadline_at_epoch_millis, started_at_epoch_millis, ended_at_epoch_millis, error_code,"
+                    + " error_message, lease_owner_instance_id, lease_expires_at_epoch_millis, heartbeat_at_epoch_millis,"
+                    + " fencing_token, created_at_epoch_millis, updated_at_epoch_millis, parent_run_id, root_run_id,"
+                    + " parent_stage_run_id, call_depth, chain_depth, chain_trigger_id, parameters_json, outputs_json,"
+                    + " concurrency_key, queue_state, priority, queued_at_epoch_millis, queue_expires_at_epoch_millis,"
+                    + " chain_enqueued_at_epoch_millis, definition_revision, definition_format_version, execution_mode";
 }

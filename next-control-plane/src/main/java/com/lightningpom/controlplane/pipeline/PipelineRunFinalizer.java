@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,7 +33,7 @@ final class PipelineRunFinalizer {
 
     private final PipelineStore store;
     private final UnitOfWork unitOfWork;
-    private final PipelineAdmissionStore admission;
+    private final Supplier<PipelineAdmissionStore> admission;
     private final PipelineStagePlanner planner;
     private final PipelineChainOutbox chainOutbox;
     private final PipelineMetrics metrics;
@@ -42,7 +43,7 @@ final class PipelineRunFinalizer {
     PipelineRunFinalizer(
             PipelineStore store,
             UnitOfWork unitOfWork,
-            PipelineAdmissionStore admission,
+            Supplier<PipelineAdmissionStore> admission,
             PipelineStagePlanner planner,
             PipelineChainOutbox chainOutbox,
             PipelineMetrics metrics,
@@ -70,14 +71,15 @@ final class PipelineRunFinalizer {
                 store.setRunOutputs(run.tenantId(), run.id(), aggregateRunOutputs(run), now);
             }
             boolean updated = store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, code, message, now);
-            if (updated && admission != null) {
-                PipelineQueueItem item = admission
+            PipelineAdmissionStore admissionStore = admission.get();
+            if (updated && admissionStore != null) {
+                PipelineQueueItem item = admissionStore
                         .findQueueItemForSubject(run.tenantId(), PipelineQueueItem.SubjectType.RUN, run.id())
                         .orElse(null);
-                if (item != null && admission.cancelQueueItem(run.tenantId(), item.id(), now)) {
+                if (item != null && admissionStore.cancelQueueItem(run.tenantId(), item.id(), now)) {
                     planner.auditQueue(run, item, "pipeline.queue.cancel", code, now);
                 }
-                admission.releaseResourceLocksForRun(run.tenantId(), run.id(), now);
+                admissionStore.releaseResourceLocksForRun(run.tenantId(), run.id(), now);
             }
             if (updated && chainOutbox != null) {
                 chainOutbox.enqueue(run.tenantId(), run.id(), now);
@@ -86,8 +88,9 @@ final class PipelineRunFinalizer {
         });
         if (finished) {
             metrics.runFinished(status, run.triggerSource());
-            if (admission != null) {
-                metrics.queueDepth(run.tenantId(), admission.countWaitingQueueItems(run.tenantId()));
+            PipelineAdmissionStore admissionStore = admission.get();
+            if (admissionStore != null) {
+                metrics.queueDepth(run.tenantId(), admissionStore.countWaitingQueueItems(run.tenantId()));
                 recordConcurrency(run);
             }
         }

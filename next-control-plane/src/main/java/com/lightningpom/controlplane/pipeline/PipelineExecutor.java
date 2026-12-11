@@ -25,7 +25,6 @@ import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageExecution;
-import com.lightningpom.core.pipeline.PipelineStageKind;
 import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
@@ -44,7 +43,6 @@ import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
 import com.lightningpom.core.usecase.StartBuildRunUseCase;
-import com.lightningpom.protocol.BuildLogStream;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -92,6 +90,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private final PipelineRunFinalizer finalizer;
     private final PipelineCancelPlanner cancelPlanner;
     private final PipelineStageLauncher launcher;
+    private final PipelineStageFinisher finisher;
     private final PipelineLogSink logs;
     private final PipelineMetrics metrics;
     private final PipelineCancellationDispatcher cancellations;
@@ -698,10 +697,12 @@ public class PipelineExecutor implements ApplicationRunner {
                 });
         this.verdict = new PipelineRunVerdictService(store);
         this.finalizer = new PipelineRunFinalizer(
-                store, unitOfWork, admission, planner, chainOutbox, metrics, clock, graphScheduler);
+                store, unitOfWork, () -> admission, planner, chainOutbox, metrics, clock, graphScheduler);
         this.cancelPlanner = new PipelineCancelPlanner(graphScheduler, clock);
         this.launcher = new PipelineStageLauncher(
                 store, unitOfWork, clock, validator, rows, stageDispatcher, this::resolve, this::driveRun);
+        this.finisher = new PipelineStageFinisher(
+                store, unitOfWork, () -> admission, planner, metrics, logs, clock, graphScheduler, this::driveRun);
     }
 
     @Override
@@ -1080,94 +1081,7 @@ public class PipelineExecutor implements ApplicationRunner {
             String code,
             String message,
             String reason) {
-        if (stage.isTerminal()) {
-            return true;
-        }
-        Instant now = clock.instant();
-        boolean graphAttempt =
-                run.execution().definitionFormatVersion() == 2 && stage.rowRole() == PipelineStageRowRole.ATTEMPT;
-        String outputsJson = graphAttempt && status == PipelineStageStatus.SUCCEEDED
-                ? graphScheduler.evaluateGraphOutputs(run, definition, stage)
-                : stage.execution().outputsJson();
-        if (graphAttempt && status == PipelineStageStatus.SUCCEEDED && outputsJson == null) {
-            status = PipelineStageStatus.FAILED;
-            code = "OUTPUT_INVALID";
-            message = "stage output validation failed";
-        }
-        boolean retry = graphAttempt && graphScheduler.shouldRetryGraph(run, definition, stage, status, code);
-        Instant nextRetryAt = retry ? now.plus(graphScheduler.retryDelay(definition, stage.currentAttempt())) : null;
-        PipelineStageStatus finalStatus = status;
-        String finalCode = code;
-        String finalMessage = message;
-        boolean written = unitOfWork.run(() -> {
-            boolean finished = store.finishStage(
-                    run.tenantId(),
-                    run.id(),
-                    stage.id(),
-                    run.fencingToken(),
-                    finalStatus,
-                    finalCode,
-                    finalMessage,
-                    reason,
-                    now);
-            if (!finished) {
-                return false;
-            }
-            if (admission != null) {
-                PipelineQueueItem item = admission
-                        .findQueueItemForSubject(stage.tenantId(), PipelineQueueItem.SubjectType.STAGE, stage.id())
-                        .orElse(null);
-                if (item != null && admission.cancelQueueItem(stage.tenantId(), item.id(), now)) {
-                    planner.auditQueue(run, item, "pipeline.queue.cancel", reason, now);
-                }
-                String lockKey = stage.execution().concurrencyKey() == null
-                                || stage.execution().concurrencyKey().isBlank()
-                        ? "stage:" + stage.stageKey()
-                        : stage.execution().concurrencyKey();
-                admission.releaseResourceLock(stage.tenantId(), lockKey, stage.id(), now);
-            }
-            if (graphAttempt) {
-                store.setStageOutputs(run.tenantId(), stage.id(), outputsJson, now);
-                if (stage.aggregateStageRunId() != null) {
-                    store.updateStageAggregate(
-                            run.tenantId(),
-                            stage.aggregateStageRunId(),
-                            retry ? PipelineStageStatus.QUEUED : finalStatus,
-                            retry ? null : finalCode,
-                            retry ? null : finalMessage,
-                            retry ? null : reason,
-                            stage.currentAttempt(),
-                            nextRetryAt,
-                            retry ? finalCode : stage.execution().lastFailureCode(),
-                            outputsJson,
-                            retry ? null : now,
-                            now);
-                }
-            }
-            return true;
-        });
-        if (written) {
-            if (definition.kind() == PipelineStageKind.APPROVAL && stage.startedAt() != null) {
-                metrics.approvalWaited(Duration.between(stage.startedAt(), now));
-            }
-            if (retry) {
-                metrics.retry(definition.kind(), "SCHEDULED");
-            }
-            if (admission != null) {
-                metrics.queueDepth(run.tenantId(), admission.countWaitingQueueItems(run.tenantId()));
-                metrics.concurrencyInUse("GLOBAL", store.countAllActiveStages());
-            }
-            logs.write(
-                    run,
-                    stage,
-                    BuildLogStream.STDOUT,
-                    "stage=" + status + " reason=" + reason + " errorCode=" + code + "\n");
-            if (stage.startedAt() != null) {
-                metrics.stageFinished(definition.kind(), status, Duration.between(stage.startedAt(), now));
-            }
-            driveRun(run);
-        }
-        return written;
+        return finisher.finishStage(run, definition, stage, status, code, message, reason);
     }
 
     private Map<String, Object> readJsonMap(String json) {

@@ -710,18 +710,7 @@ export function KnowledgeCard(props: { report: Reporter }) {
           <Form.Item label={t('kb.import.selected')}>
             <button
               type="button"
-              className="lp-kb-dropzone"
-              style={{
-                border: `1px dashed ${dragActive ? 'var(--lp-accent)' : 'var(--lp-border)'}`,
-                borderRadius: 8,
-                padding: 20,
-                textAlign: 'center',
-                cursor: 'pointer',
-                background: dragActive ? 'var(--lp-accent-soft)' : undefined,
-                font: 'inherit',
-                color: 'inherit',
-                width: '100%',
-              }}
+              className={`lp-kb-dropzone${dragActive ? ' lp-kb-dropzone--active' : ''}`}
               onClick={() => fileInputRef.current?.click()}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -736,7 +725,7 @@ export function KnowledgeCard(props: { report: Reporter }) {
               onDragLeave={() => setDragActive(false)}
               onDrop={onDrop}
             >
-              <InboxOutlined style={{ fontSize: 28, color: 'var(--lp-accent)' }} />
+              <InboxOutlined className="lp-kb-dropzone-icon" />
               <div>{t('kb.import.dropzone')}</div>
               <Typography.Text type="secondary">{t('kb.import.support')}</Typography.Text>
             </button>
@@ -757,7 +746,7 @@ export function KnowledgeCard(props: { report: Reporter }) {
               <Typography.Text type="secondary">{t('kb.import.reading')}</Typography.Text>
             ) : null}
             {file ? (
-              <Space style={{ marginTop: 8 }}>
+              <Space className="lp-kb-file-row">
                 <Tag>{`${file.name} · ${(file.size / 1024).toFixed(1)} KiB`}</Tag>
                 <Button
                   size="small"
@@ -826,7 +815,7 @@ export function KnowledgeCard(props: { report: Reporter }) {
               {t('kb.import.chunkEstimate', { count: estimatedChunks })}
             </Typography.Text>
           </Space>
-          <div style={{ marginTop: 12 }}>
+          <div className="lp-kb-submit">
             <Button
               type="primary"
               htmlType="submit"

@@ -22,8 +22,6 @@ import com.lightningpom.core.pipeline.PipelineDefinitionSnapshot;
 import com.lightningpom.core.pipeline.PipelineExecutionMode;
 import com.lightningpom.core.pipeline.PipelineFeatures;
 import com.lightningpom.core.pipeline.PipelineJson;
-import com.lightningpom.core.pipeline.PipelineNotificationDelivery;
-import com.lightningpom.core.pipeline.PipelineNotificationStatus;
 import com.lightningpom.core.pipeline.PipelineParameter;
 import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineRun;
@@ -93,6 +91,8 @@ public class PipelineExecutor implements ApplicationRunner {
     private final Clock clock;
     private final PipelineLeaseManager leases;
     private final PipelineStageRows rows;
+    private final PipelineRunVerdictService verdict;
+    private final PipelineRunFinalizer finalizer;
     private final PipelineLogSink logs;
     private final PipelineMetrics metrics;
     private final PipelineCancellationDispatcher cancellations;
@@ -697,6 +697,9 @@ public class PipelineExecutor implements ApplicationRunner {
                         return PipelineExecutor.this.queueMaxDepth;
                     }
                 });
+        this.verdict = new PipelineRunVerdictService(store);
+        this.finalizer = new PipelineRunFinalizer(
+                store, unitOfWork, admission, planner, chainOutbox, metrics, clock, graphScheduler);
     }
 
     @Override
@@ -847,7 +850,7 @@ public class PipelineExecutor implements ApplicationRunner {
             metrics.queueWaited(Duration.between(run.createdAt(), now));
             if (admission != null) {
                 metrics.queueDepth(run.tenantId(), admission.countWaitingQueueItems(run.tenantId()));
-                recordRunConcurrency(run);
+                finalizer.recordConcurrency(run);
             }
             run = store.findRun(run.tenantId(), run.id()).orElseThrow();
         }
@@ -1299,43 +1302,8 @@ public class PipelineExecutor implements ApplicationRunner {
     }
 
     private void finishRunSummary(PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stages) {
-        PipelineRunStatus status = PipelineState.summarize(stages, false);
-        String errorCode = null;
-        String errorMessage = null;
-        if (snapshot.deliveryFailureAffectsRun()
-                && (status == PipelineRunStatus.SUCCEEDED || status == PipelineRunStatus.PARTIAL)) {
-            for (PipelineStageRun stage : stages) {
-                PipelineStageSnapshot definition = snapshot.stages().stream()
-                        .filter(item -> item.stageKey().equals(stage.stageKey()))
-                        .findFirst()
-                        .orElse(null);
-                PipelineStageRun executionStage = stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                        ? store.stages(run.tenantId(), run.id()).stream()
-                                .filter(item -> item.rowRole() == PipelineStageRowRole.ATTEMPT
-                                        && stage.id().equals(item.aggregateStageRunId())
-                                        && item.currentAttempt() == stage.currentAttempt())
-                                .findFirst()
-                                .orElse(stage)
-                        : stage;
-                if (definition == null
-                        || definition.kind() != PipelineStageKind.NOTIFY
-                        || executionStage.notificationDeliveryId() == null) {
-                    continue;
-                }
-                PipelineNotificationDelivery delivery = store.notification(
-                                run.tenantId(), executionStage.notificationDeliveryId())
-                        .orElse(null);
-                if (delivery != null && delivery.status() == PipelineNotificationStatus.DEAD) {
-                    status = PipelineRunStatus.FAILED;
-                    errorCode = "NOTIFY_DELIVERY_TIMEOUT".equals(delivery.lastError())
-                            ? "NOTIFY_DELIVERY_TIMEOUT"
-                            : "NOTIFY_DELIVERY_DEAD";
-                    errorMessage = delivery.lastError();
-                    break;
-                }
-            }
-        }
-        finishRun(run, status, errorCode, errorMessage);
+        PipelineRunVerdictService.Verdict result = verdict.summarize(run, snapshot, stages);
+        finishRun(run, result.status(), result.errorCode(), result.errorMessage());
     }
 
     /**
@@ -1539,63 +1507,7 @@ public class PipelineExecutor implements ApplicationRunner {
     }
 
     private void finishRun(PipelineRun run, PipelineRunStatus status, String code, String message) {
-        if (!PipelineState.canRunTransition(run.status(), status)) {
-            return;
-        }
-        Instant now = clock.instant();
-        boolean finished = unitOfWork.run(() -> {
-            if (run.execution().definitionFormatVersion() == 2) {
-                store.setRunOutputs(run.tenantId(), run.id(), aggregateRunOutputs(run), now);
-            }
-            boolean updated = store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, code, message, now);
-            if (updated && admission != null) {
-                PipelineQueueItem item = admission
-                        .findQueueItemForSubject(run.tenantId(), PipelineQueueItem.SubjectType.RUN, run.id())
-                        .orElse(null);
-                if (item != null && admission.cancelQueueItem(run.tenantId(), item.id(), now)) {
-                    planner.auditQueue(run, item, "pipeline.queue.cancel", code, now);
-                }
-                admission.releaseResourceLocksForRun(run.tenantId(), run.id(), now);
-            }
-            if (updated && chainOutbox != null) {
-                chainOutbox.enqueue(run.tenantId(), run.id(), now);
-            }
-            return updated;
-        });
-        if (finished) {
-            metrics.runFinished(status, run.triggerSource());
-            if (admission != null) {
-                metrics.queueDepth(run.tenantId(), admission.countWaitingQueueItems(run.tenantId()));
-                recordRunConcurrency(run);
-            }
-        }
-    }
-
-    private void recordRunConcurrency(PipelineRun run) {
-        metrics.concurrencyInUse("GLOBAL", store.countAllActiveRuns());
-        metrics.concurrencyInUse("TENANT:" + run.tenantId(), store.countActiveRuns(run.tenantId()));
-        metrics.concurrencyInUse(
-                "DEFINITION:" + run.definitionId(),
-                store.countActiveRunsByDefinition(run.tenantId(), run.definitionId()));
-    }
-
-    private String aggregateRunOutputs(PipelineRun run) {
-        Map<String, Object> outputs = new LinkedHashMap<>();
-        for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
-            if (stage.rowRole() != PipelineStageRowRole.AGGREGATE
-                    || stage.execution().parentStageRunId() != null) {
-                continue;
-            }
-            for (Map.Entry<String, Object> output : graphScheduler
-                    .graphOutputs(List.of(stage))
-                    .get(stage.stageKey())
-                    .entrySet()) {
-                if (outputs.putIfAbsent(output.getKey(), output.getValue()) != null) {
-                    LOG.warn("pipeline run {} has duplicate output name {}", run.id(), output.getKey());
-                }
-            }
-        }
-        return PipelinePayloads.writeRunOutputs(outputs);
+        finalizer.finish(run, status, code, message);
     }
 
     private String writeJson(Object value) {

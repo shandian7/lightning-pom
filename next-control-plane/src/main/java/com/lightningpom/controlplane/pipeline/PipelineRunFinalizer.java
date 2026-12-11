@@ -1,0 +1,122 @@
+package com.lightningpom.controlplane.pipeline;
+
+import com.lightningpom.core.pipeline.PipelineAdmissionStore;
+import com.lightningpom.core.pipeline.PipelineQueueItem;
+import com.lightningpom.core.pipeline.PipelineRun;
+import com.lightningpom.core.pipeline.PipelineRunStatus;
+import com.lightningpom.core.pipeline.PipelineStageRowRole;
+import com.lightningpom.core.pipeline.PipelineStageRun;
+import com.lightningpom.core.pipeline.PipelineState;
+import com.lightningpom.core.pipeline.PipelineStore;
+import com.lightningpom.core.port.UnitOfWork;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Brings a run to its terminal row and releases everything the run held: outputs, the admission queue entry,
+ * resource locks and the chain outbox.
+ *
+ * <p>Moved out of {@link PipelineExecutor} so the driver's finish calls read as one decision instead of a
+ * twenty-line transaction. The {@link UnitOfWork} boundary, the order of writes and the metrics recorded after
+ * it are exactly what the executor did; {@code admission}/{@code chainOutbox} stay nullable because a run can be
+ * finished before either is configured.
+ */
+final class PipelineRunFinalizer {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PipelineRunFinalizer.class);
+
+    private final PipelineStore store;
+    private final UnitOfWork unitOfWork;
+    private final PipelineAdmissionStore admission;
+    private final PipelineStagePlanner planner;
+    private final PipelineChainOutbox chainOutbox;
+    private final PipelineMetrics metrics;
+    private final Clock clock;
+    private final PipelineGraphScheduler graphScheduler;
+
+    PipelineRunFinalizer(
+            PipelineStore store,
+            UnitOfWork unitOfWork,
+            PipelineAdmissionStore admission,
+            PipelineStagePlanner planner,
+            PipelineChainOutbox chainOutbox,
+            PipelineMetrics metrics,
+            Clock clock,
+            PipelineGraphScheduler graphScheduler) {
+        this.store = store;
+        this.unitOfWork = unitOfWork;
+        this.admission = admission;
+        this.planner = planner;
+        this.chainOutbox = chainOutbox;
+        this.metrics = metrics;
+        this.clock = clock;
+        this.graphScheduler = graphScheduler;
+    }
+
+    /** Writes the terminal row and releases the run's holds; a spent transition is a no-op. */
+    void finish(PipelineRun run, PipelineRunStatus status, String code, String message) {
+        if (!PipelineState.canRunTransition(run.status(), status)) {
+            LOG.trace("pipeline run {} already left {}, skipping finish as {}", run.id(), run.status(), status);
+            return;
+        }
+        Instant now = clock.instant();
+        boolean finished = unitOfWork.run(() -> {
+            if (run.execution().definitionFormatVersion() == 2) {
+                store.setRunOutputs(run.tenantId(), run.id(), aggregateRunOutputs(run), now);
+            }
+            boolean updated = store.finishRun(run.tenantId(), run.id(), run.fencingToken(), status, code, message, now);
+            if (updated && admission != null) {
+                PipelineQueueItem item = admission
+                        .findQueueItemForSubject(run.tenantId(), PipelineQueueItem.SubjectType.RUN, run.id())
+                        .orElse(null);
+                if (item != null && admission.cancelQueueItem(run.tenantId(), item.id(), now)) {
+                    planner.auditQueue(run, item, "pipeline.queue.cancel", code, now);
+                }
+                admission.releaseResourceLocksForRun(run.tenantId(), run.id(), now);
+            }
+            if (updated && chainOutbox != null) {
+                chainOutbox.enqueue(run.tenantId(), run.id(), now);
+            }
+            return updated;
+        });
+        if (finished) {
+            metrics.runFinished(status, run.triggerSource());
+            if (admission != null) {
+                metrics.queueDepth(run.tenantId(), admission.countWaitingQueueItems(run.tenantId()));
+                recordConcurrency(run);
+            }
+        }
+    }
+
+    void recordConcurrency(PipelineRun run) {
+        metrics.concurrencyInUse("GLOBAL", store.countAllActiveRuns());
+        metrics.concurrencyInUse("TENANT:" + run.tenantId(), store.countActiveRuns(run.tenantId()));
+        metrics.concurrencyInUse(
+                "DEFINITION:" + run.definitionId(),
+                store.countActiveRunsByDefinition(run.tenantId(), run.definitionId()));
+    }
+
+    private String aggregateRunOutputs(PipelineRun run) {
+        Map<String, Object> outputs = new LinkedHashMap<>();
+        for (PipelineStageRun stage : store.stages(run.tenantId(), run.id())) {
+            if (stage.rowRole() != PipelineStageRowRole.AGGREGATE
+                    || stage.execution().parentStageRunId() != null) {
+                continue;
+            }
+            for (Map.Entry<String, Object> output : graphScheduler
+                    .graphOutputs(List.of(stage))
+                    .get(stage.stageKey())
+                    .entrySet()) {
+                if (outputs.putIfAbsent(output.getKey(), output.getValue()) != null) {
+                    LOG.warn("pipeline run {} has duplicate output name {}", run.id(), output.getKey());
+                }
+            }
+        }
+        return PipelinePayloads.writeRunOutputs(outputs);
+    }
+}

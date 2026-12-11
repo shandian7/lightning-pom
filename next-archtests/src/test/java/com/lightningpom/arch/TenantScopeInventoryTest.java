@@ -546,7 +546,7 @@ class TenantScopeInventoryTest {
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
                         + " machine still has to be noticed, and the row it closes is the tenant's own stage");
         out.put(
-                "JdbcPipelineStore.SELECT_DUE_NOTIFICATIONS",
+                "JdbcPipelineArtifactNotificationStore.SELECT_DUE_NOTIFICATIONS",
                 "the notification retry sweep is fleet-wide by design: a delivery nobody sent has to be picked"
                         + " up by whichever instance is awake, and the row it advances is the tenant's own"
                         + " delivery");

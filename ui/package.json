@@ -21,7 +21,7 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "check": "biome check . && node scripts/check-ux-antipatterns.mjs",
+    "check": "biome check . && node scripts/check-ux-antipatterns.mjs && pnpm check:style",
     "check:ux": "node scripts/check-ux-antipatterns.mjs",
     "test:ux-gate": "node --test scripts/check-ux-antipatterns.node-test.mjs",
     "check:style": "node scripts/check-typography-guard.mjs && node scripts/check-inline-style.mjs",

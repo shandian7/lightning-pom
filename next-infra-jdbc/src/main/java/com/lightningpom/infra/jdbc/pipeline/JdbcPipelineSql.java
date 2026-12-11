@@ -29,4 +29,11 @@ final class JdbcPipelineSql {
     static String uuid(UUID value) {
         return value == null ? null : value.toString();
     }
+    /** Caps an error string for a row, matching the wording the console shows. */
+    static String bounded(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= 512 ? value : value.substring(0, 512);
+    }
 }

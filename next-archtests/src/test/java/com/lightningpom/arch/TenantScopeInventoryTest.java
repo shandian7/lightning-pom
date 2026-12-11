@@ -112,6 +112,9 @@ class TenantScopeInventoryTest {
             "the shared pipeline SQL plumbing - vendor read hints, placeholder lists and scalar encodings -"
                     + " composes fragments rather than issuing a statement, so the scan finds no SELECT or write"
                     + " here by design",
+            "JdbcPipelineStore",
+            "the pipeline facade forwards every call to the definitions, run, stage and artifact stores and"
+                    + " issues no statement of its own - those four declare their own reads and writes",
             "JdbcPlatformDatabase",
             "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
                     + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"
@@ -155,7 +158,7 @@ class TenantScopeInventoryTest {
                 "disabling a shared model clears every tenant's default and enablement for that model; the"
                         + " trigger is a platform decision, not a tenant's own request");
         out.put(
-                "JdbcPipelineStore.DELETE_EXPIRED_LOG_CHUNKS",
+                "JdbcPipelineStageStore.DELETE_EXPIRED_LOG_CHUNKS",
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
                         + " retention window is nobody's history any more, and the rows it removes carry the"
                         + " tenant they belonged to");
@@ -542,7 +545,7 @@ class TenantScopeInventoryTest {
                 "the cross-tenant ASYNC replay sweep is fleet-wide by design: every instance must see terminal"
                         + " child runs, while the parent tenant, stage id and claim token fence the row it applies");
         out.put(
-                "JdbcPipelineStore.SELECT_DUE_STAGES",
+                "JdbcPipelineStageStore.SELECT_DUE_STAGES",
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
                         + " machine still has to be noticed, and the row it closes is the tenant's own stage");
         out.put(

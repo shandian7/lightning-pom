@@ -81,6 +81,142 @@ class JdbcKbStoreTest {
     }
 
     @Test
+    void datasetLifecycleIsTenantScopedAndArchiveLeavesTheDefaultSearch(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("kb.db"))) {
+            KbStore store = store(fixture);
+            UUID activeId = UUID.randomUUID();
+            UUID archivedId = UUID.randomUUID();
+            assertTrue(store.createDatasetIfAbsent(
+                    dataset(TenantId.STANDALONE, activeId, "Active", KbDatasetStatus.ACTIVE)));
+            assertTrue(store.createDatasetIfAbsent(
+                    dataset(TenantId.STANDALONE, archivedId, "Archived", KbDatasetStatus.ACTIVE)));
+            store.createDatasetIfAbsent(
+                    dataset(TenantId.STANDALONE, UUID.randomUUID(), "Spare", KbDatasetStatus.ACTIVE));
+
+            assertEquals(3, store.listDatasets(TenantId.STANDALONE, null).size());
+            assertEquals(
+                    3,
+                    store.listDatasets(TenantId.STANDALONE, KbDatasetStatus.ACTIVE)
+                            .size());
+            assertEquals(
+                    0,
+                    store.listDatasets(TenantId.STANDALONE, KbDatasetStatus.ARCHIVED)
+                            .size());
+            assertTrue(store.findDataset(TenantId.STANDALONE, activeId).isPresent());
+            assertTrue(store.findDataset(TenantId.STANDALONE, UUID.randomUUID()).isEmpty());
+            assertTrue(store.listDatasets(new TenantId(UUID.randomUUID()), null).isEmpty());
+
+            assertTrue(store.updateDataset(dataset(TenantId.STANDALONE, activeId, "Renamed", KbDatasetStatus.ACTIVE)));
+            assertFalse(store.updateDataset(
+                    dataset(new TenantId(UUID.randomUUID()), UUID.randomUUID(), "Ghost", KbDatasetStatus.ACTIVE)));
+            assertEquals(
+                    "Renamed",
+                    store.findDataset(TenantId.STANDALONE, activeId)
+                            .orElseThrow()
+                            .name());
+
+            // the idempotent insert must not overwrite the stored row
+            assertFalse(store.createDatasetIfAbsent(
+                    dataset(TenantId.STANDALONE, activeId, "Sneaky", KbDatasetStatus.ACTIVE)));
+            assertEquals(
+                    "Renamed",
+                    store.findDataset(TenantId.STANDALONE, activeId)
+                            .orElseThrow()
+                            .name());
+
+            assertTrue(store.archiveDataset(TenantId.STANDALONE, archivedId, AT));
+            assertFalse(store.archiveDataset(TenantId.STANDALONE, archivedId, AT));
+            assertEquals(
+                    1,
+                    store.listDatasets(TenantId.STANDALONE, KbDatasetStatus.ARCHIVED)
+                            .size());
+            assertEquals(
+                    2,
+                    store.listDatasets(TenantId.STANDALONE, KbDatasetStatus.ACTIVE)
+                            .size());
+
+            KbDocument live = documentIn(activeId, "Live runbook");
+            KbDocument archived = documentIn(archivedId, "Archived runbook");
+            store.createDocument(live, List.of(chunk(live, 0, "Live", "live firewall notes")));
+            store.createDocument(archived, List.of(chunk(archived, 0, "Archived", "archived firewall notes")));
+
+            // an archived dataset drops out of the unfiltered search
+            List<KbHit> text = store.searchText(TenantId.STANDALONE, List.of(), "firewall", 5);
+            assertEquals(1, text.size());
+            assertEquals(live.id(), text.getFirst().chunk().documentId());
+            List<KbHit> vector = store.searchVector(
+                    TenantId.STANDALONE, List.of(), EMBEDDER.embed(TenantId.STANDALONE, "firewall"), 5);
+            assertEquals(1, vector.size());
+            assertEquals(live.id(), vector.getFirst().chunk().documentId());
+        }
+    }
+
+    @Test
+    void chunksComeBackInOrdinalOrderAndDocumentsFilterByDataset(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("kb.db"))) {
+            KbStore store = store(fixture);
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            store.createDatasetIfAbsent(dataset(TenantId.STANDALONE, first, "First", KbDatasetStatus.ACTIVE));
+            store.createDatasetIfAbsent(dataset(TenantId.STANDALONE, second, "Second", KbDatasetStatus.ACTIVE));
+
+            KbDocument left = documentIn(first, "Left");
+            KbDocument right = documentIn(second, "Right");
+            store.createDocument(
+                    left,
+                    List.of(
+                            chunk(left, 2, "Third", "ordered alpha"),
+                            chunk(left, 0, "First", "ordered alpha"),
+                            chunk(left, 1, "Second", "ordered alpha")));
+            store.createDocument(right, List.of(chunk(right, 0, "Right", "ordered beta")));
+
+            assertEquals(
+                    List.of(0, 1, 2),
+                    store.listChunks(TenantId.STANDALONE, left.id()).stream()
+                            .map(KbChunk::ordinal)
+                            .toList());
+            assertEquals(
+                    1,
+                    store.pageDocuments(TenantId.STANDALONE, first, PageRequest.of(1, 20))
+                            .records()
+                            .size());
+            assertEquals(
+                    right.id(),
+                    store.pageDocuments(TenantId.STANDALONE, second, PageRequest.of(1, 20))
+                            .records()
+                            .getFirst()
+                            .id());
+
+            // naming the datasets explicitly widens the candidate set instead of reading the active list
+            assertEquals(
+                    3,
+                    store.searchText(TenantId.STANDALONE, List.of(first), "ordered", 5)
+                            .size());
+            assertEquals(
+                    4,
+                    store.searchText(TenantId.STANDALONE, List.of(first, second), "ordered", 5)
+                            .size());
+        }
+    }
+
+    @Test
+    void postgresDatasetInsertRunsOnTheSameSchema(@TempDir Path dir) {
+        try (SqliteFixture fixture = new SqliteFixture(dir.resolve("kb.db"))) {
+            // the PostgreSQL upsert is plain SQL besides ON CONFLICT, so it must survive the shared schema
+            KbStore store = new JdbcKbStore(
+                    fixture.jdbc(),
+                    new TransactionTemplate(new DataSourceTransactionManager(fixture.dataSource())),
+                    DatabaseVendor.POSTGRESQL);
+            UUID id = UUID.randomUUID();
+            assertTrue(store.createDatasetIfAbsent(dataset(TenantId.STANDALONE, id, "Pg", KbDatasetStatus.ACTIVE)));
+            assertFalse(store.createDatasetIfAbsent(dataset(TenantId.STANDALONE, id, "Again", KbDatasetStatus.ACTIVE)));
+            assertEquals(
+                    "Pg",
+                    store.findDataset(TenantId.STANDALONE, id).orElseThrow().name());
+        }
+    }
+
+    @Test
     void anotherTenantCannotReadTheChunks(@TempDir Path dir) {
         try (SqliteFixture fixture = new SqliteFixture(dir.resolve("kb.db"))) {
             KbStore store = store(fixture);
@@ -100,6 +236,24 @@ class JdbcKbStoreTest {
                 fixture.jdbc(),
                 new TransactionTemplate(new DataSourceTransactionManager(fixture.dataSource())),
                 DatabaseVendor.SQLITE);
+    }
+
+    private static KbDataset dataset(TenantId tenant, UUID id, String name, KbDatasetStatus status) {
+        return new KbDataset(tenant, id, name, null, 5, 0.0, status, "test", AT, AT);
+    }
+
+    private static KbDocument documentIn(UUID datasetId, String title) {
+        return new KbDocument(
+                TenantId.STANDALONE,
+                UUID.randomUUID(),
+                datasetId,
+                title,
+                KbSourceType.SOP,
+                "runbook",
+                1,
+                "owner",
+                AT,
+                AT);
     }
 
     private static KbDocument document(TenantId tenant, String title) {

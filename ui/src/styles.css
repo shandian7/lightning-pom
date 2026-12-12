@@ -2992,6 +2992,38 @@ input[type="search"]::-webkit-search-cancel-button {
   }
 }
 
+/* The import dropzone: box metrics and palette live here so the JSX carries state, not static values. */
+.lp-kb-dropzone {
+  display: block;
+  width: 100%;
+  padding: var(--lp-space-5);
+  border: 1px dashed var(--lp-border);
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.lp-kb-dropzone--active {
+  border-color: var(--lp-accent);
+  background: var(--lp-accent-soft);
+}
+
+.lp-kb-dropzone-icon {
+  font-size: 28px;
+  color: var(--lp-accent);
+}
+
+.lp-kb-file-row {
+  margin-top: var(--lp-space-2);
+}
+
+.lp-kb-submit {
+  margin-top: var(--lp-space-3);
+}
+
 /* The just-imported document row flashes for a few seconds so the operator can see the result land. */
 .lp-kb-row-flash > td {
   background: var(--lp-accent-soft-strong) !important;

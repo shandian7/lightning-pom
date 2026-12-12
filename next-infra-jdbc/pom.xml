@@ -80,6 +80,13 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- JdbcKbStoreDialectTest drives the PostgreSQL/MySQL branches without a server; every other test here
+             runs against SQLite or an opted-in real engine. -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.lightningpom</groupId>
             <artifactId>next-core-tck</artifactId>

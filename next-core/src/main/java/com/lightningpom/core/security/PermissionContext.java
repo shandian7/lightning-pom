@@ -172,15 +172,20 @@ public final class PermissionContext {
      * accidentally inherit a context belonging to the thread it lands on.
      */
     public static Runnable capture(Runnable work) {
-        Context captured = currentContext();
-        return () -> {
-            // What crosses is what was captured, and nothing else: a real snapshot travels as itself, a
-            // named legacy permit keeps its name (so the registry still describes what ran), and anything
-            // else arrives as MISSING so the worker fails closed instead of inheriting a whole-tenant
-            // scope from the thread it lands on.
-            ScopedValue.where(CURRENT, captured.state() == ContextState.MISSING ? Context.missing() : captured)
-                    .run(work);
-        };
+        return capture(currentContext(), work);
+    }
+
+    /**
+     * The thread-crossing half, for callers that already captured the context and want to add their own
+     * wrapping (an executor carrying the MDC alongside, say).
+     *
+     * <p>What crosses is what was captured, and nothing else: a real snapshot travels as itself, a named legacy
+     * permit keeps its name (so the registry still describes what ran), and anything else arrives as MISSING so
+     * the worker fails closed instead of inheriting a whole-tenant scope from the thread it lands on.
+     */
+    public static Runnable capture(Context captured, Runnable work) {
+        return () -> ScopedValue.where(CURRENT, captured.state() == ContextState.MISSING ? Context.missing() : captured)
+                .run(work);
     }
 
     /**

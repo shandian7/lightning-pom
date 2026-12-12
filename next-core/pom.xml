@@ -26,9 +26,22 @@
             <groupId>com.lightningpom</groupId>
             <artifactId>next-protocol</artifactId>
         </dependency>
+        <!-- BoundedContextExecutor carries the request MDC across async boundaries; slf4j-api is the logging
+             facade only, with no implementation or framework choice attached. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- BoundedContextExecutorTest observes MDC across threads; slf4j-api alone binds a NOP adapter (so
+             does slf4j-simple), so the tests need a real provider. Silenced through logback-test.xml. -->
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -79,6 +92,25 @@
                                     <searchTransitive>true</searchTransitive>
                                 </bannedDependencies>
                             </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>analyze-declared-usage</id>
+                        <configuration>
+                            <ignoredUnusedDeclaredDependencies combine.children="append">
+                                <!--
+                                  logback-classic is the test-only SLF4J provider that makes MDC observable in
+                                  BoundedContextExecutorTest; no bytecode names it, so the analyze rule would
+                                  otherwise fail the build demanding its removal.
+                                -->
+                                <ignoredUnusedDeclaredDependency>ch.qos.logback:logback-classic</ignoredUnusedDeclaredDependency>
+                            </ignoredUnusedDeclaredDependencies>
                         </configuration>
                     </execution>
                 </executions>

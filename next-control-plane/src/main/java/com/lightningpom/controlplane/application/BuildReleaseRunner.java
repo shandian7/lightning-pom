@@ -29,6 +29,7 @@ import com.lightningpom.core.build.BuildRun;
 import com.lightningpom.core.build.BuildRunNotFoundException;
 import com.lightningpom.core.build.BuildRunStatus;
 import com.lightningpom.core.build.BuildRunStore;
+import com.lightningpom.core.concurrency.BoundedContextExecutor;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.FilePullGateway.FilePull;
 import com.lightningpom.core.port.FilePullGateway.Pulled;
@@ -60,7 +61,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
@@ -135,8 +135,16 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
     private final FinishBuildReleaseUseCase finish;
     private final TransferSpool spool;
     private final ApplicationEventPublisher events;
-    private final ExecutorService executor = Executors.newThreadPerTaskExecutor(
-            Thread.ofVirtual().name("build-release-", 0).factory());
+    /**
+     * The batch driver, carrying the request MDC into the worker through the shared executor. Batches are
+     * dispatched one per driver; a cap of eight keeps many tenants' releases from overlapping without limit.
+     */
+    private static final int MAX_CONCURRENT_BATCHES = 8;
+
+    private final BoundedContextExecutor executor = new BoundedContextExecutor(
+            Executors.newThreadPerTaskExecutor(
+                    Thread.ofVirtual().name("build-release-", 0).factory()),
+            MAX_CONCURRENT_BATCHES);
     private final Clock clock;
 
     public BuildReleaseRunner(
@@ -193,7 +201,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
     }
 
     /**
-     * Ends the fan-out executor when the application context closes. A release in flight is interrupted
+     * Ends the dispatch executor when the application context closes. A release in flight is interrupted
      * rather than waited for: its batch stays {@code RUNNING}, which is the truth this class already writes
      * down for a driver that died, and a graceful wait would hold the process open for as long as the slowest
      * target takes. Spring calls this because the bean is {@link AutoCloseable}, which is what makes the
@@ -201,6 +209,7 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
      */
     @Override
     public void close() {
+        // shutdownNow (not close) keeps the interrupt-now contract above; the shared executor offers both endings.
         executor.shutdownNow();
     }
 
@@ -932,12 +941,13 @@ public final class BuildReleaseRunner implements BuildReleaseDriver, AutoCloseab
         if (targets.isEmpty()) {
             return;
         }
-        try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
+        // One permit per target keeps today's one-thread-per-target parallelism; the shared wrapper is what
+        // carries this driver's MDC and permission state into each target's worker.
+        try (BoundedContextExecutor workers =
+                new BoundedContextExecutor(Executors.newVirtualThreadPerTaskExecutor(), Math.max(1, targets.size()))) {
             List<Future<?>> futures = new ArrayList<>(targets.size());
             for (TargetRun target : targets) {
-                // Each fan-out worker is another thread, so the release thread's binding has to be carried
-                // here as well; otherwise a target's file and script use cases fall back to static grants.
-                futures.add(workers.submit(PermissionContext.capture(() -> action.accept(target))));
+                futures.add(workers.submit(() -> action.accept(target)));
             }
             for (Future<?> future : futures) {
                 try {

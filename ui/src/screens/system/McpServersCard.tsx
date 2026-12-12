@@ -546,7 +546,14 @@ export function McpServersCard(props: { report: ReporterLike }) {
           }}
           placeholder={t('mcp.servers.search')}
           aria-label={t('mcp.servers.search')}
-          enterButton={<SearchOutlined aria-hidden="true" />}
+          // The compact search button is icon-only; the visually hidden label gives screen readers the
+          // same name the input already carries.
+          enterButton={
+            <>
+              <span className="lp-visually-hidden">{t('mcp.servers.search')}</span>
+              <SearchOutlined aria-hidden="true" />
+            </>
+          }
         />
         <Select<string>
           allowClear

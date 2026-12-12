@@ -70,7 +70,7 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
     private static final String DELETE_CHAIN = "UPDATE pipeline_chain_trigger SET enabled = FALSE,"
             + " deleted_at_epoch_millis = ?, updated_at_epoch_millis = ? WHERE tenant_id = ? AND id = ?"
             + " AND deleted_at_epoch_millis IS NULL";
-    private static final String SELECT_TERMINAL_RUNS = "SELECT " + JdbcPipelineStore.RUN_COLUMNS
+    private static final String SELECT_TERMINAL_RUNS = "SELECT " + JdbcPipelineRows.RUN_COLUMNS
             + " FROM pipeline_run WHERE chain_enqueued_at_epoch_millis IS NULL"
             + " AND status IN ('SUCCEEDED','FAILED','PARTIAL','ABNORMAL','CANCELLED')"
             + " AND ended_at_epoch_millis <= ?";

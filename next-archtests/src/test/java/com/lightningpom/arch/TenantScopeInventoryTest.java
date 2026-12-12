@@ -108,6 +108,13 @@ class TenantScopeInventoryTest {
             "JdbcPipelineJson",
             "the pipeline JSON boundary maps parameter and concurrency documents into records and holds no SQL"
                     + " statement of its own",
+            "JdbcPipelineSql",
+            "the shared pipeline SQL plumbing - vendor read hints, placeholder lists and scalar encodings -"
+                    + " composes fragments rather than issuing a statement, so the scan finds no SELECT or write"
+                    + " here by design",
+            "JdbcPipelineStore",
+            "the pipeline facade forwards every call to the definitions, run, stage and artifact stores and"
+                    + " issues no statement of its own - those four declare their own reads and writes",
             "JdbcPlatformDatabase",
             "backup runs VACUUM INTO through jdbc.execute with a constants-only SQL fragment, not a SELECT/"
                     + " INSERT/UPDATE/DELETE statement; the target path is quoted by this adapter, and the whole"
@@ -151,7 +158,7 @@ class TenantScopeInventoryTest {
                 "disabling a shared model clears every tenant's default and enablement for that model; the"
                         + " trigger is a platform decision, not a tenant's own request");
         out.put(
-                "JdbcPipelineStore.DELETE_EXPIRED_LOG_CHUNKS",
+                "JdbcPipelineStageStore.DELETE_EXPIRED_LOG_CHUNKS",
                 "the log retention task deletes by age across every tenant on purpose: a chunk older than the"
                         + " retention window is nobody's history any more, and the rows it removes carry the"
                         + " tenant they belonged to");
@@ -521,12 +528,12 @@ class TenantScopeInventoryTest {
                         + " confirmation deadline passed, and the row it writes is the tenant's own run, read"
                         + " back through the tenant-scoped claim that follows");
         out.put(
-                "JdbcPipelineStore.SELECT_ACTIVE_RUNS",
+                "JdbcPipelineRunStore.SELECT_ACTIVE_RUNS",
                 "the pipeline reconciliation sweep is fleet-wide by design: every instance has to see the runs"
                         + " that are still live so it can take the ones nobody holds a lease on, and every write"
                         + " that follows is fenced by the run's own tenant");
         out.put(
-                "JdbcPipelineStore.SELECT_QUEUED_RUNS",
+                "JdbcPipelineRunStore.SELECT_QUEUED_RUNS",
                 "the v2 admission sweep is fleet-wide by design: queued runs are ordered by priority across"
                         + " tenants, and every subsequent claim or cancellation is fenced by the run's own tenant");
         out.put(
@@ -538,16 +545,16 @@ class TenantScopeInventoryTest {
                 "the cross-tenant ASYNC replay sweep is fleet-wide by design: every instance must see terminal"
                         + " child runs, while the parent tenant, stage id and claim token fence the row it applies");
         out.put(
-                "JdbcPipelineStore.SELECT_DUE_STAGES",
+                "JdbcPipelineStageStore.SELECT_DUE_STAGES",
                 "the stage watchdog is fleet-wide by design: a stage that timed out on another instance's"
                         + " machine still has to be noticed, and the row it closes is the tenant's own stage");
         out.put(
-                "JdbcPipelineStore.SELECT_DUE_NOTIFICATIONS",
+                "JdbcPipelineArtifactNotificationStore.SELECT_DUE_NOTIFICATIONS",
                 "the notification retry sweep is fleet-wide by design: a delivery nobody sent has to be picked"
                         + " up by whichever instance is awake, and the row it advances is the tenant's own"
                         + " delivery");
         out.put(
-                "JdbcPipelineStore.SELECT_RUNS_WITH_STAGES",
+                "JdbcPipelineRunStore.SELECT_RUNS_WITH_STAGES",
                 "the run summary sweep is fleet-wide by design: it reports what the fleet is doing, and the"
                         + " stage rows it reads carry the tenant they belong to");
         out.put(
@@ -803,9 +810,9 @@ class TenantScopeInventoryTest {
                 "JdbcPipelineAdmissionStore.COUNT_QUEUE_ALL",
                 "JdbcPipelineAdmissionStore.SELECT_POLICIES",
                 "JdbcPipelineAdmissionStore.COUNT_POLICIES",
-                "JdbcPipelineStore.COUNT_ACTIVE_RUNS_ALL",
-                "JdbcPipelineStore.COUNT_ACTIVE_STAGES_ALL",
-                "JdbcPipelineStore.SELECT_RUN_GLOBAL")) {
+                "JdbcPipelineRunStore.COUNT_ACTIVE_RUNS_ALL",
+                "JdbcPipelineRunStore.COUNT_ACTIVE_STAGES_ALL",
+                "JdbcPipelineRunStore.SELECT_RUN_GLOBAL")) {
             out.put(
                     global,
                     "the platform administrator's fleet-wide queue/policy inventory, the executor's global"

@@ -181,7 +181,7 @@ public class JdbcPipelineCrossTenantRunLinkStore implements PipelineCrossTenantR
             Instant now) {
         return jdbc.update(
                         RETRY,
-                        bounded(lastError),
+                        JdbcPipelineSql.bounded(lastError),
                         nextAttemptAt.toEpochMilli(),
                         now.toEpochMilli(),
                         parentTenantId.toString(),
@@ -209,7 +209,7 @@ public class JdbcPipelineCrossTenantRunLinkStore implements PipelineCrossTenantR
             UUID parentTenantId, UUID parentRunId, UUID parentStageRunId, String token, String lastError, Instant now) {
         return jdbc.update(
                         FAILED,
-                        bounded(lastError),
+                        JdbcPipelineSql.bounded(lastError),
                         now.toEpochMilli(),
                         parentTenantId.toString(),
                         parentRunId.toString(),
@@ -276,12 +276,5 @@ public class JdbcPipelineCrossTenantRunLinkStore implements PipelineCrossTenantR
     private static Instant instant(ResultSet row, String column) throws SQLException {
         long value = row.getLong(column);
         return row.wasNull() ? null : Instant.ofEpochMilli(value);
-    }
-
-    private static String bounded(String value) {
-        if (value == null) {
-            return null;
-        }
-        return value.length() <= 1024 ? value : value.substring(0, 1024);
     }
 }

@@ -66,7 +66,7 @@ describe('the console menu', () => {
   it('folds a section when its head is pressed and restores it on the next press', async () => {
     const user = userEvent.setup();
     render(<ConsoleMenu selected="home" onSelect={() => {}} />);
-    const head = screen.getByRole('button', { name: '节点与监控' });
+    const head = screen.getByRole('menuitem', { name: '节点与监控' });
     expect(head.getAttribute('aria-expanded')).toBe('true');
 
     await user.click(head);

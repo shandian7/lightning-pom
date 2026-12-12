@@ -18,6 +18,7 @@ import com.lightningpom.core.build.BuildReleaseStepKind;
 import com.lightningpom.core.build.BuildReleaseStepStatus;
 import com.lightningpom.core.build.BuildReleaseStepStore;
 import com.lightningpom.core.build.BuildReleaseStore;
+import com.lightningpom.core.concurrency.BoundedContextExecutor;
 import com.lightningpom.core.port.AgentUnreachableException;
 import com.lightningpom.core.port.FileDeleteGateway;
 import com.lightningpom.core.port.FilePushGateway.FilePush;
@@ -38,7 +39,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import org.springframework.stereotype.Component;
@@ -73,8 +73,18 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
     private final AgentStore agents;
     private final AuditRecorder audit;
     private final UnitOfWork unitOfWork;
-    private final ExecutorService executor = Executors.newThreadPerTaskExecutor(
-            Thread.ofVirtual().name("build-rollback-", 0).factory());
+    /** Rollbacks are rare and machine-bound; eight undo drivers at once is far past any normal fleet. */
+    private static final int MAX_CONCURRENT_ROLLBACKS = 8;
+
+    /**
+     * The undo driver, carrying the request MDC into the worker through the shared executor; a submission
+     * refused after shutdown is what lets {@link #dispatch} write the terminal row instead of leaving it RUNNING.
+     */
+    private final BoundedContextExecutor executor = new BoundedContextExecutor(
+            Executors.newThreadPerTaskExecutor(
+                    Thread.ofVirtual().name("build-rollback-", 0).factory()),
+            MAX_CONCURRENT_ROLLBACKS);
+
     private final Clock clock;
 
     public BuildReleaseRollbackRunner(
@@ -134,6 +144,7 @@ public final class BuildReleaseRollbackRunner implements AutoCloseable {
      */
     @Override
     public void close() {
+        // shutdownNow keeps the interrupt-now contract above; the shared executor offers both endings.
         executor.shutdownNow();
     }
 

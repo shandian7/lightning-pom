@@ -7,6 +7,7 @@ import com.lightningpom.controlplane.session.WebSocketCommandGateway;
 import com.lightningpom.core.agent.AgentRecord;
 import com.lightningpom.core.agent.AgentStore;
 import com.lightningpom.core.asset.SealedSecret;
+import com.lightningpom.core.concurrency.BoundedContextExecutor;
 import com.lightningpom.core.port.AgentPolicyUnsupportedException;
 import com.lightningpom.core.port.AgentSessionRegistry;
 import com.lightningpom.core.port.AgentSessionRegistry.Route;
@@ -26,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -58,6 +60,12 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
     private final long defaultLeaseMillis;
     private final long retentionMillis;
     private final Semaphore permits;
+    /**
+     * The worker pool's lifecycle is this class's (claim budget plus interrupt-on-close); the dispatch view only
+     * adds the scanner thread's context - MDC and permission state - to each task.
+     */
+    private final Executor contextWorkers;
+
     private final ExecutorService workers;
     private final ScheduledExecutorService heartbeats;
     private final ControlPlaneMetrics metrics;
@@ -126,6 +134,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
         this.retentionMillis = retentionMillis;
         this.permits = new Semaphore(maxWorkers);
         this.workers = Executors.newVirtualThreadPerTaskExecutor();
+        this.contextWorkers = BoundedContextExecutor.contextOnly(this.workers);
         this.heartbeats = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "agent-task-lease-heartbeat");
             thread.setDaemon(true);
@@ -164,7 +173,7 @@ public final class AgentSessionTaskDispatcher implements AutoCloseable {
                     permits.release();
                     continue;
                 }
-                workers.execute(() -> {
+                contextWorkers.execute(() -> {
                     ScheduledFuture<?> heartbeat = heartbeats.scheduleAtFixedRate(
                             () -> tasks.renewLease(
                                     task.id(), instanceId, clock.instant().plusMillis(prepared.leaseMillis)),

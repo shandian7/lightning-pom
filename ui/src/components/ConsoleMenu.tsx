@@ -83,6 +83,10 @@ export function ConsoleMenu(props: {
     return (
       <button
         type="button"
+        // The head lives inside the ul[role="menu"], whose required children are menu items; a bare
+        // button there trips aria-required-children. Exposed as a menuitem, its expand state reads as
+        // what it does - it folds and unfolds the members below it.
+        role="menuitem"
         className="lp-nav-group-toggle"
         aria-expanded={!folded}
         onClick={(event) => {

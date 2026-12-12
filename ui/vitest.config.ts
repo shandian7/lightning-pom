@@ -26,14 +26,17 @@ export default defineConfig({
     // jsdom environment of the file it was scheduled in, so it throws after every assertion has passed and
     // Vitest blames whichever file happened to be running. `test-setup.ts` drains the queue on both sides
     // of the unmount and removed most of these; this guard catches only the residual race, by its exact
-    // signature, so any other unhandled error still fails the suite.
+    // signature, so any other unhandled error still fails the suite. The queue can surface through either
+    // frame - react-dom's own performWorkOnRootViaSchedulerTask or the scheduler's performWorkUntilDeadline -
+    // depending on where the task was captured, so both names count as the same race.
     onUnhandledError: (error) => {
       // `error.name`, not `instanceof ReferenceError`: the throw happens inside a test worker, so the
       // constructor comes from that worker's realm and the main-realm check never matches.
       if (
         error.name === 'ReferenceError' &&
         error.message.includes('window is not defined') &&
-        (error.stack ?? '').includes('performWorkOnRootViaSchedulerTask')
+        ((error.stack ?? '').includes('performWorkOnRootViaSchedulerTask') ||
+          (error.stack ?? '').includes('performWorkUntilDeadline'))
       ) {
         return false;
       }

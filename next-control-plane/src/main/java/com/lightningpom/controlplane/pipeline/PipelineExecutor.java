@@ -25,7 +25,6 @@ import com.lightningpom.core.pipeline.PipelineQueueItem;
 import com.lightningpom.core.pipeline.PipelineRun;
 import com.lightningpom.core.pipeline.PipelineRunStatus;
 import com.lightningpom.core.pipeline.PipelineStageExecution;
-import com.lightningpom.core.pipeline.PipelineStageRowRole;
 import com.lightningpom.core.pipeline.PipelineStageRun;
 import com.lightningpom.core.pipeline.PipelineStageSnapshot;
 import com.lightningpom.core.pipeline.PipelineStageStatus;
@@ -52,7 +51,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -91,6 +89,7 @@ public class PipelineExecutor implements ApplicationRunner {
     private final PipelineCancelPlanner cancelPlanner;
     private final PipelineStageLauncher launcher;
     private final PipelineStageFinisher finisher;
+    private final PipelineCancelApplier cancelApplier;
     private final PipelineLogSink logs;
     private final PipelineMetrics metrics;
     private final PipelineCancellationDispatcher cancellations;
@@ -703,6 +702,8 @@ public class PipelineExecutor implements ApplicationRunner {
                 store, unitOfWork, clock, validator, rows, stageDispatcher, this::resolve, this::driveRun);
         this.finisher = new PipelineStageFinisher(
                 store, unitOfWork, () -> admission, planner, metrics, logs, clock, graphScheduler, this::driveRun);
+        this.cancelApplier =
+                new PipelineCancelApplier(store, unitOfWork, clock, graphInstances, cancellations, finisher, finalizer);
     }
 
     @Override
@@ -1125,58 +1126,7 @@ public class PipelineExecutor implements ApplicationRunner {
         String resolvedCode = runTimedOut ? "RUN_TIMEOUT" : code;
         String resolvedMessage = runTimedOut ? "pipeline run deadline elapsed" : message;
         PipelineCancelPlanner.CancelPlan plan = cancelPlanner.plan(run, snapshot, rows, resolvedReason);
-        for (PipelineStageRun cancelled : plan.createRows()) {
-            unitOfWork.run(() -> store.createStage(cancelled, run.fencingToken()));
-            rows.add(cancelled);
-        }
-        for (PipelineStageRun aggregate : plan.aggregateUpdates()) {
-            store.updateStageAggregate(
-                    run.tenantId(),
-                    aggregate.id(),
-                    PipelineStageStatus.CANCELLED,
-                    null,
-                    null,
-                    resolvedReason,
-                    aggregate.currentAttempt(),
-                    null,
-                    aggregate.execution().lastFailureCode(),
-                    aggregate.execution().outputsJson(),
-                    clock.instant(),
-                    clock.instant());
-        }
-        for (PipelineStageRun attempt : plan.finishQueuedAttempts()) {
-            finishStage(
-                    run,
-                    definition(snapshot, attempt.stageKey()),
-                    attempt,
-                    PipelineStageStatus.CANCELLED,
-                    null,
-                    null,
-                    resolvedReason);
-        }
-        for (PipelineStageRun attempt : plan.cancelRunningAttempts()) {
-            store.requestStageCancel(
-                    run.tenantId(), attempt.id(), UUID.randomUUID().toString(), clock.instant());
-        }
-        cancellations.dispatch(store.findRun(run.tenantId(), run.id()).orElse(run));
-        List<PipelineStageRun> after = store.stages(run.tenantId(), run.id());
-        graphInstances.rollupCancelledGraphInstances(run, snapshot, after);
-        after = store.stages(run.tenantId(), run.id());
-        if (after.stream().allMatch(PipelineStageRun::isTerminal)) {
-            List<PipelineStageRun> aggregates = after.stream()
-                    .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
-                            && stage.execution().parentStageRunId() == null)
-                    .toList();
-            PipelineRunStatus status = PipelineState.summarize(aggregates, true);
-            String finalCode = status == PipelineRunStatus.FAILED
-                    ? aggregates.stream()
-                            .map(PipelineStageRun::errorCode)
-                            .filter(Objects::nonNull)
-                            .findFirst()
-                            .orElse(resolvedCode)
-                    : resolvedCode;
-            finishRun(run, status, finalCode, resolvedMessage);
-        }
+        cancelApplier.apply(run, snapshot, rows, plan, resolvedReason, resolvedCode, resolvedMessage);
     }
 
     private void convergeCancel(PipelineRun run) {

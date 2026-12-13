@@ -271,12 +271,10 @@ public class JdbcKbStore implements KbStore {
 
     private List<KbHit> inAppVector(TenantId tenant, List<UUID> datasetIds, float[] query, int limit) {
         Set<UUID> allowed = activeDatasets(tenant, datasetIds);
-        return jdbc.query(SELECT_ALL_CHUNKS, CHUNK_MAPPER, tenant.toString()).stream()
+        List<KbChunk> chunks = jdbc.query(SELECT_ALL_CHUNKS, CHUNK_MAPPER, tenant.toString()).stream()
                 .filter(chunk -> allowed.contains(chunk.datasetId()))
-                .map(chunk -> new KbHit(chunk, KbEmbedding.cosine(query, chunk.embedding())))
-                .sorted(Comparator.comparingDouble(KbHit::score).reversed())
-                .limit(limit)
                 .toList();
+        return KbEmbedding.rankTopK(query, chunks, limit);
     }
 
     private List<KbHit> inAppText(TenantId tenant, List<UUID> datasetIds, String query, int limit) {

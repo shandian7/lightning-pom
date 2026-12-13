@@ -137,7 +137,7 @@ public final class FileRoots {
             return root;
         }
         List<String> segments = checkedSegments(text);
-        Path candidate = root.resolve(segments.get(0));
+        Path candidate = root.resolve(segments.getFirst());
         for (String segment : segments.subList(1, segments.size())) {
             candidate = candidate.resolve(segment);
         }
@@ -191,7 +191,7 @@ public final class FileRoots {
         }
 
         List<String> segments = checkedSegments(relativePath);
-        Path candidate = root.resolve(segments.get(0));
+        Path candidate = root.resolve(segments.getFirst());
         for (String segment : segments.subList(1, segments.size())) {
             candidate = candidate.resolve(segment);
         }

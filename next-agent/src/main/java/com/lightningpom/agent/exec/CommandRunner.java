@@ -164,7 +164,7 @@ public final class CommandRunner {
             // only place the agent builds a process, and the after-start check rides along with the start.
             process = ProcessLauncher.start(argv, decision, policy);
         } catch (IOException e) {
-            throw new CommandExecutionException("cannot start " + argv.get(0), e);
+            throw new CommandExecutionException("cannot start " + argv.getFirst(), e);
         }
 
         live.put(commandId, process);

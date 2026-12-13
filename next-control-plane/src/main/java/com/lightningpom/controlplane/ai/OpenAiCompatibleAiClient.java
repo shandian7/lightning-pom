@@ -86,7 +86,7 @@ public final class OpenAiCompatibleAiClient implements AiClient {
                 if (choices == null || choices.isEmpty()) {
                     return;
                 }
-                Object first = choices.get(0);
+                Object first = choices.getFirst();
                 if (!(first instanceof Map<?, ?> choice)) {
                     return;
                 }

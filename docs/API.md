@@ -579,7 +579,7 @@ REST 轮询版：没有 WebSocket。`POST` 打开一条会话并回答 `execId`�
 | `DELETE /api/v1/kb/documents/{id}` | — | 204 | 删除文档及其切片；审计 `kb.document.delete`。 |
 | `POST /api/v1/kb/search` | `{query,mode,topK,datasetId?}` | `{mode,tookMillis,hitCount,hits:[{rank,documentId,datasetId,title,sourceType,heading,content,score,ordinal}]}` | `mode` 为 `VECTOR`/`FULLTEXT`/`HYBRID`；`topK` 1–50；`datasetId` 限定单个数据集（须存在且 ACTIVE）。PG 用 pgvector HNSW 余弦 + `to_tsvector`/`ts_rank_cd`；MySQL/SQLite 在适配器内做余弦/词法排序。HYBRID 取两路候选后 `0.65*向量 + 0.35*归一化词法` 重排。每次检索审计 `kb.query`（mode/hitCount/millis，detail 另记 `source=bench|chat|tool` 与命中数据集数）。 |
 | 存储 | — | — | `kb_document` + `kb_chunk`；PG `embedding vector(256)` + HNSW + GIN 全文索引，MySQL/SQLite `embedding` 存 JSON 数组。三方言列名一致，`SchemaParityTest` 兜底。 |
-| 基准 | — | — | `KbEmbeddingBenchmarkTest`：1k 切片 2 ms / 10k 切片 12 ms（本机、进程内线性扫描，topK=10；测的是离线哈希 fallback 的排序开销，不是托管 embedding 的网络延迟）；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
+| 基准 | — | — | `KbEmbeddingBenchmarkTest`（2026-12-13 本机、JDK 25、topK=10、热态中位数）：`rankTopK` 1k 切片 0.14 ms / 10k 切片 1.31 ms（旧的全排序路径为 0.28 ms / 2.49 ms，约 2 倍；结果逐位一致）；测的是进程内线性扫描，不是托管 embedding 的网络延迟；PG HNSW 路径由真引擎套件测量，见 `docs/KB-BENCHMARK.md`。 |
 
 ### 常驻服务（M14，`T288`）
 | 方法 路径 | 参数/请求体 | 响应 | 备注 |

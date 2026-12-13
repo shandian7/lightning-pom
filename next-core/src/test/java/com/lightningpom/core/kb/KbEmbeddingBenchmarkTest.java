@@ -23,15 +23,39 @@ class KbEmbeddingBenchmarkTest {
         for (int size : List.of(1_000, 10_000)) {
             List<KbChunk> chunks = synthetic(size);
             float[] query = EMBEDDER.embed(TenantId.STANDALONE, "backup disk full permission");
-            long started = System.nanoTime();
-            List<KbHit> hits = chunks.stream()
+            // The ranked path production now uses: precomputed query norm + bounded top-K heap.
+            List<KbHit> hits = KbEmbedding.rankTopK(query, chunks, 10);
+            assertTrue(hits.size() == 10);
+
+            // Equivalence guard: the optimized path must return the same hits, in the same order, with the
+            // same bits as the cosine-and-full-sort path it replaced. Compare first, then time only the
+            // path under test so the guard's work is not counted in the number the acceptance record quotes.
+            List<KbHit> reference = chunks.stream()
                     .map(chunk -> new KbHit(chunk, KbEmbedding.cosine(query, chunk.embedding())))
                     .sorted(Comparator.comparingDouble(KbHit::score).reversed())
                     .limit(10)
                     .toList();
-            long millis = (System.nanoTime() - started) / 1_000_000;
+            for (int i = 0; i < 10; i++) {
+                assertTrue(
+                        hits.get(i).chunk().id().equals(reference.get(i).chunk().id()));
+                assertTrue(Double.doubleToLongBits(hits.get(i).score())
+                        == Double.doubleToLongBits(reference.get(i).score()));
+            }
+
+            // Warm up, then take the median of several runs: a single nanoTime reading on a shared runner is
+            // too noisy to be a performance instrument. C2 has compiled the ranker by the fifth iteration.
+            for (int i = 0; i < 5; i++) {
+                KbEmbedding.rankTopK(query, chunks, 10);
+            }
+            long[] samples = new long[7];
+            for (int i = 0; i < samples.length; i++) {
+                long started = System.nanoTime();
+                KbEmbedding.rankTopK(query, chunks, 10);
+                samples[i] = (System.nanoTime() - started) / 1_000_000;
+            }
+            java.util.Arrays.sort(samples);
+            long millis = samples[samples.length / 2];
             System.out.println("[kb-bench] chunks=" + size + " topK=10 vectorScanMillis=" + millis);
-            assertTrue(hits.size() == 10);
             assertTrue(millis < 2_000, "a " + size + "-chunk scan took " + millis + " ms");
         }
     }

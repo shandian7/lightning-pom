@@ -277,15 +277,53 @@ test('reduced motion leaves no serious axe violations on the dense screens', asy
       await page.waitForTimeout(700);
       await assertNoSeriousViolations(page, `${name} (reduced motion)`);
     }
-    // 大字号/浏览器放大：项目的字号是 px，系统级更大字体不会自动传导，但浏览器缩放会整体放大。
-    // zoom=2 是 Web 场景下最接近“大字号”的可复现近似，用来守住版式不塌、不出现重叠遮挡。
+    // 200% text: use the console's own control, not a raw style injection. The header's text-size
+    // Segmented writes the versioned preference and zooms the document root, which is the same path an
+    // operator takes. The scan proves the dense screen keeps its layout and contrast at the largest size.
     await page.goto(`${BASE}/#/agents`, { waitUntil: 'domcontentloaded' });
     await page.locator('.ant-layout-content').waitFor();
-    await page.evaluate(() => {
-      document.documentElement.style.zoom = '2';
-    });
+    await page.getByRole('button', { name: '200%' }).first().click();
+    await page.waitForFunction(() => document.documentElement.style.zoom === '2');
     await page.waitForTimeout(700);
-    await assertNoSeriousViolations(page, 'agents (200% zoom)');
+    await assertNoSeriousViolations(page, 'agents (200% text)');
+    // Reset for the next test in this worker.
+    await page.getByRole('button', { name: '100%' }).first().click();
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('Increase Contrast leaves no serious axe violations on the dense screens', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the increase-contrast scan needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) return;
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    // The console reads `prefers-contrast: more` both in CSS variables and in the AntD token builder.
+    // Emulating it before sign-in makes the first painted frame use the raised tier too.
+    await page.emulateMedia({ contrast: 'more' });
+    await signIn(page);
+    await page.waitForFunction(() => document.documentElement.dataset.contrast === 'more');
+    for (const [name, route] of [
+      ['home', '#/home'],
+      ['agents', '#/agents'],
+      ['org', '#/org'],
+    ]) {
+      await page.goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.ant-layout-content').waitFor();
+      await page.waitForTimeout(700);
+      await assertNoSeriousViolations(page, `${name} (increase contrast)`);
+    }
   } finally {
     await context.close();
     await browser.close();

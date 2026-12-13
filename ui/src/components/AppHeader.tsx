@@ -2,7 +2,7 @@ import { MenuOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Button, Grid, Layout, Segmented, Typography } from 'antd';
 import { t, type Locale } from '../i18n/i18n';
 import { usePermissions } from '../permissions/PermissionProvider';
-import type { ThemeMode } from '../theme';
+import type { TextScale, ThemeMode } from '../theme';
 
 /**
  * The shell's header, drawn for every stage of the session: the title and subtitle, the language switch and
@@ -20,13 +20,19 @@ import type { ThemeMode } from '../theme';
  * so the header may grow taller below 768px but nothing in it becomes unreachable.
  *
  * <p>The right half is deliberately only preferences: every screen, upgrades included, is reached through
- * the console's navigation, so the header never competes with the menu for the same destination.
+ * the console's navigation, so the header never competes with the menu for the same destination. The three
+ * preferences are appearance, language and text size. The appearance switch is a deliberate, documented
+ * deviation from the HIG's "avoid an app-specific appearance setting": this is a browser app with no system
+ * theme API to bind to, and the mode still starts from `prefers-color-scheme`, so the switch is an override
+ * of the system choice rather than a second independent source of truth.
  */
 export function AppHeader(props: {
   mode: ThemeMode;
   onToggleTheme: () => void;
   locale: Locale;
   onSetLocale: (next: Locale) => void;
+  textScale: TextScale;
+  onSetTextScale: (next: TextScale) => void;
   onOpenMenu?: () => void;
 }) {
   const narrow = Grid.useBreakpoint().md === false;
@@ -89,6 +95,20 @@ export function AppHeader(props: {
           options={[
             { label: t('app.theme.light'), value: 'light' },
             { label: t('app.theme.dark'), value: 'dark' },
+          ]}
+        />
+        {/* Text size is a supported path to 200% enlargement, not a browser-setting treasure hunt. The
+            options are the four whole multiples the root zoom accepts; a click on the current one is a
+            no-op in the store. */}
+        <Segmented
+          aria-label={t('app.textSize')}
+          value={props.textScale}
+          onChange={(value) => props.onSetTextScale(value as TextScale)}
+          options={[
+            { label: t('app.textSize.100'), value: 1 },
+            { label: t('app.textSize.125'), value: 1.25 },
+            { label: t('app.textSize.150'), value: 1.5 },
+            { label: t('app.textSize.200'), value: 2 },
           ]}
         />
       </div>

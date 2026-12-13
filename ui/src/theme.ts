@@ -1,12 +1,57 @@
 import { type ThemeConfig, theme as antdTheme } from 'antd';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { PALETTE } from './palette';
+import { INCREASED_CONTRAST, PALETTE } from './palette';
 import { readStoredValue, writeStoredValue } from './utils/storage';
 
 export type ThemeMode = 'light' | 'dark';
 
+/**
+ * Text size, as a multiple of the browser's own default. The console is read on wall-mounted displays and
+ * by operators who need larger type; a four-step control gives a supported path to the 200% enlargement
+ * HIG asks for, without requiring an operator to find the browser's font setting.
+ *
+ * The scale is applied as `zoom` on the document root, not by rewriting the type scale to rem. Two reasons:
+ * Ant Design's `compactAlgorithm` does arithmetic on numeric fontSize tokens, so a rem string produces NaN;
+ * and ECharts draws its labels on a canvas, where rem has no meaning. Root zoom reaches all three layers -
+ * the stylesheet's px rungs, AntD's numeric tokens and the chart canvas - with one value, and the 200% E2E
+ * already proves the layout survives it.
+ */
+export type TextScale = 1 | 1.25 | 1.5 | 2;
+const TEXT_SCALES: readonly TextScale[] = [1, 1.25, 1.5, 2];
+const TEXT_SCALE_KEY = 'lightningpom:v1:text-scale';
+/** The browser default root size that the 12/13/14/15/20 px rungs were designed against. */
+const DESIGN_ROOT_PX = 16;
+
 const STORAGE_KEY = 'lightningpom:v1:theme';
 const LEGACY_STORAGE_KEY = 'lightningpom-theme';
+const CONTRAST_QUERY = '(prefers-contrast: more)';
+
+function readStoredTextScale(): TextScale {
+  const stored = readStoredValue(TEXT_SCALE_KEY);
+  const value = stored === null ? NaN : Number(stored);
+  return TEXT_SCALES.includes(value as TextScale) ? (value as TextScale) : 1;
+}
+
+/**
+ * The browser's own default text size, captured before we apply any zoom of ours. An operator who enlarges
+ * the browser font therefore gets a larger console without touching the in-app control, and the in-app
+ * control multiplies that preference instead of replacing it. Cached because a later read would observe
+ * our own zoom.
+ */
+function browserTextRatio(): number {
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return 1;
+  }
+  try {
+    const px = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+    return Number.isFinite(px) && px > 0 ? px / DESIGN_ROOT_PX : 1;
+  } catch {
+    return 1;
+  }
+}
+
+const systemTextRatio = browserTextRatio();
+let currentTextScale = readStoredTextScale();
 
 /**
  * The console's typefaces, repeated from `styles.css` because antd derives its own type scale from the
@@ -96,13 +141,16 @@ type ComponentTokenMap = Record<string, Record<string, unknown>>;
 function mergeComponentTokens(
   base: ComponentTokenMap,
   override: ComponentTokenMap,
+  extra: ComponentTokenMap = {},
 ): ComponentTokenMap {
   const merged: ComponentTokenMap = {};
   for (const name of Object.keys(base)) {
     merged[name] = { ...(base[name] as Record<string, unknown>) };
   }
-  for (const [name, tokens] of Object.entries(override)) {
-    merged[name] = { ...(merged[name] ?? {}), ...(tokens as Record<string, unknown>) };
+  for (const source of [override, extra]) {
+    for (const [name, tokens] of Object.entries(source)) {
+      merged[name] = { ...(merged[name] ?? {}), ...(tokens as Record<string, unknown>) };
+    }
   }
   return merged;
 }
@@ -312,28 +360,133 @@ const COLOR_TOKENS: Record<
 };
 
 /**
+ * Override the colour tokens that carry text and edges when Increase Contrast is on. Only colour is
+ * touched: the compact type scale and the 4px spacing grid stay put, so a higher-contrast operator keeps
+ * the same density and only gains separation. Every value comes from `INCREASED_CONTRAST`, which the
+ * stylesheet also uses for its `--lp-*` variables - one source, two renderers.
+ */
+function highContrastTokens(mode: ThemeMode): {
+  token: NonNullable<ThemeConfig['token']>;
+  components: ComponentTokenMap;
+} {
+  const raised = INCREASED_CONTRAST[mode];
+  return {
+    token: {
+      colorText: raised.ink.base,
+      colorTextSecondary: raised.ink.secondary,
+      colorTextTertiary: raised.ink.tertiary,
+      colorTextQuaternary: raised.ink.quaternary,
+      colorBorder: raised.line.strong,
+      colorBorderSecondary: raised.line.base,
+      colorSplit: raised.line.base,
+      colorPrimary: raised.accent,
+      colorLink: raised.accent,
+      colorInfo: raised.accent,
+      colorPrimaryText: raised.accent,
+      colorInfoText: raised.accent,
+      colorSuccessText: raised.success,
+      colorWarningText: raised.warning,
+      colorError: raised.error,
+      colorErrorText: raised.error,
+    },
+    components: {
+      Menu: {
+        itemColor: raised.ink.secondary,
+        itemHoverColor: raised.ink.base,
+        itemSelectedColor: raised.accent,
+        groupTitleColor: raised.ink.tertiary,
+      },
+      Table: { headerColor: raised.ink.secondary, borderColor: raised.line.base },
+      Tag: {
+        colorSuccess: raised.success,
+        colorWarning: raised.warning,
+        colorError: raised.error,
+        colorInfo: raised.accent,
+        green7: raised.success,
+        orange7: raised.warning,
+        gold7: raised.warning,
+        volcano7: raised.error,
+      },
+    },
+  };
+}
+
+/**
  * Assembles the full theme for a mode: compact spacing algorithm + the shared typographic tokens +
  * this mode's palette. Callers get the whole `ThemeConfig`; nothing here is mode-independent except
  * the typography and the typefaces.
  */
-export function buildAntdTheme(mode: ThemeMode, colorTokens: typeof COLOR_TOKENS): ThemeConfig {
+export function buildAntdTheme(
+  mode: ThemeMode,
+  colorTokens: typeof COLOR_TOKENS,
+  highContrast = false,
+): ThemeConfig {
   const algorithms =
     mode === 'dark'
       ? [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm]
       : [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm];
+  const raised = highContrast ? highContrastTokens(mode) : null;
 
   return {
     algorithm: algorithms,
-    token: { ...TYPOGRAPHY_BASE_TOKEN, ...colorTokens[mode].token },
+    token: {
+      ...TYPOGRAPHY_BASE_TOKEN,
+      ...colorTokens[mode].token,
+      ...(raised?.token ?? {}),
+    },
     components: mergeComponentTokens(
       TYPOGRAPHY_COMPONENTS as ComponentTokenMap,
       colorTokens[mode].components,
+      (raised?.components ?? {}) as ComponentTokenMap,
     ) as NonNullable<ThemeConfig['components']>,
   };
 }
 
-export function themeTokens(mode: ThemeMode): ThemeConfig {
-  return buildAntdTheme(mode, COLOR_TOKENS);
+export function themeTokens(mode: ThemeMode, highContrast = false): ThemeConfig {
+  return buildAntdTheme(mode, COLOR_TOKENS, highContrast);
+}
+
+function systemIncreaseContrast(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia(CONTRAST_QUERY).matches
+  );
+}
+
+let currentHighContrast = systemIncreaseContrast();
+
+/** Publish the scale before the first render so the root is already zoomed when the shell paints. */
+export function initialTextScaleValue(): TextScale {
+  return currentTextScale;
+}
+
+/** Set the CSS-side contrast marker before React paints, so variables and tokens agree on frame one. */
+export function applyInitialContrast(): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  document.documentElement.dataset.contrast = currentHighContrast ? 'more' : 'normal';
+}
+
+/** Apply the remembered text scale to the document root. Safe to call more than once. */
+export function applyTextScale(): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  document.documentElement.style.zoom = String(systemTextRatio * currentTextScale);
+}
+
+function setTextScale(next: TextScale): void {
+  if (next === currentTextScale) {
+    return;
+  }
+  currentTextScale = next;
+  writeStoredValue(TEXT_SCALE_KEY, String(next));
+  applyTextScale();
+  listeners.forEach((listener) => {
+    listener();
+  });
 }
 
 /**
@@ -389,12 +542,46 @@ export function useUiTheme() {
     () => currentMode,
     () => currentMode,
   );
+  const textScale = useSyncExternalStore(
+    subscribe,
+    () => currentTextScale,
+    () => currentTextScale,
+  );
+  const highContrast = useSyncExternalStore(
+    subscribe,
+    () => currentHighContrast,
+    () => currentHighContrast,
+  );
 
-  const config = useMemo(() => buildAntdTheme(mode, COLOR_TOKENS), [mode]);
+  const config = useMemo(
+    () => buildAntdTheme(mode, COLOR_TOKENS, highContrast),
+    [mode, highContrast],
+  );
 
   const toggle = useCallback(() => {
     setMode(currentMode === 'dark' ? 'light' : 'dark');
   }, []);
+  const setScale = useCallback((next: TextScale) => setTextScale(next), []);
 
-  return { mode, algorithm: config.algorithm, toggle };
+  return {
+    mode,
+    algorithm: config.algorithm,
+    toggle,
+    textScale,
+    setScale,
+    highContrast,
+  };
+}
+
+// The OS can flip Increase Contrast while the console is open. Keep the theme in step; the stylesheet's
+// own media query handles the CSS variables on the same event.
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const query = window.matchMedia(CONTRAST_QUERY);
+  query.addEventListener('change', (event) => {
+    currentHighContrast = event.matches;
+    document.documentElement.dataset.contrast = event.matches ? 'more' : 'normal';
+    listeners.forEach((listener) => {
+      listener();
+    });
+  });
 }

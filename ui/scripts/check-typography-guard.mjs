@@ -35,6 +35,34 @@ for (const rung of ['xs', 'sm', 'md', 'lg', 'xl']) {
   }
 }
 
+// The 12px xs rung is the floor for anything an operator must read. A bare 10px/11px literal slips past
+// the rung check and lands on status labels and metadata, where it is neither scalable nor AA-sized.
+// Equipment labels, the resize badge and the nav caret are the documented exception: Latin-only,
+// non-semantic texture that must stay out of the reading measure.
+const MICRO_ALLOWED = [
+  '.lp-page-code',
+  '.lp-tech-code',
+  '.lp-me-caret',
+  '.lp-rail-guide-badge',
+  '.lp-nav-group .anticon',
+];
+for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const rawSelectors = match[1];
+  // A comment may sit above a selector group; only the last line is the selector list.
+  const selectors = rawSelectors.trim().split('\n').filter((line) => !line.trim().startsWith('/*')).pop() ?? '';
+  const declarations = match[2];
+  const micro = /font-size:\s*(10|11)px/.exec(declarations);
+  if (micro === null) continue;
+  const allowed = MICRO_ALLOWED.some((name) => selectors.includes(name));
+  if (!allowed) {
+    console.error(
+      `[typography-guard] ${selectors.trim()} uses ${micro[0]} - below the 12px xs floor; ` +
+        'use var(--lp-font-xs) or add a documented micro-label exception',
+    );
+    failed = true;
+  }
+}
+
 if (failed) {
   process.exit(1);
 }

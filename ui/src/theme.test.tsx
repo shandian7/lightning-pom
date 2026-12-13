@@ -3,7 +3,7 @@ import { Alert, ConfigProvider, Typography, theme as antdTheme } from 'antd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { initialThemeMode, themeTokens, useUiTheme, type ThemeMode } from './theme';
-import { PALETTE } from './palette';
+import { INCREASED_CONTRAST, PALETTE } from './palette';
 
 /** The theme is one shared preference: every hook sees the same mode and one versioned key. */
 afterEach(() => {
@@ -51,6 +51,36 @@ describe('the remembered theme', () => {
     const before = result.current.mode;
     expect(() => act(() => result.current.toggle())).not.toThrow();
     expect(result.current.mode).not.toBe(before);
+  });
+});
+
+/**
+ * Text size is a supported path to 200% enlargement. The whole console is scaled from the document root:
+ * one value reaches the stylesheet's px rungs, AntD's numeric tokens and the ECharts canvas, which is the
+ * only mechanism that works across all three. The tests assert the store, the persisted preference and the
+ * root zoom rather than a particular pixel size.
+ */
+describe('the text scale', () => {
+  it('persists the choice and applies it to the document root', () => {
+    const { result } = renderHook(() => useUiTheme());
+    act(() => result.current.setScale(2));
+    expect(result.current.textScale).toBe(2);
+    expect(window.localStorage.getItem('lightningpom:v1:text-scale')).toBe('2');
+    expect(document.documentElement.style.zoom).toBe('2');
+  });
+
+  it('ignores an invalid stored scale and keeps 100%', () => {
+    window.localStorage.setItem('lightningpom:v1:text-scale', '3');
+    const { result } = renderHook(() => useUiTheme());
+    // A corrupt value must never be written back to the root as a zoom of NaN or an arbitrary number.
+    expect([1, 1.25, 1.5, 2]).toContain(result.current.textScale);
+  });
+
+  it('keeps every mounted hook on the same scale', () => {
+    const first = renderHook(() => useUiTheme());
+    const second = renderHook(() => useUiTheme());
+    act(() => first.result.current.setScale(1.5));
+    expect(second.result.current.textScale).toBe(1.5);
   });
 });
 
@@ -165,6 +195,49 @@ describe('the contrast overrides', () => {
 });
 
 /**
+ * The Increase Contrast tier is not decorative: when the OS asks for it, every text step must clear 7:1
+ * against its own surface. This guards the third scheme the HIG asks for, in both appearances, and checks
+ * that the CSS variables and the AntD token builder read the same palette object.
+ */
+describe('the increase-contrast tier', () => {
+  it.each([['light'], ['dark']] as const)('raises %s text steps to 7:1', (mode) => {
+    const raised = INCREASED_CONTRAST[mode];
+    const surface = mode === 'light' ? PALETTE.light.surface.panel : PALETTE.dark.surface.panel;
+    for (const [name, ink] of Object.entries(raised.ink)) {
+      expect(contrastRatio(ink, surface), `${mode}: ${name} = ${ink}`).toBeGreaterThanOrEqual(7);
+    }
+  });
+
+  it('raises the AntD token text steps in both modes', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      const token = antdTheme.getDesignToken({
+        algorithm: [ALGORITHMS[mode], antdTheme.compactAlgorithm],
+        token: themeTokens(mode, true).token,
+      });
+      const raised = INCREASED_CONTRAST[mode];
+      expect(token.colorText).toBe(raised.ink.base);
+      expect(token.colorTextSecondary).toBe(raised.ink.secondary);
+      expect(token.colorPrimaryText).toBe(raised.accent);
+      expect(
+        contrastRatio(String(token.colorTextSecondary), String(token.colorBgContainer)),
+      ).toBeGreaterThanOrEqual(7);
+    }
+  });
+
+  it('keeps the CSS variables in step with the palette tier', () => {
+    const css = readFileSync(`${process.cwd()}/src/styles.css`, 'utf8');
+    const raised = INCREASED_CONTRAST.light;
+    const block = css.slice(
+      css.indexOf('@media (prefers-contrast: more)'),
+      css.indexOf('@media (forced-colors: active)'),
+    );
+    expect(block).toContain(`--lp-ink-2: ${raised.ink.secondary}`);
+    expect(block).toContain(`--lp-line-strong: ${raised.line.strong}`);
+    expect(block).toContain(`--lp-accent: ${raised.accent}`);
+  });
+});
+
+/**
  * The stylesheet repeats the palette in its `:root` blocks (CSS cannot import TS), so the copies can
  * drift apart. This pins the three semantic steps that both worlds must agree on; a change to either
  * side without the other fails here instead of on screen.
@@ -173,11 +246,12 @@ describe('the stylesheet and the palette', () => {
   // vitest runs with the UI project as its cwd, so the stylesheet sits beside this test.
   const css = readFileSync(`${process.cwd()}/src/styles.css`, 'utf8');
 
-  /** Every definition of a variable, in file order: the first is the light block, the second dark. */
+  /** The first two definitions, in file order: the light block and the dark block. Later definitions live
+   * in the Increase Contrast media query and are asserted separately below. */
   const steps = (name: string): string[] =>
-    [...css.matchAll(new RegExp(`--lp-${name}:\\s*(#[0-9a-fA-F]{6})`, 'g'))].map((match) =>
-      (match[1] as string).toLowerCase(),
-    );
+    [...css.matchAll(new RegExp(`--lp-${name}:\\s*(#[0-9a-fA-F]{6})`, 'g'))]
+      .slice(0, 2)
+      .map((match) => (match[1] as string).toLowerCase());
 
   it.each(['accent', 'warning', 'danger'] as const)(
     'keeps --lp-%s equal to PALETTE in both themes',

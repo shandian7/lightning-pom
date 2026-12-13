@@ -9,7 +9,7 @@ import { useSessionMachine } from './hooks/useSessionMachine';
 import { t, useUiLocale, type Locale, type MessageKey } from './i18n/i18n';
 import { PermissionProvider } from './permissions/PermissionProvider';
 import { SignInGate } from './screens/SignInGate';
-import { themeTokens, useUiTheme } from './theme';
+import { themeTokens, useUiTheme, type TextScale } from './theme';
 import { type Tab, tabFromHash, routeFromHash } from './tabs';
 
 export { TABS, tabFromHash } from './tabs';
@@ -43,9 +43,9 @@ const TAB_TITLE: Record<Tab, MessageKey> = {
  * What stays here is the one piece of routing the shell owns: the tab, and the URL fragment that names it.
  */
 export function App() {
-  const { mode, algorithm, toggle } = useUiTheme();
+  const { mode, algorithm, toggle, textScale, setScale, highContrast } = useUiTheme();
   const { locale, setLocale } = useUiLocale();
-  const contrast = themeTokens(mode);
+  const contrast = themeTokens(mode, highContrast);
 
   return (
     <ConfigProvider
@@ -57,7 +57,14 @@ export function App() {
       locale={locale === 'zh' ? zhCN : enUS}
     >
       <AntApp>
-        <Console mode={mode} onToggleTheme={toggle} locale={locale} onSetLocale={setLocale} />
+        <Console
+          mode={mode}
+          onToggleTheme={toggle}
+          locale={locale}
+          onSetLocale={setLocale}
+          textScale={textScale}
+          onSetTextScale={setScale}
+        />
       </AntApp>
     </ConfigProvider>
   );
@@ -68,6 +75,8 @@ function Console(props: {
   onToggleTheme: () => void;
   locale: Locale;
   onSetLocale: (next: Locale) => void;
+  textScale: TextScale;
+  onSetTextScale: (next: TextScale) => void;
 }) {
   const machine = useSessionMachine();
   /**
@@ -170,6 +179,8 @@ function Console(props: {
         onToggleTheme={props.onToggleTheme}
         locale={props.locale}
         onSetLocale={props.onSetLocale}
+        textScale={props.textScale}
+        onSetTextScale={props.onSetTextScale}
         onOpenMenu={screen.stage === 'signedIn' ? () => setNavOpen(true) : undefined}
       />
 

@@ -83,6 +83,53 @@ export const PALETTE = {
   },
 } as const;
 
+/**
+ * The Increase Contrast tier. Apple's accessibility guidance asks for a higher-contrast scheme when the
+ * system setting is on; small text must clear 7:1 here, not merely the 4.5:1 default floor. Text steps
+ * move toward the page ink and separators gain two ramp steps, while status hues stay recognisable - a
+ * status tag must still read as success or error, just with more separation from its fill.
+ */
+export const INCREASED_CONTRAST = {
+  light: {
+    ink: {
+      base: '#09090b',
+      secondary: '#27272a',
+      tertiary: '#3f3f46',
+      quaternary: '#52525b',
+    },
+    line: { base: '#a1a1aa', strong: '#52525b' },
+    accent: '#064e3b',
+    success: '#14532d',
+    warning: '#78350f',
+    error: '#991b1b',
+    soft: {
+      info: '#d9eee8',
+      success: '#d7ead2',
+      warning: '#f5e3bd',
+      error: '#fadbd9',
+    },
+  },
+  dark: {
+    ink: {
+      base: '#ffffff',
+      secondary: '#e4e4e7',
+      tertiary: '#d4d4d8',
+      quaternary: '#a1a1aa',
+    },
+    line: { base: '#52525b', strong: '#a1a1aa' },
+    accent: '#6ee7b7',
+    success: '#bbf7d0',
+    warning: '#fde68a',
+    error: '#fca5a5',
+    soft: {
+      info: '#0b1f19',
+      success: '#10220e',
+      warning: '#2a2110',
+      error: '#2c1618',
+    },
+  },
+} as const;
+
 export type PaletteMode = keyof typeof PALETTE;
 
 /** An alpha step over a palette colour, for series ramps and quiet fills. */

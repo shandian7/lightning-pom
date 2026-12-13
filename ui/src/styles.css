@@ -1457,7 +1457,8 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
 
 .lp-failure .lp-failure-tag {
   flex: none;
-  font-size: 11px;
+  /* A status label carries meaning, not just texture: it sits on the 12px rung like every other tag. */
+  font-size: var(--lp-font-xs);
   font-weight: 400;
   color: var(--lp-danger);
   background: var(--lp-panel-2);
@@ -2464,6 +2465,91 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   }
 }
 
+/* Increase Contrast. HIG asks for a higher-contrast scheme when the system setting is on; the unit test
+   asserts 7:1 for the text steps below. Values mirror INCREASED_CONTRAST in palette.ts - theme.ts raises
+   the AntD tokens on the same event, so the CSS surface and the component tokens cannot drift apart. */
+@media (prefers-contrast: more) {
+  :root,
+  :root[data-theme="light"] {
+    --lp-ink: #09090b;
+    --lp-ink-2: #27272a;
+    --lp-ink-3: #3f3f46;
+    --lp-ink-4: #52525b;
+    --lp-line: #a1a1aa;
+    --lp-line-strong: #52525b;
+    --lp-accent: #064e3b;
+    --lp-accent-strong: #064e3b;
+    --lp-accent-ink: #064e3b;
+    --lp-focus: #064e3b;
+    --lp-warning: #78350f;
+    --lp-danger: #991b1b;
+    --lp-info-soft: #d9eee8;
+    --lp-success-soft: #d7ead2;
+    --lp-warning-soft: #f5e3bd;
+    --lp-error-soft: #fadbd9;
+    --lp-card-line: #71717a;
+    --lp-nav-selected: color-mix(in srgb, var(--lp-accent) 18%, transparent);
+  }
+
+  :root[data-theme="dark"] {
+    --lp-ink: #ffffff;
+    --lp-ink-2: #e4e4e7;
+    --lp-ink-3: #d4d4d8;
+    --lp-ink-4: #a1a1aa;
+    --lp-line: #52525b;
+    --lp-line-strong: #a1a1aa;
+    --lp-accent: #6ee7b7;
+    --lp-focus: #6ee7b7;
+    --lp-warning: #fde68a;
+    --lp-danger: #fca5a5;
+    --lp-info-soft: #0b1f19;
+    --lp-success-soft: #10220e;
+    --lp-warning-soft: #2a2110;
+    --lp-error-soft: #2c1618;
+    --lp-card-line: #a1a1aa;
+    --lp-nav-selected: color-mix(in srgb, var(--lp-accent) 20%, transparent);
+  }
+
+  /* A selected menu item and a focused control must not rely on a tint alone at this setting. */
+  .lp-shell :focus-visible,
+  .lp-gate :focus-visible {
+    outline-width: 3px;
+  }
+}
+
+/* Windows High Contrast / forced-colors: the OS owns the palette. Replace decorative fills with system
+   colours so nothing disappears, and keep focus visible. Content stays in its reading order. */
+@media (forced-colors: active) {
+  .lp-shell :focus-visible,
+  .lp-gate :focus-visible,
+  .lp-rail-collapse:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .lp-rail-resizer,
+  .ant-table-thead > tr > th,
+  .lp-card,
+  .ant-modal-content,
+  .ant-drawer-content {
+    border: 1px solid CanvasText;
+  }
+
+  .lp-brand-mark,
+  .lp-logo,
+  .lp-card-hover-line {
+    forced-color-adjust: none;
+  }
+
+  /* Status must not be colour-only: the glyph and the label stay, the tint is dropped. */
+  .lp-info-soft,
+  .lp-success-soft,
+  .lp-warning-soft,
+  .lp-error-soft {
+    background: Canvas;
+  }
+}
+
 /* Shared table experience (F13): a compact toolbar above the table and a labelled card view. Both use the
    same surface tokens as the rest of the console, so they read the same in light and dark. */
 .lp-table-toolbar {
@@ -2951,8 +3037,11 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .lp-ai-provider-code {
   font-family: var(--lp-font-mono);
-  font-size: 11px;
-  opacity: 0.78;
+  /* The provider code is an identifier an operator may need to read aloud, so it stays on the 12px rung
+     and takes a measured ink step. Opacity was removed: composited ink cannot be contrast-asserted and
+     failed AA on the dark panel once the button was hovered. */
+  font-size: var(--lp-font-xs);
+  color: var(--lp-ink-3);
 }
 
 .lp-ai-provider-detail {

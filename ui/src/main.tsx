@@ -5,7 +5,7 @@ import { clearChunkRecovery, installChunkRecovery } from './bootstrap/chunkRecov
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { t } from './i18n/i18n';
 import './styles.css';
-import { initialThemeMode } from './theme';
+import { applyInitialContrast, applyTextScale, initialThemeMode } from './theme';
 
 const shell = document.getElementById('lightningpom-shell');
 if (shell === null) {
@@ -17,6 +17,10 @@ if (shell === null) {
 // Set before the first render: the stylesheet keys its painted surfaces on this attribute, and an operator
 // whose machine is dark should not get one light frame while React resolves the same preference.
 document.documentElement.dataset.theme = initialThemeMode();
+// The two other system/remembered preferences are applied here too: an operator who needs larger text or
+// higher contrast must not get a default-sized, low-contrast first frame before React resolves the store.
+applyInitialContrast();
+applyTextScale();
 
 // Installed before the first render so a modulepreload failure during the initial load is caught too. A clean
 // mount clears the retry mark, giving the next deploy a fresh single retry.

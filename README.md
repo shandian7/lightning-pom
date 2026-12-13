@@ -146,7 +146,13 @@ bash tools/real-engines.sh browser
 bash tools/real-engines.sh docker
 bash tools/real-engines.sh svn
 bash tools/real-engines.sh nacos
+
+# Load/soak against a running control plane (the scheduled workflow runs five minutes)
+node tools/soak-test.mjs --login admin --password '...' --duration 300 --concurrency 4
 ```
+
+Windows CI runs the agent suite on `windows-latest` (`.github/workflows/windows.yml`); the weekly
+soak job lives in `.github/workflows/soak.yml`.
 
 The standalone gate covers unit and integration tests, architecture and inventory gates,
 wire contract tests, migration parity, coverage gates and `next-dist` packaging. See

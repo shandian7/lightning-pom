@@ -112,6 +112,11 @@ stages:
           # Runtime probe: pnpm must exist before the frozen install; a failure here is a setup
           # problem, not a lockfile drift. Mirrored in the GitHub twin.
           - pnpm -v
+          # Secrets are a delivery gate, not a local convenience: install the pinned scanner and run
+          # the repository's allowlist-aware wrapper. This stage carries Node, so the wrapper runs
+          # here; the GitHub twin installs the same release in its frontend job.
+          - bash tools/install-gitleaks.sh
+          - node tools/gitleaks-scan.mjs
           # One shell line on purpose: the install, the lint, the coverage-gated tests, the slot
           # build and the bundle budget share the working directory. The lockfile is frozen for the
           # same reason the GitHub job freezes it - UiSlotFreshnessTest checks the committed bundle

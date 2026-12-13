@@ -1,0 +1,94 @@
+# Scheduled load/soak gate for the standalone delivery.
+#
+# The unit and integration gates prove correctness on bounded inputs; they cannot see a session
+# store that stops releasing rows, a read path that degrades over minutes, or a heap that only
+# grows under sustained traffic. This job boots the packaged control plane on SQLite, signs in
+# through the real CSRF/cookie handshake and keeps reading the routes an idle console reads.
+#
+# It is deliberately not on the push path: a five-minute run belongs on a schedule, and a red
+# here is a stability signal rather than a merge blocker. Run it manually with a longer
+# duration before a release that changes the session, authorization or read paths.
+name: soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Run length in seconds
+        required: false
+        default: "300"
+      concurrency:
+        description: Signed-in workers
+        required: false
+        default: "4"
+  schedule:
+    # Saturday 06:00 UTC, after the weekday engine and security sweeps so a red is attributable.
+    - cron: "0 6 * * 6"
+
+jobs:
+  standalone:
+    name: load/soak (standalone, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The soak tests the artifact the delivery ships, not a test-scoped Spring context.
+      - run: ./mvnw -B -ntp -pl next-control-plane -am package -Dmaven.test.skip=true -Dspotless.check.skip=true
+      - name: start, soak, stop
+        env:
+          DURATION: ${{ inputs.duration || '300' }}
+          CONCURRENCY: ${{ inputs.concurrency || '4' }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/lightningpom-soak"
+          mkdir -p "$work"
+          jar="$(find next-control-plane/target -maxdepth 1 -name 'next-control-plane-*-exec.jar' | head -1)"
+          if [ -z "$jar" ]; then
+            echo "no executable jar was packaged" >&2
+            exit 1
+          fi
+          # A per-run credential, never a literal in the workflow: the tracked-tree secret scan would
+          # (correctly) flag a committed password, and an ephemeral database needs no reusable one.
+          soak_password="$(openssl rand -hex 24)"
+          export LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=soakadmin
+          export LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD="$soak_password"
+          export LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE=false
+          export LIGHTNINGPOM_DB="jdbc:sqlite:$work/soak.db"
+          export LIGHTNINGPOM_LOG_FILE="$work/soak.log"
+          java -Xms64m -Xmx256m -jar "$jar" --server.port=18081 >"$work/stdout.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:18081/actuator/health | grep -q '"status":"UP"'; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18081/actuator/health
+          node tools/soak-test.mjs \
+            --base http://127.0.0.1:18081 \
+            --login soakadmin \
+            --password "$soak_password" \
+            --duration "$DURATION" \
+            --concurrency "$CONCURRENCY" \
+            --think-ms 50 \
+            --max-p95-ms 1500 \
+            --max-error-rate 0.01
+      - name: diagnostics on failure
+        if: failure()
+        run: |
+          work="$RUNNER_TEMP/lightningpom-soak"
+          if [ -f "$work/soak.log" ]; then
+            tail -200 "$work/soak.log"
+          fi
+          if [ -f "$work/stdout.log" ]; then
+            tail -200 "$work/stdout.log"
+          fi

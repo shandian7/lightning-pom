@@ -129,8 +129,12 @@ class BundleSizeInventoryTest {
      * left inline style objects for shared classes - the dashed target, its drag-active variant and the
      * file-row/submit gaps. The same move dropped the inline objects from the JavaScript, taking that total from
      * 3,372,494 down to 3,372,303.
+     *
+     * <p>53,300 -> 54,800 on 2026-12-13: measured 54,677 bytes after the Apple HIG accessibility pass added
+     * larger press targets, visible focus rings, contrast fixes and motion-reduction rules across the console.
+     * Still the same three sheets; no new CSS chunk appeared.
      */
-    private static final long CSS_CEILING = 53_300L;
+    private static final long CSS_CEILING = 54_800L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

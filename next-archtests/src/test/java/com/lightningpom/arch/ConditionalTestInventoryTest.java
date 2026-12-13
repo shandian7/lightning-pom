@@ -308,6 +308,34 @@ class ConditionalTestInventoryTest {
                         + " skips Windows; the supervision mechanism itself is witnessed by the scaled-constant"
                         + " restart/backoff/window cases that run on every machine"));
         out.add(new Row(
+                "next-agent.ExecutionPolicyTest",
+                ASSUMPTION,
+                1,
+                "the world-writable PATH prepend case needs POSIX mode bits; a Windows filesystem has no"
+                        + " POSIX permission view, so the case steps aside there while the Windows gate exercises"
+                        + " that platform's path handling"));
+        out.add(new Row(
+                "next-agent.FileRootsTest",
+                ASSUMPTION,
+                1,
+                "the link cases build a symbolic link to show that a path through one is not inside the"
+                        + " root; a Windows runner without the symlink privilege cannot show that shape, so the"
+                        + " shared fixture steps aside instead of failing on a setup limitation"));
+        out.add(new Row(
+                "next-agent.FileDeleteServingTest",
+                ASSUMPTION,
+                1,
+                "the delete-through-a-link case needs a symbolic link to prove the target outside the root"
+                        + " survives; a Windows runner without the symlink privilege defers that shape rather"
+                        + " than deleting through an ordinary file and calling it the same claim"));
+        out.add(new Row(
+                "next-agent.AgentUpgradeWorkerTest",
+                ASSUMPTION,
+                1,
+                "the two cleanup cases share a symbolic-link pointer fixture; a Windows runner without the"
+                        + " symlink privilege cannot build it, while the not-a-symlink pointer case still runs"
+                        + " everywhere and the junction branch is covered by the Windows gate"));
+        out.add(new Row(
                 "next-core.ScriptTemplateTest",
                 ASSUMPTION,
                 1,
@@ -457,7 +485,7 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                41,
+                45,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
@@ -467,7 +495,7 @@ class ConditionalTestInventoryTest {
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");
         assertEquals(
-                14,
+                18,
                 assumptions,
                 "the assumption-gated set moved; this is the family that explains why two"
                         + " build machines report different totals for the same tree");
@@ -552,6 +580,12 @@ class ConditionalTestInventoryTest {
      * runs the shipped runner against a real control plane over a real svnserve, so it steps aside unless the
      * Subversion tools are on PATH; the whole point is a real engine failure, and a machine without one cannot
      * reproduce it honestly.
+     *
+     * <p>41 -> 45 and 14 -> 18 on 2026-12-13: the Windows gate. Four agent suites gained one assumption each,
+     * and each is a shape a Windows filesystem may not be able to show - a world-writable directory and three
+     * symbolic-link fixtures. Their claims still run on the Linux/macOS gates; on Windows the cases step aside
+     * visibly rather than turning a setup limitation into a red. The gate itself is
+     * {@code .github/workflows/windows.yml}.
      */
     private static Map<String, Set<String>> scan() throws IOException {
         Map<String, Set<String>> out = new TreeMap<>();

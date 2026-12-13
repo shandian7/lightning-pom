@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -75,7 +76,11 @@ class FileDeleteServingTest {
     @Test
     void aLinkAtTheTargetIsRefusedRatherThanFollowed() throws IOException {
         Path outside = Files.writeString(dir.resolve("outside.txt"), "keep me", StandardCharsets.UTF_8);
-        Files.createSymbolicLink(root.resolve("link.txt"), outside);
+        try {
+            Files.createSymbolicLink(root.resolve("link.txt"), outside);
+        } catch (UnsupportedOperationException | IOException noLinks) {
+            Assumptions.assumeTrue(false, "this filesystem cannot create symbolic links: " + noLinks);
+        }
 
         serve("apps", "link.txt");
 

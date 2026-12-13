@@ -9,6 +9,7 @@ import com.lightningpom.protocol.FileWriteResult;
 import com.lightningpom.protocol.MsgType;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,12 @@ class FileWriteServingTest {
         assertFalse(Files.exists(root.resolve("a.txt")));
 
         serving.handle(FileWriteRequest.chmod("w5", "files", "dir/b.txt", "600"), sink);
-        assertTrue(answers.getLast().accepted());
+        if (Files.getFileAttributeView(root.resolve("dir/b.txt"), PosixFileAttributeView.class) != null) {
+            assertTrue(answers.getLast().accepted(), "a filesystem with POSIX modes applies the mode");
+        } else {
+            // Windows has no POSIX mode bits; the write face can only refuse the request there.
+            assertFalse(answers.getLast().accepted(), "a filesystem without POSIX modes cannot apply a chmod");
+        }
 
         serving.handle(FileWriteRequest.delete("w6", "files", "dir/b.txt"), sink);
         assertFalse(Files.exists(root.resolve("dir/b.txt")));

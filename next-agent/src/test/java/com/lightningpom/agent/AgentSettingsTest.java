@@ -15,6 +15,10 @@ class AgentSettingsTest {
 
     private static final Map<String, String> NO_ENV = Map.of();
 
+    /** "/srv/build" is not absolute on Windows, so the portable root is the platform temp directory. */
+    private static final String EXEC_ROOT = "build="
+            + Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().resolve("lp-exec-root");
+
     @Test
     void unencryptedWsIsAcceptedAgainstALoopbackHost() {
         AgentSettings settings = AgentSettings.from(
@@ -141,16 +145,16 @@ class AgentSettingsTest {
 
     @Test
     void theResolvedPolicyUsesTheRootsAndModeTheOperatorSet() {
-        AgentSettings enforce = settingsWith(
-                "--execRoots=build=/srv/build", "--execPolicy=enforce", "--execPolicyShadowUntil=2030-01-01");
+        AgentSettings enforce =
+                settingsWith("--execRoots=" + EXEC_ROOT, "--execPolicy=enforce", "--execPolicyShadowUntil=2030-01-01");
         com.lightningpom.agent.exec.ExecutionPolicy policy =
                 enforce.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z"));
         assertTrue(policy.enforcing());
         assertTrue(policy.roots().enabled());
         assertEquals(java.util.Set.of("build"), policy.roots().rootIds());
 
-        AgentSettings shadow = settingsWith(
-                "--execRoots=build=/srv/build", "--execPolicy=shadow", "--execPolicyShadowUntil=2030-01-01");
+        AgentSettings shadow =
+                settingsWith("--execRoots=" + EXEC_ROOT, "--execPolicy=shadow", "--execPolicyShadowUntil=2030-01-01");
         assertFalse(shadow.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z"))
                 .enforcing());
     }
@@ -180,7 +184,7 @@ class AgentSettingsTest {
 
     @Test
     void shadowWithRootsRequiresASunsetDate() {
-        AgentSettings settings = settingsWith("--execRoots=build=/srv/build", "--execPolicy=shadow");
+        AgentSettings settings = settingsWith("--execRoots=" + EXEC_ROOT, "--execPolicy=shadow");
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
                 () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));
@@ -189,8 +193,8 @@ class AgentSettingsTest {
 
     @Test
     void anExpiredShadowDeadlineRefusesTheAgentAtStartup() {
-        AgentSettings settings = settingsWith(
-                "--execRoots=build=/srv/build", "--execPolicy=shadow", "--execPolicyShadowUntil=2020-01-01");
+        AgentSettings settings =
+                settingsWith("--execRoots=" + EXEC_ROOT, "--execPolicy=shadow", "--execPolicyShadowUntil=2020-01-01");
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
                 () -> settings.resolvedExecutionPolicy(java.time.Instant.parse("2026-06-01T00:00:00Z")));

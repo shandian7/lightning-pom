@@ -8,11 +8,12 @@ LightningPom uses deterministic local gates, architecture inventories and condit
 ./mvnw -B -ntp -Pstandalone clean verify
 ./mvnw -B -ntp -Pcluster clean verify
 (cd ui && pnpm check && pnpm test:coverage && pnpm typecheck && pnpm build && pnpm check:bundle)
+bash tools/install-gitleaks.sh
 node tools/gitleaks-scan.mjs
 node tools/gitleaks-scan.mjs --no-git
 ```
 
-The repository pre-push hook repeats the version, bundle and secret checks after `bash tools/install-hooks.sh` is run.
+The repository pre-push hook repeats the version, bundle and secret checks after `bash tools/install-hooks.sh` is run. Both delivery pipelines run the secret scan too: `tools/install-gitleaks.sh` downloads the pinned release, verifies its SHA-256 and puts it under `tools/.tools/bin`, so CI does not depend on a scanner preinstalled in the image.
 
 ## Automated contracts
 
@@ -31,10 +32,10 @@ The repository pre-push hook repeats the version, bundle and secret checks after
 ## Current baselines
 
 - Contract counts: tenant actions 62 / platform actions 5, menu buttons 36, tables **115**, audit verbs **204**.
-- Console tests: 126 test files; the case count is a reading from the run rather than a standing claim (679 on
-  the last run, measured on 2026-12-09).
-- Console coverage: 72.35% lines, 68.06% functions, 63.09% branches and 71.14% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-07 with the navigation regroup, the shared page head, the single type scale and the AI model presets.
-- Console bundle: 3,372,439 bytes across 59 chunks; largest chunk 414,714 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,250,000 to 3,350,000 on 2026-12-07 when the lazy AI chat/model-settings screen and SSE client took the measurement to 3,281,240, the Markdown renderer later took it to 3,285,079, the MCP/knowledge screens with the typography pass later took it to 3,303,992, the generated API contract refresh took it to 3,303,991, the MANAGE_FILES gate on the asset file actions took it to 3,304,166, the stream's overall deadline took it to 3,304,600, and the deadline's race against a hanging body read took it to 3,305,015; the external MCP server screens and the refreshed API contract took it to 3,350,239 and the ceiling to 3,360,000 on 2026-12-10, then to 3,380,000 when the dataset-driven knowledge screen, import/bench drawers and chat dataset selector took the measurement to 3,372,494; the foldable navigation sections with their compact dividers and scroll-edge fades took it to 3,351,952 on 2026-12-10; vendor chunks are unchanged and the largest is still the antd-vendor pair, at 414,714 bytes. The CSS ceiling rose from 52,000 to 52,600 the same day, measured 52,421 bytes, for the same navigation work; the AI chat toolbar moved it to 53,000 when the measured CSS reached 52,805 bytes; the knowledge import dropzone's shared classes moved the CSS ceiling to 53,300 when the measured CSS reached 53,234 bytes, and taking the dropzone's static metrics out of inline style objects took the JavaScript total from 3,372,494 down to 3,372,303. The accessibility pass on the navigation fold heads and the MCP search button moved it to 3,372,439.
+- Console tests: 126 test files; the case count is a reading from the run rather than a standing claim (733 on
+  the last run, measured on 2026-12-13).
+- Console coverage: 72.21% lines, 67.77% functions, 63.36% branches and 71.01% statements (floors: 65% lines, 65% functions, 58% branches and 65% statements); measured on 2026-12-13 with the Apple HIG accessibility pass.
+- Console bundle: 3,375,710 bytes across 59 chunks; largest chunk 414,714 bytes. The budget is the delivery-side ceiling in `BundleSizeInventoryTest`, raised from 3,250,000 to 3,350,000 on 2026-12-07 when the lazy AI chat/model-settings screen and SSE client took the measurement to 3,281,240, the Markdown renderer later took it to 3,285,079, the MCP/knowledge screens with the typography pass later took it to 3,303,992, the generated API contract refresh took it to 3,303,991, the MANAGE_FILES gate on the asset file actions took it to 3,304,166, the stream's overall deadline took it to 3,304,600, and the deadline's race against a hanging body read took it to 3,305,015; the external MCP server screens and the refreshed API contract took it to 3,350,239 and the ceiling to 3,360,000 on 2026-12-10, then to 3,380,000 when the dataset-driven knowledge screen, import/bench drawers and chat dataset selector took the measurement to 3,372,494; the foldable navigation sections with their compact dividers and scroll-edge fades took it to 3,351,952 on 2026-12-10; vendor chunks are unchanged and the largest is still the antd-vendor pair, at 414,714 bytes. The CSS ceiling rose from 52,000 to 52,600 the same day, measured 52,421 bytes, for the same navigation work; the AI chat toolbar moved it to 53,000 when the measured CSS reached 52,805 bytes; the knowledge import dropzone's shared classes moved the CSS ceiling to 53,300 when the measured CSS reached 53,234 bytes, and Taking the dropzone's static metrics out of inline style objects took the JavaScript total from 3,372,494 down to 3,372,303. The accessibility pass on the navigation fold heads and the MCP search button moved it to 3,372,439; the Apple HIG accessibility pass moved it to 3,375,710 and the CSS to 54,677 bytes, raising the CSS ceiling to 54,800.
 - Architecture and documentation inventories run in the standalone gate; public-corpus checks cover API, roadmap, quality and repository-path claims.
 
 ## Release evidence
@@ -73,5 +74,21 @@ bash tools/real-engines.sh nacos     # ClusterConfigOnNacosTest; needs LIGHTNING
 The PostgreSQL gate reads `LIGHTNINGPOM_TEST_POSTGRESQL_URL`, `LIGHTNINGPOM_TEST_POSTGRESQL_USER` and
 `LIGHTNINGPOM_TEST_POSTGRESQL_PASSWORD`; point it at a disposable schema-free database. The MySQL gate uses the
 `LIGHTNINGPOM_TEST_MYSQL_*` counterparts.
+
+## Windows and stability
+
+The agent is the Windows-facing component, so `.github/workflows/windows.yml` runs its suite on
+`windows-latest` when the agent, protocol or shared dependencies move. The Linux delivery gate still
+compiles the same sources; this job executes the Windows branches for path handling, process launching,
+symlink/junction upgrades and service configuration. POSIX-only shapes (world-writable directories,
+symlinks the runner cannot create) step aside visibly rather than failing on an environment limitation.
+
+`.github/workflows/soak.yml` boots the packaged standalone control plane and drives the real
+CSRF/cookie sign-in plus the read routes an idle console uses for five minutes, then fails on an
+unexpected response rate above 1% or a p95 above 1.5s. It runs weekly and on manual dispatch with a
+configurable duration and concurrency. `tools/soak-test.mjs` is the same driver an operator can run
+against any deployment; it is deliberately outside the Maven reactor because the default gates must
+not need a booted process. This is a stability check, not a throughput benchmark: it does not replace
+capacity planning or a sustained multi-hour soak against a production-sized database.
 
 `.github/workflows/real-engines.yml` runs the MySQL, browser, Docker and SVN gates on every push and pull request, using a MySQL 26 service container, the runner's Chrome and Docker daemon, and an `apt`-installed Subversion client. The SVN suite creates its own `svnadmin` repository and serves it with `svnserve` on loopback, so no external endpoint is required. Nacos needs an operator-owned namespace and therefore runs only on manual dispatch with `LIGHTNINGPOM_NACOS_ADDR` and `LIGHTNINGPOM_NACOS_NAMESPACE`. Measured 2026-12-05: the PostgreSQL gate ran 622 cases with 0 failures and 128 skips against PostgreSQL 19 + pgvector 0.8.7, including the `<=>`/HNSW and GIN retrieval assertions. The same sweep measured MySQL (infra + cluster verify + contract), Nacos 3.3.0, Docker (11 cases, 2 skips), SVN (7 cases) and the browser E2E gate green; the exact commands and any sandbox-only cleanup limits are recorded with the run, not claimed here as portable numbers. Gitee Go has no service containers or browser in its image, so its push gate does not claim these engines; the same script is the local and hosted entry point.

@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test;
 class CiCommandListInventoryTest {
 
     private static final Pattern GITHUB_RUN = Pattern.compile("^\\s*-\\s+run:\\s*(.+)$");
-    private static final Pattern GITEE_COMMAND =
-            Pattern.compile("^\\s*-\\s+((?:\\./)?mvnw?\\s+.+|pnpm\\s+.+|cd\\s+ui.*)$");
+    private static final Pattern GITEE_COMMAND = Pattern.compile(
+            "^\\s*-\\s+((?:\\./)?mvnw?\\s+.+|pnpm\\s+.+|cd\\s+ui.*|bash\\s+tools/[a-z-]+\\.sh|node\\s+tools/[a-z-]+\\.mjs)$");
     /** The version-bump gate is a shell command, not a build command, so the two readers name it apart. */
     private static final Pattern GITHUB_VERSION_GATE =
             Pattern.compile("^\\s*-\\s+run:\\s*(bash tools/version-bump-gate\\.sh)$");

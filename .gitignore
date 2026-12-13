@@ -38,6 +38,9 @@ asset-credential.key
 # rollback fixtures, per-run logs). Regenerated on demand; never source.
 .tmp-junit/
 
+# Pinned CI tools (gitleaks) downloaded by tools/install-gitleaks.sh; they are not source.
+tools/.tools/
+
 # Local screenshots and assistant tool state: never part of the delivery.
 .screenshots/
 .meituan-catpaw/

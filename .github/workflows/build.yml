@@ -56,7 +56,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        # No fetch-depth 0 needed here: nothing in the frontend job reads origin/main.
+        with:
+          # The secret scan reads history, not only the checked-out tree.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -69,6 +71,11 @@ jobs:
       # Runtime probe, mirrored in .workflow/build.yml: if the job dies before this line, the failure is
       # in the runner or the image, not the frontend build.
       - run: pnpm -v
+      # Secrets are a delivery gate, not a local convenience: install the pinned scanner and run the
+      # repository's allowlist-aware wrapper. Mirrored in .workflow/build.yml; the scanner is pinned by
+      # version and SHA-256 so a green reading is reproducible.
+      - run: bash tools/install-gitleaks.sh
+      - run: node tools/gitleaks-scan.mjs
       # The slot freshness gate on the Java side checks this lockfile's digest against the bundle, so
       # the frontend job builds from a frozen tree: any drift the install would introduce is a build
       # failure here rather than a stamp that stops matching.

@@ -1,0 +1,73 @@
+# Windows correctness gate for the agent.
+#
+# The agent is the one component that ships to Windows (WinSW service wrapper, junction-based upgrade
+# pointer, cmd helper). The Linux gate compiles the same sources but does not exercise the runtime
+# branches Windows takes: process launching, path handling, symlink/junction upgrades and the service
+# configuration. This job runs the agent suite on windows-latest so those branches are executed rather
+# than only type-checked.
+#
+# The runner module is POSIX-only by design (its distribution carries shell scripts and systemd units),
+# so it stays in the Linux gates.
+name: windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "next-agent/**"
+      - "next-protocol/**"
+      - "next-core/**"
+      - "next-session/**"
+      - "next-credential/**"
+      - "pom.xml"
+      - "mvnw.cmd"
+      - ".mvn/**"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    paths:
+      - "next-agent/**"
+      - "next-protocol/**"
+      - "next-core/**"
+      - "next-session/**"
+      - "next-credential/**"
+      - "pom.xml"
+      - "mvnw.cmd"
+      - ".mvn/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+jobs:
+  agent:
+    name: next-agent (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # The agent's FILE/SCRIPT services intentionally run through `sh -c` (Git for Windows is a
+      # prerequisite there), and the service tests execute real shell commands. Expose the runner's
+      # Git Bash (and its coreutils) so those cases run instead of failing to locate `sh` or `sleep`.
+      - name: expose Git Bash to the service tests
+        shell: pwsh
+        run: |
+          $gitRoot = Split-Path (Split-Path (Get-Command git).Source)
+          $bin = Join-Path $gitRoot 'bin'
+          $usrBin = Join-Path $gitRoot 'usr\bin'
+          foreach ($required in @((Join-Path $bin 'sh.exe'), (Join-Path $usrBin 'sleep.exe'))) {
+            if (-not (Test-Path $required)) {
+              throw "$required was not found; the agent's shell tests cannot run"
+            }
+          }
+          @($bin, $usrBin) | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      # Two invocations on purpose. The first builds and installs the shared modules without running
+      # their suites (they belong to the Linux gates); the second runs only next-agent's tests, so a
+      # Windows-only failure is attributed to the component this job exists to check.
+      #
+      # Spotless and the format ratchet run on the Linux delivery gate; here the point is the Windows
+      # runtime branch, and the same sources have already been formatted there.
+      - run: .\mvnw.cmd -B -ntp -pl next-agent -am install "-Dmaven.test.skip=true" "-Dspotless.check.skip=true"
+      - run: .\mvnw.cmd -B -ntp -pl next-agent test "-Dspotless.check.skip=true"

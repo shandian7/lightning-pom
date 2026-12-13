@@ -41,6 +41,9 @@ bash tools/real-engines.sh nacos
 | console | `pnpm test:coverage && pnpm check && pnpm typecheck && pnpm build` | vitest coverage, Biome lint/format, `tsc` types, production build | Real browser behaviour (vitest uses jsdom mocks), backend integration |
 | real engines | `bash tools/real-engines.sh {mysql,postgres,browser,docker,svn,nacos}` | InnoDB, PostgreSQL/pgvector, a live Docker daemon, a real `svnserve`, real browser and live Nacos cases that the default gate skips visibly | Nacos without an operator-owned namespace; engine behaviour not selected by the command you ran |
 | security | `mvn -Pdependency-check verify -DfailBuildOnCVSS=7` in both push pipelines | Known CVEs in dependencies | Runtime exploitability, business-logic flaws |
+| secrets | `bash tools/install-gitleaks.sh && node tools/gitleaks-scan.mjs` | Full-history and tracked-tree scans with SHA-256-pinned test-only exceptions | Secrets introduced outside git (environment variables, runtime files) |
+| windows | `.github/workflows/windows.yml` (`windows-latest`) | Agent runtime branches for path handling, process launching and upgrades | Windows installer/service-manager behaviour on a real host |
+| soak | `node tools/soak-test.mjs --login ... --duration 300` | Sustained signed-in reads, session store and latency/error drift | Peak throughput, multi-hour soak or production-sized data |
 
 A green gate only proves the surface it covers. Read the "does not prove" column before
 claiming a change is safe.

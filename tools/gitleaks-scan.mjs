@@ -7,6 +7,10 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+// CI installs the pinned release here (tools/install-gitleaks.sh) because the build images do not carry
+// gitleaks. Prefer that copy, then an explicit override, then whatever PATH provides for a developer box.
+const local = join(root, 'tools', '.tools', 'bin', process.platform === 'win32' ? 'gitleaks.exe' : 'gitleaks');
+const binary = existsSync(local) ? local : (process.env.GITLEAKS_BINARY ?? 'gitleaks');
 const args = process.argv.slice(2);
 if (args.some((arg) => arg !== '--no-git')) {
   console.error('usage: node tools/gitleaks-scan.mjs [--no-git]');
@@ -48,7 +52,7 @@ try {
 
   const report = join(temp, 'report.json');
   const scanned = spawnSync(
-    'gitleaks',
+    binary,
     [...scanArgs, '--no-banner', '--report-format', 'json', '--report-path', report],
     { cwd: source, encoding: 'utf8' },
   );

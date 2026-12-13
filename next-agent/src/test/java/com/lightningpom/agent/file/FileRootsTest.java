@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -103,7 +104,7 @@ class FileRootsTest {
     @Test
     void aSymbolicLinkReachingOutsideTheRootIsNotAPathInsideIt() throws IOException {
         Path outside = Files.createDirectories(dir.resolve("outside"));
-        Files.createSymbolicLink(root.resolve("link"), outside);
+        symlink(root.resolve("link"), outside);
         Files.writeString(outside.resolve("victim.txt"), "do not touch");
 
         assertThrows(FileRejectedException.class, () -> roots.resolveForWrite("apps", "link/new.txt", 10));
@@ -113,7 +114,7 @@ class FileRootsTest {
     @Test
     void aLinkInsideTheRootPointingInsideTheRootIsFine() throws IOException {
         Files.writeString(root.resolve("apps/real.txt"), "content");
-        Files.createSymbolicLink(root.resolve("alias"), root.resolve("apps"));
+        symlink(root.resolve("alias"), root.resolve("apps"));
 
         Path resolved = roots.resolveForRead("apps", "alias/real.txt");
         assertEquals(
@@ -121,6 +122,18 @@ class FileRootsTest {
                 resolved,
                 "the answer stays under the configured root instead of becoming its real path");
         assertEquals("content", Files.readString(resolved), "and the link still carries the bytes");
+    }
+
+    /**
+     * A Windows runner may lack the privilege to create a symlink; that filesystem cannot show the shape
+     * these cases assert, so the case steps aside visibly instead of failing on a setup limitation.
+     */
+    private static void symlink(Path link, Path target) throws IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | IOException noLinks) {
+            Assumptions.assumeTrue(false, "this filesystem cannot create symbolic links: " + noLinks);
+        }
     }
 
     @Test
@@ -162,7 +175,7 @@ class FileRootsTest {
     @Test
     void anExistingSymlinkAtTheTargetIsNotWrittenThrough() throws IOException {
         Path outside = Files.createDirectories(dir.resolve("outside2"));
-        Files.createSymbolicLink(root.resolve("apps/fake.txt"), outside.resolve("real.txt"));
+        symlink(root.resolve("apps/fake.txt"), outside.resolve("real.txt"));
 
         assertThrows(FileRejectedException.class, () -> roots.resolveForWrite("apps", "apps/fake.txt", 10));
     }

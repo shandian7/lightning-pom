@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -49,6 +50,18 @@ class AgentUpgradeWorkerTest {
 
     private final List<Captured> sent = new ArrayList<>();
     private KeyPair keyPair;
+
+    /**
+     * A Windows runner may lack the privilege to create a symlink; the pointer then cannot be built, so the
+     * case steps aside visibly instead of failing on a setup limitation.
+     */
+    private static void symlink(Path link, Path target) throws java.io.IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | java.io.IOException noLinks) {
+            Assumptions.assumeTrue(false, "this filesystem cannot create symbolic links: " + noLinks);
+        }
+    }
 
     private AgentUpgradeWorker worker(String anchorBase64) {
         return worker(anchorBase64, false);
@@ -213,7 +226,7 @@ class AgentUpgradeWorkerTest {
         Files.createDirectories(releases.resolve("1.0.0"));
         Files.createDirectories(releases.resolve("1.0.1"));
         Files.createDirectories(releases.resolve("1.0.2"));
-        Files.createSymbolicLink(appHome.resolve("current"), releases.resolve("1.0.2"));
+        symlink(appHome.resolve("current"), releases.resolve("1.0.2"));
         Files.setLastModifiedTime(releases.resolve("1.0.0"), FileTime.fromMillis(1_000));
         Files.setLastModifiedTime(releases.resolve("1.0.1"), FileTime.fromMillis(2_000));
         Files.setLastModifiedTime(releases.resolve("1.0.2"), FileTime.fromMillis(3_000));
@@ -237,7 +250,7 @@ class AgentUpgradeWorkerTest {
         Files.createDirectories(releases.resolve("1.0.1"));
         Files.createDirectories(releases.resolve("1.0.2"));
         // The pointer names the OLDEST release - the shape a rollback leaves behind.
-        Files.createSymbolicLink(appHome.resolve("current"), releases.resolve("1.0.0"));
+        symlink(appHome.resolve("current"), releases.resolve("1.0.0"));
         Files.setLastModifiedTime(releases.resolve("1.0.0"), FileTime.fromMillis(1_000));
         Files.setLastModifiedTime(releases.resolve("1.0.1"), FileTime.fromMillis(2_000));
         Files.setLastModifiedTime(releases.resolve("1.0.2"), FileTime.fromMillis(3_000));

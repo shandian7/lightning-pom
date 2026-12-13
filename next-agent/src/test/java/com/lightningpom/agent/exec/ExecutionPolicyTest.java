@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -149,10 +151,16 @@ class ExecutionPolicyTest {
         assertEquals("EXEC_PATH_SYMLINK", refused.code());
     }
 
+    /** An absolute path that exists on every platform this suite runs on; "/srv/build" is not one on Windows. */
+    private static final String EXEC_ROOT = Path.of(System.getProperty("java.io.tmpdir"))
+            .toAbsolutePath()
+            .resolve("lp-exec-root")
+            .toString();
+
     @Test
     void anUnknownRootIsRefused() {
         ExecutionPolicy policy =
-                ExecutionPolicy.enforcing(ExecRoots.parse("work=/srv/build"), ExecutionEnvironment.baseline());
+                ExecutionPolicy.enforcing(ExecRoots.parse("work=" + EXEC_ROOT), ExecutionEnvironment.baseline());
 
         CommandRefusedException refused =
                 assertThrows(CommandRefusedException.class, () -> policy.resolveRooted("nope", "."));
@@ -171,7 +179,7 @@ class ExecutionPolicyTest {
 
         assertTrue(decision.wouldRefuse());
         assertEquals("EXEC_PATH_ESCAPE", decision.refusalCode());
-        assertEquals("/etc", decision.directory().toString(), "shadow runs the command the way it used to run");
+        assertEquals(Path.of("/etc"), decision.directory(), "shadow runs the command the way it used to run");
         assertFalse(decision.environment().containsKey("LD_PRELOAD"), "the environment is narrowed even in shadow");
     }
 
@@ -195,7 +203,7 @@ class ExecutionPolicyTest {
     @Test
     void anAbsentWorkingDirectoryMeansTheAgentsOwn() {
         ExecutionPolicy policy =
-                ExecutionPolicy.enforcing(ExecRoots.parse("work=/srv/build"), ExecutionEnvironment.baseline());
+                ExecutionPolicy.enforcing(ExecRoots.parse("work=" + EXEC_ROOT), ExecutionEnvironment.baseline());
 
         assertNull(policy.decide(null, Map.of()).directory());
         assertNull(policy.decide("  ", Map.of()).directory());
@@ -204,7 +212,7 @@ class ExecutionPolicyTest {
     @Test
     void anUnknownRootIsRefusedBeforeAnythingIsSpawned() {
         ExecutionPolicy policy =
-                ExecutionPolicy.enforcing(ExecRoots.parse("work=/srv/build"), ExecutionEnvironment.baseline());
+                ExecutionPolicy.enforcing(ExecRoots.parse("work=" + EXEC_ROOT), ExecutionEnvironment.baseline());
 
         CommandRefusedException refused = assertThrows(
                 CommandRefusedException.class,
@@ -242,8 +250,10 @@ class ExecutionPolicyTest {
     void aWorldWritablePrependIsRefused() throws java.io.IOException {
         Path loose = Files.createTempDirectory("lp-loose-bin");
         try {
-            java.nio.file.Files.setPosixFilePermissions(
-                    loose, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"));
+            Assumptions.assumeTrue(
+                    Files.getFileAttributeView(loose, PosixFileAttributeView.class) != null,
+                    "a world-writable directory is a POSIX shape; this filesystem has no POSIX permissions");
+            Files.setPosixFilePermissions(loose, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"));
             ExecutionPolicy policy = ExecutionPolicy.enforcing(ExecRoots.disabled(), ExecutionEnvironment.baseline());
             CommandRefusedException refused = assertThrows(
                     CommandRefusedException.class,

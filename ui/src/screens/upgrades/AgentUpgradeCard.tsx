@@ -1,12 +1,13 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Flex, Select, Space, Spin, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { isFailure, listAgents, type Agent, type Failure } from '../../api/api';
+import { isFailure, listAgents, type Agent } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { UpgradePanel } from '../agents/UpgradePanel';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /** The picker loads the tenant's roster a page at a time, bounded so a huge fleet cannot spin forever. */
 const PAGE_SIZE = 100;
@@ -22,7 +23,7 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
   const onFailure = props.report('upgrades.agent');
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -65,7 +66,7 @@ export function AgentUpgradeCard(props: { report: Reporter }) {
     setLoading(false);
     setReadFailure(null);
     onFailure(null);
-  }, [onFailure]);
+  }, [onFailure, setReadFailure]);
 
   useEffect(() => {
     void load();

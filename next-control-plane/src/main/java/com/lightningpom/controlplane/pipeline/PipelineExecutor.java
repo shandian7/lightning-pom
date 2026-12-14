@@ -580,12 +580,24 @@ public class PipelineExecutor implements ApplicationRunner {
                 cancellations,
                 planner,
                 graphInstances,
-                new PipelineGraphScheduler.Host() {
+                new PipelineGraphScheduler.RunLifecyclePort() {
                     @Override
                     public void driveRun(PipelineRun run) {
                         PipelineExecutor.this.driveRun(run);
                     }
 
+                    @Override
+                    public void finishRun(PipelineRun run, PipelineRunStatus status, String code, String message) {
+                        PipelineExecutor.this.finishRun(run, status, code, message);
+                    }
+
+                    @Override
+                    public void finishRunSummary(
+                            PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stages) {
+                        PipelineExecutor.this.finishRunSummary(run, snapshot, stages);
+                    }
+                },
+                new PipelineGraphScheduler.StageExecutionPort() {
                     @Override
                     public void execute(
                             PipelineRun run,
@@ -626,17 +638,6 @@ public class PipelineExecutor implements ApplicationRunner {
                     }
 
                     @Override
-                    public void finishRun(PipelineRun run, PipelineRunStatus status, String code, String message) {
-                        PipelineExecutor.this.finishRun(run, status, code, message);
-                    }
-
-                    @Override
-                    public void finishRunSummary(
-                            PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stages) {
-                        PipelineExecutor.this.finishRunSummary(run, snapshot, stages);
-                    }
-
-                    @Override
                     public PipelineStageRun stageAttempt(
                             PipelineRun run,
                             PipelineStageSnapshot definition,
@@ -648,32 +649,8 @@ public class PipelineExecutor implements ApplicationRunner {
                         return PipelineExecutor.this.stageAttempt(
                                 run, definition, targetKey, resolved, attempt, now, execution);
                     }
-
-                    @Override
-                    public PipelineStageSnapshot definition(PipelineRun run, PipelineStageRun stage) {
-                        return PipelineExecutor.this.definition(run, stage);
-                    }
-
-                    @Override
-                    public PipelineStageSnapshot definition(PipelineDefinitionSnapshot snapshot, String stageKey) {
-                        return PipelineExecutor.this.definition(snapshot, stageKey);
-                    }
-
-                    @Override
-                    public PipelineDefinitionSnapshot definitionSnapshot(PipelineRun run) {
-                        return PipelineExecutor.this.definitionSnapshot(run);
-                    }
-
-                    @Override
-                    public Map<String, Object> readJsonMap(String json) {
-                        return PipelineExecutor.this.readJsonMap(json);
-                    }
-
-                    @Override
-                    public String writeJson(Object value) {
-                        return PipelineExecutor.this.writeJson(value);
-                    }
-
+                },
+                new PipelineGraphScheduler.GraphPolicyPort() {
                     @Override
                     public PipelineFeatures features() {
                         return PipelineExecutor.this.features;

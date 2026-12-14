@@ -13,12 +13,13 @@ import {
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { disableMfa, isFailure, readOwnMfa, type Failure, type MfaStatus } from '../../api/api';
+import { disableMfa, isFailure, readOwnMfa, type MfaStatus } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { MfaEnrollmentPanel } from './MfaEnrollmentPanel';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * The optional card in "my account". It shows the live state and offers the two self-service acts.
@@ -30,7 +31,7 @@ export function MfaCard(props: { report: Reporter }) {
   const onReadFailure = props.report('mfa-status');
   const onWrite = props.report('mfa-write');
   const [status, setStatus] = useState<MfaStatus | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,7 +51,7 @@ export function MfaCard(props: { report: Reporter }) {
       onReadFailure(null);
     }
     setLoading(false);
-  }, [onReadFailure]);
+  }, [onReadFailure, setReadFailure]);
 
   useEffect(() => {
     void reload();

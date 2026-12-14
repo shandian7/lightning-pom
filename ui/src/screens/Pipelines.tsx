@@ -72,6 +72,7 @@ import { PipelineStatusTag } from './pipeline/PipelineStatusTag';
 import { PipelineTemplates } from './pipeline/PipelineTemplates';
 import { PipelineTriggers } from './pipeline/PipelineTriggers';
 import { ScreenHead } from '../components/ScreenHead';
+import { useReadFailure } from '../hooks/useReadFailure';
 
 const RETURN_CONTEXT_KEY = 'lp-pipelines-return-context';
 
@@ -285,7 +286,7 @@ function PipelineList(props: {
   const mayReadPipelines = permissions.can('READ_PIPELINES');
   const onReadFailure = props.report('pipeline-list');
   const onWriteFailure = props.report('pipeline-write');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [page, setPage] = useState<Page<PipelineDefinitionSummaryView> | null>(null);
   const { current, size, name } = props;
   // Opening a row unmounts this list; the fragment keeps page/filter, and this bookmark restores the
@@ -355,7 +356,7 @@ function PipelineList(props: {
     onReadFailure(escalatedFailure([isFailure(answer) ? answer : null]));
     setLoading(false);
     return !isFailure(answer);
-  }, [current, size, name, mayReadPipelines, onReadFailure]);
+  }, [current, size, name, mayReadPipelines, onReadFailure, setReadFailure]);
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
     subject: mayReadPipelines ? 'tenant-pipelines' : 'platform-admission',

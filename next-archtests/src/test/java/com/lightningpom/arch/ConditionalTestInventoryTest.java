@@ -129,6 +129,31 @@ class ConditionalTestInventoryTest {
                         + " constraints, identity keys and audit chain on a real server); runs in the real-engine gate"
                         + " of §10"));
         out.add(new Row(
+                "next-infra-jdbc.MysqlPipelineStoreTckTest",
+                MYSQL_URL,
+                1,
+                "the pipeline aggregate TCK against InnoDB: run-number allocation under the row lock, the"
+                        + " one-active-run index, idempotency replay and fencing; §10 supplies the server"));
+        out.add(new Row(
+                "next-infra-jdbc.MysqlPipelineChainStoreTckTest",
+                MYSQL_URL,
+                1,
+                "the chain TCK against InnoDB, including the FOR UPDATE SKIP LOCKED claim path and the"
+                        + " lockDownstream soft-delete filter the SQLite run first caught; §10 supplies the server"));
+        out.add(
+                new Row(
+                        "next-infra-jdbc.PostgresPipelineStoreTckTest",
+                        POSTGRESQL_URL,
+                        1,
+                        "the pipeline aggregate TCK against PostgreSQL, so the third dialect is held to the same"
+                                + " sentences as the other two rather than only to its migration gate; §10 supplies the server"));
+        out.add(new Row(
+                "next-infra-jdbc.PostgresPipelineChainStoreTckTest",
+                POSTGRESQL_URL,
+                1,
+                "the chain TCK against PostgreSQL, whose lockDownstream branch had no suite and had drifted"
+                        + " from the SQLite statement; §10 now runs it on the push path"));
+        out.add(new Row(
                 "next-infra-jdbc.MysqlLoginThrottleTckTest",
                 MYSQL_URL,
                 1,
@@ -485,12 +510,12 @@ class ConditionalTestInventoryTest {
                 "the walk only reached " + modules + "; the skips are spread across"
                         + " more modules than that, so the instrument is reading the wrong directory");
         assertEquals(
-                45,
+                49,
                 ACCOUNT.size(),
                 "the account has " + ACCOUNT.size() + " rows; the set it describes is"
                         + " re-counted from the tree, so a row added or dropped has to be argued, not tallied");
         assertEquals(
-                23,
+                25,
                 mysql,
                 "the MySQL-gated set moved, and §10's inventory sentence moves with it - that"
                         + " sentence is re-counted from a gate log, so this row is the reminder to go read one");
@@ -586,6 +611,12 @@ class ConditionalTestInventoryTest {
      * symbolic-link fixtures. Their claims still run on the Linux/macOS gates; on Windows the cases step aside
      * visibly rather than turning a setup limitation into a red. The gate itself is
      * {@code .github/workflows/windows.yml}.
+     *
+     * <p>45 -> 49 and 23 -> 25 on 2026-12-14: the pipeline conformance suites. {@code PipelineStoreTck} and
+     * {@code PipelineChainStoreTck} are run against InnoDB and PostgreSQL in addition to SQLite, because the
+     * chain store's soft-delete divergence between those dialects was invisible while only the standalone
+     * fixture was asked. The PostgreSQL pair also moves the real-engine claim from the weekly cron onto the
+     * push path; §10 supplies both servers.
      */
     private static Map<String, Set<String>> scan() throws IOException {
         Map<String, Set<String>> out = new TreeMap<>();

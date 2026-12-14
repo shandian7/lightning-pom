@@ -25,7 +25,6 @@ import {
   listInvitations,
   revokeInvitation,
   type CreatedInvitation,
-  type Failure,
   type Invitation,
   type Page,
 } from '../../api/api';
@@ -36,6 +35,7 @@ import { when } from '../../utils/time';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * The invitations waiting in this tenant, and the one dialog that ever shows a secret.
@@ -49,7 +49,7 @@ export function InvitationsCard(props: { report: Reporter }) {
   const onReadFailure = props.report('org-invitations');
   const onWrite = props.report('org-invitation-write');
   const [rows, setRows] = useState<Page<Invitation> | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -78,7 +78,7 @@ export function InvitationsCard(props: { report: Reporter }) {
       onReadFailure(null);
     }
     setLoading(false);
-  }, [onReadFailure, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize, setReadFailure]);
 
   useEffect(() => {
     void reload();

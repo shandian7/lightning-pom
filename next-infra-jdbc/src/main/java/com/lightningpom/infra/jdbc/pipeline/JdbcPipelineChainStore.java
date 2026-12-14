@@ -125,8 +125,8 @@ public class JdbcPipelineChainStore implements PipelineChainStore {
             + " AND definition_id = ? AND status = 'QUEUED' AND queue_state = 'WAITING'";
     private static final String QUEUED_EVENT_COUNT = "SELECT COUNT(*) FROM pipeline_chain_event WHERE tenant_id = ?"
             + " AND downstream_definition_id = ? AND state IN ('PENDING','CLAIMED')";
-    private static final String LOCK_DOWNSTREAM_MYSQL =
-            "SELECT id FROM pipeline_definition" + " WHERE tenant_id = ? AND id = ? FOR UPDATE";
+    private static final String LOCK_DOWNSTREAM_MYSQL = "SELECT id FROM pipeline_definition"
+            + " WHERE tenant_id = ? AND id = ? AND deleted_at_epoch_millis IS NULL FOR UPDATE";
     private static final String LOCK_DOWNSTREAM_SQLITE = "SELECT id FROM pipeline_definition"
             + " WHERE tenant_id = ? AND id = ? AND deleted_at_epoch_millis IS NULL";
     private static final String DELETE_EVENTS = "DELETE FROM pipeline_chain_event WHERE created_at_epoch_millis < ?"

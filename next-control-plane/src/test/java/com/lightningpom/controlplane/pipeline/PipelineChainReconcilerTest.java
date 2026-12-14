@@ -35,6 +35,7 @@ import com.lightningpom.core.pipeline.PipelineTriggerSource;
 import com.lightningpom.core.pipeline.PipelineValidator;
 import com.lightningpom.core.security.Principal;
 import com.lightningpom.core.security.Role;
+import com.lightningpom.core.usecase.RunPipelineDeps;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.infra.jdbc.DatabaseVendor;
 import com.lightningpom.infra.jdbc.FlywayMigrator;
@@ -444,15 +445,14 @@ class PipelineChainReconcilerTest {
             revisions = new JdbcPipelineDefinitionRevisionStore(jdbc, DatabaseVendor.SQLITE);
             PipelineFeatures features =
                     new PipelineFeatures(true, true, true, true, false, false, true, true, false, false, false);
-            starts = new RunPipelineUseCase(
-                    runs,
-                    mock(PipelineValidator.class),
-                    audit,
-                    unitOfWork,
-                    Duration.ofSeconds(60),
-                    Duration.ofSeconds(60),
-                    false,
-                    features);
+            starts = new RunPipelineUseCase(RunPipelineDeps.minimal(
+                            runs,
+                            mock(PipelineValidator.class),
+                            audit,
+                            unitOfWork,
+                            Duration.ofSeconds(60),
+                            Duration.ofSeconds(60))
+                    .withFeatures(features));
             outbox = new PipelineChainOutbox(
                     runs, chains, features, unitOfWork, audit, new PipelineMetrics(new SimpleMeterRegistry()), CLOCK);
             reconciler = new PipelineChainReconciler(

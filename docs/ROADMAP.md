@@ -25,6 +25,9 @@ The data layer supports SQLite in standalone mode and MySQL or PostgreSQL (with 
 
 - No compatibility layer for legacy protocols, REST paths, databases, accounts or agent keys.
 - No legacy data import or in-place migration tool.
+- PostgreSQL deployments are fresh-deploy only. Its migration tree is a terminal-state baseline plus the PostgreSQL
+  increments written since; there is no in-place upgrade path equivalent to the 162-step SQLite/MySQL histories, so
+  an existing PostgreSQL installation is recreated from backup rather than migrated step by step.
 - No project or target-group entity; distribution is based on one successful build and selected agents.
 - No arbitrary cyclic graphs, cross-cluster scheduling, unbounded fan-out/loops or runtime graph mutation. Phase three permits a bounded, static acyclic stage graph, conditions/joins, matrices, controlled loops, sub-pipelines and same-tenant chains. Cross-tenant chains and portable template sharing require explicit, revocable, scoped, bidirectional authorization and are disabled by default.
 - No Nginx management and no full parity with legacy project-level monitoring.
@@ -34,7 +37,7 @@ These are product decisions, not missing implementations. Changes to them requir
 
 ## Next priorities
 
-1. **Real-engine CI coverage** — MySQL 26, PostgreSQL 17+pgvector, headless Chrome, Docker and SVN now run through `tools/real-engines.sh` / `.github/workflows/postgresql.yml`. Remaining: a hosted Nacos service container.
+1. **Real-engine CI coverage** — MySQL 26, PostgreSQL 17+pgvector, headless Chrome (all four console e2e suites, including a terminal over SSH), Docker and SVN run through `tools/real-engines.sh` / `.github/workflows/real-engines.yml` on the push path; `.github/workflows/postgresql.yml` keeps the weekly PostgreSQL rerun. Remaining: a hosted Nacos service container.
 2. **Release and supply-chain hardening** — signed release assets and checksums. Dependency scanning (CVSS >= 7 push gate), secret scanning and reproducible package verification are already gated; see [QUALITY-BASELINE.md](QUALITY-BASELINE.md).
 3. **Operational hardening** — backup/restore drills, upgrade drills, deployment templates and production configuration guidance.
 4. **Adoption and documentation** — quick-start examples, screenshots, deployment recipes and contributor walkthroughs.

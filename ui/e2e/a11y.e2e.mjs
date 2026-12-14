@@ -282,12 +282,15 @@ test('reduced motion leaves no serious axe violations on the dense screens', asy
     // operator takes. The scan proves the dense screen keeps its layout and contrast at the largest size.
     await page.goto(`${BASE}/#/agents`, { waitUntil: 'domcontentloaded' });
     await page.locator('.ant-layout-content').waitFor();
-    await page.getByRole('button', { name: '200%' }).first().click();
+    // The header's text-size control is an antd Segmented: the option is a real single-choice radio, but its
+    // input is visually hidden and only the item's label is on screen. Clicking the visible label drives
+    // that same input - the path an operator takes.
+    await page.getByText('200%', { exact: true }).first().click();
     await page.waitForFunction(() => document.documentElement.style.zoom === '2');
     await page.waitForTimeout(700);
     await assertNoSeriousViolations(page, 'agents (200% text)');
     // Reset for the next test in this worker.
-    await page.getByRole('button', { name: '100%' }).first().click();
+    await page.getByText('100%', { exact: true }).first().click();
   } finally {
     await context.close();
     await browser.close();

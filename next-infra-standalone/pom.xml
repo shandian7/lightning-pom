@@ -53,6 +53,15 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <!-- StandaloneAdapterConfigurationTest drives the auto-configuration through an
+                 AnnotationConfigApplicationContext, whose bean-definition reads reach this artifact; the
+                 dependency gate wants a test-only reach named in the module that uses it rather than
+                 inherited silently through spring-context. -->
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-beans</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <profiles>

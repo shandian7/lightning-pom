@@ -68,6 +68,7 @@ import {
   type ModelPreset,
 } from './presets';
 import { t } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const MODEL_TYPES: AiModelType[] = ['CHAT', 'EMBEDDING'];
 
@@ -180,7 +181,7 @@ export function AiModels(props: {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [writeFailure, setWriteFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -237,7 +238,7 @@ export function AiModels(props: {
       );
     }
     setLoading(false);
-  }, [onReadFailure]);
+  }, [onReadFailure, setReadFailure]);
 
   useEffect(() => {
     void reload();

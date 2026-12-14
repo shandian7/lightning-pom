@@ -5,7 +5,6 @@ import { formatDuration } from '../../utils/time';
 import {
   getPipelineGraph,
   isFailure,
-  type Failure,
   type PipelineDefinitionSnapshot,
   type PipelineGraphEdge,
   type PipelineGraphNode,
@@ -22,6 +21,7 @@ import { t } from '../../i18n/i18n';
 import { criticalPath, isTerminalEdgeWhen } from './graphModel';
 import { PipelineGraphCanvas, type CanvasNode } from './PipelineGraphCanvas';
 import { queueStateKey, runStatusKey, stageKindKey, triggerSourceKey } from './i18n/labels';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const VIRTUALIZE_AFTER = 150;
 const WINDOW_COLUMNS = 20;
@@ -116,7 +116,7 @@ export function PipelineRunGraph(props: {
   onInspectStage: (stageKey: string) => void;
 }) {
   const onReadFailure = props.report('pipeline-graph');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [graph, setGraph] = useState<PipelineGraphView>({ nodes: [], edges: [] });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -140,7 +140,7 @@ export function PipelineRunGraph(props: {
     setGraph(answer);
     onReadFailure(null);
     return true;
-  }, [props.runId, onReadFailure]);
+  }, [props.runId, onReadFailure, setReadFailure]);
 
   const { refresh } = useLiveRefresh(reload, { active: props.active, subject: props.runId });
 

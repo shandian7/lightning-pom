@@ -30,8 +30,10 @@ import org.springframework.context.ConfigurableApplicationContext;
  *
  * <p>The control plane is a real one on a random port, with a real SQLite database in a temporary
  * directory and the committed static slot on its classpath; the browser is the headless Chrome the
- * e2e support module starts. {@code LIGHTNINGPOM_E2E_REQUIRED=1} turns a missing browser or missing
- * credentials into a failure, because a skip would let this gate go green without asking anything.
+ * e2e support module starts. The four {@code ui/e2e} suites are the gate: console, accessibility, role
+ * editor and - when an SSH endpoint is supplied, as CI does - the terminal. {@code
+ * LIGHTNINGPOM_E2E_REQUIRED=1} turns a missing browser or missing credentials into a failure, because
+ * a skip would let this gate go green without asking anything.
  */
 class UiE2eGateTest {
 
@@ -71,11 +73,21 @@ class UiE2eGateTest {
                     output.contains("# fail 0"),
                     () -> "the core browser gate did not report a clean run; output:\n" + tail(output));
 
-            String a11y = runNodeSuite(ui, port, "e2e/a11y.e2e.mjs", "# pass 6");
+            String a11y = runNodeSuite(ui, port, "e2e/a11y.e2e.mjs", "# pass 7");
             assertTrue(a11y.contains("# fail 0"), () -> "the axe gate reported a violation; output:\n" + tail(a11y));
             String roles = runNodeSuite(ui, port, "e2e/role-editor.e2e.mjs", "# pass 2");
             assertTrue(
                     roles.contains("# fail 0"), () -> "the role editor browser chain failed; output:\n" + tail(roles));
+
+            // The terminal case is the fourth browser suite. It needs an SSH endpoint, which CI supplies
+            // as a service container; a local browser gate without one runs the other three and says so
+            // rather than reporting a skip inside a required suite.
+            if (System.getenv("LIGHTNINGPOM_E2E_SSH_HOST") != null) {
+                String terminal = runNodeSuite(ui, port, "e2e/terminal.e2e.mjs", "# pass 1");
+                assertTrue(
+                        terminal.contains("# fail 0"),
+                        () -> "the terminal browser chain failed; output:\n" + tail(terminal));
+            }
         } finally {
             deleteRecursively(work);
         }

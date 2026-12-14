@@ -49,6 +49,7 @@ import { escalatedFailure } from '../../components/failurePolicy';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const ALL_SCOPES: PipelineTemplateShareScope[] = ['READ', 'INSTANTIATE'];
 
@@ -352,7 +353,7 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
   const onReadFailure = props.report('pipeline-template-shares-read');
   const onWriteFailure = props.report('pipeline-template-shares-write');
   const [direction, setDirection] = useState<'INBOUND' | 'OUTBOUND'>('INBOUND');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [page, setPage] = useState<Page<PipelineTemplateShareView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -373,7 +374,7 @@ export function PipelineTemplateShares(props: { report: Reporter }) {
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [direction, current, size, onReadFailure]);
+  }, [direction, current, size, onReadFailure, setReadFailure]);
 
   const { refresh, lastReadAt } = useLiveRefresh(reload);
 

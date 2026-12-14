@@ -6,7 +6,6 @@ import {
   readAssetFileText,
   writeAssetFileText,
   type AssetTextFile,
-  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -14,6 +13,7 @@ import { LocalWriteFailure, useLocalWriteFailure } from '../../components/LocalW
 import { escalatedFailure } from '../../components/failurePolicy';
 import { useDirtyClose } from '../../hooks/useDirtyClose';
 import { t } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * The text editor drawer (M2, 2026-11-12): owns the read, the draft and the save, following the same
@@ -35,7 +35,7 @@ export function TextDrawer(props: {
   // The save failure stays in the drawer: a global alert can sit behind the portal or off-screen.
   const writeFailure = useLocalWriteFailure(report, 'asset-file-write');
   const [text, setText] = useState<AssetTextFile | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [draft, setDraft] = useState('');
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -55,7 +55,7 @@ export function TextDrawer(props: {
       setDraft(answer.content);
       setConflict(false);
     },
-    [assetId, onLoaded, onRead],
+    [assetId, onLoaded, onRead, setReadFailure],
   );
 
   useEffect(() => {
@@ -65,7 +65,7 @@ export function TextDrawer(props: {
       return;
     }
     void readText(path);
-  }, [path, readText]);
+  }, [path, readText, setReadFailure]);
 
   const saveText = useCallback(async () => {
     if (text === null) {

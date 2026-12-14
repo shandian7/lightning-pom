@@ -44,6 +44,7 @@ import { t } from '../../i18n/i18n';
 import { Can, usePermissions } from '../../permissions/PermissionProvider';
 import { formatDurationSeconds, when } from '../../utils/time';
 import { chainEventStateKey, onBusyKey, runStatusKey, statusColor } from './i18n/labels';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const STATUSES: PipelineChainOnStatus[] = [
   'SUCCEEDED',
@@ -517,7 +518,7 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-chain-events');
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [readEpoch, setReadEpoch] = useState(0);
   const [page, setPage] = useState<Page<PipelineChainEventView> | null>(null);
 
@@ -539,7 +540,7 @@ function ChainRecentEvents(props: { chainId: string; report: Reporter }) {
     return () => {
       live = false;
     };
-  }, [props.chainId, readEpoch]);
+  }, [props.chainId, readEpoch, setReadFailure]);
 
   return (
     <>

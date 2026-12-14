@@ -11,7 +11,6 @@ import {
   listBuildRuns,
   type BuildConfigView,
   type BuildRunSummary,
-  type Failure,
   type Page,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
@@ -23,6 +22,7 @@ import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { RUN_STATUS_COLOR, isRunInFlight } from './constants';
 import { RunLogDrawer } from './RunLogDrawer';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * One configuration's run history, as the config page's 运行历史 tab. A running run is polled; a settled
@@ -37,7 +37,7 @@ export function RunsPanel(props: {
   const onHistoryFailure = props.report('build-history');
   const onCancelFailure = props.report('build-cancel');
 
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [runPage, setRunPage] = useState<Page<BuildRunSummary> | null>(null);
   const runs = runPage?.records ?? null;
   const [pageNo, setPageNo] = useState(1);
@@ -67,7 +67,7 @@ export function RunsPanel(props: {
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [onHistoryFailure, props.config.id, pageNo, pageSize]);
+  }, [onHistoryFailure, props.config.id, pageNo, pageSize, setReadFailure]);
 
   const { refresh, lastReadAt, stale } = useLiveRefresh(reload, {
     subject: `${props.config.id}:${pageNo}:${pageSize}`,

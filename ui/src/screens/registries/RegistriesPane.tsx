@@ -10,7 +10,6 @@ import {
   deleteRegistry,
   isFailure,
   listRegistries,
-  type Failure,
   type Page,
   type RegistryView,
 } from '../../api/api';
@@ -22,6 +21,7 @@ import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { BarChart } from '../../components/charts/HomeCharts';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * The tenant's private registry credentials. OWNER is the only role the routes answer (the backend refuses
@@ -32,7 +32,7 @@ export function RegistriesPane(props: { report: Reporter }) {
   const onReadFailure = props.report('docker.registries');
   const onWriteFailure = props.report('docker.registries-write');
   const [rowPage, setRowPage] = useState<Page<RegistryView> | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const rows = rowPage?.records ?? null;
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -50,7 +50,7 @@ export function RegistriesPane(props: { report: Reporter }) {
     onReadFailure(null);
     setRowPage(answer);
     return true;
-  }, [onReadFailure, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize, setReadFailure]);
 
   useEffect(() => {
     void reload();

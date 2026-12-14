@@ -166,13 +166,13 @@ class ReceivePipelineHookUseCaseTest {
                 default -> throw new UnsupportedOperationException(method.getName());
             });
             AuditRecorder audit = proxy(AuditRecorder.class, (proxy, method, args) -> null);
-            RunPipelineUseCase runs = new RunPipelineUseCase(
+            RunPipelineUseCase runs = new RunPipelineUseCase(RunPipelineDeps.minimal(
                     store,
                     new PipelineValidator(null, null, null, null, null, null),
                     audit,
                     NoTransactionUnitOfWork.INSTANCE,
                     Duration.ofSeconds(60),
-                    Duration.ofSeconds(60));
+                    Duration.ofSeconds(60)));
             useCase = new ReceivePipelineHookUseCase(triggers, cipher, tenants, runs);
         }
 

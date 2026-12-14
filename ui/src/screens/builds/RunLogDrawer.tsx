@@ -7,7 +7,6 @@ import {
   type BuildChunk,
   type BuildConfigView,
   type BuildRunView,
-  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -17,6 +16,7 @@ import { t, type MessageKey } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
 import { LOG_STYLE, RUN_STATUS_COLOR, isRunInFlight } from './constants';
 import { ReleaseModal } from './ReleaseModal';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /** A running build's transcript is re-read this often; a terminal one is not read again. */
 const LOG_POLL_MILLIS = 1_500;
@@ -40,7 +40,7 @@ export function RunLogDrawer(props: {
   const onReadFailure = props.report('build-log');
   const onCancelFailure = props.report('build-cancel');
 
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [run, setRun] = useState<BuildRunView | null>(null);
   const [chunks, setChunks] = useState<BuildChunk[]>([]);
   const [cancelling, setCancelling] = useState(false);
@@ -98,7 +98,7 @@ export function RunLogDrawer(props: {
         void read();
       }
     }
-  }, [onReadFailure, props.config.id, props.runId]);
+  }, [onReadFailure, props.config.id, props.runId, setReadFailure]);
 
   useEffect(() => {
     void read();

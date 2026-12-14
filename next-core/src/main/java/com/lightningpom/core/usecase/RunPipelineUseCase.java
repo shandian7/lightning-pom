@@ -92,134 +92,19 @@ public final class RunPipelineUseCase {
     private final PipelineCrossTenantRunLinkStore crossTenantRuns;
     private final PipelineChildRunResolver childRuns;
 
-    public RunPipelineUseCase(
-            PipelineStore store,
-            PipelineValidator validator,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            Duration queueLease,
-            Duration cancelAckTimeout) {
-        this(store, validator, audit, unitOfWork, queueLease, cancelAckTimeout, false);
-    }
-
-    public RunPipelineUseCase(
-            PipelineStore store,
-            PipelineValidator validator,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            Duration queueLease,
-            Duration cancelAckTimeout,
-            boolean deliveryFailureAffectsRun) {
-        this(
-                store,
-                validator,
-                audit,
-                unitOfWork,
-                queueLease,
-                cancelAckTimeout,
-                deliveryFailureAffectsRun,
-                PipelineFeatures.disabled());
-    }
-
-    public RunPipelineUseCase(
-            PipelineStore store,
-            PipelineValidator validator,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            Duration queueLease,
-            Duration cancelAckTimeout,
-            boolean deliveryFailureAffectsRun,
-            PipelineFeatures features) {
-        this(
-                store,
-                validator,
-                audit,
-                unitOfWork,
-                queueLease,
-                cancelAckTimeout,
-                deliveryFailureAffectsRun,
-                features,
-                null);
-    }
-
-    public RunPipelineUseCase(
-            PipelineStore store,
-            PipelineValidator validator,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            Duration queueLease,
-            Duration cancelAckTimeout,
-            boolean deliveryFailureAffectsRun,
-            PipelineFeatures features,
-            PipelineAdmissionStore admission) {
-        this(
-                store,
-                validator,
-                audit,
-                unitOfWork,
-                queueLease,
-                cancelAckTimeout,
-                deliveryFailureAffectsRun,
-                features,
-                admission,
-                MAX_QUEUE_DEPTH);
-    }
-
-    public RunPipelineUseCase(
-            PipelineStore store,
-            PipelineValidator validator,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            Duration queueLease,
-            Duration cancelAckTimeout,
-            boolean deliveryFailureAffectsRun,
-            PipelineFeatures features,
-            PipelineAdmissionStore admission,
-            int maxQueueDepth) {
-        this(
-                store,
-                validator,
-                audit,
-                unitOfWork,
-                queueLease,
-                cancelAckTimeout,
-                deliveryFailureAffectsRun,
-                features,
-                admission,
-                maxQueueDepth,
-                null,
-                null);
-    }
-
-    public RunPipelineUseCase(
-            PipelineStore store,
-            PipelineValidator validator,
-            AuditRecorder audit,
-            UnitOfWork unitOfWork,
-            Duration queueLease,
-            Duration cancelAckTimeout,
-            boolean deliveryFailureAffectsRun,
-            PipelineFeatures features,
-            PipelineAdmissionStore admission,
-            int maxQueueDepth,
-            PipelineGrantStore grants,
-            PipelineCrossTenantRunLinkStore crossTenantRuns) {
-        this.store = store;
-        this.validator = validator;
-        this.audit = audit;
-        this.unitOfWork = unitOfWork;
-        this.queueLease = queueLease == null || queueLease.isNegative() || queueLease.isZero()
-                ? Duration.ofSeconds(60)
-                : queueLease;
-        this.cancelAckTimeout = cancelAckTimeout == null || cancelAckTimeout.isNegative() || cancelAckTimeout.isZero()
-                ? Duration.ofSeconds(60)
-                : cancelAckTimeout;
-        this.deliveryFailureAffectsRun = deliveryFailureAffectsRun;
-        this.features = features == null ? PipelineFeatures.disabled() : features;
-        this.admission = admission;
-        this.maxQueueDepth = maxQueueDepth < 1 ? MAX_QUEUE_DEPTH : maxQueueDepth;
-        this.grants = grants;
-        this.crossTenantRuns = crossTenantRuns;
+    public RunPipelineUseCase(RunPipelineDeps deps) {
+        this.store = deps.store();
+        this.validator = deps.validator();
+        this.audit = deps.audit();
+        this.unitOfWork = deps.unitOfWork();
+        this.queueLease = deps.queueLease();
+        this.cancelAckTimeout = deps.cancelAckTimeout();
+        this.deliveryFailureAffectsRun = deps.deliveryFailureAffectsRun();
+        this.features = deps.features();
+        this.admission = deps.admission();
+        this.maxQueueDepth = deps.maxQueueDepth();
+        this.grants = deps.grants();
+        this.crossTenantRuns = deps.crossTenantRuns();
         this.childRuns = crossTenantRuns == null ? null : new PipelineChildRunResolver(crossTenantRuns);
     }
 

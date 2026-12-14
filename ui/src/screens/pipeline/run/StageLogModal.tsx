@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getPipelineLogs,
   isFailure,
-  type Failure,
   type PipelineLogEntry,
   type PipelineStageView,
 } from '../../../api/api';
@@ -11,6 +10,7 @@ import type { Reporter } from '../../../components/FailureAlert';
 import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { t } from '../../../i18n/i18n';
+import { useReadFailure } from '../../../hooks/useReadFailure';
 
 const LOG_PAGE_LIMIT = 200;
 const LOG_POLL_MILLIS = 1_500;
@@ -38,7 +38,7 @@ export function StageLogModal(props: {
   onClose: () => void;
   report: Reporter;
 }) {
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [readEpoch, setReadEpoch] = useState(0);
   const [entries, setEntries] = useState<PipelineLogEntry[]>([]);
   const [done, setDone] = useState(false);
@@ -105,7 +105,7 @@ export function StageLogModal(props: {
       }
       return answer.entries.length < LOG_PAGE_LIMIT ? 'caught' : 'page';
     },
-    [props.runId, props.stage.stageRunId],
+    [props.runId, props.stage.stageRunId, setReadFailure],
   );
 
   useEffect(() => {

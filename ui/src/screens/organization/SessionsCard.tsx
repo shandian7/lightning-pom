@@ -9,7 +9,6 @@ import {
   evictSession,
   isFailure,
   listSessions,
-  type Failure,
   type OperatorSession,
   type Page,
 } from '../../api/api';
@@ -19,6 +18,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * The online sessions of the tenant the console stands in, and the one route that ends somebody else's.
@@ -31,7 +31,7 @@ export function SessionsCard(props: { report: Reporter }) {
   const onReadFailure = props.report('org-sessions');
   const onWrite = props.report('org-session-write');
   const [sessions, setSessions] = useState<Page<OperatorSession> | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);
   const [evicting, setEvicting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export function SessionsCard(props: { report: Reporter }) {
       onReadFailure(null);
     }
     setLoading(false);
-  }, [onReadFailure, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize, setReadFailure]);
 
   useEffect(() => {
     void reload();

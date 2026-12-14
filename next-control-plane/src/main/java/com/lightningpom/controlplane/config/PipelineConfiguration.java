@@ -48,6 +48,7 @@ import com.lightningpom.core.usecase.ManagePipelinesUseCase;
 import com.lightningpom.core.usecase.ReadPipelineRerunSourceUseCase;
 import com.lightningpom.core.usecase.ReceivePipelineHookUseCase;
 import com.lightningpom.core.usecase.RetryPipelineStageUseCase;
+import com.lightningpom.core.usecase.RunPipelineDeps;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.SimulatePipelineUseCase;
 import com.lightningpom.core.usecase.ViewPipelineUseCase;
@@ -359,7 +360,7 @@ public class PipelineConfiguration {
             @Value("${lightningpom.pipeline.queue.max-depth:1000}") int maxQueueDepth,
             PipelineGrantStore grants,
             PipelineCrossTenantRunLinkStore crossTenantRuns) {
-        return new RunPipelineUseCase(
+        return new RunPipelineUseCase(new RunPipelineDeps(
                 store,
                 validator,
                 audit,
@@ -371,7 +372,7 @@ public class PipelineConfiguration {
                 admission,
                 maxQueueDepth,
                 grants,
-                crossTenantRuns);
+                crossTenantRuns));
     }
 
     @Bean

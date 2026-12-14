@@ -2,13 +2,14 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Descriptions, Empty, Segmented, Space, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isFailure, readUsage, type Failure, type UsageDay, type UsageView } from '../../api/api';
+import { isFailure, readUsage, type UsageDay, type UsageView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { ReadableTable } from '../../components/ReadableTable';
 import { TrendChart } from '../../components/charts/HomeCharts';
 import { t } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /** The tenant's usage picture (M15-8): current rows and a 7/30-day event timeline. */
 export function UsageCard(props: { report: Reporter }) {
@@ -16,22 +17,25 @@ export function UsageCard(props: { report: Reporter }) {
   onFailureRef.current = props.report('usage');
   const [days, setDays] = useState(30);
   const [view, setView] = useState<UsageView | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async (window: number) => {
-    setLoading(true);
-    const answer = await readUsage(window);
-    setLoading(false);
-    if (isFailure(answer)) {
-      setReadFailure(answer);
-      onFailureRef.current(escalatedFailure([answer]));
-      return;
-    }
-    setReadFailure(null);
-    onFailureRef.current(null);
-    setView(answer);
-  }, []);
+  const load = useCallback(
+    async (window: number) => {
+      setLoading(true);
+      const answer = await readUsage(window);
+      setLoading(false);
+      if (isFailure(answer)) {
+        setReadFailure(answer);
+        onFailureRef.current(escalatedFailure([answer]));
+        return;
+      }
+      setReadFailure(null);
+      onFailureRef.current(null);
+      setView(answer);
+    },
+    [setReadFailure],
+  );
 
   useEffect(() => {
     void load(days);

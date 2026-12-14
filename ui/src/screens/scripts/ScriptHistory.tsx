@@ -25,6 +25,7 @@ import { ReadableTable } from '../../components/ReadableTable';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { ReadStamp, useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { STATUS_COLOR } from './constants';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * One script's history, newest first. The run row is written after the dispatch returns, so a run still
@@ -195,7 +196,7 @@ function ScriptRunDrawer(props: {
   onClose: () => void;
 }) {
   const [run, setRun] = useState<CommandRun | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const onFailure = props.report('script-run');
@@ -219,7 +220,7 @@ function ScriptRunDrawer(props: {
     return () => {
       live = false;
     };
-  }, [onFailure, props.script.id, props.runId, attempt]);
+  }, [onFailure, props.script.id, props.runId, attempt, setReadFailure]);
 
   return (
     <Drawer

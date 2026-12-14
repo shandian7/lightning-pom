@@ -1,7 +1,7 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Flex, Popconfirm, Space, Spin, Tabs, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isFailure, readAgent, revokeAgent, type Agent, type Failure } from '../../api/api';
+import { isFailure, readAgent, revokeAgent, type Agent } from '../../api/api';
 import { when } from '../../utils/time';
 import { ReadStamp } from '../../hooks/useLiveRefresh';
 import { t } from '../../i18n/i18n';
@@ -16,6 +16,7 @@ import { MachineOverview } from './MachineOverview';
 import { MetricHistoryCard } from './MetricHistoryCard';
 import { ServiceCard } from './ServiceCard';
 import { TransfersPanel } from '../transfers/TransfersPanel';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 export const MACHINE_SECTIONS = [
   'overview',
@@ -57,7 +58,7 @@ export function MachineDetail(props: {
       ? props.initialAgent
       : null,
   );
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   // A successful revoke changes a live machine's state; the header tag alone is easy to miss, so the
   // outcome is said once in words as well (the catalogue already had the sentence).
   const [revokedNotice, setRevokedNotice] = useState(false);
@@ -97,7 +98,7 @@ export function MachineDetail(props: {
     setReadFailure(null);
     setAgent(answer);
     setLastReadAt(new Date());
-  }, [props.agentId]);
+  }, [props.agentId, setReadFailure]);
 
   useEffect(() => {
     if (agent !== null && agent.id === props.agentId) {

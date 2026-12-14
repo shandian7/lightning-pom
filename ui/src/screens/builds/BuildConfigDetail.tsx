@@ -9,7 +9,6 @@ import {
   startBuildRun,
   type BuildConfigView,
   type BuildRepositoryView,
-  type Failure,
 } from '../../api/api';
 import { when } from '../../utils/time';
 import type { Reporter } from '../../components/FailureAlert';
@@ -22,6 +21,7 @@ import { HookPanel } from './HookPanel';
 import { ReleasePanel } from './ReleasePanel';
 import { RunModal } from './BuildsTables';
 import { RunsPanel } from './RunsPanel';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 export const BUILD_CONFIG_SECTIONS = ['runs', 'hook', 'release'] as const;
 export type BuildConfigSection = (typeof BUILD_CONFIG_SECTIONS)[number];
@@ -52,7 +52,7 @@ export function BuildConfigDetail(props: {
 }) {
   const onRead = props.report('build-detail');
   const onWriteFailure = props.report('build-write');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [readEpoch, setReadEpoch] = useState(0);
   const [config, setConfig] = useState<BuildConfigView | null>(() =>
     props.initialConfig !== null && props.initialConfig.id === props.configId
@@ -104,7 +104,7 @@ export function BuildConfigDetail(props: {
     return () => {
       live = false;
     };
-  }, [config, onRead, props.configId, readEpoch]);
+  }, [config, onRead, props.configId, readEpoch, setReadFailure]);
 
   const repository = config?.repositoryId
     ? props.repositories.find((row) => row.id === config.repositoryId)

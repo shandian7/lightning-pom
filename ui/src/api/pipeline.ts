@@ -15,6 +15,21 @@ import {
 } from './core';
 import type { ApiCallPath } from './routes';
 
+/**
+ * The one shape every read in this module shares: a transport failure passes through untouched, a non-2xx is
+ * classified from the answer the server actually sent, and a 2xx body is parsed. Callers that need the body
+ * for more than a cast (a blob download reads its Content-Disposition) hand in their own parse.
+ */
+async function readOrFail<T>(
+  response: Response | Failure,
+  parse?: (response: Response) => Promise<T> | T,
+): Promise<T | Failure> {
+  if (isFailure(response)) return response;
+  if (!response.ok) return classify(response, await answered(response));
+  const body = parse === undefined ? await jsonOrFail(response) : await parse(response);
+  return body as T | Failure;
+}
+
 export type PipelineRunStatus =
   | 'QUEUED'
   | 'RUNNING'
@@ -690,16 +705,12 @@ export async function listPipelines(
   if (enabled !== undefined) query.set('enabled', String(enabled));
   if (formatVersion !== undefined) query.set('formatVersion', String(formatVersion));
   const response = await call(`/api/v1/pipelines?${query}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineDefinitionSummaryView> | Failure;
+  return readOrFail<Page<PipelineDefinitionSummaryView> | Failure>(response);
 }
 
 export async function getPipeline(id: string): Promise<PipelineDefinitionView | Failure> {
   const response = await call(definitionPath(id));
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+  return readOrFail<PipelineDefinitionView | Failure>(response);
 }
 
 export async function listPipelineRevisions(
@@ -711,9 +722,7 @@ export async function listPipelineRevisions(
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   if (beforeVersion !== undefined) query.set('beforeVersion', String(beforeVersion));
   const response = await call(`${definitionPath(id)}/revisions?${query}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineRevisionView> | Failure;
+  return readOrFail<Page<PipelineRevisionView> | Failure>(response);
 }
 
 export async function getPipelineRevision(
@@ -721,9 +730,7 @@ export async function getPipelineRevision(
   version: number,
 ): Promise<PipelineRevisionView | Failure> {
   const response = await call(`${definitionPath(id)}/revisions/${version}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRevisionView | Failure;
+  return readOrFail<PipelineRevisionView | Failure>(response);
 }
 
 export async function restorePipelineRevision(
@@ -736,9 +743,7 @@ export async function restorePipelineRevision(
     `${definitionPath(id)}/revisions/${version}/restore`,
     requestBody('RestorePipelineRevision', { name, changeSummary }),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+  return readOrFail<PipelineDefinitionView | Failure>(response);
 }
 
 export async function simulatePipeline(
@@ -749,18 +754,14 @@ export async function simulatePipeline(
     `${definitionPath(id)}/simulate`,
     requestBody('SimulatePipeline', body),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineSimulationView | Failure;
+  return readOrFail<PipelineSimulationView | Failure>(response);
 }
 
 export async function createPipeline(
   body: PipelineWrite,
 ): Promise<PipelineDefinitionView | Failure> {
   const response = await write('POST', '/api/v1/pipelines', requestBody('SavePipeline', body));
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+  return readOrFail<PipelineDefinitionView | Failure>(response);
 }
 
 export async function updatePipeline(
@@ -768,9 +769,7 @@ export async function updatePipeline(
   body: PipelineWrite,
 ): Promise<PipelineDefinitionView | Failure> {
   const response = await write('PUT', definitionPath(id), requestBody('SavePipeline', body));
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+  return readOrFail<PipelineDefinitionView | Failure>(response);
 }
 
 export async function validatePipeline(
@@ -781,9 +780,7 @@ export async function validatePipeline(
     `${definitionPath(id)}/validate` as ApiCallPath,
     requestBody('SavePipeline', body),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineValidationResult | Failure;
+  return readOrFail<PipelineValidationResult | Failure>(response);
 }
 
 export async function upgradePipelineFormat(
@@ -794,9 +791,7 @@ export async function upgradePipelineFormat(
     `${definitionPath(id)}/upgrade-format` as ApiCallPath,
     requestBody('UpgradePipelineFormat', { toVersion }),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionDraft | Failure;
+  return readOrFail<PipelineDefinitionDraft | Failure>(response);
 }
 
 export async function setPipelineEnabled(
@@ -808,9 +803,7 @@ export async function setPipelineEnabled(
     definitionPath(id),
     requestBody('EnabledPipeline', { enabled }),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+  return readOrFail<PipelineDefinitionView | Failure>(response);
 }
 
 export async function copyPipeline(
@@ -818,9 +811,7 @@ export async function copyPipeline(
   name: string,
 ): Promise<PipelineDefinitionView | Failure> {
   const response = await post(`${definitionPath(id)}/copy`, requestBody('CopyPipeline', { name }));
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+  return readOrFail<PipelineDefinitionView | Failure>(response);
 }
 
 export async function deletePipeline(id: string): Promise<true | Failure> {
@@ -844,9 +835,7 @@ export async function startPipeline(
       ...(dryRun ? { dryRun } : {}),
     }),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+  return readOrFail<PipelineRunAccepted | Failure>(response);
 }
 
 export async function listPipelineRuns(
@@ -857,25 +846,19 @@ export async function listPipelineRuns(
   const query = new URLSearchParams({ limit: String(limit) });
   if (beforeRunNo !== undefined) query.set('beforeRunNo', String(beforeRunNo));
   const response = await call(`${definitionPath(id)}/runs?${query}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunHistoryView | Failure;
+  return readOrFail<PipelineRunHistoryView | Failure>(response);
 }
 
 export async function getPipelineRun(
   id: string,
 ): Promise<PipelineRunView | CrossTenantRunView | Failure> {
   const response = await call(runPath(id));
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunView | CrossTenantRunView | Failure;
+  return readOrFail<PipelineRunView | CrossTenantRunView | Failure>(response);
 }
 
 export async function getPipelineGraph(id: string): Promise<PipelineGraphView | Failure> {
   const response = await call(`${runPath(id)}/graph`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineGraphView | Failure;
+  return readOrFail<PipelineGraphView | Failure>(response);
 }
 
 export interface PipelineExportFile {
@@ -888,11 +871,11 @@ export async function exportPipelineDefinition(
   format: 'json' | 'yaml' = 'json',
 ): Promise<PipelineExportFile | Failure> {
   const response = await call(`${definitionPath(id)}/export?format=${format}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  const disposition = response.headers.get('Content-Disposition') ?? '';
-  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `${id}.${format}`;
-  return { blob: await response.blob(), filename };
+  return readOrFail<PipelineExportFile>(response, async (ok) => {
+    const disposition = ok.headers.get('Content-Disposition') ?? '';
+    const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `${id}.${format}`;
+    return { blob: await ok.blob(), filename };
+  });
 }
 
 export async function importPipelineDefinition(
@@ -907,9 +890,7 @@ export async function importPipelineDefinition(
     headers: { [key.headerName]: key.token },
     body,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineDefinitionView | Failure;
+  return readOrFail<PipelineDefinitionView | Failure>(response);
 }
 
 export async function listPipelineStages(
@@ -922,9 +903,7 @@ export async function listPipelineStages(
   if (!includeAttempts) query.set('includeAttempts', 'false');
   const suffix = query.size > 0 ? `?${query}` : '';
   const response = await call(`${runPath(id)}/stages${suffix}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineStageView[] | Failure;
+  return readOrFail<PipelineStageView[] | Failure>(response);
 }
 
 export async function getPipelineLogs(
@@ -937,9 +916,7 @@ export async function getPipelineLogs(
   const query = new URLSearchParams({ afterSeq: String(afterSeq), limit: String(limit) });
   if (attempt !== undefined) query.set('attempt', String(attempt));
   const response = await call(`${runPath(id)}/stages/${stageRunId}/logs?${query}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineLogView | Failure;
+  return readOrFail<PipelineLogView | Failure>(response);
 }
 
 export async function listPipelineArtifacts(
@@ -952,9 +929,7 @@ export async function listPipelineArtifacts(
   if (attempt !== undefined) query.set('attempt', String(attempt));
   const suffix = query.size > 0 ? `?${query}` : '';
   const response = await call(`${runPath(id)}/artifacts${suffix}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineArtifactView[] | Failure;
+  return readOrFail<PipelineArtifactView[] | Failure>(response);
 }
 
 export async function getPipelineManifest(
@@ -966,9 +941,7 @@ export async function getPipelineManifest(
   const query = new URLSearchParams({ limit: String(limit) });
   if (afterPath) query.set('afterPath', afterPath);
   const response = await call(`${runPath(id)}/artifacts/${artifactId}/manifest?${query}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineManifestView | Failure;
+  return readOrFail<PipelineManifestView | Failure>(response);
 }
 
 export async function downloadPipelineArtifact(
@@ -981,11 +954,11 @@ export async function downloadPipelineArtifact(
     undefined,
     { timeoutMillis: 0 },
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  const disposition = response.headers.get('Content-Disposition') ?? '';
-  const named = /filename="([^"]+)"/.exec(disposition);
-  return { blob: await response.blob(), filename: named?.[1] ?? path };
+  return readOrFail<{ blob: Blob; filename: string }>(response, async (ok) => {
+    const disposition = ok.headers.get('Content-Disposition') ?? '';
+    const named = /filename="([^"]+)"/.exec(disposition);
+    return { blob: await ok.blob(), filename: named?.[1] ?? path };
+  });
 }
 
 export async function approvePipelineStage(
@@ -996,9 +969,7 @@ export async function approvePipelineStage(
   const response = await post(`${runPath(runId)}/stages/${stageRunId}/approve` as ApiCallPath, {
     comment,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+  return readOrFail<PipelineApprovalView | Failure>(response);
 }
 
 export async function rejectPipelineStage(
@@ -1009,9 +980,7 @@ export async function rejectPipelineStage(
   const response = await post(`${runPath(runId)}/stages/${stageRunId}/reject` as ApiCallPath, {
     comment,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+  return readOrFail<PipelineApprovalView | Failure>(response);
 }
 
 export async function approvePipelineApproval(
@@ -1022,9 +991,7 @@ export async function approvePipelineApproval(
   const response = await post(`${runPath(runId)}/approvals/${approvalId}/approve` as ApiCallPath, {
     comment,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+  return readOrFail<PipelineApprovalView | Failure>(response);
 }
 
 export async function rejectPipelineApproval(
@@ -1035,9 +1002,7 @@ export async function rejectPipelineApproval(
   const response = await post(`${runPath(runId)}/approvals/${approvalId}/reject` as ApiCallPath, {
     comment,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineApprovalView | Failure;
+  return readOrFail<PipelineApprovalView | Failure>(response);
 }
 
 export async function retryPipelineStage(
@@ -1050,16 +1015,12 @@ export async function retryPipelineStage(
     `${runPath(runId)}/stages/${stageRunId}/retry` as ApiCallPath,
     requestBody('RetryStage', { instanceKey, targetKey, idempotencyKey: crypto.randomUUID() }),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineStageRetryAccepted | Failure;
+  return readOrFail<PipelineStageRetryAccepted | Failure>(response);
 }
 
 export async function cancelPipelineRun(id: string): Promise<PipelineCancelView | Failure> {
   const response = await post(`${runPath(id)}/cancel`, {});
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineCancelView | Failure;
+  return readOrFail<PipelineCancelView | Failure>(response);
 }
 
 export async function rerunPipeline(
@@ -1071,9 +1032,7 @@ export async function rerunPipeline(
     `${runPath(id)}/rerun`,
     requestBody('RerunPipeline', { useCurrentDefinition, idempotencyKey }),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+  return readOrFail<PipelineRunAccepted | Failure>(response);
 }
 
 export async function pausePipelineRun(
@@ -1081,16 +1040,12 @@ export async function pausePipelineRun(
   reason?: string,
 ): Promise<PipelineRunView | Failure> {
   const response = await post(`${runPath(id)}/pause`, requestBody('PausePipeline', { reason }));
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunView | Failure;
+  return readOrFail<PipelineRunView | Failure>(response);
 }
 
 export async function resumePipelineRun(id: string): Promise<PipelineRunView | Failure> {
   const response = await post(`${runPath(id)}/resume`, {});
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunView | Failure;
+  return readOrFail<PipelineRunView | Failure>(response);
 }
 
 export async function retryPipeline(
@@ -1102,9 +1057,7 @@ export async function retryPipeline(
     `${runPath(id)}/retry`,
     requestBody('RerunPipeline', { useCurrentDefinition, idempotencyKey }),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+  return readOrFail<PipelineRunAccepted | Failure>(response);
 }
 
 export interface PipelineTemplateStageView extends PipelineStageDefinitionView {}
@@ -1219,30 +1172,21 @@ export async function listPipelineTemplates(
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   if (name) query.set('name', name);
   const response = await call(`/api/v1/pipeline-templates?${query}` as ApiCallPath);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineTemplateSummaryView> | Failure;
+  return readOrFail<Page<PipelineTemplateSummaryView> | Failure>(response);
 }
 
 export async function getPipelineTemplate(
   id: string,
 ): Promise<PipelineTemplateView | PipelineTemplatePortableView | Failure> {
   const response = await call(templatePath(id));
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as
-    | PipelineTemplateView
-    | PipelineTemplatePortableView
-    | Failure;
+  return readOrFail<PipelineTemplateView | PipelineTemplatePortableView>(response);
 }
 
 export async function createPipelineTemplate(
   body: PipelineTemplateWrite,
 ): Promise<PipelineTemplateView | Failure> {
   const response = await write('POST', '/api/v1/pipeline-templates' as ApiCallPath, body);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTemplateView | Failure;
+  return readOrFail<PipelineTemplateView | Failure>(response);
 }
 
 export async function updatePipelineTemplate(
@@ -1250,9 +1194,7 @@ export async function updatePipelineTemplate(
   body: PipelineTemplateUpdate,
 ): Promise<PipelineTemplateView | Failure> {
   const response = await write('PUT', templatePath(id), body);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTemplateView | Failure;
+  return readOrFail<PipelineTemplateView | Failure>(response);
 }
 
 export async function deletePipelineTemplate(id: string): Promise<true | Failure> {
@@ -1272,9 +1214,7 @@ export async function instantiatePipelineTemplate(
     resourceBindings,
     parameterValues,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+  return readOrFail<PipelineRunAccepted | Failure>(response);
 }
 
 export type PipelineTemplateShareScope = 'READ' | 'INSTANTIATE';
@@ -1318,9 +1258,7 @@ export async function listPipelineTemplateShares(
   });
   if (state) query.set('state', state);
   const response = await call(`/api/v1/pipeline-template-shares?${query}` as ApiCallPath);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineTemplateShareView> | Failure;
+  return readOrFail<Page<PipelineTemplateShareView> | Failure>(response);
 }
 
 export async function createPipelineTemplateShare(
@@ -1332,9 +1270,7 @@ export async function createPipelineTemplateShare(
     `/api/v1/pipeline-templates/${templateId}/shares` as ApiCallPath,
     body,
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTemplateShareView | Failure;
+  return readOrFail<PipelineTemplateShareView | Failure>(response);
 }
 
 export async function approvePipelineTemplateShare(
@@ -1344,9 +1280,7 @@ export async function approvePipelineTemplateShare(
     `/api/v1/pipeline-template-shares/${shareId}/approve` as ApiCallPath,
     {},
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTemplateShareView | Failure;
+  return readOrFail<PipelineTemplateShareView | Failure>(response);
 }
 
 export async function revokePipelineTemplateShare(
@@ -1356,9 +1290,7 @@ export async function revokePipelineTemplateShare(
     `/api/v1/pipeline-template-shares/${shareId}/revoke` as ApiCallPath,
     {},
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTemplateShareView | Failure;
+  return readOrFail<PipelineTemplateShareView | Failure>(response);
 }
 
 export type PipelineGrantDirection = 'INBOUND' | 'OUTBOUND';
@@ -1407,32 +1339,24 @@ export async function listPipelineGrants(
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   if (direction) query.set('direction', direction);
   const response = await call(`/api/v1/pipeline-grants?${query}` as ApiCallPath);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineGrantView> | Failure;
+  return readOrFail<Page<PipelineGrantView> | Failure>(response);
 }
 
 export async function createPipelineGrant(
   body: PipelineGrantWrite,
 ): Promise<PipelineGrantView | Failure> {
   const response = await write('POST', '/api/v1/pipeline-grants' as ApiCallPath, body);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineGrantView | Failure;
+  return readOrFail<PipelineGrantView | Failure>(response);
 }
 
 export async function approvePipelineGrant(grantId: string): Promise<PipelineGrantView | Failure> {
   const response = await post(`/api/v1/pipeline-grants/${grantId}/approve` as ApiCallPath, {});
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineGrantView | Failure;
+  return readOrFail<PipelineGrantView | Failure>(response);
 }
 
 export async function revokePipelineGrant(grantId: string): Promise<PipelineGrantView | Failure> {
   const response = await post(`/api/v1/pipeline-grants/${grantId}/revoke` as ApiCallPath, {});
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineGrantView | Failure;
+  return readOrFail<PipelineGrantView | Failure>(response);
 }
 
 export async function savePipelineAsTemplate(
@@ -1441,9 +1365,7 @@ export async function savePipelineAsTemplate(
   description?: string,
 ): Promise<PipelineRunAccepted | Failure> {
   const response = await post(`${definitionPath(definitionId)}/templates`, { name, description });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineRunAccepted | Failure;
+  return readOrFail<PipelineRunAccepted | Failure>(response);
 }
 
 export interface PipelineTriggerView {
@@ -1470,9 +1392,7 @@ export async function listPipelineTriggers(
   definitionId: string,
 ): Promise<PipelineTriggerView[] | Failure> {
   const response = await call(`${definitionPath(definitionId)}/triggers` as ApiCallPath);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTriggerView[] | Failure;
+  return readOrFail<PipelineTriggerView[] | Failure>(response);
 }
 
 export async function savePipelineCron(
@@ -1489,9 +1409,7 @@ export async function savePipelineCron(
     `${definitionPath(definitionId)}/triggers/cron` as ApiCallPath,
     body,
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTriggerConfiguration | Failure;
+  return readOrFail<PipelineTriggerConfiguration | Failure>(response);
 }
 
 export async function deletePipelineCron(definitionId: string): Promise<true | Failure> {
@@ -1509,9 +1427,7 @@ export async function savePipelineHook(
     `${definitionPath(definitionId)}/triggers/hook` as ApiCallPath,
     body,
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTriggerConfiguration | Failure;
+  return readOrFail<PipelineTriggerConfiguration | Failure>(response);
 }
 
 export async function rotatePipelineHookSecret(
@@ -1521,9 +1437,7 @@ export async function rotatePipelineHookSecret(
     `${definitionPath(definitionId)}/triggers/hook/rotate-secret` as ApiCallPath,
     {},
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineTriggerConfiguration | Failure;
+  return readOrFail<PipelineTriggerConfiguration | Failure>(response);
 }
 
 export async function deletePipelineHook(definitionId: string): Promise<true | Failure> {
@@ -1539,9 +1453,7 @@ export async function listPipelineChains(
 ): Promise<Page<PipelineChainView> | Failure> {
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   const response = await call(`${definitionPath(definitionId)}/chains?${query}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineChainView> | Failure;
+  return readOrFail<Page<PipelineChainView> | Failure>(response);
 }
 
 export async function createPipelineChain(
@@ -1553,9 +1465,7 @@ export async function createPipelineChain(
     `${definitionPath(definitionId)}/chains`,
     requestBody('SaveChain', body),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineChainView | Failure;
+  return readOrFail<PipelineChainView | Failure>(response);
 }
 
 export async function updatePipelineChain(
@@ -1567,9 +1477,7 @@ export async function updatePipelineChain(
     `/api/v1/pipeline-chains/${chainId}`,
     requestBody('SaveChain', body),
   );
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineChainView | Failure;
+  return readOrFail<PipelineChainView | Failure>(response);
 }
 
 export async function deletePipelineChain(chainId: string): Promise<true | Failure> {
@@ -1583,9 +1491,7 @@ export async function listPipelineChainEvents(
 ): Promise<Page<PipelineChainEventView> | Failure> {
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   const response = await call(`${runPath(runId)}/chain-events?${query}`);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineChainEventView> | Failure;
+  return readOrFail<Page<PipelineChainEventView> | Failure>(response);
 }
 
 export async function listPipelineChainEventsForChain(
@@ -1595,9 +1501,7 @@ export async function listPipelineChainEventsForChain(
 ): Promise<Page<PipelineChainEventView> | Failure> {
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   const response = await call(`/api/v1/pipeline-chains/${chainId}/events?${query}` as ApiCallPath);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineChainEventView> | Failure;
+  return readOrFail<Page<PipelineChainEventView> | Failure>(response);
 }
 
 export type PipelineQueueItemState = 'WAITING' | 'CLAIMED' | 'ADMITTED' | 'EXPIRED' | 'CANCELLED';
@@ -1653,9 +1557,7 @@ export async function listPipelineQueue(
   if (tenantId) query.set('tenantId', tenantId);
   if (state) query.set('state', state);
   const response = await call(`/api/v1/pipeline-admin/queue?${query}` as ApiCallPath);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineQueueItemView> | Failure;
+  return readOrFail<Page<PipelineQueueItemView> | Failure>(response);
 }
 
 export async function admitPipelineQueueItem(
@@ -1665,9 +1567,7 @@ export async function admitPipelineQueueItem(
   const response = await post(`/api/v1/pipeline-admin/queue/${id}/admit` as ApiCallPath, {
     reason,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineQueueItemView | Failure;
+  return readOrFail<PipelineQueueItemView | Failure>(response);
 }
 
 export async function expirePipelineQueueItem(
@@ -1677,9 +1577,7 @@ export async function expirePipelineQueueItem(
   const response = await post(`/api/v1/pipeline-admin/queue/${id}/expire` as ApiCallPath, {
     reason,
   });
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineQueueItemView | Failure;
+  return readOrFail<PipelineQueueItemView | Failure>(response);
 }
 
 export async function listPipelineConcurrencyPolicies(
@@ -1688,16 +1586,12 @@ export async function listPipelineConcurrencyPolicies(
 ): Promise<Page<PipelineConcurrencyPolicyView> | Failure> {
   const query = new URLSearchParams({ current: String(current), size: String(size) });
   const response = await call(`/api/v1/pipeline-admin/limits?${query}` as ApiCallPath);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as Page<PipelineConcurrencyPolicyView> | Failure;
+  return readOrFail<Page<PipelineConcurrencyPolicyView> | Failure>(response);
 }
 
 export async function updatePipelineConcurrencyPolicy(
   body: PipelineConcurrencyPolicyWrite,
 ): Promise<PipelineConcurrencyPolicyView | Failure> {
   const response = await write('PUT', '/api/v1/pipeline-admin/limits' as ApiCallPath, body);
-  if (isFailure(response)) return response;
-  if (!response.ok) return classify(response, await answered(response));
-  return (await jsonOrFail(response)) as PipelineConcurrencyPolicyView | Failure;
+  return readOrFail<PipelineConcurrencyPolicyView | Failure>(response);
 }

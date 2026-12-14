@@ -518,25 +518,24 @@ class PipelineUseCasesTest {
     private static RunPipelineUseCase runsV2(Store store) {
         PipelineFeatures features =
                 new PipelineFeatures(true, true, false, true, false, false, true, false, false, false, false);
-        return new RunPipelineUseCase(
-                store.proxy(),
-                validator(),
-                new RecordingAudit(),
-                NoTransactionUnitOfWork.INSTANCE,
-                Duration.ofSeconds(60),
-                Duration.ofSeconds(60),
-                false,
-                features);
+        return new RunPipelineUseCase(RunPipelineDeps.minimal(
+                        store.proxy(),
+                        validator(),
+                        new RecordingAudit(),
+                        NoTransactionUnitOfWork.INSTANCE,
+                        Duration.ofSeconds(60),
+                        Duration.ofSeconds(60))
+                .withFeatures(features));
     }
 
     private static RunPipelineUseCase runs(Store store) {
-        return new RunPipelineUseCase(
+        return new RunPipelineUseCase(RunPipelineDeps.minimal(
                 store.proxy(),
                 validator(),
                 new RecordingAudit(),
                 NoTransactionUnitOfWork.INSTANCE,
                 Duration.ofSeconds(60),
-                Duration.ofSeconds(60));
+                Duration.ofSeconds(60)));
     }
 
     private static PipelineValidator validator() {

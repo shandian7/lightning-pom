@@ -57,12 +57,22 @@ browser_gate() {
 }
 
 nacos_gate() {
-  : "${LIGHTNINGPOM_NACOS_ADDR:?set LIGHTNINGPOM_NACOS_ADDR to a reachable Nacos 3 admin endpoint}"
+  : "${LIGHTNINGPOM_NACOS_ADDR:?set LIGHTNINGPOM_NACOS_ADDR to a reachable Nacos 3 endpoint}"
   : "${LIGHTNINGPOM_NACOS_NAMESPACE:?set LIGHTNINGPOM_NACOS_NAMESPACE to a namespace this run may write}"
   cd "$ROOT"
+  # The shipped import's placeholder wants a bare host:port, and so does the probe the test publishes through
+  # (`http://$addr/nacos/v3/admin/cs/config`). A repository variable configured as a full URL would be read
+  # twice with the prefix duplicated, so normalise once here and hand both consumers the same value.
+  LIGHTNINGPOM_NACOS_ADDR="${LIGHTNINGPOM_NACOS_ADDR#*://}"
+  LIGHTNINGPOM_NACOS_ADDR="${LIGHTNINGPOM_NACOS_ADDR%%/*}"
+  export LIGHTNINGPOM_NACOS_ADDR
+  # The class is tagged cluster-delivery, which the cluster profile excludes by default; without the two
+  # overrides this job selected nothing and "passed" having never contacted Nacos.
   "$MVN" -B -ntp -Pcluster -pl :next-control-plane -am test \
     -Dtest=ClusterConfigOnNacosTest \
     -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dgroups=cluster-delivery \
+    -DexcludedGroups= \
     -Dlightningpom.test.nacos.enabled=true \
     -Dspring.cloud.nacos.config.server-addr="$LIGHTNINGPOM_NACOS_ADDR" \
     -Dspring.cloud.nacos.config.namespace="$LIGHTNINGPOM_NACOS_NAMESPACE" \

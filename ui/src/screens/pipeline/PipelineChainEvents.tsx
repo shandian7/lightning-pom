@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isFailure,
   listPipelineChainEvents,
-  type Failure,
   type Page,
   type PipelineChainEventState,
   type PipelineChainEventView,
@@ -18,12 +17,13 @@ import { t } from '../../i18n/i18n';
 import { when } from '../../utils/time';
 import { useMemo } from 'react';
 import { chainEventStateKey, statusColor } from './i18n/labels';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 export function PipelineChainEvents(props: { runId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-chain-events-read');
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [page, setPage] = useState<Page<PipelineChainEventView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
@@ -41,7 +41,7 @@ export function PipelineChainEvents(props: { runId: string; report: Reporter }) 
       onReadFailureRef.current(null);
     }
     setLoading(false);
-  }, [props.runId, current, size]);
+  }, [props.runId, current, size, setReadFailure]);
 
   useEffect(() => {
     void reload();

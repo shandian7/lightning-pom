@@ -27,7 +27,6 @@ import {
   listPlatformTenants,
   listPipelines,
   revokePipelineGrant,
-  type Failure,
   type Page,
   type PipelineDefinitionSummaryView,
   type PipelineGrantDirection,
@@ -59,6 +58,7 @@ import { Can, usePermissions } from '../../permissions/PermissionProvider';
 import { when } from '../../utils/time';
 import { asInviteFailure, InviteCodeReveal } from './PipelineTemplateShares';
 import { grantDirectionKey, grantScopeKey } from './i18n/labels';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const DIRECTIONS: PipelineGrantDirection[] = ['INBOUND', 'OUTBOUND'];
 const SCOPES: PipelineGrantScope[] = [
@@ -348,7 +348,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
   const onReadFailureRef = useRef(onReadFailure);
   onReadFailureRef.current = onReadFailure;
   const [direction, setDirection] = useState<PipelineGrantDirection>('INBOUND');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [page, setPage] = useState<Page<PipelineGrantView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -418,7 +418,7 @@ export function PipelineGrants(props: { report: Reporter; onBack: () => void }) 
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [direction, current, size]);
+  }, [direction, current, size, setReadFailure]);
 
   const { refresh } = useLiveRefresh(reload, {
     subject: `${direction}:${current}:${size}`,

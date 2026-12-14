@@ -1,0 +1,65 @@
+package com.lightningpom.core.invite;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lightningpom.core.invite.CrossTenantInvite.InviteType;
+import com.lightningpom.core.invite.CrossTenantInvite.OfferedSide;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * One invite code's own arithmetic: how many times it may be redeemed, and whether it still may be.
+ *
+ * <p>The record is the whole rule - the store's conditional update reads what this says, so the boundaries a
+ * redemption tests (expiry, revocation, the last use) are asserted here rather than trusted to a query.
+ */
+class CrossTenantInviteTest {
+
+    private static final Instant CREATED = Instant.parse("2026-12-01T00:00:00Z");
+    private static final Instant EXPIRES = Instant.parse("2026-12-08T00:00:00Z");
+
+    private static CrossTenantInvite invite(int maxUses, int usedCount, Instant revokedAt) {
+        return new CrossTenantInvite(
+                UUID.randomUUID(),
+                "hash",
+                InviteType.GRANT,
+                UUID.randomUUID(),
+                "user-1",
+                UUID.randomUUID(),
+                OfferedSide.UPSTREAM,
+                maxUses,
+                usedCount,
+                EXPIRES,
+                revokedAt,
+                CREATED);
+    }
+
+    @Test
+    void usableWhileUnrevokedUnexpiredAndUnused() {
+        assertTrue(invite(2, 0, null).usableAt(CREATED));
+        assertTrue(invite(2, 1, null).usableAt(CREATED.plusSeconds(1)));
+    }
+
+    @Test
+    void unusableOnceExpiredRevokedOrSpent() {
+        assertFalse(invite(2, 0, null).usableAt(EXPIRES));
+        assertFalse(invite(2, 0, null).usableAt(EXPIRES.plusSeconds(1)));
+        assertFalse(invite(2, 0, CREATED.plusSeconds(1)).usableAt(CREATED.plusSeconds(2)));
+        assertFalse(invite(1, 1, null).usableAt(CREATED));
+    }
+
+    @Test
+    void refusesACountThatCannotBeRedeemedConsistently() {
+        assertThrows(IllegalArgumentException.class, () -> invite(0, 0, null));
+        assertThrows(IllegalArgumentException.class, () -> invite(2, 3, null));
+        assertThrows(IllegalArgumentException.class, () -> invite(2, -1, null));
+    }
+
+    @Test
+    void refusesARevocationThatPredatesTheInvitation() {
+        assertThrows(IllegalArgumentException.class, () -> invite(2, 0, CREATED.minusSeconds(1)));
+    }
+}

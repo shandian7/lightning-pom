@@ -19,7 +19,6 @@ import {
   isFailure,
   readOpsSummary,
   readOpsWatch,
-  type Failure,
   type OpsSummary,
   type OpsWatch,
 } from '../../api/api';
@@ -27,6 +26,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 type OpsView = 'summary' | 'watch';
 
@@ -42,7 +42,7 @@ export function OpsCard(props: { report: Reporter }) {
   const onFailure = props.report('ops');
   const [view, setView] = useState<OpsView>('summary');
   const [reading, setReading] = useState<OpsReading | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm<OpsFormValues>();
 
@@ -85,7 +85,7 @@ export function OpsCard(props: { report: Reporter }) {
       }
       setLoading(false);
     },
-    [onFailure],
+    [onFailure, setReadFailure],
   );
 
   useEffect(() => {

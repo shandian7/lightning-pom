@@ -32,6 +32,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const TIMEZONES = [
   'UTC',
@@ -62,7 +63,7 @@ function cronLooksValid(expression: string): boolean {
 export function PipelineTriggers(props: { definitionId: string; report: Reporter }) {
   const onReadFailure = props.report('pipeline-triggers-read');
   const onWriteFailure = props.report('pipeline-triggers-write');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [triggers, setTriggers] = useState<PipelineTriggerView[]>([]);
   const [cronExpression, setCronExpression] = useState('*/5 * * * *');
   const [timezone, setTimezone] = useState(
@@ -99,7 +100,7 @@ export function PipelineTriggers(props: { definitionId: string; report: Reporter
       setHookInterval(hook.minIntervalSeconds);
     }
     onReadFailure(null);
-  }, [props.definitionId, onReadFailure]);
+  }, [props.definitionId, onReadFailure, setReadFailure]);
 
   useEffect(() => {
     void reload();

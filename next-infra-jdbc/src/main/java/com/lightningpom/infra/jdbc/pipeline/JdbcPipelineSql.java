@@ -13,9 +13,25 @@ final class JdbcPipelineSql {
 
     private JdbcPipelineSql() {}
 
-    /** A read that must see committed state under MySQL/PostgreSQL but stays plain on SQLite. */
+    /**
+     * A read that must see committed state under MySQL/PostgreSQL but stays plain on SQLite.
+     *
+     * <p>PostgreSQL refuses {@code FOR UPDATE} on an aggregate - {@code SELECT COUNT(*) ... FOR UPDATE} fails with
+     * {@code 0A000 "FOR UPDATE is not allowed with aggregate functions"} - so the locking form wraps the
+     * counting query in a subquery and counts its rows. The same rows are locked either way, which is what the
+     * active-slot check needs; InnoDB accepts both spellings and keeps the shorter one.
+     */
     static String currentRead(DatabaseVendor vendor, String sql) {
-        return vendor == DatabaseVendor.SQLITE ? sql : sql + " FOR UPDATE";
+        if (vendor == DatabaseVendor.SQLITE) {
+            return sql;
+        }
+        if (vendor == DatabaseVendor.POSTGRESQL && sql.startsWith("SELECT COUNT(")) {
+            // The inner statement selects rows - no aggregate - so it may carry the lock; the outer
+            // query does the counting.
+            String fromClause = sql.substring("SELECT COUNT(*) ".length());
+            return "SELECT COUNT(*) FROM (SELECT 1 " + fromClause + " FOR UPDATE) lightningpom_locked_rows";
+        }
+        return sql + " FOR UPDATE";
     }
 
     static String placeholders(int count) {

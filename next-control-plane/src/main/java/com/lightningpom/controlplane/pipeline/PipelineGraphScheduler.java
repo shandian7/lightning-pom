@@ -59,9 +59,17 @@ final class PipelineGraphScheduler {
 
     private static final Logger LOG = LoggerFactory.getLogger(PipelineGraphScheduler.class);
 
-    interface Host {
+    /** Run-level moves the scheduler cannot make itself without owning the executor's finalizer. */
+    interface RunLifecyclePort {
         void driveRun(PipelineRun run);
 
+        void finishRun(PipelineRun run, PipelineRunStatus status, String code, String message);
+
+        void finishRunSummary(PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stages);
+    }
+
+    /** Stage-level work that needs the dispatcher, the row builder or the reference resolver. */
+    interface StageExecutionPort {
         void execute(
                 PipelineRun run,
                 PipelineStageSnapshot definition,
@@ -86,10 +94,6 @@ final class PipelineGraphScheduler {
                 String message,
                 String reason);
 
-        void finishRun(PipelineRun run, PipelineRunStatus status, String code, String message);
-
-        void finishRunSummary(PipelineRun run, PipelineDefinitionSnapshot snapshot, List<PipelineStageRun> stages);
-
         PipelineStageRun stageAttempt(
                 PipelineRun run,
                 PipelineStageSnapshot definition,
@@ -98,17 +102,10 @@ final class PipelineGraphScheduler {
                 int attempt,
                 Instant now,
                 PipelineStageExecution execution);
+    }
 
-        PipelineStageSnapshot definition(PipelineRun run, PipelineStageRun stage);
-
-        PipelineStageSnapshot definition(PipelineDefinitionSnapshot snapshot, String stageKey);
-
-        PipelineDefinitionSnapshot definitionSnapshot(PipelineRun run);
-
-        Map<String, Object> readJsonMap(String json);
-
-        String writeJson(Object value);
-
+    /** Live admission and expression settings; read on every tick instead of copied at construction. */
+    interface GraphPolicyPort {
         PipelineFeatures features();
 
         Duration expressionTimeout();
@@ -126,7 +123,9 @@ final class PipelineGraphScheduler {
     private final PipelineCancellationDispatcher cancellations;
     private final PipelineStagePlanner planner;
     private final PipelineGraphInstanceManager graphInstances;
-    private final Host host;
+    private final RunLifecyclePort runs;
+    private final StageExecutionPort stages;
+    private final GraphPolicyPort policy;
     private ObservationRegistry observations;
 
     PipelineGraphScheduler(
@@ -138,7 +137,9 @@ final class PipelineGraphScheduler {
             PipelineCancellationDispatcher cancellations,
             PipelineStagePlanner planner,
             PipelineGraphInstanceManager graphInstances,
-            Host host) {
+            RunLifecyclePort runs,
+            StageExecutionPort stages,
+            GraphPolicyPort policy) {
         this.store = store;
         this.unitOfWork = unitOfWork;
         this.clock = clock;
@@ -147,11 +148,42 @@ final class PipelineGraphScheduler {
         this.cancellations = cancellations;
         this.planner = planner;
         this.graphInstances = graphInstances;
-        this.host = host;
+        this.runs = runs;
+        this.stages = stages;
+        this.policy = policy;
     }
 
     void configureObservations(ObservationRegistry observations) {
         this.observations = observations;
+    }
+
+    /*
+     * The definition snapshot and its stage rows are read from the run the scheduler already holds. They
+     * used to be four Host methods that mirrored the executor's private helpers; keeping them here removes
+     * the lookup half of the old interface without changing what is read.
+     */
+
+    private static PipelineDefinitionSnapshot definitionSnapshot(PipelineRun run) {
+        return PipelinePayloads.definitionSnapshot(run);
+    }
+
+    private static PipelineStageSnapshot definition(PipelineDefinitionSnapshot snapshot, String stageKey) {
+        return snapshot.stages().stream()
+                .filter(definition -> definition.stageKey().equals(stageKey))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static PipelineStageSnapshot definition(PipelineRun run, PipelineStageRun stage) {
+        return definition(definitionSnapshot(run), stage.stageKey());
+    }
+
+    private static Map<String, Object> readJsonMap(String json) {
+        return PipelinePayloads.readMap(json);
+    }
+
+    private static String writeJson(Object value) {
+        return PipelinePayloads.writeStageConfig(value);
     }
 
     void driveGraphRun(PipelineRun run, PipelineDefinitionSnapshot snapshot, Instant now) {
@@ -168,9 +200,9 @@ final class PipelineGraphScheduler {
         }
         for (PipelineStageRun attempt : stageRuns) {
             if (attempt.rowRole() == PipelineStageRowRole.ATTEMPT && attempt.status() == PipelineStageStatus.RUNNING) {
-                PipelineStageSnapshot definition = host.definition(snapshot, attempt.stageKey());
+                PipelineStageSnapshot definition = definition(snapshot, attempt.stageKey());
                 if (definition != null) {
-                    host.observe(run, definition, attempt);
+                    stages.observe(run, definition, attempt);
                 }
             }
         }
@@ -178,11 +210,11 @@ final class PipelineGraphScheduler {
         graphInstances.rollupGraphInstances(run, snapshot, stageRuns, now);
         stageRuns = store.stages(run.tenantId(), run.id());
         if (graphInstances.advanceGraphLoops(run, snapshot, stageRuns, now)) {
-            host.driveRun(run);
+            runs.driveRun(run);
             return;
         }
         if (graphInstances.startDueGraphInstanceRetries(run, snapshot, stageRuns, now)) {
-            host.driveRun(run);
+            runs.driveRun(run);
             return;
         }
         List<PipelineStageRun> aggregates = stageRuns.stream()
@@ -201,12 +233,11 @@ final class PipelineGraphScheduler {
                 run.execution().chainDepth(),
                 now,
                 ZoneId.systemDefault(),
-                host.features(),
-                host.expressionTimeout());
+                policy.features(),
+                policy.expressionTimeout());
         metrics.readyStages(plan.ready().size());
-        if (!plan.dependencyActions().isEmpty()
-                && applyDependencyActions(run, plan.dependencyActions(), now)) {
-            host.driveRun(run);
+        if (!plan.dependencyActions().isEmpty() && applyDependencyActions(run, plan.dependencyActions(), now)) {
+            runs.driveRun(run);
             return;
         }
         for (PipelineGraphPlanner.Failure failure : plan.failures()) {
@@ -217,7 +248,7 @@ final class PipelineGraphScheduler {
             createGraphTerminal(run, skip.definition(), PipelineStageStatus.SKIPPED, null, null, skip.reason());
         }
         if (!plan.failures().isEmpty() || !plan.skipped().isEmpty()) {
-            host.driveRun(run);
+            runs.driveRun(run);
             return;
         }
         if (!plan.ready().isEmpty()) {
@@ -266,10 +297,10 @@ final class PipelineGraphScheduler {
         }
         if (aggregates.stream().allMatch(PipelineStageRun::isTerminal)
                 && aggregates.size() == snapshot.stages().size()) {
-            host.finishRunSummary(run, snapshot, aggregates);
+            runs.finishRunSummary(run, snapshot, aggregates);
         } else if (plan.stalled()) {
             metrics.graphBlocked("GRAPH_STALLED");
-            host.finishRun(run, PipelineRunStatus.ABNORMAL, "GRAPH_STALLED", "graph has no runnable or waiting stage");
+            runs.finishRun(run, PipelineRunStatus.ABNORMAL, "GRAPH_STALLED", "graph has no runnable or waiting stage");
         }
     }
 
@@ -451,11 +482,11 @@ final class PipelineGraphScheduler {
             PipelineCompiledExpression expression = PipelineExpressionCompiler.compile(
                     retry.retryIf(),
                     graphExpressionScope(
-                            host.definitionSnapshot(run),
+                            definitionSnapshot(run),
                             attempt.execution().parentStageRunId() != null,
                             attempt.execution().parentStageRunId() != null));
             Object value = PipelineExpressionEvaluator.evaluate(
-                    expression, graphExpressionContext(run, attempt, status), host.expressionTimeout());
+                    expression, graphExpressionContext(run, attempt, status), policy.expressionTimeout());
             return value instanceof Boolean bool && bool;
         } catch (RuntimeException failure) {
             LOG.warn("pipeline retry condition failed for stage {}", definition.stageKey(), failure);
@@ -484,8 +515,7 @@ final class PipelineGraphScheduler {
         long total = store.stages(run.tenantId(), run.id()).stream()
                 .filter(stage -> stage.rowRole() == PipelineStageRowRole.AGGREGATE
                         && !stage.id().equals(attempt.aggregateStageRunId()))
-                .mapToLong(stage ->
-                        stage.execution().outputsJson().getBytes(StandardCharsets.UTF_8).length)
+                .mapToLong(stage -> stage.execution().outputsJson().getBytes(StandardCharsets.UTF_8).length)
                 .sum();
         for (PipelineOutput output : definition.orchestration().outputs()) {
             try {
@@ -496,11 +526,11 @@ final class PipelineGraphScheduler {
                         PipelineExpressionCompiler.compile(
                                 expression,
                                 graphExpressionScope(
-                                        host.definitionSnapshot(run),
+                                        definitionSnapshot(run),
                                         attempt.execution().parentStageRunId() != null,
                                         attempt.execution().parentStageRunId() != null)),
                         graphExpressionContext(run, attempt, PipelineStageStatus.SUCCEEDED),
-                        host.expressionTimeout());
+                        policy.expressionTimeout());
                 if (value == null || !matchesOutputType(output.type(), value)) {
                     throw new PipelineConditionInvalidException("output type is invalid");
                 }
@@ -516,7 +546,7 @@ final class PipelineGraphScheduler {
                 return null;
             }
         }
-        return host.writeJson(values);
+        return writeJson(values);
     }
 
     boolean matchesOutputType(PipelineParameter.Type type, Object value) {
@@ -530,7 +560,7 @@ final class PipelineGraphScheduler {
     }
 
     private void expireGraphQueues(PipelineRun run, List<PipelineStageRun> stageRuns, Instant now) {
-        PipelineAdmissionStore admission = host.admission();
+        PipelineAdmissionStore admission = policy.admission();
         for (PipelineStageRun attempt : stageRuns) {
             if (attempt.rowRole() == PipelineStageRowRole.ATTEMPT
                     && attempt.status() == PipelineStageStatus.QUEUED
@@ -545,9 +575,9 @@ final class PipelineGraphScheduler {
                         planner.auditQueue(run, item, "pipeline.queue.expire", "QUEUE_EXPIRED", now);
                     }
                 }
-                host.finishStage(
+                stages.finishStage(
                         run,
-                        host.definition(run, attempt),
+                        definition(run, attempt),
                         attempt,
                         PipelineStageStatus.CANCELLED,
                         "QUEUE_EXPIRED",
@@ -567,7 +597,7 @@ final class PipelineGraphScheduler {
                     || aggregate.nextRetryAt() != null) {
                 continue;
             }
-            PipelineStageSnapshot definition = host.definition(snapshot, aggregate.stageKey());
+            PipelineStageSnapshot definition = definition(snapshot, aggregate.stageKey());
             PipelineStageRun attempt = stageRuns.stream()
                     .filter(stage -> stage.rowRole() == PipelineStageRowRole.ATTEMPT
                             && aggregate.id().equals(stage.aggregateStageRunId())
@@ -625,7 +655,7 @@ final class PipelineGraphScheduler {
                             && stage.currentAttempt() == aggregate.currentAttempt())
                     .findFirst()
                     .orElse(null);
-            PipelineStageSnapshot definition = host.definition(snapshot, aggregate.stageKey());
+            PipelineStageSnapshot definition = definition(snapshot, aggregate.stageKey());
             if (attempt == null || definition == null) {
                 continue;
             }
@@ -636,9 +666,9 @@ final class PipelineGraphScheduler {
             }
             PipelineExecutor.Resolved resolved;
             try {
-                resolved = host.resolveGraph(run, attemptDefinition, aggregates);
+                resolved = stages.resolveGraph(run, attemptDefinition, aggregates);
             } catch (PipelineExecutor.ReferenceGoneException failure) {
-                host.finishStage(
+                stages.finishStage(
                         run,
                         attemptDefinition,
                         attempt,
@@ -679,12 +709,12 @@ final class PipelineGraphScheduler {
                     "EXPRESSION_ERROR",
                     "stage concurrency key could not be resolved",
                     null);
-            host.driveRun(run);
+            runs.driveRun(run);
             return;
         }
         PipelineExecutor.Resolved resolved;
         try {
-            resolved = host.resolveGraph(run, definition, aggregates);
+            resolved = stages.resolveGraph(run, definition, aggregates);
         } catch (PipelineExecutor.ReferenceGoneException failure) {
             createGraphTerminal(
                     run,
@@ -693,7 +723,7 @@ final class PipelineGraphScheduler {
                     "REFERENCE_GONE",
                     PipelineExecutor.bounded(failure.getMessage()),
                     null);
-            host.driveRun(run);
+            runs.driveRun(run);
             return;
         }
         PipelineStageRun aggregate = graphAggregate(run, definition, PipelineStageStatus.QUEUED, null, null, null, now);
@@ -718,9 +748,9 @@ final class PipelineGraphScheduler {
                 .orElseThrow();
         PipelineExecutor.Resolved resolved;
         try {
-            resolved = host.resolve(run, ready.definition(), aggregates);
+            resolved = stages.resolve(run, ready.definition(), aggregates);
         } catch (RuntimeException failure) {
-            host.finishStage(
+            stages.finishStage(
                     run,
                     ready.definition(),
                     aggregate,
@@ -770,11 +800,11 @@ final class PipelineGraphScheduler {
             List<PipelineStageRun> stageRuns,
             Instant now,
             boolean advance) {
-        PipelineAdmissionStore admission = host.admission();
+        PipelineAdmissionStore admission = policy.admission();
         PipelineQueueItem priorQueueItem = planner.stageQueueItem(attempt);
         boolean manuallyAdmitted = priorQueueItem != null && priorQueueItem.state() == PipelineQueueItem.State.ADMITTED;
         boolean capacityAvailable = manuallyAdmitted
-                || canStartGraphStage(run, host.definitionSnapshot(run), definition, stageRuns, Set.of(), attempt);
+                || canStartGraphStage(run, definitionSnapshot(run), definition, stageRuns, Set.of(), attempt);
         if (!capacityAvailable) {
             applyStageLimitPolicy(run, definition, aggregate, attempt, now);
             return;
@@ -852,7 +882,7 @@ final class PipelineGraphScheduler {
             executeObserved(run, definition, attempt, resolved, advance);
         }
         if (advance) {
-            host.driveRun(run);
+            runs.driveRun(run);
         }
     }
 
@@ -863,7 +893,7 @@ final class PipelineGraphScheduler {
             PipelineExecutor.Resolved resolved,
             boolean advance) {
         if (observations == null) {
-            host.execute(run, definition, attempt, resolved, advance);
+            stages.execute(run, definition, attempt, resolved, advance);
             return;
         }
         Observation observation = Observation.createNotStarted("pipeline.stage", observations)
@@ -878,7 +908,7 @@ final class PipelineGraphScheduler {
          */
         observation.start();
         try (Observation.Scope scope = observation.openScope()) {
-            host.execute(run, definition, attempt, resolved, advance);
+            stages.execute(run, definition, attempt, resolved, advance);
         } finally {
             observation.stop();
         }
@@ -894,9 +924,9 @@ final class PipelineGraphScheduler {
         PipelineConcurrency.OnLimit onLimit =
                 concurrency == null ? PipelineConcurrency.OnLimit.QUEUE : concurrency.onLimit();
         if (onLimit == PipelineConcurrency.OnLimit.SKIP) {
-            host.finishStage(run, definition, attempt, PipelineStageStatus.SKIPPED, null, null, "QUEUE_SKIPPED");
+            stages.finishStage(run, definition, attempt, PipelineStageStatus.SKIPPED, null, null, "QUEUE_SKIPPED");
         } else if (onLimit == PipelineConcurrency.OnLimit.FAIL) {
-            host.finishStage(
+            stages.finishStage(
                     run,
                     definition,
                     attempt,
@@ -909,13 +939,12 @@ final class PipelineGraphScheduler {
         }
     }
 
-    private void queueGraphAttempt(
-            PipelineRun run, PipelineStageRun aggregate, PipelineStageRun attempt, Instant now) {
-        PipelineAdmissionStore admission = host.admission();
+    private void queueGraphAttempt(PipelineRun run, PipelineStageRun aggregate, PipelineStageRun attempt, Instant now) {
+        PipelineAdmissionStore admission = policy.admission();
         boolean queued = unitOfWork.run(() -> {
             if (admission != null) {
                 admission.lockAdmission(run.tenantId());
-                if (admission.countWaitingQueueItems(run.tenantId()) >= host.queueMaxDepth()) {
+                if (admission.countWaitingQueueItems(run.tenantId()) >= policy.queueMaxDepth()) {
                     return false;
                 }
             }
@@ -945,9 +974,9 @@ final class PipelineGraphScheduler {
             return true;
         });
         if (!queued) {
-            host.finishStage(
+            stages.finishStage(
                     run,
-                    host.definition(run, attempt),
+                    definition(run, attempt),
                     attempt,
                     PipelineStageStatus.FAILED,
                     "PIPELINE_QUEUE_FULL",
@@ -1048,7 +1077,7 @@ final class PipelineGraphScheduler {
                             || attempt.status() == PipelineStageStatus.WAITING_APPROVAL)) {
                 PipelineStageStatus status =
                         action.cancel() ? PipelineStageStatus.CANCELLED : PipelineStageStatus.SKIPPED;
-                host.finishStage(run, definition, attempt, status, null, null, action.reason());
+                stages.finishStage(run, definition, attempt, status, null, null, action.reason());
                 return true;
             } else if (attempt == null) {
                 PipelineStageStatus status =
@@ -1102,7 +1131,7 @@ final class PipelineGraphScheduler {
                 now.plusSeconds(planner.queueTtlSeconds(run)),
                 null,
                 null);
-        return host.stageAttempt(run, definition, "", resolved, attempt, now, execution);
+        return stages.stageAttempt(run, definition, "", resolved, attempt, now, execution);
     }
 
     private String graphConcurrencyKey(PipelineRun run, PipelineStageSnapshot definition) {
@@ -1136,7 +1165,7 @@ final class PipelineGraphScheduler {
 
     private Map<String, Object> graphExpressionContext(
             PipelineRun run, PipelineStageRun attempt, PipelineStageStatus status) {
-        PipelineDefinitionSnapshot snapshot = host.definitionSnapshot(run);
+        PipelineDefinitionSnapshot snapshot = definitionSnapshot(run);
         List<PipelineStageRun> rows = store.stages(run.tenantId(), run.id());
         Map<String, Object> stages = new HashMap<>();
         for (PipelineStageSnapshot definition : snapshot.stages()) {
@@ -1151,7 +1180,7 @@ final class PipelineGraphScheduler {
             value.put("attempt", row == null ? 0 : row.currentAttempt());
             value.put(
                     "outputs",
-                    row == null ? Map.of() : host.readJsonMap(row.execution().outputsJson()));
+                    row == null ? Map.of() : readJsonMap(row.execution().outputsJson()));
             stages.put(definition.stageKey(), value);
         }
         Map<String, Object> result = new HashMap<>();
@@ -1185,7 +1214,7 @@ final class PipelineGraphScheduler {
                         "timezone",
                         ZoneId.systemDefault().getId()));
         context.put("result", result);
-        Map<String, Object> instanceValues = host.readJsonMap(attempt.execution().matrixValuesJson());
+        Map<String, Object> instanceValues = readJsonMap(attempt.execution().matrixValuesJson());
         Map<String, Object> repeat = new LinkedHashMap<>();
         Object repeatIndex = instanceValues.getOrDefault("repeatIndex", 0);
         repeat.put("index", repeatIndex);
@@ -1200,16 +1229,16 @@ final class PipelineGraphScheduler {
                                     .equals(row.execution().parentStageRunId())
                             && row.status() == PipelineStageStatus.SUCCEEDED)
                     .sorted(Comparator.comparingInt(row ->
-                            host.readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0)
+                            readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0)
                                             instanceof Number number
                                     ? number.intValue()
                                     : 0))
                     .filter(row -> {
-                        Object index = host.readJsonMap(row.execution().matrixValuesJson())
-                                .getOrDefault("repeatIndex", 0);
+                        Object index =
+                                readJsonMap(row.execution().matrixValuesJson()).getOrDefault("repeatIndex", 0);
                         return index instanceof Number number && number.intValue() < currentIndex;
                     })
-                    .map(row -> host.readJsonMap(row.execution().outputsJson()))
+                    .map(row -> readJsonMap(row.execution().outputsJson()))
                     .forEach(priorOutputs::add);
         }
         repeat.put("outputs", List.copyOf(priorOutputs));

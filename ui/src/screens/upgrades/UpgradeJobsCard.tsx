@@ -2,7 +2,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Card, Progress, Space, Spin, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { isFailure, listUpgradeJobs, type Failure, type UpgradeJobView } from '../../api/api';
+import { isFailure, listUpgradeJobs, type UpgradeJobView } from '../../api/api';
 import { ReadableTable } from '../../components/ReadableTable';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
@@ -10,6 +10,7 @@ import type { Reporter } from '../../components/FailureAlert';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { when } from '../../utils/time';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /** Mirrors the control plane's UpgradeStage enum; an unknown value renders as received, never as a raw key. */
 const UPGRADE_STAGES = new Set([
@@ -43,7 +44,7 @@ export function UpgradeJobsCard(props: {
 }) {
   const onFailure = props.report('upgrade-jobs');
   const [rows, setRows] = useState<UpgradeJobView[] | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(false);
   const targetRef = useRef(props.target);
   targetRef.current = props.target;
@@ -67,7 +68,7 @@ export function UpgradeJobsCard(props: {
     onFailure(null);
     setRows(answer);
     return true;
-  }, [onFailure, props.target]);
+  }, [onFailure, props.target, setReadFailure]);
 
   const moving = rows?.some((row) => row.inFlight) ?? false;
   useLiveRefresh(load, {

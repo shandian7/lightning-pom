@@ -3,17 +3,13 @@ import { Alert, Button, Card, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReadableTable } from '../../components/ReadableTable';
-import {
-  checkUpdates,
-  startPlatformUpgrade,
-  type Failure,
-  type UpdateCheckView,
-} from '../../api/api';
+import { checkUpdates, startPlatformUpgrade, type UpdateCheckView } from '../../api/api';
 import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import type { Reporter } from '../../components/FailureAlert';
 import { t } from '../../i18n/i18n';
 import { whenShort } from '../../utils/time';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * "Is there a newer release?" - the P1 read. One button, one answer for the platform and one row per machine.
@@ -30,7 +26,7 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
   const onReadFailure = props.report('update-check');
   const onWriteFailure = props.report('update-check-write');
   const [view, setView] = useState<UpdateCheckView | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
@@ -45,7 +41,7 @@ export function UpdateCheckCard(props: { report: Reporter; onStarted?: () => voi
     }
     setReadFailure(answer);
     onReadFailure(escalatedFailure([answer]));
-  }, [onReadFailure]);
+  }, [onReadFailure, setReadFailure]);
 
   useEffect(() => {
     void load();

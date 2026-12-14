@@ -48,6 +48,7 @@ import { when } from '../../utils/time';
 import type { MessageKey } from '../../i18n/i18n';
 import { McpServerToolsDrawer } from './McpServerToolsDrawer';
 import './mcpServers.css';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 type EditorValues = {
   mcpServer: {
@@ -194,7 +195,7 @@ function syncSummary(result: McpToolSyncResult): string {
 export function McpServersCard(props: { report: ReporterLike }) {
   const onReadFailure = useMemo(() => props.report('mcp.servers-read'), [props.report]);
   const onWriteFailure = useMemo(() => props.report('mcp.servers-write'), [props.report]);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [writeFailure, setWriteFailure] = useState<Failure | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');

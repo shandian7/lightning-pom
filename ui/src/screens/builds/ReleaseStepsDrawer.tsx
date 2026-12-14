@@ -7,7 +7,6 @@ import {
   type BuildConfigView,
   type BuildReleaseStepView,
   type BuildReleaseView,
-  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -16,6 +15,7 @@ import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
 import { t, type MessageKey } from '../../i18n/i18n';
 import { STEP_STATUS_COLOR } from './constants';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const STEP_POLL_MILLIS = 1_500;
 const PAGE_LIMIT = 200;
@@ -40,7 +40,7 @@ export function ReleaseStepsDrawer(props: {
   onClose: () => void;
 }) {
   const onReadFailure = props.report('build-release-steps');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [steps, setSteps] = useState<BuildReleaseStepView[] | null>(null);
   const [loading, setLoading] = useState(true);
   const cursor = useRef(0);
@@ -95,7 +95,7 @@ export function ReleaseStepsDrawer(props: {
       reading.current = false;
       setLoading(false);
     }
-  }, [onReadFailure, props.config.id, props.release.id, props.runId]);
+  }, [onReadFailure, props.config.id, props.release.id, props.runId, setReadFailure]);
 
   useEffect(() => {
     cursor.current = 0;

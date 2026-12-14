@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getPipelineManifest,
   isFailure,
-  type Failure,
   type PipelineArtifactView,
   type PipelineManifestEntry,
 } from '../../../api/api';
@@ -14,6 +13,7 @@ import { ReadableTable } from '../../../components/ReadableTable';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { t } from '../../../i18n/i18n';
 import type { ApprovalDecision } from './StagesSection';
+import { useReadFailure } from '../../../hooks/useReadFailure';
 
 export function ApprovalDecisionModal(props: {
   decision: ApprovalDecision;
@@ -51,7 +51,7 @@ export function ManifestModal(props: {
 }) {
   const onReadFailureRef = useRef(props.report('pipeline-manifest'));
   onReadFailureRef.current = props.report('pipeline-manifest');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [entries, setEntries] = useState<PipelineManifestEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
@@ -66,7 +66,7 @@ export function ManifestModal(props: {
     setReadFailure(null);
     onReadFailureRef.current(null);
     setEntries(answer.entries);
-  }, [props.runId, props.artifact.id]);
+  }, [props.runId, props.artifact.id, setReadFailure]);
   useEffect(() => {
     void load();
   }, [load]);

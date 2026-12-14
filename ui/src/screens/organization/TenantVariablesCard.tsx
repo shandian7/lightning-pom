@@ -22,7 +22,6 @@ import {
   isFailure,
   listTenantVariables,
   setTenantVariable,
-  type Failure,
   type Page,
   type TenantVariableView,
 } from '../../api/api';
@@ -32,6 +31,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { PageBar } from '../../components/PageBar';
 import { t } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * The tenant's environment variables (M15-5).
@@ -45,7 +45,7 @@ export function TenantVariablesCard(props: { report: Reporter }) {
   const onReadFailure = props.report('tenant-variables');
   const onWrite = props.report('tenant-variable-write');
   const [rows, setRows] = useState<Page<TenantVariableView> | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -67,7 +67,7 @@ export function TenantVariablesCard(props: { report: Reporter }) {
       onReadFailure(null);
     }
     setLoading(false);
-  }, [onReadFailure, pageNo, pageSize]);
+  }, [onReadFailure, pageNo, pageSize, setReadFailure]);
 
   useEffect(() => {
     void reload();

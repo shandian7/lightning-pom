@@ -1,5 +1,5 @@
 import { ApartmentOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Button, Card, Flex, Space, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { ReadableTable } from '../../components/ReadableTable';
@@ -11,6 +11,7 @@ import { escalatedFailure } from '../../components/failurePolicy';
 import { listOwnTenants, type Failure, type TenantOption } from '../../api/api';
 import { t } from '../../i18n/i18n';
 import { tenantDisplayName } from '../../components/tenantName';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * The tenant's own reference row: which tenants this account can stand in, their ids and its roles. The
@@ -19,13 +20,13 @@ import { tenantDisplayName } from '../../components/tenantName';
  */
 export function TenantsCard(props: { report: Reporter }) {
   const onReadFailure = props.report('org-tenants');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const handleFailure = useCallback(
     (failure: Failure | null) => {
       setReadFailure(failure);
       onReadFailure(escalatedFailure([failure]));
     },
-    [onReadFailure],
+    [onReadFailure, setReadFailure],
   );
   const {
     page: tenants,

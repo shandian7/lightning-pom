@@ -11,7 +11,6 @@ import {
   type Agent,
   type AgentUpgrade,
   type AgentUpgradeTarget,
-  type Failure,
 } from '../../api/api';
 import { EnumTag } from '../../components/EnumTag';
 import type { Reporter } from '../../components/FailureAlert';
@@ -21,6 +20,7 @@ import { escalatedFailure } from '../../components/failurePolicy';
 import { when } from '../../utils/time';
 import { t } from '../../i18n/i18n';
 import { Can } from '../../permissions/PermissionProvider';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 /**
  * One machine's signed self-upgrade: the version to move to, the precheck that says whether the package is
@@ -38,7 +38,7 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
   // The precheck and the start are writes: their refusals stay with the shell.
   const onWriteFailure = props.report('agent-upgrade-write');
   const [rows, setRows] = useState<AgentUpgrade[] | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [target, setTarget] = useState<AgentUpgradeTarget | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export function UpgradePanel(props: { agent: Agent; report: Reporter }) {
     setReadFailure(null);
     readReporter.current(null);
     setRows(answer);
-  }, [agent.id]);
+  }, [agent.id, setReadFailure]);
 
   useEffect(() => {
     void load();

@@ -10,7 +10,6 @@ import {
   type Agent,
   type ContainerAction,
   type ContainerView,
-  type Failure,
 } from '../../../api/api';
 import { EnumTag } from '../../../components/EnumTag';
 import type { Reporter } from '../../../components/FailureAlert';
@@ -19,6 +18,7 @@ import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t } from '../../../i18n/i18n';
+import { useReadFailure } from '../../../hooks/useReadFailure';
 
 /**
  * The machine's containers and the lifecycle writes. The six actions are the backend's six verbs with no
@@ -35,7 +35,7 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
   readReporter.current = props.report('docker.containers');
   // A lifecycle write's refusal stays with the shell, not beside the list it was asked to change.
   const onWriteFailure = props.report('docker.containers-write');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [rows, setRows] = useState<ContainerView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [truncated, setTruncated] = useState(false);
@@ -63,7 +63,7 @@ export function ContainersPane(props: { agent: Agent; report: Reporter }) {
     setRows(answer.rows);
     setTruncated(answer.truncated);
     return true;
-  }, [agent.id]);
+  }, [agent.id, setReadFailure]);
 
   useEffect(() => {
     setRows(null);

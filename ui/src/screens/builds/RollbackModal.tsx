@@ -7,7 +7,6 @@ import {
   rollbackBuildRelease,
   type BuildReleaseRollbackView,
   type BuildReleaseView,
-  type Failure,
 } from '../../api/api';
 import type { Reporter } from '../../components/FailureAlert';
 import { InlineFailures } from '../../components/InlineFailures';
@@ -16,6 +15,7 @@ import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { ReadableTable } from '../../components/ReadableTable';
 import { when } from '../../utils/time';
 import { t, type MessageKey } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const ROLLBACK_STATUS_COLOR: Record<BuildReleaseRollbackView['status'], string> = {
   RUNNING: 'processing',
@@ -52,7 +52,7 @@ export function RollbackModal(props: {
   const [echo, setEcho] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [history, setHistory] = useState<BuildReleaseRollbackView[] | null>(null);
   const alive = useRef(true);
   const releaseIdRef = useRef(props.release.id);
@@ -82,7 +82,7 @@ export function RollbackModal(props: {
     onHistoryFailure(null);
     setHistory(answer.records);
     return true;
-  }, [onHistoryFailure, props.release.id]);
+  }, [onHistoryFailure, props.release.id, setReadFailure]);
 
   useLiveRefresh(loadHistory, {
     subject: props.release.id,

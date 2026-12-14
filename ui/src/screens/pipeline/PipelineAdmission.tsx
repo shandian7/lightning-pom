@@ -24,7 +24,6 @@ import {
   listPipelineQueue,
   listPlatformTenants,
   updatePipelineConcurrencyPolicy,
-  type Failure,
   type Page,
   type PipelineConcurrencyPolicyView,
   type PipelineQueueItemState,
@@ -42,6 +41,7 @@ import { t } from '../../i18n/i18n';
 import { usePermissions } from '../../permissions/PermissionProvider';
 import { formatDuration } from '../../utils/time';
 import { queueStateKey, statusColor } from './i18n/labels';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 const QUEUE_STATES: PipelineQueueItemState[] = [
   'WAITING',
@@ -113,7 +113,7 @@ function QueueActionModal(props: {
 function PipelineQueueAdmin(props: { report: Reporter }) {
   const onReadFailure = props.report('pipeline-admission-read');
   const onWriteFailure = props.report('pipeline-admission-write');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [page, setPage] = useState<Page<PipelineQueueItemView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -138,7 +138,7 @@ function PipelineQueueAdmin(props: { report: Reporter }) {
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [tenantId, state, current, size, onReadFailure]);
+  }, [tenantId, state, current, size, onReadFailure, setReadFailure]);
 
   // The queue spans every tenant, so the filter offers the registry rather than asking for an id: this
   // directory is platform-only, which is what keeps a normal member from enumerating tenants.
@@ -390,7 +390,7 @@ function PolicyModal(props: {
 
 function PipelineLimitsAdmin(props: { report: Reporter }) {
   const onReadFailure = props.report('pipeline-admission-read');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [page, setPage] = useState<Page<PipelineConcurrencyPolicyView> | null>(null);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
@@ -410,7 +410,7 @@ function PipelineLimitsAdmin(props: { report: Reporter }) {
     }
     setLoading(false);
     return !isFailure(answer);
-  }, [current, size, onReadFailure]);
+  }, [current, size, onReadFailure, setReadFailure]);
 
   const { refresh } = useLiveRefresh(reload);
   useEffect(() => {

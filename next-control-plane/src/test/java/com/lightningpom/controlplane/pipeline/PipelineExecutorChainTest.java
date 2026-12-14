@@ -84,6 +84,7 @@ import com.lightningpom.core.port.BuildGateway;
 import com.lightningpom.core.script.Script;
 import com.lightningpom.core.script.ScriptKind;
 import com.lightningpom.core.script.ScriptStore;
+import com.lightningpom.core.usecase.RunPipelineDeps;
 import com.lightningpom.core.usecase.RunPipelineUseCase;
 import com.lightningpom.core.usecase.RunScriptUseCase;
 import com.lightningpom.core.usecase.StartBuildReleaseUseCase;
@@ -399,7 +400,7 @@ class PipelineExecutorChainTest {
         PipelineDefinition definition = definitionV2(stageV2("build", 0, List.of(), null, null));
         store.createDefinition(definition);
         PipelineAdmissionStore admission = admissionStore();
-        RunPipelineUseCase starts = new RunPipelineUseCase(
+        RunPipelineUseCase starts = new RunPipelineUseCase(new RunPipelineDeps(
                 store,
                 mock(PipelineValidator.class),
                 audit,
@@ -409,7 +410,9 @@ class PipelineExecutorChainTest {
                 false,
                 new PipelineFeatures(true, true, false, false, false, false, false, false, false, false, false),
                 admission,
-                1000);
+                1000,
+                null,
+                null));
         var caller = new com.lightningpom.core.security.Principal(
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
         long[] samples = new long[100];
@@ -810,13 +813,13 @@ class PipelineExecutorChainTest {
         Map<UUID, BuildRun> builds = seeded.builds();
         var caller = new com.lightningpom.core.security.Principal(
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
-        var runs = new RunPipelineUseCase(
+        var runs = new RunPipelineUseCase(RunPipelineDeps.minimal(
                 store,
                 new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets),
                 audit,
                 unitOfWork,
                 Duration.ofSeconds(60),
-                Duration.ofSeconds(60));
+                Duration.ofSeconds(60)));
 
         executor.drive();
         runs.cancel(caller, TENANT, run.id(), AT);
@@ -2432,13 +2435,13 @@ class PipelineExecutorChainTest {
 
         var caller = new com.lightningpom.core.security.Principal(
                 "owner", TENANT, java.util.Set.of(com.lightningpom.core.security.Role.OWNER));
-        new com.lightningpom.core.usecase.RunPipelineUseCase(
+        new RunPipelineUseCase(RunPipelineDeps.minimal(
                         store,
                         new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets),
                         audit,
                         unitOfWork,
                         Duration.ofSeconds(60),
-                        Duration.ofSeconds(60))
+                        Duration.ofSeconds(60)))
                 .cancel(caller, TENANT, run.id(), AT);
         executor.drive();
 
@@ -3701,8 +3704,9 @@ class PipelineExecutorChainTest {
                 new PipelineValidator(buildConfigs, repositories, scripts, channels, agents, assets);
         executor.configureGraph(features, Duration.ofMillis(100));
         subRunEvents = new JdbcPipelineSubRunEventStore(new JdbcTemplate(dataSource));
-        subRuns = new RunPipelineUseCase(
-                store, validator, audit, unitOfWork, Duration.ofSeconds(60), Duration.ofSeconds(60), false, features);
+        subRuns = new RunPipelineUseCase(RunPipelineDeps.minimal(
+                        store, validator, audit, unitOfWork, Duration.ofSeconds(60), Duration.ofSeconds(60))
+                .withFeatures(features));
         executor.configureComposition(
                 new JdbcPipelineDefinitionRevisionStore(new JdbcTemplate(dataSource), DatabaseVendor.SQLITE),
                 subRunEvents,
@@ -3722,7 +3726,7 @@ class PipelineExecutorChainTest {
         JdbcPipelineCrossTenantArtifactLinkStore artifacts = new JdbcPipelineCrossTenantArtifactLinkStore(jdbc);
         executor.configureGraph(features, Duration.ofMillis(100));
         subRunEvents = new JdbcPipelineSubRunEventStore(jdbc);
-        subRuns = new RunPipelineUseCase(
+        subRuns = new RunPipelineUseCase(new RunPipelineDeps(
                 store,
                 validator,
                 audit,
@@ -3734,7 +3738,7 @@ class PipelineExecutorChainTest {
                 null,
                 1000,
                 grants,
-                links);
+                links));
         executor.configureComposition(revisions, subRunEvents, subRuns);
         executor.configureCrossTenant(
                 new PipelineSubPipelineCallResolver(store, revisions, grants, features, clock), links, artifacts);

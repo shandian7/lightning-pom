@@ -11,7 +11,6 @@ import {
   readPull,
   removeImage,
   type Agent,
-  type Failure,
   type ImageView,
   type PullView,
   type RegistryView,
@@ -23,6 +22,7 @@ import { TruncationNotice } from '../../../components/TruncationNotice';
 import { Can } from '../../../permissions/PermissionProvider';
 import { t, type MessageKey } from '../../../i18n/i18n';
 import { whenDate } from '../../../utils/time';
+import { useReadFailure } from '../../../hooks/useReadFailure';
 
 /** Megabyte-scale sizes read better as units than as thirteen digits; the engine reports bytes. */
 function humanSize(bytes: number): string {
@@ -64,7 +64,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
   readReporter.current = props.report('docker.images');
   // Pulls, deletes and the pull watch are operations; their refusals keep going to the shell.
   const onWriteFailure = props.report('docker.images-write');
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [rows, setRows] = useState<ImageView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [truncated, setTruncated] = useState(false);
@@ -88,7 +88,7 @@ export function ImagesPane(props: { agent: Agent; report: Reporter }) {
     setRows(answer.rows);
     setTruncated(answer.truncated);
     return true;
-  }, [agent.id]);
+  }, [agent.id, setReadFailure]);
 
   const reloadRegistries = useCallback(async () => {
     const answer = await listRegistries(1, 200);

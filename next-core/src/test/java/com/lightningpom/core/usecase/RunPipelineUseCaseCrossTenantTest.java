@@ -244,7 +244,7 @@ class RunPipelineUseCaseCrossTenantTest {
                 audit.add((AuditEvent) args[0]);
                 return null;
             });
-            useCase = new RunPipelineUseCase(
+            useCase = new RunPipelineUseCase(new RunPipelineDeps(
                     store,
                     new PipelineValidator(null, null, null, null, null, null),
                     recorder,
@@ -261,7 +261,7 @@ class RunPipelineUseCaseCrossTenantTest {
                     null,
                     1000,
                     grantStore,
-                    linkStore);
+                    linkStore));
         }
 
         private PipelineStartResult start(RunPipelineUseCase.CrossTenantParent call, String key, Instant now) {

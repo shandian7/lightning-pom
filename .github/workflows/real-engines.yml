@@ -38,9 +38,57 @@ jobs:
           cache: maven
       - run: bash tools/real-engines.sh mysql
 
+  postgresql:
+    name: PostgreSQL 17 + pgvector
+    runs-on: ubuntu-latest
+    # The third dialect used to run only on a weekly cron. The chain-store TCK found a soft-delete
+    # divergence between its lockDownstream statement and SQLite's; a red push now catches the next one.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: lightningpom
+          POSTGRES_PASSWORD: lightningpom
+          POSTGRES_DB: lightningpom
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U lightningpom -d lightningpom"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - env:
+          LIGHTNINGPOM_TEST_POSTGRESQL_URL: jdbc:postgresql://127.0.0.1:5432/lightningpom
+          LIGHTNINGPOM_TEST_POSTGRESQL_USER: lightningpom
+          LIGHTNINGPOM_TEST_POSTGRESQL_PASSWORD: lightningpom
+        run: bash tools/real-engines.sh postgres
+
   browser:
     name: headless Chrome console gate
     runs-on: ubuntu-latest
+    # The fourth e2e suite drives a terminal through a real SSH host. The service container is the
+    # endpoint; the control plane under test runs on the runner and connects to 127.0.0.1:2222.
+    services:
+      ssh:
+        image: linuxserver/openssh-server:latest
+        env:
+          PUID: 1000
+          PGID: 1000
+          USER_NAME: e2e
+          USER_PASSWORD: e2e-secret-long
+          PASSWORD_ACCESS: "true"
+          SUDO_ACCESS: "false"
+        ports:
+          - 2222:2222
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +107,23 @@ jobs:
       # The runner image carries Chrome; the probe makes a missing browser a setup failure
       # instead of a skip hidden inside the test output.
       - run: google-chrome --version
-      - run: bash tools/real-engines.sh browser
+      # sshd in the service container can accept connections before its user is ready; wait on the
+      # mapped port rather than racing the first login the terminal case performs.
+      - run: |
+          for attempt in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/2222) >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "sshd did not answer on 127.0.0.1:2222" >&2
+          exit 1
+      - env:
+          LIGHTNINGPOM_E2E_SSH_HOST: 127.0.0.1
+          LIGHTNINGPOM_E2E_SSH_PORT: "2222"
+          LIGHTNINGPOM_E2E_SSH_USER: e2e
+          LIGHTNINGPOM_E2E_SSH_PASSWORD: e2e-secret-long
+        run: bash tools/real-engines.sh browser
 
   docker:
     name: Docker engine (live daemon)

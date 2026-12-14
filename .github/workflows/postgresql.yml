@@ -1,7 +1,9 @@
 # PostgreSQL-backed integration gate.
 #
-# Mirror of mysql.yml for the third dialect. The service image carries the pgvector extension because
-# the knowledge-base slice (plan C, C2) creates its vector columns against this same server shape.
+# Mirror of mysql.yml for the third dialect. The push/PR gate now lives in real-engines.yml; this
+# workflow keeps the weekly rerun (and a manual entry point) for the same next-infra-jdbc surface.
+# The service image carries the pgvector extension because the knowledge-base slice (plan C, C2)
+# creates its vector columns against this same server shape.
 #
 # Scope, stated rather than implied: the cluster-profile suites still gate on the MySQL properties
 # (see tools/real-engines.sh postgres_gate), so this job runs the full next-infra-jdbc surface -

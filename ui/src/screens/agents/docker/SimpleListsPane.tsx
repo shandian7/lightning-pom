@@ -8,7 +8,6 @@ import {
   listNetworks,
   listVolumes,
   type Agent,
-  type Failure,
   type NetworkView,
   type VolumeView,
 } from '../../../api/api';
@@ -19,6 +18,7 @@ import { InlineFailures } from '../../../components/InlineFailures';
 import { escalatedFailure } from '../../../components/failurePolicy';
 import { TruncationNotice } from '../../../components/TruncationNotice';
 import { t } from '../../../i18n/i18n';
+import { useReadFailure } from '../../../hooks/useReadFailure';
 
 /**
  * The two read-only Docker lists. Neither has a write route on the control plane - the backend slice offered
@@ -34,7 +34,7 @@ export function SimpleListsPane(props: {
   // The reporter is a fresh closure each render; the ref keeps the read callback from looping on it.
   const readReporter = useRef(props.report(`docker.${kind}`));
   readReporter.current = props.report(`docker.${kind}`);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [networks, setNetworks] = useState<NetworkView[] | null>(null);
   const [volumes, setVolumes] = useState<VolumeView[] | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -67,7 +67,7 @@ export function SimpleListsPane(props: {
     setVolumes(answered.rows);
     setTruncated(answered.truncated);
     return true;
-  }, [agent.id, kind]);
+  }, [agent.id, kind, setReadFailure]);
 
   useEffect(() => {
     setNetworks(null);

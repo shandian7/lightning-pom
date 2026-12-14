@@ -5,7 +5,6 @@ import {
   isFailure,
   readMetricHistory,
   type Agent,
-  type Failure,
   type MetricHistoryView,
   type MetricKind,
   type MetricPointView,
@@ -15,6 +14,7 @@ import { InlineFailures } from '../../components/InlineFailures';
 import { escalatedFailure } from '../../components/failurePolicy';
 import { localeTag } from '../../i18n/i18n';
 import { t } from '../../i18n/i18n';
+import { useReadFailure } from '../../hooks/useReadFailure';
 
 type WindowKey = '1h' | '6h' | '24h' | '7d';
 
@@ -44,7 +44,7 @@ export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
   readReporter.current = props.report('agent-metrics');
   const [windowKey, setWindowKey] = useState<WindowKey>('1h');
   const [history, setHistory] = useState<MetricHistoryView | null>(null);
-  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [readFailure, setReadFailure] = useReadFailure();
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
 
@@ -70,7 +70,7 @@ export function MetricHistoryCard(props: { agent: Agent; report: Reporter }) {
     setReadFailure(null);
     readReporter.current(null);
     setHistory(answer);
-  }, [props.agent.id, windowKey]);
+  }, [props.agent.id, windowKey, setReadFailure]);
 
   useEffect(() => {
     void load();

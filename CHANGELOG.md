@@ -6,13 +6,32 @@ All notable user-visible changes to LightningPom are documented here. The format
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-14
+
 ### Added
 
 - External MCP servers: a tenant-owned registry of Streamable HTTP MCP servers with their reviewed tool catalogue, and an AI chat that calls the approved read-only tools. An administrator configures a server and its headers, tests the connection, syncs the catalogue and approves each tool by name; a tool reaches the model only after that review, only while it is classified read-only, and only while its definition is unchanged. Headers are sealed with AES-GCM under an AAD bound to the tenant and the server id, are never returned in any answer, and are re-sealed with the other credentials by the keyring rotation. The console shows the tool name, masked arguments, the output excerpt, the running state and the error for every call.
+- Knowledge datasets and AI knowledge injection: tenant-owned `kb_dataset` rows with their own routes, a console page, a `USE_KB_SEARCH` permission and dataset audit verbs. A chat that names dataset ids injects the top-K hits as a leading system message and reports them as `kb_trace` and `kb_sources`, and a read-only `kb_search` tool joins the chat tool surface.
+- Console navigation regrouped into Nodes & monitoring, AI capabilities, Build & release and System management, with foldable sections, scroll-edge fades and a shared code-and-title head on every screen. MCP access and the operations knowledge base move to their own screens, and the old `#/system/mcp` and `#/system/kb` hashes redirect instead of dead-ending.
+
+### Changed
+
+- AI configuration is no longer admitted by deployment policy: the allowed-models, allowed-base-urls and allowed-provider-hosts lists are gone from `application.yml` and `AiProperties`, the platform catalogue (`ai_provider` / `ai_model`) becomes the single answer to which models exist, a saved base URL only has to be an absolute URI, and a tenant with neither a usable catalogue row nor sealed `AI_*` variables resolves to NONE with the chat empty state pointing at Model settings.
+- Knowledge-base retrieval scores and ranks only the top-K chunks with a bounded heap after one precomputed query norm - about twice as fast on the in-process linear scan, with results pinned bit-identical to the full-sort path.
+
+### Fixed
+
+- Permission contexts fail closed: a request thread with no bound snapshot, or one whose token cannot be resolved, is refused instead of falling back to a tenant-wide scope; only named background entries keep the legacy permit, and an inventory test refuses a dangling name.
+- Row scope and caller identity closed across the surface: MCP registration refuses a role the caller cannot itself grant, a synthesized token carries the caller's real permission snapshot, tenant password/MFA/status paths refuse a platform-admin target from a non-admin, file browse/write, agent upgrade, release rollback and the script run list ask for their row scope, and the audit chain verifier requires tenant-wide `READ_AUDIT`.
+- Protocol resilience: an unknown frame type is skipped instead of closing the session and every other transfer on that machine, an upgrade package is paced by a four-chunk acknowledgement window so a large package no longer overruns the send queue, and the build hook keeps a delivery ledger so a signature replay inside its window starts one build and answers 409.
+- A backup timeout now destroys the whole descendant tree rather than only the direct shell, so a grandchild holding stdout open can no longer stretch a one-second timeout; sub-second queue-aging windows fall back to the default divisor.
+- Console accessibility follows the Apple HIG pass: the text-size control reaches CSS px, the AntD numeric tokens and the ECharts canvas through one root zoom, a 7:1 Increase Contrast tier covers `prefers-contrast` and forced-colors, and sub-12px semantic labels are lifted.
+- MCP follow-up gaps closed: client metrics, a per-tenant cache ceiling under a stable `MCP_CACHE_LIMIT`, refusal of approvals whose tool schema cannot be projected, and a cancel that wins over a truncated SSE protocol error.
 
 ### Security
 
 - Outbound MCP calls pass one network guard: HTTPS by default, no userinfo, query or fragment in the configured URL, a resolver that checks every resolved address before the connection is made, and no redirect following; private, loopback and cloud-metadata targets are blocked unless a deployment says otherwise. Only administrator-approved read-only tools are offered to a model, each remote tool name is mapped to an internal name per run, and the loop is bounded at 8 model rounds, 24 tool calls and 32,000 characters per result; stopping the answer, a disconnecting browser or a timeout cancels the model stream and the in-flight tool call. External write tools stay closed in P0.
+- Credentials and downgrade guard: Git URLs refuse SSH userinfo passwords instead of normalising them into the stored URL, the audit and the runner frame; credential rotation covers SVN repository secrets; and a platform upgrade refuses a target older than the running version unless a platform administrator forces it while echoing the running version, which is audited.
 
 ## [0.3.0] - 2026-12-07
 

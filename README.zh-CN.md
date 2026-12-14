@@ -81,7 +81,7 @@ SERVER_PORT=18081 ./mvnw -B -ntp -pl next-control-plane -am -P standalone spring
 ```bash
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_LOGIN=admin \
 LIGHTNINGPOM_SECURITY_BOOTSTRAP_ADMIN_PASSWORD='一段足够长的随机口令' \
-  java -jar next-control-plane/target/next-control-plane-0.3.0-exec.jar --server.port=18081
+  java -jar next-control-plane/target/next-control-plane-1.0.0-exec.jar --server.port=18081
 ```
 
 本地开发默认不需要二次验证：只有账号主动登记并确认验证器后，登录才要求六位码；只有

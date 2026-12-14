@@ -26,7 +26,7 @@ public final class RemoteMcpClient implements AutoCloseable {
 
     public static final String PREFERRED_PROTOCOL = "2025-11-25";
     public static final String FALLBACK_PROTOCOL = "2025-06-18";
-    public static final String CLIENT_VERSION = "0.3.0";
+    public static final String CLIENT_VERSION = "1.0.0";
     private static final Set<String> SUPPORTED = Set.of(PREFERRED_PROTOCOL, FALLBACK_PROTOCOL);
 
     private final RemoteMcpEndpoint endpoint;

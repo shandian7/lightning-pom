@@ -24,8 +24,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Moved out of {@link PipelineExecutor} so the driver's finish calls read as one decision instead of a
  * twenty-line transaction. The {@link UnitOfWork} boundary, the order of writes and the metrics recorded after
- * it are exactly what the executor did; {@code admission}/{@code chainOutbox} stay nullable because a run can be
- * finished before either is configured.
+ * it are exactly what the executor did. Both collaborators are read through a supplier at finish time: each can
+ * still be unconfigured when this object is constructed, and method injection happens after that constructor.
  */
 final class PipelineRunFinalizer {
 
@@ -35,7 +35,7 @@ final class PipelineRunFinalizer {
     private final UnitOfWork unitOfWork;
     private final Supplier<PipelineAdmissionStore> admission;
     private final PipelineStagePlanner planner;
-    private final PipelineChainOutbox chainOutbox;
+    private final Supplier<PipelineChainOutbox> chainOutbox;
     private final PipelineMetrics metrics;
     private final Clock clock;
     private final PipelineGraphScheduler graphScheduler;
@@ -45,7 +45,7 @@ final class PipelineRunFinalizer {
             UnitOfWork unitOfWork,
             Supplier<PipelineAdmissionStore> admission,
             PipelineStagePlanner planner,
-            PipelineChainOutbox chainOutbox,
+            Supplier<PipelineChainOutbox> chainOutbox,
             PipelineMetrics metrics,
             Clock clock,
             PipelineGraphScheduler graphScheduler) {
@@ -81,8 +81,9 @@ final class PipelineRunFinalizer {
                 }
                 admissionStore.releaseResourceLocksForRun(run.tenantId(), run.id(), now);
             }
-            if (updated && chainOutbox != null) {
-                chainOutbox.enqueue(run.tenantId(), run.id(), now);
+            PipelineChainOutbox outbox = chainOutbox.get();
+            if (updated && outbox != null) {
+                outbox.enqueue(run.tenantId(), run.id(), now);
             }
             return updated;
         });

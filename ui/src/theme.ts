@@ -121,6 +121,9 @@ export const TYPOGRAPHY_COMPONENTS = {
     fontSizeHeading5: 13,
     titleMarginTop: 0,
   },
+  // A KPI caption is a secondary label, not 13px body copy: without this pin the card titles inherit the
+  // restored body rung and compete with the number they label.
+  Statistic: { titleFontSize: 12 },
 } as const satisfies Partial<NonNullable<ThemeConfig['components']>>;
 
 /**
@@ -416,6 +419,22 @@ function highContrastTokens(mode: ThemeMode): {
  * this mode's palette. Callers get the whole `ThemeConfig`; nothing here is mode-independent except
  * the typography and the typefaces.
  */
+/**
+ * Compact spacing with the typographic floor kept intact.
+ *
+ * `compactAlgorithm` derives the whole font map a second time, starting from the SM rung it received.
+ * `fontSize` is a seed key, so formatToken drops it from the override bag and the final merge cannot put
+ * it back: with the default seed the chain landed on a 10px base while `fontSizeSM` stayed at 12px - the
+ * base rung was smaller than the small rung, and every component that inherits `token.fontSize`
+ * (Segmented labels, Statistic titles, Typography secondary copy, Descriptions content, Pagination,
+ * Alert) rendered 10px. The wrapper restores the 13px body rung the sheet and TYPOGRAPHY_BASE_TOKEN declare
+ * after compact has had its say; component tokens pinned above still win for their own surfaces.
+ */
+const compactTypography: typeof antdTheme.compactAlgorithm = (seed, map) => ({
+  ...antdTheme.compactAlgorithm(seed, map),
+  fontSize: TYPOGRAPHY_BASE_TOKEN.fontSize,
+});
+
 export function buildAntdTheme(
   mode: ThemeMode,
   colorTokens: typeof COLOR_TOKENS,
@@ -423,8 +442,8 @@ export function buildAntdTheme(
 ): ThemeConfig {
   const algorithms =
     mode === 'dark'
-      ? [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm]
-      : [antdTheme.defaultAlgorithm, antdTheme.compactAlgorithm];
+      ? [antdTheme.darkAlgorithm, compactTypography]
+      : [antdTheme.defaultAlgorithm, compactTypography];
   const raised = highContrast ? highContrastTokens(mode) : null;
 
   return {

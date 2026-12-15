@@ -98,7 +98,7 @@
   --lp-accent-soft: color-mix(in srgb, var(--lp-accent) 7%, transparent);
   --lp-accent-soft-strong: color-mix(in srgb, var(--lp-accent) 12%, transparent);
   --lp-focus: #047857;
-  --lp-header-bg: color-mix(in srgb, var(--lp-bg) 94%, transparent);
+  --lp-header-bg: var(--lp-bg);
   --lp-header-line: color-mix(in srgb, var(--lp-ink) 6%, transparent);
   --lp-glass-strong: color-mix(in srgb, var(--lp-panel) 96%, transparent);
   --lp-card: #ffffff;
@@ -169,7 +169,7 @@
   --lp-accent-soft: color-mix(in srgb, var(--lp-accent) 10%, transparent);
   --lp-accent-soft-strong: color-mix(in srgb, var(--lp-accent) 14%, transparent);
   --lp-focus: #34d399;
-  --lp-header-bg: color-mix(in srgb, var(--lp-bg) 92%, transparent);
+  --lp-header-bg: var(--lp-bg);
   --lp-header-line: color-mix(in srgb, var(--lp-ink) 6%, transparent);
   --lp-glass-strong: color-mix(in srgb, var(--lp-panel) 96%, transparent);
   --lp-card: #17171a;
@@ -350,6 +350,7 @@ body {
 
 .lp-header .ant-segmented {
   padding: 3px;
+  font-size: var(--lp-font-xs);
   background: var(--lp-seg-track);
   border: 1px solid var(--lp-line);
   border-radius: 8px;
@@ -382,6 +383,65 @@ body {
   background: var(--lp-seg-selected);
   border-radius: 6px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+/* Narrow screens trade the three inline preference groups for one button that opens them in a drawer.
+   The button keeps a 36px hit area and the same quiet ink as the menu toggle beside it. */
+.lp-prefs-toggle.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding-inline: 10px;
+  color: var(--lp-ink-2);
+  border: 0;
+  border-radius: 6px;
+}
+
+.lp-prefs-toggle.ant-btn:hover {
+  color: var(--lp-ink);
+  background: var(--lp-accent-soft);
+}
+
+.lp-prefs-drawer .ant-drawer-header {
+  padding-top: max(16px, env(safe-area-inset-top));
+  background: var(--lp-panel);
+  border-bottom: 1px solid var(--lp-line);
+}
+
+.lp-prefs-drawer .ant-drawer-body {
+  padding: var(--lp-space-4) var(--lp-space-3) max(var(--lp-space-4), env(safe-area-inset-bottom));
+  background: var(--lp-panel);
+}
+
+/* The drawer narrows with the effective viewport (195 CSS px at 200% on a phone), so the four text-size
+   options tighten their own padding instead of letting AntD ellipsise "100%" into "1...". */
+.lp-prefs-drawer .ant-segmented-item-label {
+  padding-inline: 4px;
+}
+
+.lp-prefs-drawer .ant-drawer-title,
+.lp-prefs-drawer .ant-drawer-close {
+  color: var(--lp-ink);
+}
+
+.lp-prefs-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-5);
+}
+
+.lp-prefs-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-2);
+}
+
+.lp-prefs-label {
+  color: var(--lp-ink-2);
+  font-size: var(--lp-font-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 /* ------------------------------------------------- floating rail and canvas */
@@ -833,6 +893,22 @@ body.lp-resizing {
   transition:
     color var(--lp-transition),
     background-color var(--lp-transition);
+}
+
+/* The desktop rail trims 2px off each item pitch and 4px off each group head so all 16 destinations
+   and 4 groups fit a 900px-tall laptop viewport without scrolling; the phone drawer keeps 36px rows. */
+.lp-shell .lp-nav .ant-menu {
+  padding: 6px 10px;
+}
+
+.lp-shell .lp-nav .ant-menu-item {
+  height: 34px;
+  margin-block: 1px;
+  line-height: 34px;
+}
+
+.lp-shell .lp-nav .ant-menu-item-group-title {
+  padding-top: var(--lp-space-2);
 }
 
 /* Menu labels are sometimes strings and sometimes JSX (the alerting/upgrade entries wrap their
@@ -2391,11 +2467,87 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   }
 }
 
-@media (max-width: 767px) {
-  .lp-header.ant-layout-header {
-    padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
-  }
+/* Compact faceplate: the drawer-backed preference button replaces the three inline groups and the row
+   stays single-line and 56px tall. Applied by AppHeader whenever viewport / textScale falls under 768px,
+   because media queries keep reporting the unscaled viewport while root zoom shrinks the layout width. */
+.lp-header--compact.ant-layout-header {
+  flex-wrap: nowrap;
+  gap: var(--lp-space-2);
+  min-height: 56px;
+  padding-block: max(var(--lp-space-2), env(safe-area-inset-top)) var(--lp-space-2);
+  padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+}
 
+.lp-header--compact .lp-header-left {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: var(--lp-space-2);
+}
+
+.lp-header--compact .lp-header-right {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.lp-header--compact .lp-brand {
+  position: relative;
+  flex: 1 1 auto;
+  gap: var(--lp-space-2);
+}
+
+.lp-header--compact .lp-brand-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lp-header--compact .lp-nav-toggle.ant-btn,
+.lp-header--compact .lp-prefs-toggle.ant-btn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding-inline: 0;
+  justify-content: center;
+}
+
+.lp-header--compact .lp-prefs-toggle.ant-btn {
+  width: auto;
+  padding-inline: 8px;
+}
+
+/* Fit tiers: as the effective width contracts (narrow phones, or any viewport under 125%/150%/200% text),
+   drop in order the decorative mark, the button caption and finally the visible title. The title stays a
+   level-1 heading in the accessibility tree at every tier. */
+.lp-header--compact.lp-header--fit-narrow .lp-brand-mark,
+.lp-header--compact.lp-header--fit-icon .lp-brand-mark,
+.lp-header--compact.lp-header--fit-minimal .lp-brand-mark {
+  display: none;
+}
+
+.lp-header--compact.lp-header--fit-icon .lp-prefs-toggle.ant-btn,
+.lp-header--compact.lp-header--fit-minimal .lp-prefs-toggle.ant-btn {
+  width: 36px;
+  padding-inline: 0;
+}
+
+.lp-header--compact.lp-header--fit-icon .lp-prefs-toggle-label,
+.lp-header--compact.lp-header--fit-minimal .lp-prefs-toggle-label {
+  display: none;
+}
+
+.lp-header--compact.lp-header--fit-minimal .lp-brand-copy {
+  position: absolute;
+  flex: none;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 767px) {
   .lp-console.ant-layout {
     padding: 10px 10px max(14px, env(safe-area-inset-bottom));
     padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
@@ -2449,6 +2601,21 @@ rides the anchor rather than a synthetic role. No key handler is involved - Ente
   .ant-table-wrapper .ant-table-container::after {
     box-shadow: inset -6px 0 6px -6px var(--lp-line);
     opacity: 0.55;
+  }
+}
+
+/* On a phone the six KPI doors wrap into three rows: two columns halve the scroll before the overview's
+   activity table. `auto-fit` + the 145px minimum decides from the tile's actual layout width, so a 320px
+   phone or an enlarged-text viewport (390px at 150%/200% zoom is only 260/195 CSS px wide) falls back to
+   the single reading column on its own - a plain media query only sees the unscaled viewport. */
+@media (max-width: 480px) {
+  .lp-kpi-strip {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+    gap: var(--lp-space-2);
+  }
+
+  .lp-kpi-tile {
+    padding: var(--lp-space-3);
   }
 }
 

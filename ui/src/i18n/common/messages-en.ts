@@ -432,6 +432,7 @@ export const commonEn = {
   'app.language': 'Language',
   'app.theme': 'Theme',
   'app.textSize': 'Text size',
+  'app.preferences': 'Preferences',
   'app.textSize.100': '100%',
   'app.textSize.125': '125%',
   'app.textSize.150': '150%',

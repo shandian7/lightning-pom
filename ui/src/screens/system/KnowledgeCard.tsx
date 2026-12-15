@@ -52,7 +52,7 @@ import { when } from '../../utils/time';
 const MODES = ['VECTOR', 'FULLTEXT', 'HYBRID'] as const;
 type Mode = (typeof MODES)[number];
 const DEFAULT_DATASET_ID = '00000000-0000-0000-0000-000000000001';
-const CHUNK_CHARS = 800;
+const CHUNK_CHARS = 600;
 const MAX_FILE_BYTES = 1024 * 1024;
 const SAMPLE_KEYS = ['kb.bench.sample1', 'kb.bench.sample2', 'kb.bench.sample3'] as const;
 type DatasetBody = {

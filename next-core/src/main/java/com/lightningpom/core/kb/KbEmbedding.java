@@ -15,8 +15,13 @@ import java.util.PriorityQueue;
  */
 public final class KbEmbedding {
 
+    /** Worst-first: lower score, then later input position, leaves the heap first. */
+    private static final Comparator<RankedHit> WORST_FIRST = Comparator.comparingDouble(
+                    (RankedHit hit) -> hit.hit().score())
+            .thenComparing(Comparator.comparingInt(RankedHit::index).reversed());
+
     public static final int DIMENSIONS = 256;
-    public static final int MAX_CHUNK_CHARS = 800;
+    public static final int MAX_CHUNK_CHARS = 600;
 
     private KbEmbedding() {}
 
@@ -46,7 +51,9 @@ public final class KbEmbedding {
      * a large corpus: the query norm and its square root are computed once instead of once per chunk, and a bounded
      * min-heap keeps only the best {@code limit} hits instead of allocating a hit and sorting every chunk. Scores are
      * produced with the same operation order as {@link #cosine(float[], float[])} so callers cannot observe a
-     * difference; only the work behind them changes.
+     * difference; only the work behind them changes. Equal scores keep their input order, matching the stable sort
+     * this replaced, and a vector of a different dimension is refused exactly as {@link #cosine(float[], float[])}
+     * refuses it.
      *
      * <p>Still O(n) in the number of chunks - a linear scan cannot become sublinear without an index (pgvector's
      * HNSW is that index). This removes constant factors, not the asymptotic cost.
@@ -57,9 +64,13 @@ public final class KbEmbedding {
         }
         double queryNorm = normSquared(query);
         double queryScale = Math.sqrt(queryNorm);
-        PriorityQueue<KbHit> best = new PriorityQueue<>(limit + 1, Comparator.comparingDouble(KbHit::score));
-        for (KbChunk chunk : chunks) {
+        PriorityQueue<RankedHit> best = new PriorityQueue<>(limit + 1, WORST_FIRST);
+        for (int index = 0; index < chunks.size(); index++) {
+            KbChunk chunk = chunks.get(index);
             float[] embedding = chunk.embedding();
+            if (embedding.length != query.length) {
+                throw new IllegalArgumentException("vectors must have the same dimension");
+            }
             double dot = 0;
             double rightNorm = 0;
             for (int i = 0; i < embedding.length; i++) {
@@ -67,15 +78,20 @@ public final class KbEmbedding {
                 rightNorm += embedding[i] * embedding[i];
             }
             double score = (queryNorm == 0 || rightNorm == 0) ? 0 : dot / (queryScale * Math.sqrt(rightNorm));
+            RankedHit candidate = new RankedHit(new KbHit(chunk, score), index);
             if (best.size() < limit) {
-                best.offer(new KbHit(chunk, score));
-            } else if (score > best.peek().score()) {
+                best.offer(candidate);
+            } else if (WORST_FIRST.compare(candidate, best.peek()) > 0) {
                 best.poll();
-                best.offer(new KbHit(chunk, score));
+                best.offer(candidate);
             }
         }
-        List<KbHit> out = new ArrayList<>(best);
-        out.sort(Comparator.comparingDouble(KbHit::score).reversed());
+        List<RankedHit> ranked = new ArrayList<>(best);
+        ranked.sort(WORST_FIRST.reversed());
+        List<KbHit> out = new ArrayList<>(ranked.size());
+        for (RankedHit hit : ranked) {
+            out.add(hit.hit());
+        }
         return out;
     }
 
@@ -86,6 +102,8 @@ public final class KbEmbedding {
         }
         return norm;
     }
+
+    private record RankedHit(KbHit hit, int index) {}
 
     public static double lexical(String query, String content) {
         List<String> queryTokens = tokens(query);
@@ -128,6 +146,16 @@ public final class KbEmbedding {
                         .trim();
                 continue;
             }
+            if (trimmed.length() > MAX_CHUNK_CHARS) {
+                if (!current.isEmpty()) {
+                    out.add(new Split(heading, current.toString().trim()));
+                    current = new StringBuilder();
+                }
+                for (String piece : hardSplit(trimmed)) {
+                    out.add(new Split(heading, piece));
+                }
+                continue;
+            }
             if (current.length() + trimmed.length() + 1 > MAX_CHUNK_CHARS && !current.isEmpty()) {
                 out.add(new Split(heading, current.toString().trim()));
                 current = new StringBuilder();
@@ -141,9 +169,85 @@ public final class KbEmbedding {
             out.add(new Split(heading, current.toString().trim()));
         }
         if (out.isEmpty() && !content.isBlank()) {
-            out.add(new Split(title, content.trim()));
+            for (String piece : hardSplit(content.trim())) {
+                out.add(new Split(title, piece));
+            }
         }
         return out;
+    }
+
+    /**
+     * Splits one paragraph longer than {@link #MAX_CHUNK_CHARS} into pieces that respect the cap. A cut
+     * prefers a sentence boundary in the second half of the window, then any whitespace, and falls back to
+     * the hard limit. Every cut lands on a code-point boundary, so a surrogate pair is never left half in one
+     * chunk and half in the next.
+     */
+    private static List<String> hardSplit(String paragraph) {
+        List<String> pieces = new ArrayList<>();
+        int start = 0;
+        int length = paragraph.length();
+        while (length - start > MAX_CHUNK_CHARS) {
+            int limit = start + MAX_CHUNK_CHARS;
+            int cut = sentenceBoundary(paragraph, start, limit);
+            if (cut < 0) {
+                cut = whitespaceBoundary(paragraph, start, limit);
+            }
+            if (cut < 0) {
+                cut = limit;
+            }
+            if (cut > start
+                    && cut < length
+                    && Character.isHighSurrogate(paragraph.charAt(cut - 1))
+                    && Character.isLowSurrogate(paragraph.charAt(cut))) {
+                cut--;
+            }
+            String piece = paragraph.substring(start, cut).trim();
+            if (!piece.isEmpty()) {
+                pieces.add(piece);
+            }
+            start = cut;
+            while (start < length && Character.isWhitespace(paragraph.charAt(start))) {
+                start++;
+            }
+        }
+        if (start < length) {
+            String piece = paragraph.substring(start).trim();
+            if (!piece.isEmpty()) {
+                pieces.add(piece);
+            }
+        }
+        return pieces;
+    }
+
+    private static int sentenceBoundary(String text, int start, int limit) {
+        int floor = start + MAX_CHUNK_CHARS / 2;
+        for (int i = limit - 1; i >= floor; i--) {
+            if (isSentenceEnd(text.charAt(i))) {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isSentenceEnd(char ch) {
+        return ch == '。'
+                || ch == '！'
+                || ch == '？'
+                || ch == '；'
+                || ch == '.'
+                || ch == '!'
+                || ch == '?'
+                || ch == ';'
+                || ch == '\n';
+    }
+
+    private static int whitespaceBoundary(String text, int start, int limit) {
+        for (int i = limit - 1; i > start; i--) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     public static List<String> tokens(String text) {

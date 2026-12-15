@@ -673,7 +673,7 @@ public class PipelineExecutor implements ApplicationRunner {
                 });
         this.verdict = new PipelineRunVerdictService(store);
         this.finalizer = new PipelineRunFinalizer(
-                store, unitOfWork, () -> admission, planner, chainOutbox, metrics, clock, graphScheduler);
+                store, unitOfWork, () -> admission, planner, () -> chainOutbox, metrics, clock, graphScheduler);
         this.cancelPlanner = new PipelineCancelPlanner(graphScheduler, clock);
         this.launcher = new PipelineStageLauncher(
                 store, unitOfWork, clock, validator, rows, stageDispatcher, this::resolve, this::driveRun);

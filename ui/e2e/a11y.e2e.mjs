@@ -289,8 +289,20 @@ test('reduced motion leaves no serious axe violations on the dense screens', asy
     await page.waitForFunction(() => document.documentElement.style.zoom === '2');
     await page.waitForTimeout(700);
     await assertNoSeriousViolations(page, 'agents (200% text)');
-    // Reset for the next test in this worker.
-    await page.getByText('100%', { exact: true }).first().click();
+    // Reset for the next test in this worker. From 150% upward the inline groups give way to the
+    // preferences drawer (the header cannot carry three Segmented controls at that width), so the reset
+    // takes the same path an operator would.
+    const prefs = page.getByRole('button', { name: '偏好' });
+    if (await prefs.isVisible()) {
+      await prefs.click();
+      const prefsDrawer = page.locator('.lp-prefs-drawer');
+      await prefsDrawer.waitFor({ state: 'visible' });
+      await prefsDrawer.getByText('100%', { exact: true }).click();
+      await page.waitForFunction(() => document.documentElement.style.zoom === '1');
+      await page.keyboard.press('Escape');
+    } else {
+      await page.getByText('100%', { exact: true }).first().click();
+    }
   } finally {
     await context.close();
     await browser.close();
@@ -326,6 +338,203 @@ test('Increase Contrast leaves no serious axe violations on the dense screens', 
       await page.locator('.ant-layout-content').waitFor();
       await page.waitForTimeout(700);
       await assertNoSeriousViolations(page, `${name} (increase contrast)`);
+    }
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+/**
+ * The typography floor. compactAlgorithm re-derives the font map and at one point left every component
+ * that inherits token.fontSize (Segmented, Statistic captions, Typography secondary copy, Descriptions,
+ * Pagination, Alert) at 10px while the stylesheet declares 12px as the smallest rung. This walks every
+ * route and measures computed sizes on visible leaf text, allowing only the documented 11px monospace
+ * page code.
+ */
+test('no visible text renders below the 12px floor on any screen', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the typography floor scan needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser);
+  try {
+    const page = await context.newPage();
+    await signIn(page);
+    for (const [name, route] of ROUTES) {
+      await page.goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.ant-layout-content').waitFor();
+      await page.waitForTimeout(700);
+      const offences = await page.evaluate(() => {
+        const found = [];
+        for (const el of document.querySelectorAll('body *')) {
+          if (el.children.length > 0) continue;
+          const text = (el.textContent ?? '').trim();
+          if (text === '') continue;
+          const style = getComputedStyle(el);
+          if (
+            style.display === 'none' ||
+            style.visibility === 'hidden' ||
+            Number(style.opacity) === 0
+          ) {
+            continue;
+          }
+          const box = el.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          const size = parseFloat(style.fontSize);
+          const code = el.closest('.lp-page-code, .lp-tech-code') !== null;
+          if (size < (code ? 11 : 12)) {
+            found.push(`${size}px ${text.slice(0, 24)}`);
+          }
+        }
+        return found.slice(0, 12);
+      });
+      assert.deepEqual(
+        offences,
+        [],
+        `${name} (${route}) renders text below the 12px floor: ${JSON.stringify(offences)}`,
+      );
+    }
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+/**
+ * The text-size control is the console's supported path to 200% enlargement. Media queries keep reporting
+ * the unscaled viewport while root zoom shrinks the layout width, so the header has to adapt to the width
+ * it actually has: a 390px phone at 200% is 195 CSS px. Previously the three inline Segmented groups each
+ * wrapped to their own row (a 466px sticky header, 55% of the viewport) and the size control hung 36px off
+ * the left edge while document scrollWidth stayed clean. This asserts the compact single row, the drawer
+ * that carries the same controls, the KPI column count and that every visible header control stays inside
+ * the viewport at 100%, 150% and 200%.
+ */
+test('elevated text keeps the mobile header compact and the preferences drawer on screen', async (t) => {
+  if (
+    !requireEnv(
+      t,
+      ['LIGHTNINGPOM_E2E_LOGIN', 'LIGHTNINGPOM_E2E_PASSWORD'],
+      'the elevated-text layout scan needs an operator login',
+    )
+  ) {
+    return;
+  }
+  const browser = await openBrowser(t);
+  if (browser === null) {
+    return;
+  }
+  const context = await freshContext(browser, { width: 390, height: 844 });
+  try {
+    const page = await context.newPage();
+    await signIn(page);
+    await page.locator('.lp-kpi-tile').first().waitFor({ timeout: 15_000 });
+    const geometry = () =>
+      page.evaluate(() => {
+        const header = document.querySelector('.lp-header');
+        const box = header.getBoundingClientRect();
+        const controls = [...header.querySelectorAll('button, .ant-segmented, .lp-brand-title')]
+          .filter((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          })
+          .map((el) => ({
+            label: (el.textContent || el.getAttribute('aria-label') || el.tagName)
+              .trim()
+              .slice(0, 16),
+            rect: el.getBoundingClientRect(),
+          }))
+          .map(({ label, rect }) => ({ label, left: rect.left, right: rect.right }));
+        return {
+          headerHeight: box.height,
+          outside: controls.filter((c) => c.left < -0.5 || c.right > innerWidth + 0.5),
+          columns: new Set(
+            [...document.querySelectorAll('.lp-kpi-tile')].map((tile) =>
+              Math.round(tile.getBoundingClientRect().left),
+            ),
+          ).size,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+
+    const base = await geometry();
+    assert.ok(
+      base.headerHeight <= 64,
+      `the compact header grew to ${base.headerHeight}px at 100%: ${JSON.stringify(base)}`,
+    );
+    assert.equal(
+      base.columns,
+      2,
+      'the phone overview should wrap its six KPI tiles into two columns at 100%',
+    );
+    assert.deepEqual(
+      base.outside,
+      [],
+      `header controls leave the viewport at 100%: ${JSON.stringify(base.outside)}`,
+    );
+
+    for (const [step, zoom] of [
+      ['150%', '1.5'],
+      ['200%', '2'],
+    ]) {
+      await page.getByRole('button', { name: '偏好' }).click();
+      const drawer = page.locator('.lp-prefs-drawer');
+      await drawer.waitFor({ state: 'visible' });
+      // rc-motion slides the panel in from the right edge; wait for it to settle so the bounding box is
+      // the final one rather than an animating frame.
+      await page.waitForFunction(() => {
+        const section = document.querySelector('.lp-prefs-drawer');
+        if (section === null) return false;
+        const box = section.getBoundingClientRect();
+        return box.right <= innerWidth + 0.5 && box.left >= -0.5;
+      });
+      const panel = await page.evaluate(() => {
+        const section = document.querySelector('.lp-prefs-drawer');
+        const box = section.getBoundingClientRect();
+        const clipped = [...section.querySelectorAll('.ant-segmented-item-label')]
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent);
+        return { left: box.left, right: box.right, clipped };
+      });
+      assert.ok(
+        panel.left >= -0.5 && panel.right <= 390.5,
+        `${step}: the preferences drawer hangs off screen: ${JSON.stringify(panel)}`,
+      );
+      assert.deepEqual(
+        panel.clipped,
+        [],
+        `${step}: preference labels are ellipsised: ${JSON.stringify(panel.clipped)}`,
+      );
+
+      await drawer.getByText(step, { exact: true }).click();
+      await page.waitForFunction((value) => document.documentElement.style.zoom === value, zoom);
+      await page.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'hidden' });
+      await page.waitForTimeout(250);
+
+      const measured = await geometry();
+      assert.ok(
+        measured.headerHeight / 844 <= 0.25,
+        `${step}: the header takes ${Math.round((measured.headerHeight / 844) * 100)}% of the phone viewport: ${JSON.stringify(measured)}`,
+      );
+      assert.deepEqual(
+        measured.outside,
+        [],
+        `${step}: header controls leave the viewport: ${JSON.stringify(measured.outside)}`,
+      );
+      assert.ok(
+        measured.overflow <= 0,
+        `${step}: the page gains horizontal overflow: ${JSON.stringify(measured)}`,
+      );
     }
   } finally {
     await context.close();

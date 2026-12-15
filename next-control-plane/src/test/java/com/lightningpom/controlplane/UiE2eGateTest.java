@@ -73,7 +73,7 @@ class UiE2eGateTest {
                     output.contains("# fail 0"),
                     () -> "the core browser gate did not report a clean run; output:\n" + tail(output));
 
-            String a11y = runNodeSuite(ui, port, "e2e/a11y.e2e.mjs", "# pass 7");
+            String a11y = runNodeSuite(ui, port, "e2e/a11y.e2e.mjs", "# pass 9");
             assertTrue(a11y.contains("# fail 0"), () -> "the axe gate reported a violation; output:\n" + tail(a11y));
             String roles = runNodeSuite(ui, port, "e2e/role-editor.e2e.mjs", "# pass 2");
             assertTrue(

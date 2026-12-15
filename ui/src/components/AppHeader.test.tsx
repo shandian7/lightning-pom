@@ -66,4 +66,40 @@ describe('the console header', () => {
     // make the operator wonder which one counts.
     expect(screen.queryByRole('link')).toBeNull();
   });
+
+  it('moves the three preferences into a drawer when the effective width is below 768px', async () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    const onSetLocale = vi.fn();
+    const onToggleTheme = vi.fn();
+    const onSetTextScale = vi.fn();
+    const user = userEvent.setup();
+    try {
+      render(
+        <AppHeader
+          {...HEADER}
+          onSetLocale={onSetLocale}
+          onToggleTheme={onToggleTheme}
+          onSetTextScale={onSetTextScale}
+        />,
+      );
+
+      // The inline groups are gone: at 390px (or a smaller effective width under root zoom) they would
+      // wrap the sticky header into rows taller than the screen.
+      expect(screen.queryByText('200%')).toBeNull();
+      await user.click(screen.getByRole('button', { name: '偏好' }));
+
+      const drawer = await screen.findByRole('dialog');
+      expect(drawer.textContent).toContain('200%');
+      await user.click(screen.getByText('200%'));
+      await user.click(screen.getByText('English'));
+      await user.click(screen.getByText('暗'));
+
+      expect(onSetTextScale).toHaveBeenCalledWith(2);
+      expect(onSetLocale).toHaveBeenCalledWith('en');
+      expect(onToggleTheme).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: original, configurable: true });
+    }
+  });
 });

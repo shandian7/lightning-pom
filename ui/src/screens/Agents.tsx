@@ -253,16 +253,21 @@ export function AgentsScreen(props: { report: Reporter }) {
   return (
     <>
       <ScreenHead code="shell.code.agents" title="nav.agents" />
-      <Card title={t('agents.charts.title')}>
-        <Row gutter={[16, 16]}>
-          <Col xs={24} lg={12}>
-            <FleetByLabelChart labels={labels} />
-          </Col>
-          <Col xs={24} lg={12}>
-            <HeartbeatChart agents={agents?.records ?? []} staleMinutes={15} />
-          </Col>
-        </Row>
-      </Card>
+      {labels.length > 0 || (agents !== null && agents.records.length > 0) ? (
+        // With no machines and no labels the two charts were two empty placeholders side by side inside
+        // one card; the roster card below already carries the empty state and the enrollment action, so
+        // the distribution card only appears once it has something to plot.
+        <Card title={t('agents.charts.title')}>
+          <Row gutter={[16, 16]}>
+            <Col xs={24} lg={12}>
+              <FleetByLabelChart labels={labels} />
+            </Col>
+            <Col xs={24} lg={12}>
+              <HeartbeatChart agents={agents?.records ?? []} staleMinutes={15} />
+            </Col>
+          </Row>
+        </Card>
+      ) : null}
 
       <Card
         title={t('nav.agents')}

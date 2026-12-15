@@ -346,6 +346,7 @@ export const commonZh = {
   'app.language': '语言',
   'app.theme': '主题',
   'app.textSize': '文字大小',
+  'app.preferences': '偏好',
   'app.textSize.100': '100%',
   'app.textSize.125': '125%',
   'app.textSize.150': '150%',

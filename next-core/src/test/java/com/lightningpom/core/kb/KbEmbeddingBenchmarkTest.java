@@ -1,5 +1,7 @@
 package com.lightningpom.core.kb;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lightningpom.core.TenantId;
@@ -7,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -58,6 +61,65 @@ class KbEmbeddingBenchmarkTest {
             System.out.println("[kb-bench] chunks=" + size + " topK=10 vectorScanMillis=" + millis);
             assertTrue(millis < 2_000, "a " + size + "-chunk scan took " + millis + " ms");
         }
+    }
+
+    @Test
+    void keepsInputOrderWhenScoresTie() {
+        float[] query = new float[KbEmbedding.DIMENSIONS];
+        query[0] = 1;
+        List<KbChunk> chunks = List.of(
+                chunk("zero-first", new float[KbEmbedding.DIMENSIONS]),
+                chunk("zero-second", new float[KbEmbedding.DIMENSIONS]),
+                chunk("match", query.clone()));
+
+        List<KbHit> ranked = KbEmbedding.rankTopK(query, chunks, 2);
+        List<KbHit> reference = chunks.stream()
+                .map(chunk -> new KbHit(chunk, KbEmbedding.cosine(query, chunk.embedding())))
+                .sorted(Comparator.comparingDouble(KbHit::score).reversed())
+                .limit(2)
+                .toList();
+
+        assertEquals(
+                reference.stream().map(hit -> hit.chunk().id()).toList(),
+                ranked.stream().map(hit -> hit.chunk().id()).toList());
+        for (int i = 0; i < ranked.size(); i++) {
+            assertEquals(
+                    Double.doubleToLongBits(reference.get(i).score()),
+                    Double.doubleToLongBits(ranked.get(i).score()));
+        }
+    }
+
+    @Test
+    void refusesVectorsWithADifferentDimension() {
+        float[] query = new float[KbEmbedding.DIMENSIONS];
+        query[0] = 1;
+
+        assertEquals(
+                assertThrows(IllegalArgumentException.class, () -> KbEmbedding.cosine(query, new float[] {1}))
+                        .getMessage(),
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> KbEmbedding.rankTopK(query, List.of(chunk("short", new float[] {1})), 1))
+                        .getMessage());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> KbEmbedding.rankTopK(query, List.of(chunk("long", new float[KbEmbedding.DIMENSIONS + 1])), 1));
+    }
+
+    private static KbChunk chunk(String content, float[] embedding) {
+        return new KbChunk(
+                TenantId.STANDALONE,
+                UUID.nameUUIDFromBytes(content.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                UUID.fromString("00000000-0000-0000-0000-000000000002"),
+                "synthetic",
+                KbSourceType.SOP,
+                0,
+                "heading",
+                content,
+                embedding,
+                1,
+                null);
     }
 
     private static List<KbChunk> synthetic(int size) {

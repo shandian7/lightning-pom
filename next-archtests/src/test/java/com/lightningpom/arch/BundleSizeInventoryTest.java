@@ -133,8 +133,14 @@ class BundleSizeInventoryTest {
      * <p>53,300 -> 54,800 on 2026-12-13: measured 54,677 bytes after the Apple HIG accessibility pass added
      * larger press targets, visible focus rings, contrast fixes and motion-reduction rules across the console.
      * Still the same three sheets; no new CSS chunk appeared.
+     *
+     * <p>54,800 -> 58,000 on 2026-12-15: measured 57,284 bytes after the compact header admitted a
+     * top-level `.lp-header--compact` single-row layout with fit tiers and the preferences drawer that
+     * replaces the three inline Segmented groups below 768px of effective width, kept the header opaque,
+     * gave the phone overview two adaptive KPI columns and tightened the desktop rail's item pitch. Still
+     * the same three sheets; no new CSS chunk appeared.
      */
-    private static final long CSS_CEILING = 54_800L;
+    private static final long CSS_CEILING = 58_000L;
 
     /** A real build is ~2 MB; a slot far below this is a truncated or half-committed build. */
     private static final long JS_FLOOR = 1_900_000L;

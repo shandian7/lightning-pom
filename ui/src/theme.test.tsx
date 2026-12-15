@@ -303,6 +303,31 @@ describe('the hex whitelist', () => {
 });
 
 /**
+ * compactAlgorithm re-derives the font map from the SM rung; because `fontSize` is a seed key the final
+ * override merge could not restore it and untouched AntD components rendered 10px CJK labels and copy.
+ * These assertions measure the token AntD actually computes, not the override object we passed in.
+ */
+describe('the compact typography floor', () => {
+  it('keeps the base font rung at 13px and the small rung at 12px in both modes', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      const config = themeTokens(mode);
+      const resolved = antdTheme.getDesignToken({
+        algorithm: config.algorithm,
+        token: config.token,
+        components: config.components,
+      });
+      expect(resolved.fontSize).toBe(13);
+      expect(resolved.fontSizeSM).toBe(12);
+      expect(resolved.fontSizeLG).toBe(15);
+    }
+  });
+
+  it('pins the KPI caption to the 12px rung instead of the restored body size', () => {
+    expect(themeTokens('light').components?.Statistic).toMatchObject({ titleFontSize: 12 });
+  });
+});
+
+/**
  * The dark algorithm re-derives a second, muddier mint (#06694d) for the global info/link steps while the
  * stylesheet paints #34d399 everywhere else. Component-scoped pins hand those surfaces the bright accent;
  * this asserts the emitted CSS actually carries it, so removing a pin fails here rather than on screen.

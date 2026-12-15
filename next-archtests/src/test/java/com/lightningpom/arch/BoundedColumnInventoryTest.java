@@ -1005,7 +1005,7 @@ class BoundedColumnInventoryTest {
                 "bound|KbEmbedding.split takes a heading from a title (at most 200) or a heading line (at most 40)");
         out.put(
                 "kb_chunk.content",
-                "bound|KbEmbedding.split emits chunks of at most 800 characters; the column carries exactly that text");
+                "bound|KbEmbedding.split emits chunks of at most 600 characters; the column carries exactly that text");
         out.put(
                 "kb_chunk.embedding",
                 "bound|KbEmbedder.dimensions() is 256 and every implementation refuses a different width;"
